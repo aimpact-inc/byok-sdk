@@ -1,9 +1,17 @@
 /** The messages beside the way of a run: questions, steers, texts for an agent, reliable events, and the end of a device. */
-import { randomUUID } from 'node:crypto';
-import { attemptId, lane, runId, tenantId } from '@byok-sdk/kernel';
-import { ApprovalRefusedError, Runs, SteerNotTakenError, SteerReusedError } from '@byok-sdk/host';
+import { createHash, randomUUID } from 'node:crypto';
+import { agentId, attemptId, lane, runId, tenantId } from '@byok-sdk/kernel';
+import { ApprovalRefusedError, type Follower, Home, Runs, SteerNotTakenError, SteerReusedError, readRequest } from '@byok-sdk/host';
 import type { RunStore } from '@byok-sdk/store';
-import { type AgentInputPreparationPayload, type AgentMessagePublishPlainPayload, type Envelope, createEnvelope, pairDeviceDigest } from '@byok-sdk/wire';
+import {
+  type AgentHomeProjectionPayload,
+  type AgentInputPreparationPayload,
+  type AgentMessagePublishPlainPayload,
+  type AgentRef,
+  type Envelope,
+  createEnvelope,
+  pairDeviceDigest,
+} from '@byok-sdk/wire';
 import { steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
 import { expect, it } from 'vitest';
 import {
@@ -26,7 +34,7 @@ import {
 } from './app-device.js';
 
 const SHA = `sha256:${'a'.repeat(64)}`;
-const HOME_AGENT = { agentId: 'agent', profileRevision: '7' };
+const HOME_AGENT = agentId(AGENT.agentId);
 const SELECTION: AgentInputPreparationPayload['selection'] = {
   model: {
     id: 'model', name: 'Model', api: 'openai-completions', provider: 'provider', baseUrl: 'https://provider.example/v1',
@@ -54,6 +62,16 @@ const types = (poll: Poll) => poll.body.events.map(({ type }) => type);
 
 export function messageCases(stage: Stage): void {
   const { now, at, pair, submit, dump, privateRows } = stage;
+
+  const homePayloads = ({ body }: Poll) =>
+    body.events.flatMap((event) => (event.type === 'agent.home.projection' ? [event.payload] : []));
+
+  async function answerHome(device: Device, payload: AgentHomeProjectionPayload, outcome = 'applied', path = payload.requestId) {
+    const { requestId, agentRef, projectionHash } = payload;
+    const body = JSON.stringify({ requestId, agentRef, projectionHash, outcome });
+    const response = await device.request(stage.host, `/byok/agent-home-projections/${path}/completion`, { method: 'PUT', body });
+    return [response.status, response.status === 500 ? null : await response.json()];
+  }
 
   async function running(device: Device, run: string, more?: Parameters<Stage['submit']>[2]) {
     await submit(device, run, more);
@@ -262,41 +280,147 @@ export function messageCases(stage: Stage): void {
   it('keeps one text for each agent on a device, and takes the answer to the newest one', async () => {
     const device = await pair(tenantId('app-home'));
     const { tenant, id } = device;
-    const projection = (text: string, hostRevision: number) =>
-      ({ requestId: randomUUID(), agentRef: HOME_AGENT, projectionHash: SHA, hostRevision, projection: { text } });
-    const [older, newer] = [projection('private older', 1), projection('private newer', 2)];
-    await expect(stage.host.runs.projectHome(tenant, id, older, now())).rejects.toMatchObject({ code: 'agent_capability_missing' });
-    await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection', 'agent-home-projection-host-revision']);
-    expect(await stage.host.runs.projectHome(tenant, id, older, now())).toMatchObject({ status: 'pending' });
+    const give = (text: string) => stage.host.runs.giveHome(tenant, id, HOME_AGENT, text, now());
+    const homeNow = async () => (await Home.load(stage.host.store, tenant, id, HOME_AGENT))!.home;
+    await expect(give('private older')).rejects.toMatchObject({ code: 'agent_capability_missing' });
+    expect(await Home.load(stage.host.store, tenant, id, HOME_AGENT)).toBeNull();
+    await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection']);
+
+    const older = await give('private older');
+    expect(older.home).toMatchObject({ installation: id, agent: HOME_AGENT, text: 'private older', isThere: false, refusedAt: null, waitsSince: now() });
     const first = await device.poll(stage.host);
-    expect(first.body.events).toMatchObject([{ type: 'agent.home.projection', payload: older }]);
+    const json = '{"persona":"private older","schemaVersion":"bot-profile.v1"}';
+    expect(first.body.events).toMatchObject([{ type: 'agent.home.projection', payload: {
+      agentRef: { agentId: HOME_AGENT, profileRevision: String(older.home.revision) },
+      projection: JSON.parse(json), projectionHash: `sha256:${createHash('sha256').update(json).digest('hex')}`,
+    } }]);
+    stage.clock.advance(1_000);
+    expect((await give('private older')).check).toEqual(older.check);
     expect((await device.poll(stage.host)).text).toBe(first.text);
-    await stage.host.runs.projectHome(tenant, id, older, now());
-    await expect(stage.host.runs.projectHome(tenant, id, { ...older, projection: { text: 'changed' } }, now()))
-      .rejects.toMatchObject({ code: 'agent_home_projection_request_conflict' });
-    await stage.host.runs.projectHome(tenant, id, newer, now());
-    // The call for the older text can be repeated late.
-    await expect(stage.host.runs.projectHome(tenant, id, older, now())).rejects.toMatchObject({ code: 'agent_home_projection_request_conflict' });
-    expect((await device.poll(stage.host)).body.events.map(({ payload }) => payload)).toEqual([newer]);
+    // Also when the clock of the Host stands still.
+    stage.clock.advance(-1_000);
+    const newer = await give('private newer');
+    expect(newer.home.revision).toBe(older.home.revision + 1n);
+    expect((await Home.load(stage.host.store, tenant, id, HOME_AGENT))?.check).toEqual(newer.check);
+    const asked = homePayloads(first)[0]!;
+    const [current, ...others] = homePayloads(await device.poll(stage.host));
+    expect([current!.agentRef.profileRevision, others]).toEqual([String(newer.home.revision), []]);
     expect(privateRows(await dump(), device.tenant).join()).not.toContain('private older');
 
-    const answer = async ({ requestId }: typeof newer, outcome = 'applied', path = requestId) => {
-      const body = JSON.stringify({ requestId, agentRef: HOME_AGENT, projectionHash: SHA, outcome });
-      const response = await device.request(stage.host, `/byok/agent-home-projections/${path}/completion`, { method: 'PUT', body });
-      return [response.status, await response.json()];
-    };
-    expect(await answer(older)).toEqual([404, { error: 'agent_home_projection_request_not_found' }]);
-    expect(await answer(newer, 'applied', older.requestId)).toEqual([422, { error: 'agent_home_projection_receipt_mismatch' }]);
+    expect(await answerHome(device, asked)).toEqual([404, { error: 'agent_home_projection_request_not_found' }]);
+    expect(await answerHome(device, current!, 'applied', asked.requestId)).toEqual([422, { error: 'agent_home_projection_receipt_mismatch' }]);
     const readback = {
-      tenantId: tenant, deviceId: id, requestId: newer.requestId, agentRef: HOME_AGENT, projectionHash: SHA, status: 'applied', completedAt: at(),
+      tenantId: tenant, deviceId: id, requestId: current!.requestId, agentRef: current!.agentRef, projectionHash: current!.projectionHash,
+      status: 'applied', completedAt: at(),
     };
-    expect(await answer(newer)).toEqual([200, readback]);
+    expect(await answerHome(device, current!)).toEqual([200, readback]);
     stage.clock.advance(1_000);
-    expect(await answer(newer)).toEqual([200, readback]);
-    expect(await answer(newer, 'stale')).toEqual([409, { error: 'agent_home_projection_completion_conflict' }]);
-    expect(await stage.host.runs.homeProjection(tenant, id, newer)).toEqual(readback);
+    expect(await answerHome(device, current!)).toEqual([200, readback]);
+    expect(await answerHome(device, current!, 'stale')).toEqual([409, { error: 'agent_home_projection_completion_conflict' }]);
+    expect(await homeNow()).toMatchObject({ text: 'private newer', isThere: true, refusedAt: null, waitsSince: null });
     // The device can lose the answer and ask again from its old cursor.
     expect((await device.poll(stage.host, '?cursor=0')).body.events).toEqual([]);
+    expect((await give('private newer')).home.revision).toBe(newer.home.revision);
+
+    await give('private refused');
+    await answerHome(device, homePayloads(await device.poll(stage.host))[0]!, 'conflict');
+    const refused = await homeNow();
+    expect(refused).toMatchObject({ isThere: false, refusedAt: now(), waitsSince: null });
+    // Whoever gives it again asks the device again.
+    expect((await give('private refused')).home).toMatchObject({ refusedAt: null, waitsSince: now() });
+    expect((await homeNow()).revision).toBeGreaterThan(refused.revision);
+
+    // The limit counts the bytes of the whole JSON.
+    const limit = 65_536 - Buffer.byteLength('{"persona":"","schemaVersion":"bot-profile.v1"}');
+    const largest = `${'\u00e9'.repeat(Math.floor(limit / 2))}${'x'.repeat(limit % 2)}`;
+    expect([Home.fits(largest), Home.fits(`${largest}x`)]).toEqual([true, false]);
+    await expect(give(`${largest}x`)).rejects.toMatchObject({ code: 'coordination_input_invalid' });
+    expect((await homeNow()).text).toBe('private refused');
+  });
+
+  it('commits what a follower adds to the answer of a device about its text', async () => {
+    const product = (key: string, expected: number | null, text: string) => ({ area: 'product', key, expected, body: JSON.stringify(text) });
+    const heard: unknown[] = [];
+    let isBroken = true;
+    const follower: Follower = {
+      follow: () => ({}),
+      home: async (store, tenant, home, time) => {
+        if (isBroken) throw new Error('not now');
+        const row = (await store.loadRow(tenant, 'product', 'waiting'))!;
+        heard.push([home.text, home.isThere, time, JSON.parse(row.value)]);
+        // Somebody else writes the row in between.
+        if (heard.length === 1) await store.writeRows(tenant, { rows: [product('waiting', row.revision, 'changed')] });
+        return [product('waiting', row.revision, 'freed')];
+      },
+    };
+    await stage.restart({ follower });
+    expect(stage.host.runs.follower).toBe(follower);
+    const device = await pair(tenantId('app-home-follower'));
+    const { tenant, id } = device;
+    await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection']);
+    await stage.host.store.writeRows(tenant, { rows: [product('waiting', null, 'waits')] });
+    await stage.host.runs.giveHome(tenant, id, HOME_AGENT, 'private home', now());
+    const [payload] = homePayloads(await device.poll(stage.host));
+
+    expect((await answerHome(device, payload!))[0]).toBe(500);
+    expect((await Home.load(stage.host.store, tenant, id, HOME_AGENT))?.home.isThere).toBe(false);
+    isBroken = false;
+    for (let times = 0; times < 2; times += 1) expect(await answerHome(device, payload!)).toMatchObject([200, { status: 'applied' }]);
+    expect(heard).toEqual([['private home', true, now(), 'waits'], ['private home', true, now(), 'changed']]);
+    expect((await stage.host.store.loadRow(tenant, 'product', 'waiting'))?.value).toBe('"freed"');
+    expect((await Home.load(stage.host.store, tenant, id, HOME_AGENT))?.home.isThere).toBe(true);
+    await stage.restart();
+  });
+
+  it('gives a text once more after a run went without it', async () => {
+    await stage.restart({
+      follower: {
+        follow: async ({ store, tenant, said, change: { attempt }, now: time }) => {
+          if (said?.type !== 'task.complete') return {};
+          const { offer } = readRequest((await store.loadRequest(tenant, attempt!.run!))!);
+          const { home, check } = (await Home.load(store, tenant, attempt!.installation, HOME_AGENT))!;
+          const row = home.afterRun(check, offer.agentRef, said.payload.agentHomeProjection, time);
+          return row === null ? {} : { rows: [row] };
+        },
+      },
+    });
+    const device = await pair(tenantId('app-home-lost'));
+    const { tenant, id } = device;
+    await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection']);
+    const give = async () => (await stage.host.runs.giveHome(tenant, id, HOME_AGENT, 'private home', now())).home;
+    const takeHome = async () => {
+      const { revision } = await give();
+      const [payload] = homePayloads(await device.poll(stage.host)).slice(-1);
+      expect(payload!.agentRef.profileRevision).toBe(String(revision));
+      expect(await answerHome(device, payload!)).toMatchObject([200, { status: 'applied' }]);
+      return payload!;
+    };
+    let runs = 0;
+    /** Whether the device still has the text after a run that was offered with `agentRef` and had `text`. */
+    const isThereAfter = async (agentRef: AgentRef, text?: Pick<AgentHomeProjectionPayload, 'agentRef' | 'projectionHash'>) => {
+      const run = `home-lost-${runs += 1}`;
+      await submit(device, run, { offer: { ...OFFER, agentRef } });
+      const had = text === undefined ? {} : { agentHomeProjection: { profileRevision: text.agentRef.profileRevision, projectionHash: text.projectionHash } };
+      expect(await device.say(
+        stage.host,
+        about('task.claim', `${run}.1`, { deviceId: id, executor: EXECUTOR, agentRef, capabilities: { steer: true } }),
+        about('task.complete', `${run}.1`, { executor: EXECUTOR, summary: 'done', sessionRef: 'session', agentRef, ...had }),
+      )).toEqual(['accepted', 'accepted']);
+      return (await Home.load(stage.host.store, tenant, id, HOME_AGENT))!.home.isThere;
+    };
+
+    const first = await takeHome();
+    expect(await isThereAfter(first.agentRef, first)).toBe(true);
+    // This run was offered before the text came.
+    expect(await isThereAfter({ ...first.agentRef, profileRevision: '1' })).toBe(true);
+    expect(await isThereAfter(first.agentRef)).toBe(false);
+    const second = await takeHome();
+    // A second time is no reason, until a run shows that the device uses the text.
+    expect(await isThereAfter(second.agentRef, { ...second, projectionHash: SHA })).toBe(true);
+    expect((await give()).revision).toBe(BigInt(second.agentRef.profileRevision));
+    expect(await isThereAfter(second.agentRef, second)).toBe(true);
+    expect(await isThereAfter(second.agentRef)).toBe(false);
+    await stage.restart();
   });
 
   it('prepares an input once, and lets go of it after its time', async () => {
@@ -416,8 +540,7 @@ export function messageCases(stage: Stage): void {
     const device = await pair(tenantId('app-revoke'));
     const { tenant, id } = device;
     await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection']);
-    const home = { requestId: randomUUID(), agentRef: HOME_AGENT, projectionHash: SHA, projection: { text: 'private home' } };
-    await stage.host.runs.projectHome(tenant, id, home, now());
+    await stage.host.runs.giveHome(tenant, id, HOME_AGENT, 'private home', now());
     await running(device, 'revoke-holder');
     await submit(device, 'revoke-queued');
     let commits = 0;

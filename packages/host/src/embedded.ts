@@ -6,7 +6,7 @@
  */
 import type { TenantId } from '@byok-sdk/kernel';
 import { MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
-import type { MaintenanceReport, PairingCodeInfo, RateLimiterOptions } from '@byok-sdk/store';
+import type { MaintenanceReport, PairingCodeInfo, RateLimiterOptions, RunStore } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import { type InputImageBlobRef, VERSION, pairDeviceDigest } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES, byokBlobContentPath } from '@byok-sdk/wire/internal';
@@ -36,6 +36,12 @@ export interface EmbeddedHostOptions extends Omit<AppOptions, Composed> {
   readonly path: string;
   /** How long the content of an ended run stays, at least seven days. After that, only the outcome is left. */
   readonly keepMs: bigint;
+  /**
+   * Puts something around the store of the runs, for example to refuse a commit. The result has to do
+   * everything else as the given one does. `writeRows` is a `commit` without runs. `forgetRun` and
+   * `dropAcknowledged` write too, and neither of them goes through `commit`.
+   */
+  readonly store?: (store: RunStore) => RunStore;
   /** Without it, a restart ends every access token, and the devices get new ones. */
   readonly tokenSigner?: AppOptions['tokenSigner'];
   readonly follower?: Follower;
@@ -82,7 +88,7 @@ export interface EmbeddedHost {
 }
 
 export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<EmbeddedHost> {
-  const { productId, path, keepMs, tokenSigner, follower, agentMessage, rateLimit, onRateLimited, maintenanceIntervalMs, healthz, ...rest } = options;
+  const { productId, path, keepMs, store = (own) => own, tokenSigner, follower, agentMessage, rateLimit, onRateLimited, maintenanceIntervalMs, healthz, ...rest } = options;
   const intervalMs = maintenanceIntervalMs ?? DEFAULT_MAINTENANCE_INTERVAL_MS;
   assertMaintenanceInterval(intervalMs);
   if (keepMs < MIN_RUN_KEEP_MS) throw new RangeError(`keepMs (${keepMs}) must be at least ${MIN_RUN_KEEP_MS} (7 days)`);
@@ -123,7 +129,7 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
   let app: App;
   let runs: Runs;
   try {
-    runs = new Runs(composition.runs, {
+    runs = new Runs(store(composition.runs), {
       devices: stores.devices,
       drafts: stores.agentMessageDraft,
       board: core.board,

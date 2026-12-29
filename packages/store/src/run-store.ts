@@ -76,6 +76,13 @@ export interface RowChange {
   readonly places?: readonly Place[];
   /** Wake timestamp (`bigint` ms) indexed in `waking_rows`, or `null` / absent for none. */
   readonly wake?: bigint | null;
+  /**
+   * The committed objects that this row names, such as the images of a message whose run does not exist
+   * yet. They replace what the row held before, so an empty list lets go of everything. Without this
+   * field the row keeps what it holds. A run holds what it uses for itself, so its end takes nothing
+   * from the row. Only a {@link RunStore} can hold objects.
+   */
+  readonly holds?: readonly HeldObject[];
 }
 
 /** One run transition ready to persist inside a {@link RunCommit}. */
@@ -109,18 +116,28 @@ export interface RowMail {
   readonly attempt?: AttemptId;
 }
 
-/** A committed object that a run needs until {@link RunStore.forgetRun}, such as sealed content outside its request. */
-export interface BlobHold {
-  readonly run: RunId;
+/** An object that somebody needs. Clean-up leaves it alone. Without such a committed object, the commit fails with {@link ObjectNotHereError}. */
+export interface HeldObject {
   readonly hash: ContentHash;
   readonly byteSize: bigint;
   readonly contentType: string;
+}
+
+/** A committed object that a run needs until {@link RunStore.forgetRun}, such as sealed content outside its request. */
+export interface BlobHold extends HeldObject {
+  readonly run: RunId;
   /** Without such an object, the commit goes on and holds nothing for it. Otherwise it fails with {@link ObjectNotHereError}. */
   readonly ifHere?: true;
 }
 
 /** Who the references of {@link BlobHold} belong to in `object_reference`. */
 export const RUN_REFERENCE_KIND = 'run';
+/** Who the references of {@link RowChange.holds} belong to. */
+export const ROW_REFERENCE_KIND = 'row';
+
+export function rowReferenceId({ area, key }: RowKey): string {
+  return JSON.stringify([area, key]);
+}
 
 /** A stored message. The sequence numbers of one installation start at 1 and grow by 1. */
 export interface Delivery {
@@ -146,7 +163,7 @@ export const HELD_BY_NO_RUN = 'The run of a hold was forgotten';
 /**
  * Everything written in ONE durable transaction: run changes in order,
  * read-only row revision checks, row upserts + place index replacements,
- * holds on objects, and a message beside those of the runs. It fails with
+ * holds of runs and rows on objects, and a message beside those of the runs. It fails with
  * {@link ObjectNotHereError} when an object to hold is not committed, and with
  * {@link StoreConflictError} when the run that holds it was forgotten.
  */
@@ -304,6 +321,7 @@ export function validateRunCommit(commit: Commit): void {
         seen.add(id);
       }
     }
+    for (const object of row.holds ?? []) assertNoNulText(object.contentType, 'row.holds.contentType');
   }
   for (const hold of commit.holds ?? []) assertNoNulText(hold.contentType, 'hold.contentType');
   if (commit.mail !== undefined) {

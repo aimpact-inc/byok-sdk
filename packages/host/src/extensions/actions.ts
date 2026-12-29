@@ -256,11 +256,19 @@ export class Actions {
    * The asker reads its rows again: if they say that it started, it did.
    *
    * Repeating the call is safe at any time: it tells what is known and sends nothing.
+   *
+   * `signal` stops this action only. Before that commit, nothing starts and the call throws. After it,
+   * {@link Call.signal} is aborted and nobody waits any longer. The action may have happened, so it stays
+   * open until {@link advance} finds out, and it is not run again.
    */
   async start(
     tenant: TenantId,
     request: Request,
-    { rows = [], checks = [] }: { readonly rows?: readonly RowChange[]; readonly checks?: readonly RowCheck[] } = {},
+    { rows = [], checks = [], signal }: {
+      readonly rows?: readonly RowChange[];
+      readonly checks?: readonly RowCheck[];
+      readonly signal?: AbortSignal;
+    } = {},
   ): Promise<Progress> {
     const before = await this.#repeated(tenant, request);
     if (before !== null) return before;
@@ -276,7 +284,7 @@ export class Actions {
     };
     let credential: Credential | null;
     try {
-      credential = await this.#credential(tenant, offered, request);
+      credential = await this.#credential(tenant, offered, request, signal);
     } catch (error) {
       return orRepeated(error);
     }
@@ -290,12 +298,12 @@ export class Actions {
       throw error;
     }
     // From here on only this call may run it, until the time is over.
-    let outcome: Outcome = await this.#ask(tenant, request, credential, until, (call) => offered.run(call));
+    let outcome: Outcome = await this.#ask(tenant, request, credential, until, (call) => offered.run(call), signal);
     let unclear: Unclear | null = null;
     if (outcome.kind === 'unknown') {
       unclear = { told: outcome.why.slice(0, WHY_MAX_CHARS) };
       this.#log(request, outcome);
-      outcome = await this.#look(tenant, request);
+      if (signal?.aborted !== true) outcome = await this.#look(tenant, request, signal);
     }
     return this.#learn(tenant, request, outcome, unclear);
   }
@@ -337,12 +345,12 @@ export class Actions {
     if (state.kind === 'known') await this.#learn(tenant, request, { kind: 'unknown', why: '' }, null);
   }
 
-  async #look(tenant: TenantId, request: Request): Promise<Outcome> {
+  async #look(tenant: TenantId, request: Request, signal?: AbortSignal): Promise<Outcome> {
     let outcome: Outcome & { readonly error?: string };
     try {
       const offered = this.#options.registry.action(request.action);
-      const credential = await this.#credential(tenant, offered, request);
-      outcome = await this.#ask(tenant, request, credential, this.#now() + LOOK_MS, (call) => offered.find(call));
+      const credential = await this.#credential(tenant, offered, request, signal);
+      outcome = await this.#ask(tenant, request, credential, this.#now() + LOOK_MS, (call) => offered.find(call), signal);
     } catch (error) {
       outcome = { kind: 'unknown', why: FAILED, error: reasonOf(error) };
     }
@@ -359,8 +367,8 @@ export class Actions {
     }
   }
 
-  async #credential(tenant: TenantId, offered: Offered, request: Request): Promise<Credential | null> {
-    const credential = await this.#within(this.#now() + LOOK_MS, () => offered.credential(tenant, request.connection));
+  async #credential(tenant: TenantId, offered: Offered, request: Request, signal?: AbortSignal): Promise<Credential | null> {
+    const credential = await this.#within(this.#now() + LOOK_MS, () => offered.credential(tenant, request.connection), signal);
     if (credential === LATE) throw new ExtensionError('unavailable', 'the credentials cannot be read now');
     return credential;
   }
@@ -372,16 +380,20 @@ export class Actions {
     credential: Credential | null,
     until: number,
     ask: (call: Call) => Promise<Outcome>,
+    signal?: AbortSignal,
   ): Promise<Outcome & { readonly error?: string }> {
     const id = await hashedId({ domain: 'byok:action', tenant, key: request.key });
     const hide = (text: string): string => credential?.hide(text) ?? text;
     let outcome: Outcome | typeof LATE;
     try {
-      outcome = await this.#within(until, (signal) => ask({ tenant, id, input: request.input, credential, signal }));
+      outcome = await this.#within(until, (stop) => ask({ tenant, id, input: request.input, credential, signal: stop }), signal);
     } catch (error) {
       return { kind: 'unknown', why: FAILED, error: hide(reasonOf(error)) };
     }
-    if (outcome === LATE) return { kind: 'unknown', why: this.#options.signal?.aborted === true ? 'the Host stopped' : 'it ran out of time' };
+    if (outcome === LATE) {
+      const why = this.#options.signal?.aborted === true ? 'the Host stopped' : signal?.aborted === true ? 'it was stopped' : 'it ran out of time';
+      return { kind: 'unknown', why };
+    }
     return outcome.kind === 'done' ? { kind: 'done', receipt: hide(outcome.receipt) } : { kind: outcome.kind, why: hide(outcome.why) };
   }
 
@@ -441,11 +453,11 @@ export class Actions {
     return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as ActionRecord };
   }
 
-  /** Waits for the work until its time is over or the Host stops. */
-  async #within<T>(until: number, work: (signal: AbortSignal) => Promise<T>): Promise<T | typeof LATE> {
+  /** Waits for the work until its time is over, or the Host or `signal` stops it. */
+  async #within<T>(until: number, work: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T | typeof LATE> {
     const isLate = () => this.#now() >= until;
-    const { signal: stopping } = this.#options;
-    if (isLate() || stopping?.aborted === true) return LATE;
+    const stopping = AbortSignal.any([this.#options.signal, signal].filter((one) => one !== undefined));
+    if (isLate() || stopping.aborted) return LATE;
     const stop = new AbortController();
     let halt = (): void => undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -457,14 +469,14 @@ export class Actions {
       wait();
       halt = () => resolve(LATE);
     });
-    stopping?.addEventListener('abort', halt);
+    stopping.addEventListener('abort', halt);
     try {
       const done = await Promise.race([work(stop.signal), late]);
       // A computer that slept can wake up after the time is over, and somebody may have looked for the work already.
       return isLate() ? LATE : done;
     } finally {
       clearTimeout(timer);
-      stopping?.removeEventListener('abort', halt);
+      stopping.removeEventListener('abort', halt);
       stop.abort();
     }
   }

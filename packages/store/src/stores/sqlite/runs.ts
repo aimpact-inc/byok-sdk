@@ -26,6 +26,7 @@ import {
   ObjectNotHereError,
   RUN_ATTEMPT_EXTENSION_AREA,
   HELD_BY_NO_RUN,
+  ROW_REFERENCE_KIND,
   RUN_REFERENCE_KIND,
   type RowChange,
   type RunChange,
@@ -35,6 +36,7 @@ import {
   StoreNotRegisteredError,
   type Versioned,
   mailAttempt,
+  rowReferenceId,
   runLaneKey,
   validateRunCommit,
 } from '../../run-store.js';
@@ -215,6 +217,25 @@ function deliverInTx(db: DatabaseSync, tenant: TenantId, installation: Installat
     .run(tenant, installation, seq, mailAttempt(mail), JSON.stringify(mail));
 }
 
+/** Writes a row together with what it holds. */
+function putHoldingRowInTx(
+  db: DatabaseSync,
+  tenant: TenantId,
+  row: RowChange,
+  now: string,
+  metrics?: ExtensionRowMetrics,
+): void {
+  putRowInTx(db, tenant, row, metrics);
+  if (row.holds === undefined) return;
+  const id = rowReferenceId(row);
+  releaseReferencesInTransaction(db, tenant, ROW_REFERENCE_KIND, id, now);
+  for (const object of row.holds) {
+    if (!pinValidatedReferenceInTransaction(db, tenant, { ...object, refKind: ROW_REFERENCE_KIND }, id, now)) {
+      throw new ObjectNotHereError(object.hash);
+    }
+  }
+}
+
 function readDueRunsFromDb(
   db: DatabaseSync,
   column: 'wake' | 'ended',
@@ -251,7 +272,7 @@ function readDueRunsFromDb(
  * extension rows, index places, and mailbox messages in ONE `BEGIN IMMEDIATE` transaction.
  */
 export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore {
-  readonly #news = new RunNews();
+  private readonly news = new RunNews();
 
   constructor(runner: SqliteRowRunner, private readonly clock: Clock, options: { readonly metrics?: ExtensionRowMetrics } = {}) {
     super(runner, options.metrics);
@@ -328,10 +349,10 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
       for (const check of commit.checks) {
         checkRowInTx(db, tenant, check, this.metrics);
       }
-      for (const row of commit.rows) {
-        putRowInTx(db, tenant, row, this.metrics);
-      }
       const now = this.clock.now().toISOString();
+      for (const row of commit.rows) {
+        putHoldingRowInTx(db, tenant, row, now, this.metrics);
+      }
       const request = db.prepare('SELECT 1 FROM requests WHERE tenant_id = ? AND run = ?');
       for (const { run, ifHere, ...object } of commit.holds ?? []) {
         if (request.get(tenant, run) === undefined) throw new StoreConflictError(HELD_BY_NO_RUN);
@@ -344,17 +365,15 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
         deliverInTx(db, tenant, commit.mail.installation, { kind: 'row', ...commit.mail.mail });
       }
     });
-    this.#news.tellTenant(tenant);
+    this.news.tellTenant(tenant);
     for (const write of commit.runs) {
-      if (write.change.messages.length > 0) this.#news.tell(tenant, write.key.installation);
+      if (write.change.messages.length > 0) this.news.tell(tenant, write.key.installation);
     }
-    if (commit.mail !== undefined) this.#news.tell(tenant, commit.mail.installation);
+    if (commit.mail !== undefined) this.news.tell(tenant, commit.mail.installation);
   }
 
-  /** Rows that are written beside a run are news of the tenant too. */
-  override async writeRows(...input: Parameters<SqliteExtensionRowStore['writeRows']>): Promise<void> {
-    await super.writeRows(...input);
-    this.#news.tellTenant(input[0]);
+  override writeRows(...[tenant, { checks = [], rows }]: Parameters<RunStore['writeRows']>): Promise<void> {
+    return this.commit(tenant, { runs: [], checks, rows });
   }
 
   deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]> {
@@ -385,11 +404,11 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
   }
 
   async listen(tenant: TenantId, installation: InstallationId): Promise<News> {
-    return this.#news.listen(tenant, installation);
+    return this.news.listen(tenant, installation);
   }
 
   async listenTenant(tenant: TenantId): Promise<News> {
-    return this.#news.listenTenant(tenant);
+    return this.news.listenTenant(tenant);
   }
 
   due(now: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]> {
@@ -414,12 +433,13 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
       db.prepare('DELETE FROM requests WHERE tenant_id = ? AND run = ?').run(tenant, id);
       const forgetMessages = db.prepare('DELETE FROM mailbox WHERE tenant_id = ? AND attempt = ?');
       for (const attempt of runAttemptIds(run)) forgetMessages.run(tenant, attempt);
-      releaseReferencesInTransaction(db, tenant, RUN_REFERENCE_KIND, id, this.clock.now().toISOString());
+      const now = this.clock.now().toISOString();
+      releaseReferencesInTransaction(db, tenant, RUN_REFERENCE_KIND, id, now);
       for (const row of rows) {
-        putRowInTx(db, tenant, row, this.metrics);
+        putHoldingRowInTx(db, tenant, row, now, this.metrics);
       }
     });
-    this.#news.tellTenant(tenant);
+    this.news.tellTenant(tenant);
   }
 
   nextWake(): Promise<bigint | null> {

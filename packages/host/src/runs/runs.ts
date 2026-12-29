@@ -1,4 +1,5 @@
 import {
+  type AgentId,
   type AttemptId,
   type Change,
   type ContentHash,
@@ -36,8 +37,6 @@ import {
   type AgentContentReceiptPayload,
   type AgentEgressReliablePayload,
   type AgentHomeProjectionCompletionRequest,
-  type AgentHomeProjectionPayload,
-  AgentHomeProjectionPayloadSchema,
   type AgentHomeProjectionReadback,
   type AgentInputPreparationPayload,
   AgentInputPreparationPayloadSchema,
@@ -53,7 +52,6 @@ import {
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
 import { AgentContentReadPayloadSchema, E2eeKeyPackageAvailablePayloadSchema, TaskSteerPayloadSchema } from '@byok-sdk/wire/internal';
-import type { AgentHomeProjectionReceiptInput } from '../agent-home-projections.js';
 import type { AgentMessageConsumers } from '../agent-message-disposition.js';
 import { hashedId } from '../offer-identity.js';
 import { sealedCiphertextRef } from '../sealed-ciphertext.js';
@@ -62,7 +60,7 @@ import { AGENT_MESSAGES, type AgentMessage, AgentMessageRefusedError, loadAgentM
 import { type WaitingApproval, awaitApproval, closedApprovals, decideApproval, resolveApproval, waitingApproval } from './approvals.js';
 import { CONTENT_READS, type ContentRecord, type EgressRecord, completeContentRead, egress, loadReport, readContent, recordEgress } from './egress.js';
 import { type AttemptFacts, factRows, readFacts, recordFirstOutput } from './facts.js';
-import { completeHomeProjection, forgetDeviceRows, homeProjection, projectHome } from './homes.js';
+import { type GivenHome, type Home, completeHomeProjection, forgetDeviceRows, giveHome } from './homes.js';
 import { notifyKeyPackage } from './key-packages.js';
 import { completeInputPreparation, inputPreparation, prepareInput, prunePreparations } from './preparations.js';
 import { FORGOTTEN, type PayloadOf, agentKey, loadAttempt, untilWritten } from './rows.js';
@@ -109,6 +107,12 @@ export interface Follower {
    * revocation from ever being written: it throws only for what can pass.
    */
   follow(step: Followed): Added | Promise<Added>;
+  /**
+   * Rows for the commit that stores what a device did with the text of {@link Runs.giveHome}. `home` has
+   * the answer already. As in {@link follow}, a lost race calls it again, and it throws only for what
+   * can pass.
+   */
+  home?(store: RunStore, tenant: TenantId, home: Home, now: bigint): readonly RowChange[] | Promise<readonly RowChange[]>;
 }
 
 /** A step that the product takes. */
@@ -131,7 +135,8 @@ export interface Failure {
 /** The work of users for their devices. Every method that takes `now` takes milliseconds since 1970. */
 export class Runs {
   readonly #devices: Pick<DeviceDirectory, 'get'>;
-  readonly #follower: Follower | undefined;
+  /** What was given to hear of every step. */
+  readonly follower: Follower | undefined;
   readonly #agentMessage: AgentMessageConsumers | undefined;
   readonly #drafts: Pick<AgentMessageDraftStore, 'delete'>;
   readonly #board: Pick<CoreStores['board'], 'remove'>;
@@ -152,7 +157,7 @@ export class Runs {
     this.#devices = options.devices;
     this.#drafts = options.drafts;
     this.#board = options.board;
-    this.#follower = options.follower;
+    this.follower = options.follower;
     this.#agentMessage = options.agentMessage;
   }
 
@@ -317,20 +322,22 @@ export class Runs {
     return recordFirstOutput(this.store, tenant, attempt, iso(now));
   }
 
-  /** Asks the device to put a text before every run of an agent. A newer one replaces it. */
-  async projectHome(tenant: TenantId, installation: InstallationId, projection: AgentHomeProjectionPayload, now: bigint): Promise<AgentHomeProjectionReadback> {
-    const request = AgentHomeProjectionPayloadSchema.parse(projection);
-    await this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.home.projection', request));
-    return projectHome(this.store, tenant, installation, request, iso(now));
+  /**
+   * Gives a device the text that it puts before every run of an agent. A newer one replaces it. It
+   * changes nothing while the device has this text or owes the answer about it, so the caller may repeat
+   * it. Offers of the agent name {@link Home.revision}. It throws `coordination_input_invalid` for a text
+   * that no device takes, see {@link Home.fits}, and `agent_capability_missing` when the program of the
+   * device is too old.
+   */
+  giveHome(tenant: TenantId, installation: InstallationId, agent: AgentId, text: string, now: bigint): Promise<GivenHome> {
+    return giveHome(this.store, tenant, installation, agent, text, now, (request) =>
+      this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.home.projection', request)));
   }
 
-  homeProjection(tenant: TenantId, installation: InstallationId, input: AgentHomeProjectionReceiptInput): Promise<AgentHomeProjectionReadback | undefined> {
-    return homeProjection(this.store, tenant, installation, input);
-  }
-
-  /** Records the answer of the device to {@link projectHome}. */
+  /** Records the answer of the device to {@link giveHome}. */
   completeHomeProjection(tenant: TenantId, installation: InstallationId, receipt: AgentHomeProjectionCompletionRequest, now: bigint): Promise<AgentHomeProjectionReadback> {
-    return completeHomeProjection(this.store, tenant, installation, receipt, iso(now));
+    return completeHomeProjection(this.store, tenant, installation, receipt, now, async (home) =>
+      await this.follower?.home?.(this.store, tenant, home, now) ?? []);
   }
 
   /** Asks the device to count and freeze an input before a run is offered. */
@@ -527,7 +534,7 @@ export class Runs {
           }
         }
         const added = await join?.(change) ?? {};
-        const followed = await this.#follower?.follow({
+        const followed = await this.follower?.follow({
           store: this.store, tenant, step, ...(said === undefined ? {} : { said }), change, added, now,
         }) ?? {};
         const checks: RowCheck[] = [];
