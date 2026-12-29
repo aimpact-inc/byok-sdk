@@ -11,7 +11,7 @@ import {
   type QuestionEnd, type Reactions, Refused, type Replaced, type Reply, type Root, type Rule, type Scope, type Setup, type Slots, type Thread,
   type Turn, type TurnEnd, decide, decideOnce, isMain, nextTurn, slotsKey,
 } from '../rules/index.js';
-import { BotError } from './error.js';
+import { BotError, toBotError } from './error.js';
 import { type Act, type Intent, claimOf, commandOf } from './intent.js';
 import { untoldNews } from './news.js';
 import { type Cleaned, cleanReceipts } from './retention.js';
@@ -489,10 +489,6 @@ function ruled(decision: () => Decision): Decision {
   } catch (error) {
     throw toBotError(error);
   }
-}
-
-function toBotError(error: unknown): unknown {
-  return error instanceof Refused ? new BotError({ refusal: error.refusal }) : error;
 }
 
 function isOf(start: Start, work: TurnRun): boolean {

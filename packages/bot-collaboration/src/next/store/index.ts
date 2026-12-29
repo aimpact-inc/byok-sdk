@@ -8,5 +8,7 @@ export { endOfAction, follow, introduced } from './follow.js';
 export type { Act, Intent, PassOn } from './intent.js';
 export type { News, NewsItem } from './news.js';
 export { NEWS, newsAfter, untoldCards } from './news.js';
+export type { Profile } from './profile.js';
+export { PROFILES, ownerOf } from './profile.js';
 export type { Cleaned } from './retention.js';
 export type { Find } from './rows.js';
