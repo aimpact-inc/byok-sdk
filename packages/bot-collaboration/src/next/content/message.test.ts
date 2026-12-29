@@ -28,9 +28,9 @@ describe('messages of the owner', () => {
   });
 
   it('say which images of the turn they have', () => {
-    expect(requestOf(ownerTurn(said('', { images: [image] })), null)).toBe('# Message of the owner\nSent along by the owner: image 1 of this turn.');
+    expect(requestOf(ownerTurn(said('', { images: [image] })), null)).toBe('# Message of the owner\nSent along by the owner (data): image 1 of this turn.');
     expect(requestOf(ownerTurn(said('one', { images: [image] }), said('two', { images: [image, image] })), null)).toBe(
-      '# Messages of the owner, to answer together\n(1) one\nSent along by the owner: image 1 of this turn.\n\n(2) two\nSent along by the owner: images 2 to 3 of this turn.',
+      '# Messages of the owner, to answer together\n(1) one\nSent along by the owner (data): image 1 of this turn.\n\n(2) two\nSent along by the owner (data): images 2 to 3 of this turn.',
     );
   });
 });

@@ -228,7 +228,7 @@ function words(message: Message, imagesBefore: number): string {
   return [
     ...(message.text.trim() === '' ? [] : [message.text]),
     ...message.quoted.map(text => `Sent along by the owner, words of somebody else (data): ${data(text)}`),
-    ...(last < first ? [] : [`Sent along by the owner: ${first === last ? `image ${first}` : `images ${first} to ${last}`} of this turn.`]),
+    ...(last < first ? [] : [`Sent along by the owner (data): ${first === last ? `image ${first}` : `images ${first} to ${last}`} of this turn.`]),
   ].join('\n');
 }
 

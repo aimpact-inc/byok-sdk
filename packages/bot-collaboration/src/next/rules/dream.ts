@@ -208,7 +208,10 @@ export function dreamRecord(occurrence: DreamOccurrence, end: TurnEnd | null): D
   };
 }
 
-/** The last turn that a dream has covered after this night. Only a dream that succeeded moves it. */
+/**
+ * The last turn that a dream has covered after this night. Only a dream that succeeded moves it. Ask only for the
+ * newest night whose offer has a `through`: any other one gives `null`, and the history would start again.
+ */
 export function dreamCursor(occurrence: DreamOccurrence, end: TurnEnd | null): TurnId | null {
   if (occurrence.offered === null) return null;
   return end?.ending.kind === 'succeeded' ? occurrence.offered.through : occurrence.offered.after;
