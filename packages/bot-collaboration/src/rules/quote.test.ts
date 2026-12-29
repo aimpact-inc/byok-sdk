@@ -9,7 +9,7 @@ const main = found(world.threads, MAIN);
 const own = found(world.turns, 't0');
 
 function reply(ending: Ending): Forwarded {
-  return { kind: 'reply', thread: main, turn: own, end: { turn: own.id, at: NOW, ending, claimed: true, refused: [] }, text: 'Done' };
+  return { kind: 'reply', thread: main, turn: own, end: { turn: own.id, at: NOW, ending, claimed: true, refused: [], memoryChanged: [] }, text: 'Done' };
 }
 
 /** The turn that the owner makes when he passes this on. */

@@ -106,7 +106,7 @@ function ownerForward({ args: { quoted, ref, target }, before, after, error }: R
   const [named] = quoted;
   const [added] = rowsOf(after.turns);
   const turn: Turn = { ...askingTurn(named.id), thread: threadId(named.threadId), source: sourceOf(named) };
-  const end: TurnEnd = { turn: turn.id, at: 0, ending: { kind: 'succeeded', note: null }, claimed: true, refused: [] };
+  const end: TurnEnd = { turn: turn.id, at: 0, ending: { kind: 'succeeded', note: null }, claimed: true, refused: [], memoryChanged: [] };
   const what: Forwarded = ref.inputId === undefined
     ? { kind: 'reply', thread: plainThread(named.threadId, 'main'), turn, end, text: target.body?.text ?? '' }
     : { kind: 'message', turn, id: ref.inputId };

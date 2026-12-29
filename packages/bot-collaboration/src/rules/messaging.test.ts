@@ -41,7 +41,7 @@ const about: About = {
 const send = { action: { name: 'send', contract: 'x', repeatable: true }, target: { kind: 'no_account' as const } };
 
 function ended(ending: Ending): Row {
-  return { kind: 'turn_end', row: { turn: event.id, at: 1, ending, claimed: true, refused: [] } };
+  return { kind: 'turn_end', row: { turn: event.id, at: 1, ending, claimed: true, refused: [], memoryChanged: [] } };
 }
 
 const succeeded = ended({ kind: 'succeeded', note: null });

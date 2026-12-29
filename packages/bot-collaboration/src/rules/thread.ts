@@ -218,7 +218,7 @@ export interface Last {
   readonly next: TurnId | null;
   readonly seen: boolean;
   readonly reset: Reset | null;
-  /** Files of the Bot's memory that a worker changed although it may only read them. */
+  /** As in `TurnEnd`. */
   readonly memoryChanged: readonly string[];
 }
 
@@ -564,7 +564,7 @@ function endWaiting(
 }
 
 function endOfWaiting(turn: TurnId, ending: Ending, at: number): Row {
-  return { kind: 'turn_end', row: { turn, at, ending, claimed: false, refused: [] } };
+  return { kind: 'turn_end', row: { turn, at, ending, claimed: false, refused: [], memoryChanged: [] } };
 }
 
 function hasRoom(queue: readonly Queued[], asks: readonly Ask[]): boolean {

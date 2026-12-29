@@ -2,7 +2,7 @@
 import type { TenantId } from '@byok-sdk/kernel';
 import type { RowCheck, RunStore } from '@byok-sdk/store';
 import {
-  type Cause, type Earlier, HISTORY_TURNS, type OpenRequest, type Proposable, type Reported, type RoutineShown, type State, type ThreadShown, cut, data,
+  ANSWER_SHOWN_BYTES, type Cause, type Earlier, HISTORY_TURNS, type OpenRequest, type Proposable, type Reported, type RoutineShown, type State, type ThreadShown, cut, data,
   endedLine, openCard, openQuestion, requestOf,
 } from '../content/index.js';
 import type { CardId, TurnId } from '../ids.js';
@@ -15,8 +15,6 @@ import { ANSWERS, answersOf } from './rows.js';
 
 /** Open threads that the main thread hears of. */
 const THREADS_SHOWN = 16;
-/** Of the end of each of them. */
-const LAST_BYTES = 400;
 
 /** What a turn hears beside the state of the Host. */
 export interface Context {
@@ -71,7 +69,7 @@ async function causeOf(reader: Reader, tenant: TenantId, { source }: Turn): Prom
       return question && end && { kind: 'answer', question, end };
     }
     case 'action': return cardCause(reader, tenant, source.card);
-    case 'reports': return { kind: 'reports', threads: await reported(reader, tenant, source.of) };
+    case 'reports': return { kind: 'reports', turns: await reported(reader, tenant, source.of) };
     case 'owner':
     case 'event':
     case 'dream':
@@ -86,21 +84,18 @@ async function cardCause(reader: Reader, tenant: TenantId, id: CardId): Promise<
   return card && end && { kind: 'card', card, end };
 }
 
-/** The threads of these turns, as they are now. */
+/** Each turn with its own end and answer, because its thread can have gone on since. */
 async function reported(reader: Reader, tenant: TenantId, of: readonly TurnId[]): Promise<readonly Reported[]> {
-  const ids = new Set<Thread['id']>();
+  const turns: Reported[] = [];
   for (const id of of) {
     const turn = await reader.turn(tenant, id);
-    if (turn) ids.add(turn.thread);
+    const end = await reader.turnEnd(tenant, id);
+    const thread = turn && await reader.thread(tenant, turn.thread);
+    if (!thread || !end) continue;
+    const answer = await load(reader.store, tenant, ANSWERS, id);
+    turns.push({ thread: thread.id, title: thread.title, end, answer: answer && answer.value.text });
   }
-  const threads: Reported[] = [];
-  for (const id of ids) {
-    const thread = await reader.thread(tenant, id);
-    if (!thread) continue;
-    const memoryChanged = thread.last && of.includes(thread.last.turn) ? thread.last.memoryChanged : [];
-    threads.push({ id, title: thread.title, status: statusOf(thread), memoryChanged });
-  }
-  return threads;
+  return turns;
 }
 
 /** Whether the owner has not cleared the context since then. */
@@ -157,9 +152,9 @@ async function openRequestsOf(bots: Reader, tenant: TenantId, thread: Thread): P
 
 async function lastOf(store: RunStore, tenant: TenantId, { last }: Thread): Promise<string | null> {
   if (last === null) return null;
-  if (last.ending.kind === 'failed') return cut(data(last.ending.failure), LAST_BYTES);
+  if (last.ending.kind === 'failed') return cut(data(last.ending.failure), ANSWER_SHOWN_BYTES);
   const answer = await load(store, tenant, ANSWERS, last.turn);
-  return answer && cut(answer.value.text, LAST_BYTES);
+  return answer && cut(answer.value.text, ANSWER_SHOWN_BYTES);
 }
 
 function statusOf(thread: Thread): string {

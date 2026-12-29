@@ -62,8 +62,27 @@ describe('a conversation', () => {
     await stage.restart();
     const second = await stage.offer();
     expect(second.session).toBe('s1');
-    expect(second.text).toMatch(/# News of your threads \(data\)\nThread "Work" \(.*\): done, the owner has not seen it\.$/);
-    expect(second.text).toContain('"last":"all of it"');
+    expect(second.text).toMatch(
+      /# News of your threads \(data\)\nThread "Work" \(.*\): {"ended":"done","answer":"half of it"}\.\nThread "Work" \(.*\): {"ended":"done","answer":"all of it"}\.$/,
+    );
+    expect(second.text).toContain('"status":"done, the owner has not seen it"');
+  });
+
+  it('the main thread hears the answer of the turn that it is told of, also when the thread has gone on since', async () => {
+    stage = await Stage.open();
+    await stage.says('do it');
+    await stage.completes(await stage.offer(), 'Work does it', { session: 's1', document: opens('Work') });
+    const work = await stage.offer();
+    const thread = (await stage.open())[0]!.id;
+    await stage.completes(work, 'the result', { session: 's2', memoryChanged: ['MEMORY.md'] });
+    await stage.says('something else', { thread });
+    await stage.completes(await stage.offer(), 'about something else', { session: 's2' });
+    await stage.commands({ kind: 'close_thread', thread });
+
+    stage.clock.advance(REPORT_MS);
+    const news = await stage.offer();
+    expect(news.text).toMatch(/\nThread "Work" \(.*\): {"ended":"done","answer":"the result"}\. It changed your memory: "MEMORY\.md"\.$/);
+    expect(news.text).not.toContain('about something else');
   });
 
   it('starts a new session when the main thread gets the tools of a task, and when it loses them', async () => {

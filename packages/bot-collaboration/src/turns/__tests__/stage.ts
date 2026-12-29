@@ -206,6 +206,8 @@ export interface Result {
   readonly session?: string;
   readonly document?: unknown;
   readonly usage?: TerminalInferenceUsage;
+  /** Files of the memory that it changed although it may only read them. */
+  readonly memoryChanged?: readonly string[];
 }
 
 /** Changes a store so that its commits, or all of its writes, fail while `isBroken` says so, as if the process died before. */
@@ -447,7 +449,7 @@ export class Stage {
   }
 
   /** The device completes a run that it has claimed. */
-  async reports(of: Offered, text: string, { session = 'session', document, usage: used }: Result = {}): Promise<void> {
+  async reports(of: Offered, text: string, { session = 'session', document, usage: used, memoryChanged }: Result = {}): Promise<void> {
     const { attempt, offer: { agentRef } } = of;
     const { agentRef: { profileRevision }, projectionHash } = this.introduction(agentRef.agentId);
     await this.tells(about('task.complete', attempt, {
@@ -458,6 +460,7 @@ export class Stage {
       agentRef,
       usage: used ?? usage({ runtime: 'codex', promptTokens: 5, completionTokens: 2, durationMs: 9 }),
       ...(document === undefined ? {} : { document }),
+      ...(memoryChanged === undefined ? {} : { agentHomeMemoryChange: { outcome: 'reader-attributed', paths: [...memoryChanged] } }),
       ...(this.hasLost ? {} : { agentHomeProjection: { profileRevision, projectionHash } }),
     }));
   }

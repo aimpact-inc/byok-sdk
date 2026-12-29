@@ -80,6 +80,8 @@ export interface TurnEnd {
   readonly claimed: boolean;
   /** What the turn asked for and did not get. */
   readonly refused: readonly Denied[];
+  /** Files of the memory that it changed although it may only read them. */
+  readonly memoryChanged: readonly string[];
 }
 
 export type Ending =

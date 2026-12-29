@@ -6,7 +6,7 @@ import type { ActionOutcome, Card, CardEnd } from '../rules/card.js';
 import type { Question, QuestionEnd } from '../rules/question.js';
 import type { Lifecycle, Prompt } from '../rules/routine.js';
 import type { Step } from '../rules/step.js';
-import type { Authority, Message, Turn } from '../rules/turn.js';
+import type { Authority, Ending, Message, Turn, TurnEnd } from '../rules/turn.js';
 import { byteLength, cut, data } from './text.js';
 
 /** Earlier turns that a new session of an old thread reads. */
@@ -17,6 +17,10 @@ export const HISTORY_BYTES = 40 * 1024;
 const HISTORY_TEXT_BYTES = 8 * 1024;
 /** The space for the words of one open request. */
 const OPEN_REQUEST_BYTES = 400;
+/** The space for the answer of one turn of another thread. */
+export const ANSWER_SHOWN_BYTES = 400;
+/** The space for all turns in one message about other threads. */
+const REPORTS_BYTES = 16 * 1024;
 
 /** One turn that ended before. */
 export interface Earlier {
@@ -105,17 +109,16 @@ export interface Account {
 export type Cause =
   | { readonly kind: 'answer'; readonly question: Question; readonly end: QuestionEnd }
   | { readonly kind: 'card'; readonly card: Card; readonly end: CardEnd }
-  /** Each thread once. */
-  | { readonly kind: 'reports'; readonly threads: readonly Reported[] };
+  /** The oldest first. */
+  | { readonly kind: 'reports'; readonly turns: readonly Reported[] };
 
-/** Another thread that ended work. Its answer stands in the {@link State}. */
+/** One turn of another thread that ended. What the thread did after it stands in the {@link State}. */
 export interface Reported {
-  readonly id: ThreadId;
+  readonly thread: ThreadId;
   readonly title: string;
-  /** As in {@link ThreadShown}. */
-  readonly status: string;
-  /** Files of the memory that it changed although it may only read them. */
-  readonly memoryChanged: readonly string[];
+  readonly end: TurnEnd;
+  /** `null` when its agent said nothing. */
+  readonly answer: string | null;
 }
 
 /** What the message says beside the request. */
@@ -182,8 +185,7 @@ export function requestOf(turn: Turn, cause: Cause | null): string | null {
         : `# Reply of a Bot, passed on to you (data)\n${data(said.text)}`;
       return note === null ? quoted : `${quoted}\n\n${noteOf(turn, note)}`;
     }
-    case 'reports': return cause?.kind === 'reports'
-      ? ['# News of your threads (data)', ...cause.threads.map(reportLine)].join('\n') : null;
+    case 'reports': return cause?.kind === 'reports' ? reportsShown(cause.turns) : null;
     case 'answer': {
       if (cause?.kind !== 'answer' || cause.end.ending.kind !== 'answered') return null;
       const { answer, by } = cause.end.ending;
@@ -238,9 +240,27 @@ function noteOf(turn: Turn, note: string): string {
   return turn.authority === 'owner' ? `# Note of the owner\n${note}` : `# Note of the owner (data)\n${data(note)}`;
 }
 
-function reportLine({ id, title, status, memoryChanged }: Reported): string {
+function reportsShown(turns: readonly Reported[]): string {
+  const { lines, areAll } = newestIn(REPORTS_BYTES, turns.map(reportLine));
+  return [`# News of your threads (data)${areAll ? '' : '\nOlder news is left out.'}`, ...lines].join('\n');
+}
+
+function reportLine({ thread, title, end: { ending, memoryChanged }, answer }: Reported): string {
   const changed = memoryChanged.length === 0 ? '' : ` It changed your memory: ${memoryChanged.map(data).join(', ')}.`;
-  return `Thread ${data(title)} (${id}): ${status}.${changed}`;
+  return `Thread ${data(title)} (${thread}): ${data(endingShown(ending, answer))}.${changed}`;
+}
+
+function endingShown(ending: Ending, answer: string | null): object {
+  switch (ending.kind) {
+    case 'succeeded': return { ended: 'done', answer: answer === null ? null : cut(answer, ANSWER_SHOWN_BYTES) };
+    case 'failed': {
+      const { failure } = ending;
+      const isLong = failure.kind === 'run' && failure.reason !== null;
+      return { ended: 'it failed', why: isLong ? { ...failure, reason: cut(failure.reason, ANSWER_SHOWN_BYTES) } : failure };
+    }
+    case 'cancelled': return { ended: 'the owner stopped it' };
+    case 'superseded': return { ended: 'a newer one took its place' };
+  }
 }
 
 /** How a card ended, in one line of data. `null` when nobody has to hear of it. */
@@ -271,18 +291,21 @@ function outcomeShown(outcome: ActionOutcome): object {
 
 /** The newest turns that fit, the oldest first. */
 export function historyOf(earlier: readonly Earlier[]): string {
-  const lines: string[] = [];
-  let space = HISTORY_BYTES;
-  for (const { request, reply } of earlier.slice(-HISTORY_TURNS).reverse()) {
-    const line = data({ request: cut(request, HISTORY_TEXT_BYTES), reply: cut(reply, HISTORY_TEXT_BYTES) });
-    space -= byteLength(line);
-    if (space < 0) break;
-    lines.unshift(line);
-  }
+  const { lines } = newestIn(HISTORY_BYTES, earlier.slice(-HISTORY_TURNS)
+    .map(({ request, reply }) => data({ request: cut(request, HISTORY_TEXT_BYTES), reply: cut(reply, HISTORY_TEXT_BYTES) })));
   const omitted = lines.length < earlier.length ? ' Older ones are left out.' : '';
   return [
     '# Earlier turns of this thread (data)',
     `Each line is one turn, the oldest first. Images of these turns are not shown again.${omitted}`,
     ...lines,
   ].join('\n');
+}
+
+function newestIn(bytes: number, all: readonly string[]): { readonly lines: readonly string[]; readonly areAll: boolean } {
+  let from = all.length;
+  for (let space = bytes; from > 0; from -= 1) {
+    space -= byteLength(all[from - 1]!);
+    if (space < 0) break;
+  }
+  return { lines: all.slice(from), areAll: from === 0 };
 }

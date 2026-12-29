@@ -23,7 +23,7 @@ export { readAnswer } from './answer.js';
 export type { FinishedTurn, NightWork } from './dream.js';
 export { dreamRequest, withNightWork } from './dream.js';
 export type { Account, Beside, Cause, Earlier, Model, OpenRequest, Reported, RoutineShown, State, ThreadShown } from './message.js';
-export { HISTORY_TURNS, endedLine, messageOf, openCard, openQuestion, requestOf } from './message.js';
+export { ANSWER_SHOWN_BYTES, HISTORY_TURNS, endedLine, messageOf, openCard, openQuestion, requestOf } from './message.js';
 export type { DraftChoices, OutcomeOffer } from './outcome.js';
 export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX, checkDraft } from './outcome.js';
 export type { Proposable } from './schema.js';

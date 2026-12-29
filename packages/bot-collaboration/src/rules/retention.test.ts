@@ -7,7 +7,7 @@ import type { TurnEnd } from './turn.js';
 const WEEK = RECEIPT_KEEP_MS;
 const DONE: Reply = { kind: 'done' };
 const TURN: Reply = { kind: 'turn', turn: turnId('turn') };
-const end = (at: number, turn = 'turn'): TurnEnd => ({ turn: turnId(turn), at, ending: { kind: 'cancelled' }, claimed: false, refused: [] });
+const end = (at: number, turn = 'turn'): TurnEnd => ({ turn: turnId(turn), at, ending: { kind: 'cancelled' }, claimed: false, refused: [], memoryChanged: [] });
 
 it.each<[string, Reply, TurnEnd | null, number, number, number | 'forgotten' | 'too early']>([
   ['nothing before a week', DONE, null, WEEK, WEEK - 1, 'too early'],
