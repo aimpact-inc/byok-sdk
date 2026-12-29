@@ -1,0 +1,325 @@
+/** Data of 0.57.1, made by its own code (`fixtures/README.md`), taken over by this version. Files and SQLite only. */
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { botId } from '@byok-sdk/bot-collaboration/next';
+import { inspectSqliteStore } from '@byok-sdk/store/sqlite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { restoreSnapshot, snapshotStores, stampOf } from '../../recovery/stores.ts';
+import { BotsStage } from '../../test/bots-stage.test-support.ts';
+import { mainThread } from '../bots/contract.ts';
+import { ConversationService } from '../conversation/service.ts';
+import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
+import { inspectHostStore } from '../store/store.ts';
+import { POINTS, type Point, upgradeFrom057 } from './from-057.ts';
+
+const FIXTURE = fileURLToPath(new URL('./fixtures/0.57.1/', import.meta.url));
+const PRODUCT = 'com.example.upgrade';
+const OLD_VERSION = '0.1.0';
+
+type Row = Record<string, unknown>;
+class Stopped extends Error {}
+
+let folder: string;
+/** A computer on which the updater of 0.57 has just put this version. */
+let root: string;
+beforeEach(async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  folder = mkdtempSync(path.join(tmpdir(), 'from-057-'));
+  root = path.join(folder, 'user');
+  for (const copy of [root, path.join(folder, 'was')]) cpSync(FIXTURE, copy, { recursive: true });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+const layoutOf = (at = root) => ({ storeDir: path.join(at, 'sdk'), hostStorageRoot: at, scratchRoot: { path: path.join(at, 'sdk/tmp') } });
+const takeSnapshot = () => snapshotStores(layoutOf(), OLD_VERSION);
+const upgrade = (at = root, reached?: (point: Point) => void) => upgradeFrom057({
+  productId: PRODUCT, storeDir: layoutOf(at).storeDir, hostStorageRoot: at, stopped: (message, cause) => new Stopped(message, { cause }),
+  ...(reached === undefined ? {} : { reached }),
+});
+
+function reading<T>(file: string, read: (db: DatabaseSync) => T, readOnly = true): T {
+  const db = new DatabaseSync(file, { readOnly });
+  try {
+    return read(db);
+  } finally {
+    db.close();
+  }
+}
+const change = (sql: string, file = 'host/store.sqlite') => reading(path.join(root, file), db => { db.exec(sql); }, false);
+const rowsOf = (file: string, sql: string): Row[] => reading(file, db => db.prepare(sql).all().map(row => ({ ...row })));
+const newRows = (sql: string, at = root) => rowsOf(path.join(at, 'host/store.sqlite'), sql);
+/** SQLite writes beside a file that it reads, so nothing reads the fixture itself. */
+const oldRows = (sql: string, file = 'store') => rowsOf(path.join(folder, `was/host/${file}.sqlite`), sql);
+const devices = (at = root) => rowsOf(path.join(at, 'host/host.sqlite'), 'SELECT device_id, device_public_key, machine_id FROM device_directory');
+
+/** Every file with its content. The stamp in the names is the time of the update. */
+function files(at = root): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const name of readdirSync(at, { recursive: true, encoding: 'utf8' }).sort()) {
+    const file = path.join(at, name);
+    if (statSync(file).isFile()) found[name.replaceAll(path.sep, '/').replace(/aside-[\dTZ.-]+Z/u, 'aside')] = createHash('sha256').update(readFileSync(file)).digest('hex');
+  }
+  return found;
+}
+/** Without the snapshots, what a way back has set aside, and the lock. */
+const kept = (at = root) => Object.fromEntries(Object.entries(files(at)).filter(([name]) => !/^((host|sdk)\.aside\/|host\/snapshots\/|host\/from-057\.lock(-journal)?$)/u.test(name)));
+
+/** Leaves the last changes in the log of SQLite, as a process does that was killed. */
+function killedWhile(sql: string): void {
+  const store = path.join(root, 'host/store.sqlite'), aside = path.join(folder, 'killed');
+  reading(store, db => {
+    db.exec(sql);
+    for (const suffix of ['', '-wal', '-shm']) cpSync(store + suffix, path.join(aside, `store.sqlite${suffix}`));
+  }, false);
+  cpSync(aside, path.join(root, 'host'), { recursive: true });
+}
+
+describe('the data of 0.57', () => {
+  it('are the same after the update, except what now is in the Host', async () => {
+    await takeSnapshot();
+    await upgrade();
+    expect(await inspectHostStore(path.join(root, 'host/store.sqlite'))).toMatchObject({ verdict: 'accepted' });
+
+    for (const table of [
+      'report_turn_patches', 'page_versions', 'groups', 'bot_resources', 'bot_connectors', 'oauth_accounts', 'drive_folders', 'onedrive_root',
+      'onedrive_folders', 'artifact_saves', 'cli_artifact_saves', 'notion_account', 'notion_root', 'notion_bot_pages', 'notion_saves', 'wechat_account',
+      'effect_shots', 'inbound_mcp_keys', 'inbound_mcp_calls', 'remote_phones',
+    ]) {
+      const before = oldRows(`SELECT * FROM ${table}`);
+      expect(before, `the fixture has no ${table}`).not.toEqual([]);
+      expect(newRows(`SELECT * FROM ${table}`), table).toEqual(before);
+    }
+    for (const [table, columns] of [
+      ['bots', 'id, name, role, persona, model, preset, archived, created, toolsets, skills'],
+      ['widgets', 'id, bot_id, turn_id, component, record, actions, request'],
+      ['reports', 'id, bot_id, turn_id, spec, record, requests'],
+      ['pages', 'id, bot_id, turn_id, title, current_version'],
+    ] as const) expect(newRows(`SELECT ${columns} FROM ${table}`), table).toEqual(oldRows(`SELECT ${columns} FROM ${table}`));
+  });
+
+  it('are in the main chat of their Bot, at the time of the message that they followed', async () => {
+    await takeSnapshot();
+    await upgrade();
+    for (const table of ['widgets', 'reports', 'pages']) {
+      const made = newRows(`SELECT id, bot_id, thread_id, at FROM ${table}`);
+      expect(made.map(({ bot_id: bot, thread_id: thread }) => [bot, thread])).toEqual(made.map(({ bot_id: bot }) => [bot, `main/${String(bot)}`]));
+      for (const { id, at } of made) {
+        const [entry] = oldRows(`SELECT e.at FROM ${table} o JOIN entries e ON e.seq = o.anchor WHERE o.id = '${String(id)}'`);
+        if (entry !== undefined) expect(at, `${table} ${String(id)}`).toBe(entry.at);
+      }
+    }
+    // Nobody had said anything to this Bot: its page is as old as its first version.
+    expect(newRows(`SELECT at FROM pages WHERE bot_id = 'retired'`)).toEqual(oldRows(`SELECT v.created_at AS at FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.bot_id = 'retired'`));
+  });
+
+  it('keep the numbers of the next artifacts and the switches, and forget the topics', async () => {
+    await takeSnapshot();
+    await upgrade();
+    const meta = Object.fromEntries(newRows('SELECT key, value FROM meta').map(({ key, value }) => [key, value]));
+    expect(meta).toEqual({
+      schema: 21, widget_seq: 5, report_seq: 2, page_seq: 2, inbound_mcp_enabled: 1, mobile_remote_enabled: 1, conflict_check_at: expect.any(Number),
+      'default_toolset:notes': 1, 'default_toolset:calendar': 2,
+    });
+  });
+
+  it('do not send a press again: the one with a turn is done, and the one without stays behind', async () => {
+    await takeSnapshot();
+    await upgrade();
+    expect(newRows('SELECT action_key, turn_id FROM widget_actions')).toEqual([{ action_key: 'press-1', turn_id: 't3' }]);
+    const [{ text, at } = {}] = oldRows(`SELECT text, at FROM entries WHERE action_id = 'press-1'`);
+    expect(newRows('SELECT text, at FROM widget_actions')).toEqual([{ text, at }]);
+  });
+
+  it('come with the last changes of a process that was killed', async () => {
+    killedWhile(`UPDATE bots SET persona = 'the last word' WHERE id = 'writer'`);
+    const before = files();
+    await takeSnapshot();
+    await upgrade();
+    expect(newRows(`SELECT persona FROM bots WHERE id = 'writer'`)).toEqual([{ persona: 'the last word' }]);
+    expect(files()).toMatchObject({ 'host/store.sqlite.aside': before['host/store.sqlite'], 'host/store.sqlite.aside-wal': before['host/store.sqlite-wal'] });
+  });
+
+  it('stay on the disk as they were, and 0.57 gets them back', async () => {
+    const before = files();
+    await takeSnapshot();
+    await upgrade();
+    const after = files();
+    expect(after).toMatchObject({
+      'host/store.sqlite.aside': before['host/store.sqlite'], 'host/server.sqlite': before['host/server.sqlite'], 'host/k8.sqlite': before['host/k8.sqlite'],
+      'sdk/device.json': before['sdk/device.json'], 'sdk/daemon.db.aside': before['sdk/daemon.db'],
+      'sdk/cursor-0123456789abcdef0123456789abcdef.json.aside': before['sdk/cursor-0123456789abcdef0123456789abcdef.json'],
+    });
+    expect(Object.keys(after).filter(name => name.startsWith('host/from-057/') || /^sdk\/(cursor-[0-9a-f]+\.json|daemon\.db)$/u.test(name))).toEqual([]);
+
+    await upgrade();
+    expect(files()).toEqual(after);
+    await restoreSnapshot(layoutOf(), OLD_VERSION, stampOf(new Date()));
+    expect(kept()).toEqual(before);
+  });
+
+  it('have this computer in the new Host', async () => {
+    await takeSnapshot();
+    await upgrade();
+    const file = path.join(root, 'host/host.sqlite');
+    expect(await inspectSqliteStore(file)).toMatchObject({ verdict: 'accepted' });
+    expect(devices()).toEqual(oldRows('SELECT device_id, device_public_key, machine_id FROM device_directory', 'server'));
+  });
+});
+
+describe('the Bots of 0.57', () => {
+  let stage: BotsStage;
+  let service: ConversationService;
+  beforeEach(async () => {
+    await takeSnapshot();
+    await upgrade();
+    stage = await BotsStage.open(undefined, path.join(root, 'host/store.sqlite'));
+    await stage.bots.roster.repair();
+    const { host, store, bots: { roster, product, actions } } = stage;
+    service = new ConversationService({
+      host, store, roster, product, board: stage.board(), groups: actions.groups, genui: FINANCE_GENUI_RUNTIME, isWatchHit: () => false,
+      onDraft: () => {}, changed: () => {}, brand: { roles: [] }, providers: () => [], agentHomes: root, checkToolsets: () => undefined,
+      newBotDefaults: () => ({ toolsets: [], skills: [] }), models: () => [], hasResources: () => false, archived: async () => {}, deviceName: 'mac', topicNeedsYou: async () => [],
+    });
+  });
+  afterEach(() => stage.dispose());
+
+  it('are in the Host, only suggest, have an empty chat, and answer', async () => {
+    expect(stage.errors).toEqual([]);
+    const { bots } = await service.view({ botId: null, threadId: null });
+    expect(bots.filter(({ archived }) => !archived).map(({ id, name }) => [id, name])).toEqual([['main', 'Ada'], ['writer', 'Writer']]);
+    const thread = mainThread(botId('main'));
+    expect((await service.view({ botId: 'main', threadId: thread })).thread?.items).toEqual([]);
+    expect((await stage.host.views.bots(stage.host.tenant, 'owner' as never, BigInt(stage.now))).items.map(({ bot }) => bot.mode)).toEqual(['observe', 'observe']);
+
+    await stage.changed();
+    stage.store.saveBot({ ...stage.store.bot('main')!, model: 'claude' });
+    await stage.changed();
+    await stage.say(thread, 'Hello');
+    expect(await stage.finish(thread, { text: 'Hi!' })).toMatchObject({ answer: { text: 'Hi!' } });
+  });
+
+  it.each(['main', 'writer'])('show everything that %s made', async bot => {
+    const { threads } = await service.library({ botId: bot });
+    const items = threads.flatMap(({ artifacts }) => artifacts);
+    const made = Object.entries({ widgets: 'w', reports: 'r', pages: 'g' }).flatMap(([table, letter]) =>
+      oldRows(`SELECT id FROM ${table} WHERE bot_id = '${bot}'`).map(({ id }) => `${letter}${String(id)}`));
+    expect(items.map(({ key }) => key).sort()).toEqual(made.sort());
+    for (const item of items) {
+      if (item.kind === 'widget') expect(item.surface, item.key).not.toBeNull();
+      if (item.kind === 'report') expect(item.envelope, item.key).not.toBeNull();
+    }
+  });
+
+  // `BotRoster.repair` does not make an archived Bot in the Host, so the Host does not know the thread of its artifacts.
+  it.fails('show what an archived Bot made', async () => {
+    expect((await service.library({ botId: 'retired' })).threads.flatMap(({ artifacts }) => artifacts)).toHaveLength(2);
+  });
+});
+
+describe('an update that stops', () => {
+  /** What is on the disk when the computer loses its power at `point`. */
+  async function lostPowerAt(point: Point): Promise<string> {
+    const copy = path.join(folder, 'after');
+    await upgrade(root, reached => { if (reached === point) cpSync(root, copy, { recursive: true }); });
+    return copy;
+  }
+  const facts = (at: string) => {
+    const { 'host/store.sqlite': store, 'host/host.sqlite': host, ...others } = kept(at);
+    return { others, hasStores: store !== undefined && host !== undefined, bots: newRows('SELECT * FROM bots', at), widgets: newRows('SELECT * FROM widgets', at), devices: devices(at) };
+  };
+
+  it.each(POINTS)('at "%s" has the old or the whole new store, is finished by the next start, and can go back', async point => {
+    killedWhile(`UPDATE bots SET persona = 'the last word' WHERE id = 'writer'`);
+    const before = files();
+    await takeSnapshot();
+    const after = await lostPowerAt(point);
+
+    const store = files(after)['host/store.sqlite'];
+    if (store !== before['host/store.sqlite']) {
+      expect(await inspectHostStore(path.join(after, 'host/store.sqlite'))).toMatchObject({ verdict: 'accepted' });
+      expect(existsSync(path.join(after, 'host/store.sqlite-wal'))).toBe(false);
+      expect(devices(after)).toEqual(devices());
+    }
+
+    const old = path.join(folder, 'old');
+    cpSync(after, old, { recursive: true });
+    await restoreSnapshot(layoutOf(old), OLD_VERSION, stampOf(new Date()));
+    expect(kept(old)).toEqual(before);
+
+    await upgrade(after);
+    expect(facts(after)).toEqual(facts(root));
+  });
+
+  it.each(['intent written', 'host in place', 'old store kept'] as const)('at "%s" begins again when 0.57 worked in between', async point => {
+    await takeSnapshot();
+    root = await lostPowerAt(point);
+    change(`UPDATE bots SET name = 'Later' WHERE id = 'writer'`);
+    const before = files();
+
+    await upgrade();
+    expect(files()['host/store.sqlite']).toBe(before['host/store.sqlite']);
+    expect(existsSync(path.join(root, 'host/host.sqlite'))).toBe(false);
+
+    await takeSnapshot();
+    await upgrade();
+    expect(newRows(`SELECT name FROM bots WHERE id = 'writer'`)).toEqual([{ name: 'Later' }]);
+  });
+
+  it('for a reason that can pass says so, and the next start goes on', async () => {
+    await takeSnapshot();
+    await expect(upgrade(root, point => { if (point === 'old log kept') throw new Error('disk full'); })).rejects.toThrow(Stopped);
+    await upgrade();
+    expect(newRows(`SELECT value FROM meta WHERE key = 'schema'`)).toEqual([{ value: 21 }]);
+  });
+
+  it('is done once by two starts at the same time', async () => {
+    await takeSnapshot();
+    const points: Point[] = [];
+    await Promise.all([upgrade(root, point => points.push(point)), upgrade(root, point => points.push(point))]);
+    expect(points).toEqual(POINTS);
+  });
+});
+
+describe('data that do not fit', () => {
+  const missing = async () => { await takeSnapshot(); rmSync(path.join(root, 'host/snapshots', OLD_VERSION, 'complete.json')); };
+  it.each<[string, () => unknown]>([
+    ['no snapshot', () => {}],
+    ['a snapshot that is not complete', missing],
+    ['a snapshot with an unreadable mark', async () => { await takeSnapshot(); writeFileSync(path.join(root, 'host/snapshots', OLD_VERSION, 'complete.json'), '{'); }],
+    ['a snapshot from before the last change of the store', async () => { await takeSnapshot(); change(`UPDATE bots SET name = 'Later'`); }],
+    ['a snapshot from before the last change of the journal', async () => { await takeSnapshot(); change('PRAGMA user_version = 7', 'sdk/daemon.db'); }],
+    ['a store of an older version', async () => { change(`UPDATE meta SET value = 19 WHERE key = 'schema'`); await takeSnapshot(); }],
+    ['a store with another table', async () => { change('CREATE TABLE more (id TEXT)'); await takeSnapshot(); }],
+    ['a store with another column', async () => { change('ALTER TABLE groups ADD COLUMN more TEXT'); await takeSnapshot(); }],
+    ['a row that cannot be read', async () => { change(`UPDATE widgets SET record = '{' WHERE id = 1`); await takeSnapshot(); }],
+    ['a row that points to nothing', async () => { change(`PRAGMA foreign_keys = OFF; UPDATE bot_resources SET bot_id = 'gone'`); await takeSnapshot(); }],
+    ['a damaged store', async () => {
+      const file = path.join(root, 'host/store.sqlite'), bytes = readFileSync(file);
+      bytes.fill(0x5a, Math.floor(bytes.length / 2), Math.floor(bytes.length / 2) + 4_096);
+      writeFileSync(file, bytes);
+      await takeSnapshot();
+    }],
+    ['a computer that the Host does not know', async () => { change('DELETE FROM device_directory', 'host/server.sqlite'); await takeSnapshot(); }],
+    ['a computer that is not paired', async () => { rmSync(path.join(root, 'sdk/device.json')); await takeSnapshot(); }],
+    ['a store of the new version', async () => { await takeSnapshot(); writeFileSync(path.join(root, 'host/host.sqlite'), 'something'); }],
+  ])('stay as they are: %s', async (_name, prepare) => {
+    await prepare();
+    const before = files();
+    await upgrade();
+    const { 'host/from-057.lock': _lock, ...after } = files();
+    expect(after).toEqual(before);
+  });
+
+  it('are not looked for in an empty folder or in one of this version', async () => {
+    rmSync(root, { recursive: true });
+    await upgrade();
+    expect(existsSync(root)).toBe(false);
+  });
+});

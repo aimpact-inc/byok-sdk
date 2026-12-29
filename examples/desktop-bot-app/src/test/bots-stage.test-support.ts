@@ -3,7 +3,7 @@
  *
  * It opens no port and starts no process: the device talks to the Host by calls of a function.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type BotId, type ThreadId, type TurnId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
@@ -123,9 +123,10 @@ export class BotsStage {
 
   private constructor(private readonly groups: BotsOptions['groups']) {}
 
-  /** `groups` are the actions that the Bots can propose. */
-  static async open(groups: BotsOptions['groups'] = () => []): Promise<BotsStage> {
+  /** `groups` are the actions that the Bots can propose. The stage works with a copy of `store`, or with an empty one. */
+  static async open(groups: BotsOptions['groups'] = () => [], store?: string): Promise<BotsStage> {
     const stage = new BotsStage(groups);
+    if (store !== undefined) copyFileSync(store, path.join(stage.#folder, 'store.sqlite'));
     stage.#start(store => store);
     await stage.#pair();
     await stage.#tells(createEnvelope('conn.hello', {

@@ -1,0 +1,487 @@
+/**
+ * Takes over the data of a user of 0.57, once, at the first start of a newer version.
+ *
+ * Delete this folder and the call in `compose.ts` with the first release that no longer updates from 0.57. A user who
+ * still has 0.57 then gets the panel of a store that is too old.
+ *
+ * Everything new is made in `host/from-057` first. The file `intent.json` in it is the one point of no return: without
+ * it nothing has changed and the next start begins again, and with it only renames are left, which the next start
+ * finishes. All of it lies in `host`, because going back to 0.57 replaces that folder.
+ */
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { copyFile, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { botId } from '@byok-sdk/bot-collaboration/next';
+import { createWebCrypto } from '@byok-sdk/host';
+import { composeFacadeStores, copySqliteStoreFiles, inspectSqliteStore, readSqliteFileUnchanged, serverTenantId, sqliteOpenPath } from '@byok-sdk/store/sqlite';
+import { z } from 'zod';
+import { completeSnapshot, hostStoresDir, snapshotsDir, stampOf } from '../../recovery/stores.ts';
+import { mainThread } from '../bots/contract.ts';
+import { HostStore } from '../store/store.ts';
+
+const OLD_SCHEMA = 20;
+/** How far this computer has read what the Host sent. */
+const CURSOR = /^cursor-[0-9a-f]{32}\.json$/u;
+
+export interface UpgradeOptions {
+  readonly productId: string;
+  readonly storeDir: string;
+  readonly hostStorageRoot: string;
+  /** Makes the error that stops the Host with the button to try again. */
+  readonly stopped: (message: string, cause: unknown) => Error;
+  /** Tests stop the step here. */
+  readonly reached?: (point: Point) => void;
+}
+
+/** The points between two changes on the disk, in their order. */
+export const POINTS = [
+  'read', 'store made', 'host made', 'intent written', 'host in place', 'old store kept', 'old log kept', 'store in place', 'device files aside',
+  'intent gone', 'folder gone',
+] as const;
+export type Point = typeof POINTS[number];
+
+/**
+ * What becomes of each table of 0.57. A store with other tables is not one of 0.57.
+ *
+ * `leave`: chats, topics and routines, which now are rows of the Host, and what was allowed for good. The old file keeps them.
+ */
+const TABLES: Readonly<Record<string, 'copy' | 'change' | 'leave'>> = {
+  meta: 'change', bots: 'change', widgets: 'change', widget_actions: 'change', reports: 'change', pages: 'change',
+  report_turn_patches: 'copy', page_versions: 'copy', groups: 'copy', bot_resources: 'copy', bot_connectors: 'copy', oauth_accounts: 'copy',
+  drive_folders: 'copy', onedrive_root: 'copy', onedrive_folders: 'copy', artifact_saves: 'copy', cli_artifact_saves: 'copy',
+  notion_account: 'copy', notion_root: 'copy', notion_bot_pages: 'copy', notion_saves: 'copy', wechat_account: 'copy', effect_shots: 'copy',
+  inbound_mcp_keys: 'copy', inbound_mcp_calls: 'copy', remote_phones: 'copy',
+  entries: 'leave', turns: 'leave', topics: 'leave', topic_posts: 'leave', topic_bots: 'leave', topic_inputs: 'leave', topic_forwards: 'leave',
+  topic_tags: 'leave', topic_decisions: 'leave', topic_files: 'leave', hidden_roots: 'leave', standing_rules: 'leave', routine_grants: 'leave',
+};
+
+/** When the first message of the Bot came, for something from before any message. */
+const FIRST_ENTRY = '(SELECT e.at FROM old.entries e WHERE e.bot_id = o.bot_id ORDER BY e.seq LIMIT 1)';
+const FIRST_VERSION = '(SELECT v.created_at FROM old.page_versions v WHERE v.page_id = o.id ORDER BY v.version LIMIT 1)';
+const madeAt = (otherwise: string) => `coalesce((SELECT e.at FROM old.entries e WHERE e.seq = o.anchor), ${otherwise}, 0)`;
+
+/**
+ * The tables that change. Everything a Bot has made goes to its main thread: the Host has no other old thread, and the
+ * library of a Bot asks the Host for each thread in it.
+ */
+const CHANGED = [
+  `INSERT INTO main.meta (key, value) SELECT key, value FROM old.meta
+    WHERE key IN ('widget_seq', 'report_seq', 'page_seq', 'inbound_mcp_enabled', 'mobile_remote_enabled', 'conflict_check_at') OR key GLOB 'default_toolset:*'
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+  `INSERT INTO main.bots (id, name, role, persona, model, preset, archived, created, toolsets, skills)
+    SELECT id, name, role, persona, model, preset, archived, created, toolsets, skills FROM old.bots ORDER BY rowid`,
+  `INSERT INTO main.widgets (id, bot_id, thread_id, turn_id, at, component, record, actions, request)
+    SELECT o.id, o.bot_id, main_thread(o.bot_id), o.turn_id, ${madeAt(FIRST_ENTRY)}, o.component, o.record, o.actions, o.request FROM old.widgets o`,
+  // The next start sends a press without a turn as a new message, so one that 0.57 had not sent yet stays behind.
+  `INSERT INTO main.widget_actions (widget_id, action, action_key, text, at, turn_id)
+    SELECT a.widget_id, a.action, a.action_key, e.text, e.at, e.turn_id FROM old.widget_actions a JOIN old.entries e ON e.action_id = a.action_key
+    WHERE e.turn_id IS NOT NULL ORDER BY a.rowid`,
+  `INSERT INTO main.reports (id, bot_id, thread_id, turn_id, at, spec, record, requests)
+    SELECT o.id, o.bot_id, main_thread(o.bot_id), o.turn_id, ${madeAt(FIRST_ENTRY)}, o.spec, o.record, o.requests FROM old.reports o`,
+  `INSERT INTO main.pages (id, bot_id, thread_id, turn_id, at, title, current_version)
+    SELECT o.id, o.bot_id, main_thread(o.bot_id), o.turn_id, ${madeAt(FIRST_VERSION)}, o.title, o.current_version FROM old.pages o`,
+];
+
+/** The data are not what 0.57 leaves behind after an update. Nothing has changed, and nothing will. */
+class DoesNotFitError extends Error {}
+
+const Print = z.strictObject({ main: z.string(), log: z.string().nullable() });
+type Print = z.infer<typeof Print>;
+/** What was read and what was made, as SHA-256 of the files. */
+const Intent = z.strictObject({ stamp: z.string(), old: Print, store: z.string(), host: z.string() });
+type Intent = z.infer<typeof Intent>;
+
+/**
+ * Call it before anything looks at the stores. It returns at once when there is nothing of 0.57, and also when the data
+ * do not fit: then the check of the stores refuses the old store as it is.
+ *
+ * It needs the snapshot that the updater of 0.57 makes, because a user could not go back without it.
+ *
+ * @throws what `stopped` makes when it could not finish, for example on a full disk. The next start goes on.
+ */
+export async function upgradeFrom057(options: UpgradeOptions): Promise<void> {
+  const upgrade = new Upgrade(options);
+  if (!await upgrade.isNeeded()) return;
+  try {
+    await upgrade.run();
+  } catch (error) {
+    if (!(error instanceof DoesNotFitError)) throw options.stopped('The data of the previous version could not be taken over yet', error);
+    console.warn(`The data of the previous version stay as they are: ${error.message}`, error.cause ?? '');
+  }
+}
+
+class Upgrade {
+  readonly #host: string;
+  readonly #work: string;
+  readonly #intent: string;
+  readonly #store: string;
+  readonly #hostDb: string;
+
+  constructor(private readonly options: UpgradeOptions) {
+    this.#host = hostStoresDir(this.#layout);
+    this.#work = path.join(this.#host, 'from-057');
+    this.#intent = path.join(this.#work, 'intent.json');
+    this.#store = path.join(this.#host, 'store.sqlite');
+    this.#hostDb = path.join(this.#host, 'host.sqlite');
+  }
+
+  get #layout() {
+    const { storeDir, hostStorageRoot } = this.options;
+    return { storeDir, hostStorageRoot, scratchRoot: { path: path.join(storeDir, 'tmp') } };
+  }
+
+  #reached(point: Point): void {
+    this.options.reached?.(point);
+  }
+
+  async isNeeded(): Promise<boolean> {
+    return await digest(this.#intent) !== null || this.#isOld();
+  }
+
+  #isOld(): boolean {
+    try {
+      return readSqliteFileUnchanged(this.#store, db => db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value) === OLD_SCHEMA;
+    } catch {
+      // The check of the stores says what is wrong with the file.
+      return false;
+    }
+  }
+
+  async run(): Promise<void> {
+    const release = await lock(path.join(this.#host, 'from-057.lock'));
+    try {
+      let intent = await this.#readIntent();
+      if (intent !== null && !await this.#isStillTrue(intent)) {
+        await this.#forget(intent);
+        intent = null;
+      }
+      // Another start can have done it in the meantime.
+      if (intent === null && !this.#isOld()) return;
+      await this.#finish(intent ?? await this.#prepare().catch(async (error: unknown) => {
+        // Only copies lie there, and on a full disk they are in the way.
+        await rm(this.#work, { recursive: true, force: true, maxRetries: 5 });
+        throw error;
+      }));
+    } finally {
+      release();
+    }
+  }
+
+  async #readIntent(): Promise<Intent | null> {
+    return await digest(this.#intent) === null ? null : Intent.parse(JSON.parse(await readFile(this.#intent, 'utf8')));
+  }
+
+  /** 0.57 can have run after an update that stopped half way. What it wrote then must not be lost. */
+  async #isStillTrue(intent: Intent): Promise<boolean> {
+    const { main, log } = await print(this.#store);
+    if (main === intent.store) return true;
+    if (main !== intent.old.main) return false;
+    return log === intent.old.log || (log === null && await digest(this.#aside(intent, '-wal')) === intent.old.log);
+  }
+
+  async #forget({ host }: Intent): Promise<void> {
+    if (await digest(this.#hostDb) === host) await rm(this.#hostDb);
+    await rm(this.#intent);
+    await syncFolder(this.#work);
+  }
+
+  async #prepare(): Promise<Intent> {
+    const { options: { productId, storeDir } } = this;
+    const reading = path.join(this.#work, 'read');
+    await rm(this.#work, { recursive: true, force: true, maxRetries: 5 });
+    await mkdir(reading, { recursive: true, mode: 0o700 });
+    const serverDb = path.join(this.#host, 'server.sqlite');
+
+    if (await digest(this.#hostDb) !== null) throw new DoesNotFitError('there is a store of the new version already');
+    // SQLite would write it into the new store. 0.57 never leaves one, because it writes a log.
+    if (await digest(`${this.#store}-journal`) !== null) throw new DoesNotFitError('the store of 0.57 has a journal');
+    const { deviceId } = await fitting('device.json cannot be read', async () =>
+      z.object({ deviceId: z.string().min(1) }).parse(JSON.parse(await readFile(path.join(storeDir, 'device.json'), 'utf8'))));
+    const before = await this.#printOfAll();
+    if (!await this.#hasSnapshot(before)) throw new DoesNotFitError('no complete snapshot has the same data');
+
+    const made = { store: path.join(this.#work, 'store.sqlite'), host: path.join(this.#work, 'host.sqlite'), old: path.join(this.#work, 'old.sqlite') };
+    const oldStore = copySqliteStoreFiles(this.#store, reading), oldServer = copySqliteStoreFiles(serverDb, reading);
+    this.#reached('read');
+    await fitting('the store of 0.57 is damaged', () => {
+      fill(made.store, oldStore);
+      readBack(made.store);
+    });
+    this.#reached('store made');
+    const device = await fitting('the Host of 0.57 does not know this computer', () => deviceIn(oldServer, serverTenantId(productId), deviceId));
+    await makeHost(made.host, productId, device);
+    await copyFile(this.#store, made.old);
+    this.#reached('host made');
+
+    if (JSON.stringify(await this.#printOfAll()) !== JSON.stringify(before)) throw new Error('The data of the previous version changed in the meantime');
+    await rm(reading, { recursive: true, force: true, maxRetries: 5 });
+    for (const file of Object.values(made)) await syncFile(file);
+    const old = Print.parse(before['host/store.sqlite']);
+    const [store, host] = [await print(made.store), await print(made.host)];
+    if (store.main === null || store.log !== null || host.main === null || host.log !== null || await digest(made.old) !== old.main) {
+      throw new Error('What was written is not complete');
+    }
+    const intent: Intent = { stamp: stampOf(new Date()), old, store: store.main, host: host.main };
+    const draft = `${this.#intent}.new`;
+    await writeFile(draft, JSON.stringify(intent), { mode: 0o600 });
+    await syncFile(draft);
+    await syncFolder(this.#work);
+    await syncFolder(this.#host);
+    await move(draft, this.#intent);
+    this.#reached('intent written');
+    return intent;
+  }
+
+  /** Every step can be done again. */
+  async #finish(intent: Intent): Promise<void> {
+    const { options: { storeDir } } = this;
+    await move(path.join(this.#work, 'host.sqlite'), this.#hostDb);
+    if (await digest(this.#hostDb) !== intent.host) throw new Error('The new store of the Host is gone');
+    this.#reached('host in place');
+    await move(path.join(this.#work, 'old.sqlite'), this.#aside(intent));
+    this.#reached('old store kept');
+    // SQLite would write the old log into the new store. When the new store is in place there is no log yet.
+    for (const suffix of ['-wal', '-shm']) await move(this.#store + suffix, this.#aside(intent, suffix));
+    this.#reached('old log kept');
+    // From here on 0.57 refuses the store and offers its snapshot.
+    await move(path.join(this.#work, 'store.sqlite'), this.#store);
+    if (await digest(this.#store) !== intent.store) throw new Error('The new store is gone');
+    this.#reached('store in place');
+    // The new Host counts its messages from 1, and does not know the tasks in the journal.
+    for (const file of await readdir(storeDir)) {
+      if (CURSOR.test(file) || /^daemon\.db(-wal|-shm)?$/u.test(file)) {
+        await move(path.join(storeDir, file), path.join(storeDir, file.replace(/(\.json|\.db)/u, `$1.aside-${intent.stamp}`)));
+      }
+    }
+    this.#reached('device files aside');
+    await rm(this.#intent);
+    await syncFolder(this.#work);
+    this.#reached('intent gone');
+    await rm(this.#work, { recursive: true, force: true, maxRetries: 5 });
+    this.#reached('folder gone');
+  }
+
+  #aside({ stamp }: Intent, suffix = ''): string {
+    return `${this.#store}.aside-${stamp}${suffix}`;
+  }
+
+  /** The stores that belong together, by their place in a snapshot. */
+  #printOfAll() {
+    return printsIn(this.#host, this.options.storeDir);
+  }
+
+  /**
+   * Whether a user can go back to these data: the updater of 0.57 made its snapshot after the Host had stopped, and
+   * nothing was written since. The snapshot of another update, or one of long ago, has other data.
+   */
+  async #hasSnapshot(now: Awaited<ReturnType<typeof printsIn>>): Promise<boolean> {
+    const entries = await readdir(snapshotsDir(this.#layout), { withFileTypes: true }).catch((error: unknown) => {
+      if (isCode(error, 'ENOENT')) return [];
+      throw error;
+    });
+    for (const { name } of entries.filter(entry => entry.isDirectory())) {
+      const snapshot = await completeSnapshot(this.#layout, name).catch((error: unknown) => {
+        if (error instanceof SyntaxError) return undefined;
+        throw error;
+      });
+      if (snapshot === undefined) continue;
+      const kept = await printsIn(path.join(snapshot.directory, 'host'), path.join(snapshot.directory, 'store'));
+      if (JSON.stringify(kept) === JSON.stringify(now)) return true;
+    }
+    return false;
+  }
+}
+
+async function printsIn(host: string, sdk: string) {
+  const cursors = (await readdir(sdk)).filter(file => CURSOR.test(file)).sort();
+  return {
+    'store/cursors': await Promise.all(cursors.map(async file => [file, await digest(path.join(sdk, file))])),
+    'store/daemon.db': await print(path.join(sdk, 'daemon.db')),
+    'host/store.sqlite': await print(path.join(host, 'store.sqlite')),
+    'host/server.sqlite': await print(path.join(host, 'server.sqlite')),
+    'host/k8.sqlite': await print(path.join(host, 'k8.sqlite')),
+    'store/device.json': await print(path.join(sdk, 'device.json')),
+  };
+}
+
+/** Fills a new store from a private copy of the old one. */
+function fill(file: string, old: string): void {
+  HostStore.open(file).close();
+  const db = new DatabaseSync(sqliteOpenPath(file));
+  try {
+    db.function('main_thread', { deterministic: true }, bot => mainThread(botId(String(bot))));
+    db.exec('PRAGMA foreign_keys = ON');
+    db.prepare('ATTACH ? AS old').run(sqliteOpenPath(old));
+    const columnsOf = db.prepare('SELECT name, type, "notnull", pk FROM pragma_table_info(?, ?) ORDER BY cid');
+    const damage = db.prepare('PRAGMA old.integrity_check').all();
+    if (damage.length !== 1 || damage[0]?.integrity_check !== 'ok') throw new DoesNotFitError('the store of 0.57 is damaged');
+    const tables = db.prepare(`SELECT name FROM old.sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name`).all().map(row => String(row.name));
+    if (JSON.stringify(tables) !== JSON.stringify(Object.keys(TABLES).sort())) throw new DoesNotFitError('the store does not have the tables of 0.57');
+    const copied = tables.filter(table => TABLES[table] === 'copy');
+    for (const table of copied) {
+      if (JSON.stringify(columnsOf.all(table, 'old')) !== JSON.stringify(columnsOf.all(table, 'main'))) throw new DoesNotFitError(`the table ${table} is not the one of 0.57`);
+    }
+    db.exec('BEGIN IMMEDIATE');
+    // The Bots come first, because the others point to them.
+    for (const statement of CHANGED) db.exec(statement);
+    for (const table of copied) db.exec(`INSERT INTO main."${table}" SELECT * FROM old."${table}" ORDER BY rowid`);
+    db.exec('COMMIT');
+    db.exec('DETACH old');
+    if (db.prepare('PRAGMA foreign_key_check').all().length > 0) throw new DoesNotFitError('rows of the store point to nothing');
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally {
+    db.close();
+  }
+}
+
+/** Reads everything that the app shows, as it will. */
+function readBack(file: string): void {
+  const store = HostStore.open(file);
+  try {
+    for (const { id, archived } of store.bots()) {
+      store.widgets(id);
+      store.reports(id);
+      store.pages(id);
+      if (!archived) store.resources(id);
+    }
+    store.channels();
+    store.inboundMcpKeys();
+  } catch (error) {
+    throw new DoesNotFitError('the store of 0.57 has a row that cannot be read', { cause: error });
+  } finally {
+    store.close();
+  }
+}
+
+const Device = z.object({
+  device_id: z.string(), product_id: z.string(), machine_id: z.string().nullable(), device_name: z.string(), device_public_key: z.string(),
+  proof_key_id: z.string(), proof_key_epoch: z.number(),
+});
+
+function deviceIn(server: string, tenant: string, deviceId: string): z.infer<typeof Device> {
+  const db = new DatabaseSync(sqliteOpenPath(server));
+  try {
+    const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, deviceId);
+    if (row === undefined) throw new DoesNotFitError('the Host of 0.57 does not know this computer');
+    return Device.parse(row);
+  } finally {
+    db.close();
+  }
+}
+
+/** The Host needs only this computer. `BotRoster.repair` makes the Bots in it, with their old ids. */
+async function makeHost(file: string, productId: string, device: z.infer<typeof Device>): Promise<void> {
+  const tenant = serverTenantId(productId);
+  const stores = composeFacadeStores({
+    tenant, storage: { kind: 'sqlite', path: file }, crypto: createWebCrypto(), maxBlobSizeBytes: 1, presenceTtlMs: 1, onRateLimited: () => {},
+  });
+  try {
+    const { outcome } = await stores.cloud.devices.register(tenant, {
+      productId: device.product_id, deviceId: device.device_id, deviceName: device.device_name, devicePublicKey: device.device_public_key,
+      proofKeyId: device.proof_key_id, proofKeyEpoch: device.proof_key_epoch, expectedDeviceDigest: null,
+      ...(device.machine_id === null ? {} : { machineId: device.machine_id }),
+    });
+    if (outcome !== 'registered') throw new Error('The new Host did not take this computer');
+  } finally {
+    await stores.close();
+  }
+  const { verdict, reason } = await inspectSqliteStore(file);
+  if (verdict !== 'accepted') throw new Error(`The new store of the Host is not complete: ${reason}`);
+}
+
+/** Runs `work`, and says that the data do not fit when they are the reason why it failed. A full disk is not. */
+async function fitting<T>(message: string, work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    const data = error instanceof SyntaxError || error instanceof z.ZodError || isCode(error, 'ENOENT') || isAboutData(error);
+    throw data ? new DoesNotFitError(message, { cause: error }) : error;
+  }
+}
+
+/** SQLITE_ERROR (such as a column that is not there), SQLITE_CORRUPT, SQLITE_CONSTRAINT, SQLITE_MISMATCH and SQLITE_NOTADB. */
+function isAboutData(error: unknown): boolean {
+  const code = isCode(error, 'ERR_SQLITE_ERROR') ? (error as { readonly errcode?: unknown }).errcode : undefined;
+  return typeof code === 'number' && [1, 11, 19, 20, 26].includes(code & 0xff);
+}
+
+const isCode = (error: unknown, ...codes: readonly string[]): boolean => codes.includes(String((error as { readonly code?: unknown } | null)?.code));
+
+/** Only one start at a time. The system lets go of the lock when the process ends in any way. */
+async function lock(file: string): Promise<() => void> {
+  const db = new DatabaseSync(sqliteOpenPath(file), { timeout: 0 });
+  for (let tries = 0; ; tries += 1) {
+    try {
+      db.exec('BEGIN EXCLUSIVE');
+      return () => db.close();
+    } catch (error) {
+      if (tries < 300 && isCode(error, 'ERR_SQLITE_ERROR') && ((error as { readonly errcode?: number }).errcode ?? 0) % 256 === 5) {
+        await sleep(100);
+        continue;
+      }
+      db.close();
+      throw error;
+    }
+  }
+}
+
+async function print(file: string): Promise<{ readonly main: string | null; readonly log: string | null }> {
+  return { main: await digest(file), log: await digest(`${file}-wal`) };
+}
+
+/** `null` for a file that is empty or not there. */
+async function digest(file: string): Promise<string | null> {
+  const hash = createHash('sha256');
+  let bytes = 0;
+  try {
+    for await (const chunk of createReadStream(file) as AsyncIterable<Buffer>) {
+      hash.update(chunk);
+      bytes += chunk.length;
+    }
+  } catch (error) {
+    if (isCode(error, 'ENOENT')) return null;
+    throw error;
+  }
+  return bytes === 0 ? null : hash.digest('hex');
+}
+
+/** Replaces `to`. It does nothing when `from` is not there, because then it was done before. */
+async function move(from: string, to: string): Promise<void> {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      await rename(from, to);
+      break;
+    } catch (error) {
+      if (isCode(error, 'ENOENT')) return;
+      // On Windows a scanner can have the file open for a moment.
+      if (process.platform !== 'win32' || tries >= 20 || !isCode(error, 'EPERM', 'EACCES', 'EBUSY')) throw error;
+      await sleep(100);
+    }
+  }
+  await syncFolder(path.dirname(to));
+  if (path.dirname(from) !== path.dirname(to)) await syncFolder(path.dirname(from));
+}
+
+async function syncFile(file: string): Promise<void> {
+  // Windows flushes only a file that is open for writing.
+  const handle = await open(file, 'r+');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+/** The order of two renames holds on the disk too. Windows has no such call for a folder. */
+async function syncFolder(folder: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  const handle = await open(folder, 'r');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
