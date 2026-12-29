@@ -137,7 +137,12 @@ export interface TurnRun {
   readonly owner: PersonId;
 }
 
-export const TURN_RUNS: Table<TurnRun> = { area: 'bot.run', key: work => work.run };
+/** The index `turn` has those of a turn. */
+export const TURN_RUNS: Table<TurnRun> = {
+  area: 'bot.run',
+  key: work => work.run,
+  places: work => [{ index: 'turn', group: work.turn, at: 0n }],
+};
 
 /** An effect until somebody carried it out. The row stays after that, and only its name counts then. */
 export interface Outgoing {

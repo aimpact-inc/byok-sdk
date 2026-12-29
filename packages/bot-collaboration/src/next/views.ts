@@ -11,8 +11,8 @@
  * No row holds what only a Host knows at the moment: whether a running agent asks for permission to use a tool, what is
  * left of a quota, and what a turn that waits for a slot waits for.
  */
-import type { AttemptId, TenantId } from '@byok-sdk/kernel';
-import { runAttemptId } from '@byok-sdk/kernel/run';
+import type { AttemptId, Run, TenantId } from '@byok-sdk/kernel';
+import { runAttemptId, runAttemptIds } from '@byok-sdk/kernel/run';
 import { NEWEST_FIRST, type RunStore } from '@byok-sdk/store';
 import type { BotId, PersonId, ThreadId, TurnId } from './ids.js';
 import { DELIVERIES, UNDELIVERED } from './messaging/rows.js';
@@ -230,6 +230,21 @@ export class Views {
     const { running } = await this.#owned(tenant, person, thread);
     const run = running && await this.#store.loadRun(tenant, running.run);
     return run && runAttemptId(run);
+  }
+
+  /**
+   * All attempts of a turn, the oldest first, also after its end. A turn whose run did not start can have another run,
+   * and each run can have several attempts.
+   */
+  async attempts(tenant: TenantId, person: PersonId, turn: TurnId): Promise<readonly AttemptId[]> {
+    await this.#owned(tenant, person, (await this.#threadOf(tenant, turn)).thread);
+    const runs: Run[] = [];
+    for (const { key } of await this.#keys(tenant, TURN_RUNS, { index: 'turn', group: turn }, undefined, PAGE_MAX)) {
+      const { run: id } = await this.#need(tenant, TURN_RUNS, key);
+      const run = await this.#store.loadRun(tenant, id);
+      if (run) runs.push(run);
+    }
+    return runs.sort((one, other) => Number(one.submitted - other.submitted)).flatMap(runAttemptIds);
   }
 
   async locate(tenant: TenantId, person: PersonId, known: Known): Promise<Located> {

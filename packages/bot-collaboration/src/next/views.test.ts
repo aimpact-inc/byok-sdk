@@ -386,6 +386,33 @@ describe('an attempt', () => {
       expect(await views().locate(TENANT, OWNER, known)).toEqual({ bot: BOT, thread: MAIN, turn });
     }
   });
+
+  it('is in the list of its turn, the oldest first, also after another run and after the end', async () => {
+    stage = await Stage.open();
+    const attempts = (turn: string) => views().attempts(TENANT, OWNER, turnId(turn));
+    const first = await stage.says('one');
+    expect(await attempts(first)).toEqual([]);
+    const only = await stage.offer();
+    await stage.completes(only, 'done');
+
+    const turn = await stage.says('two');
+    const resumed = await stage.offer();
+    await stage.declines(resumed, { retryable: true });
+    stage.clock.advance(5 * MINUTE_MS);
+    const again = await stage.offer();
+    // The device lost the session, so the turn gets another run.
+    await stage.declines(again, { code: 'reader_session_unavailable' });
+    pass();
+    const fresh = await stage.offer();
+    const runs = await Promise.all([resumed, again, fresh].map(async ({ attempt }) => (await stage.host.runs.attempt(TENANT, attemptId(attempt)))?.run));
+    expect(runs[1]).toBe(runs[0]);
+    expect(runs[2]).not.toBe(runs[0]);
+    const all = [resumed.attempt, again.attempt, fresh.attempt];
+    expect(await attempts(turn)).toEqual(all);
+    await stage.completes(fresh, 'done');
+    expect(await attempts(turn)).toEqual(all);
+    expect(await attempts(first)).toEqual([only.attempt]);
+  });
 });
 
 it('Nobody but the owner sees anything', async () => {
@@ -400,6 +427,7 @@ it('Nobody but the owner sees anything', async () => {
       () => all.threads(tenant, person, bot, 'all'), () => all.unclear(tenant, person, bot, now), () => all.undelivered(tenant, person, bot, now),
       () => all.routines(tenant, person, bot), () => all.observed(tenant, person, bot),
       () => all.locate(tenant, person, { turn }), () => all.locate(tenant, person, { attempt }),
+      () => all.attempts(tenant, person, turn),
     ];
   };
   for (const read of reads(TENANT, OWNER, BOT, MAIN)) await read();
@@ -411,6 +439,7 @@ it('Nobody but the owner sees anything', async () => {
   for (const read of reads(TENANT, OWNER, botId('no'), threadId('no')).slice(0, 8)) await expect(read()).rejects.toMatchObject(NOT_FOUND);
   await expect(views().locate(TENANT, OWNER, { turn: turnId('no') })).rejects.toMatchObject(NOT_FOUND);
   await expect(views().locate(TENANT, OWNER, { attempt: attemptId('no') })).rejects.toMatchObject(NOT_FOUND);
+  await expect(views().attempts(TENANT, OWNER, turnId('no'))).rejects.toMatchObject(NOT_FOUND);
 });
 
 it('Whoever listens before he reads hears of every change', async () => {
