@@ -5,6 +5,8 @@
 
 It has three Bots, one of them archived; a main chat with bound, waiting and refused messages; another thread; widgets with a press that has a turn and
 one that has none; a report in two revisions; pages, one of them older than any message; a channel with a topic; and one row or more in every other table.
+The ledger `k8.sqlite` has settings of the AI services with two that are off, five watches, and hits that are told, that a Bot works on, and that wait. Beside
+it lie the binding of the watches and the files with what the owner has forbidden.
 
 To make it again, in an empty folder outside of the repository:
 

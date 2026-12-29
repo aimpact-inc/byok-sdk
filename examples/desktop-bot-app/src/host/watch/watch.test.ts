@@ -32,6 +32,7 @@ import { mainThread, type TaskCallers, type WatchPort } from '../bots/contract.t
 import { watchBindingFile, watchBindingStore, type ConnectedBinding } from './binding.ts';
 import type { AskCustody } from './custody-process.ts';
 import { createWatchDomain } from './domain.ts';
+import { watchPort } from '../bots/watch-port.ts';
 import { lateWatchRoute, WATCH_LIST_ROUTE } from '../bots/watch-tool.ts';
 import { CLOUDFLARE_PUT_SECRET, WatchService, WORKER_READY_POLL_MS, WORKER_READY_TIMEOUT_MS, WRITE_ARRIVES_MS } from './service.ts';
 import type { CloudflareLoginEvent } from './types.ts';
@@ -1375,6 +1376,25 @@ describe('WatchService', () => {
     expect(await ask('b', { all: true })).toMatchObject({ body: { ok: false, failure: { error: 'invalid_arguments' } } });
     expect(await ask('forged')).toEqual({ status: 401, body: { error: 'unauthorized' } });
     await watches.close();
+  });
+
+  it('starts a turn of the Bot for a hit, also when the Bot only suggests, and only one for the same hit', async () => {
+    const stage = await BotsStage.open();
+    try {
+      const bot = await stage.bot('writer', {}, 'observe');
+      const picture = await stage.board().current();
+      const port = watchPort({ host: stage.host, roster: stage.bots.roster, turnLog: stage.turnLog, picture: () => picture });
+      const hit = { botId: bot, key: 'hit-1', request: 'The euro rose', authority: 'outside' } as const;
+      const turn = await port.startBotTurn(hit);
+      expect(await port.startBotTurn(hit)).toBe(turn);
+      expect(port.isTurnOpen(turn)).toBe(true);
+      expect((await stage.running(mainThread(bot))).offer.instruction).toContain('The euro rose');
+      expect((await stage.finish(mainThread(bot))).turn.id).toBe(turn);
+      expect((await stage.state(mainThread(bot))).running).toBeNull();
+      expect(port.isTurnOpen(turn)).toBe(false);
+    } finally {
+      await stage.dispose();
+    }
   });
 
   it('gives a Bot actions that a turn can use', async () => {

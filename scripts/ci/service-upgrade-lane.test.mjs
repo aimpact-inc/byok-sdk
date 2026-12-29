@@ -44,6 +44,7 @@ test('what the update of the desktop from 0.57 and the way back depend on select
   const app = 'examples/desktop-bot-app/src';
   for (const path of [`${app}/host/upgrade/from-057.ts`, `${app}/host/upgrade/way-back/run.mjs`, `${app}/host/upgrade/fixtures/0.57.1/host/store.sqlite`,
     `${app}/host/upgrade/fixtures/0.57.1/sdk/daemon.db`, `${app}/host/store/store.ts`, `${app}/recovery/stores.ts`, `${app}/host/compose.ts`,
+    `${app}/host/watch/from-057.ts`, `${app}/host/bots/watch-port.ts`,
     'packages/device/src/agent-home.ts', 'packages/device/src/agent-home-projection.ts', 'packages/host/src/runs/runs.ts', 'packages/host/src/runs/homes.ts']) {
     assert.ok(selectImpact([path]).families.includes('desktop-way-back'), path);
   }
