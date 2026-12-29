@@ -349,7 +349,7 @@ function cardsOf(watches: WatchService, bot = 'b') {
     check: (name: string, draft: object) => action(name).check(JSON.stringify(draft)),
     run: (card: string, name: string, draft: object, signal = new AbortController().signal) => action(name).run(call(card, draft, signal)),
     find: (card: string, name: string, draft: object = {}) => action(name).find(call(card, draft, new AbortController().signal)),
-    face: (card: string, name: string, draft: object) => group.face(openCard(card, name, draft), null),
+    face: (card: string, name: string, draft: object) => group.face(openCard(card, name, draft), null, id),
   };
 }
 

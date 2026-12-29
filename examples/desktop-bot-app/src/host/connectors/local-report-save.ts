@@ -14,7 +14,7 @@ import { reportMarkdown, type ReportBlockMarkdownRenderer } from '../../widgets/
 import type { ConfirmableExtension } from '../bots/contract.ts';
 import type { ExtensionCardRisk, ExtensionCardSubject } from '../conversation/card-types.ts';
 import { REPORT_ID_PATTERN, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
-import { botOfThread, failureText, receiptOf } from '../conversation/cards.ts';
+import { failureText, receiptOf } from '../conversation/cards.ts';
 import type { ReportRecord } from '../store/types.ts';
 
 export const LOCAL_REPORT_SAVE_FORMAT = 'markdown' as const;
@@ -484,7 +484,6 @@ export function createLocalReportSaveExtension(options: LocalReportSaveExtension
     extensionId,
     actions: ({ store, changed, askedBy }) => {
       const pathLocks: PathLockTable = new Map();
-      const botOf = botOfThread(store);
 
       const look = async (botId: string, draft: LocalReportSaveDraft, absent: string): Promise<Outcome> => {
         const found = await lookForSave(outputDir, botId, draft, pathLocks);
@@ -526,9 +525,8 @@ export function createLocalReportSaveExtension(options: LocalReportSaveExtension
           },
         }],
         offer: () => ({ names: [action], draftChoices: {} }),
-        face: ({ about, proposal }, end) => {
-          const botId = botOf(about.thread);
-          if (proposal.kind !== 'action' || proposal.action.name !== action || botId === null) return null;
+        face: ({ proposal }, end, botId) => {
+          if (proposal.kind !== 'action' || proposal.action.name !== action) return null;
           const { reportId, rev, format } = JSON.parse(proposal.draft) as LocalReportSaveDraft;
           const fileName = localReportSaveFilename(reportId, rev, localReportSaveCorrelationKey({ botId, reportId, rev, format }));
           const spec = store.report(botId, reportId)?.spec;

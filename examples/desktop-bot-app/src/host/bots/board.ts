@@ -37,7 +37,7 @@ export interface BoardOptions {
   readonly providers: Pick<Providers, 'quotaNow' | 'nextReset' | 'availability'>;
   readonly roster: Pick<Roster, 'changed'>;
   /** What the owner sees of an open card, in a few words. */
-  readonly cardWords: (card: Card) => { readonly undoability: Undoability; readonly activity: CardActivity };
+  readonly cardWords: (card: Card, bot: BotId) => { readonly undoability: Undoability; readonly activity: CardActivity };
   /** Why a thread waits for the desktop or the browser. */
   readonly desktopQueueReason: (thread: ThreadId) => string | undefined;
   /** How many runs the computer takes at once. */
@@ -170,9 +170,10 @@ export class ThreadBoard implements Board {
     const took = performance.now() - begin;
     const threads = () => [...look.seen.values()].map(({ view }) => view.thread);
     // The turn log keeps the to-do list of a turn, and the listeners change what the picture shows.
-    if (await turnLog.read(threads(), live)) look = await this.#look();
+    const hasTold = await turnLog.read(threads(), live);
+    if (hasTold) look = await this.#look();
     live.follow(look.running);
-    if (look.print !== this.#print) {
+    if (hasTold || look.print !== this.#print) {
       this.#print = look.print;
       for (const listener of this.#listeners) listener(look);
     }
@@ -325,7 +326,7 @@ export class ThreadBoard implements Board {
   ): Promise<ThreadReason | undefined> {
     switch (status.kind) {
       case 'needs_you': return this.#needReason(thread, status.need, attempt, provider, exhausted);
-      case 'acting': return { kind: 'action', ...this.options.cardWords(await this.#card(status.card)).activity };
+      case 'acting': return { kind: 'action', ...this.options.cardWords(await this.#card(status.card), thread.bot).activity };
       case 'waiting': return status.full === null ? { kind: 'queued' }
         : { kind: 'concurrency_full', turnId: status.turn, scope: status.full === 'device' ? 'device' : 'bot' };
       case 'idle': return status.idle.kind === 'scheduled' ? { kind: 'scheduled', nextRunAt: status.idle.nextRunAt } : undefined;
@@ -354,7 +355,7 @@ export class ThreadBoard implements Board {
       case 'question': return this.#questionReason(thread, need.question);
       case 'card': {
         const card = await this.#card(need.card);
-        return { kind: 'card', cardId: card.id, summary: summaryOf(card), undoability: this.options.cardWords(card).undoability };
+        return { kind: 'card', cardId: card.id, summary: summaryOf(card), undoability: this.options.cardWords(card, thread.bot).undoability };
       }
       case 'approval': return { kind: 'tool_approval', taskId: String(attempt), approvalId: need.approval };
       case 'blocked': {

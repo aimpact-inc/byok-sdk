@@ -2,11 +2,11 @@
  * The cards of a thread as the owner sees them. The feature that has the action reads the draft. What an extension shows is
  * checked here again: a card that hides a part of its draft cannot be confirmed.
  */
-import type { CardView } from '@byok-sdk/bot-collaboration/next';
-import { type CardEnd, type Lost, type NotRun, type Step, connectionOf, stepEndsAt } from '@byok-sdk/bot-collaboration/next/rules';
+import type { BotId, CardView } from '@byok-sdk/bot-collaboration/next';
+import { type CardEnd, type Lost, type NotRun, type Step, stepEndsAt } from '@byok-sdk/bot-collaboration/next/rules';
 import { logicalId } from '@byok-sdk/host';
 import type { ActionGroup, CardFace } from '../bots/contract.ts';
-import type { HostStore } from '../store/store.ts';
+import { ruleId } from '../rules/service.ts';
 import type { CardActivity, CardItem, CardRunEnd, CardSubject, ExtensionCardField, ExtensionCardSubject } from './card-types.ts';
 import {
   EXTENSION_CARD_MAX_FIELD_LABEL, EXTENSION_CARD_MAX_FIELD_VALUE, EXTENSION_CARD_MAX_FIELDS, EXTENSION_CARD_MAX_RESULT_SUMMARY,
@@ -17,7 +17,7 @@ import {
  * One card as its thread shows it. The view folds it with its turn. `step` is where the open card stands, as `asksOf(thread)`
  * says, and `null` for one that ended. `bot` is the Bot of the thread.
  */
-export function cardItem(view: CardView, step: Step | null, groups: readonly ActionGroup[], bot: string): Omit<CardItem, 'folded'> {
+export function cardItem(view: CardView, step: Step | null, groups: readonly ActionGroup[], bot: BotId): Omit<CardItem, 'folded'> {
   const { card: { id, proposal }, end } = view;
   const { subject, undoability } = faceOf(view, groups, bot);
   return {
@@ -27,8 +27,8 @@ export function cardItem(view: CardView, step: Step | null, groups: readonly Act
   };
 }
 
-export function cardActivity(view: CardView, _step: Step | null, groups: readonly ActionGroup[]): CardActivity {
-  const { subject } = faceOf(view, groups, '');
+export function cardActivity(view: CardView, groups: readonly ActionGroup[], bot: BotId): CardActivity {
+  const { subject } = faceOf(view, groups, bot);
   return { subject: subject.kind, target: targetOf(subject) };
 }
 
@@ -47,20 +47,6 @@ export function receiptOf({ ending }: CardEnd): string | null {
   const { outcome } = ending;
   if (outcome.kind === 'done') return outcome.result;
   return outcome.kind === 'unknown' && outcome.later.kind === 'learned' && outcome.later.report.kind === 'done' ? outcome.later.report.result : null;
-}
-
-/**
- * STAND-IN: which Bot works in a thread, or `null` until its first turn is logged. `ActionGroup.face` should get the Bot of
- * the card, as {@link cardItem} does. Then this goes.
- */
-export function botOfThread(store: Pick<HostStore, 'loggedTurns'>): (thread: string) => string | null {
-  const known = new Map<string, string>();
-  return thread => {
-    const bot = known.get(thread) ?? store.loggedTurns(thread, 0)[0]?.bot;
-    if (bot === undefined) return null;
-    known.set(thread, bot);
-    return bot;
-  };
 }
 
 type Course = Pick<CardItem, 'phase' | 'expiresAt' | 'decidedAt' | 'deadlineAt' | 'error' | 'runEnd' | 'confirmedBy' | 'confirmedRuleId'>;
@@ -97,8 +83,7 @@ function ended({ card: { proposal } }: CardView, { at, ending }: CardEnd): Cours
   const decided = {
     expiresAt: at, decidedAt, confirmedBy: by.kind,
     ...(by.kind === 'owner' ? {} : {
-      // The same text as the id of the rule in `rules.list`.
-      confirmedRuleId: JSON.stringify([by.scope.kind === 'bot' ? by.scope.bot : null, proposal.action.name, connectionOf(proposal.target)]),
+      confirmedRuleId: ruleId({ scope: by.scope, action: proposal.action.name, target: proposal.target }),
     }),
   };
   const failed = (error: string): Course => ({ ...decided, phase: 'failed', error: redactLocalFilesystemPaths(error) });
@@ -115,7 +100,7 @@ function ended({ card: { proposal } }: CardView, { at, ending }: CardEnd): Cours
   }
 }
 
-function faceOf(view: CardView, groups: readonly ActionGroup[], bot: string): CardFace {
+function faceOf(view: CardView, groups: readonly ActionGroup[], bot: BotId): CardFace {
   const { card, end } = view;
   const { proposal } = card;
   const { name } = proposal.action;
@@ -125,10 +110,10 @@ function faceOf(view: CardView, groups: readonly ActionGroup[], bot: string): Ca
   const unknown: CardFace = { subject: { kind: 'unknown', action: sanitizeCardDisplayText(name, 128) ?? 'unknown' }, undoability: 'unknown' };
   const group = groups.find(({ actions }) => actions.some(({ definition }) => definition.about.name === name));
   if (group === undefined) return unknown;
-  if (!name.includes('/')) return group.face(card, end) ?? unknown;
+  if (!name.includes('/')) return group.face(card, end, bot) ?? unknown;
   let face: CardFace | null;
   try {
-    face = group.face(card, end);
+    face = group.face(card, end, bot);
   } catch {
     // The code of an extension must not take the whole chat with it.
     return unknown;

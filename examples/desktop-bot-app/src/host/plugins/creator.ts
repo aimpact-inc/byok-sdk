@@ -1,13 +1,14 @@
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { BotId } from '@byok-sdk/bot-collaboration/next';
 import type { Card, CardEnd } from '@byok-sdk/bot-collaboration/next/rules';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import type { Call, Outcome } from '@byok-sdk/host/extensions';
 import type { ActionGroupFactory, TaskCallers } from '../bots/contract.ts';
 import { redactLocalFilesystemPaths, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
 import type { PluginInstallSubject } from '../conversation/card-types.ts';
-import { botOfThread, failureText, receiptOf } from '../conversation/cards.ts';
+import { failureText, receiptOf } from '../conversation/cards.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotResource } from '../store/types.ts';
 import { BRAVE } from '../tools/connections.ts';
@@ -143,7 +144,7 @@ export function createPluginCheckService(options: {
 
 export interface InstallPluginDeps {
   readonly plugins: Pick<PluginsService, 'install' | 'installedFrom'>;
-  readonly store: Pick<HostStore, 'resources' | 'loggedTurns'>;
+  readonly store: Pick<HostStore, 'resources'>;
   readonly agentHomes: string;
   readonly changed: () => void;
 }
@@ -152,7 +153,6 @@ export interface InstallPluginDeps {
 export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ plugins, store, agentHomes, changed, askedBy }) => {
   const scopeOf = (botId: string): PluginFolderScope => ({ botId, agentHomes, resources: store.resources(botId) });
   const notDone = (code: string, message: string): Outcome => ({ kind: 'not_done', why: `${code}: ${redactLocalFilesystemPaths(message)}` });
-  const botOf = botOfThread(store);
   /** What the folder of an open card had when it was read the last time. */
   const shown = new Map<string, { readonly subject: PluginInstallSubject; readonly reading: boolean }>();
 
@@ -181,10 +181,9 @@ export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ pl
   };
 
   /** Reads the folder of an open card again in the background, because the Bot or the owner can change it. */
-  const readAgain = ({ id, about }: Card, folder: string): PluginInstallSubject => {
+  const readAgain = ({ id }: Card, folder: string, bot: BotId): PluginInstallSubject => {
     const last = shown.get(id) ?? { subject: { kind: 'plugin_install', gone: true }, reading: false };
-    const bot = botOf(about.thread);
-    if (last.reading || bot === null) return last.subject;
+    if (last.reading) return last.subject;
     shown.set(id, { ...last, reading: true });
     void inspectPluginInstallCard(folder, scopeOf(bot)).catch((): PluginInstallSubject => ({ kind: 'plugin_install', gone: true })).then(subject => {
       // The card can end meanwhile.
@@ -195,8 +194,8 @@ export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ pl
     return last.subject;
   };
 
-  const subjectOf = (card: Card, draft: string, end: CardEnd | null): PluginInstallSubject => {
-    if (end === null) return readAgain(card, (JSON.parse(draft) as InstallPluginDraft).folder);
+  const subjectOf = (card: Card, draft: string, end: CardEnd | null, bot: BotId): PluginInstallSubject => {
+    if (end === null) return readAgain(card, (JSON.parse(draft) as InstallPluginDraft).folder, bot);
     shown.delete(card.id);
     const receipt = receiptOf(end);
     if (receipt === null) return { kind: 'plugin_install', gone: true };
@@ -213,10 +212,10 @@ export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ pl
       find: ({ input }) => look((JSON.parse(input) as InstallPluginDraft).digest, notDone('install_plugin_failed', 'The plugin was not installed')),
     }],
     offer: () => ({ names: [INSTALL_PLUGIN_ACTION], draftChoices: {} }),
-    face: (card, end) => {
+    face: (card, end, bot) => {
       const { proposal } = card;
       if (proposal.kind !== 'action' || proposal.action.name !== INSTALL_PLUGIN_ACTION) return null;
-      return { subject: subjectOf(card, proposal.draft, end), undoability: 'not-undoable' };
+      return { subject: subjectOf(card, proposal.draft, end, bot), undoability: 'not-undoable' };
     },
     guidance: INSTALL_PLUGIN_GUIDANCE,
   };

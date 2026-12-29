@@ -112,15 +112,15 @@ describe('cards', () => {
     const watch: CardFace = { subject: { kind: 'watch', action: 'watch_pause', watchId: 'w1', config }, undoability: 'undoable' };
     const groups = [SECRET, group(['watch_pause'], () => watch)];
     expect(cardItem(view('watch_pause', {}), PENDING, groups, BOT)).toMatchObject(watch);
-    expect(cardActivity(view('watch_pause', {}), PENDING, groups)).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
+    expect(cardActivity(view('watch_pause', {}), groups, BOT)).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
     expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }), PENDING, groups, BOT)).toMatchObject({ subject: { kind: 'secret', name: 'FX_KEY' }, undoability: 'not-undoable' });
-    expect(cardActivity(view('cloudflare_put_secret', { name: 'FX_KEY' }), PENDING, groups)).toEqual({ subject: 'secret', target: 'FX_KEY' });
+    expect(cardActivity(view('cloudflare_put_secret', { name: 'FX_KEY' }), groups, BOT)).toEqual({ subject: 'secret', target: 'FX_KEY' });
 
     // The watches are not in this build.
     const unknown = cardItem(view('watch_pause', { text: 'secret draft body' }), PENDING, [SECRET], BOT);
     expect(unknown).toMatchObject({ subject: { kind: 'unknown', action: 'watch_pause' }, undoability: 'unknown' });
     expect(JSON.stringify(unknown)).not.toContain('secret draft body');
-    expect(cardActivity(view('watch_pause', {}), PENDING, [SECRET])).toEqual({ subject: 'unknown', target: 'watch_pause' });
+    expect(cardActivity(view('watch_pause', {}), [SECRET], BOT)).toEqual({ subject: 'unknown', target: 'watch_pause' });
   });
 
   it('shows a new Bot with the names of its model, tools and skills', () => {
@@ -135,7 +135,7 @@ describe('cards', () => {
         skills: [{ id: 'deep-research', label: 'Deep Research' }, { id: 'unknown-skill', label: 'unknown-skill' }],
       },
     });
-    expect(cardActivity(view('create_bot', RESEARCHER), PENDING, [group])).toEqual({ subject: 'bot', target: 'Researcher' });
+    expect(cardActivity(view('create_bot', RESEARCHER), [group], BOT)).toEqual({ subject: 'bot', target: 'Researcher' });
   });
 
   it('shows the proposal of a rule, and which rule allowed an action', () => {
@@ -146,7 +146,7 @@ describe('cards', () => {
     expect(cardItem(proposal, PENDING, [creator().group], BOT)).toMatchObject({
       phase: 'pending', undoability: 'undoable', subject: { kind: 'rule_proposal', botId: 'writer', action: 'create_bot', reason: 'Confirmed create_bot twice' },
     });
-    expect(cardActivity(proposal, PENDING, [])).toEqual({ subject: 'rule_proposal', target: 'create_bot' });
+    expect(cardActivity(proposal, [], BOT)).toEqual({ subject: 'rule_proposal', target: 'create_bot' });
 
     const byRule = approved({ kind: 'done', result: null }, { by: { kind: 'rule', scope: { kind: 'bot', bot: BOT } }, at: 4 });
     expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }, byRule), null, [SECRET], BOT)).toMatchObject({
@@ -208,7 +208,7 @@ describe('cards', () => {
     const changed = vi.fn();
     const group = installPluginActions({
       plugins: { install: async () => { throw new Error('nothing runs here'); }, installedFrom: async () => undefined },
-      store: { resources: () => [], loggedTurns: thread => thread === THREAD ? [{ bot: BOT } as never] : [] },
+      store: { resources: () => [] },
       agentHomes, changed, askedBy: async () => null,
     });
     const of = (ending?: CardEnding) =>
@@ -221,7 +221,7 @@ describe('cards', () => {
     expect(item).toMatchObject({ subject: { kind: 'plugin_install', ...facts }, undoability: 'not-undoable' });
     expect(JSON.stringify(item)).not.toContain(folder);
     expect(JSON.stringify(item)).not.toContain('/v1/sse');
-    expect(cardActivity(view('install_plugin', { folder, digest: 'sha256:a' }), PENDING, [group])).toEqual({ subject: 'plugin_install', target: 'Demo Tools' });
+    expect(cardActivity(view('install_plugin', { folder, digest: 'sha256:a' }), [group], BOT)).toEqual({ subject: 'plugin_install', target: 'Demo Tools' });
 
     await rm(folder, { recursive: true, force: true });
     await vi.waitFor(() => expect(of().subject).toEqual({ kind: 'plugin_install', gone: true }));
@@ -264,7 +264,7 @@ describe('create_bot', () => {
   it('is offered with the other actions of the app, and the Bot that the owner confirmed can work', async () => {
     const stage: BotsStage = await BotsStage.open(({ roster, askedBy }) => [
       creator([], { roster, askedBy, store: { bots: () => stage.store.bots() } }).group,
-      installPluginActions({ plugins: {} as never, store: { resources: () => [], loggedTurns: () => [] }, agentHomes: '/agents', changed: () => {}, askedBy }),
+      installPluginActions({ plugins: {} as never, store: { resources: () => [] }, agentHomes: '/agents', changed: () => {}, askedBy }),
       remoteSetupActions({ onboarding: () => ({}) as never, askedBy }),
     ]);
     onTestFinished(() => stage.dispose());

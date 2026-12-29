@@ -499,6 +499,7 @@ export class ConversationService {
 
   /** The owner confirms only what the card shows him now. */
   #checkShown({ subject }: ReturnType<typeof cardItem>, bot: string): void {
+    if (subject.kind === 'plugin_install' && subject.gone) throw new BridgeError('invalid_params', 'card_preview_invalid: The plugin is not there');
     if (subject.kind === 'unknown') throw new BridgeError('invalid_params', `card_action_unknown: ${subject.action} cannot be shown, and so not be confirmed`);
     if (subject.kind !== 'extension' || subject.report === undefined) return;
     const { reportId, rev } = subject.report;

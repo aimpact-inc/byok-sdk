@@ -93,10 +93,10 @@ export interface ActionGroup {
    */
   offer(bot: BotId): { readonly names: readonly string[]; readonly draftChoices: DraftChoices };
   /**
-   * What the owner sees of a card. `null` for an action of another group. It is asked for each read of a chat, so it only
+   * What the owner sees of a card of `bot`. `null` for an action of another group. It is asked for each read of a chat, so it only
    * reads memory. For an open card a group can begin to look something up then, and call `changed` when it knows it.
    */
-  face(card: Card, end: CardEnd | null): CardFace | null;
+  face(card: Card, end: CardEnd | null, bot: BotId): CardFace | null;
   /** When a Bot should propose these actions. It is a part of the instructions of every Bot. `null` for none. */
   readonly guidance: string | null;
 }
@@ -164,7 +164,7 @@ export interface Board {
    * {@link TurnLog}, so a listener can call it.
    */
   current(): Promise<BoardPicture>;
-  /** Hears of a new picture that is not the same as the last one. */
+  /** Hears of a new picture that is not the same as the last one, and after the {@link TurnLog} wrote a turn down. */
   onChanged(listener: (picture: BoardPicture) => void): void;
   /** Something that no row tells has changed: a setting, a tool that asks for permission, a login, a topic. */
   nudge(): void;

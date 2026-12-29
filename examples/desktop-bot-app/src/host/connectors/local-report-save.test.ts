@@ -209,10 +209,7 @@ describe('the action that saves a report', () => {
     const extension = createLocalReportSaveExtension({ extensionId: EXTENSION_ID, outputDir, targetLabel: 'Renewals archive' });
     let group: ActionGroup | undefined;
     // The stage has its store only after it has the actions.
-    const store = {
-      report: (bot: string, id: string) => stage.store.report(bot, id),
-      loggedTurns: (thread: string, after: number) => stage.store.loggedTurns(thread, after),
-    } as HostStore;
+    const store = { report: (bot: string, id: string) => stage.store.report(bot, id) } as HostStore;
     const stage: BotsStage = await BotsStage.open(({ askedBy }) => [
       group = extension.actions({ store, cliConnectors: {} as never, notion: {} as never, now: () => 0, changed: () => {}, askedBy }),
     ]);

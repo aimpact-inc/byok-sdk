@@ -100,11 +100,11 @@ export class ChatReader {
 
   /** A record that cannot be shown is a fault of the Host. The rest of the chat is still there. */
   widgetItem(bot: string, widget: WidgetRecord) {
-    return widgetView(widget, code => console.error(`The widget ${widget.id} of the Bot ${bot} cannot be shown (${code})`), this.options.genui);
+    return widgetView(widget, code => console.error(`Widget ${widget.id} of Bot ${bot} cannot be shown (${code})`), this.options.genui);
   }
 
   reportItem(report: ReportRecord) {
-    return reportView(report, code => console.error(`The report ${report.id} of the Bot ${report.botId} cannot be shown (${code})`), this.options.genui);
+    return reportView(report, code => console.error(`Report ${report.id} of Bot ${report.botId} cannot be shown (${code})`), this.options.genui);
   }
 
   close(): void {

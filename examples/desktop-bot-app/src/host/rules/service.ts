@@ -70,14 +70,14 @@ export class StandingRulesService {
     const scope = bot === null ? { kind: 'all' } as const : { kind: 'bot', bot: botId(bot) } as const;
     const target = { kind: 'no_account' } as const;
     await this.#host.command({ intent: { kind: 'allow', by: OWNER, scope, action, target } });
-    const id = idOf({ scope, action: name, target });
-    const added = (await this.#rules()).find(rule => idOf(rule) === id);
+    const id = ruleId({ scope, action: name, target });
+    const added = (await this.#rules()).find(rule => ruleId(rule) === id);
     if (added === undefined) throw new Error(`The rule for ${name} was taken back at once`);
     return viewOf(added);
   }
 
   async #remove(id: string): Promise<boolean> {
-    const rule = (await this.#rules()).find(other => idOf(other) === id);
+    const rule = (await this.#rules()).find(other => ruleId(other) === id);
     if (rule === undefined) return false;
     const { scope, action, target } = rule;
     await this.#host.command({ intent: { kind: 'revoke', by: OWNER, scope, action, connection: connectionOf(target) } });
@@ -121,10 +121,10 @@ export class StandingRulesService {
 }
 
 /** The key of a rule: the owner has one for each scope, action and account. The window gives it back as it is. */
-function idOf({ scope, action, target }: Pick<Rule, 'scope' | 'action' | 'target'>): string {
+export function ruleId({ scope, action, target }: Pick<Rule, 'scope' | 'action' | 'target'>): string {
   return JSON.stringify([scope.kind === 'bot' ? scope.bot : null, action, connectionOf(target)]);
 }
 
 function viewOf(rule: Rule): StandingRule {
-  return { id: idOf(rule), botId: rule.scope.kind === 'bot' ? rule.scope.bot : null, action: rule.action, createdAt: rule.changedAt };
+  return { id: ruleId(rule), botId: rule.scope.kind === 'bot' ? rule.scope.bot : null, action: rule.action, createdAt: rule.changedAt };
 }
