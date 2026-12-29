@@ -505,15 +505,16 @@ export class Stage {
   // --- the owner ---
 
   /** The owner writes to a thread. The message has the id of its turn. */
-  says(text: string, { thread = 'main', images = [], id, by = OWNER }: {
-    readonly thread?: string; readonly images?: readonly InputImageBlobRef[]; readonly id?: string; readonly by?: typeof OWNER;
+  says(text: string, { thread = 'main', images = [], quoted = [], id, by = OWNER }: {
+    readonly thread?: string; readonly images?: readonly InputImageBlobRef[]; readonly quoted?: readonly string[]; readonly id?: string;
+    readonly by?: typeof OWNER;
   } = {}) {
     this.#messages += 1;
     const own = id ?? `m${this.#messages}`;
     return this.turns.say(TENANT, by, {
       thread: threadId(thread),
       new: turnId(own),
-      message: { id: own, text, quoted: [], images, receivedAt: Number(this.now) },
+      message: { id: own, text, quoted, images, receivedAt: Number(this.now) },
       request: { key: own, digest: own },
       coalesce: { windowMs: 10_000, maxMessages: 8, maxBytes: 1024 },
     }, this.now);

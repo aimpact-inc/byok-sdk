@@ -4,7 +4,7 @@ import { ExtensionError, type Registry } from '@byok-sdk/host/extensions';
 import { type InstallationId, type TenantId, runId } from '@byok-sdk/kernel';
 import { ByokCloudError, type CloudErrorCode, type RowCheck } from '@byok-sdk/store';
 import {
-  type Opening, OfferError, type Proposable, digestOf, freezeOpening, introduction, makeOffer, memoryOf, messageOf, name, openingDigest,
+  type Opening, OfferError, type Proposable, digestOf, freezeOpening, hasTaskTools, introduction, makeOffer, memoryOf, messageOf, name, openingDigest,
 } from '../content/index.js';
 import type { ThreadId } from '../ids.js';
 import { SEND, blockedMessage } from '../messaging/out.js';
@@ -128,7 +128,7 @@ export class Starts {
       bot: thread.bot,
       role,
       memory: memoryOf(role, turn.authority),
-      hasTaskTools: role === 'main' && turn.authority !== 'outside' && product.mainUsesTaskTools?.(place) === true,
+      hasTaskTools: hasTaskTools(role, turn, product.mainUsesTaskTools?.(place) === true),
       target: place.target,
       toolsets: listOf(place.toolsets),
       skills: listOf(place.skills),

@@ -12,7 +12,7 @@ import type {
 import { CONTRACT, HostOfferPlainPayloadSchema } from '@byok-sdk/wire/internal';
 import type { BotId } from '../ids.js';
 import type { Plan } from '../rules/thread.js';
-import type { Authority } from '../rules/turn.js';
+import { type Authority, type Turn, isFromOutside } from '../rules/turn.js';
 import { type Earlier, historyOf } from './message.js';
 import { type OutcomeOffer, narrow } from './outcome.js';
 import { OfferError, type Proposable, outcomeSchema } from './schema.js';
@@ -46,13 +46,21 @@ export function memoryOf(role: Role, authority: Authority): AgentMemorySelection
   }
 }
 
+/**
+ * Whether the agent works itself, with tools that can change something. The main thread only coordinates, unless the
+ * product lets it work. No turn from outside has such tools, in any thread.
+ */
+export function hasTaskTools(role: Role, turn: Pick<Turn, 'authority'>, mainWorks: boolean): boolean {
+  return !isFromOutside(turn) && (role !== 'main' || mainWorks);
+}
+
 /** Everything of a session that does not change while it goes on. The same values give the same bytes. */
 export interface Opening {
   readonly bot: BotId;
   readonly role: Role;
   /** See {@link memoryOf}. The tools of a session stay the same, so it is a part of the opening. */
   readonly memory: AgentMemorySelection;
-  /** The main thread works itself, with tools of its own, and does not only coordinate. */
+  /** See {@link hasTaskTools}. Without them, a device lets the agent change nothing. A dream does not need the answer. */
   readonly hasTaskTools: boolean;
   readonly target: ExecutionTarget;
   /** `null` for none. The order does not matter, here and in `skills` and `actions`. A dream has none of the three. */
@@ -142,7 +150,7 @@ export function makeOffer({ opening, schema }: FrozenOpening, turn: TurnContent,
     ...(images.length === 0 ? {} : { images: [...images] }),
     ...(maxDurationMs === null ? {} : { limits: { maxDurationMs } }),
     // A coordinator changes no files. A dream has to.
-    ...(role === 'main' && !opening.hasTaskTools ? { coordinator: true } : {}),
+    ...(role !== 'dream' && !opening.hasTaskTools ? { coordinator: true } : {}),
     ...(role === 'dream' || toolsets === null ? {} : { requiredToolsets: [...toolsets].sort() }),
     ...(role === 'dream' || skills === null ? {} : { requiredSkills: [...skills].sort() }),
     ...(role === 'dream' || messageEgress === null ? {} : { messageEgress }),
@@ -155,7 +163,7 @@ export function makeOffer({ opening, schema }: FrozenOpening, turn: TurnContent,
 function roleName({ role, hasTaskTools }: Opening): string {
   switch (role) {
     case 'main': return hasTaskTools ? 'the main thread with task tools' : 'the main thread';
-    case 'worker': return 'another thread';
+    case 'worker': return hasTaskTools ? 'another thread' : 'another thread in a turn that has only words of others, so none of your tools can change anything';
     case 'dream': return 'in the nightly care for your memory';
   }
 }

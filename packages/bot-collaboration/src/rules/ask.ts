@@ -10,7 +10,7 @@ import type { Answers, DefaultAnswer, Question } from './question.js';
 import { type Rule, ruleCovers } from './rule.js';
 import { type Step, newStep } from './step.js';
 import { type Thread, addTurn, canAsk, isMain, isOpen, withAsk } from './thread.js';
-import { type Authority, type Source, type Turn, isDream } from './turn.js';
+import { type Authority, type Source, type Turn, isDream, isFromOutside } from './turn.js';
 
 /**
  * Something that the owner has not answered, or an action that has not ended. The thread row holds where it
@@ -196,7 +196,7 @@ function whyNotAsk({ bot, turn }: Asking, thread: Thread, ask: NewAsk): WhyNot |
   if (!isOpen(thread)) return 'thread_closed';
   if (ask.kind === 'card') {
     if (isMain(thread)) return 'main_thread';
-    if (turn.authority === 'outside') return 'from_outside';
+    if (isFromOutside(turn)) return 'from_outside';
     if (ask.proposal.kind === 'rule' && !ask.proposal.action.repeatable) return 'always_ask';
   }
   return canAsk(thread) ? null : 'too_many';

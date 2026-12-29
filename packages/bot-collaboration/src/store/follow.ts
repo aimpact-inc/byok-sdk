@@ -97,9 +97,10 @@ async function followOnce(step: Followed, listener: Listener, unusable: string |
   }
   if (ofThread) await followTurn(rows, step, listener, ofThread.run, ofThread.work, unusable);
   for (const run of others) await holdSlot(rows, run);
-  if (runs.some(run => conclusionOf(run))) {
-    const homes = others.filter(run => conclusionOf(run)).map(({ submission }) => roomOfHome(submission.installation, submission.agent));
-    await rows.tellWaiting(homes, Number(step.now));
+  const ended = runs.filter(run => conclusionOf(run)).map(run => run.submission);
+  if (ended.length > 0) {
+    const homes = ended.filter(({ home }) => home.access === 'writer').map(({ installation, agent }) => roomOfHome(installation, agent));
+    await rows.tellWaiting([...new Set(homes)], Number(step.now));
   }
   return rows.finish();
 }
