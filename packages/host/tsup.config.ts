@@ -3,7 +3,7 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig([
   {
-    entry: ["src/index.ts","src/experimental/saas-host.ts","src/execution-core/model.ts","src/execution-core/submit.ts","src/task-assertion.ts","src/types.ts","src/steer-control.ts"],
+    entry: ["src/index.ts","src/extensions/index.ts","src/experimental/saas-host.ts","src/execution-core/model.ts","src/execution-core/submit.ts","src/task-assertion.ts","src/types.ts","src/steer-control.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'neutral',

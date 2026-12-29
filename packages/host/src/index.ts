@@ -125,3 +125,4 @@ export type { AttemptFacts } from './runs/facts.js';
 export { SteerNotTakenError, SteerReusedError } from './runs/steers.js';
 export type { SteerPayload, SteerRefusal } from './runs/steers.js';
 export type { Work } from './runs/work.js';
+export { Schedule, ScheduleUnfitError } from './schedule.js';

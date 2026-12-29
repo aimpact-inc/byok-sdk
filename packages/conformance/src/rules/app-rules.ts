@@ -11,7 +11,7 @@ import {
   runId,
   tenantId,
 } from '@byok-sdk/kernel';
-import { App, Runs, type Work, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, Runs, Schedule, type Work, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import { JoinRefusedError, RunIdReusedError, type RunStore, StoreNotRegisteredError } from '@byok-sdk/store';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -40,6 +40,7 @@ import {
   sealedOffer,
   started,
 } from './app-device.js';
+import { actionCases } from './action-rules.js';
 import { messageCases } from './app-message-rules.js';
 
 const COMMIT = 'agent-memory-commit-on-success';
@@ -422,6 +423,62 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       expect(await device.say(host, progress())).toEqual(['rejected: state_conflict']);
     });
 
+    it('starts the work of a routine once for each planned time, with a row of the product', async () => {
+      const device = await pair(tenantId('app-routine'));
+      const { tenant } = device;
+      const ROUTINES = 'test.routines';
+      // A template names its routine and no attempt, so each start and each retry sends the same ciphertext.
+      const offer = { ...sealedOffer(), routineRef: { routineId: 'daily', definitionVersion: 1, notAfter: '2030-01-01T00:00:00.000Z' } };
+      const daily = Schedule.of({ hour: 9, minute: 0, tz: 'Asia/Shanghai' });
+      const first = daily.next(now());
+      await host.store.writeRows(tenant, { rows: [{ area: ROUTINES, key: 'daily', expected: null, body: JSON.stringify(daily), wake: first }] });
+      const tick = async () => {
+        for (const { tenantId: owner, key, at: planned } of await host.store.wakingRows(ROUTINES, now())) {
+          const { revision, value } = (await host.store.loadRow(owner, ROUTINES, key))!;
+          const next = Schedule.of(JSON.parse(value)).next(now());
+          const planning = work(device, `${key}-${planned}`, { offer, retry: { delays: [1_000n], failures: true } });
+          await host.runs.apply(owner, { kind: 'submit', work: planning }, now(), () => ({
+            rows: [{ area: ROUTINES, key, expected: revision, body: value, wake: next }],
+          }));
+        }
+      };
+
+      await tick();
+      expect((await device.poll(host)).body.events).toEqual([]);
+      database.clock.set(new Date(Number(first)));
+      let commits = 0;
+      await restart({
+        wrap: (store) => Object.assign(Object.create(store) as RunStore, {
+          commit: async (...args: Parameters<RunStore['commit']>) => {
+            commits += 1;
+            if (commits === 1) throw new Error('The process stopped.');
+            await store.commit(...args);
+            throw new Error('The process stopped.');
+          },
+        }),
+      });
+      await expect(tick()).rejects.toThrow('The process stopped.');
+      expect(await host.runs.get(tenant, runId(`daily-${first}`))).toBeNull();
+      await expect(tick()).rejects.toThrow('The process stopped.');
+      await restart();
+      await tick();
+      const task = `daily-${first}.1`;
+      expect((await device.poll(host)).body.events).toMatchObject([{ type: 'task.offer', task_id: task, payload: offer }]);
+      await device.say(host, claim(device, task), fail(task));
+      database.clock.advance(1_000);
+      expect(await host.runs.advance(now())).toEqual([]);
+      expect((await device.poll(host, '?cursor=1')).body.events).toMatchObject([{ task_id: `daily-${first}.2`, payload: offer }]);
+
+      // What the Host missed while it was away starts once.
+      database.clock.advance(3 * DAY);
+      const [due] = await host.store.wakingRows(ROUTINES, now());
+      expect(due!.at).toBe(first + BigInt(DAY));
+      await tick();
+      await tick();
+      expect(await host.store.wakingRows(ROUTINES, now())).toEqual([]);
+      expect(await host.runs.get(tenant, runId(`daily-${due!.at}`))).not.toBeNull();
+    });
+
     it('checks the position of a poll', async () => {
       const device = await pair(tenantId('app-position'));
       await submit(device, 'position');
@@ -439,11 +496,13 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       expect((await device.poll(host)).status).toBe(401);
     });
 
-    messageCases({
+    const stage: Stage = {
       get host() { return host; },
       get clock() { return database.clock; },
       now, at, restart, pair, submit, conclusion, offered, commitBlob, dump, privateRows,
-    });
+    };
+    messageCases(stage);
+    actionCases(stage);
 
     it('holds a poll until there is a message', async () => {
       await restart({ longPollHoldMs: 5_000 });
