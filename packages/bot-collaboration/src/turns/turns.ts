@@ -14,8 +14,8 @@ import {
   type TurnCancelResult, UnfitError, asksOf, closesAt, nextTurn, stepEndsAt, toTitle,
 } from '../rules/index.js';
 import {
-  type At, BotError, Bots, type Call, type Cleaned, type Find, type Freed, type Intent, PROFILES, type PassOn, type Pending, type Profile, type Request,
-  ownerOf,
+  type At, BotError, Bots, type Call, type CleanedReceipts, type Find, type FreedRoom, type Intent, PROFILES, type PassOn,
+  type PendingEffect, type Profile, type Request, ownerOf,
 } from '../store/index.js';
 import { change, load, untilWritten } from '../store/table.js';
 import { Acts, type Approved, Cards, turnAfter } from './acts.js';
@@ -345,7 +345,7 @@ export class Turns {
     if (now < this.#cleanAt) return;
     let after: WakingRow | null = null;
     do {
-      const page: Cleaned = await this.bots.clean(this.#keepMs, now, after);
+      const page: CleanedReceipts = await this.bots.clean(this.#keepMs, now, after);
       for (const { row, error } of page.failed) failed.push({ tenant: row.tenantId, what: 'an old answer to a request', error });
       after = page.next;
     } while (after !== null);
@@ -374,7 +374,7 @@ export class Turns {
     const broken = new Set<string>();
     for (let isQuiet = false; !isQuiet;) {
       isQuiet = true;
-      for await (const pending of paged<Pending, WakingRow>(after => this.bots.effects(after), ({ row }) => row)) {
+      for await (const pending of paged<PendingEffect, WakingRow>(after => this.bots.effects(after), ({ row }) => row)) {
         const { tenantId, key } = pending.row;
         const id = JSON.stringify([tenantId, key]);
         if (broken.has(id)) continue;
@@ -384,7 +384,7 @@ export class Turns {
     }
   }
 
-  async #deliverOne(pending: Pending, now: bigint): Promise<void> {
+  async #deliverOne(pending: PendingEffect, now: bigint): Promise<void> {
     if (pending.kind === 'unreadable') throw pending.error;
     await this.#carryOut(pending.row.tenantId, pending.effect, now);
     await this.bots.done(pending);
@@ -428,7 +428,7 @@ export class Turns {
   }
 
   async #fillRooms(now: bigint, failed: Trouble[]): Promise<void> {
-    for await (const room of paged<Freed, WakingRow>(after => this.bots.rooms(after), ({ row }) => row)) {
+    for await (const room of paged<FreedRoom, WakingRow>(after => this.bots.rooms(after), ({ row }) => row)) {
       const { tenantId: tenant } = room.row;
       const before = failed.length;
       // Main threads first, because the last slot of a device is only for them. In both, who waits longest is first.
@@ -442,7 +442,7 @@ export class Turns {
   }
 
   /** Whether one of the threads still waits for this room, so that there is nothing left for the others. */
-  async #fill(room: Freed, who: 'main' | 'all', now: bigint, failed: Trouble[]): Promise<boolean> {
+  async #fill(room: FreedRoom, who: 'main' | 'all', now: bigint, failed: Trouble[]): Promise<boolean> {
     const { tenantId: tenant } = room.row;
     for await (const { thread } of paged<At, At>(after => this.bots.waiting(room, who, after), at => at)) {
       try {

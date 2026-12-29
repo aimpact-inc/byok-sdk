@@ -1,10 +1,10 @@
 import type { Server as HttpServer } from 'node:http';
 import { serve } from '@hono/node-server';
-import { fullCapabilityDeclaration } from '@byok-sdk/host';
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import type { PairingCodeInfo, PresenceHint } from '@byok-sdk/store';
-// A relative import on purpose: this composition of a Host for many tenants is support for tests, and no package ships it.
+// Relative imports on purpose: this composition of a Host for many tenants is support for tests, and no package ships it.
 import { type SqliteApp, createSqliteApp } from '../../../../host/src/__tests__/cloud/support/sqlite-cloud';
+import { fullCapabilityDeclaration } from '../../../../host/src/capabilities';
 import type { TenantRuns } from './agent-run';
 
 /** The address to bind and to dial, for the reason in `real-server.ts`. */

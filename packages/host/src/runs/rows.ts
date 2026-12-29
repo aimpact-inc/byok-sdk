@@ -2,7 +2,6 @@ import type { AttemptId, TenantId } from '@byok-sdk/kernel';
 import type { Attempt } from '@byok-sdk/kernel/attempt';
 import {
   type ExtensionRowStore,
-  RUN_ATTEMPT_EXTENSION_AREA,
   RUN_STORE_MAX_CONFLICTS,
   type RowCheck,
   RunNotFoundError,
@@ -10,6 +9,7 @@ import {
   StoreConflictError,
   type Versioned,
 } from '@byok-sdk/store';
+import { RUN_ATTEMPT_EXTENSION_AREA } from '@byok-sdk/store/internal';
 import type { AgentRef, Envelope } from '@byok-sdk/wire';
 
 export type PayloadOf<T extends Envelope['type']> = Extract<Envelope, { type: T }>['payload'];

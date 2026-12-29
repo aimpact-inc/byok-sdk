@@ -288,7 +288,7 @@ function anew(delivery: Delivery, id: string, way: Way, now: number): Delivery {
 }
 
 /** One message in the place of another one. */
-export interface Replaced {
+export interface ReplacedDelivery {
   readonly old: Delivery;
   readonly new: Delivery;
 }
@@ -297,14 +297,14 @@ export interface Replaced {
  * The message is not lost with the time for an answer, when the owner allowed others. `null` when it did not
  * end as too late.
  */
-export function deliverInstead(delivery: Delivery, id: string, push: Way, now: number): Replaced | null {
+export function deliverInstead(delivery: Delivery, id: string, push: Way, now: number): ReplacedDelivery | null {
   const { state } = delivery;
   if (state.kind !== 'refused' || state.why.kind !== 'too_late') return null;
   return { old: { ...delivery, isReplaced: true }, new: anew(delivery, id, push, now) };
 }
 
 /** The owner sends it again. `null` when it arrived, is on its way, or another one took its place before. */
-export function deliverAgain(delivery: Delivery, id: string, way: Way, now: number): Replaced | null {
+export function deliverAgain(delivery: Delivery, id: string, way: Way, now: number): ReplacedDelivery | null {
   if (!canBeReplaced(delivery, now)) return null;
   return { old: { ...delivery, isReplaced: true }, new: { ...anew(delivery, id, way, now), again: delivery.id } };
 }

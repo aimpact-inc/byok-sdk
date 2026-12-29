@@ -3,6 +3,7 @@
 export { agentMessageDraftSuffix } from './agent-message-draft.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
 export { BOARD_STATUSES } from './board.js';
+export { createMutableClock } from './clock.js';
 export {
   assertBoardLabels,
   DEFAULT_ACTIVITY_BOUNDS,
@@ -20,7 +21,7 @@ export type { ResolvedProofReceiptRetention } from './maintenance.js';
 export { CORE_PORT_METHODS } from './ports-contract.js';
 export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS } from './quota.js';
 export type { StorageErrorCode } from './quota.js';
-export { requestDigest } from './run-store.js';
+export { DEVICE_PLACES, DEVICE_ROW_AREAS, RUN_ATTEMPT_EXTENSION_AREA, forgetEndedRunStep, requestDigest } from './run-store.js';
 export { stableJson } from './stable-json.js';
 export { CORE_STORE_NAMES } from './stores.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';

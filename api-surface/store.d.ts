@@ -25,8 +25,6 @@
 //   CloudStores -> dist/stores/ports.d.ts
 //   Commit -> dist/run-store.d.ts
 //   CoreStores -> dist/stores.d.ts
-//   DEVICE_PLACES -> dist/run-store.d.ts
-//   DEVICE_ROW_AREAS -> dist/run-store.d.ts
 //   Delivery -> dist/run-store.d.ts
 //   DeviceAssertionReplayAuthority -> dist/device-assertion-replay.d.ts
 //   DeviceDirectory -> dist/stores/ports.d.ts
@@ -40,6 +38,7 @@
 //   EmbeddedBlobAccess -> dist/embedded-blob-access.d.ts
 //   ExtensionRowStore -> dist/run-store.d.ts
 //   HeldObject -> dist/run-store.d.ts
+//   Join -> dist/run-store.d.ts
 //   JoinRefusedError -> dist/run-store.d.ts
 //   Joined -> dist/run-store.d.ts
 //   Mail -> dist/run-store.d.ts
@@ -58,7 +57,6 @@
 //   PresenceLevel -> dist/presence.d.ts
 //   PresenceStore -> dist/presence.d.ts
 //   ProofReceiptRetentionOptions -> dist/maintenance.d.ts
-//   RUN_ATTEMPT_EXTENSION_AREA -> dist/run-store.d.ts
 //   RUN_STORE_MAX_CONFLICTS -> dist/run-store.d.ts
 //   RateLimiterOptions -> dist/rate-limiter.d.ts
 //   Revocation -> dist/stores/ports.d.ts
@@ -73,6 +71,7 @@
 //   RunRefusedError -> dist/run-store.d.ts
 //   RunStore -> dist/run-store.d.ts
 //   RunStoreError -> dist/run-store.d.ts
+//   RunStoreErrorCode -> dist/run-store.d.ts
 //   Scope -> dist/run-store.d.ts
 //   Step -> dist/run-store.d.ts
 //   StepOptions -> dist/run-store.d.ts
@@ -95,9 +94,7 @@
 //   Versioned -> dist/run-store.d.ts
 //   WakingRow -> dist/run-store.d.ts
 //   applyRunStep -> dist/run-store.d.ts
-//   createMutableClock -> dist/clock.d.ts
 //   executeRunStep -> dist/run-store.d.ts
-//   forgetEndedRunStep -> dist/run-store.d.ts
 //   forgetRunStep -> dist/run-store.d.ts
 //   isCloudError -> dist/errors.d.ts
 //   reportRunStep -> dist/run-store.d.ts
@@ -379,9 +376,6 @@ export declare class PostgresCloudCleanup {
     reconcileObjectStorage(tenant: TenantId): Promise<ObjectStorageReconcileResult>;
     rebuildObjectUsage(tenant: TenantId): Promise<ObjectUsageRebuildResult>;
 }
-// ==== @byok-sdk/store dist/clock.d.ts ====
-import type { MutableClock } from './stores.js';
-export declare function createMutableClock(start?: Date): MutableClock;
 // ==== @byok-sdk/store dist/coordination.d.ts ====
 export interface ActivityBounds {
     readonly maxEvents: number;
@@ -622,7 +616,6 @@ export declare function isCloudError(value: unknown, code?: CloudErrorCode): val
 // ==== @byok-sdk/store dist/index.d.ts ====
 export type { AgentMessageDraftApplyInput, AgentMessageDraftCursor, AgentMessageDraftStore, } from './agent-message-draft.js';
 export type { BoardItem, BoardItemInput, BoardListQuery } from './board.js';
-export { createMutableClock } from './clock.js';
 export type { ActivityBounds } from './coordination.js';
 export type { CloudCrypto } from './crypto/port.js';
 export type { DeviceAssertionReplayAuthority } from './device-assertion-replay.js';
@@ -634,8 +627,8 @@ export type { MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofRe
 export type { PresenceHint, PresenceLevel, PresenceStore, TenantReadiness, TenantReadinessPresence, } from './presence.js';
 export type { StorageReservation, TenantStorageEntitlement } from './quota.js';
 export type { RateLimiterOptions } from './rate-limiter.js';
-export { JoinRefusedError, NEWEST_FIRST, ObjectNotHereError, DEVICE_PLACES, DEVICE_ROW_AREAS, RUN_ATTEMPT_EXTENSION_AREA, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, executeRunStep, forgetEndedRunStep, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, writeExtensionRows, } from './run-store.js';
-export type { Applied, BlobHold, Commit, Delivery, Due, ExtensionRowStore, HeldObject, Joined, Mail, News, Place, RowChange, RowCheck, RowKey, RowMail, RunChange, RunStore, Scope, Step, StepOptions, Versioned, WakingRow, } from './run-store.js';
+export { JoinRefusedError, NEWEST_FIRST, ObjectNotHereError, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, executeRunStep, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, writeExtensionRows, } from './run-store.js';
+export type { Applied, BlobHold, Commit, Delivery, Due, ExtensionRowStore, HeldObject, Join, Joined, Mail, News, Place, RowChange, RowCheck, RowKey, RowMail, RunChange, RunStore, RunStoreErrorCode, Scope, Step, StepOptions, Versioned, WakingRow, } from './run-store.js';
 export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export type { Clock, CoreStores } from './stores.js';
 export { RevocationUnfinishedError } from './stores/ports.js';
@@ -997,7 +990,6 @@ import type { Command, Refusal } from '@byok-sdk/kernel/run';
 import type { TenantId } from '@byok-sdk/kernel';
 export declare const RUN_STORE_MAX_CONFLICTS = 32;
 export declare const NEWEST_FIRST = 9223372036854775807n;
-export declare const RUN_ATTEMPT_EXTENSION_AREA = "run.attempt";
 export interface Versioned<T> {
     readonly revision: number;
     readonly value: T;
@@ -1085,7 +1077,6 @@ export interface WakingRow {
     readonly key: string;
 }
 export type Applied = 'committed' | 'replayed';
-// support
 export type RunStoreErrorCode = 'store_conflict' | 'not_registered' | 'nul_byte' | 'run_not_found' | 'run_id_reused' | 'run_refused' | 'object_not_here' | 'join_refused';
 export declare class RunStoreError extends Error {
     readonly code: RunStoreErrorCode;
@@ -1118,8 +1109,6 @@ export declare class JoinRefusedError<R = unknown> extends RunStoreError {
     readonly refusal: R;
     constructor(refusal: R);
 }
-export declare const DEVICE_ROW_AREAS: readonly ['agent-homes', 'input-preparations'];
-export declare const DEVICE_PLACES = "device";
 export interface RowKey {
     readonly area: string;
     readonly key: string;
@@ -1198,10 +1187,9 @@ export interface Joined {
         readonly request: string;
     }[];
 }
-// support
-export type RunJoinFn = (change: Change) => Joined | Promise<Joined>;
+export type Join = (change: Change) => Joined | Promise<Joined>;
 export interface StepOptions {
-    readonly join?: RunJoinFn;
+    readonly join?: Join;
     readonly rows?: (changes: readonly Change[]) => Promise<readonly RowChange[]>;
 }
 export declare function applyRunStep(store: RunStore, tenant: TenantId, step: Step, now: bigint, options?: StepOptions): Promise<Applied>;
@@ -1209,7 +1197,6 @@ export declare function submitRunStep(store: RunStore, tenant: TenantId, submiss
 export declare function executeRunStep(store: RunStore, tenant: TenantId, runId: RunId, command: Command, now: bigint, options?: StepOptions): Promise<Applied>;
 export declare function reportRunStep(store: RunStore, tenant: TenantId, attemptId: AttemptId, command: AttemptCommand, now: bigint, options?: StepOptions): Promise<Applied>;
 export declare function forgetRunStep(store: RunStore, tenant: TenantId, runId: RunId, keepMs: bigint, now: bigint, rows?: (run: Run) => Promise<readonly RowChange[]>): Promise<boolean>;
-export declare function forgetEndedRunStep(store: RunStore, tenant: TenantId, runId: RunId, rows?: (run: Run) => Promise<readonly RowChange[]>): Promise<boolean>;
 export declare function writeExtensionRows(store: RunStore, tenant: TenantId, checks: readonly RowCheck[], rows: readonly RowChange[]): Promise<void>;
 export declare function tellExtensionRow(store: RunStore, tenant: TenantId, installation: InstallationId, row: RowChange, message: {
     readonly version: string;
@@ -1370,11 +1357,6 @@ import type { QuotaStore } from './quota.js';
 import type { TruthStore } from './truth.js';
 export interface Clock {
     now(): Date;
-}
-// support
-export interface MutableClock extends Clock {
-    advance(ms: number): void;
-    set(instant: Date): void;
 }
 export interface CoreStores {
     readonly board: BoardStore;

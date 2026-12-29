@@ -2,8 +2,6 @@
 import { type AgentId, type InstallationId, type TenantId, hash } from '@byok-sdk/kernel';
 import {
   ByokCloudError,
-  DEVICE_PLACES,
-  DEVICE_ROW_AREAS,
   type ExtensionRowStore,
   type RowChange,
   type RowCheck,
@@ -11,6 +9,7 @@ import {
   type Versioned,
   tellExtensionRow,
 } from '@byok-sdk/store';
+import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '@byok-sdk/store/internal';
 import {
   type AgentHomeProjectionCompletionRequest,
   type AgentHomeProjectionPayload,
@@ -47,9 +46,13 @@ export class Home {
   // The text belongs to the user, so it stays out of logs.
   readonly #record: HomeRecord;
 
-  /** @internal */
-  constructor(readonly installation: InstallationId, record: HomeRecord) {
+  private constructor(readonly installation: InstallationId, record: HomeRecord) {
     this.#record = record;
+  }
+
+  /** @internal */
+  static of(installation: InstallationId, record: HomeRecord): Home {
+    return new Home(installation, record);
   }
 
   /** What a device was given for an agent with {@link Runs.giveHome}, or `null`. */
@@ -120,7 +123,7 @@ const iso = (now: bigint): string => new Date(Number(now)).toISOString();
 const ms = (at: string): bigint => BigInt(Date.parse(at));
 
 const given = (installation: InstallationId, key: string, { revision, value }: Versioned<HomeRecord>): GivenHome =>
-  ({ home: new Home(installation, value), check: { area: HOMES, key, revision } });
+  ({ home: Home.of(installation, value), check: { area: HOMES, key, revision } });
 
 function change(installation: InstallationId, expected: number | null, record: HomeRecord): RowChange {
   return {
@@ -214,7 +217,7 @@ export function completeHomeProjection(
     }
     const at = iso(now);
     const record: HomeRecord = { ...stored.value, completion: { outcome: receipt.outcome, at } };
-    const followed = await follow(new Home(installation, record));
+    const followed = await follow(Home.of(installation, record));
     await store.writeRows(tenant, { rows: [change(installation, stored.revision, record), ...followed] });
     return readback(at);
   });

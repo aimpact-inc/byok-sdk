@@ -1,4 +1,4 @@
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import type { CapabilityDeclaration } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';

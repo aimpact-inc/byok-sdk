@@ -58,7 +58,7 @@ import type { E2eeMemberContext } from '../member-ops.js';
 export const DEFAULT_MAX_BLOB_BYTES = 100 * 1024 * 1024;
 
 /** Limits and stores that only some Hosts have. A route is there when {@link CapabilityDeclaration} names it. */
-export interface ResourceOptions {
+export interface AppResourceOptions {
   /** Without it, a device sends the bytes of a file to the object storage itself. */
   readonly blobContentProxy?: BlobContentProxy;
   readonly truthCommitter?: TruthCommitter;
@@ -86,7 +86,7 @@ export interface ResourceDeps {
   readonly members: (device: DevicePrincipal) => E2eeMemberContext;
 }
 
-export function mountResources(registry: CloudRouteRegistry, deps: ResourceDeps, options: ResourceOptions): void {
+export function mountResources(registry: CloudRouteRegistry, deps: ResourceDeps, options: AppResourceOptions): void {
   const { declaration, core, stores, bearer, clock } = deps;
   const device = { core, stores, bearer };
   const proof = { devices: stores.devices, crypto: deps.crypto, clock };

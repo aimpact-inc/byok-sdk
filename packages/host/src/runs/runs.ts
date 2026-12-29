@@ -21,7 +21,6 @@ import {
   type DeviceDirectory,
   type Due,
   type Joined,
-  RUN_ATTEMPT_EXTENSION_AREA,
   type RowChange,
   type RowCheck,
   RunNotFoundError,
@@ -29,11 +28,11 @@ import {
   type RunStore,
   type Step as StoredStep,
   applyRunStep,
-  forgetEndedRunStep,
   forgetRunStep,
 } from '@byok-sdk/store';
-import { requestDigest } from '@byok-sdk/store/internal';
+import { forgetEndedRunStep, requestDigest, RUN_ATTEMPT_EXTENSION_AREA } from '@byok-sdk/store/internal';
 import {
+  type AgentContentReadPayload,
   type AgentContentReceiptPayload,
   type AgentEgressReliablePayload,
   type AgentHomeProjectionCompletionRequest,
@@ -54,13 +53,13 @@ import {
 import { AgentContentReadPayloadSchema, E2eeKeyPackageAvailablePayloadSchema, TaskSteerPayloadSchema } from '@byok-sdk/wire/internal';
 import { hashedId } from '../message-id.js';
 import { AGENT_MESSAGES, type AgentMessage, type AgentMessageConsumers, AgentMessageRefusedError, loadAgentMessage, publishAgentMessage } from './agent-messages.js';
-import { type WaitingApproval, awaitApproval, closedApprovals, decideApproval, resolveApproval, waitingApproval } from './approvals.js';
+import { type ApprovalRequest, type WaitingApproval, awaitApproval, closedApprovals, decideApproval, resolveApproval, waitingApproval } from './approvals.js';
 import { CONTENT_READS, type ContentRecord, type EgressRecord, completeContentRead, egress, loadReport, readContent, recordEgress } from './egress.js';
 import { type AttemptFacts, factRows, readFacts, recordFirstOutput } from './facts.js';
 import { type GivenHome, type Home, completeHomeProjection, forgetDeviceRows, giveHome } from './homes.js';
 import { notifyKeyPackage } from './key-packages.js';
 import { completeInputPreparation, inputPreparation, prepareInput, prunePreparations } from './preparations.js';
-import { FORGOTTEN, type PayloadOf, agentKey, loadAttempt, untilWritten } from './rows.js';
+import { FORGOTTEN, agentKey, loadAttempt, untilWritten } from './rows.js';
 import { type SteerPayload, type SteerRefusal, forgottenSteers, refuseSteer, sendSteer, steerRefusals } from './steers.js';
 import { type DeviceTerminal, forgottenTerminalRow, isTerminal, readTerminal, terminalRow } from './terminal.js';
 import { type ReadyWork, type Work, assertCapable, assertDeviceTakes, hasConditionalTerms, offerBlobs, readRequest, readyWork, sealedCiphertextRef } from './work.js';
@@ -232,7 +231,7 @@ export class Runs {
   }
 
   /** The device asks the user. An attempt waits for one approval at a time. */
-  awaitApproval(tenant: TenantId, attempt: AttemptId, request: PayloadOf<'task.await_approval'>, now: bigint): Promise<Applied> {
+  awaitApproval(tenant: TenantId, attempt: AttemptId, request: ApprovalRequest, now: bigint): Promise<Applied> {
     return awaitApproval(this.store, tenant, attempt, request, iso(now));
   }
 
@@ -370,14 +369,16 @@ export class Runs {
   }
 
   /** Asks the device for one file, transcript or artifact of an agent. */
-  async readContent(tenant: TenantId, installation: InstallationId, read: PayloadOf<'agent.content.read'>, now: bigint): Promise<Applied> {
+  async readContent(tenant: TenantId, installation: InstallationId, read: AgentContentReadPayload, now: bigint): Promise<Applied> {
     const request = AgentContentReadPayloadSchema.parse(read);
     await this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.content.read', request));
     return readContent(this.store, tenant, installation, request, await requestDigest(JSON.stringify(request)), iso(now));
   }
 
   /** Records the answer of the device to {@link readContent}, and tells the device so. */
-  completeContentRead(tenant: TenantId, installation: InstallationId, receipt: AgentContentReceiptPayload, now: bigint): ReturnType<typeof completeContentRead> {
+  completeContentRead(
+    tenant: TenantId, installation: InstallationId, receipt: AgentContentReceiptPayload, now: bigint,
+  ): Promise<Applied | 'unknown' | 'mismatch' | 'conflict'> {
     return completeContentRead(this.store, tenant, installation, receipt, iso(now));
   }
 

@@ -13,7 +13,7 @@ import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/hos
 import type { Action, Call } from '@byok-sdk/host/extensions';
 import type { EmbeddedHost } from '@byok-sdk/host/node';
 import { hash, installationId } from '@byok-sdk/kernel';
-import { type RunStore, createMutableClock } from '@byok-sdk/store';
+import type { Clock, RunStore } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import { type RuntimeAdapter, type RuntimeAdapterDescriptor, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
@@ -51,6 +51,19 @@ const RUNTIMES = [
   runtime('codex'),
   runtime('agy', { onlyWithoutAsking: true, coordinator: 'prompt-only' }),
 ];
+
+/** A clock that stands still until the test moves it. */
+class StageClock implements Clock {
+  #now = Date.now();
+
+  now(): Date {
+    return new Date(this.#now);
+  }
+
+  advance(ms: number): void {
+    this.#now += ms;
+  }
+}
 
 /** What the computer and its owner say now. A test changes it, and then calls `stage.bots.roster.changed('all')` like the app. */
 export interface StageSettings {
@@ -98,7 +111,7 @@ const about = <T extends MessageType>(type: T, attempt: string, payload: object)
   createEnvelope(type, payload as never, { taskId: attempt } as never) as Envelope;
 
 export class BotsStage {
-  readonly clock: ReturnType<typeof createMutableClock> = createMutableClock(new Date());
+  readonly clock = new StageClock();
   readonly settings: StageSettings = {
     missing: [], accounts: [], usage: () => ({ kind: 'unsupported' }), runsWithoutAsking: false, off: [], toolsVersion: '1', nightModels: [], models: RUNTIMES,
     offersNext: false,

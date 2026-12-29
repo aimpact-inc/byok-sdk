@@ -22,7 +22,8 @@ export { APPROVALS };
 /** How many decisions a row keeps for a device that did not poll them yet. */
 const MAX_VERDICTS = 128;
 
-type Request = PayloadOf<'task.await_approval'>;
+/** What a device asks when a tool needs the approval of the user. */
+export type ApprovalRequest = PayloadOf<'task.await_approval'>;
 
 interface StoredVerdict {
   readonly approvalId: string;
@@ -35,7 +36,7 @@ interface Record {
   readonly history: readonly string[];
   readonly verdicts: readonly StoredVerdict[];
   /** What the head asks. */
-  readonly request?: Request;
+  readonly request?: ApprovalRequest;
   readonly askedAt?: string;
 }
 
@@ -44,7 +45,7 @@ const EMPTY: Record = { head: Idle, history: [], verdicts: [] };
 /** A tool approval that waits for the user. The Host cannot read a sealed request. */
 export interface WaitingApproval {
   readonly attempt: AttemptId;
-  readonly request: Request;
+  readonly request: ApprovalRequest;
   readonly askedAt: string;
 }
 
@@ -86,7 +87,7 @@ function step(
   });
 }
 
-export function awaitApproval(store: RunStore, tenant: TenantId, attempt: AttemptId, request: Request, at: string): Promise<Applied> {
+export function awaitApproval(store: RunStore, tenant: TenantId, attempt: AttemptId, request: ApprovalRequest, at: string): Promise<Applied> {
   return step(store, tenant, attempt, { type: 'await', approvalId: request.approvalId }, ({ head: previous, history, verdicts }, head) => ({
     head, history: remember_settled(history, previous, head), verdicts, request, askedAt: at,
   }));

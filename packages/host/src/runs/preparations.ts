@@ -1,6 +1,7 @@
 /** What a device counts and freezes before a run is offered. A request and its answer are written once. */
 import type { InstallationId, TenantId } from '@byok-sdk/kernel';
-import { type ExtensionRowStore, ByokCloudError, DEVICE_PLACES, DEVICE_ROW_AREAS, type RowChange, type RunStore, type Versioned, tellExtensionRow } from '@byok-sdk/store';
+import { type ExtensionRowStore, ByokCloudError, type RowChange, type RunStore, type Versioned, tellExtensionRow } from '@byok-sdk/store';
+import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '@byok-sdk/store/internal';
 import {
   type AgentInputPreparationPayload,
   AgentInputPreparationPayloadSchema,

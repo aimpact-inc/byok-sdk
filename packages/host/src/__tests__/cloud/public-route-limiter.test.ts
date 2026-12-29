@@ -4,7 +4,7 @@
  * BEFORE the handler and before any store, that the default is unchanged, and
  * that a limiter which fails does not fail open.
  */
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';
 import { fullCapabilityDeclaration } from '../../capabilities';

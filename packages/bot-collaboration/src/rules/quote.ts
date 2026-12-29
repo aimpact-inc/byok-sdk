@@ -17,10 +17,10 @@ export interface Quote {
   readonly turn: TurnId;
   /** Of what was said. */
   readonly authority: Authority;
-  readonly said: QuotedWords;
+  readonly said: Said;
 }
 
-export type QuotedWords =
+export type Said =
   /** By the owner. Always the whole message: a part of it can say the opposite. */
   | { readonly kind: 'message'; readonly message: Message }
   | { readonly kind: 'reply'; readonly bot: BotId; readonly text: string };

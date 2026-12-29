@@ -24,11 +24,12 @@ import { type HostMcpTaskContextOptions, resolveHostMcpTaskContext } from './tas
 /** Time beyond a held poll for a device to come back, before it counts as gone. */
 const PRESENCE_GRACE_MS = 15_000;
 
-/** What {@link openEmbeddedHost} sets itself. */
-type Composed = 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'tokenSigner' | 'instanceProductId' | 'blobContentProxy'
-  | 'proofReceiptRetention' | 'onContact' | 'presenceMinimumIntervalMs' | 'signal' | 'taskContext';
-
-export interface EmbeddedHostOptions extends Omit<AppOptions, Composed> {
+/** The options of `App`, without those that {@link openEmbeddedHost} sets itself. */
+export interface EmbeddedHostOptions extends Omit<
+  AppOptions,
+  | 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'tokenSigner' | 'instanceProductId' | 'blobContentProxy' | 'proofReceiptRetention'
+  | 'onContact' | 'presenceMinimumIntervalMs' | 'signal' | 'taskContext'
+> {
   /** The one product of this Host. */
   readonly productId: string;
   /** The SQLite file. One process at a time can have it open. */

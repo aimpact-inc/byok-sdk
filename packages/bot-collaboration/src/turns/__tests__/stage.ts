@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import { type Action, type Call as ActionCall, Credential, type Outcome, Registry } from '@byok-sdk/host/extensions';
 import { type InstallationId, contentHash, installationId } from '@byok-sdk/kernel';
-import { type RowCheck, type RunStore, createMutableClock } from '@byok-sdk/store';
+import { type RowCheck, type RunStore } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import {
   type AgentHomeProjectionCompletionRequest, type AgentHomeProjectionPayload, type AgentMessageServerContext, type Envelope, type InputImageBlobRef,

@@ -20,15 +20,18 @@ export interface Waking {
  * again after a pause, whatever is written meanwhile: a source can write before it fails.
  */
 export class Alarm {
+  readonly #clock: Clock;
+  readonly #onError: (error: unknown) => void;
+  readonly #listen: (() => Promise<News>) | undefined;
   readonly #stops = new Set<() => Promise<void>>();
   #isClosed = false;
 
   /** The alarm goes on when `onError` throws. `listen` tells of the next write; without it only the time counts. */
-  constructor(
-    private readonly clock: Clock,
-    private readonly onError: (error: unknown) => void,
-    private readonly listen?: () => Promise<News>,
-  ) {}
+  constructor(clock: Clock, onError: (error: unknown) => void, listen?: () => Promise<News>) {
+    this.#clock = clock;
+    this.#onError = onError;
+    this.#listen = listen;
+  }
 
   add(source: Waking): void {
     if (this.#isClosed) throw new Error('The alarm is closed.');
@@ -43,7 +46,7 @@ export class Alarm {
     const round = async (): Promise<void> => {
       news?.close();
       // Before the source is asked, so that what is written meanwhile counts.
-      const heard = news = await this.#listen();
+      const heard = news = await this.#hear();
       const wait = await this.#pass(source);
       if (this.#isClosed) return;
       ringIn(wait ?? PAUSE_MS);
@@ -69,9 +72,9 @@ export class Alarm {
     await Promise.all([...this.#stops].map((stop) => stop()));
   }
 
-  async #listen(): Promise<News | undefined> {
+  async #hear(): Promise<News | undefined> {
     try {
-      return await this.listen?.();
+      return await this.#listen?.();
     } catch (error) {
       this.#tell(error);
       return undefined;
@@ -80,7 +83,7 @@ export class Alarm {
 
   /** How long to wait for the next one. `null` when something failed. */
   async #pass(source: Waking): Promise<number | null> {
-    const now = BigInt(this.clock.now().getTime());
+    const now = BigInt(this.#clock.now().getTime());
     try {
       const next = await source.nextWake();
       if (next === null) return PAUSE_MS;
@@ -96,7 +99,7 @@ export class Alarm {
 
   #tell(error: unknown): void {
     try {
-      this.onError(error);
+      this.#onError(error);
     } catch {
       // Nobody else can hear of it.
     }

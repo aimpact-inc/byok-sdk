@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { type ContentHash, type TenantId, contentHash, tenantId } from '@byok-sdk/kernel';
-import { type TruthRecord, createMutableClock } from '@byok-sdk/store';
+import { type TruthRecord } from '@byok-sdk/store';
 import type { TruthStore } from '../../../../store/src/truth.js';
 import { type DeviceProofProtectedClaims } from '@byok-sdk/wire';
 import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
@@ -11,7 +11,7 @@ import { createSqliteApp, createSqliteStores, type SqliteApp } from './support/s
 import { createWebCrypto } from '../../auth/web-crypto';
 import { TruthCommitError } from '../../../../store/src/truth/errors.js';
 import { type TruthCommitInput, type TruthCommitter, type TruthObjectDownloads } from '@byok-sdk/store';
-import { truthRecordMetadata } from '@byok-sdk/store/internal';
+import { createMutableClock, truthRecordMetadata } from '@byok-sdk/store/internal';
 import type {
   TruthCommitResponse,
   TruthCommitResult,

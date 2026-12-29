@@ -29,7 +29,8 @@ export interface AgentMessageDecision {
   readonly reasonCode?: string;
 }
 
-export interface AgentMessageConsumeInput<Payload> {
+/** A message for the product, with the context that the offer of its run had. */
+export interface AgentMessageInput<Payload> {
   readonly tenant: TenantId;
   readonly deviceId: string;
   /** The attempt whose agent sent the message. */
@@ -40,8 +41,8 @@ export interface AgentMessageConsumeInput<Payload> {
 
 /** Who takes the messages of agents. Only a member can open a sealed one, so it goes to `consumeSealed` alone. */
 export interface AgentMessageConsumers {
-  consume?(input: AgentMessageConsumeInput<AgentMessagePublishPlainPayload>): Promise<AgentMessageDecision>;
-  consumeSealed?(input: AgentMessageConsumeInput<AgentMessagePublishSealedPayload>): Promise<AgentMessageDecision>;
+  consume?(input: AgentMessageInput<AgentMessagePublishPlainPayload>): Promise<AgentMessageDecision>;
+  consumeSealed?(input: AgentMessageInput<AgentMessagePublishSealedPayload>): Promise<AgentMessageDecision>;
 }
 
 export interface AgentMessage {

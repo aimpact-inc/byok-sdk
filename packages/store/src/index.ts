@@ -5,7 +5,6 @@ export type {
   AgentMessageDraftStore,
 } from './agent-message-draft.js';
 export type { BoardItem, BoardItemInput, BoardListQuery } from './board.js';
-export { createMutableClock } from './clock.js';
 export type { ActivityBounds } from './coordination.js';
 export type { CloudCrypto } from './crypto/port.js';
 export type { DeviceAssertionReplayAuthority } from './device-assertion-replay.js';
@@ -32,9 +31,6 @@ export {
   JoinRefusedError,
   NEWEST_FIRST,
   ObjectNotHereError,
-  DEVICE_PLACES,
-  DEVICE_ROW_AREAS,
-  RUN_ATTEMPT_EXTENSION_AREA,
   RUN_STORE_MAX_CONFLICTS,
   RunIdReusedError,
   RunNotFoundError,
@@ -45,7 +41,6 @@ export {
   StoreNulByteError,
   applyRunStep,
   executeRunStep,
-  forgetEndedRunStep,
   forgetRunStep,
   reportRunStep,
   submitRunStep,
@@ -60,6 +55,7 @@ export type {
   Due,
   ExtensionRowStore,
   HeldObject,
+  Join,
   Joined,
   Mail,
   News,
@@ -70,6 +66,7 @@ export type {
   RowMail,
   RunChange,
   RunStore,
+  RunStoreErrorCode,
   Scope,
   Step,
   StepOptions,

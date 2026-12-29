@@ -29,6 +29,7 @@ interface Record {
   readonly refusal?: Omit<SteerRefusal, 'message'>;
 }
 
+/** Why an attempt takes no steer now. */
 export type SteerRejection = 'task_terminal' | 'task_not_running' | 'steer_unsupported_runtime';
 
 /** The attempt takes no steer now. Nothing was written. */

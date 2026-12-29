@@ -303,7 +303,7 @@ export class Actions {
     let outcome: Outcome = await this.#ask(tenant, request, credential, until, (call) => offered.run(call), signal);
     let unclear: Unclear | null = null;
     if (outcome.kind === 'unknown') {
-      unclear = { told: outcome.why.slice(0, WHY_MAX_CHARS) };
+      unclear = { told: [...outcome.why].slice(0, WHY_MAX_CHARS).join('') };
       this.#log(request, outcome);
       if (signal?.aborted !== true) outcome = await this.#look(tenant, request, signal);
     }

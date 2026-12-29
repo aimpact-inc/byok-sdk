@@ -5,7 +5,7 @@
  * rules of the run store check.
  */
 import { tenantId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import {
   DEVICE_ASSERTION_SCHEMA_ID,
   type DeviceAssertionClaims,

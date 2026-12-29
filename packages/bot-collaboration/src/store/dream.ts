@@ -1,6 +1,7 @@
 /** The rows of the nights in which a Bot cares for its memory. */
 import { NEWEST_FIRST } from '@byok-sdk/store';
-import { type Dream, type DreamOccurrence, nextDreamAt } from '../rules/index.js';
+import type { DreamOccurrence } from '../rules/dream.js';
+import { type Dream, nextDreamAt } from '../rules/index.js';
 import type { Table } from './table.js';
 
 export const DREAMS: Table<Dream> = { area: 'bot.dream', key: dream => dream.bot, wake: nextDreamAt };

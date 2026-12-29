@@ -1,6 +1,6 @@
 /** What a product sees that watches a run. */
 import { type RunId, attemptId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { createEnvelope } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 import type { Seen } from '../app/live.js';
