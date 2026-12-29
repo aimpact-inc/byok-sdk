@@ -424,7 +424,12 @@ describe('the sealed message of an agent', () => {
     const consumed: string[] = [];
     const task = await messageTask({
       consume: async () => { consumed.push('plain'); return accept(); },
-      consumeSealed: async ({ payload }) => { consumed.push(payload.sealed.contentMac); return accept(); },
+      consumeSealed: async ({ payload }) => {
+        consumed.push(payload.sealed.contentMac);
+        // The product may use what it was given as its own.
+        payload.sealed.contentMac = payload.sealed.contentMac.slice('hmac-sha256:'.length);
+        return accept();
+      },
     });
     await task.start();
     expect(await task.publish({ ...FIELDS, ...BODY })).toBe('rejected: not_permitted');
@@ -434,6 +439,7 @@ describe('the sealed message of an agent', () => {
     expect(consumed).toEqual([contentMac]);
     const stored = await task.harness.runs.agentMessage(TENANT_A, task.id);
     expect(stored).toMatchObject({ payload: SEALED_MESSAGE, disposition: { outcome: 'accepted', contentMac } });
+    expect((await polled(task.harness, task.device)).at(-1)).toMatchObject({ type: 'agent.message.disposition', payload: { contentMac } });
     expect(stored?.disposition).not.toHaveProperty('contentHash');
   });
 

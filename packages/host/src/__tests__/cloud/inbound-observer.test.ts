@@ -1,8 +1,8 @@
 import { lane } from '@byok-sdk/kernel';
-import { type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
 import { expect, it } from 'vitest';
 import type { ByokCloudObserver, InboundCommitted } from '../../observer.js';
-import { TENANT_A, TENANT_B, claimOf, createAppHarness, grant, runningRun, say, submitRun } from './support/harness';
+import { PRODUCT_ID, TENANT_A, TENANT_B, TEST_HARNESSES, claimOf, createAppHarness, grant, runningRun, say, submitRun } from './support/harness';
 
 async function setup(observer?: ByokCloudObserver) {
   const harness = createAppHarness(observer === undefined ? {} : { observer });
@@ -33,6 +33,17 @@ it('is told once about each message that changed something, in the order of the 
     ...batch.map((envelope) => ({ tenantId: TENANT_A, deviceId: device.deviceId, envelope })),
     { tenantId: TENANT_B, deviceId: foreign.deviceId, envelope: claim },
   ]);
+});
+
+it('changes no answer when it changes what it was given', async () => {
+  const { harness, device } = await setup({ onInboundCommitted: ({ envelope }) => { envelope.id = 'changed'; envelope.type = 'task.started'; } });
+  const hello = createEnvelope('conn.hello', {
+    protocolVersions: [VERSION], capabilities: ['agent-home-contract'], deviceId: device.deviceId, productId: PRODUCT_ID, harnesses: [...TEST_HARNESSES],
+  });
+  const { body } = await harness.json('/byok/messages', {
+    method: 'POST', headers: { ...device.authorization, 'content-type': 'application/json' }, body: JSON.stringify({ messages: [hello] }),
+  });
+  expect(body).toMatchObject({ outcomes: [{ id: hello.id, outcome: 'accepted' }], ingress: expect.anything() });
 });
 
 it('changes no answer when it throws', async () => {

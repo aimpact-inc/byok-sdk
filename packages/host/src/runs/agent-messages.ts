@@ -31,9 +31,6 @@ export interface AgentMessageDecision {
   readonly reasonCode?: string;
 }
 
-/** The device reads the decision with the schema of its message. */
-const DecisionSchema = AgentMessageDispositionPayloadSchema.options[0].pick({ outcome: true, reasonCode: true }).strip();
-
 /** A message for the product, with the context that the offer of its run had. */
 export interface AgentMessageInput<Payload> {
   readonly tenant: TenantId;
@@ -121,13 +118,7 @@ export async function publishAgentMessage(
   const consume = consumer(consumers, tenant, message);
   // An earlier consumer can have taken it.
   if (consume === undefined) throw new Error('An agent message waits for a decision, and there is no consumer for it.');
-  const answer = DecisionSchema.safeParse(await consume());
-  if (!answer.success) {
-    const name = payload.sealed === undefined ? 'consume' : 'consumeSealed';
-    const wrong = answer.error.issues.map(({ path, message: text }) => [...path, text].join(': ')).join('; ');
-    throw new Error(`agentMessage.${name} returned an invalid decision. ${wrong}`);
-  }
-  const { disposition, ...decided } = decide(message, answer.data);
+  const { disposition, ...decided } = decide(message, await consume());
   try {
     await tellExtensionRow(
       store,
@@ -145,22 +136,25 @@ export async function publishAgentMessage(
   }
 }
 
-function decide({ payload, at }: PublishedMessage, { outcome, reasonCode }: AgentMessageDecision): Required<AgentMessage> {
-  return {
-    payload,
-    disposition: {
-      agentRef: payload.agentRef,
-      sessionRef: payload.sessionRef,
-      contract: payload.contract,
-      messageId: payload.messageId,
-      cursor: payload.cursor,
-      ...(payload.sealed === undefined ? { contentHash: payload.contentHash } : { contentMac: payload.sealed.contentMac }),
-      outcome,
-      receiptId: crypto.randomUUID(),
-      ...(reasonCode === undefined ? {} : { reasonCode }),
-    },
-    decidedAt: at,
-  };
+/** Refuses a decision that the device could not read, because its message would hold up every later one. */
+function decide({ payload, at }: PublishedMessage, decision: AgentMessageDecision | undefined): Required<AgentMessage> {
+  const isPlain = payload.sealed === undefined;
+  const checked = AgentMessageDispositionPayloadSchema.options[isPlain ? 0 : 1].safeParse({
+    agentRef: payload.agentRef,
+    sessionRef: payload.sessionRef,
+    contract: payload.contract,
+    messageId: payload.messageId,
+    cursor: payload.cursor,
+    ...(isPlain ? { contentHash: payload.contentHash } : { contentMac: payload.sealed.contentMac }),
+    outcome: decision?.outcome,
+    receiptId: crypto.randomUUID(),
+    ...(decision?.reasonCode === undefined ? {} : { reasonCode: decision.reasonCode }),
+  });
+  if (!checked.success) {
+    const wrong = checked.error.issues.map(({ path, message: text }) => [...path, text].join(': ')).join('; ');
+    throw new Error(`agentMessage.${isPlain ? 'consume' : 'consumeSealed'} returned an invalid decision. ${wrong}`);
+  }
+  return { payload, disposition: checked.data, decidedAt: at };
 }
 
 /**
@@ -202,6 +196,7 @@ async function reserve(
   });
 }
 
+/** The consumer gets a copy, because the decision and the row are made from the payload after it. */
 function consumer(
   consumers: AgentMessageConsumers | undefined,
   tenant: TenantId,
@@ -211,8 +206,8 @@ function consumer(
   const input = { tenant, deviceId: attempt.installation, taskId: attempt.id, context };
   if (payload.sealed === undefined) {
     const consume = consumers?.consume;
-    return consume === undefined ? undefined : () => consume({ ...input, payload });
+    return consume === undefined ? undefined : () => consume({ ...input, payload: structuredClone(payload) });
   }
   const consumeSealed = consumers?.consumeSealed;
-  return consumeSealed === undefined ? undefined : () => consumeSealed({ ...input, payload });
+  return consumeSealed === undefined ? undefined : () => consumeSealed({ ...input, payload: structuredClone(payload) });
 }

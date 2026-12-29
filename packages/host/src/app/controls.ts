@@ -57,12 +57,14 @@ export function homeCompletionHandler(deps: ControlsDeps): CloudRouteHandler {
     if (c.req.param('requestId') !== parsed.data.requestId) return c.json({ error: 'agent_home_projection_receipt_mismatch' }, 422);
     await deps.runs.assertCapable(tenant, installation, ['agent-home-contract', AGENT_HOME_PROJECTION_CAPABILITY]);
     const readback = await deps.runs.completeHomeProjection(tenant, installation, parsed.data, now);
+    // Before the observer, which can change what it is given.
+    const answer = c.json(readback, 200);
     try {
       deps.observer?.onAgentHomeProjectionCompleted?.(readback);
     } catch {
       // The answer is stored. An observer that throws cannot change it.
     }
-    return c.json(readback, 200);
+    return answer;
   });
 }
 
