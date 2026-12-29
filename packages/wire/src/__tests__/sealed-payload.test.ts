@@ -485,7 +485,7 @@ describe('scope key custody', () => {
     for (const call of [
       (key: ScopeKey) => key.id(),
       (key: ScopeKey) => deriveSealedContentKey(key, new Uint8Array(32)),
-      (key: ScopeKey) => sealContent(sealInput({ scopeKey: key })),
+      (key: ScopeKey) => sealParts(sealInput({ scopeKey: key })),
     ]) {
       const key = ScopeKey.generate();
       const running = call(key);
