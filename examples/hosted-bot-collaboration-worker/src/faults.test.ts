@@ -18,7 +18,7 @@ describe.skipIf(!RUN)('the faults of the Worker on local workerd', () => {
   let close: (() => Promise<void>) | undefined;
   beforeEach(async () => {
     h = await openHome();
-    close = h.close;
+    close = () => h.close();
     await h.worker.armClock();
     const turn = await h.input();
     const task = await runs(turn);
