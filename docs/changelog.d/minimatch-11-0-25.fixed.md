@@ -1,0 +1,1 @@
+- **Fixed (deps).** The workspace pins `minimatch` 11.0.25 (GHSA-p9q2-3w37-w9wr: a crafted pattern blocks the event loop while it is compiled). The pin does not reach a Host through the published packages: `@byok-sdk/worker` depends on `@earendil-works/pi-coding-agent` 1.9.1, which asks for exactly `minimatch` 11.0.9, so a Host adds the same override itself.
