@@ -35,7 +35,6 @@ const egressPolicy = {
   reliable: { maxPendingEventsPerAgent: 256, maxPendingBytesPerAgent: 4 * 1024 * 1024, maxPendingBytesPerTenant: 16 * 1024 * 1024 },
   transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
 };
-const terminalStates = new Set(['Complete', 'Failed', 'Cancelled']);
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -77,24 +76,21 @@ function closeHttpServer(httpServer) {
   });
 }
 
-/**
- * Records every server state transition by taskId. A submitted execution has
- * no TaskHandle, so the server's event feed is its lifecycle; the server
- * announces the Offered state as `task.created`.
- */
-function recordServerStates(byok) {
-  const states = new Map();
-  const feed = byok.events.subscribe()[Symbol.asyncIterator]();
-  const done = (async () => {
-    for (let next = await feed.next(); !next.done; next = await feed.next()) {
-      const event = next.value;
-      const state = event.kind === 'task.created' ? 'Offered' : event.kind === 'task.state' ? event.state : undefined;
-      if (state !== undefined) states.set(event.taskId, [...(states.get(event.taskId) ?? []), state]);
-    }
-  })();
+/** Records the phases of every attempt in order. The Host can ask twice about one step, and then a phase repeats. */
+function recordPhases() {
+  const phases = new Map();
+  const record = (attempt) => {
+    if (attempt !== null) phases.set(attempt.id, [...(phases.get(attempt.id) ?? []), attempt.phase.phase]);
+  };
   return {
-    of: (taskId) => states.get(taskId) ?? [],
-    stop: async () => { await feed.return?.(); await done; },
+    of: (attempt) => phases.get(attempt) ?? [],
+    follower: {
+      follow: ({ change }) => {
+        record(change.attempt);
+        record(change.started);
+        return {};
+      },
+    },
   };
 }
 
@@ -210,10 +206,9 @@ async function smokeNpmShimDetection({ ClaudeAdapter, CodexAdapter }, shimBin, h
 
 let failed = false;
 let workDir;
-let serverStates;
 let scratchRoot;
 let daemon;
-let byok;
+let host;
 let httpServer;
 let unsubscribe;
 let originalEnvironment;
@@ -291,9 +286,10 @@ try {
     `synthetic home authority escaped isolation: ${os.homedir()}`,
   );
 
-  const [{ createByokServer }, { serve }, { createDaemonWithAdapters },
+  const [{ openEmbeddedHost }, { runConclusion }, { serve }, { createDaemonWithAdapters },
     { ClaudeAdapter }, { CodexAdapter }, { PiAdapter }, { AgyAdapter }] = await Promise.all([
     import(pathToFileURL(serverDistIndex).href),
+    import('@byok-sdk/kernel'),
     import('@hono/node-server'),
     import(pathToFileURL(deviceDistIndex).href),
     import('@byok-sdk/worker/claude'),
@@ -304,14 +300,12 @@ try {
   await smokeNpmShimDetection({ ClaudeAdapter, CodexAdapter }, npmShimBin, hostPath);
 
   const productId = `byok-adapter-task-smoke-${process.pid}`;
-  // The server is the self-hosted `@byok-sdk/host/node` façade and
-  // serves the wire over HTTP only (WP3B Step 2 removed the WS attachment), so
-  // the daemon below runs the protocol §8 long-poll transport with the default
-  // hold; stopping the daemon aborts the in-flight poll.
-  byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId });
-  serverStates = recordServerStates(byok);
+  const phases = recordPhases();
+  host = await openEmbeddedHost({
+    productId, path: path.join(workDir, 'host.sqlite'), keepMs: 7n * 86_400_000n, follower: phases.follower,
+  });
   const listening = await new Promise((resolve) => {
-    httpServer = serve({ fetch: byok.hono.fetch, port: 0 }, (info) => resolve(info));
+    httpServer = serve({ fetch: host.fetch, port: 0 }, (info) => resolve(info));
   });
   const serverUrl = `http://127.0.0.1:${listening.port}`;
   console.log(`real @byok-sdk/host/node listening at ${serverUrl}`);
@@ -360,7 +354,7 @@ try {
     })] : []),
   ];
 
-  const pairingCode = (await byok.pairing.createPairingCode({ productId })).code;
+  const pairingCode = (await host.createPairingCode()).code;
   daemon = createDaemonWithAdapters(
     {
       localAgentRelease: { version: '0.0.0-adapter-smoke' },
@@ -401,33 +395,36 @@ try {
   const deviceId = daemon.status().deviceId;
   assert(deviceId !== undefined, 'daemon did not report a paired deviceId');
   await waitForAsync(
-    async () => (await byok.machines.list()).some((machine) => machine.deviceId === deviceId && machine.connected),
+    async () => (await host.app.listMachines(host.tenant)).some((machine) => machine.deviceId === deviceId && machine.connected),
     'server-observed device connection',
   );
 
   // Each task runs as its own Agent, in its own Agent home.
-  const submit = async (taskId, payload) => {
-    await byok.executions.submit({
-      taskId,
-      deviceId,
-      payload: {
-        agentRef: { agentId: taskId, profileRevision: '1' },
+  const submit = async (run, offer) => {
+    await host.runs.submit(host.tenant, {
+      run,
+      installation: deviceId,
+      offer: {
+        agentRef: { agentId: run, profileRevision: '1' },
         session: { mode: 'fresh' },
         egressPolicy,
         terminalProjection: { mode: 'none' },
-        ...payload,
+        ...offer,
       },
-    });
-    return { taskId };
+      home: { access: 'writer' },
+      wait: 86_400_000n,
+      retry: { delays: [], failures: false },
+    }, BigInt(Date.now()));
+    // The daemon knows the attempt as its task.
+    return { run, taskId: `${run}.1` };
   };
-  const terminalResult = async (taskId, label) => {
-    let result;
+  const conclusionOf = async (run, label) => {
+    let conclusion;
     await waitForAsync(async () => {
-      const snapshot = await byok.tasks.get(taskId);
-      result = snapshot?.result;
-      return result !== undefined && terminalStates.has(snapshot.state);
+      conclusion = runConclusion(await host.runs.get(host.tenant, run));
+      return conclusion !== null;
     }, label);
-    return result;
+    return conclusion;
   };
 
   const preAdmissionPiSpawns = piSpawnCount;
@@ -436,55 +433,55 @@ try {
     instruction: 'adapter task smoke: omit a required Pi model',
     target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'adapter-model' } },
   }), 'Pi selection with missing model'), { code: 'invalid_request' });
-  assert(await byok.tasks.offer(missingModelTask) === undefined, 'a missing Pi model created an offer');
+  assert(await host.runs.get(host.tenant, missingModelTask) === null, 'a missing Pi model created an offer');
   assert(piSpawnCount === preAdmissionPiSpawns, 'a missing model spawned Pi');
-  console.log('PASS pi: cloud refused a missing model before enqueue or spawn');
+  console.log('PASS pi: Host refused a missing model before it stored or spawned anything');
 
   for (const runtime of runtimes) {
     const handle = await withTimeout(
       submit(`adapter-smoke-${runtime}`, { instruction: `adapter task smoke: ${runtime}`, target: smokeTarget(runtime) }),
       `${runtime} submit`,
     );
-    const result = await terminalResult(handle.taskId, `${runtime} task lifecycle`);
+    const conclusion = await conclusionOf(handle.run, `${runtime} task lifecycle`);
     await waitFor(
       () => localEvents.some((event) => event.taskId === handle.taskId && event.kind === 'completed'),
       `${runtime} Host terminal settlement`,
     );
-    const snapshot = await byok.tasks.get(handle.taskId);
-    const states = serverStates.of(handle.taskId);
+    const { phase } = await host.runs.attempt(host.tenant, handle.taskId);
+    const claimedExecutor = phase.settlement?.executor;
+    const states = phases.of(handle.taskId);
     const localTask = daemon.tasks().find((task) => task.taskId === handle.taskId);
     const localClaim = localEvents.find((event) => event.taskId === handle.taskId && event.kind === 'claimed');
     const localKinds = localEvents
       .filter((event) => event.taskId === handle.taskId)
       .map((event) => event.kind);
 
-    assert(result.state === 'Complete', `${runtime} result was not Complete: ${JSON.stringify(result)}`);
-    assert(snapshot?.state === 'Complete', `${runtime} server task was not Complete: ${JSON.stringify(snapshot)}`);
-    assert(snapshot.claimedExecutor?.id === runtime, `${runtime} server claimedExecutor mismatch: ${JSON.stringify(snapshot)}`);
+    assert(conclusion.kind === 'completed', `${runtime} run was not completed: ${JSON.stringify(conclusion)}`);
+    assert(claimedExecutor === runtime, `${runtime} Host executor mismatch: ${JSON.stringify(phase)}`);
     assert(localTask?.state === 'Complete', `${runtime} local observer task was not Complete: ${JSON.stringify(localTask)}`);
     assert(localClaim?.claimedRuntime === runtime, `${runtime} local claimed event runtime mismatch: ${JSON.stringify(localClaim)}`);
     assert(localTask?.claimedRuntime === runtime, `${runtime} local observer claimedRuntime mismatch: ${JSON.stringify(localTask)}`);
 
-    const offered = indexOfOrThrow(states, 'Offered', `${runtime} server states`);
-    const claimed = indexOfOrThrow(states, 'Claimed', `${runtime} server states`);
-    const started = indexOfOrThrow(states, 'Running', `${runtime} server states`);
-    const complete = indexOfOrThrow(states, 'Complete', `${runtime} server states`);
-    assert(offered < claimed && claimed < started && started < complete, `${runtime} server lifecycle order was ${JSON.stringify(states)}`);
+    const offered = indexOfOrThrow(states, 'offered', `${runtime} Host phases`);
+    const claimed = indexOfOrThrow(states, 'claimed', `${runtime} Host phases`);
+    const started = indexOfOrThrow(states, 'running', `${runtime} Host phases`);
+    const settled = indexOfOrThrow(states, 'settled', `${runtime} Host phases`);
+    assert(offered < claimed && claimed < started && started < settled, `${runtime} Host lifecycle order was ${JSON.stringify(states)}`);
     for (const kind of ['offered', 'claimed', 'started', 'completed']) {
       assert(localKinds.includes(kind), `${runtime} local observer omitted ${kind}: ${JSON.stringify(localKinds)}`);
     }
 
     console.log(
       `PASS ${runtime}: offer -> claim(${runtime}) -> started -> complete; ` +
-        `server claimedExecutor=${JSON.stringify(snapshot.claimedExecutor)}; local observer claimedRuntime=${localTask.claimedRuntime}`,
+        `Host executor=${claimedExecutor}; local observer claimedRuntime=${localTask.claimedRuntime}`,
     );
   }
 
   if (runsAgy) {
     const handle = await withTimeout(submit('adapter-smoke-agy', { instruction: 'adapter task smoke: agy',
       target: { lane: 'harness', harnessId: 'agy', selection: { mode: 'byok', providerId: 'google', modelId: agyModel } } }), 'agy submit');
-    const result = await terminalResult(handle.taskId, 'agy task lifecycle');
-    assert(result.state === 'Complete', `agy result was not Complete: ${JSON.stringify(result)}`);
+    const conclusion = await conclusionOf(handle.run, 'agy task lifecycle');
+    assert(conclusion.kind === 'completed', `agy run was not completed: ${JSON.stringify(conclusion)}`);
     const started = (await fs.readFile(agyLog, 'utf8')).trim().split('\n').map((line) => JSON.parse(line)).find((fact) => fact.kind === 'start');
     assert(started !== undefined, 'agy never started');
     // Every tool and MCP child inherits this environment whole. The real CLI's contract proves the key still reaches the provider.
@@ -529,7 +526,7 @@ try {
         assert(Number.isSafeInteger(pid) && pid > 0, `${runtime} receipt did not record a ${level} pid`);
         assert(processExists(pid), `${runtime} ${level} was not live before cancellation`);
       }
-      await withTimeout(byok.tasks.cancel(handle.taskId, 'lifecycle smoke cancellation'), `${runtime} lifecycle cancel`);
+      await withTimeout(host.runs.cancel(host.tenant, handle.run, 'lifecycle smoke cancellation', BigInt(Date.now())), `${runtime} lifecycle cancel`);
       await waitFor(() => daemon.status().activeTaskCount === 0, `${runtime} quiescent disposal`);
       for (const [level, pid] of tree) {
         assert(!processExists(pid), `${runtime} ${level} remained live after TaskRunner released ownership`);
@@ -553,8 +550,7 @@ try {
       console.error(`daemon cleanup warning: ${error instanceof Error ? error.message : String(error)}`);
     });
   }
-  await serverStates?.stop();
-  await byok?.close();
+  await host?.close();
   await withTimeout(closeHttpServer(httpServer), 'HTTP server cleanup', 10_000).catch((error) => {
     console.error(`HTTP server cleanup warning: ${error instanceof Error ? error.message : String(error)}`);
   });

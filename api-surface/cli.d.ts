@@ -607,17 +607,14 @@ export declare function checkUpgradeFrom(fromVersion: string, options?: {
     readonly resolveFrom?: string;
 }): UpgradeFromReport;
 // ==== @byok-sdk/cli dist/personal-host-device.d.ts ====
-import { type Daemon, type DaemonConfig, type DaemonOfferOptions, EmbeddedPairingError, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig, EmbeddedPairingError, createDaemonWithAdapters } from '@byok-sdk/device';
 import type { DeviceCredentialBackend } from '@byok-sdk/platform';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { type AgentRef } from '@byok-sdk/wire';
-import type { CreateByokServerOptions } from '@byok-sdk/host';
-import { type ByokServer, type LoopbackPortStore } from '@byok-sdk/host/node';
-import type { ExecutionTemplate } from '@byok-sdk/host';
+import type { AgentRef, TaskOfferPayload } from '@byok-sdk/wire';
+import { type EmbeddedHost, type EmbeddedHostOptions, type LoopbackPortStore } from '@byok-sdk/host/node';
 export interface PersonalHostPaths {
     readonly hostDir: string;
-    readonly serverDb: string;
-    readonly k8Ledger: string;
+    readonly hostDb: string;
     readonly loopbackPort: string;
     readonly deviceCredentials: string;
     readonly storeDir: string;
@@ -626,11 +623,16 @@ export interface PersonalHostPaths {
 export declare const personalHostPaths: (storageRoot: string) => PersonalHostPaths;
 export { EmbeddedPairingError as PersonalHostPairingError };
 export declare function filePortStore(file: string, damaged?: (message: string) => Error): LoopbackPortStore;
+// support
+export interface DeviceWork {
+    readonly deviceId: string;
+    readonly payload: Pick<TaskOfferPayload, 'target' | 'requiredToolsets' | 'requiredSkills'>;
+}
 export declare function createDaemonRuntimeAccess(daemon: Pick<Daemon, 'status' | 'pinReaderSessions' | 'accounts'>, adapters: readonly RuntimeAdapter[], shutdownSignal?: AbortSignal): {
     describe(deviceId: string, runtimeId: string): import("@byok-sdk/runtime").RuntimeAdapterDescriptor | undefined;
     defaultAccountSubscription(deviceId: string, runtimeId: string): boolean | undefined;
-    turnAdmitted: (template: ExecutionTemplate) => boolean;
-    turnWithheld: (template: ExecutionTemplate) => boolean;
+    turnAdmitted: (work: DeviceWork) => boolean;
+    turnWithheld: (work: DeviceWork) => boolean;
     accounts(deviceId: string, runtimeId: string): {
         id: string;
         paused: boolean;
@@ -652,37 +654,24 @@ export interface PersonalHostDeviceOptions {
     readonly portFileError?: (message: string) => Error;
     readonly daemon?: Omit<Partial<DaemonConfig>, OwnedPersonalHostDaemonKeys>;
     readonly daemonRuntime?: Omit<NonNullable<Parameters<typeof createDaemonWithAdapters>[2]>, 'deviceCredentials'>;
-    readonly server?: Pick<CreateByokServerOptions, 'longPollHoldMs' | 'hostMcpTaskContext'>;
+    readonly host: Omit<EmbeddedHostOptions, 'productId' | 'path'>;
     readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
-    readonly wake?: CreateByokServerOptions['wake'];
-    readonly agentMessage?: CreateByokServerOptions['agentMessage'];
     readonly defaultAgentHomeProjection?: NonNullable<DaemonConfig['agentHome']>['projection'];
-    readonly baseResolveOfferOptions?: (offer: {
-        readonly taskId: string;
-        readonly agentRef: AgentRef;
-    }) => DaemonOfferOptions | undefined;
-    readonly onCloseBeforeDevice?: () => Promise<void> | void;
-}
-// support
-export interface PersonalHostDeviceContext {
-    readonly paths: PersonalHostPaths;
-    readonly server: ByokServer;
-    readonly daemon: Daemon;
-    readonly serverUrl: string;
-    readonly deviceId: string;
-    readonly runtime: ReturnType<typeof createDaemonRuntimeAccess>;
-    readonly shutdownSignal: AbortSignal;
-    readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
-    readonly registerCloseAfterServer: (hook: () => Promise<void> | void) => void;
 }
 // support
 export interface PersonalHostDevice {
     readonly paths: PersonalHostPaths;
-    readonly server: ByokServer;
+    readonly host: EmbeddedHost;
     readonly daemon: Daemon;
     readonly serverUrl: string;
     readonly deviceId: string;
     close(): Promise<void>;
+}
+// support
+export interface PersonalHostDeviceContext extends Omit<PersonalHostDevice, 'close'> {
+    readonly runtime: ReturnType<typeof createDaemonRuntimeAccess>;
+    readonly shutdownSignal: AbortSignal;
+    readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
 }
 export declare function openPersonalHostDevice<TExtension extends Record<string, unknown>>(options: PersonalHostDeviceOptions, attach: (context: PersonalHostDeviceContext) => Promise<TExtension>): Promise<PersonalHostDevice & TExtension>;
 // ==== @byok-sdk/cli dist/pi-provider-launcher-core.d.ts ====

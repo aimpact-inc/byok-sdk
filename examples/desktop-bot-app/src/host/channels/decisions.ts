@@ -1,125 +1,39 @@
-/**
- * Per-topic decision log record builders and root expansion (#3049 item 2).
- *
- * Decisions are persisted into `HostStore`'s `topic_decisions` table at the moment K8 records a
- * question answer (`question:*:answered`) or card decision (`card:*`), or when the Host resolves a
- * tool approval. `TopicView.decisions` reads solely from `topic_decisions`, so decisions survive K8
- * root retention without live-ledger derivation.
- */
-import type { CollaborationState } from '@byok-sdk/bot-collaboration';
-import type { Card } from '@byok-sdk/bot-collaboration/host-kit';
-import { hash } from '@byok-sdk/kernel';
+/** What the owner, a rule or the time decided in a topic, as `store.sqlite` keeps it and the topic shows it. */
+import type { CardView, QuestionView, TurnView } from '@byok-sdk/bot-collaboration';
+import type { DecidedApproval } from '../bots/contract.ts';
 import type { TopicDecision, TopicDecisionBy, TopicDecisionKind, TopicDecisionRecord } from '../store/types.ts';
 
 export type { TopicDecision, TopicDecisionBy, TopicDecisionKind, TopicDecisionRecord };
 
-type Question = CollaborationState['questions'][string];
-
-/**
- * Expands each Bot's topic roots through answered questions on any thread of that Bot
- * (including child threads opened under the topic), so chained questions, confirmation cards,
- * tool approvals, and budget accounting inside an `answer` continuation stay under the topic.
- */
-export function expandTopicRoots(
-  state: Pick<CollaborationState, 'turns' | 'questions'>,
-  rootsByBot: ReadonlyMap<string, ReadonlySet<string>>,
-): Map<string, Set<string>> {
-  const expanded = new Map<string, Set<string>>();
-  for (const [botId, roots] of rootsByBot) expanded.set(botId, new Set(roots));
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const question of Object.values(state.questions)) {
-      if (question.answer === undefined) continue;
-      const origin = state.turns[question.turnId];
-      if (!origin) continue;
-      const roots = expanded.get(origin.botId);
-      if (!roots?.has(origin.root)) continue;
-      const answerRoot = hash(['answer', question.id]);
-      if (!roots.has(answerRoot)) {
-        roots.add(answerRoot);
-        grew = true;
-      }
-    }
-  }
-  return expanded;
+/** The questions and cards of a turn that somebody decided. The rows of the Host keep their ends, so this can be read again at any time. */
+export function decisionsOf(topicId: string, botId: string, { questions, cards }: TurnView): TopicDecisionRecord[] {
+  const decided = [...questions.map(questionDecision), ...cards.map(cardDecision)];
+  return decided.flatMap(decision => (decision === null ? [] : [{ ...decision, topicId, botId }]));
 }
 
-/** Projects a K8 `question:<id>:answered` outbox value into a `topic_decisions` row. */
-export function questionDecisionRecord(
-  topicId: string,
-  botId: string,
-  question: Question,
-): TopicDecisionRecord {
-  const answer = question.answer!;
-  const at = question.answeredAt!;
-  const by = question.answeredBy!;
-  if (question.value.answerKind === 'single_choice') {
-    const option = question.value.options.find(candidate => candidate.id === answer)!;
-    return {
-      id: question.id,
-      topicId,
-      botId,
-      kind: 'choice',
-      question: question.value.question,
-      answer: option.label,
-      by,
-      ...(option.consequence === undefined ? {} : { consequence: option.consequence }),
-      at,
-    };
-  }
-  return {
-    id: question.id,
-    topicId,
-    botId,
-    kind: 'text',
-    question: question.value.question,
-    answer,
-    by,
-    at,
-  };
+type Decided = Omit<TopicDecisionRecord, 'topicId' | 'botId'>;
+
+/** `null` while it is open, and when its thread closed first. */
+function questionDecision({ question, end }: QuestionView): Decided | null {
+  if (end?.ending.kind !== 'answered') return null;
+  const { answer, by } = end.ending;
+  const { id, text, answers } = question;
+  const base = { id, question: text, by: by === 'owner' ? 'owner' : 'expiry', at: end.at } as const;
+  const option = answers.kind === 'choice' ? answers.options.find(candidate => candidate.id === answer) : undefined;
+  if (option === undefined) return { ...base, kind: 'text', answer };
+  return { ...base, kind: 'choice', answer: option.label, ...(option.consequence === null ? {} : { consequence: option.consequence }) };
 }
 
-/** Projects a confirmed or rejected K8 `card:*` outbox value into a `topic_decisions` row. */
-export function cardDecisionRecord(
-  topicId: string,
-  botId: string,
-  card: Card,
-): TopicDecisionRecord | undefined {
-  if (card.state !== 'confirmed' && card.state !== 'rejected') return undefined;
-  const kind = card.state === 'confirmed' ? 'approve' : 'decline';
-  return {
-    id: card.id,
-    topicId,
-    botId,
-    kind,
-    question: card.action.summary,
-    answer: kind,
-    by: card.state === 'confirmed' ? card.confirmedBy! : 'owner',
-    at: card.decidedAt!,
-  };
+/** `null` while it is open, and when nobody decided in time. An approved card counts when its action has ended. */
+function cardDecision({ card: { id, proposal }, end }: CardView): Decided | null {
+  if (end === null || end.ending.kind === 'expired') return null;
+  const question = proposal.kind === 'action' ? proposal.summary : proposal.reason;
+  if (end.ending.kind === 'rejected') return { id, kind: 'decline', question, answer: 'decline', by: 'owner', at: end.at };
+  const { by, at } = end.ending.approval;
+  return { id, kind: 'approve', question, answer: 'approve', by: by.kind, at };
 }
 
-/** Projects a resolved tool approval into a `topic_decisions` row. */
-export function toolApprovalDecisionRecord(
-  topicId: string,
-  botId: string,
-  input: {
-    readonly taskId: string;
-    readonly approvalId: string;
-    readonly kind: 'approve' | 'decline';
-    readonly question: string;
-    readonly at: number;
-  },
-): TopicDecisionRecord {
-  return {
-    id: `${input.taskId}:${input.approvalId}`,
-    topicId,
-    botId,
-    kind: input.kind,
-    question: input.question,
-    answer: input.kind,
-    by: 'owner',
-    at: input.at,
-  };
+/** A tool that the owner allowed or refused while a turn of the topic ran. No row of the Host keeps it. */
+export function approvalDecision(topicId: string, { bot, turn, approvalId, kind, question, at }: DecidedApproval): TopicDecisionRecord {
+  return { id: `${turn}:${approvalId}`, topicId, botId: bot, kind, question, answer: kind, by: 'owner', at };
 }

@@ -643,7 +643,7 @@ export interface WatchHostTurnPort {
         readonly botId: string;
         readonly key: string;
         readonly request: string;
-        readonly authority: 'bot';
+        readonly authority: 'outside';
     }): Promise<string>;
     isBotActive(botId: string): boolean;
     isTurnOpen?(turnId: string): boolean;
@@ -859,7 +859,7 @@ export declare function watchContextPack(watches: readonly Watch[], botId: strin
         } | undefined;
     }[];
 };
-export declare function watchPromptGuidance(connection: WatchConnection): string;
+export declare function watchPromptGuidance(listTool: string): string;
 // ==== @byok-sdk/watch-worker dist/host/store.d.ts ====
 import type { WatchCatalog, WatchInboxHit } from '../contract.js';
 import { type Watch, type WatchCardPreview, type WatchCardWrite, type WatchCheck, type WatchCheckStatus, type WatchHit, type WatchHitDisposition, type WatchPendingWrite } from './rules.js';

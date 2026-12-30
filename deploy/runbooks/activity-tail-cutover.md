@@ -1,5 +1,8 @@
 # One-shot activity log cutover
 
+This is the record of the update to 0.32.0. A later version has neither these tables nor these
+migrations: its database is `deploy/sql/0001_schema.sql`, and it keeps no activity.
+
 Migration `0034_activity_log.sql` replaces `activity_tail` with
 `activity_log_head` and `activity_log_entry`. This is a breaking change with
 **no row conversion and no pre-cutover progress history carried forward**.
@@ -46,18 +49,9 @@ rollback requires an operator-approved recovery snapshot under downtime, with
 an explicit decision about writes made after cutover, or a forward fix. Never
 add a dual reader or reconstruct legacy rows from new entries.
 
-The same unreleased Postgres manifest item also covers migration 0031's
-[mailbox dead-letter retention](mailbox-retention.md#expired-rows-and-the-operator-dead-letter-flow).
-That policy and the 0032 task archive behavior are unchanged by 0034. Store
-acceptance is `accept`: existing databases migrate in place, with the bounded
-activity-history loss explicitly described above.
-
 ## Verification surface
 
-- Shared contract: `packages/conformance/src/cloud/activity.ts`
-- Real Postgres/cutover and concurrent arrival ordering: `packages/store/src/__tests__/board-concurrency.test.ts` (and conformance Postgres suites under `packages/store/src/__tests__/`)
-- Content removal and fences: `task-redaction.test.ts`, `task-archive.test.ts`
-- Tenant ownership and plaintext inventory: `tenant-erasure.test.ts`, `hosted-plaintext-inventory.test.ts`
+The tests of this cutover are in the source of 0.32.0.
 
 Run with real Postgres/S3 and `BYOK_REQUIRE_DATAPLANE=1`; skipped suites are not
 acceptance evidence. The hosted plaintext inventory is `activity_log_entry.body`;

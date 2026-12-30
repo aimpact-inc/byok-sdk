@@ -10,7 +10,8 @@ import type { Context } from 'hono';
 import { parseJsonBytes } from '../json-bytes.js';
 import type { DevicePrincipal } from '@byok-sdk/kernel';
 import { authenticateBearer, type BearerAuthDeps } from '../auth/bearer.js';
-import { type CloudRootStores, type TenantStores, tenantStoresFor } from '@byok-sdk/store';
+import type { CloudStores, CoreStores } from '@byok-sdk/store';
+import { type TenantStores, tenantStoresFor } from './tenant-stores.js';
 
 export interface BoundedJsonBodyResult {
   readonly body: unknown;
@@ -118,7 +119,8 @@ function parseContentLength(value: string): bigint | undefined {
 
 export interface DeviceRouteDeps {
   readonly bearer: BearerAuthDeps;
-  readonly root: CloudRootStores;
+  readonly core: CoreStores;
+  readonly stores: CloudStores;
 }
 
 export interface AuthenticatedDeviceContext {
@@ -167,5 +169,5 @@ export async function authenticateDevice(
 ): Promise<AuthenticatedDeviceContext | undefined> {
   const device = await authenticateBearer(c.req.header('authorization'), deps.bearer);
   if (device === undefined) return undefined;
-  return { device, stores: tenantStoresFor(device, deps.root) };
+  return { device, stores: tenantStoresFor(device, deps.core, deps.stores) };
 }

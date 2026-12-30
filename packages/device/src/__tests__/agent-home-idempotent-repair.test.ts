@@ -118,4 +118,21 @@ describe('Agent-home exact desired-state repair', () => {
     await expect(manager.project(desired('22222222-2222-4222-8222-222222222222')))
       .resolves.toBe('idempotent');
   });
+
+  it('applies what a Host gives to a home that 0.57 has worked in, and leaves the record of 0.57 as it was', async () => {
+    const root = await makeRoot();
+    const { home, state } = await paths(root);
+    const old = path.join(home, '.byok', 'agent-home-projection.json');
+    const record = `${JSON.stringify({ version: 1, ...desired('11111111-1111-4111-8111-111111111111') })}\n`;
+    await fs.mkdir(path.dirname(old), { recursive: true });
+    await fs.writeFile(old, record);
+    const manager = new AgentHomeManager({ hostStorageRoot: root, projection: createAgentHomeProjectionConsumer(async () => {}) });
+
+    // Lower than the 7 of the record. A Host that reads the clock is always far above it.
+    const next = { ...desired('22222222-2222-4222-8222-222222222222'), agentRef: { agentId: 'repairable-agent', profileRevision: '1' } };
+    await expect(manager.project(next)).resolves.toBe('applied');
+    await expect(manager.project(next)).resolves.toBe('idempotent');
+    expect(JSON.parse(await fs.readFile(state, 'utf8'))).toMatchObject({ agentRef: next.agentRef });
+    expect(await fs.readFile(old, 'utf8')).toBe(record);
+  });
 });

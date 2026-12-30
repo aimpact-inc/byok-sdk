@@ -8,6 +8,7 @@ import { decodeEnvelope } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { submitAgentRun, terminalBytes, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
@@ -31,7 +32,7 @@ describe('hosted Acme MCP toolset over the real cloud transport', () => {
     cloud = await startRealCloud({
       productId: 'acme',
       longPollHoldMs: 200,
-      mailboxFallbackMs: 20,
+      rereadMs: 20,
     });
 
     const adapter = new ClaudeAdapter({
@@ -78,27 +79,26 @@ describe('hosted Acme MCP toolset over the real cloud transport', () => {
       expect(JSON.stringify(presence)).not.toContain(HOST_MCP_FIXTURE);
     });
 
-    const offer = await cloud.submitFreshAgent(device.deviceId, {
+    const { run, attempt } = await submitAgentRun(cloud, {
+      deviceId: device.deviceId,
       instruction: 'acme:find-leads',
-      runtime: 'claude',
-      requiredToolsets: ['crm.connectors'],
+      harness: 'claude',
+      offer: { requiredToolsets: ['crm.connectors'] },
     });
-    expect(offer.envelope).toMatchObject({
-      type: 'task.offer',
-      payload: { session: { mode: 'fresh' }, target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['crm.connectors'] },
+    const offer = await cloud.runs.offer(cloud.tenant, attempt);
+    expect(offer).toMatchObject({
+      session: { mode: 'fresh' }, target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['crm.connectors'],
     });
     // The host sends logical ids only. Local commands remain device authority.
-    expect(JSON.stringify(offer.envelope)).not.toContain(HOST_MCP_FIXTURE);
+    expect(JSON.stringify(offer)).not.toContain(HOST_MCP_FIXTURE);
 
-    await vi.waitFor(async () => {
-      expect((await cloud.readTaskAttempt(offer.taskId))?.status).toBe('complete');
-    }, { timeout: 10_000 });
+    expect(await waitForConclusion(cloud, run, 10_000)).toMatchObject({ kind: 'completed' });
 
-    const terminalBody = await cloud.readTerminalBody(offer.taskId);
+    const terminalBody = await terminalBytes(cloud, attempt);
     expect(terminalBody).toBeDefined();
     expect(terminalBody).not.toContain(HOST_MCP_FIXTURE);
     const terminal = decodeEnvelope(terminalBody ?? '');
-    expect(terminal).toMatchObject({ type: 'task.complete', task_id: offer.taskId });
+    expect(terminal).toMatchObject({ type: 'task.complete', task_id: attempt });
     // Fake Claude returns this result only from the configured `acme` server's `find_leads` tool. Agent
     // egress coalesces activity to its latest value, so the tool call itself is not kept in the activity tail.
     expect(JSON.stringify(terminal)).toContain('Ada Lead');

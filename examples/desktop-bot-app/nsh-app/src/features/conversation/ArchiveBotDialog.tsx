@@ -15,7 +15,7 @@ export interface ArchiveBotDialogProps {
 }
 
 /**
- * The one Archive Bot confirmation. Archive is irreversible (K8 never takes an archived Bot back), so it always asks
+ * The one Archive Bot confirmation. Archive is irreversible (the Host never takes an archived Bot back), so it always asks
  * once more and opens on Keep Bot. The header's More menu and the Bot sheet's footer each mount it with their own
  * state and focus return.
  */

@@ -7,9 +7,7 @@
 import {
   type Attempt,
   type AttemptId,
-  type ContentHash,
   type InstallationId,
-  type Message,
   type Queue,
   type QueueKey,
   type Run,
@@ -25,46 +23,43 @@ import {
   runQueuedAt,
   serializeRun,
 } from '@byok-sdk/kernel/internal';
-import type { MailboxAdmission } from '../mailbox.js';
 import {
+  type BlobHold,
   type Commit,
+  type Delivery,
   type Due,
   type Mail,
+  type News,
+  ObjectNotHereError,
   RUN_ATTEMPT_EXTENSION_AREA,
+  HELD_BY_NO_RUN,
+  ROW_REFERENCE_KIND,
+  RUN_REFERENCE_KIND,
   type RowChange,
   type RunChange,
-  type RunMailboxEncoder,
   type RunStore,
   type Scope,
   StoreConflictError,
   StoreNotRegisteredError,
   type Versioned,
+  mailAttempt,
+  rowReferenceId,
   runLaneKey,
   validateRunCommit,
 } from '../run-store.js';
-import type { Clock } from '../stores.js';
 import type { PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
-import { closeHeadApprovalInTx } from './approvals.js';
-import { BEGIN_OUTBOX_WRITE, insertOutboxRow } from './core/outbox-writer.js';
+import type { Clock } from '../stores.js';
+import { pinValidatedReferenceInTransaction, releaseReferencesInTransaction } from './core/objects.js';
 import {
   loadExtensionRow,
   PostgresExtensionRowStore,
   putExtensionRowsInTx,
-  putRowInTx,
-  type PostgresExtensionRowMetrics,
 } from './extension-rows.js';
+import { RunNews } from './run-news.js';
 
-export interface PostgresRunStoreOptions {
-  readonly clock?: Clock;
-  /** Enforce that new runs and mail target an active registered row in `device`. Default `false`. */
-  readonly requireRegisteredDevice?: boolean;
-  /** Deliver `Message` and `RunMail` entries into `outbox` in the same transaction. Default `false`. */
-  readonly deliverMailbox?: boolean;
-  /** Wire-layer envelope encoder required when `deliverMailbox` is enabled. */
-  readonly mailboxEncoder?: RunMailboxEncoder;
-  readonly metrics?: PostgresExtensionRowMetrics;
-}
+/** Every read of a transaction has to see what others committed while it waited for a lock. */
+const BEGIN_WRITE = 'BEGIN ISOLATION LEVEL READ COMMITTED';
 
 type Querier = Pick<PoolClient, 'query'>;
 
@@ -98,14 +93,6 @@ function compareQueueCols(a: readonly [string, string, string], b: readonly [str
     if (a[i]! > b[i]!) return 1;
   }
   return 0;
-}
-
-async function sha256HexPortable(body: string): Promise<{ readonly hash: string; readonly byteSize: bigint }> {
-  const bytes = new TextEncoder().encode(body);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  let hex = '';
-  for (const byte of digest) hex += byte.toString(16).padStart(2, '0');
-  return { hash: `sha256:${hex}`, byteSize: BigInt(bytes.byteLength) };
 }
 
 async function lockRegisteredDeviceInTx(
@@ -155,7 +142,6 @@ async function putRunInTx(
   tenant: TenantId,
   run: Run,
   request: string | undefined,
-  requireRegisteredDevice: boolean,
 ): Promise<void> {
   const id = run.submission.id;
   const queuedAt = runQueuedAt(run);
@@ -201,168 +187,70 @@ async function putRunInTx(
     'INSERT INTO requests (tenant_id, run, body) VALUES ($1, $2, $3)',
     [tenant, id, request],
   );
-  if (requireRegisteredDevice) {
-    await lockRegisteredDeviceInTx(client, tenant, installation);
-  }
+  await lockRegisteredDeviceInTx(client, tenant, installation);
 }
 
-async function deterministicUuidPortable(seed: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
-  const bytes = new Uint8Array(digest, 0, 16);
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
-
-function runIdFromAttemptId(attemptId: AttemptId): string {
-  const dot = attemptId.lastIndexOf('.');
-  return dot > 0 ? attemptId.slice(0, dot) : attemptId;
-}
-
-async function postOutboxRowInTx(
-  client: PoolClient,
+async function deliverInTx(
+  client: Querier,
   tenant: TenantId,
   installation: InstallationId,
-  messageId: string,
-  materializeEnvelope: (seq: number) => Promise<string>,
-  admission: MailboxAdmission,
-  nowIso: string,
-): Promise<void> {
-  await insertOutboxRow(client, tenant, {
-    deviceId: installation,
-    messageId,
-    admission,
-    now: nowIso,
-    materialize: async (seq) => {
-      const body = await materializeEnvelope(seq);
-      const { hash, byteSize } = await sha256HexPortable(body);
-      return {
-        body,
-        bodyHash: hash as ContentHash,
-        byteSize: BigInt(byteSize),
-      };
-    },
-  });
-}
-
-async function deliverRunMessagesInTx(
-  client: PoolClient,
-  tenant: TenantId,
-  installation: InstallationId,
-  messages: readonly Message[],
-  nowIso: string,
-  encoder: RunMailboxEncoder,
-): Promise<void> {
-  for (const msg of messages) {
-    if (msg.type === 'offer') {
-      if (encoder.prepareOffer === undefined) {
-        throw new Error('PostgresRunStore mailboxEncoder must implement prepareOffer for durable offer delivery');
-      }
-      const requestBody = (await client.query<{ readonly body: string }>(
-        'SELECT body FROM requests WHERE tenant_id = $1 AND run = $2',
-        [tenant, runIdFromAttemptId(msg.attempt)],
-      )).rows[0]?.body ?? null;
-      const prepared = await encoder.prepareOffer({
-        tenant,
-        installation,
-        ts: nowIso,
-        message: msg,
-        requestBody,
-      });
-      const attemptResult = await client.query(
-        `INSERT INTO task (
-           tenant_id, task_id, device_id, agent_id, agent_profile_revision,
-           owner_device_id, status, offered_at, updated_at
-         )
-         VALUES ($1, $2, $3, $4, $5, NULL, 'offered', $6, $6)
-         ON CONFLICT (tenant_id, task_id) DO NOTHING`,
-        [tenant, msg.attempt, installation, prepared.agentRef.agentId, prepared.agentRef.profileRevision, nowIso],
-      );
-      if ((attemptResult.rowCount ?? 0) !== 1) {
-        throw new StoreConflictError(`Run attempt ${msg.attempt} already exists in task`);
-      }
-      const receiptResult = await client.query(
-        `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (tenant_id, key) DO NOTHING`,
-        [tenant, prepared.offerReceipt.key, prepared.offerReceipt.body, nowIso],
-      );
-      if ((receiptResult.rowCount ?? 0) !== 1) {
-        throw new StoreConflictError(`Offer receipt ${prepared.offerReceipt.key} already exists`);
-      }
-      await postOutboxRowInTx(
-        client,
-        tenant,
-        installation,
-        prepared.messageId,
-        async (seq) => prepared.encodeAtSeq(seq),
-        'limited',
-        nowIso,
-      );
-      continue;
-    }
-    const messageId = `run:cancel:${msg.attempt}`;
-    await client.query(
-      `UPDATE task
-       SET status = 'cancel_requested',
-           cancel_requested_at = COALESCE(cancel_requested_at, $3),
-           cancel_reason = COALESCE(cancel_reason, $4),
-           cancel_message_id = COALESCE(cancel_message_id, $5),
-           updated_at = $3
-       WHERE tenant_id = $1 AND task_id = $2 AND status IN ('offered', 'claimed', 'running')`,
-      [tenant, msg.attempt, nowIso, msg.reason, messageId],
-    );
-    await closeHeadApprovalInTx(client, tenant, msg.attempt);
-    await postOutboxRowInTx(
-      client,
-      tenant,
-      installation,
-      messageId,
-      async (seq) => {
-        const id = await deterministicUuidPortable(`${tenant}\0${installation}\0${messageId}`);
-        return encoder.encodeMessage({ id, ts: nowIso, seq, message: msg, requestBody: null });
-      },
-      'cancellation',
-      nowIso,
-    );
-  }
-}
-
-async function postRunMailInTx(
-  client: PoolClient,
-  tenant: TenantId,
   mail: Mail,
-  nowIso: string,
-  encoder: RunMailboxEncoder,
 ): Promise<void> {
-  await postOutboxRowInTx(
-    client,
-    tenant,
-    mail.installation,
-    mail.messageId,
-    async (seq) => encoder.stampMail(mail.body, seq),
-    'limited',
-    nowIso,
+  // The row of the stream stays locked until the commit, so no reader sees a number before a lower one.
+  const { rows } = await client.query<{ readonly last_seq: bigint | string }>(
+    `INSERT INTO streams (tenant_id, installation, last_seq) VALUES ($1, $2, 1)
+     ON CONFLICT (tenant_id, installation) DO UPDATE SET last_seq = streams.last_seq + 1 RETURNING last_seq`,
+    [tenant, installation],
+  );
+  await client.query(
+    'INSERT INTO mailbox (tenant_id, installation, seq, attempt, body) VALUES ($1, $2, $3::bigint, $4, $5)',
+    [tenant, installation, String(rows[0]!.last_seq), mailAttempt(mail), JSON.stringify(mail)],
   );
 }
 
 /**
- * Unified Postgres {@link RunStore} & {@link ExtensionRowStore} over the co-frozen
- * Step 4 tables in `deploy/sql/0001_schema.sql`.
+ * Writes what the rows and the runs of a commit hold. It takes the locks of the objects in the order of
+ * their hashes, so that two commits never wait for each other.
+ */
+async function putHoldsInTx(
+  client: PoolClient,
+  tenant: TenantId,
+  rows: readonly RowChange[],
+  runs: readonly BlobHold[],
+  now: string,
+): Promise<void> {
+  const holds = [
+    ...rows.flatMap((row) => (row.holds ?? []).map((object) => (
+      { object, refKind: ROW_REFERENCE_KIND, refId: rowReferenceId(row), ifHere: false }
+    ))),
+    ...runs.map(({ run, ifHere = false, ...object }) => ({ object, refKind: RUN_REFERENCE_KIND, refId: run as string, ifHere })),
+  ].sort((a, b) => (a.object.hash < b.object.hash ? -1 : a.object.hash > b.object.hash ? 1 : 0));
+  // A new row holds nothing yet.
+  const replaced = rows.filter((row) => row.holds !== undefined && row.expected !== null).map(rowReferenceId);
+  if (replaced.length > 0) {
+    await client.query(
+      `SELECT 1 FROM object_manifest WHERE tenant_id = $1 AND (hash = ANY($2::text[]) OR hash IN (
+         SELECT hash FROM object_reference WHERE tenant_id = $1 AND ref_kind = $3 AND ref_id = ANY($4::text[])
+       )) ORDER BY hash FOR UPDATE`,
+      [tenant, holds.map(({ object }) => object.hash), ROW_REFERENCE_KIND, replaced],
+    );
+    for (const id of replaced) await releaseReferencesInTransaction(client, tenant, ROW_REFERENCE_KIND, id, now);
+  }
+  for (const { object, refKind, refId, ifHere } of holds) {
+    const isHeld = await pinValidatedReferenceInTransaction(client, tenant, { ...object, refKind }, refId, now);
+    if (!isHeld && !ifHere) throw new ObjectNotHereError(object.hash);
+  }
+}
+
+/**
+ * Unified Postgres {@link RunStore} & {@link ExtensionRowStore} over the
+ * tables of the runs in `deploy/sql/0001_schema.sql`.
  */
 export class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
-  readonly #clock: Clock | undefined;
-  readonly #requireRegisteredDevice: boolean;
-  readonly #deliverMailbox: boolean;
-  readonly #mailboxEncoder: RunMailboxEncoder | undefined;
+  private readonly news = new RunNews();
 
-  constructor(pool: ByokPool, options: PostgresRunStoreOptions = {}) {
-    super(pool, options.metrics);
-    this.#clock = options.clock;
-    this.#requireRegisteredDevice = options.requireRegisteredDevice ?? false;
-    this.#deliverMailbox = options.deliverMailbox ?? false;
-    this.#mailboxEncoder = options.mailboxEncoder;
+  constructor(pool: ByokPool, private readonly clock: Clock) {
+    super(pool);
   }
 
   async loadRun(tenant: TenantId, runId: RunId): Promise<Run | null> {
@@ -449,19 +337,10 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
 
   async commit(tenant: TenantId, commit: Commit): Promise<void> {
     validateRunCommit(commit);
-    const hasDelivery = commit.mail !== undefined || commit.runs.some((write) => write.change.messages.length > 0);
-    if (hasDelivery && !this.#deliverMailbox) {
-      throw new Error('PostgresRunStore commit carries mail or run messages while deliverMailbox is disabled');
-    }
-    const encoder = this.#mailboxEncoder;
-    if (hasDelivery && encoder === undefined) {
-      throw new Error('PostgresRunStore commit carries mail or run messages without a mailboxEncoder');
-    }
     const client = await this.pool.connect();
     try {
-      await client.query(BEGIN_OUTBOX_WRITE);
-      const nowIso = this.#clock ? this.#clock.now().toISOString() : new Date(0).toISOString();
-      if (commit.mail !== undefined && this.#requireRegisteredDevice) {
+      await client.query(BEGIN_WRITE);
+      if (commit.mail !== undefined) {
         await lockRegisteredDeviceInTx(client, tenant, commit.mail.installation);
       }
       // Lock/update queues in canonical key order across multi-queue commits to prevent deadlocks.
@@ -477,7 +356,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
       const attemptRows: RowChange[] = [];
       for (const write of commit.runs) {
         for (const run of write.change.runs) {
-          await putRunInTx(client, tenant, run, write.request, this.#requireRegisteredDevice);
+          await putRunInTx(client, tenant, run, write.request);
         }
         if (write.change.attempt !== null) {
           attemptRows.push({
@@ -497,25 +376,34 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         }
       }
 
+      const held = [...new Set((commit.holds ?? []).map(({ run }) => run))].sort();
+      if (held.length > 0) {
+        const kept = await client.query(
+          'SELECT 1 FROM requests WHERE tenant_id = $1 AND run = ANY($2::text[]) ORDER BY run FOR KEY SHARE',
+          [tenant, held],
+        );
+        if (kept.rows.length !== held.length) throw new StoreConflictError(HELD_BY_NO_RUN);
+      }
+
       // Apply all checked rows, attempt rows, and extension rows in one sorted lock order.
       await putExtensionRowsInTx(
         client,
         tenant,
         commit.checks,
         [...attemptRows, ...commit.rows],
-        this.metrics,
       );
 
-      if (this.#deliverMailbox) {
-        for (const write of commit.runs) {
-          if (write.change.messages.length > 0) {
-            await deliverRunMessagesInTx(client, tenant, write.key.installation, write.change.messages, nowIso, encoder!);
-          }
-        }
-        if (commit.mail !== undefined) {
-          await postRunMailInTx(client, tenant, commit.mail, nowIso, encoder!);
-        }
+      await putHoldsInTx(client, tenant, commit.rows, commit.holds ?? [], this.clock.now().toISOString());
+
+      // One installation after the other in the same order, because each takes the lock of a stream.
+      const messages = commit.runs.flatMap((write) => write.change.messages.map((message) => ({
+        installation: write.key.installation, mail: { kind: 'attempt', message } as Mail,
+      })));
+      if (commit.mail !== undefined) {
+        messages.push({ installation: commit.mail.installation, mail: { kind: 'row', ...commit.mail.mail } });
       }
+      messages.sort((a, b) => (a.installation < b.installation ? -1 : a.installation > b.installation ? 1 : 0));
+      for (const { installation, mail } of messages) await deliverInTx(client, tenant, installation, mail);
 
       await client.query('COMMIT');
     } catch (error) {
@@ -524,9 +412,63 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     } finally {
       client.release();
     }
+    this.news.tellTenant(tenant);
+    for (const write of commit.runs) {
+      if (write.change.messages.length > 0) this.news.tell(tenant, write.key.installation);
+    }
+    if (commit.mail !== undefined) this.news.tell(tenant, commit.mail.installation);
   }
 
-  async #readDue(
+  override writeRows(...[tenant, { checks = [], rows }]: Parameters<RunStore['writeRows']>): Promise<void> {
+    return this.commit(tenant, { runs: [], checks, rows });
+  }
+
+  async deliveries(
+    tenant: TenantId,
+    installation: InstallationId,
+    after: number,
+    limit: number,
+  ): Promise<readonly Delivery[]> {
+    const { rows } = await this.pool.query<{ readonly seq: bigint | string; readonly body: string }>(
+      `SELECT seq, body FROM mailbox
+       WHERE tenant_id = $1 AND installation = $2 AND seq > $3::bigint ORDER BY seq LIMIT $4::bigint`,
+      [tenant, installation, String(after), String(limit)],
+    );
+    return rows.map((row) => ({ seq: Number(row.seq), mail: JSON.parse(row.body) as Mail }));
+  }
+
+  async delivered(tenant: TenantId, installation: InstallationId): Promise<number> {
+    const { rows } = await this.pool.query<{ readonly delivered_seq: bigint | string }>(
+      'SELECT delivered_seq FROM streams WHERE tenant_id = $1 AND installation = $2',
+      [tenant, installation],
+    );
+    return Number(rows[0]?.delivered_seq ?? 0);
+  }
+
+  async markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void> {
+    await this.pool.query(
+      'UPDATE streams SET delivered_seq = $3::bigint WHERE tenant_id = $1 AND installation = $2 AND delivered_seq < $3::bigint',
+      [tenant, installation, String(upTo)],
+    );
+  }
+
+  async dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void> {
+    const acknowledged = 'FROM mailbox WHERE tenant_id = $1 AND installation = $2 AND attempt IS NULL AND seq <= $3::bigint';
+    const values = [tenant, installation, String(upTo)];
+    const { rows } = await this.pool.query(`SELECT 1 ${acknowledged} LIMIT 1`, values);
+    if (rows.length > 0) await this.pool.query(`DELETE ${acknowledged}`, values);
+  }
+
+  /** Tells only what this process wrote. */
+  async listen(tenant: TenantId, installation: InstallationId): Promise<News> {
+    return this.news.listen(tenant, installation);
+  }
+
+  async listenTenant(tenant: TenantId): Promise<News> {
+    return this.news.listenTenant(tenant);
+  }
+
+  private async readDue(
     column: 'wake' | 'ended',
     until: bigint,
     options?: { readonly after?: Due; readonly limit?: number },
@@ -554,11 +496,11 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
   }
 
   due(now: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]> {
-    return this.#readDue('wake', now, options);
+    return this.readDue('wake', now, options);
   }
 
   ended(until: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]> {
-    return this.#readDue('ended', until, options);
+    return this.readDue('ended', until, options);
   }
 
   async forgetRun(tenant: TenantId, run: Run, rows: readonly RowChange[] = []): Promise<void> {
@@ -567,7 +509,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     const body = serializeRun(run);
     const client = await this.pool.connect();
     try {
-      await client.query(BEGIN_OUTBOX_WRITE);
+      await client.query(BEGIN_WRITE);
       const res = await client.query(
         `UPDATE runs SET ended = NULL, body = $3
          WHERE tenant_id = $1 AND id = $2 AND ended IS NOT NULL`,
@@ -577,38 +519,17 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         throw new StoreConflictError(`Run ${id} is not ended or was already forgotten`);
       }
       await client.query('DELETE FROM requests WHERE tenant_id = $1 AND run = $2', [tenant, id]);
-      if (this.#deliverMailbox) {
-        const idsToDelete: string[] = [];
-        for (const attemptId of runAttemptIds(run)) {
-          idsToDelete.push(`run:offer:${attemptId}`, `run:cancel:${attemptId}`);
-          if (this.#mailboxEncoder?.offerMessageId !== undefined) {
-            const taskRow = (await client.query<{ readonly agent_id: string; readonly agent_profile_revision: string }>(
-              'SELECT agent_id, agent_profile_revision FROM task WHERE tenant_id = $1 AND task_id = $2',
-              [tenant, attemptId],
-            )).rows[0];
-            if (taskRow !== undefined) {
-              idsToDelete.push(
-                await this.#mailboxEncoder.offerMessageId({
-                  tenant,
-                  installation: run.submission.installation,
-                  taskId: attemptId,
-                  agentRef: { agentId: taskRow.agent_id, profileRevision: taskRow.agent_profile_revision },
-                }),
-              );
-            }
-          }
-        }
-        if (idsToDelete.length > 0) {
-          await client.query(
-            `DELETE FROM outbox
-             WHERE tenant_id = $1 AND device_id = $2 AND message_id = ANY($3::text[])`,
-            [tenant, run.submission.installation, idsToDelete],
-          );
-        }
-      }
+      await client.query(
+        'DELETE FROM mailbox WHERE tenant_id = $1 AND attempt = ANY($2::text[])',
+        [tenant, runAttemptIds(run)],
+      );
+      // Rows before objects, as in `commit`.
       if (rows.length > 0) {
-        await putExtensionRowsInTx(client, tenant, [], rows, this.metrics);
+        await putExtensionRowsInTx(client, tenant, [], rows);
       }
+      const now = this.clock.now().toISOString();
+      await releaseReferencesInTransaction(client, tenant, RUN_REFERENCE_KIND, id, now);
+      await putHoldsInTx(client, tenant, rows, [], now);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -616,6 +537,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     } finally {
       client.release();
     }
+    this.news.tellTenant(tenant);
   }
 
   async nextWake(): Promise<bigint | null> {

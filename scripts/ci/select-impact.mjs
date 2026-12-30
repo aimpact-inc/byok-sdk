@@ -18,6 +18,7 @@ export const workspaceGraph = {
       "@byok-sdk/cli",
       "@byok-sdk/device",
       "@byok-sdk/host",
+      "@byok-sdk/kernel",
       "@byok-sdk/platform",
       "@byok-sdk/runtime",
       "@byok-sdk/store",
@@ -29,7 +30,6 @@ export const workspaceGraph = {
     "name": "@byok-sdk/example-byok-mcp-server",
     "dependencies": [
       "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
@@ -65,41 +65,11 @@ export const workspaceGraph = {
       "@byok-sdk/worker"
     ]
   },
-  "examples/host-execution-core": {
-    "name": "@byok-sdk/example-host-execution-core",
-    "dependencies": [
-      "@byok-sdk/device",
-      "@byok-sdk/host",
-      "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
-      "@byok-sdk/store",
-      "@byok-sdk/wire"
-    ]
-  },
-  "examples/hosted-bot-collaboration": {
-    "name": "@byok-sdk/example-hosted-bot-collaboration",
-    "dependencies": [
-      "@byok-sdk/bot-collaboration",
-      "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
-      "@byok-sdk/host",
-      "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
-      "@byok-sdk/store",
-      "@byok-sdk/wire",
-      "@byok-sdk/worker"
-    ]
-  },
   "examples/hosted-bot-collaboration-worker": {
     "name": "@byok-sdk/example-hosted-bot-collaboration-worker",
     "dependencies": [
       "@byok-sdk/bot-collaboration",
-      "@byok-sdk/cli",
       "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
-      "@byok-sdk/example-hosted-bot-collaboration",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
@@ -133,15 +103,10 @@ export const workspaceGraph = {
   "packages/bot-collaboration": {
     "name": "@byok-sdk/bot-collaboration",
     "dependencies": [
-      "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
-      "@byok-sdk/wire",
-      "@byok-sdk/worker"
+      "@byok-sdk/wire"
     ]
   },
   "packages/cli": {
@@ -271,7 +236,7 @@ export const knownFamilies = Object.freeze([
   'build-test', 'macos-client', 'agent-memory-export-linux', 'agent-memory-helper-non-darwin', 'agent-memory-helper',
   'execution-recovery-native', 'adapter-lifecycle-smoke', 'dataplane',
   'windows-client', 'packageability-smoke', 'packaging-consistency', 'npm-release-pack',
-  'release-pack-migrate', 'packed-examples', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
+  'release-pack-migrate', 'packed-examples', 'desktop-way-back', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
   'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop',
 ]);
 // The process, terminal, redaction and query helpers every runtime shares (ADR-0092).
@@ -316,13 +281,12 @@ export const familyOwners = Object.freeze({
   ],
   'adapter-lifecycle-smoke': [
     /^examples\/desktop-bot-app\/src\/host\/personal-host\.ts$/,
-    /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/(?:canonical|run-decide))\.ts$/,
+    /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/canonical)\.ts$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|platform)\//,
     /^packages\/worker\/scripts\/adapter-task-smoke\.mjs$/,
-    /^examples\/host-execution-core\//,
     /^packages\/bot-collaboration\//,
-    // #1106: the K4 source the K4 Windows qualification runs against.
-    /^packages\/host\/src\/execution-core\//,
+    // The Windows Bot qualification runs on this part of the Host.
+    /^packages\/host\/src\/runs\//,
     /^examples\/basic\/goal-btw\.test-support\.ts$/,
     /^scripts\/ci\/run-windows-bot-tests\.mjs$/,
     /^packages\/(?:device|platform|runtime|cli)\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|registry|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
@@ -338,7 +302,7 @@ export const familyOwners = Object.freeze({
     // #1165: service enrollment's handover on a named-pipe control endpoint.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:control-server|create-daemon\/(?:control-methods|lifecycle|start-run|start))\.ts$/,
     // #738: the Agent-home file write crash test, its child process and the code it qualifies.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-home\.ts|__tests__\/(?:fixtures\/)?agent-home-write-file[^/]*)$/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-home\.ts|persona\.ts|__tests__\/(?:persona\.test\.ts|(?:fixtures\/)?agent-home-write-file[^/]*))$/,
     // #1423: the file-scope guard on win32, the code it qualifies and the suites the job runs.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:file-scope-[^/]+\.ts|tool-authorization\.ts|daemon\/task-runner\/file-scope-admission\.ts)$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:file-scope-(?:guard|policy|launch|tool-approval|discovery-tools)|pi-scoped-file-tools)\.test\.ts$/,
@@ -395,6 +359,15 @@ export const familyOwners = Object.freeze({
     /^scripts\/ci\/nsh-appimage-smoke\.mjs$/,
     /^scripts\/ci\/install-nextest(?:\.test)?\.mjs$/,
     /^\.config\/nextest\.toml$/,
+  ],
+  // The update of the desktop app from 0.57 and the way back, with the Host and the device of both versions. Delete it with `src/host/upgrade`.
+  'desktop-way-back': [
+    /^examples\/desktop-bot-app\/src\/(?:host\/upgrade\/|host\/store\/[^/]+$|recovery\/)/,
+    /^examples\/desktop-bot-app\/src\/host\/(?:compose|recovery|precheck|personal-host|bots\/(?:roster|watch-port)|watch\/(?:from-057|plugin|service))\.ts$/,
+    /^examples\/desktop-bot-app\/src\/test\/result-runtime\.test-support\.ts$/,
+    /^packages\/cli\/src\/personal-host-device\.ts$/,
+    /^packages\/device\/src\/agent-home[a-z-]*\.ts$/,
+    /^packages\/host\/src\/runs\//,
   ],
   'service-upgrade-smoke': [
     /^packages\/cli\/src\/__tests__\/lifecycle-installation\.test\.ts$/,
@@ -618,8 +591,6 @@ export const vitestTmpRootConsumers = Object.freeze([
   'examples/byok-mcp-server',
   'examples/codex-interaction-host',
   'examples/desktop-bot-app',
-  'examples/host-execution-core',
-  'examples/hosted-bot-collaboration',
   'examples/hosted-bot-collaboration-worker',
   'examples/packaging',
   'examples/service-upgrade',
@@ -809,7 +780,7 @@ export function selectImpact(paths, context = {}) {
     }
     if (path === 'examples/basic/goal-btw.test-support.ts') {
       // Shared runtime fixture is imported directly across these example suites.
-      for (const dir of ['examples/basic', 'examples/host-execution-core', 'packages/bot-collaboration']) dirs.add(dir);
+      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/hosted-bot-collaboration-worker']) dirs.add(dir);
       continue;
     }
     if (path === 'examples/basic/clarification.ts' || path === 'examples/basic/clarification.test.ts'
@@ -843,10 +814,8 @@ export function selectImpact(paths, context = {}) {
       families.add('execution-recovery-native'); families.add('service-upgrade-smoke'); families.add('windows-client');
       continue;
     }
-    // #2704: the committed-Turn wait shared by the bot-collaboration and desktop Host timing tests.
-    if (path === 'scripts/testing/host-turn.ts') {
-      dirs.add('packages/bot-collaboration'); dirs.add('examples/desktop-bot-app'); continue;
-    }
+    // The removed wait of the old Bot tests stays an input of the PR and push that deleted it.
+    if (path === 'scripts/testing/host-turn.ts') { scripts = true; continue; }
     if (path === 'scripts/testing/desktop/notion.test.ts') {
       dirs.add('examples/desktop-bot-app'); families.add('desktop'); continue;
     }
@@ -979,10 +948,8 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/worker/scripts/codex-app-server-real.mjs'
       || path === 'packages/worker/scripts/codex-reserved-mcp-loopback.mjs'
       || path === 'packages/device/scripts/codex-mcp-hub-comparison.mjs') { dirs.add('packages/device'); continue; }
-    if (path === 'examples/host-execution-core/VALIDATION.md'
-      || path === 'packages/bot-collaboration/VALIDATION.md'
+    if (path === 'packages/bot-collaboration/VALIDATION.md'
       || path === 'examples/packaging/SQLITE-VALIDATION.md'
-      || path === 'examples/host-execution-core/PLAN-612.md'
       || path === 'templates/service/README.md'
       || /^examples\/byok-mcp-server\/docs\/[a-z0-9-]+\.md$/.test(path)) continue;
 
@@ -1130,8 +1097,6 @@ export function selectImpact(paths, context = {}) {
     if (/^examples\/desktop-bot-app\/scripts\/report-checks\/(?:[a-z-]+(?:\.test)?\.(?:ts|mjs)|scenarios\.json)$/.test(path)) { dirs.add(dir); continue; }
     if (/^examples\/service-upgrade\/(?:app-installer(?:\.test)?\.ts|upgrade-smoke\.mjs)$/.test(path)) { dirs.add(dir); continue; }
     if (path === 'examples/desktop-bot-app/scripts/package/appimage-runtime-notice.txt') { dirs.add(dir); continue; }
-    // The hosted example loads the same declaration and starter operation (#3167).
-    if (/^examples\/desktop-bot-app\/extensions\/(?:preview|starter)\.ts$/.test(path)) dirs.add('examples/hosted-bot-collaboration');
     if (/^examples\/desktop-bot-app\/(?:brand\.config\.ts|extensions\/(?:host\.ts|packaging\.mjs|inspect\.ts|(?:starter|preview)(?:\.test)?\.ts)|src\/renderer\/index\.html|src\/host\/browser\/viewer\.html|src\/renderer\/(?:[^/]+\/)*[^/]+\.css|assets\/tray\/(?:[A-Za-z0-9@-]+\.png|trayTemplate\.svg)|electron-builder\.config\.mjs|scripts\/package\/[a-z0-9-]+(?:\.test)?\.(?:mjs|ts|plist))$/.test(path)) { dirs.add(dir); continue; }
     if (/^packages\/worker\/src\/__tests__\/fixtures\/pi-1\.3-trajectory\/(?:interrupted|killed|normal|tool-error)\.jsonl$/.test(path)) {
       dirs.add('packages/worker'); families.add('runtime-contract'); continue;
@@ -1139,7 +1104,7 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/worker/src/__tests__/fixtures/native-sessions/pi-1.5.0.jsonl') {
       dirs.add('packages/device'); continue;
     }
-    if (dir === 'examples/desktop-bot-app' && /^src\/host\/store\/fixtures\/store-v\d+\.sqlite$/.test(relative)) {
+    if (dir === 'examples/desktop-bot-app' && /^src\/host\/(?:store\/fixtures\/store-v\d+\.sqlite|upgrade\/fixtures\/0\.57\.1\/(?:host\/(?:store|server|k8)\.sqlite|sdk\/daemon\.db))$/.test(relative)) {
       dirs.add(dir); continue;
     }
     if (!/^(?:src|test|tests|migrations)\//.test(relative)
@@ -1176,9 +1141,8 @@ export function selectImpact(paths, context = {}) {
   // This is test coverage only, not a reverse runtime dependency.
   if (dirs.has('packages/device') || dirs.has('packages/kernel')) leafDirs.add('packages/wire');
   for (const dir of leafDirs) dirs.add(dir);
-  // #793 O5: the hosted example also runs in the dataplane job, the only job with a real Postgres.
-  // #794 D3: so does its Worker composition, which needs that Postgres and wrangler.
-  if (dirs.has('packages/store') || dirs.has('packages/conformance') || dirs.has('examples/hosted-bot-collaboration')
+  // The Worker example also runs in the dataplane job, the only job with a real Postgres, which it needs.
+  if (dirs.has('packages/store') || dirs.has('packages/conformance')
     || dirs.has('examples/hosted-bot-collaboration-worker')) families.add('dataplane');
   if (fullMatrixReason) for (const family of knownFamilies) families.add(family);
   const checks = scriptChecksForPaths([...files]);

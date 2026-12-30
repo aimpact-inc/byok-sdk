@@ -1,6 +1,7 @@
 import { formatDate, formatNumber, t } from "../../i18n.ts";
 import { errorText } from "../../statusCopy.ts";
-import type { CardItem, CardPhase, CardSubject, WatchSubject } from "../../../../src/host/conversation/view.ts";
+import type { CardFailureCode, CardItem, CardPhase, CardSubject, WatchSubject } from "../../../../src/host/conversation/view.ts";
+import type en from "../../../locales/en.json";
 import type { ThreadReason } from "../../../../src/host/threads/project.ts";
 
 /**
@@ -51,14 +52,117 @@ export const settledPhase = (phase: CardPhase): boolean =>
 /** The card's glyph; the phase's words always follow it. */
 export const phaseGlyph = (card: Pick<CardItem, "phase">): string => PHASE_GLYPHS[card.phase];
 
-/** A card stopped by the owner after it started reads as stopped by you; any other unknown outcome says so. */
-export function phaseText(card: Pick<CardItem, "phase" | "runEnd"> & Partial<Pick<CardItem, "subject" | "error">>): string {
-  if (card.phase === "unknown") return t(card.runEnd === "cancelled" ? "effects.phase.stoppedByYou" : "effects.phase.unknown");
-  if (card.phase === "failed" && card.subject?.kind === "plugin_install" && card.error !== undefined) {
-    if (card.error.startsWith("plugin_changed:")) return t("effects.phase.pluginChanged");
-    if (card.error.startsWith("plugin_gone:")) return t("effects.phase.pluginGone");
+/** The words for each reason of a failed card. Codes that mean the same for the owner share one text. */
+const FAILURES: Readonly<Record<CardFailureCode, keyof typeof en>> = {
+  too_late: "effects.failed.askAgain",
+  watch_unchanged: "effects.failed.askAgain",
+  watch_failed: "effects.failed.askAgain",
+  store_conflict: "effects.failed.askAgain",
+  mcp_toolset_revision_conflict: "effects.failed.askAgain",
+  skill_library_revision_conflict: "effects.failed.askAgain",
+  create_bot_failed: "effects.failed.askAgain",
+  install_plugin_failed: "effects.failed.askAgain",
+  contract_changed: "effects.failed.changed",
+  report_revision_changed: "effects.failed.changed",
+  not_offered: "effects.failed.gone",
+  card_gone: "effects.failed.gone",
+  watch_not_found: "effects.failed.gone",
+  watch_source_unknown: "effects.failed.gone",
+  report_not_found: "effects.failed.gone",
+  bot_stopped: "effects.failed.stopped",
+  cancelled: "effects.failed.stopped",
+  watch_cancelled: "effects.failed.stopped",
+  sign_in_cancelled: "effects.failed.stopped",
+  rule_revoked: "effects.failed.ruleGone",
+  watch_unreachable: "effects.failed.tryLater",
+  cloudflare_cli_missing: "effects.failed.tryLater",
+  cloudflare_cli_installing: "effects.failed.tryLater",
+  cloudflare_cli_unavailable: "effects.failed.tryLater",
+  remote_not_ready: "effects.failed.tryLater",
+  setup_busy: "effects.failed.tryLater",
+  watch_config_invalid: "effects.failed.details",
+  watch_params_invalid: "effects.failed.details",
+  watch_every_invalid: "effects.failed.details",
+  watch_window_invalid: "effects.failed.details",
+  invalid_params: "effects.failed.details",
+  watch_limit: "effects.failed.tooManyWatches",
+  watch_push_fanout_limit: "effects.failed.tooManyWatches",
+  watch_state: "effects.failed.watchSame",
+  watch_test_failed: "effects.failed.sourceUnread",
+  watch_not_connected: "effects.failed.cloudflareSignIn",
+  cloudflare_unauthorized: "effects.failed.cloudflareSignIn",
+  watch_not_enabled: "effects.failed.cloudflareOff",
+  watch_upgrade_needed: "effects.failed.watchUpdate",
+  watch_secret_missing: "effects.failed.dataKey",
+  mcp_toolset_model_unsupported: "effects.failed.modelCant",
+  skill_model_unsupported: "effects.failed.modelCant",
+  resource_model_unsupported: "effects.failed.modelCant",
+  skill_not_verified: "effects.failed.skillBroken",
+  mcp_toolset_server_name_collision: "effects.failed.toolClash",
+  plugin_changed: "effects.failed.pluginChanged",
+  plugin_gone: "effects.failed.pluginGone",
+  in_use: "effects.failed.pluginInUse",
+  folder_out_of_scope: "effects.failed.pluginPlace",
+  resource_worktree_refused: "effects.failed.pluginPlace",
+  wrong_file_kind: "effects.failed.pluginPlace",
+  unreadable: "effects.failed.pluginPlace",
+  remote_disabled: "effects.failed.phoneOff",
+  remote_enabled: "effects.failed.phoneOn",
+  remote_ready: "effects.failed.phoneOn",
+  provider_required: "effects.failed.phoneWay",
+  provider_unavailable: "effects.failed.phoneWay",
+  cloudflare_access_unavailable: "effects.failed.phoneWay",
+  hostname_required: "effects.failed.phoneAddress",
+  hostname_invalid: "effects.failed.phoneAddress",
+  cli_missing: "effects.failed.phoneUnfinished",
+  sign_in_required: "effects.failed.phoneUnfinished",
+  sign_in_failed: "effects.failed.phoneUnfinished",
+  forbidden_target_port: "effects.failed.phoneUnfinished",
+  route_failed: "effects.failed.phoneUnfinished",
+  access_policy_failed: "effects.failed.phoneUnfinished",
+  reachability_failed: "effects.failed.phoneUnfinished",
+  reachability_required: "effects.failed.phoneUnfinished",
+  pairing_failed: "effects.failed.phoneUnfinished",
+  mobile_unavailable: "effects.failed.phoneBroken",
+  mobile_disabled: "effects.failed.phoneOff",
+  mobile_phone_not_found: "effects.failed.phoneBroken",
+  mobile_revocation_damaged: "effects.failed.phoneBroken",
+  correlation_mismatch: "effects.failed.sameFile",
+  invalid_output_dir: "effects.failed.folder",
+  local_save_invalid_input: "effects.failed.askAgain",
+  local_save_failed: "effects.failed.folder",
+};
+
+const isFailureCode = (code: string | undefined): code is CardFailureCode => code !== undefined && Object.hasOwn(FAILURES, code);
+
+/** The code in front of a text of the Host, `card_expired: ...`. */
+const leadingCode = (text: string): string | undefined => /^([a-z_]+): /.exec(text)?.[1];
+
+/** How the card stands. A failed one says why, by its code: the English text behind it never shows. */
+export function phaseText(card: Pick<CardItem, "phase" | "runEnd" | "error">): string {
+  if (card.phase === "unknown" && card.runEnd === "cancelled") return t("effects.phase.stoppedByYou");
+  const code = card.phase === "failed" && card.error !== undefined ? leadingCode(card.error) : undefined;
+  return t(isFailureCode(code) ? FAILURES[code] : `effects.phase.${card.phase}`);
+}
+
+/** Where the owner can see for himself what became of a card with an unknown end. */
+export function lookText({ phase, subject }: Pick<CardItem, "phase" | "subject">): string | undefined {
+  if (phase !== "unknown") return undefined;
+  switch (subject.kind) {
+    case "watch":
+    case "secret":
+    case "remote_setup":
+      return t("effects.look.connections");
+    case "plugin_install":
+      return t("effects.look.plugins");
+    case "bot":
+      return t("effects.look.bots");
+    case "extension":
+      return subject.report === undefined ? undefined : t("effects.look.folder");
+    case "rule_proposal":
+    case "unknown":
+      return undefined;
   }
-  return t(`effects.phase.${card.phase}`);
 }
 
 /** A watch condition in words (ADR-059 D9). */
@@ -121,7 +225,7 @@ const CARD_REFUSALS = [
 ] as const;
 
 export function cardErrorText(error: { readonly code: string; readonly message: string }): string {
-  const code = error.code === "invalid_params" ? /^([a-z_]+): /.exec(error.message)?.[1] : undefined;
+  const code = error.code === "invalid_params" ? leadingCode(error.message) : undefined;
   return code !== undefined && (CARD_REFUSALS as readonly string[]).includes(code) ? t(`effects.refusal.${code}`) : errorText(error.code);
 }
 

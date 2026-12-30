@@ -38,7 +38,7 @@ export async function createProductDomain(context: HostContext): Promise<HostDom
         return await method.handler(call.params, {
           caller: remote ? 'web' : 'desktop',
           signal,
-          prepareConversation: input => context.conversationPrepare.call(input),
+          prepareConversation: input => context.bots.prepare(input),
         }) ?? null;
       },
     },

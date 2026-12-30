@@ -1,25 +1,16 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type BotId, botId } from '@byok-sdk/bot-collaboration';
 import { mcpToolApprovalSummary } from '@byok-sdk/device';
-import { botLedgerOptions } from '@byok-sdk/bot-collaboration';
-import {
-  NO_ACCOUNT_TARGET,
-  PROPOSE_RULE_ACTION,
-  defaultActionDigest,
-} from '@byok-sdk/bot-collaboration/host-kit';
-import { HostLedger } from '@byok-sdk/host/node';
-import { createPermissionsController, permissionsStore, readPermissions, permissionsFile } from '../permissions/domain.ts';
-import { approvalToolTarget, type ConnectedServer, connectedToolRules, toolDecisionStore } from '../permissions/tool-rules.ts';
+import type { Action } from '@byok-sdk/host/extensions';
+import { BotsStage } from '../../test/bots-stage.test-support.ts';
+import type { ActionGroup } from '../bots/contract.ts';
+import { createPermissionsController, permissionsFile, permissionsStore, readPermissions } from '../permissions/domain.ts';
 import type { ProductToolsetPolicy } from '../permissions/product-toolsets.ts';
-import { HostStore } from '../store/store.ts';
-import type { HostContext } from '../domains.ts';
-import { DatabaseSync } from 'node:sqlite';
-import { createRulesDomain } from './domain.ts';
-import {
-  isStandingRuleAllowedAction, STANDING_RULE_ALLOWED_ACTIONS, standingRulePortFromLedger, StandingRulesService,
-} from './service.ts';
+import { type ConnectedServer, approvalToolTarget, connectedToolRules, toolDecisionStore } from '../permissions/tool-rules.ts';
+import { StandingRulesService } from './service.ts';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -32,128 +23,124 @@ async function tempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-describe('standing rules store, service and bridge domain (ADR-0084)', () => {
-  it('adds, deduplicates, prioritizes Bot-specific over wildcard, validates and removes rules', async () => {
-    const dir = await tempDir('standing-rules-');
-    let now = 1_000;
-    const store = HostStore.open(path.join(dir, 'store.sqlite'), () => ++now);
-    const ledgerPath = path.join(dir, 'k8.sqlite');
-    const ledger = new HostLedger(ledgerPath, 'desktop', botLedgerOptions);
-    try {
-      store.saveBot({ id: 'bot-a', name: 'A', role: 'Worker', persona: '', model: 'default' }, () => {});
-      store.saveBot({ id: 'bot-b', name: 'B', role: 'Worker', persona: '', model: 'default' }, () => {});
-      store.saveBot({ id: 'bot-archived', name: 'Old', role: 'Worker', persona: '', model: 'default' }, () => {});
-      store.archiveBot('bot-archived');
+/** What each action has done. */
+let ran: string[] = [];
+const action = (name: string, repeatable = true, description = 'Does it'): Action => ({
+  definition: {
+    about: { name, description, inputSchema: '{"type":"object","properties":{"where":{"type":"string","enum":["here"]}},"required":["where"],"additionalProperties":false}' }, connector: null, repeatable, limitMs: 1_000,
+  },
+  check: () => null,
+  run: async () => {
+    ran.push(name);
+    return { kind: 'done', receipt: 'done' };
+  },
+  find: async () => ({ kind: 'unknown', why: 'nobody saw it' }),
+});
+const group = (...actions: readonly Action[]): ActionGroup => ({
+  actions, offer: () => ({ names: actions.map(({ definition }) => definition.about.name), draftChoices: {} }), face: () => null, guidance: '',
+});
 
-      const changed = vi.fn();
-      const botPort = standingRulePortFromLedger(ledger, () => ++now);
-      const standingRules = new StandingRulesService(store, changed, undefined, botPort);
-      const { handlers } = await createRulesDomain({ standingRules } as unknown as HostContext);
+describe('a standing rule', () => {
+  const WRITER = botId('writer');
+  const READER = botId('reader');
+  const REPEATABLE = ['tidy', 'post_note', 'delete_all', 'not_here'];
+  let stage: BotsStage;
+  let rules: StandingRulesService['handlers'];
+  /** What the version of the app that starts next says about `tidy`. */
+  let tidies: string;
+  let works = 0;
+  const service = () => new StandingRulesService({ host: stage.host, repeatable: REPEATABLE }).handlers;
 
-      expect(await handlers['rules.list'](undefined)).toEqual([]);
-
-      // Wildcard rule matches any Bot; duplicate add is idempotent and returns the same row.
-      const wildcard = await handlers['rules.add']({ botId: null, action: 'create_bot' });
-      expect(wildcard).toMatchObject({ botId: null, action: 'create_bot' });
-      expect(await handlers['rules.add']({ botId: null, action: 'create_bot' })).toEqual(wildcard);
-      expect(standingRules.match('bot-a', 'create_bot')).toBe(wildcard.id);
-      expect(standingRules.match('bot-b', 'create_bot')).toBe(wildcard.id);
-
-      // Bot-specific rule takes precedence over wildcard for that Bot only.
-      const specific = await handlers['rules.add']({ botId: 'bot-a', action: 'create_bot' });
-      expect(specific.id).not.toBe(wildcard.id);
-      expect(await handlers['rules.add']({ botId: 'bot-a', action: 'create_bot' })).toEqual(specific);
-      expect(standingRules.match('bot-a', 'create_bot')).toBe(specific.id);
-      expect(standingRules.match('bot-b', 'create_bot')).toBe(wildcard.id);
-      expect(await handlers['rules.list'](undefined)).toEqual([wildcard, specific]);
-
-      // Removing a rule is idempotent and restores fallback to the remaining matching rule.
-      expect(await handlers['rules.remove']({ id: specific.id })).toEqual({ removed: true });
-      expect(await handlers['rules.remove']({ id: specific.id })).toEqual({ removed: false });
-      expect(standingRules.match('bot-a', 'create_bot')).toBe(wildcard.id);
-
-      // Refuses propose_rule, remote_setup, wildcards, extension actions, unknown actions, unknown/archived Bots, and malformed params.
-      for (const bad of [
-        { botId: null, action: PROPOSE_RULE_ACTION },
-        { botId: 'bot-a', action: PROPOSE_RULE_ACTION },
-        { botId: null, action: 'remote_setup' },
-        { botId: 'bot-a', action: 'remote_setup' },
-        { botId: null, action: 'install_plugin' },
-        { botId: 'bot-a', action: 'install_plugin' },
-        { botId: null, action: '*' },
-        { botId: null, action: 'watch_*' },
-        { botId: null, action: 'example-renewals/save_local_report' },
-        { botId: 'bot-a', action: 'example-renewals/save_local_report' },
-        { botId: 'bot-a', action: 'unknown_custom_action' },
-        { botId: 'unknown-bot', action: 'create_bot' },
-        { botId: 'bot-archived', action: 'create_bot' },
-        { botId: 'bot-a', action: '' },
-        { botId: 'bot-a', action: 'has space' },
-        { botId: '', action: 'create_bot' },
-        { botId: 'bot-a', action: 'create_bot', extra: true },
-        null,
-      ]) {
-        await expect(Promise.resolve().then(() => handlers['rules.add'](bad as never))).rejects.toMatchObject({ code: 'invalid_params' });
-      }
-      await expect(standingRules.add({ botId: 'bot-a', action: 'example-renewals/save_local_report' }))
-        .rejects.toThrow(/standing_rule_action_not_allowed/);
-      expect(isStandingRuleAllowedAction('example-renewals/save_local_report')).toBe(false);
-      expect(isStandingRuleAllowedAction('*')).toBe(false);
-      expect(isStandingRuleAllowedAction('remote_setup')).toBe(false);
-      expect(isStandingRuleAllowedAction('install_plugin')).toBe(false);
-      // F4: StandingRulesService core has zero watch coupling; watch actions are allowed only when injected by the watch plugin.
-      expect(STANDING_RULE_ALLOWED_ACTIONS.has('create_bot')).toBe(true);
-      expect(STANDING_RULE_ALLOWED_ACTIONS.has('watch_create')).toBe(false);
-      await expect(standingRules.add({ botId: 'bot-a', action: 'watch_create' }))
-        .rejects.toThrow(/standing_rule_action_not_allowed/);
-      const withWatchRules = new StandingRulesService(store, changed, ['watch_create', 'watch_pause'], botPort);
-      expect(withWatchRules.isAllowed('watch_create')).toBe(true);
-      expect(withWatchRules.isAllowed('watch_pause')).toBe(true);
-      expect(withWatchRules.isAllowed('example-renewals/save_local_report')).toBe(false);
-      for (const badRemove of [{}, { id: '' }, { id: 'r1', extra: 1 }, 'r1']) {
-        await expect(Promise.resolve().then(() => handlers['rules.remove'](badRemove as never))).rejects.toMatchObject({ code: 'invalid_params' });
-      }
-      expect(standingRules.match('bot-a', PROPOSE_RULE_ACTION)).toBeUndefined();
-      expect(standingRules.match('bot-a', 'example-renewals/save_local_report')).toBeUndefined();
-
-      // Even if a raw SQLite row in Bot's `extension_rows` (`k8.rule`) names an extension action or wildcard, match() and list() fail closed.
-      const rawDb = new DatabaseSync(ledgerPath);
-      try {
-        const insertRaw = rawDb.prepare(
-          `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES (?, 'k8.rule', ?, 1, NULL, ?)`,
-        );
-        for (const [id, botId, action, at] of [
-          ['rule-ext-wildcard', null, 'example-renewals/save_local_report', 500],
-          ['rule-ext-bot', 'bot-a', 'example-renewals/save_local_report', 501],
-          ['rule-star', null, '*', 502],
-          ['rule-install-plugin', null, 'install_plugin', 503],
-        ] as const) {
-          insertRaw.run('desktop', id, JSON.stringify({
-            id,
-            owner: 'owner',
-            scope: botId === null ? { scope: 'all' } : { scope: 'bot', botId },
-            action,
-            actionDigest: defaultActionDigest(action),
-            target: NO_ACCOUNT_TARGET,
-            createdAt: at,
-          }));
-        }
-      } finally {
-        rawDb.close();
-      }
-      expect(standingRules.match('bot-a', 'example-renewals/save_local_report')).toBeUndefined();
-      expect(standingRules.match('bot-b', 'example-renewals/save_local_report')).toBeUndefined();
-      expect(standingRules.match('bot-a', '*')).toBeUndefined();
-      expect(standingRules.match('bot-a', 'install_plugin')).toBeUndefined();
-      expect(standingRules.list().map(r => r.action)).toEqual(['create_bot']);
-    } finally {
-      ledger.close();
-      store.close();
+  beforeEach(async () => {
+    ran = [];
+    tidies = 'Tidies up';
+    stage = await BotsStage.open(() => [group(action('tidy', true, tidies), action('post_note'), action('delete_all', false), action('unlisted'))]);
+    for (const id of [WRITER, READER, botId('gone')]) {
+      await stage.bot(id);
+      stage.clock.advance(1);
     }
+    await stage.bots.roster.archive(botId('gone'));
+    rules = service();
+  });
+  afterEach(() => stage.dispose());
+
+  /** The Bot proposes the action. Without a rule it stays a card. A main thread proposes nothing. */
+  async function proposes(bot: BotId, name: string): Promise<void> {
+    const thread = await stage.thread(`work-${works += 1}`, null, bot);
+    await stage.say(thread, `Do ${name}`);
+    const view = await stage.finish(thread, { result: { confirmable_action: [{ action: name, summary: 'Do it', draft: { where: 'here' } }] } });
+    expect(view.end?.ending.kind).toBe('succeeded');
+    await stage.advance();
+  }
+
+  it('lets a Bot do an action without asking, for one Bot or for all, until the owner takes it back', async () => {
+    expect(await rules['rules.list'](undefined)).toEqual([]);
+    await proposes(WRITER, 'tidy');
+    expect(ran).toEqual([]);
+
+    const mine = await rules['rules.add']({ botId: WRITER, action: 'tidy' });
+    expect(mine).toMatchObject({ botId: WRITER, action: 'tidy', createdAt: stage.now });
+    await proposes(WRITER, 'tidy');
+    expect(ran).toEqual(['tidy']);
+    await proposes(READER, 'tidy');
+    await proposes(WRITER, 'post_note');
+    expect(ran).toEqual(['tidy']);
+
+    stage.clock.advance(1);
+    const everyone = await rules['rules.add']({ botId: null, action: 'tidy' });
+    expect(everyone).toMatchObject({ botId: null, action: 'tidy' });
+    expect(everyone.id).not.toBe(mine.id);
+    // The same rule again is still one rule.
+    expect((await rules['rules.add']({ botId: null, action: 'tidy' })).id).toBe(everyone.id);
+    expect((await rules['rules.list'](undefined)).map(({ id }) => id)).toEqual([mine.id, everyone.id]);
+    await proposes(READER, 'tidy');
+    expect(ran).toEqual(['tidy', 'tidy']);
+
+    expect(await rules['rules.remove']({ id: everyone.id })).toEqual({ removed: true });
+    expect(await rules['rules.remove']({ id: everyone.id })).toEqual({ removed: false });
+    await proposes(READER, 'tidy');
+    expect(ran).toEqual(['tidy', 'tidy']);
+    expect((await rules['rules.list'](undefined)).map(({ id }) => id)).toEqual([mine.id]);
+  });
+
+  it('ends when a new version of the app does something else in the action', async () => {
+    await rules['rules.add']({ botId: null, action: 'tidy' });
+    await stage.restart();
+    rules = service();
+    expect(await rules['rules.list'](undefined)).toMatchObject([{ action: 'tidy' }]);
+    tidies = 'Tidies up and throws away';
+    await stage.restart();
+    rules = service();
+    expect(await rules['rules.list'](undefined)).toEqual([]);
+    await proposes(WRITER, 'tidy');
+    expect(ran).toEqual([]);
+    await rules['rules.add']({ botId: null, action: 'tidy' });
+    await proposes(WRITER, 'tidy');
+    expect(ran).toEqual(['tidy']);
+  });
+
+  it('is refused for an action that has to be asked each time, and for a Bot that is not there', async () => {
+    // It cannot be repeated, is not in this app, or is not on the list of the app.
+    for (const name of ['delete_all', 'not_here', 'unlisted', 'propose_rule', '*']) {
+      for (const bot of [null, WRITER]) {
+        await expect(Promise.resolve().then(() => rules['rules.add']({ botId: bot, action: name })))
+          .rejects.toMatchObject({ code: 'invalid_params', message: expect.stringContaining('standing_rule_action_not_allowed') });
+      }
+    }
+    for (const bad of [
+      { botId: 'nobody', action: 'tidy' }, { botId: 'gone', action: 'tidy' }, { botId: '', action: 'tidy' }, { botId: WRITER, action: '' },
+      { botId: WRITER, action: 'tidy', extra: true }, null,
+    ]) {
+      await expect(Promise.resolve().then(() => rules['rules.add'](bad))).rejects.toMatchObject({ code: 'invalid_params' });
+    }
+    for (const bad of [{}, { id: '' }, { id: 'r1', extra: 1 }, 'r1']) {
+      await expect(Promise.resolve().then(() => rules['rules.remove'](bad))).rejects.toMatchObject({ code: 'invalid_params' });
+    }
+    expect(await rules['rules.list'](undefined)).toEqual([]);
   });
 });
 
-describe('tool approval standing rules reuse existing per-tool allow rules (#2856, ADR-0084)', () => {
+describe('a tool that the owner always allows', () => {
   const productToolsets: Pick<ProductToolsetPolicy, 'rows' | 'mcpToolRules'> = {
     rows: [{
       id: 'prod-writer',
@@ -170,7 +157,7 @@ describe('tool approval standing rules reuse existing per-tool allow rules (#285
     ],
   };
 
-  it('matches only normal-risk Host MCP tool summaries and writes permissions.json via PermissionsController', async () => {
+  it('is one of the Host that only the owner said yes to, and is kept in the file of the permissions', async () => {
     expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'create_event'), productToolsets, [])).toEqual({ server: 'calendar', tool: 'create_event' });
     // High-risk tools, unknown tools, and arbitrary runtime/effects summaries never match.
     expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'delete_all'), productToolsets, [])).toBeUndefined();

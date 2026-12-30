@@ -1,7 +1,7 @@
 import { formatDate, formatNumber, t, tCount } from "../../i18n.ts";
 import { errorText, failureText, turnConclusionText } from "../../statusCopy.ts";
 import { cleanup, effect, List, signal, Text, untracked, View } from "nsh";
-import type { ConversationItem, ForwardTarget, PromptItem, TurnEnd } from "../../../../src/host/conversation/view.ts";
+import type { ConversationItem, ForwardTarget, PromptItem, ThreadReportPart, TurnEnd } from "../../../../src/host/conversation/view.ts";
 import {
   actOnItem, forwardItem, hostReady, historyUnfolded, itemActionDraft, selectedBotId, setHistoryUnfolded, setItemActionValues, setWidgetConfirmation,
   submitAction, widgetConfirmation,
@@ -10,7 +10,6 @@ import {
   detailsShown, docTabs, INSPECTOR_MIN_WINDOW_WIDTH, isDetailItem, openThread, openWidgetDetail, pruneDocTabs, setDetailsShown, widgetDetail,
   windowWidth, type DetailItem,
 } from "../../store.ts";
-import type { ThreadReportPart } from "../../../../src/host/threads/report.ts";
 import { needsConfirmation, WidgetConfirmation, type ActionSubmission } from "./genui/actions.tsx";
 import { WidgetDetailSheet } from "./genui/Details.tsx";
 import { BriefChip } from "./genui/Brief.tsx";
@@ -24,7 +23,7 @@ import { ThreadRefs } from "../threads/ThreadCard.tsx";
 import { linkTasks, taskOfLink, transcriptTasks, type TaskRef } from "./taskLinks.ts";
 import { ConfirmCard } from "../effects/ConfirmCard.tsx";
 import { RunWithoutAskingLink } from "../settings/RunWithoutAsking.tsx";
-import { refusalText, STATUS_ICONS, statusText, threadBotName, threadErrorText, threadName } from "../threads/copy.ts";
+import { STATUS_ICONS, statusText, threadBotName, threadErrorText, threadName } from "../threads/copy.ts";
 import { createCommand, type Command } from "./command.ts";
 import { BotReactions } from "./Reactions.tsx";
 import { Button, Card, cn, Dialog, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuItem, focusRing, Icon, Input, motion, Separator } from "../../ui/index.ts";
@@ -158,13 +157,6 @@ function InputRow(props: { item: () => Item<"input">; forwarding: Forwarding; me
       </View>
       <MessageActions itemKey={props.item().key} text={props.item().text} forwardable={props.item().forwardable} forwarding={props.forwarding} menu={props.menu} />
       <BotReactions itemKey={props.item().key} reactions={props.item().reactions} />
-      <If when={props.item().refused}>
-        {(code) => (
-          <Text testID={`conv-row-${props.item().key}-refused`} class="text-xs text-destructive">
-            {t("conversation.inputRefused", { reason: refusalText(code()) })}
-          </Text>
-        )}
-      </If>
     </View>
   );
 }
@@ -445,7 +437,7 @@ function QuestionRow(props: { item: () => Item<"question"> }) {
     const current = question();
     return current.answerKind === "single_choice" ? current : undefined;
   };
-  /** The option K8 picks when the question expires unanswered. */
+  /** The option that counts when the question expires unanswered. */
   const fallback = () => choice()?.expires?.default;
   const open = () => props.item().answer === undefined && props.item().closed !== true;
   const submit = (value: string) => void actOnItem({ botId, itemKey: itemKey(), action: "answer", values: { answer: value } });
@@ -662,8 +654,8 @@ export interface TranscriptProps {
 }
 
 /**
- * The conversation; rows above the latest clear fold behind one toggle (per Bot, in the store) and stay. An input K8
- * took and every reply offer Forward to the thread's forward targets; a forward opens the target thread.
+ * The conversation; rows above the latest clear fold behind one toggle (per Bot, in the store) and stay. Every
+ * message and reply that can go elsewhere offers Forward to the thread's forward targets; a forward opens that thread.
  */
 export function Transcript(props: TranscriptProps) {
   const forwarding: Forwarding = {

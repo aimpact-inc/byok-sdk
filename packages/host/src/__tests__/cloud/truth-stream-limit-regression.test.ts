@@ -1,11 +1,11 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { type DeviceProofProtectedClaims } from '@byok-sdk/wire';
 import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fullCapabilityDeclaration } from '../../capabilities';
-import { createSqliteByokCloud, type SqliteByokCloud } from './support/sqlite-cloud';
+import { createSqliteApp, type SqliteApp } from './support/sqlite-cloud';
 import { createWebCrypto } from '../../auth/web-crypto';
 import type { TruthCommitter } from '@byok-sdk/store';
 
@@ -53,7 +53,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
   const keys = generateKeyPairSync('ed25519');
   const clock = createMutableClock(new Date(NOW));
   const commit = vi.fn<TruthCommitter['commit']>();
-  let composition: SqliteByokCloud;
+  let composition: SqliteApp;
 
   beforeEach(async () => {
     commit.mockReset();
@@ -68,7 +68,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
         snapshots: [],
       },
     }));
-    composition = createSqliteByokCloud({
+    composition = createSqliteApp({
       clock, crypto, maxTruthRequestBytes: MAXIMUM,
       capabilities: fullCapabilityDeclaration(1, { includeTruthRecords: true }),
       truthCommitter: { commit, getRecord: async () => undefined, listManifest: async () => [] },
@@ -87,7 +87,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
       [new Uint8Array(200), new Uint8Array(MAXIMUM - 200), new Uint8Array(1), new Uint8Array(4096)],
       length === undefined ? {} : { 'content-length': length },
     );
-    const response = await promptly(composition.cloud.fetch(source.request));
+    const response = await promptly(composition.app.fetch(source.request));
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ error: 'truth request body too large' });
     expect(source.pull).toHaveBeenCalledTimes(3);
@@ -104,7 +104,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
         return new Promise<void>(() => {});
       },
     });
-    const response = await promptly(composition.cloud.fetch(source.request));
+    const response = await promptly(composition.app.fetch(source.request));
     expect(response.status).toBe(413);
     expect(source.cancel).toHaveBeenCalledTimes(1);
     expect(source.body.locked).toBe(false);
@@ -115,7 +115,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
     const source = streamedRequest([], { 'content-length': String(MAXIMUM + 1) }, {
       cancel: () => new Promise<void>(() => {}),
     });
-    expect((await promptly(composition.cloud.fetch(source.request))).status).toBe(413);
+    expect((await promptly(composition.app.fetch(source.request))).status).toBe(413);
     expect(source.pull).not.toHaveBeenCalled();
     expect(source.cancel).toHaveBeenCalledTimes(1);
     expect(commit).not.toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
 
   it.each(['invalid', '-1', '1.5', '9007199254740992'])('preserves invalid Content-Length rejection: %s', async (length) => {
     const source = streamedRequest([], { 'content-length': length });
-    const response = await promptly(composition.cloud.fetch(source.request));
+    const response = await promptly(composition.app.fetch(source.request));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'invalid truth request body' });
     expect(source.pull).not.toHaveBeenCalled();
@@ -139,7 +139,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
       { 'x-byok-device-proof': proof, ...(length === undefined ? {} : { 'content-length': length }) },
       { close: true },
     );
-    expect((await promptly(composition.cloud.fetch(source.request))).status).toBe(200);
+    expect((await promptly(composition.app.fetch(source.request))).status).toBe(200);
     expect(commit).toHaveBeenCalledTimes(1);
     expect(commit.mock.calls[0]![1]).toMatchObject({ proofBodySize: BigInt(MAXIMUM), proofBodySha256: await crypto.sha256(bytes) });
     expect(source.cancel).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
     const proof = await proofHeader(bytes);
     bytes[0] = 32; // Replace leading LF with space: same valid JSON, different raw hash.
     const source = streamedRequest([bytes], { 'x-byok-device-proof': proof }, { close: true });
-    expect((await composition.cloud.fetch(source.request)).status).toBe(401);
+    expect((await composition.app.fetch(source.request)).status).toBe(401);
     expect(commit).not.toHaveBeenCalled();
   });
 
@@ -159,14 +159,14 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
     const bytes = encoder.encode('é'.repeat(MAXIMUM / 2) + 'x');
     expect(bytes.byteLength).toBe(MAXIMUM + 1);
     const source = streamedRequest([bytes]);
-    expect((await promptly(composition.cloud.fetch(source.request))).status).toBe(413);
+    expect((await promptly(composition.app.fetch(source.request))).status).toBe(413);
     expect(source.cancel).toHaveBeenCalledTimes(1);
     expect(commit).not.toHaveBeenCalled();
   });
 
   it.each([encoder.encode('{'), new Uint8Array([0xff])])('rejects proof-bound malformed JSON or UTF-8', async (bytes) => {
     const source = streamedRequest([bytes], { 'x-byok-device-proof': await proofHeader(bytes) }, { close: true });
-    const response = await composition.cloud.fetch(source.request);
+    const response = await composition.app.fetch(source.request);
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'invalid truth write request' });
     expect(commit).not.toHaveBeenCalled();
@@ -174,7 +174,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
 
   it('returns 400 on a failed body stream and releases the reader', async () => {
     const body = new ReadableStream<Uint8Array>({ pull(controller) { controller.error(new Error('read failed')); } });
-    const response = await composition.cloud.fetch(new Request(`http://local${PATH}`, { method: 'PUT', body, duplex: 'half' }));
+    const response = await composition.app.fetch(new Request(`http://local${PATH}`, { method: 'PUT', body, duplex: 'half' }));
     expect(response.status).toBe(400);
     expect(body.locked).toBe(false);
     expect(commit).not.toHaveBeenCalled();

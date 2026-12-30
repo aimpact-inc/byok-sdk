@@ -2,7 +2,7 @@
   {
     "id": "host-provider-keys-removed",
     "impact": "breaking",
-    "summary": "Provider keys and configurations that a Host sends to a device are removed: DaemonConfig.providerProvisioning, applySealedProviderProvisioning, readSealedProvisioningResult, DeviceSealingKeyStore and the Host schemas of the request. The user of the device enters the key through ProviderRegistry. Stored keys do not change. Let open requests end before the upgrade; the configuration is refused while the removed field is there.",
+    "summary": "A Host can no longer send a provider key or a provider configuration to a device: DaemonConfig.providerProvisioning of @byok-sdk/client, applySealedProviderProvisioning, readSealedProvisioningResult and DeviceSealingKeyStore of @byok-sdk/keys, and the schemas of the request are gone. The user of the device enters the key through ProviderRegistry, now of @byok-sdk/device. Keys that are on the device stay and keep working. Let open requests end before the upgrade; the configuration is refused while the removed field is there.",
     "migration": "docs/releases/next/3504-host-provider-keys.md#provider-keys-from-the-host-removed-3504",
     "items": [
       "config:providerProvisioning",

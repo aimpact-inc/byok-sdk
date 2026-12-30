@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { GoogleView } from '../../bridge/domains/google.ts';
 import type { NotionArtifactRef, NotionView } from '../../bridge/domains/notion.ts';
-import { seedReport } from '../../test/report-store.test-support.ts';
+import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { CliAutoSaveSkipped } from '../cli-connectors/service.ts';
 import { HostStore } from '../store/store.ts';
 import type { WatchConnectionView } from '../watch/types.ts';
@@ -11,8 +11,8 @@ import { checkConnectorSwitch, connectorsParams, connectorsView, driveConnection
 
 function store() {
   const s = HostStore.open(':memory:');
-  s.saveBot({ id: 'a', name: 'A', role: 'Reads', persona: 'Short.', model: 'pi' }, () => {});
-  s.saveBot({ id: 'b', name: 'B', role: 'Codes', persona: 'Short.', model: 'pi' }, () => {});
+  s.saveBot({ id: 'a', name: 'A', role: 'Reads', persona: 'Short.', model: 'pi' });
+  s.saveBot({ id: 'b', name: 'B', role: 'Codes', persona: 'Short.', model: 'pi' });
   return s;
 }
 const cloudflare = (connection: WatchConnectionView['state'], watches = 0) => ({ id: 'cloudflare', connection, watches } as const);
@@ -101,7 +101,7 @@ describe('Bot connector switches (ADR-059 D14)', () => {
 });
 
 function writeSimpleReport(s: HostStore, botId: string, turnId: string, title = 'Weekly Summary') {
-  const caller = { activeTurn: () => ({ id: turnId, botId, threadId: `main:${botId}`, source: 'user' as const }), inputRoot: () => undefined };
+  const caller = testCaller(botId, turnId);
   const { reportId } = seedReport(s, caller, { title, heading: 'Highlights', markdown: 'Revenue grew.' });
   return { id: reportId, rev: s.report(botId, reportId)!.record.rev };
 }
@@ -110,15 +110,35 @@ const bumpReport = (s: HostStore, botId: string, key: string) =>
   s.updateReport(botId, key, r => ({ ok: true, value: { spec: r.spec, requests: r.requests, record: { ...r.record, rev: r.record.rev + 1 } } }));
 
 describe('Notion and CLI report auto-save (ADR-0087)', () => {
+  it('saves nothing more to Notion after the owner turned it off for the Bot', async () => {
+    const s = store();
+    for (const turn of ['t1', 't2']) seedReport(s, testCaller('a', turn));
+    s.setBotConnector('a', 'notion', true);
+    const saved: string[] = [];
+    const nothing = { connectedAccount: async () => undefined, save: async () => {} };
+    const runner = createReportAutoSave({
+      store: s, changed: () => {}, cliConnectors: { feishu: nothing, dingtalk: nothing },
+      notion: {
+        view: async () => ({ state: 'connected' }),
+        save: async ({ artifactKey }) => {
+          saved.push(artifactKey);
+          s.setBotConnector('a', 'notion', false);
+        },
+      },
+    });
+    runner.triggerAll();
+    await runner.idle();
+    expect(saved).toEqual(['r1']);
+    await runner.close();
+    s.close();
+  });
+
   it('saves nothing while switches are off, saves once per rev when on, ignores pages, and shares manual CLI copy identity', async () => {
     const s = store();
     const written = writeSimpleReport(s, 'a', 't1', 'Q4 Review');
     expect(written).toEqual({ id: 'r1', rev: 1 });
     // Pages (ADR-0070 g<n>) stay manual and must never be auto-saved.
-    s.createPage({
-      activeTurn: () => ({ id: 't1', botId: 'a', threadId: 'main:a', source: 'user' }),
-      inputRoot: () => undefined,
-    }, { title: 'Interactive Page', bytes: 42 }, () => () => {});
+    s.createPage(testCaller('a', 't1'), { title: 'Interactive Page', bytes: 42 }, () => () => {});
 
     let notionState: NotionView['state'] = 'connected';
     let feishuAccount: string | undefined = 'feishu-acct';

@@ -1,6 +1,6 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CLOUD_ORIGIN, createHarness, TENANT_A } from './support/harness';
+import { CLOUD_ORIGIN, createAppHarness, TENANT_A } from './support/harness';
 
 const POLL_MS = 60_000;
 
@@ -10,9 +10,9 @@ afterEach(() => {
 });
 
 async function openedStream() {
-  const harness = createHarness({ boardStreamQueryIntervalMs: POLL_MS });
+  const harness = createAppHarness({ boardStreamQueryIntervalMs: POLL_MS });
   const device = await harness.pairDevice(TENANT_A);
-  await harness.cloud.createBoardItem(TENANT_A, {
+  await harness.app.createBoardItem(TENANT_A, {
     itemId: 'first-snapshot', channel: 'test', title: 'initial board snapshot',
   });
   const abort = new AbortController();
@@ -24,7 +24,7 @@ async function openedStream() {
   const list = vi.spyOn(harness.core.board, 'list');
   const getDevice = vi.spyOn(harness.stores.devices, 'get');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  const response = await harness.cloud.fetch(request);
+  const response = await harness.app.fetch(request);
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toContain('text/event-stream');
   const reader = response.body!.getReader();

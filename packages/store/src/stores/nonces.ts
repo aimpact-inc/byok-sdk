@@ -26,7 +26,7 @@ import type { ByokPool } from '../pool.js';
 
 const NONCE_BYTES = 24;
 
-/** Device retirement's nonce delete; `devices.ts` runs it in its own transaction. */
+/** The nonces of a device whose registration ends; `devices.ts` runs it in its own transaction. */
 export const DELETE_DEVICE_NONCES = 'DELETE FROM auth_nonce WHERE tenant_id = $1 AND device_id = ANY($2::text[])';
 
 export class PostgresNonceStore implements NonceStore {

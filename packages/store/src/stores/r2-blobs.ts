@@ -7,7 +7,7 @@
  * object store directly. What it mints is a presigned URL; what the device does
  * with it is between the device and R2. That is why this composition supplies
  * no `BlobContentProxy` — there is no byte path here to proxy, and the absence
- * is the honest declaration (`@byok-sdk/cloud`'s `ports.ts`, design §6).
+ * is the honest declaration (`ports.ts`).
  *
  * Manifest and bytes are one transaction authority split across two systems
  * with no shared transaction, so the protocol is reserve/verify rather than
@@ -67,7 +67,7 @@ import type { BlobObservation, CloudBlobStore } from './ports.js';
 import { AwsClient } from 'aws4fetch';
 import { XMLParser } from 'fast-xml-parser';
 
-/** 15 minutes, matching `BLOB_URL_TTL_MS` of `@byok-sdk/cloud`. */
+/** 15 minutes, matching `BLOB_URL_TTL_MS`. */
 export const DEFAULT_PRESIGN_TTL_SECONDS = 15 * 60;
 
 /** `X-Amz-Expires` floor. Below a second there is no grant, only a signature. */
@@ -236,7 +236,7 @@ export interface R2ObjectPage {
 
 export type R2DeleteResult = 'deleted' | 'absent';
 
-/** Operations used only by the host-owned S4B-c maintenance worker. */
+/** Operations that only the maintenance of a Host uses. */
 export interface R2ObjectMaintenance {
   inspectObject(tenant: TenantId, hash: ContentHash): Promise<BlobObservation | undefined>;
   deleteObject(tenant: TenantId, hash: ContentHash): Promise<R2DeleteResult>;
@@ -451,7 +451,7 @@ export class R2CloudBlobStore implements CloudBlobStore {
    * `tenantId()` fails closed on empty, padded, over-long, and `NUL`-bearing
    * values, and deliberately normalizes nothing else — normalizing would make
    * the SDK disagree with the control plane that issued the id about its
-   * canonical form (`@byok-sdk/core`'s `tenant.ts`). So `a/../b` is a legitimate
+   * canonical form (`tenantId` of the kernel). So `a/../b` is a legitimate
    * tenant id, and the line below would otherwise hand it to `new URL()`, which
    * resolves the traversal and returns tenant `b`'s key. That is a cross-tenant
    * alias: `a/../b` could probe, overwrite, and read what `b` owns.

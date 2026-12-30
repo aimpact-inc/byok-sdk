@@ -16,7 +16,7 @@
  *   without blind resend.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration';
+import type { ChannelPort } from './port.ts';
 import { WECOM_ROBOT_LINK_ORIGINS } from '../../bridge/domains/wecom-robot.ts';
 import type { StreamWebSocketFactory, StreamWebSocketLike } from './dingtalk-client.ts';
 
@@ -555,9 +555,6 @@ export function createWecomRobotPushPort(
 ): ChannelPort {
   return {
     async send(input, signal) {
-      if (input.route.kind !== 'push') {
-        return { result: 'rejected', code: 'reply_route_unsupported', retryable: false };
-      }
       const chatId = input.route.target.trim();
       if (!chatId) {
         return { result: 'rejected', code: 'invalid_target', retryable: false };

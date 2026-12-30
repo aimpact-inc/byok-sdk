@@ -21,7 +21,7 @@ async function setup(fetchOverride?: ObjectStoreFetch) {
     const bytes = new TextEncoder().encode('physical retention bytes');
     const hash = contentHash(await createWebCrypto().sha256(bytes));
     const size = BigInt(bytes.length);
-    await core.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 1000n, maxObjectBytes: 100n, maxInlineBytes: 100n, mailboxLimitBytes: 100n, retentionPolicyId: 'test' });
+    await core.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 1000n, maxObjectBytes: 100n, maxInlineBytes: 100n });
     const blobs = new R2CloudBlobStore({ ...objectStorage.config, objects: core.objects });
     async function upload(reservationId: string) {
       const reservation = await core.quota.reserve(tenant, { reservationId, kind: 'object', expectedBytes: size, contentHash: hash, contentType: 'text/plain', ttlMs: 60_000 });

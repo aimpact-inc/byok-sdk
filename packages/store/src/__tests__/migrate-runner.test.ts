@@ -493,9 +493,7 @@ describe.skipIf(SKIP_DATAPLANE)('migrate runner against Postgres', () => {
       [scope.schema],
     );
     expect(seqs.rows.map((row) => row.relname)).toEqual(['pre_existing_seq']);
-    const ledger = await scope.pool.query<{ count: string }>(
-      'SELECT count(*)::text AS count FROM byok_schema_migration',
-    );
-    expect(ledger.rows[0]?.count).toBe('0');
+    const ledger = await scope.pool.query("SELECT to_regclass('byok_schema_migration') AS ledger");
+    expect(ledger.rows).toEqual([{ ledger: null }]);
   });
 });

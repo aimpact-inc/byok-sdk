@@ -13,7 +13,7 @@ Tenant isolation in this system is enforced by three layers, none of which is RL
    pre-tenant exceptions whose credential is itself what resolves the tenant.
 2. **The tenant facade.** A handler never holds a `TenantId`. It receives `TenantStores`, built
    only from an authenticated `Principal`, with the tenant pre-applied to every method
-   (`packages/store/src/tenant-stores.ts`); `constraints.test.ts` asserts no handler names a
+   (`packages/host/src/handlers/tenant-stores.ts`); `cloud-constraints.test.ts` asserts no handler names a
    `TenantId` at all.
 3. **The key discipline, machine-checked.** Every tenant-owned table's primary key and every
    UNIQUE index starts with `tenant_id`, asserted against `pg_index`/`pg_constraint` by

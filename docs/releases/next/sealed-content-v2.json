@@ -2,7 +2,7 @@
   {
     "id": "sealed-content-v2",
     "impact": "breaking",
-    "summary": "Sealed content moves to version 2: @byok-sdk/core/sealed-payload Sealer, in place of sealContent, takes the sender's signing pair, Opener, in place of openSealedContent, checks the sender's signature before it needs a scope key, and every sealed member of @byok-sdk/protocol carries sig. The device capability sealed-content-v2 (SEALED_CONTENT_CAPABILITY) replaces sealed-payload-v1. Version 1 is no longer read or written, so upgrade the Host, the daemons and the client members together.",
+    "summary": "Every sealed content is signed by its sender (version 2), and version 1 is no longer read or written. In @byok-sdk/wire/sealed-payload (0.57: @byok-sdk/core/sealed-payload) Sealer replaces sealContent and takes the signing pair of the sender, and Opener replaces openSealedContent and checks the signature before it needs a scope key. The device capability sealed-content-v2 replaces sealed-payload-v1. Upgrade the Host, the devices and the clients of the members together, and seal routine templates again.",
     "migration": "docs/releases/next/sealed-content-v2.md#sealed-content-version-2",
     "items": [
       "export:@byok-sdk/cloud#ApprovalObservationSchema",

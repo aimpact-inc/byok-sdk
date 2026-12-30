@@ -1,9 +1,10 @@
 ## Agent result in-memory staging (#3524)
 
-`submit_result` outcomes are now staged in memory on the live execution context rather than written to `<agent-home>/.byok/results/` on disk. The journaled `task.complete` envelope remains the sole durable terminal authority across restarts, and the `agent-result` retention class has been removed from `EXPIRING_CLASS_IDS` and `DaemonConfig.storage.retention.ttlMs`.
+The device keeps what an Agent gives to `submit_result` in memory until the task ends. It no longer writes it to `<agent-home>/.byok/results/`. The journal has the final report, and it survives a restart.
 
 **Host steps:**
 
-1. Remove any `storage.retention.ttlMs['agent-result']` entry from `DaemonConfig` or `daemon.json`; unknown retention class keys are refused by `resolveStorageConfig()` and `daemon-config.schema.json`.
-2. Do not read `<agent-home>/.byok/results/` for audit or recovery; read the durable terminal document from the task result or journaled `task.complete` envelope instead.
-3. Custom `LocalTaskJournal` implementations must implement `recordDeviceExecution(taskId, snapshotJson, updatedAt)` and populate `RecoverableTask.deviceExecution` for `decideDevice` Persist-first durability and restart recovery (`SqliteLocalTaskJournal` implements this automatically).
+1. Remove `storage.retention.ttlMs['agent-result']` from the configuration of the daemon. The configuration is refused while it is there.
+2. Do not read `<agent-home>/.byok/results/`. Take the result from the report of the task, for example with `runs.terminal`. You can delete the old folder.
+3. A journal of your own needs `recordDeviceExecution(taskId, snapshotJson, updatedAt)`, and gives the snapshot back as `deviceExecution` of a task that it recovers. `SqliteLocalTaskJournal` has both. The type `LocalTaskJournal` is not exported any more.
+4. It works when `byok-agent config check` takes the configuration and the Host gets the result of a task.

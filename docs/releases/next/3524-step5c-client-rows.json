@@ -2,7 +2,7 @@
   {
     "id": "scratch-root-single-device-lock",
     "impact": "breaking",
-    "summary": "Execution scratch directories live strictly under `<storeDir>/tmp/exec/<n>` (or an explicit `storage.scratchRoot`) under the daemon owner lease with no `/tmp/byok-scratch-<hash>` short-root fallback, `owner.json` / `scratch-owner.json` claims, or `released` markers, and leftover execution directories are cleared on startup (#3524).",
+    "summary": "@byok-sdk/device DaemonConfig.storage.scratchRoot: the temporary files of a task are only in <storeDir>/tmp/exec/<n> or below scratchRoot, without the short folder /tmp/byok-scratch-<hash> of 0.57. A <storeDir>/tmp of more than 61 bytes on macOS or 65 bytes on Linux stops the daemon with ScratchRootPathError: take a shorter store directory or set scratchRoot.",
     "migration": "docs/releases/next/3524-step5c-client-rows.md#scratch-root-single-device-lock-3524",
     "items": [
       "behavior:scratch-root-single-device-lock"
@@ -11,7 +11,7 @@
   {
     "id": "host-layout-scratch-source-store",
     "impact": "breaking",
-    "summary": "`HostLayout.scratchRoot.source` narrows from `'store' | 'short-root'` to `'store'` and `DaemonEffectiveConfig.directories.scratchRoot.source` narrows from `'config' | 'store' | 'short-root'` to `'config' | 'store'` after removing the short-root fallback (#3524).",
+    "summary": "HostLayout.scratchRoot.source (@byok-sdk/device/host-layout) is always 'store', and scratchRoot.source of the effective daemon configuration is 'config' or 'store'. Delete branches on 'short-root'.",
     "migration": "docs/releases/next/3524-step5c-client-rows.md#scratch-root-single-device-lock-3524",
     "items": [
       "export:@byok-sdk/client/host-layout#HostLayout"
@@ -20,7 +20,7 @@
   {
     "id": "device-member-state-sqlite",
     "impact": "breaking",
-    "summary": "Public E2EE device member state (`member`, `anchor`, `head`) moves out of the OS credential store (`device-member-state-v1`) into an atomic single-row SQLite database at `<storeDir>/member.db`, leaving only `member-keys` and `pairing-verification` secrets in OS credential custody (#3524).",
+    "summary": "@byok-sdk/device keeps the public member state of a device that takes sealed tasks in <storeDir>/member.db, and no longer in the credential store of the system. The state of 0.57 is not taken over: pair the device again with a pairing secret. The two secrets stay in the credential store.",
     "migration": "docs/releases/next/3524-step5c-client-rows.md#device-member-state-sqlite-3524",
     "items": [
       "behavior:device-member-state-sqlite"

@@ -19,7 +19,6 @@
  */
 import type { PresenceStore } from './presence.js';
 import type { BoardStore } from './board.js';
-import type { MailboxStore } from './mailbox.js';
 import type { ObjectStore } from './blob.js';
 import type { QuotaStore } from './quota.js';
 import type { TenantId } from '@byok-sdk/kernel';
@@ -45,7 +44,6 @@ export interface MutableClock extends Clock {
 
 /** Every port a composition must supply. */
 export interface CoreStores {
-  readonly mailbox: MailboxStore;
   readonly board: BoardStore;
   readonly truth: TruthStore;
   readonly presence: PresenceStore;
@@ -55,7 +53,6 @@ export interface CoreStores {
 
 /** Names of the ports in {@link CoreStores}, in contract order. */
 export const CORE_STORE_NAMES = [
-  'mailbox',
   'board',
   'truth',
   'presence',
@@ -64,10 +61,3 @@ export const CORE_STORE_NAMES = [
 ] as const;
 
 export type CoreStoreName = (typeof CORE_STORE_NAMES)[number];
-
-// Layer 2 of §12.6.2 — the tenant-closed facade a handler actually receives —
-// is deliberately not here. It is shaped by how handlers are written, and the
-// first handlers land in `@byok-sdk/cloud` (S3). Defining it now would mean
-// guessing that shape and freezing the guess into the contract package that
-// every later sprint depends on. The tenant-first ports below are what make
-// that facade a thin binding rather than a new authority.

@@ -1,18 +1,11 @@
-import type { BotExecutionTemplate } from '@byok-sdk/bot-collaboration';
-import type { RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { AgentEgressPolicy } from '@byok-sdk/wire';
-import type { ModelProviderProfile } from '@byok-sdk/runtime';
-import { MODEL_PROFILES } from '../keys/model-profiles.ts';
-import { catalogEntryFor } from '../keys/catalog.ts';
-import { REMOTE_SETUP_GUIDANCE } from '../connect/remote-onboarding-guidance.ts';
-import { WIDGET_GUIDANCE, WIDGET_TOOLSET_ID } from '../widgets/protocol.ts';
-import { NEXT_PROMPT_GUIDANCE } from './next-prompt.ts';
-import { CREATE_BOT_GUIDANCE } from './create-bot-guidance.ts';
-import { INSTALL_PLUGIN_GUIDANCE } from '../plugins/creator-protocol.ts';
+import type { ModelProviderProfile, RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { AgentEgressPolicy, ExecutionTarget } from '@byok-sdk/wire';
+import { keyTarget, profileOfKeyModel } from '../keys/catalog.ts';
+import { MODEL_PROFILES, type ModelProfileBase } from '../keys/model-profiles.ts';
 
 /**
- * The Agent egress policy of this Host. The daemon consumes only an offer carrying exactly its configured policy, so
- * `compose.ts` configures the daemon with this value and every template offers it.
+ * What the runs of a Bot send beside their answer. The daemon takes only an offer with exactly its own policy, so
+ * `compose.ts` gives it this value and every turn offers it.
  */
 export const AGENT_EGRESS_POLICY: AgentEgressPolicy = {
   policyRevision: 'desktop-v1', activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262144 },
@@ -44,10 +37,7 @@ export interface RolePresetCopy {
 }
 /** What the Host reads from the brand config for conversations. */
 export interface ConversationBrand {
-  /**
-   * The brand's part of the base instruction of every Bot Turn. K8 puts the base instruction after its role prompt, before
-   * the request and ContextPack (`withHostInstruction`); the Host adds its widget guidance when it has widgets.
-   */
+  /** The brand's part of the instructions of every Bot. See `bots/instructions.ts`. */
   readonly instruction: string;
   readonly roles: readonly RolePreset[];
   /**
@@ -57,135 +47,131 @@ export interface ConversationBrand {
   readonly models: Readonly<Record<string, ModelEntry>>;
 }
 
-/** One model a Bot can pick: its catalog id, the label the UI shows and the runtime adapter facts the picker needs. */
+/** One model that a Bot can have: what the window shows of it, and what its runtime can do. */
 export interface ModelChoice {
   readonly id: string;
   readonly label: string;
-  /** The runtime adapter id the model runs on; the renderer joins it with `settings.device` detection for availability. */
+  /** The id of the runtime that runs it. `settings.device` says whether this computer has it. */
   readonly runtime: string;
-  /** The adapter's `capabilities.mcpToolsets` (omission is unsupported): whether a Bot on this model can take toolsets. */
+  /** Whether a Bot with this model can have tools. */
   readonly mcpToolsets: boolean;
-  /** Whether the adapter can accept the skills selected for this Bot. */
+  /** Whether it can have skills. */
   readonly skills: boolean;
-  /** Whether the adapter can accept reader resource folders (`descriptor.readerResourceFolders`, ADR-043). */
+  /** Whether it can have folders and files of the owner. */
   readonly resources: boolean;
-  /** Coordinator capability declared by the adapter (`tools-off` | `prompt-only`), absent if it cannot coordinate (ADR-064 D6). */
+  /** How the runtime keeps a main thread from doing the work itself. Absent when it cannot lead a main thread. */
   readonly coordinator?: RuntimeAdapterDescriptor['coordinator'];
-  /** A `pi:<profile_ref>` entry: its keys profile is the credential, so the runtime's own login state does not apply. */
+  /** It runs with a saved key, so it needs no login. */
   readonly keyProfile: boolean;
-  /** The runtime never asks, so it takes no task until the owner lets agents run without asking (`descriptor.onlyWithoutAsking`). */
+  /** The runtime never asks, so it takes no work until the owner lets agents run without asking. */
   readonly onlyWithoutAsking?: true;
 }
 
-/** The catalog id of the Pi entry pinned to one keys profile. */
+/** The part of an offer that says which runtime runs which model. */
+export type ModelTarget = Extract<ExecutionTarget, { lane: 'harness' }>;
+
+/** One model that this app can run. */
+export interface CatalogModel extends ModelChoice {
+  readonly target: ModelTarget;
+  /** The name of the model wherever it runs. Absent for the usual model of a runtime. */
+  readonly logicalModelId?: string;
+  /** What the desktop knows about it. A model without it works on a thread only after the owner said what it is good for. */
+  readonly modelProfile?: ModelProfileBase;
+}
+
+/** Every model that this app can run, by its id. */
+export interface ModelCatalog {
+  /** The first one is the model of a new Bot. */
+  readonly models: ReadonlyMap<string, CatalogModel>;
+  /** What the owner can pick for a Bot. */
+  readonly choices: readonly ModelChoice[];
+  /** What only the threads beside a main one can have, for the settings of the models. */
+  readonly providers: readonly ModelChoice[];
+}
+
+/** The id of the model that runs with one saved key. */
 export const profileModelId = (profileRef: string): string => `pi:${profileRef}`;
 
 /**
- * K8's execution templates (#1499 s1.4 "Models", #2546): one fresh-lane template per runtime adapter the Host composed
- * that takes a `device-default` selection, in brand order and then the unbranded ones under their adapter id; then one
- * Pi entry per keys profile Pi can launch, pinned to that profile (R6, `catalogEntryFor`). A profile without `pi_model`
- * has none, and the enabled profile is not read as a default. Detection never removes a template: a Bot keeps its model
- * while its runtime is missing, signed out or version-blocked, and the picker shows why. A brand label for a runtime the
- * Host did not compose is unused. All run on this device and reply through `messageEgress`. K8 sets each Bot's
- * `agentRef` and its outcome projection when it freezes a Turn, and puts the template's instruction (the brand's, plus the
- * widget guidance when the widget toolset is required and the next-message guidance while that setting is on) after its
- * role prompt. Every template requires `requiredToolsets`,
- * the Host's own toolsets.
+ * The models of the runtimes that this app has: the usual one of each runtime, in the order of the brand; each model that
+ * the desktop knows and that a subscription of a runtime can run; and one for each saved key that Pi can use.
+ *
+ * What this computer has now does not matter. A Bot keeps its model while the runtime is missing or signed out, and the
+ * window shows why.
+ *
+ * @throws {Error} when no runtime can run its usual model, and when a runtime has the id of a saved key.
  */
-export function executionCatalog(
-  brand: Pick<ConversationBrand, 'instruction' | 'models'>, deviceId: string,
-  adapters: readonly Pick<RuntimeAdapter, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
-  requiredToolsets: readonly string[] = [],
-  options?: { readonly remoteSetup?: boolean; readonly nextPrompt?: boolean; readonly extraGuidance?: readonly string[] },
-): {
-  readonly execution: BotExecutionTemplate;
-  readonly models: Readonly<Record<string, BotExecutionTemplate>>;
-  readonly choices: readonly ModelChoice[];
-  /** Classified thread providers on harness subscriptions (ADR-064 D2), keyed in `models`; not Bot picker choices. */
-  readonly providers: readonly ModelChoice[];
-} {
-  const runnable = adapters.map(adapter => adapter.descriptor).filter(descriptor => descriptor.selectionModes.includes('device-default'));
-  const rank = (id: string) => {
-    const index = Object.keys(brand.models).indexOf(id);
-    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
-  };
-  // A stable sort: unbranded adapters keep their composition order after the branded ones.
-  const ordered = runnable.sort((a, b) => rank(a.id) - rank(b.id));
-  const first = ordered[0];
-  if (first === undefined) throw new Error('The Host composed no runtime adapter that takes a device-default selection');
-  const instruction = [
-    brand.instruction,
-    CREATE_BOT_GUIDANCE,
-    INSTALL_PLUGIN_GUIDANCE,
-    ...(options?.remoteSetup === true ? [REMOTE_SETUP_GUIDANCE] : []),
-    ...(requiredToolsets.includes(WIDGET_TOOLSET_ID) ? [WIDGET_GUIDANCE] : []),
-    ...(options?.nextPrompt === true ? [NEXT_PROMPT_GUIDANCE] : []),
-    ...(options?.extraGuidance ?? []).map(text => text.trim()).filter(text => text !== ''),
-  ].join('\n\n');
-  const template = (harnessId: string): BotExecutionTemplate => ({
-    deviceId, agentMessageContext: { destinationBinding: 'owner', freshnessCursor: 'desktop' },
-    payload: {
-      target: { lane: 'harness', harnessId, selection: { mode: 'device-default' } }, session: { mode: 'fresh' }, instruction, agentRef: { agentId: 'host', profileRevision: '1' },
-      egressPolicy: AGENT_EGRESS_POLICY,
-      messageEgress: { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 65536 },
-      terminalProjection: { mode: 'result-document', contract: 'desktop-turn-v1', schema: { type: 'object' } },
-      ...(requiredToolsets.length === 0 ? {} : { requiredToolsets: [...requiredToolsets] }),
-    },
-  });
-  const models: Record<string, BotExecutionTemplate> = {};
-  const choices: ModelChoice[] = [];
-  for (const descriptor of ordered) {
-    models[descriptor.id] = template(descriptor.id);
-    choices.push({
-      id: descriptor.id, label: brand.models[descriptor.id]?.label ?? descriptor.id, runtime: descriptor.id,
-      mcpToolsets: descriptor.capabilities.mcpToolsets === true, skills: descriptor.capabilities.skills === true,
-      resources: descriptor.readerResourceFolders === true,
-      ...(descriptor.coordinator === undefined ? {} : { coordinator: descriptor.coordinator }),
-      keyProfile: false,
-      ...(descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true as const } : {}),
-    });
-  }
-  // ADR-064 D2: each built-in logical model with a route on a composed harness that takes a `subscription` selection is one
-  // classified provider, keyed `<runtime>:<logical id>`, so `main` can open threads on a fresh install. These are thread
-  // providers, not Bot models: they stay out of `choices` (the Bot picker) and go to `providers` (Settings, provider order).
-  const providers: ModelChoice[] = [];
-  for (const descriptor of ordered) {
-    if (descriptor.id === 'pi' || !descriptor.selectionModes.includes('subscription')) continue;
-    for (const profile of Object.values(MODEL_PROFILES)) {
-      const route = profile.routes.find(candidate => candidate.runtimeId === descriptor.id);
-      if (route === undefined) continue;
-      const id = `${descriptor.id}:${profile.id}`;
-      const base = template(descriptor.id);
-      models[id] = {
-        ...base, logicalModelId: profile.id, modelProfile: profile,
-        payload: { ...base.payload, target: { lane: 'harness', harnessId: descriptor.id, selection: { mode: 'subscription', modelId: route.model },
-          // The profile's route effort, where the runtime takes one (offers with an unsupported effort are refused).
-          ...(route.effort !== undefined && descriptor.supportsEffort === true ? { effort: route.effort } : {}) } },
-      };
-      providers.push({
-        id, label: `${profile.id} · ${brand.models[descriptor.id]?.label ?? descriptor.id}`, runtime: descriptor.id,
-        mcpToolsets: descriptor.capabilities.mcpToolsets === true, skills: descriptor.capabilities.skills === true,
-        resources: descriptor.readerResourceFolders === true,
-        ...(descriptor.coordinator === undefined ? {} : { coordinator: descriptor.coordinator }),
+export function modelCatalog(
+  labels: ConversationBrand['models'], adapters: readonly Pick<RuntimeAdapter, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
+): ModelCatalog {
+  const order = Object.keys(labels);
+  const rank = (id: string) => order.includes(id) ? order.indexOf(id) : order.length;
+  const runtimes = adapters.map(adapter => adapter.descriptor)
+    .filter(descriptor => descriptor.selectionModes.includes('device-default'))
+    .sort((one, other) => rank(one.id) - rank(other.id));
+  if (runtimes.length === 0) throw new Error('No runtime of this app can run its usual model');
+  const labelOf = (id: string) => labels[id]?.label ?? id;
+
+  const usual = runtimes.map((descriptor): CatalogModel => ({
+    ...abilities(descriptor),
+    id: descriptor.id,
+    label: labelOf(descriptor.id),
+    keyProfile: false,
+    ...(descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true } : {}),
+    target: { lane: 'harness', harnessId: descriptor.id, selection: { mode: 'device-default' } },
+  }));
+  const providers = runtimes.filter(({ id, selectionModes }) => id !== 'pi' && selectionModes.includes('subscription'))
+    .flatMap(descriptor => Object.values(MODEL_PROFILES).flatMap((profile): CatalogModel[] => {
+      const route = profile.routes.find(({ runtimeId }) => runtimeId === descriptor.id);
+      if (route === undefined) return [];
+      return [{
+        ...abilities(descriptor),
+        id: `${descriptor.id}:${profile.id}`,
+        label: `${profile.id} · ${labelOf(descriptor.id)}`,
         keyProfile: false,
-      });
-    }
-  }
-  // A profile entry runs on the Pi adapter: without it there is none.
-  const pi = ordered.find(descriptor => descriptor.id === 'pi');
-  for (const profile of pi === undefined ? [] : profiles) {
-    const entry = catalogEntryFor(profile, template('pi'));
-    if (entry === undefined) continue;
-    const id = profileModelId(profile.profile_ref);
-    if (Object.hasOwn(models, id)) throw new Error(`Runtime ${id} collides with the keys profile ${profile.profile_ref}`);
-    models[id] = entry;
-    choices.push({
-      id, label: profile.display_name, runtime: 'pi',
-      mcpToolsets: pi?.capabilities.mcpToolsets === true, skills: pi?.capabilities.skills === true,
-      resources: pi?.readerResourceFolders === true,
-      ...(pi?.coordinator === undefined ? {} : { coordinator: pi.coordinator }),
+        logicalModelId: profile.id,
+        modelProfile: profile,
+        target: {
+          lane: 'harness', harnessId: descriptor.id, selection: { mode: 'subscription', modelId: route.model },
+          // A device refuses an effort that its runtime does not take.
+          ...(route.effort !== undefined && descriptor.supportsEffort === true ? { effort: route.effort } : {}),
+        },
+      }];
+    }));
+  const pi = runtimes.find(({ id }) => id === 'pi');
+  const keys = pi === undefined ? [] : profiles.flatMap((profile): CatalogModel[] => {
+    const target = keyTarget(profile);
+    if (target === undefined) return [];
+    const known = profileOfKeyModel(profile.model);
+    return [{
+      ...abilities(pi),
+      id: profileModelId(profile.profile_ref),
+      label: profile.display_name,
       keyProfile: true,
-    });
+      ...(known === undefined ? {} : { logicalModelId: known.id, modelProfile: known }),
+      target,
+    }];
+  });
+
+  const models = new Map<string, CatalogModel>();
+  for (const model of [...usual, ...providers, ...keys]) {
+    if (models.has(model.id)) throw new Error(`Two models have the id ${model.id}`);
+    models.set(model.id, model);
   }
-  return { execution: models[first.id]!, models, choices, providers };
+  return { models, choices: [...usual, ...keys].map(choiceOf), providers: providers.map(choiceOf) };
+}
+
+function abilities(descriptor: RuntimeAdapterDescriptor) {
+  const { id, capabilities, readerResourceFolders, coordinator } = descriptor;
+  return {
+    runtime: id,
+    mcpToolsets: capabilities.mcpToolsets === true,
+    skills: capabilities.skills === true,
+    resources: readerResourceFolders === true,
+    ...(coordinator === undefined ? {} : { coordinator }),
+  };
+}
+
+function choiceOf({ target: _target, logicalModelId: _id, modelProfile: _profile, ...choice }: CatalogModel): ModelChoice {
+  return choice;
 }

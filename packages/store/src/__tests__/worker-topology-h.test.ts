@@ -2,10 +2,9 @@
  * Topology H on a real workerd: one hosted Host, two paired devices.
  *
  * `wrangler dev` (local workerd) serves the `fixtures/h-worker/` Worker, which
- * builds `createByokCloud` per invocation over the
- * `@byok-sdk/cloud-dataplane/runtime` stores, a Hyperdrive binding to this
- * run's own schema in the substrate Postgres, and the per-invocation
- * in-process mailbox wake the README prescribes for Workers. This process
+ * builds `App` and `Runs` per invocation over the `@byok-sdk/store/postgres`
+ * stores and a Hyperdrive binding to this run's own schema in the substrate
+ * Postgres. This process
  * plays the devices over real HTTP and the Host's own trigger through the
  * fixture's probe routes.
  *
@@ -15,11 +14,10 @@
  *   Agent execution per device, and each device's long poll returns only its
  *   own offer. A claim on the other device's task is refused.
  * - b. Device A publishes an Agent message; the product consumer gets it once.
- * - c. Device B's consumer commits, then throws. The admission stays pending,
+ * - c. Device B's consumer commits, then throws. The message stays undecided,
  *   the redelivery calls the consumer again, and the product effect happens
  *   once.
- * - d. Both terminals read back through `readTaskResult` and
- *   `readDeviceTerminal` from fresh invocations.
+ * - d. Both results read back from fresh invocations.
  * - e. B's observer call fails. The SDK swallows it, so a Durable Object alarm
  *   reads again and settles B's intent.
  *
@@ -38,7 +36,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ACCESS_TOKEN_TTL_SECONDS } from '../../../host/src/auth/tokens.js';
-import { DEFAULT_LONG_POLL_HOLD_MS } from '../../../host/src/cloud.js';
+import { DEFAULT_LONG_POLL_HOLD_MS } from '../../../host/src/app/app.js';
 import {
   type AgentEgressPolicy,
   type AgentMessagePublishPayload,
@@ -78,8 +76,8 @@ if (process.env[REQUIRE_ENV] === '1' && !RUN) {
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
 
-/** The fixture's fallback (README, Mailbox wake: Workers Hosts use 1 s). */
-const WAKE_FALLBACK_MS = 1_000;
+/** How often a held poll of the fixture reads again. */
+const REREAD_MS = 1_000;
 /** The daemon's pause after an empty page: `packages/client/src/daemon/long-poll-transport.ts:530`. */
 const DAEMON_IDLE_DELAY_MS = 250;
 /** `DEFAULT_PRESENCE_HEARTBEAT_INTERVAL_MS`, `packages/client/src/daemon/presence-publisher.ts:50`. */
@@ -122,8 +120,8 @@ interface Device {
 interface Exchange {
   readonly status: number;
   readonly body: unknown;
-  /** `mailbox.readAfter` calls, SQL statements and injected observer throws of the serving invocation. */
-  readonly readAfter: number;
+  /** Reads of the messages, SQL statements and injected observer throws of the serving invocation. */
+  readonly reads: number;
   readonly sql: number;
   readonly observerThrows: number;
   readonly startedAt: number;
@@ -180,8 +178,8 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
   let scope: DataplaneScope | undefined;
   let deviceA: Device;
   let deviceB: Device;
-  const taskA = `h-task-a-${randomUUID()}`;
-  const taskB = `h-task-b-${randomUUID()}`;
+  const taskA = `h-run-a-${randomUUID()}.1`;
+  const taskB = `h-run-b-${randomUUID()}.1`;
   let messageA: AgentMessagePublishPayload;
   let messageB: AgentMessagePublishPayload;
 
@@ -221,7 +219,7 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     return {
       status: response.status,
       body: parseBody(text),
-      readAfter: Number(response.headers.get('x-h-read-after')),
+      reads: Number(response.headers.get('x-h-reads')),
       sql: Number(response.headers.get('x-h-sql')),
       observerThrows: Number(response.headers.get('x-h-observer-throws')),
       startedAt,
@@ -282,15 +280,15 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     return device;
   }
 
-  /** The Host's persisted input for one fresh execution on `device`. */
-  function execution(device: Device, taskId: string, withMessage: boolean) {
+  /** The work of a run whose first attempt is `taskId`. */
+  function work(device: Device, taskId: string, withMessage: boolean, agentRef = device.agentRef) {
     return {
-      taskId,
-      deviceId: device.deviceId,
-      payload: {
+      run: taskId.replace(/\.1$/u, ''),
+      installation: device.deviceId,
+      offer: {
         instruction: `h-worker turn for device ${device.name}`,
         target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } },
-        agentRef: device.agentRef,
+        agentRef,
         session: { mode: 'fresh' },
         egressPolicy: EGRESS_POLICY,
         terminalProjection: { mode: 'none' },
@@ -299,7 +297,7 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
           : {}),
       },
       ...(withMessage
-        ? { agentMessageContext: { destinationBinding: `conversation/${device.name}`, freshnessCursor: 'turn-1' } }
+        ? { messageContext: { destinationBinding: `conversation/${device.name}`, freshnessCursor: 'turn-1' } }
         : {}),
     };
   }
@@ -338,23 +336,7 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     }
   }
 
-  /** The durable admission row: present and terminal-free means pending. */
-  async function admission(device: Device, taskId: string) {
-    if (scope === undefined) throw new Error('no dataplane scope');
-    const result = await scope.pool.query<{ message_id: string; pending: boolean }>(
-      `SELECT message_id, terminal_body IS NULL AS pending
-         FROM agent_message_admission
-        WHERE tenant_id = $1 AND device_id = $2 AND task_id = $3`,
-      [tenant, device.deviceId, taskId],
-    );
-    return result.rows;
-  }
-
   beforeAll(async () => {
-    // A schema of its own, not worker-e2e's shared `byok_worker_e2e`:
-    // `createPostgresCloudStores` refuses to compose while any pending mailbox
-    // row in its schema is not protocol v3, and worker-e2e writes such a row
-    // there while vitest runs it in parallel with this file.
     scope = await createDataplaneScope(2);
     // Node migrates; the Worker serves. Both use the scope's role.
     await migrate(scope.pool, DEPLOY_SQL);
@@ -387,12 +369,8 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     deviceA = await pairDevice('a');
     deviceB = await pairDevice('b');
 
-    const offerA = await probe<{ taskId: string; type: string }>('/probe/submit', { input: execution(deviceA, taskA, true) });
-    const offerB = await probe<{ taskId: string; type: string }>('/probe/submit', { input: execution(deviceB, taskB, true) });
-    expect([offerA, offerB]).toMatchObject([
-      { taskId: taskA, type: 'task.offer' },
-      { taskId: taskB, type: 'task.offer' },
-    ]);
+    await expect(probe('/probe/submit', { work: work(deviceA, taskA, true) })).resolves.toEqual({ answer: 'committed' });
+    await expect(probe('/probe/submit', { work: work(deviceB, taskB, true) })).resolves.toEqual({ answer: 'committed' });
 
     // Both offers are durable before either device polls, so each page holds
     // everything pending for its device: exactly its own offer.
@@ -415,10 +393,10 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     expect((await send(deviceA, [claim(deviceA, taskA)])).body).toMatchObject({ accepted: 1 });
     expect((await send(deviceB, [claim(deviceB, taskB)])).body).toMatchObject({ accepted: 1 });
     await expect(probe('/probe/read', { taskId: taskA })).resolves.toMatchObject({
-      attempt: { status: 'claimed', deviceId: deviceA.deviceId, ownerDeviceId: deviceA.deviceId },
+      attempt: { installation: deviceA.deviceId, phase: { phase: 'claimed', executor: 'codex' } },
     });
     await expect(probe('/probe/read', { taskId: taskB })).resolves.toMatchObject({
-      attempt: { status: 'claimed', deviceId: deviceB.deviceId, ownerDeviceId: deviceB.deviceId },
+      attempt: { installation: deviceB.deviceId, phase: { phase: 'claimed', executor: 'codex' } },
     });
   }, 60_000);
 
@@ -452,20 +430,16 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     ]);
   }, 60_000);
 
-  it('c: keeps a thrown consume pending and commits the product effect once on redelivery', async () => {
+  it('c: leaves the message of a thrown consume undecided and commits the product effect once on redelivery', async () => {
     messageB = publication(deviceB, 'reply from device b');
     const envelope = createEnvelope('agent.message.publish', messageB, { taskId: taskB });
 
-    // The consumer commits its effect, then throws: inbound.ts leaves the
-    // reservation pending and the route answers 500, which the daemon retries.
+    // The consumer commits its effect, then throws: the message stays without a
+    // decision and the route answers 500, which the daemon retries.
     const failed = await send(deviceB, [envelope], 'consume-throw-after-commit');
     expect(failed.status).toBe(500);
-    // Pending, not missing: the row exists and has no terminal disposition.
-    // `readAgentMessageDisposition` answers undefined for both, so read SQL.
-    expect(await admission(deviceB, taskB)).toEqual([{ message_id: messageB.messageId, pending: true }]);
-    await expect(
-      probe('/probe/read', { taskId: taskB, deviceId: deviceB.deviceId, payload: messageB }),
-    ).resolves.toMatchObject({ disposition: null });
+    await expect(probe('/probe/read', { taskId: taskB })).resolves.toMatchObject({ message: { payload: messageB } });
+    await expect(probe('/probe/read', { taskId: taskB })).resolves.not.toHaveProperty('message.disposition');
     const afterThrow = await probe<Ledger>('/probe/ledger');
     expect(afterThrow.consumes.find((entry) => entry.taskId === taskB)).toMatchObject({
       deviceId: deviceB.deviceId,
@@ -476,30 +450,29 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     });
 
     // Redelivery of the same batch calls the consumer again; its dedup ledger
-    // keeps the effect single, and the SDK finalizes the pending admission.
+    // keeps the effect single, and the Host stores the decision.
     const retried = await send(deviceB, [envelope]);
     expect(retried.status).toBe(200);
     expect(retried.body).toMatchObject({ accepted: 1, outcomes: [{ outcome: 'accepted' }] });
-    expect(await admission(deviceB, taskB)).toEqual([{ message_id: messageB.messageId, pending: false }]);
     const afterRetry = await probe<Ledger>('/probe/ledger');
     expect(afterRetry.consumes.find((entry) => entry.taskId === taskB)).toMatchObject({ calls: 2, commits: 1 });
     await expect(
-      probe('/probe/read', { taskId: taskB, deviceId: deviceB.deviceId, payload: messageB }),
-    ).resolves.toMatchObject({ disposition: { messageId: messageB.messageId, outcome: 'accepted' } });
+      probe('/probe/read', { taskId: taskB }),
+    ).resolves.toMatchObject({ message: { payload: messageB, disposition: { messageId: messageB.messageId, outcome: 'accepted' } } });
 
-    // A further exact replay is answered from the terminal admission.
+    // A further exact replay is answered from the stored decision.
     const replay = await send(deviceB, [envelope]);
     expect(replay.body).toMatchObject({ accepted: 1, outcomes: [{ outcome: 'duplicate' }] });
     const afterReplay = await probe<Ledger>('/probe/ledger');
     expect(afterReplay.consumes.find((entry) => entry.taskId === taskB)).toMatchObject({ calls: 2, commits: 1 });
 
-    // Three posts, one durable disposition on device B's mailbox.
+    // Three posts, one durable disposition for device B.
     const next = await poll(deviceB);
     expect(next.events.map((event) => [event.type, event.task_id])).toEqual([['agent.message.disposition', taskB]]);
     expect(next.events[0]?.payload).toMatchObject({ messageId: messageB.messageId, outcome: 'accepted' });
   }, 60_000);
 
-  it('d: reads both terminals back through readTaskResult and readDeviceTerminal', async () => {
+  it('d: reads both results back in later invocations', async () => {
     const completeA = await send(deviceA, [
       createEnvelope(
         'task.complete',
@@ -528,20 +501,17 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     for (const [device, taskId] of [[deviceA, taskA], [deviceB, taskB]] as const) {
       // Each read is its own invocation with a fresh pool: durable readback.
       await expect(probe('/probe/read', { taskId })).resolves.toMatchObject({
-        attempt: { status: 'complete', ownerDeviceId: device.deviceId },
-        result: {
-          taskId,
-          state: 'complete',
-          agentRef: device.agentRef,
-          summary: `device ${device.name} done`,
-          finalMessage: `${device.name}: final`,
-          sessionRef: `session-${device.name}`,
-        },
-        deviceTerminal: {
+        attempt: { installation: device.deviceId, phase: { phase: 'settled', settlement: { by: 'installation', report: { kind: 'completed' } } } },
+        terminal: {
           envelope: {
             type: 'task.complete',
             task_id: taskId,
-            payload: { agentRef: device.agentRef, summary: `device ${device.name} done` },
+            payload: {
+              agentRef: device.agentRef,
+              summary: `device ${device.name} done`,
+              finalMessage: `${device.name}: final`,
+              sessionRef: `session-${device.name}`,
+            },
           },
         },
       });
@@ -558,7 +528,7 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     });
     expect(intentOf(relayed, taskB)).toMatchObject({ state: 'pending', settleCount: 0 });
 
-    // The alarm reads again through readTaskResult and settles B.
+    // The alarm reads the stored result and settles B.
     await probe('/probe/rescan');
     const rescanned = await ledgerUntil((ledger) => intentOf(ledger, taskB).state === 'settled', 20_000);
     expect(intentOf(rescanned, taskB)).toMatchObject({
@@ -576,21 +546,21 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     expect(intentOf(again, taskB)).toEqual(intentOf(rescanned, taskB));
   }, 60_000);
 
-  it('measures cross-invocation wake latency, one idle hold, and the idle hourly budget', async () => {
+  it('measures cross-invocation delivery latency, one idle hold, and the idle hourly budget', async () => {
     const deviceC = await pairDevice('c');
     const deviceD = await pairDevice('d');
 
-    // Wake latency on C: hold a poll, then submit from another invocation at
-    // a phase stepped across one fallback interval. Lower bound: from the
+    // Latency on C: hold a poll, then submit from another invocation at a
+    // phase stepped across one interval of the poll. Lower bound: from the
     // submit's answer (after commit). Upper bound: from the submit's start.
     const latency = async () => {
       const samples: { readonly lowerMs: number; readonly upperMs: number }[] = [];
       for (let index = 0; index < LATENCY_SAMPLES; index += 1) {
-        const taskId = `h-latency-${index}-${randomUUID()}`;
+        const taskId = `h-latency-${index}-${randomUUID()}.1`;
         const held = poll(deviceC);
-        await sleep(300 + Math.round((index * WAKE_FALLBACK_MS) / LATENCY_SAMPLES));
+        await sleep(300 + Math.round((index * REREAD_MS) / LATENCY_SAMPLES));
         const submitStartedAt = performance.now();
-        await probe('/probe/submit', { input: execution(deviceC, taskId, false) });
+        await probe('/probe/submit', { work: work(deviceC, taskId, false, { agentId: `h-agent-c-${index}`, profileRevision: '1' }) });
         const submitFinishedAt = performance.now();
         const delivered = await held;
         expect(delivered.events.map((event) => event.task_id)).toEqual([taskId]);
@@ -626,18 +596,18 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
 
     const upper = samples.map((sample) => sample.upperMs).sort((left, right) => left - right);
     const lower = samples.map((sample) => sample.lowerMs).sort((left, right) => left - right);
-    // Bounded by the fallback, not the 50 s hold.
-    expect(upper.at(-1)).toBeLessThan(WAKE_FALLBACK_MS + 1_500);
-    // No wake hint crosses invocations: some samples wait most of an interval.
-    expect(lower.at(-1), 'a near-zero maximum means a wake hint crossed invocations').toBeGreaterThan(250);
+    // Bounded by the interval, not the 50 s hold.
+    expect(upper.at(-1)).toBeLessThan(REREAD_MS + 1_500);
+    // No news crosses invocations: some samples wait most of an interval.
+    expect(lower.at(-1), 'a near-zero maximum means that news crossed invocations').toBeGreaterThan(250);
 
     const holdMs = idle.finishedAt - idle.startedAt;
     expect(holdMs).toBeGreaterThanOrEqual(DEFAULT_LONG_POLL_HOLD_MS - 50);
     expect(holdMs).toBeLessThan(DEFAULT_LONG_POLL_HOLD_MS + 10_000);
-    // One read per fallback interval plus the first: about 1 + hold / fallback.
-    expect(idle.readAfter).toBeGreaterThanOrEqual(40);
-    expect(idle.readAfter).toBeLessThanOrEqual(1 + Math.ceil(DEFAULT_LONG_POLL_HOLD_MS / WAKE_FALLBACK_MS));
-    expect(idle.sql).toBeGreaterThan(idle.readAfter);
+    // One read per interval plus the first.
+    expect(idle.reads).toBeGreaterThanOrEqual(40);
+    expect(idle.reads).toBeLessThanOrEqual(1 + Math.ceil(DEFAULT_LONG_POLL_HOLD_MS / REREAD_MS));
+    expect(idle.sql).toBeGreaterThan(idle.reads);
 
     // Computed from the measured hold and the daemon's own cadence constants.
     const hour = 3_600_000;
@@ -651,13 +621,13 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     // the CI log is where these numbers are read.
     process.stdout.write(`[topology-h] ${JSON.stringify({
       measured: {
-        wakeLatencyMs: {
-          fallbackMs: WAKE_FALLBACK_MS,
+        deliveryLatencyMs: {
+          rereadMs: REREAD_MS,
           samples: LATENCY_SAMPLES,
           lowerBound: { min: pick(lower, 0), p50: pick(lower, 0.5), max: pick(lower, 1) },
           upperBound: { min: pick(upper, 0), p50: pick(upper, 0.5), max: pick(upper, 1) },
         },
-        idleHold: { holdMs: Math.round(holdMs), readAfter: idle.readAfter, sql: idle.sql },
+        idleHold: { holdMs: Math.round(holdMs), reads: idle.reads, sql: idle.sql },
         sqlPerRequest: { presence: presence.sql, challenge: challenge.sql, token: token.sql },
       },
       computedPerIdleDeviceHour: {
@@ -665,7 +635,7 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
         presencePuts: round(presencePerHour),
         renewalRequests: round(2 * renewalsPerHour),
         workerRequests: round(pollsPerHour + presencePerHour + 2 * renewalsPerHour),
-        readAfterCalls: round(pollsPerHour * idle.readAfter),
+        reads: round(pollsPerHour * idle.reads),
         sqlStatements: round(
           pollsPerHour * idle.sql + presencePerHour * presence.sql + renewalsPerHour * (challenge.sql + token.sql),
         ),

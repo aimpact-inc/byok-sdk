@@ -5,9 +5,9 @@ import type { Clock } from '@byok-sdk/store';
 import type { CloudCrypto } from '@byok-sdk/store';
 import { createWebCrypto } from '../../../auth/web-crypto.js';
 import { afterAll } from 'vitest';
-import { openSqliteByokCloud, openSqliteStores, type SqliteByokCloud, type SqliteByokCloudOptions } from './open-sqlite-cloud';
+import { type SqliteApp, type SqliteAppOptions, openSqliteApp, openSqliteStores } from './open-sqlite-app';
 
-export type { SqliteByokCloud, SqliteByokCloudOptions } from './open-sqlite-cloud';
+export type { SqliteApp, SqliteAppOptions } from './open-sqlite-app';
 
 // A composition holds its file exclusively and many suites share one across
 // cases, so every file of a suite closes and goes when the suite ends.
@@ -32,7 +32,7 @@ export function createSqliteStores(clock: Clock, crypto: CloudCrypto = createWeb
   return tracked((path) => openSqliteStores(path, { clock, crypto }));
 }
 
-/** {@link openSqliteByokCloud} in a database file of its own. */
-export function createSqliteByokCloud(options: SqliteByokCloudOptions = {}): SqliteByokCloud {
-  return tracked((path) => openSqliteByokCloud(path, options));
+/** {@link openSqliteApp} in a database file of its own. */
+export function createSqliteApp(options: SqliteAppOptions = {}): SqliteApp {
+  return tracked((path) => openSqliteApp(path, options));
 }

@@ -98,6 +98,21 @@ export function pinValidatedReferenceInTransaction(
   return true;
 }
 
+/** Removes every reference of one owner inside the caller's transaction. */
+export function releaseReferencesInTransaction(
+  db: DatabaseSync,
+  tenant: TenantId,
+  refKind: string,
+  refId: string,
+  now: string,
+): void {
+  db.prepare(
+    `UPDATE object_manifest SET updated_at = ? WHERE tenant_id = ? AND hash IN
+     (SELECT hash FROM object_reference WHERE tenant_id = ? AND ref_kind = ? AND ref_id = ?)`,
+  ).run(now, tenant, tenant, refKind, refId);
+  db.prepare('DELETE FROM object_reference WHERE tenant_id = ? AND ref_kind = ? AND ref_id = ?').run(tenant, refKind, refId);
+}
+
 function requireManifest(db: DatabaseSync, tenant: TenantId, hash: ContentHash): ObjectManifestEntry {
   const entry = readManifest(db, tenant, hash);
   if (entry === undefined) {

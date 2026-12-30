@@ -5,14 +5,15 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { botId } from '@byok-sdk/bot-collaboration';
 import type { HostBridgeEvent } from '../../bridge/protocol.ts';
+import { mainThread } from '../bots/contract.ts';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { RemoteMethodForbiddenError, runWithBridgeCallerOrigin } from '../connect/caller-origin.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
 import { validateProductMethods, type ProductMethodsExtension } from './types.ts';
 
-
+const MAIN = mainThread(botId('writer'));
 const PRODUCT_METHODS: readonly ProductMethodsExtension[] = [{
   extensionId: 'acme-skills',
   methods: {
@@ -59,7 +60,7 @@ describe('thread.prepare (#3291, ADR-0091 D1)', () => {
     const prepared = () => events.filter(event => event.event === 'thread.prepared');
 
     expect(await handlers['thread.prepare']({ requestId: 'p1', botId: 'writer', text: 'Hello' }))
-      .toEqual({ threadId: mainThreadId('writer'), turnId: null });
+      .toEqual({ threadId: MAIN, turnId: null });
     const opened = await handlers['thread.prepare']({ requestId: 'p2', botId: 'writer', newThreadTitle: 'Plans', text: 'Plan it' });
     expect(opened.turnId).toBeNull();
     // Retrying the same request opens no second thread.
@@ -67,7 +68,7 @@ describe('thread.prepare (#3291, ADR-0091 D1)', () => {
     expect(await handlers['thread.prepare']({ requestId: 'p3', botId: 'writer', threadId: opened.threadId, text: 'More' }))
       .toEqual({ threadId: opened.threadId, turnId: null });
     expect(prepared()).toEqual([
-      { event: 'thread.prepared', botId: 'writer', threadId: mainThreadId('writer'), text: 'Hello', sent: false },
+      { event: 'thread.prepared', botId: 'writer', threadId: MAIN, text: 'Hello', sent: false },
       { event: 'thread.prepared', botId: 'writer', threadId: opened.threadId, text: 'Plan it', sent: false },
       { event: 'thread.prepared', botId: 'writer', threadId: opened.threadId, text: 'Plan it', sent: false },
       { event: 'thread.prepared', botId: 'writer', threadId: opened.threadId, text: 'More', sent: false },
@@ -87,10 +88,10 @@ describe('thread.prepare (#3291, ADR-0091 D1)', () => {
     const events: HostBridgeEvent[] = [];
     const handlers = await host(events);
     const sent = await handlers['thread.prepare']({ requestId: 's1', botId: 'writer', text: 'Go', send: true });
-    expect(sent.threadId).toBe(mainThreadId('writer'));
+    expect(sent.threadId).toBe(MAIN);
     expect(sent.turnId).toEqual(expect.any(String));
     expect(events.filter(event => event.event === 'thread.prepared')).toEqual([
-      { event: 'thread.prepared', botId: 'writer', threadId: mainThreadId('writer'), text: 'Go', sent: true },
+      { event: 'thread.prepared', botId: 'writer', threadId: MAIN, text: 'Go', sent: true },
     ]);
   });
 });

@@ -11,6 +11,7 @@ import {
   RUNTIME_ACCOUNTS_CAPABILITY,
 } from '@byok-sdk/wire/internal';
 import { TaskRunner } from '../task-runner.js';
+import { hasTaskCancellation } from '../task-settlement.js';
 import type { DaemonScope } from './scope.js';
 import { openStartRun } from './start-run.js';
 import { composeStartLanes } from './start-lanes.js';
@@ -138,7 +139,13 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   daemonState.runner = new TaskRunner(deps);
   if (config.agentHome !== undefined && config.agentEgress !== undefined) {
     await daemonState.runner.recoverAgentMessageOutboxes(path.join(config.agentHome.hostStorageRoot, 'agents'), resultReplyRecoveryTasks,
-      async taskId => (await activeJournal.readTask(taskId, journalIdentity))?.localState === 'terminal:cancelled');
+      async taskId => {
+        const task = await activeJournal.readTask(taskId, journalIdentity);
+        if (task === undefined) return false;
+        // A cancel that is in the journal can be acknowledged, and then it does not come again.
+        return task.localState === 'terminal:cancelled'
+          || (!resultReplyRecoveryTasks.has(taskId) && await hasTaskCancellation(activeJournal, taskId, task.seq, journalIdentity));
+      });
   }
   const {
     replayRecoveryTerminals, handleAgentHomeProjectionEnvelope, handleAgentInputPreparationEnvelope,

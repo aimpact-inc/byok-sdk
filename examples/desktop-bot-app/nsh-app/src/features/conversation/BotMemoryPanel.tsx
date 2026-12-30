@@ -1,14 +1,14 @@
-import { formatDate, formatNumber, t, tCount } from "../../i18n.ts";
-import { cleanup, Scroll, signal, Text, View } from "nsh";
+import { formatDate, formatNumber, formattingLocale, t, tCount } from "../../i18n.ts";
+import { cleanup, localeSettings, Scroll, signal, Text, View } from "nsh";
 import type { BotMemory } from "../../../../src/host/conversation/types.ts";
 import type { BotView } from "../../../../src/host/conversation/view.ts";
 import { MarkdownView } from "../../components/index.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
 import {
-  botMemory, botMemoryNote, editBotMemoryElsewhere, openMemoryTab, reloadBotMemory, type MemoryTabView,
+  botMemory, botMemoryNote, editBotMemoryElsewhere, openMemoryTab, reloadBotMemory, type MemoryTabView, type TidyNight,
 } from "../../store.ts";
 import { SheetSection } from "./SheetSection.tsx";
-import { Button, Card, Icon, Progress, Spinner, SERIF, Switch } from "../../ui/index.ts";
+import { Button, Card, Icon, Progress, Select, type SelectOption, Spinner, SERIF, Switch } from "../../ui/index.ts";
 
 type MemoryRead =
   | { readonly state: "loading" }
@@ -63,9 +63,74 @@ function residentSummary(resident: NonNullable<BotMemory["resident"]>): string {
 function lastDreamText(dream: BotMemory["lastDream"]): string {
   if (dream === null) return t("memory.tidyNever");
   if (dream.outcome === "succeeded") return t("memory.tidyLast", { at: formatDate(dream.at) });
-  return dream.reason === undefined
+  return dream.reason === null
     ? t("memory.tidyLastNot", { at: formatDate(dream.at) })
     : t("memory.tidyLastNotWhy", { at: formatDate(dream.at), reason: t(`memory.reason.${dream.reason}`) });
+}
+
+/** The full hours of a day in the app's language. A Bot keeps the minute it has. */
+function hourItems(minute: number): SelectOption[] {
+  const time = new Intl.DateTimeFormat(formattingLocale(), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  return Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), title: time.format(new Date(Date.UTC(2024, 0, 1, hour, minute))) }));
+}
+
+/** A zone as people read it: "America/New York". */
+const zoneName = (zone: string): string => zone.replaceAll("_", " ");
+
+/** A line of the tidy-up card: what it sets, then its control. */
+function TidyRow(props: { label: string; children: unknown }) {
+  return (
+    <View class="flex-row flex-wrap items-center gap-3">
+      <Text class="min-w-24 flex-1 text-sm text-foreground">{props.label}</Text>
+      {props.children as never}
+    </View>
+  );
+}
+
+/**
+ * The hour and the zone in which the Bot tidies its memory. The zone is the one of this computer. A Bot that was set up
+ * in another zone keeps it until the owner picks this one, so only then there is something to choose.
+ */
+function TidyTime(props: { night: TidyNight; disabled: boolean; onChange: (night: TidyNight) => void }) {
+  const night = () => props.night;
+  const here = () => localeSettings().timeZone;
+  const zoneItems = (zone: string): SelectOption[] => [
+    { value: here(), title: t("memory.tidyZoneHere", { zone: zoneName(here()) }) },
+    { value: zone, title: zoneName(zone) },
+  ];
+  return (
+    <View class="gap-2">
+      <TidyRow label={t("memory.tidyTime")}>
+        <Select
+          testID="conv-memory-dreaming-hour"
+          accessibilityLabel={t("memory.tidyTime")}
+          items={hourItems(night().minute)}
+          value={String(night().hour)}
+          disabled={props.disabled}
+          onValueChange={(hour) => {
+            if (hour !== null && Number(hour) !== night().hour) props.onChange({ ...night(), hour: Number(hour) });
+          }}
+        />
+      </TidyRow>
+      <TidyRow label={t("memory.tidyZone")}>
+        <If
+          when={night().tz !== here()}
+          else={<Text testID="conv-memory-dreaming-zone" class="text-sm text-muted-foreground">{zoneName(night().tz)}</Text>}
+        >
+          <Select
+            testID="conv-memory-dreaming-zone"
+            accessibilityLabel={t("memory.tidyZone")}
+            items={zoneItems(night().tz)}
+            value={night().tz}
+            disabled={props.disabled}
+            onValueChange={(tz) => {
+              if (tz !== null && tz !== night().tz) props.onChange({ ...night(), tz });
+            }}
+          />
+        </If>
+      </TidyRow>
+    </View>
+  );
 }
 
 /** One row of the memory card: an icon, a bold title, one plain line (and what is under it), and 查看 at the right. */
@@ -91,16 +156,21 @@ function MemoryRow(props: { testID: string; icon: "file-text" | "sparkles"; titl
 
 /**
  * The 记忆 section of a Bot's settings (owner 2026-12-08, board P-BotMemSection): 一直记得 (what it holds in plain words
- * and how full it is) and 笔记 (how many), each with 查看, which opens the memory tab beside the settings; then the
- * tidy-up switch, which the settings save with the profile. No sizes, folders or file names. A Bot being created has no
- * memory yet, so it shows only the switch.
+ * and how full it is) and 笔记 (how many), each with 查看, which opens the memory tab beside the settings; then when it
+ * tidies up, and what came of the last night in the Bot's own words. No sizes, folders or file names. A Bot being created
+ * has no memory yet, so it shows only the switch: the time comes with the Bot.
  */
 export function BotMemoryPanel(props: {
   botId: string;
   creating: boolean;
-  dreaming: boolean;
+  /** Whether the Bot tidies up each night. */
+  tidies: boolean;
+  /** The time of it. Absent for a Bot being created, and until it was read. */
+  night?: TidyNight;
   disabled: boolean;
-  onDreamingChange: (dreaming: boolean) => void;
+  onTidiesChange: (tidies: boolean) => void;
+  onNightChange?: (night: TidyNight) => void;
+  /** Opens the setting for which AI tidies, which is one for all Bots. */
   onDreamingSettings: () => void;
 }) {
   const read = (): MemoryRead | undefined => (props.creating ? undefined : memoryRead(props.botId));
@@ -175,23 +245,36 @@ export function BotMemoryPanel(props: {
           <Switch
             testID="conv-memory-dreaming"
             label={t("memory.tidySwitch")}
-            checked={props.dreaming}
-            disabled={props.disabled}
-            onChange={props.onDreamingChange}
+            checked={props.tidies}
+            disabled={props.disabled || (!props.creating && props.night === undefined)}
+            onChange={props.onTidiesChange}
           />
+          <Text class="text-xs text-muted-foreground">{t("memory.tidyQuota")}</Text>
+          <If when={props.tidies ? props.night : undefined}>
+            {(night) => <TidyTime night={night()} disabled={props.disabled} onChange={(next) => props.onNightChange?.(next)} />}
+          </If>
           <If when={ready()}>
             {(memory) => (
-              <Text testID="conv-memory-last-dream" class="text-xs text-muted-foreground">
-                {memory().nextDream === null
-                  ? lastDreamText(memory().lastDream)
-                  : t("memory.tidyNext", { last: lastDreamText(memory().lastDream), next: formatDate(memory().nextDream!) })}
-              </Text>
+              <>
+                <Text testID="conv-memory-last-dream" class="text-xs text-muted-foreground">
+                  {memory().nextDream === null
+                    ? lastDreamText(memory().lastDream)
+                    : t("memory.tidyNext", { last: lastDreamText(memory().lastDream), next: formatDate(memory().nextDream!) })}
+                </Text>
+                <If when={memory().lastDream?.report}>
+                  {(report) => (
+                    <View class="mt-1 border-l-2 border-border pl-3">
+                      <MarkdownView testID="conv-memory-report" markdown={report()} selectable class="text-sm" />
+                    </View>
+                  )}
+                </If>
+              </>
             )}
           </If>
         </Card>
         <View class="px-1 flex-row">
           <Button testID="conv-memory-dreaming-settings" variant="link" size="sm" onPress={props.onDreamingSettings}>
-            {t("memory.tidySettings")}
+            {t("dreaming.models")}
           </Button>
         </View>
       </SheetSection>

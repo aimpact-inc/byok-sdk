@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { botId } from '@byok-sdk/bot-collaboration';
 import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
+import { mainThread } from '../host/bots/contract.ts';
 import type { ComposedHost } from '../host/compose.ts';
-import { getHeadlessRoutineHost, type HeadlessRoutineWakeResult } from '../host/routines/headless-registry.ts';
+import { getHeadlessRoutineHost } from '../host/routines/headless-registry.ts';
 import type { RoutineView } from '../host/routines/view.ts';
 import type { DesktopResultRuntime } from './result-runtime.test-support.ts';
 
-/** Monotonic clock for deterministic headless K8 routine scheduling tests. */
+/** A clock for the tests of routines without a window. It only goes forward. */
 export interface HeadlessClock {
   readonly now: () => number;
   advanceTo(targetMs: number): number;
@@ -50,8 +51,6 @@ export interface HeadlessRoutineRunNowInput {
 
 export interface HeadlessRoutineTask {
   readonly turnId: string;
-  readonly occurrenceKey: string;
-  readonly definitionVersion: number;
   readonly threadId: string;
   readonly taskId: string;
   readonly start: RuntimeOperationStartInput;
@@ -61,16 +60,14 @@ export interface HeadlessRoutineTask {
 export interface HeadlessRoutineHelper {
   readonly routine: {
     /**
-     * Creates a scheduled routine through the real K8 `thread.send` -> `bot-turn-outcome.v4` `create_routine`
-     * path (never bypassing K8 autonomy, limits, or K4 scheduling).
+     * Asks the Bot for a routine and lets it answer with one, so its mode and the limits of routines count.
      */
     create(input: HeadlessRoutineCreateInput): Promise<RoutineView>;
     /**
-     * Advances the injected monotonic clock to the routine's real K4 reserved `nextRunAt` and delivers the
-     * real K4 `DueWake` into K8, waiting until the daemon starts the routine Turn on `runtime`.
+     * Sets the clock to the `nextRunAt` of the routine, and waits until the daemon has started its turn on `runtime`.
      */
     runNow(input: HeadlessRoutineRunNowInput): Promise<HeadlessRoutineTask>;
-    /** Stages the next routine definition version through K8 `updateRoutine`. */
+    /** Changes the routine as the owner. */
     update(input: { readonly botId: string; readonly routineId: string; readonly schedule?: RoutineScheduleFields; readonly prompt?: string }): Promise<void>;
   };
 }
@@ -87,8 +84,8 @@ async function waitUntil<T>(probe: () => T | undefined | Promise<T | undefined>,
 
 /**
  * Portable headless test helper for desktop-bot-app and clean-room fork tests (#3215 / #3220).
- * Drives real K8 routine creation, K4 wake scheduling, and live daemon tool admission via an injected clock —
- * never adding a production immediate-execution Bridge RPC.
+ * Everything of it is real but the clock and
+ * the runtime. The app itself has no way to start a routine at once.
  */
 export function createRoutineHeadlessHelper(options: {
   readonly host: ComposedHost;
@@ -102,12 +99,12 @@ export function createRoutineHeadlessHelper(options: {
   const { handlers } = host.domains;
 
   const waitForRuntimeTask = async (
-    taskIdOf: () => string | undefined,
+    taskIdOf: () => Promise<string | undefined>,
     timeoutMs: number,
     label: string,
   ): Promise<{ readonly taskId: string; readonly start: RuntimeOperationStartInput; readonly session: NonNullable<ReturnType<DesktopResultRuntime['sessions']['get']>> }> =>
-    waitUntil(() => {
-      const taskId = taskIdOf();
+    waitUntil(async () => {
+      const taskId = await taskIdOf();
       if (taskId === undefined) return undefined;
       const session = runtime.sessions.get(taskId);
       const start = runtime.starts.find(entry => entry.manifest.taskId === taskId);
@@ -122,7 +119,7 @@ export function createRoutineHeadlessHelper(options: {
         const sent = await handlers['thread.send']({
           actionId: `headless-create-routine-${randomUUID()}`,
           botId: input.botId,
-          threadId: mainThreadId(input.botId),
+          threadId: mainThread(botId(input.botId)),
           text: `Schedule routine: ${input.prompt}`,
         });
         const running = await waitForRuntimeTask(
@@ -145,11 +142,11 @@ export function createRoutineHeadlessHelper(options: {
           const list = await handlers['routine.list']({ botId: input.botId });
           const created = list.find(row => !beforeIds.has(row.id));
           if (created !== undefined) return created;
-          if (handle.turnConcluded(sent.turnId)) {
-            throw new Error(`K8 concluded Turn ${sent.turnId} without creating a routine (check Bot autonomy or routine limits)`);
+          if (await handle.turnConcluded(sent.turnId)) {
+            throw new Error(`Turn ${sent.turnId} ended without creating a routine (check Bot autonomy or routine limits)`);
           }
           return undefined;
-        }, defaultTimeoutMs, `K8 to commit routine created by Turn ${sent.turnId}`);
+        }, defaultTimeoutMs, `the routine that Turn ${sent.turnId} creates`);
       },
 
       async runNow(input: HeadlessRoutineRunNowInput): Promise<HeadlessRoutineTask> {
@@ -164,7 +161,7 @@ export function createRoutineHeadlessHelper(options: {
         }
         const dueAt = Math.max(clock.now(), routine.nextRunAt);
         clock.advanceTo(dueAt);
-        const wake: HeadlessRoutineWakeResult = await handle.deliverScheduledWake(input.botId, input.routineId, dueAt);
+        const wake = await handle.deliverScheduledWake(input.routineId, routine.nextRunAt);
         const started = await waitForRuntimeTask(
           () => handle.taskIdForTurn(wake.turnId),
           timeoutMs,
@@ -177,7 +174,7 @@ export function createRoutineHeadlessHelper(options: {
       },
 
       async update(input) {
-        await handle.updateRoutine(input.botId, {
+        await handle.updateRoutine({
           routineId: input.routineId,
           ...(input.schedule === undefined ? {} : { schedule: input.schedule }),
           ...(input.prompt === undefined ? {} : { prompt: input.prompt }),

@@ -175,7 +175,7 @@ function markViewedWhileShown(shown: () => ThreadView | undefined): void {
   });
 }
 
-/** K8's limit of a thread title, in code points (ADR-057, `THREAD_TITLE_MAX_LENGTH`). */
+/** The Host's limit of a thread title, in code points (ADR-057, `THREAD_TITLE_MAX_LENGTH`). */
 const TITLE_MAX = 80;
 
 /**

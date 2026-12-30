@@ -40,7 +40,7 @@ import {
   type PhoneRemoteMethod,
   type RemoteBridgeHost,
 } from './remote-bridge.ts';
-import type { ConnectChange, MobileRemoteActivePairingView, MobileRemoteView } from './types.ts';
+import type { MobileRemoteChange, MobileRemoteActivePairingView, MobileRemoteView } from './types.ts';
 
 const DEFAULT_PAIRING_TTL_MS = 10 * 60 * 1000;
 const HANDSHAKE_IDLE_TIMEOUT_MS = 15_000;
@@ -237,8 +237,8 @@ export class MobileRemoteService {
     };
   }
 
-  setEnabled(enabled: boolean): Promise<ConnectChange<MobileRemoteView>> {
-    const work = this.#queue.then(async (): Promise<ConnectChange<MobileRemoteView>> => {
+  setEnabled(enabled: boolean): Promise<MobileRemoteChange<MobileRemoteView>> {
+    const work = this.#queue.then(async (): Promise<MobileRemoteChange<MobileRemoteView>> => {
       if (this.#closed) {
         return { ok: false, code: 'mobile_unavailable', message: 'Host remote service is closed' };
       }
@@ -282,9 +282,9 @@ export class MobileRemoteService {
     return work;
   }
 
-  startPairing(rawHostUrl: string): Promise<ConnectChange<MobileRemoteView>> {
+  startPairing(rawHostUrl: string): Promise<MobileRemoteChange<MobileRemoteView>> {
     const hostUrl = normalizeHttpsUrl(rawHostUrl);
-    const work = this.#queue.then(async (): Promise<ConnectChange<MobileRemoteView>> => {
+    const work = this.#queue.then(async (): Promise<MobileRemoteChange<MobileRemoteView>> => {
       if (this.#closed) {
         return { ok: false, code: 'mobile_unavailable', message: 'Host remote service is closed' };
       }
@@ -323,8 +323,8 @@ export class MobileRemoteService {
     return work;
   }
 
-  cancelPairing(): Promise<ConnectChange<MobileRemoteView>> {
-    const work = this.#queue.then(async (): Promise<ConnectChange<MobileRemoteView>> => {
+  cancelPairing(): Promise<MobileRemoteChange<MobileRemoteView>> {
+    const work = this.#queue.then(async (): Promise<MobileRemoteChange<MobileRemoteView>> => {
       if (this.#activePairing !== undefined) {
         this.#clearActivePairing();
         this.#deps.changed();
@@ -335,8 +335,8 @@ export class MobileRemoteService {
     return work;
   }
 
-  revokePhone(phoneId: string): Promise<ConnectChange<MobileRemoteView>> {
-    const work = this.#queue.then(async (): Promise<ConnectChange<MobileRemoteView>> => {
+  revokePhone(phoneId: string): Promise<MobileRemoteChange<MobileRemoteView>> {
+    const work = this.#queue.then(async (): Promise<MobileRemoteChange<MobileRemoteView>> => {
       if (this.#closed) {
         return { ok: false, code: 'mobile_unavailable', message: 'Host remote service is closed' };
       }

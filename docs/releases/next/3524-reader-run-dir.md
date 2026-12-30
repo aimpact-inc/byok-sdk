@@ -1,9 +1,9 @@
 ## Reader run directories derived from validated IDs (#3524)
 
-`AgentHomeManager.acquireExecution()` no longer accepts a caller-supplied filesystem path (`runDirectory`), and `AgentHomeExecutionLeaseManager.acquire()` no longer accepts a raw `cwd` override. Both derive reader run directories exclusively from validated task or run names under `<home>/.byok/runs/<name>`, and reject trailing `.` characters for Windows parity with `byok-rust`.
+`AgentHomeManager.acquireExecution()`, now of `@byok-sdk/device`, takes no path (`runDirectory`) any more. It makes the directory of a reader itself, `<home>/.byok/runs/<name>`, from the id of the task or from the name of an earlier run. A name that ends with `.` is refused, because Windows drops the dot. This concerns you only when you call `AgentHomeManager` yourself.
 
 **Host steps:**
 
-1. Replace any `runDirectory` argument passed to `AgentHomeManager.acquireExecution()` with `readerRunName` (a single validated run segment, allowed only on resumed `memory-reader` executions with `sessionRef`). Fresh `memory-reader` executions derive their directory from `taskId`.
-2. Replace any `cwd` argument passed to `AgentHomeExecutionLeaseManager.acquire()` with `readerRunName` (optional; defaults to `taskId` for `memory-reader` executions).
-3. Ensure reader task IDs do not end with `.`.
+1. Give `readerRunName` in place of `runDirectory`: one name, without a path, and only when a `memory-reader` execution goes on with a `sessionRef`. A fresh one takes its directory from `taskId`.
+2. Do not end the id of a reader task with `.`.
+3. It works when `cwd` of the execution is the directory below `<home>/.byok/runs/`.

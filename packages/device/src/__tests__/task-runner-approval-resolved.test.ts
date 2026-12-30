@@ -26,7 +26,7 @@ const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT
  * connection) via `requestApproval`/`handleEnvelope` and a plain `sent`
  * array, stubbing every `TaskRunnerDeps` field as its siblings do.
  *
- * A full end-to-end pass (real daemon, real `@byok-sdk/server`, real capability
+ * A full end-to-end pass (real daemon, a real Host, real capability
  * negotiation over a real handshake, real local-CLI-equivalent resolve) is
  * `real-server-approval-resolved-e2e.test.ts`.
  */

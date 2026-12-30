@@ -24,7 +24,7 @@ import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execut
  *   and check". Every step is either awaited or gated.
  *
  * Points 5 and 6 straddle the cloud boundary, so they run against the real
- * `@byok-sdk/cloud` composition over a real socket (the S3a fixture) rather than
+ * Host over a real socket rather than
  * a double — the claim being made is about the CLOUD's idempotency absorbing
  * a local retry, and a fake cloud would be asserting the test's own beliefs.
  */
@@ -32,6 +32,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { type Envelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import type { AttemptId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { AuthManager } from '../daemon/auth-manager';
@@ -45,6 +46,7 @@ import {
 } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { submitAgentRun, terminalBytes, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
@@ -272,14 +274,14 @@ describe('S3.4 crash matrix, points 1-6', () => {
 
     /** Drives one real task to `task.complete` through a journaling daemon against the real cloud, and hands back everything both sides recorded. */
     async function runOneTaskToTerminal(): Promise<{
-      taskId: string;
+      taskId: AttemptId;
       storeDir: string;
       terminal: Envelope;
       accessToken: string;
       cloudHandle: RealCloudHandle;
       journalHandle: SqliteLocalTaskJournal;
     }> {
-      cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, mailboxFallbackMs: 20 });
+      cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, rereadMs: 20 });
       const storeDir = await store('byok-crash-cloud-store-');
       const adapter = new StubRuntimeAdapter();
       // The journal is injected so this test owns its lifetime — it has to
@@ -306,22 +308,20 @@ describe('S3.4 crash matrix, points 1-6', () => {
       const record = await daemon.pair(pairing.code);
       await daemon.start();
 
-      const offer = await cloud.submitFreshAgent(record.deviceId, { instruction: 'do it, then crash around it' });
+      const { run, attempt } = await submitAgentRun(cloud, { deviceId: record.deviceId, instruction: 'do it, then crash around it' });
       await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), { timeout: 10_000 });
       adapter.sessions[0]?.emit({ type: 'progress', text: 'working' });
       adapter.sessions[0]?.emit({ type: 'turn_end' });
-      await vi.waitFor(async () => {
-        expect((await cloud?.readTaskAttempt(offer.taskId))?.status).toBe('complete');
-      }, { timeout: 10_000 });
+      expect(await waitForConclusion(cloud, run, 10_000)).toMatchObject({ kind: 'completed' });
 
-      const body = await cloud.readTerminalBody(offer.taskId);
+      const body = await terminalBytes(cloud, attempt);
       // The access token lives only in the daemon's memory (#2045): exchange one from the stored enrollment.
       const deviceAuth = new AuthManager({ serverUrl: cloud.url, store: createTestDeviceStore(storeDir, undefined, 'test-product') });
       await deviceAuth.loadExisting();
       const accessToken = await deviceAuth.getValidAccessToken();
       await deviceAuth.stop();
       return {
-        taskId: offer.taskId,
+        taskId: attempt,
         storeDir,
         terminal: decodeEnvelope(body ?? ''),
         accessToken,
@@ -350,8 +350,8 @@ describe('S3.4 crash matrix, points 1-6', () => {
       const [row] = readRows(storeDir, 'SELECT task_id, terminal_type, payload_hash, truth_state FROM journal_terminal');
       expect(row).toMatchObject({ task_id: taskId, terminal_type: 'complete', payload_hash: journalHash(encodeEnvelope(terminal)) });
 
-      const receiptBefore = await cloudHandle.readTerminalBody(taskId);
-      const attemptBefore = await cloudHandle.readTaskAttempt(taskId);
+      const receiptBefore = await terminalBytes(cloudHandle, taskId);
+      const attemptBefore = await cloudHandle.runs.attempt(cloudHandle.tenant, taskId);
 
       // The retry a daemon that crashed in this window performs on restart.
       expect(await resendTerminal(cloudHandle, accessToken, terminal)).toBe(200);
@@ -359,8 +359,8 @@ describe('S3.4 crash matrix, points 1-6', () => {
 
       // No duplicate side effect: first terminal wins, byte-for-byte, and the
       // attempt did not move.
-      expect(await cloudHandle.readTerminalBody(taskId)).toBe(receiptBefore);
-      expect(await cloudHandle.readTaskAttempt(taskId)).toEqual(attemptBefore);
+      expect(await terminalBytes(cloudHandle, taskId)).toBe(receiptBefore);
+      expect(await cloudHandle.runs.attempt(cloudHandle.tenant, taskId)).toEqual(attemptBefore);
       // No lost task, stable recovery status: a task with a terminal is not
       // "in the middle of something", before or after the retry.
       expect(await journalHandle.listRecoverable()).toEqual([]);
@@ -370,7 +370,7 @@ describe('S3.4 crash matrix, points 1-6', () => {
     it('6: receipt confirmation is idempotent after the cloud has accepted the immutable terminal', async () => {
       const { taskId, storeDir, terminal, cloudHandle, journalHandle } = await runOneTaskToTerminal();
       const payloadHash = journalHash(encodeEnvelope(terminal));
-      const receiptBefore = await cloudHandle.readTerminalBody(taskId);
+      const receiptBefore = await terminalBytes(cloudHandle, taskId);
 
       // The cloud has the receipt; the local "confirmed" mark had not been
       // written when the process died. On restart the daemon replays it — and,
@@ -401,7 +401,7 @@ describe('S3.4 crash matrix, points 1-6', () => {
       expect(rows[0]).toMatchObject({ task_id: taskId, payload_hash: payloadHash, truth_state: 'confirmed' });
       // Protected data untouched, and the cloud's own first fact is unchanged
       // by anything the local replay did.
-      expect(await cloudHandle.readTerminalBody(taskId)).toBe(receiptBefore);
+      expect(await terminalBytes(cloudHandle, taskId)).toBe(receiptBefore);
       expect(countRows(storeDir, 'journal_envelope')).toBeGreaterThan(0);
 
       // Stable recovery status across a restart of the journal itself.

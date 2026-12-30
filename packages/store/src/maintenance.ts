@@ -6,43 +6,10 @@ import type {
 } from '@byok-sdk/kernel';
 import { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from './crypto/device-proof-bounds.js';
 import { ByokCloudError } from './errors.js';
-import type { TaskArchiveStepCounts } from './task-archive.js';
 
-export interface RetentionPolicy {
-  readonly mailboxAckedRetentionMs: bigint;
-  readonly mailboxUnackedRetentionMs: bigint;
-  /**
-   * How long a dead letter stays queryable after it expired. The reap cutoff is
-   * `now - mailboxUnackedRetentionMs - mailboxDeadLetterRetentionMs` on
-   * `appended_at`; each device's highest-seq dead letter is kept regardless,
-   * as the `recoverableFrom` floor.
-   */
-  readonly mailboxDeadLetterRetentionMs: bigint;
-  readonly requestReceiptRetentionMs: bigint;
-  readonly objectOrphanGraceMs: bigint;
-  /**
-   * How long a terminal task keeps its bodies (#1120). A task whose
-   * `archive_after` (its terminal instant) is older is archived: its bodies
-   * become tombstones and its board item goes, while the task row and the
-   * tombstoned receipts stay as its identity fence. At least
-   * `mailboxUnackedRetentionMs + mailboxDeadLetterRetentionMs`, so no archived
-   * task still has a delivery the mailbox would replay.
-   */
-  readonly terminalTaskArchiveMs: bigint;
-}
-export const DEFAULT_RETENTION_POLICY: RetentionPolicy = Object.freeze({
-  mailboxAckedRetentionMs: 86_400_000n,
-  mailboxUnackedRetentionMs: 7n * 86_400_000n,
-  mailboxDeadLetterRetentionMs: 30n * 86_400_000n,
-  requestReceiptRetentionMs: 86_400_000n,
-  objectOrphanGraceMs: 86_400_000n,
-  terminalTaskArchiveMs: 90n * 86_400_000n,
-});
-export const DEFAULT_MAINTENANCE_LIMIT = 500;
-export const MAINTENANCE_STEPS = Object.freeze([
-  'mailbox', 'tasks', 'receipts', 'nonces', 'pairingCodes', 'presence',
-  'agentMessageDraft', 'deviceAssertionReplay', 'quota', 'objects', 'proofReceipts',
-] as const);
+export type MaintenanceStep =
+  | 'nonces' | 'pairingCodes' | 'presence' | 'agentMessageDraft' | 'deviceAssertionReplay' | 'quota' | 'objects' | 'proofReceipts';
+
 /** Receipts of used device-proof request ids recorded before `recordedBefore` are removed. */
 export interface ProofReceiptCollectExpiredInput extends CollectExpiredInput {
   readonly recordedBefore: string;
@@ -79,7 +46,6 @@ export function resolveProofReceiptRetention(input: ProofReceiptRetentionOptions
   }
   return Object.freeze({ authority: input.authority, proofReceiptRetentionMs });
 }
-export type MaintenanceStep = typeof MAINTENANCE_STEPS[number];
 export type MaintenanceStepReport =
   | ({ readonly step: MaintenanceStep; readonly status: 'ok' } & CollectExpiredResult)
   | {
@@ -92,7 +58,6 @@ export type MaintenanceStepReport =
       /** Absent when a failed remainder probe left this unknown. */
       readonly more?: boolean;
     }
-  | ({ readonly step: 'tasks'; readonly status: 'ok' } & TaskArchiveStepCounts)
   | { readonly step: 'deviceAssertionReplay'; readonly status: 'not-configured' }
   | { readonly step: 'agentMessageDraft'; readonly status: 'ok' };
 export interface MaintenanceReport {
@@ -102,26 +67,4 @@ export interface MaintenanceReport {
   readonly startedAt: string;
   readonly finishedAt: string;
   readonly steps: readonly MaintenanceStepReport[];
-}
-export interface MaintenanceInput {
-  readonly tenant: TenantId;
-  readonly now: string;
-  readonly policy: RetentionPolicy;
-  readonly limit?: number;
-}
-export function resolveRetentionPolicy(input: Partial<RetentionPolicy> = {}): RetentionPolicy {
-  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
-    throw new ByokCloudError('maintenance_invalid_input', 'Retention policy must be an object.');
-  }
-  const policy = { ...DEFAULT_RETENTION_POLICY, ...input };
-  for (const key of Object.keys(DEFAULT_RETENTION_POLICY) as (keyof RetentionPolicy)[]) {
-    if (typeof policy[key] !== 'bigint' || policy[key] <= 0n || policy[key] > BigInt(Number.MAX_SAFE_INTEGER)) {
-      throw new ByokCloudError('maintenance_invalid_input', key + ' must be positive bigint milliseconds within the safe timestamp range.');
-    }
-  }
-  if (policy.terminalTaskArchiveMs < policy.mailboxUnackedRetentionMs + policy.mailboxDeadLetterRetentionMs) {
-    throw new ByokCloudError('maintenance_invalid_input',
-      'terminalTaskArchiveMs must be at least mailboxUnackedRetentionMs + mailboxDeadLetterRetentionMs.');
-  }
-  return Object.freeze(policy);
 }

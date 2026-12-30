@@ -81,49 +81,6 @@ export function runTimestampConformance(factory: CoreCompositionFactory): void {
       });
     });
 
-    it('rejects non-canonical mailbox retention cutoffs before deleting anything', async () => {
-      await withComposition(factory, async ({ stores }) => {
-        const canonical = '2999-01-01T00:00:00.000Z';
-        for (const candidate of NON_CANONICAL) {
-          const badAcked = await captureError(
-            stores.mailbox.collectExpired(TENANT_A, { now: '2999-01-01T00:00:00.000Z', limit: 500,
-              ackedBefore: candidate,
-              expireUnackedBefore: canonical,
-              reapDeadLettersBefore: '1970-01-01T00:00:00.000Z',
-            }),
-          );
-          expect(
-            isCoreError(badAcked, 'timestamp_not_canonical'),
-            `expected ackedBefore ${JSON.stringify(candidate)} to be rejected`,
-          ).toBe(true);
-
-          const badUnacked = await captureError(
-            stores.mailbox.collectExpired(TENANT_A, { now: '2999-01-01T00:00:00.000Z', limit: 500,
-              ackedBefore: canonical,
-              expireUnackedBefore: candidate,
-              reapDeadLettersBefore: '1970-01-01T00:00:00.000Z',
-            }),
-          );
-          expect(
-            isCoreError(badUnacked, 'timestamp_not_canonical'),
-            `expected expireUnackedBefore ${JSON.stringify(candidate)} to be rejected`,
-          ).toBe(true);
-
-          const badReap = await captureError(
-            stores.mailbox.collectExpired(TENANT_A, { now: '2999-01-01T00:00:00.000Z', limit: 500,
-              ackedBefore: canonical,
-              expireUnackedBefore: canonical,
-              reapDeadLettersBefore: candidate,
-            }),
-          );
-          expect(
-            isCoreError(badReap, 'timestamp_not_canonical'),
-            `expected reapDeadLettersBefore ${JSON.stringify(candidate)} to be rejected`,
-          ).toBe(true);
-        }
-      });
-    });
-
     it('accepts the output of the composition clock as canonical', async () => {
       // The store-produced side of the contract: whatever a composition emits
       // must be feedable straight back in, or the format pin is unusable.
@@ -136,11 +93,6 @@ export function runTimestampConformance(factory: CoreCompositionFactory): void {
         });
         expect(written.downgradeGraceUntil).toBe(now);
         await stores.objects.list(TENANT_A, { deletePendingBefore: now });
-        await stores.mailbox.collectExpired(TENANT_A, { now: '2999-01-01T00:00:00.000Z', limit: 500,
-          ackedBefore: now,
-          expireUnackedBefore: now,
-          reapDeadLettersBefore: now,
-        });
       });
     });
   });

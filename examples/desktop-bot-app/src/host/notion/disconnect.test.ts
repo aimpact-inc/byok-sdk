@@ -18,7 +18,7 @@ it.each(['connected', 'none'] as const)('checks local state (%s) before clearing
   });
   const { handlers } = createNotionDomain(service);
   try {
-    store.saveBot({ id: 'b1', name: 'Research Bot', role: 'Research', persona: '', model: 'pi' }, () => {});
+    store.saveBot({ id: 'b1', name: 'Research Bot', role: 'Research', persona: '', model: 'pi' });
     store.setBotConnector('b1', 'notion', true);
     store.setNotionRoot('root');
     const receipt = store.setNotionSaved({ botId: 'b1', artifactKey: 'r1', kind: 'report' },

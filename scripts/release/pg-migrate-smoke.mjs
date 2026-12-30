@@ -175,12 +175,10 @@ try {
       `  assert.deepEqual([...second.alreadyApplied], expected, 'second run must recognise every migration');\n` +
       `  const verified = await verifyMigrations(emptyPool, directory);\n` +
       `  assert.deepEqual(verified.map((row) => row.version), expected, 'verifyMigrations must accept the migrated schema');\n` +
-      `  const epoch = await emptyPool.query('SELECT epoch FROM byok_wire_epoch WHERE singleton');\n` +
-      `  assert.deepEqual(epoch.rows, [{ epoch: 9 }], 'empty installs must start on wire v9');\n` +
-      `  const taskColumns = await emptyPool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'task' AND column_name IN ('claimed_runtime', 'claimed_harness_id', 'settlement_kind') ORDER BY column_name");\n` +
-      `  assert.deepEqual(taskColumns.rows.map((r) => r.column_name), ['claimed_harness_id', 'settlement_kind'], 'task table must expose claimed_harness_id and settlement_kind');\n` +
-      `  const step4Tables = await emptyPool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('runs', 'requests', 'queues', 'extension_rows', 'extension_places', 'actions') ORDER BY table_name");\n` +
-      `  assert.deepEqual(step4Tables.rows.map((r) => r.table_name), ['actions', 'extension_places', 'extension_rows', 'queues', 'requests', 'runs'], 'co-frozen Step 4 tables must exist');\n` +
+      `  const epoch = await emptyPool.query('SELECT epoch, generation FROM byok_wire_epoch WHERE singleton');\n` +
+      `  assert.deepEqual(epoch.rows, [{ epoch: 9, generation: 1 }], 'empty installs must start on wire v9 with this schema');\n` +
+      `  const runTables = await emptyPool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('runs', 'requests', 'queues', 'mailbox', 'streams', 'extension_rows', 'extension_places') ORDER BY table_name");\n` +
+      `  assert.deepEqual(runTables.rows.map((r) => r.table_name), ['extension_places', 'extension_rows', 'mailbox', 'queues', 'requests', 'runs', 'streams'], 'the tables of the runs and of the extensions must exist');\n` +
       `  const replay = new PostgresDeviceAssertionReplayAuthority(emptyPool);\n` +
       `  const replayInput = { tenantId: 'tenant-empty', issuer: 'https://api.example.com', productId: 'product-empty', deviceId: 'device-empty', audience: 'connector-binding', schema: DEVICE_ASSERTION_SCHEMA_ID, jti: 'AAAAAAAAAAAAAAAAAAAAAA', expiresAt: '2099-01-01T00:00:00.000Z' };\n` +
       `  const replayResults = await Promise.all(Array.from({ length: 64 }, () => replay.consume(replayInput)));\n` +

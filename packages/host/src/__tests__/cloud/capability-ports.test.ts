@@ -1,24 +1,24 @@
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import type { CapabilityDeclaration } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';
 import { CLOUD_CAPABILITIES, capabilityDeclarationForPorts, fullCapabilityDeclaration, type CapabilityPorts } from '../../capabilities';
-import { createByokCloud } from '../../cloud';
+import { App } from '../../app/app';
+import { Runs } from '../../runs/runs';
 import { createWebCrypto } from '../../auth/web-crypto';
-import { createInProcessMailboxWake } from '@byok-sdk/store';
 import { createSqliteStores } from './support/sqlite-cloud';
 
 /** Every capability port, each with the capability it is bound to. Presence is all the check reads. */
 const PORTS = [
   { capability: CLOUD_CAPABILITIES.blobsContentProxy, names: ['blobContentProxy'] },
   { capability: CLOUD_CAPABILITIES.truthRecords, names: ['truthCommitter', 'truthObjectDownloads'] },
-  // A store of the composition, so it travels in `cloud` (#2267).
-  { capability: CLOUD_CAPABILITIES.e2eeMember, names: ['cloud.e2eeMember'] },
+  // A store of the composition, so it travels in `stores` (#2267).
+  { capability: CLOUD_CAPABILITIES.e2eeMember, names: ['stores.e2eeMember'] },
 ].map((row) => ({ ...row, ports: supply(row.names) }));
 
-/** Placeholder ports for `names`, where `cloud.e2eeMember` goes into the `cloud` stores. */
+/** Placeholder ports for `names`, where `stores.e2eeMember` goes into the stores. */
 function supply(names: readonly string[]): CapabilityPorts {
-  return Object.fromEntries(names.map((name) => (name === 'cloud.e2eeMember' ? ['cloud', { e2eeMember: {} }] : [name, {}]))) as CapabilityPorts;
+  return Object.fromEntries(names.map((name) => (name === 'stores.e2eeMember' ? ['stores', { e2eeMember: {} }] : [name, {}]))) as CapabilityPorts;
 }
 
 const clock = createMutableClock();
@@ -26,16 +26,16 @@ const crypto = createWebCrypto();
 const composition = createSqliteStores(clock, crypto);
 
 function cloudWith(capabilities: CapabilityDeclaration, ports: CapabilityPorts) {
-  return createByokCloud({
-    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
-    mailboxWake: createInProcessMailboxWake(),
+  return new App({
+    runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft, board: composition.core.board }),
     core: composition.core,
+    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
     crypto,
     tokenSigner: createHmacTokenSigner(new Uint8Array(32), clock),
     clock,
     capabilities,
     ...ports,
-    cloud: { ...composition.cloud, ...ports.cloud },
+    stores: { ...composition.cloud, ...ports.stores },
   });
 }
 
@@ -75,7 +75,7 @@ describe('capability declaration ⇄ ports, both directions (#1096)', () => {
     expect(() => cloudWith(without(without(all, CLOUD_CAPABILITIES.blobsContentProxy), CLOUD_CAPABILITIES.e2eeMember), allPorts))
       .toThrowError(expect.objectContaining({
         code: 'capability_port_undeclared',
-        message: expect.stringMatching(/blobContentProxy \(blobs\.contentproxy\).*cloud\.e2eeMember \(e2ee\.member\)/),
+        message: expect.stringMatching(/blobContentProxy \(blobs\.contentproxy\).*stores\.e2eeMember \(e2ee\.member\)/),
       }));
   });
 

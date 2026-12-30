@@ -1,4 +1,3 @@
-import type { BotProviderSettings, ProviderConfiguration, ProviderSettings, ThreadModelPick } from '@byok-sdk/bot-collaboration';
 import type {
   DaemonLifecycle,
   McpToolsetRefusalCode,
@@ -12,13 +11,34 @@ import type {
   RuntimeObservation,
   SkillEntryStatus,
 } from '@byok-sdk/runtime';
-import type {
-  EffectiveModelProfile,
-  ModelClassification,
-  ModelProfileOverlay,
-} from '@byok-sdk/bot-collaboration';
+import type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay } from '../keys/model-profiles.ts';
 
-export type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay, BotProviderSettings, ProviderConfiguration, ProviderSettings, ThreadModelPick };
+export type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay };
+
+/** Which models the Bots of the app can use, and which of them leads a main thread. */
+export interface ProviderSettings {
+  /** The model of the main threads. */
+  readonly coordinator?: string;
+  /** What the owner changed about a model, by the id of the model. */
+  readonly overlays?: Readonly<Record<string, ModelProfileOverlay>>;
+}
+
+/** The model that the owner picked for the new threads of a Bot. It runs in the same runtime as the coordinator of the Bot. */
+export interface ThreadModelPick {
+  readonly model: string;
+  readonly effort?: string;
+}
+
+export interface BotProviderSettings extends ProviderSettings {
+  /** Without it, the Bot picks a model for each new thread. An open thread keeps the one that it has. */
+  readonly threadModel?: ThreadModelPick;
+}
+
+/** What Settings, Providers saves. The row area `desktop.providers` of the Host holds it, and nothing else does. */
+export interface ProviderConfiguration extends ProviderSettings {
+  /** What a Bot has instead of the settings of the app, by the id of the Bot. */
+  readonly bots?: Readonly<Record<string, BotProviderSettings>>;
+}
 
 /** Optional params for `settings.device`; `checkAuth: true` runs one fresh detection with the login probe. */
 export interface DeviceParams {
@@ -73,10 +93,9 @@ export interface DeviceView {
   readonly doctor: { readonly generatedAt: string; readonly worst: DeviceDiagnosticStatus; readonly checks: readonly DeviceDiagnosticCheck[] };
 }
 
-/** The global dreaming switch and the `models` list K8's `dreaming` option takes (ADR-0049 D2: off by default). */
+/** Which models tidy the memory of the Bots. Whether a Bot does it, and when, is a setting of the Bot: `bot.setDreaming`. */
 export interface DreamingSetting {
-  readonly enabled: boolean;
-  /** Host model template names, preferred first. */
+  /** Model ids, the preferred one first. Empty: each Bot uses its own model. */
   readonly models: readonly string[];
 }
 
@@ -204,7 +223,7 @@ export type SkillsMutationResult =
   | SkillRefusal<'skill_already_saved' | 'skill_not_saved' | 'skill_library_full' | 'skill_owned_by_plugin' | SkillRegistryErrorCode>
   | (SkillRefusal<'skill_in_use'> & { readonly bots: readonly SkillBot[] });
 
-/** Sanitized subscription quota reading stored in K8's ledger (ADR-064 D5; never carries account PII). */
+/** The last reading of the quota of a subscription. It never names the account. */
 export interface ProviderQuotaSummary {
   readonly kind: 'available' | 'reauth_required' | 'unavailable' | 'unsupported' | 'read_failed';
   readonly readAt: number;
@@ -216,16 +235,18 @@ export interface ProviderQuotaSummary {
   }[];
 }
 
-/** An active runtime quota-exhaustion mark recorded on K8's ledger (`until > now`, ADR-064 D5). */
+/** A model that has used up its quota, from the row area `desktop.quota`. It is shown until `until`. */
 export interface ProviderExhaustionView {
   readonly deviceId: string;
   readonly provider: string;
+  /** When it can work again, epoch ms: what the vendor said, or else the time after which the Host tries it again. */
   readonly until: number;
+  /** The turn that found out. */
   readonly turnId: string;
   readonly scope?: 'account' | 'model' | 'unknown';
 }
 
-/** One catalog model template with its runtime capabilities, effective App profile, quota and exhaustion state (ADR-064 D3–D6). */
+/** One catalog model template with its runtime capabilities, effective App profile, quota and exhaustion state. */
 export interface ProviderModelView {
   readonly id: string;
   readonly label: string;
@@ -246,7 +267,7 @@ export interface ProviderModelView {
   /** Whether the runtime admits this row's catalog template now; false when there is no template. */
   readonly admitted: boolean;
   readonly keyProfile: boolean;
-  /** App-level merged effective profile (`mergeModelProfileBase(modelProfile, logicalModelId, configuration.overlays?.[id])`). */
+  /** The profile of the model with what the owner changed for the whole app. */
   readonly effective: EffectiveModelProfile;
   /** Latest sanitized quota read for `(deviceId, runtime)`, when present. */
   readonly quota?: ProviderQuotaSummary;
@@ -254,10 +275,10 @@ export interface ProviderModelView {
   readonly exhausted?: ProviderExhaustionView;
 }
 
-/** Provider settings view for Settings › Providers and Edit Bot › Providers (ADR-064 D3, D5, D6). */
+/** Provider settings view for Settings › Providers and Edit Bot › Providers. */
 export interface ProvidersView {
   readonly deviceId: string;
-  /** Stored App defaults and per-Bot overrides owned by K8's ledger (no second store). */
+  /** What the owner saved. */
   readonly configuration: ProviderConfiguration;
   readonly models: readonly ProviderModelView[];
   readonly exhausted: readonly ProviderExhaustionView[];

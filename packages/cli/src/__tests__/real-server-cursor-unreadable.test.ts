@@ -9,7 +9,8 @@ import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-
 import { DaemonHaltError } from '@byok-sdk/device';
 import { resetDeviceCursor, DeviceCursorResetError } from '../diagnostics/device-doctor';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { type RealServerHandle, startRealServer, submitAgentTask, waitForTaskResult } from '../../../device/src/__tests__/fixtures/real-server';
+import { submitAgentRun, waitForConclusion } from '../../../device/src/__tests__/fixtures/agent-run';
+import { type RealServerHandle, startRealServer, waitForConnected } from '../../../device/src/__tests__/fixtures/real-server';
 
 const LONG_POLL_DAEMON_OPTIONS = {
   longPoll: { retryDelayMs: 20, idleDelayMs: 20 },
@@ -24,10 +25,10 @@ async function cursorFile(storeDir: string): Promise<string> {
 /**
  * #1121: a damaged cursor file halts startup with `cursor_unreadable` instead
  * of reading as a fresh device. The operator resets it to 0 and the next
- * start replays what the server retains: work this device already finished is
+ * start replays what the Host retains: work this device already finished is
  * not run again, and new work still arrives.
  */
-describe('an unreadable delivery cursor halts until the operator resets it (real @byok-sdk/server)', () => {
+describe('an unreadable delivery cursor halts until the operator resets it (real Host)', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
   const roots: string[] = [];
@@ -51,15 +52,12 @@ describe('an unreadable delivery cursor halts until the operator resets it (real
     daemon = createDaemonWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
     const record = await daemon.pair((await real.createPairingCode()).code);
     await daemon.start();
-    const connected = () => vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find(machine => machine.deviceId === record.deviceId)?.connected).toBe(true);
-    });
-    await connected();
+    await waitForConnected(real, record.deviceId);
 
-    const first = await submitAgentTask(real, { taskId: 'task-before-corruption', deviceId: record.deviceId, instruction: 'before corruption' });
+    const first = await submitAgentRun(real.host, { deviceId: record.deviceId, instruction: 'before corruption' });
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), { timeout: 5_000 });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
-    expect((await waitForTaskResult(real, first)).state).toBe('Complete');
+    expect(await waitForConclusion(real.host, first.run)).toMatchObject({ kind: 'completed' });
     const file = await cursorFile(storeDir);
     await vi.waitFor(async () => expect(JSON.parse(await fs.readFile(file, 'utf8')).cursor).toBeGreaterThan(0));
 
@@ -85,14 +83,14 @@ describe('an unreadable delivery cursor halts until the operator resets it (real
     daemon = resumed;
     await resumed.start();
     expect(resumed.status().lifecycle.phase).toBe('running');
-    await connected();
+    await waitForConnected(real, record.deviceId);
 
     // The replay from 0 is delivered in seq order ahead of this new offer, so
     // once the new task has started, the finished one would have started too.
-    const second = await submitAgentTask(real, { taskId: 'task-after-reset', deviceId: record.deviceId, instruction: 'after reset' });
+    const second = await submitAgentRun(real.host, { deviceId: record.deviceId, instruction: 'after reset' });
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(2), { timeout: 5_000 });
     adapter.sessions[1]!.emit({ type: 'turn_end' });
-    expect((await waitForTaskResult(real, second)).state).toBe('Complete');
+    expect(await waitForConclusion(real.host, second.run)).toMatchObject({ kind: 'completed' });
     expect(adapter.startCalls.map(call => String(call.task.instruction).split('\n').at(-1))).toEqual(['before corruption', 'after reset']);
     await vi.waitFor(async () => expect(JSON.parse(await fs.readFile(file, 'utf8')).cursor).toBeGreaterThan(0));
   }, 20000);

@@ -5,5 +5,5 @@
   "source": "module.sdk.bot-collaboration",
   "target": "module.sdk.host",
   "synchrony": "synchronous",
-  "intent": "Build Bot collaboration turns and row storage on the Host execution core."
+  "intent": "Run the turns, routines and dreams of a Bot as runs of the Host."
 }

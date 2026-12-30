@@ -1,7 +1,6 @@
 import type { CliConnectionState } from './cli-connectors.ts';
 /**
- * The bot bridge domain (#2711, ADR-057): a Bot's profile, archive, memory and Library. Methods are named `bot.<verb>`; the
- * Host handlers live in `src/host/k8/domain.ts`.
+ * One Bot: its profile, archive, memory and Library. The handlers are in `src/host/bots/domain.ts`.
  */
 import type { BotAutonomyView } from '../../host/autonomy/view.ts';
 import type { BotMemory } from '../../host/conversation/types.ts';
@@ -10,14 +9,8 @@ import type { SkillRefusal, SkillsSelectionRefusal } from '../../host/settings/t
 import type { BotConnector, BotProfile, BotResource } from '../../host/store/types.ts';
 import type { BridgeDomain } from '../domain.ts';
 
-/**
- * Params for `bot.save`: omitted optional fields (`preset`, `toolsets`, `skills`, `dreaming`, `autonomy`) leave the
- * Bot's stored values unchanged on edit. Creating a new Bot requires `autonomy` (`'auto'` or `'observe'`), applied in
- * the same command with no implicit default.
- */
-export interface SaveBotParams extends Omit<BotProfile, 'dreaming'> {
-  /** Absent leaves the saved value, `false` opts the Bot out of dreaming and `true` clears the opt-out. */
-  readonly dreaming?: boolean;
+/** Params for `bot.save`. On an edit, an omitted optional field leaves what is saved. A new Bot needs `autonomy`. */
+export interface SaveBotParams extends BotProfile {
   /** Required when creating a new Bot; omitted on edit leaves the Bot's stored autonomy unchanged. */
   readonly autonomy?: 'observe' | 'auto';
   /** Required when submitting a toolset selection, including an explicit empty selection. */
@@ -92,11 +85,22 @@ export interface BotMethods {
   'bot.save': { params: SaveBotParams; result: null | BotToolsetRefusal | BotSkillRefusal | BotResourceModelRefusal };
   /** Archives a Bot for good. */
   'bot.archive': { params: { id: string }; result: null };
-  /** One Bot's memory: `MEMORY.md` against its limit, its notes and its last dream. Read-only; an unknown Bot is refused. */
-  /** The Bot's memory files; with `note` (a name `notes.files` lists) also that note's text, for the memory tab. */
+  /**
+   * The memory of the Bot: its files, and when it tidies them. With `note`, a name of `notes.files`, also the text of that
+   * note. It changes nothing. An unknown Bot is refused.
+   */
   'bot.memory': { params: { botId: string; note?: string }; result: BotMemory };
   /**
-   * Shell only (#2704): the absolute path of the Bot's `MEMORY.md`, for `shell.openMemory`. Refused for an unknown Bot
+   * Turns the nightly tidying of the memory on or off, or changes its time. `timeZone` is the one of this computer, as the
+   * window knows it. With `on: false` the time is kept for the next time. `invalid_params`: an archived Bot, or a time
+   * that is none.
+   */
+  'bot.setDreaming': {
+    params: { botId: string; on: boolean; hour: number; minute: number; timeZone: string };
+    result: BotMemory;
+  };
+  /**
+   * Shell only: the absolute path of the Bot's `MEMORY.md`, for `shell.openMemory`. Refused for an unknown Bot
    * and when `MEMORY.md` is not a regular file.
    */
   'bot.memoryFile': { params: { botId: string }; result: { path: string } };
@@ -151,7 +155,7 @@ export interface BotMethods {
 
 export const BOT_DOMAIN = {
   renderer: [
-    'bot.save', 'bot.archive', 'bot.memory', 'bot.library', 'bot.autonomy', 'bot.setAutonomy',
+    'bot.save', 'bot.archive', 'bot.memory', 'bot.setDreaming', 'bot.library', 'bot.autonomy', 'bot.setAutonomy',
     'bot.resources', 'bot.linkFolder', 'bot.addFile', 'bot.removeResource', 'bot.setFolderAccess',
     'bot.connectors', 'bot.setConnector',
   ],

@@ -6,11 +6,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createByokServer, SqliteOwnershipError, SqliteSchemaError } from '../server';
-import { isSqliteAvailable, openSqliteDatabase } from '@byok-sdk/store/sqlite';
+import { runId } from '@byok-sdk/kernel';
+import { SqliteOwnershipError, SqliteSchemaError, isSqliteAvailable, openSqliteDatabase } from '@byok-sdk/store/sqlite';
+import { openEmbeddedHost } from '../embedded';
 
 /**
- * Issues #388 and #414: one SQLite file, one owning server process. The owner is
+ * One SQLite file, one owning Host process. The owner is
  * SQLite's EXCLUSIVE lock on the actual database handle, so the stale-owner cases are
  * exercised with a real second process that dies by `exit` and by SIGKILL.
  */
@@ -18,14 +19,15 @@ import { isSqliteAvailable, openSqliteDatabase } from '@byok-sdk/store/sqlite';
 const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;
 const SQLITE_SUPPORT = fileURLToPath(new URL('../../../store/dist/sqlite.js', import.meta.url));
 
+const open = (path: string) => openEmbeddedHost({ productId: 'sqlite-owner', path, keepMs: 7n * 86_400_000n });
+
 /**
  * A separate Node process that takes ownership of `path` through the same
  * `openSqliteDatabase` the SQLite composition uses, reports it on
  * stdout, then waits. Node strips the module's types natively.
  */
 async function ownInChild(path: string, then: 'hold' | 'exit-without-release' | 'exit-during-grace'): Promise<ChildProcess> {
-  const initial = createByokServer({ productId: 'sqlite-owner', storage: { kind: 'sqlite', path } });
-  await initial.close();
+  await (await open(path)).close();
   const script = `
     const { openSqliteDatabase } = await import(${JSON.stringify(SQLITE_SUPPORT)});
     // Held in a global: an unreachable lock handle may be finalized and closed by GC.
@@ -69,36 +71,27 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
     return join(root, 'server.sqlite');
   }
 
-  function open(path: string) {
-    return createByokServer({ productId: 'sqlite-owner', storage: { kind: 'sqlite', path } });
-  }
-
   it('refuses a second open in this process with a typed error, and hands over after close', async () => {
     const path = databasePath();
-    const first = open(path);
-    let refused: unknown;
-    try {
-      open(path);
-    } catch (error) {
-      refused = error;
-    }
+    const first = await open(path);
+    const refused = await open(path).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(SqliteOwnershipError);
     expect(refused).toMatchObject({ code: 'SQLITE_DATABASE_OWNED', path });
 
     // The owner keeps working; external read-only inspection is excluded too.
-    expect(await first.stats()).toMatchObject({ connectedDeviceCount: 0 });
+    expect(await first.stats()).toMatchObject({ presentDevices: 0 });
     const inspect = new DatabaseSync(path, { readOnly: true });
     try {
-      expect(() => inspect.prepare('SELECT COUNT(*) AS n FROM task_attempt').get()).toThrow(/locked/);
+      expect(() => inspect.prepare('SELECT COUNT(*) AS n FROM runs').get()).toThrow(/locked/);
     } finally {
       inspect.close();
       await first.close();
     }
     const released = new DatabaseSync(path, { readOnly: true });
     try {
-      expect(released.prepare('SELECT COUNT(*) AS n FROM task_attempt').get()).toEqual({ n: 0 });
+      expect(released.prepare('SELECT COUNT(*) AS n FROM runs').get()).toEqual({ n: 0 });
     } finally { released.close(); }
-    const second = open(path);
+    const second = await open(path);
     await second.close();
   });
 
@@ -106,7 +99,7 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
     const path = databasePath();
     const owner = await ownInChild(path, 'hold');
     children.push(owner);
-    expect(() => open(path)).toThrow(SqliteOwnershipError);
+    await expect(open(path)).rejects.toThrow(SqliteOwnershipError);
   });
 
   it('takes ownership if the prior process exits during the default busy grace', async () => {
@@ -124,25 +117,25 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
 
   it('uses one ownership lock through a symlink to the database', async () => {
     const path = databasePath();
-    const first = open(path);
+    const first = await open(path);
     const alias = join(path, '..', 'alias.sqlite');
     symlinkSync(path, alias);
     try {
-      expect(() => open(alias)).toThrow(SqliteOwnershipError);
+      await expect(open(alias)).rejects.toThrow(SqliteOwnershipError);
     } finally {
       await first.close();
     }
-    const next = open(alias);
+    const next = await open(alias);
     await next.close();
   });
 
   it('refuses hard-linked database paths whose WAL names would split recovery', async () => {
     const path = databasePath();
-    const first = open(path);
+    const first = await open(path);
     const alias = join(path, '..', 'hardlink.sqlite');
     linkSync(path, alias);
     try {
-      expect(() => open(alias)).toThrow(/hard link/);
+      await expect(open(alias)).rejects.toThrow(/hard link/);
     } finally {
       await first.close();
     }
@@ -152,7 +145,7 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
     const path = databasePath();
     const owner = await ownInChild(path, 'hold');
     children.push(owner);
-    expect(() => open(path)).toThrow(SqliteOwnershipError);
+    await expect(open(path)).rejects.toThrow(SqliteOwnershipError);
 
     owner.kill('SIGKILL');
     const [, signal] = await once(owner, 'exit');
@@ -163,7 +156,7 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
       expect(next.prepare("SELECT key, value FROM byok_sqlite_meta WHERE key LIKE '%_marker'").all()).toEqual([{ key: 'durable_marker', value: '42' }]);
       expect(next.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
     } finally { next.close(); }
-    const server = open(path);
+    const server = await open(path);
     await server.close();
   });
 
@@ -171,7 +164,7 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
     const path = databasePath();
     const owner = await ownInChild(path, 'exit-without-release');
     children.push(owner);
-    expect(() => open(path)).toThrow(SqliteOwnershipError);
+    await expect(open(path)).rejects.toThrow(SqliteOwnershipError);
 
     owner.stdin!.write('go\n');
     const [code] = await once(owner, 'exit');
@@ -181,32 +174,48 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
     try {
       expect(next.prepare("SELECT key, value FROM byok_sqlite_meta WHERE key LIKE '%_marker'").all()).toEqual([{ key: 'durable_marker', value: '42' }]);
     } finally { next.close(); }
-    const server = open(path);
+    const server = await open(path);
     await server.close();
   });
 
-  it('releases ownership when the open itself fails', () => {
+  it('releases ownership when the open itself fails', async () => {
     const path = databasePath();
     const foreign = new DatabaseSync(path);
     foreign.exec('CREATE TABLE not_byok (id INTEGER)');
     foreign.close();
-    expect(() => open(path)).toThrow(SqliteSchemaError);
+    await expect(open(path)).rejects.toThrow(SqliteSchemaError);
     // Refused again for the same reason — not for an ownership the failed open leaked.
-    expect(() => open(path)).toThrow(SqliteSchemaError);
+    await expect(open(path)).rejects.toThrow(SqliteSchemaError);
   });
 
-  it('opens without materializing task history and still rejects corrupt data on read', async () => {
+  it.each([
+    ['misses', 'DROP TABLE requests', /^Missing BYOK SQLite table requests$/],
+    ['changed', 'ALTER TABLE requests RENAME COLUMN body TO other', /table requests does not match schema/],
+  ] as const)('refuses a file that %s a table, and does not repair it', async (_, damage, message) => {
     const path = databasePath();
-    const first = open(path);
-    await first.close();
+    await (await open(path)).close();
+    const edit = (sql: string) => {
+      const file = new DatabaseSync(path);
+      try { return file.prepare(sql).all(); } finally { file.close(); }
+    };
+    const tables = () => edit("SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name");
+    edit(damage);
+    const before = tables();
+    const refused = await open(path).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(SqliteSchemaError);
+    expect(refused).toMatchObject({ code: 'SQLITE_SCHEMA_INVALID', message: expect.stringMatching(message) });
+    expect(tables()).toEqual(before);
+  });
+
+  it('opens with a run that it cannot read, and refuses to read it', async () => {
+    const path = databasePath();
+    await (await open(path)).close();
     const corrupt = new DatabaseSync(path);
-    corrupt.prepare(`INSERT INTO task_attempt
-      (tenant_id, task_id, device_id, status, agent_ref_json, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)`)
-      .run('product:sqlite-owner', 'bad-task', 'device', 'offered', 'invalid-json', '2026-10-13T00:00:00.000Z');
+    corrupt.prepare('INSERT INTO runs (tenant_id, id, installation, agent, lane, body) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('product:sqlite-owner', 'bad-run', 'device', 'agent', 'writer', 'invalid-json');
     corrupt.close();
-    const reopened = open(path);
-    try { await expect(reopened.tasks.get('bad-task')).rejects.toThrow(SyntaxError); }
+    const reopened = await open(path);
+    try { await expect(reopened.runs.get(reopened.tenant, runId('bad-run'))).rejects.toThrow(SyntaxError); }
     finally { await reopened.close(); }
   });
 
@@ -226,11 +235,11 @@ describeSqlite('SQLite single-process ownership', { timeout: 20_000 }, () => {
 
   it('secures the database and its canonical WAL when opened through a symlink', async () => {
     const path = databasePath();
-    const initial = open(path);
+    const initial = await open(path);
     await initial.close();
     const alias = join(path, '..', 'alias.sqlite');
     symlinkSync(path, alias);
-    const server = open(alias);
+    const server = await open(alias);
     try {
       expect(statSync(path).mode & 0o777).toBe(0o600);
       expect(statSync(`${path}-wal`).mode & 0o777).toBe(0o600);

@@ -1,9 +1,9 @@
 /**
- * The store wire-epoch fence on the Worker-loadable cloud composition (#1757
- * D-7, #3524 Step 3). Wire v9 starts on a fresh empty database:
- * `0001_schema.sql` refuses any schema that already holds relations, writes
- * `byok_wire_epoch`, and `createPostgresCloudStores` refuses any epoch other
- * than `PROTOCOL_VERSION`.
+ * The startup fence on the Worker-loadable cloud composition. This schema starts
+ * on a fresh empty database: `0001_schema.sql` refuses any schema that already
+ * holds relations, writes `byok_wire_epoch`, and `createPostgresCloudStores`
+ * refuses any epoch other than `PROTOCOL_VERSION` and any other generation of
+ * the schema.
  *
  * Two layers: a substrate-free one over a recording pool stand-in, which pins
  * the typed refusal and the read-only SQL and runs everywhere; and a Postgres
@@ -37,13 +37,20 @@ const OBJECT_STORAGE: PostgresObjectStorageOptions = {
   signingClock: { now: () => new Date() },
 };
 
-/** A never-connected pool whose `query` answers the epoch reads: `undefined` is a database without the table. */
-function epochPool(epoch: number | undefined): { readonly pool: ByokPool; readonly queries: string[] } {
+interface Marker {
+  readonly epoch: number;
+  readonly generation?: number;
+}
+
+const THIS_SCHEMA: Marker = { epoch: VERSION, generation: 1 };
+
+/** A never-connected pool whose `query` answers the reads of the marker: `undefined` is a database without the table. */
+function epochPool(found: Marker | undefined): { readonly pool: ByokPool; readonly queries: string[] } {
   const queries: string[] = [];
   const pool = Object.assign(createByokPool({ connectionString: 'postgres://byok:byok@127.0.0.1:1/never_connected' }), {
     async query(sql: string) {
       queries.push(sql);
-      return sql.includes('to_regclass') ? { rows: [{ present: epoch !== undefined }] } : { rows: [{ epoch }] };
+      return sql.includes('to_regclass') ? { rows: [{ present: found !== undefined }] } : { rows: [{ found, epoch: found?.epoch }] };
     },
   }) as unknown as ByokPool;
   return { pool, queries };
@@ -56,30 +63,36 @@ describe('store wire-epoch fence (substrate-free)', () => {
   it('is exported from the Worker runtime entry, and the factory has no synchronous form', () => {
     expect(runtime.PostgresStoreEpochUnsupportedError).toBe(PostgresStoreEpochUnsupportedError);
     expect(runtime.POSTGRES_STORE_EPOCH_UNSUPPORTED).toBe('POSTGRES_STORE_EPOCH_UNSUPPORTED');
-    const pending = compose(epochPool(VERSION).pool);
+    const pending = compose(epochPool(THIS_SCHEMA).pool);
     expect(pending).toBeInstanceOf(Promise);
     return pending;
   });
 
-  it('returns the full composition over a database of this epoch, after read-only queries', async () => {
-    const { pool, queries } = epochPool(VERSION);
+  it('returns the full composition over a database of this schema, after two read-only queries', async () => {
+    const { pool, queries } = epochPool(THIS_SCHEMA);
     const stores = await compose(pool);
     expect(Object.keys(stores).sort()).toEqual([
-      'agentMessageDraft', 'approvals', 'blobs', 'cancellations', 'dedup', 'devices', 'egress', 'nonces',
-      'pairing', 'pairingCodes', 'proofReceipts', 'rateLimiter', 'receipts', 'steerRefusals', 'taskArchive', 'tasks',
+      'agentMessageDraft', 'blobs', 'devices', 'nonces', 'pairing', 'pairingCodes', 'proofReceipts', 'rateLimiter',
     ]);
+    // The Worker opens a Host for each request.
+    expect(queries).toHaveLength(2);
     for (const sql of queries) expect(sql.trimStart()).toMatch(/^SELECT /u);
   });
 
   it.each([
     ['no epoch table', undefined],
-    ['an older epoch', VERSION - 1],
-    ['a newer epoch', VERSION + 1],
-  ])('refuses %s with the typed error and returns no stores', async (_label, epoch) => {
-    const refusal = await compose(epochPool(epoch).pool).then(() => undefined, (error: unknown) => error);
+    ['an older epoch', { epoch: VERSION - 1 }],
+    ['a newer epoch', { epoch: VERSION + 1, generation: 1 }],
+    ['the schema of 0.57, which has this epoch and no generation', { epoch: VERSION }],
+    ['a newer generation', { epoch: VERSION, generation: 2 }],
+  ])('refuses %s with the typed error and returns no stores', async (_label, found: Marker | undefined) => {
+    const { pool, queries } = epochPool(found);
+    const refusal = await compose(pool).then(() => undefined, (error: unknown) => error);
     expect(refusal).toBeInstanceOf(PostgresStoreEpochUnsupportedError);
-    expect(refusal).toMatchObject({ code: POSTGRES_STORE_EPOCH_UNSUPPORTED, requiredEpoch: VERSION });
-    expect((refusal as PostgresStoreEpochUnsupportedError).foundEpoch).toBe(epoch);
+    expect(refusal).toMatchObject({ code: POSTGRES_STORE_EPOCH_UNSUPPORTED, requiredEpoch: VERSION, requiredGeneration: 1 });
+    expect((refusal as PostgresStoreEpochUnsupportedError).foundEpoch).toBe(found?.epoch);
+    expect((refusal as PostgresStoreEpochUnsupportedError).foundGeneration).toBe(found?.generation);
+    for (const sql of queries) expect(sql.trimStart()).toMatch(/^SELECT /u);
   });
 });
 
@@ -88,8 +101,20 @@ describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_RE
     const scope = await createDataplaneScope();
     try {
       await migrate(scope.pool, DEPLOY_SQL);
-      expect((await scope.pool.query('SELECT epoch FROM byok_wire_epoch')).rows).toEqual([{ epoch: VERSION }]);
-      expect((await compose(scope.pool)).steerRefusals).toBeDefined();
+      expect((await scope.pool.query('SELECT epoch, generation FROM byok_wire_epoch')).rows).toEqual([THIS_SCHEMA]);
+      expect((await compose(scope.pool)).devices).toBeDefined();
+    } finally {
+      await scope.dispose();
+    }
+  });
+
+  it('refuses the table of 0.57, which has the same epoch, and leaves it as it was', async () => {
+    const scope = await createDataplaneScope();
+    try {
+      await scope.pool.query('CREATE TABLE byok_wire_epoch (singleton boolean DEFAULT true NOT NULL PRIMARY KEY CHECK (singleton), epoch integer NOT NULL)');
+      await scope.pool.query('INSERT INTO byok_wire_epoch (epoch) VALUES ($1)', [VERSION]);
+      await expect(compose(scope.pool)).rejects.toMatchObject({ code: POSTGRES_STORE_EPOCH_UNSUPPORTED, foundEpoch: VERSION });
+      expect((await scope.pool.query('SELECT * FROM byok_wire_epoch')).rows).toEqual([{ singleton: true, epoch: VERSION }]);
     } finally {
       await scope.dispose();
     }
@@ -105,7 +130,7 @@ describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_RE
         '0001_schema: fresh empty database required; existing relation legacy_table',
       );
       expect((await scope.pool.query('SELECT id FROM legacy_table')).rows).toEqual([{ id: 'keep-me' }]);
-      expect((await scope.pool.query('SELECT version FROM byok_schema_migration')).rows).toEqual([]);
+      expect((await scope.pool.query("SELECT to_regclass('byok_schema_migration') AS ledger")).rows).toEqual([{ ledger: null }]);
       await expect(compose(scope.pool)).rejects.toMatchObject({
         code: POSTGRES_STORE_EPOCH_UNSUPPORTED,
         requiredEpoch: VERSION,

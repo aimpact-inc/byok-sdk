@@ -7,7 +7,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { dispatchResumedAgentTask, startRealServer, waitForTaskEvent, type RealServerHandle } from './fixtures/real-server';
+import { steer, submitAgentRun, waitForConclusion, waitForPhase, waitForTerminal } from './fixtures/agent-run';
+import { startRealServer, submitResumedAgentRun, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -18,7 +19,7 @@ async function tmpDir(prefix: string): Promise<string> {
  * `dedupWatermark()` collapses to the frozen durable cursor, so every
  * long-poll cycle re-pulls the WHOLE post-cursor backlog from the real
  * server — not just the stalled envelope. Three compounding bugs this
- * exercises against the REAL `@byok-sdk/server` (the lightweight `TestServer`
+ * exercises against a real Host (the lightweight `TestServer`
  * stub doesn't implement cursor-based redelivery on repeat polls at all, so
  * it can't reproduce any of this):
  *
@@ -44,7 +45,7 @@ async function tmpDir(prefix: string): Promise<string> {
  * memory so a redelivered offer for an already-active/finished task is a
  * no-op.
  */
-describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2, real @byok-sdk/server)', () => {
+describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2, real Host)', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
 
@@ -74,15 +75,13 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     const pairing = await real.createPairingCode();
     const record = await daemon.pair(pairing.code);
     await daemon.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
-    const { handle, session } = await dispatchResumedAgentTask(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' });
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'Running');
+    const { attempt, session } = await submitResumedAgentRun(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' });
+    await waitForPhase(real.host, attempt, 'running');
 
     session.steerErrorPersistent = new Error('persistently failing steer handler');
-    await handle.steer('keep retrying');
+    await steer(real.host, attempt, 'keep retrying');
 
     await vi.waitFor(() => expect(session.steerAttempts).toBeGreaterThanOrEqual(1));
     const t0 = Date.now();
@@ -137,17 +136,15 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     const pairing = await real.createPairingCode();
     const record = await daemon.pair(pairing.code);
     await daemon.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
     // Task A: stalls the cursor via a persistently-failing steer, so every
     // subsequent long-poll cycle re-pulls the whole post-cursor backlog.
-    const { handle: handleA, session: sessionA } = await dispatchResumedAgentTask(real, adapter, { deviceId: record.deviceId, instruction: 'task A (stalls the cursor)' });
-    await waitForTaskEvent(handleA, (e) => e.kind === 'state' && e.state === 'Running');
+    const { attempt: attemptA, session: sessionA } = await submitResumedAgentRun(real, adapter, { deviceId: record.deviceId, instruction: 'task A (stalls the cursor)' });
+    await waitForPhase(real.host, attemptA, 'running');
     const startsThroughA = adapter.startCalls.length;
     sessionA.steerErrorPersistent = new Error('keep task A stalled');
-    await handleA.steer('stall it');
+    await steer(real.host, attemptA, 'stall it');
     await vi.waitFor(() => expect(sessionA.steerAttempts).toBeGreaterThanOrEqual(1));
 
     // Task B: dispatched while A is stalled, so its own offer (a higher seq
@@ -156,23 +153,10 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     // while further redeliveries of the SAME offer arrive. The shared
     // `adapter` already carries task A's seed and task A's own startCalls at
     // this point, so task B's first (and, post-fix, only) attempt adds one
-    // — that's the count to synchronize on. Task B is a fresh execution: it
-    // needs no handle.
+    // — that's the count to synchronize on.
     const releaseB = adapter.blockStart();
-    const taskB = 'task-b-redelivered';
-    taskBId = taskB;
-    await real.byok.executions.submit({
-      taskId: taskB,
-      deviceId: record.deviceId,
-      payload: {
-        instruction: 'task B (redelivered while in flight)',
-        target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-        agentRef: { agentId: 'agent-task-b', profileRevision: 'rev-1' },
-        session: { mode: 'fresh' },
-        egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-        terminalProjection: { mode: 'none' },
-      },
-    });
+    const taskB = await submitAgentRun(real.host, { deviceId: record.deviceId, instruction: 'task B (redelivered while in flight)' });
+    taskBId = taskB.attempt;
     await vi.waitFor(() => expect(adapter.startCalls).toHaveLength(startsThroughA + 1));
 
     // Let several stalled re-poll cycles land while B's start() is blocked —
@@ -188,7 +172,7 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     releaseB();
     sessionA.steerErrorPersistent = undefined; // let A recover too, for clean teardown
 
-    await vi.waitFor(async () => expect((await real.byok.tasks.get(taskB))?.state).toBe('Running'), { timeout: 5_000, interval: 20 });
+    await waitForPhase(real.host, taskB.attempt, 'running');
     // Give any (buggy, pre-fix) queued duplicate handleOffer calls a chance
     // to actually run through the now-unblocked adapter.start() gate before
     // asserting the count is done growing.
@@ -204,13 +188,8 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     const sessionB = adapter.sessions[startsThroughA]!;
     sessionB.emit({ type: 'progress', text: 'B finished cleanly' });
     sessionB.emit({ type: 'turn_end' });
-    const resultB = await vi.waitFor(async () => {
-      const result = (await real.byok.tasks.get(taskB))?.result;
-      if (result === undefined) throw new Error('task B has no result yet');
-      return result;
-    }, { timeout: 5_000, interval: 20 });
-    expect(resultB.state).toBe('Complete');
-    expect(resultB.summary).toBe('B finished cleanly');
+    expect(await waitForConclusion(real.host, taskB.run)).toMatchObject({ kind: 'completed' });
+    expect((await waitForTerminal(real.host, taskB.attempt, 'task.complete')).summary).toBe('B finished cleanly');
   }, 15000);
 
   // Step 4 regression: repeated reads during a successful retry must not
@@ -233,12 +212,10 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     const pairing = await real.createPairingCode();
     const record = await daemon.pair(pairing.code);
     await daemon.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
-    const { handle, session } = await dispatchResumedAgentTask(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' });
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'Running');
+    const { run, attempt, session } = await submitResumedAgentRun(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' });
+    await waitForPhase(real.host, attempt, 'running');
 
     // First attempt throws once (stalls the cursor); the retry would
     // succeed, but is held open (blockSteer) so a test can deterministically
@@ -248,7 +225,7 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     session.steerError = new Error('one-shot failure to trigger the stall');
     const releaseSteer = session.blockSteer();
 
-    await handle.steer('go');
+    await steer(real.host, attempt, 'go');
     await vi.waitFor(() => expect(session.steerAttempts).toBeGreaterThanOrEqual(1)); // the throwing attempt
     await vi.waitFor(() => expect(session.steerAttempts).toBeGreaterThanOrEqual(2)); // the retry, now blocked in the gate
 
@@ -265,7 +242,6 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
 
     session.emit({ type: 'progress', text: 'done' });
     session.emit({ type: 'turn_end' });
-    const result = await handle.result();
-    expect(result.state).toBe('Complete');
+    expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
   }, 15000);
 });

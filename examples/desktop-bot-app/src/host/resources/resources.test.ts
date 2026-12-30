@@ -21,8 +21,8 @@ afterEach(async () => {
 function fixture(options: { supports?: (botId: string) => boolean } = {}) {
   const hostStorageRoot = tmp('byok-resources-host-');
   const store = HostStore.open(':memory:');
-  store.saveBot({ id: 'pi-bot', name: 'Pi', role: 'Reads', persona: 'Short.', model: 'pi' }, () => {});
-  store.saveBot({ id: 'grok-bot', name: 'Grok', role: 'Codes', persona: 'Short.', model: 'grok' }, () => {});
+  store.saveBot({ id: 'pi-bot', name: 'Pi', role: 'Reads', persona: 'Short.', model: 'pi' });
+  store.saveBot({ id: 'grok-bot', name: 'Grok', role: 'Codes', persona: 'Short.', model: 'grok' });
   const supports = options.supports ?? ((botId: string) => botId === 'pi-bot');
   const resources = new BotResources({ store, hostStorageRoot, supports });
   return { hostStorageRoot, store, resources, supports };

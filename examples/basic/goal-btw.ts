@@ -1,11 +1,12 @@
-// Copy-and-own Host composition, not a public SDK API or native Pi plugin.
-// Only the real embedded server + stub daemon have been exercised.
+// Copy-and-own Host code, not a public SDK API or native Pi plugin.
+// Only the real embedded Host + stub daemon have been exercised.
 // There is no per-step time limit; a stuck step is bounded by the goal deadline,
 // and only when the Host calls tickGoal. No background timer is installed. The Host
 // owns authentication, selected context, semantic acceptance and scheduling.
-import type { AgentExecutionInput } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
-import { type ExecutionTarget, ExecutionTargetSchema, type ResultSchemaJson } from '@byok-sdk/wire';
+import type { Runs, Work } from '@byok-sdk/host';
+import { type AttemptId, type TenantId, attemptId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { RunNotFoundError, RunRefusedError } from '@byok-sdk/store';
+import { type ExecutionTarget, ExecutionTargetSchema, type HostOfferPlainPayload, type ResultSchemaJson } from '@byok-sdk/wire';
 import { HostRevisionConflict, SqliteGoalBtwStore, type HostSnapshot } from './goal-btw-store';
 
 export const GOAL_RESULT_CONTRACT = 'host-goal-step-v1';
@@ -26,11 +27,13 @@ export const BTW_RESULT_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['contract', 'answer'],
   properties: { contract: { const: BTW_RESULT_CONTRACT }, answer: { type: 'string', minLength: 1 } },
 } as const satisfies ResultSchemaJson;
-export type BotTarget = Pick<AgentExecutionInput, 'deviceId'> & Pick<AgentExecutionInput['payload'], 'agentRef' | 'egressPolicy'> & {
+export type BotTarget = Pick<HostOfferPlainPayload, 'agentRef' | 'egressPolicy'> & {
+  deviceId: string;
   target: ExecutionTarget;
-  requiredToolsets?: AgentExecutionInput['payload']['requiredToolsets'];
+  requiredToolsets?: HostOfferPlainPayload['requiredToolsets'];
 };
-type Input = AgentExecutionInput & { payload: AgentExecutionInput['payload'] & { instruction: string } };
+/** One execution as this Host stores it before it submits. `taskId` is the id of its run. */
+export interface Input { taskId: string; deviceId: string; payload: HostOfferPlainPayload & { instruction: string } }
 type Pending = { input: Input; phase: 'reserved' | 'sending' };
 export type GoalDecision =
   | { outcome: 'continue' | 'complete' }
@@ -49,7 +52,44 @@ export interface HostBtw {
   pending: Pending; answer: string | null; reason: string | null;
 }
 type Record = HostGoal | HostBtw;
-type Server = Pick<ByokServer, 'executions' | 'tasks'>;
+/** The part of an `EmbeddedHost` that is used here. */
+export interface RunHost { readonly tenant: TenantId; readonly runs: Pick<Runs, 'submit' | 'get' | 'terminal' | 'cancel'> }
+
+/** How long a run may wait for its device. Work that a device took has no limit here. */
+const WAIT_MS = 24n * 60n * 60n * 1000n;
+// The product clock can be a test clock. The runs of all products share the real one.
+const realTime = () => BigInt(Date.now());
+
+/** The only attempt of a run without a retry. The device calls it `taskId`. */
+export const onlyAttempt = (taskId: string): AttemptId => attemptId(`${taskId}.1`);
+
+/** The same input under the same id is one run, however often it is submitted. Another input under that id is refused. */
+export async function submitInput({ tenant, runs }: RunHost, input: Input): Promise<void> {
+  const work: Work = {
+    run: runId(input.taskId), installation: installationId(input.deviceId), offer: input.payload,
+    home: { access: 'writer' }, wait: WAIT_MS, retry: { delays: [], failures: false },
+  };
+  await runs.submit(tenant, work, realTime());
+}
+/** Stops the run, if it was submitted and has not ended. */
+export async function stopRun({ tenant, runs }: RunHost, input: Input, reason: string): Promise<void> {
+  try { await runs.cancel(tenant, runId(input.taskId), reason, realTime()); }
+  catch (error) {
+    if (!(error instanceof RunNotFoundError) && !(error instanceof RunRefusedError && error.refusal === 'Ended')) throw error;
+  }
+}
+/** How the run ended, or `undefined` while it goes on. A cancelled run ends when its device has stopped. */
+export async function endOf({ tenant, runs }: RunHost, input: Input): Promise<{ outcome: 'complete'; document: unknown } | { outcome: 'blocked' } | { outcome: 'cancelled' } | undefined> {
+  const run = await runs.get(tenant, runId(input.taskId));
+  const conclusion = run && runConclusion(run);
+  if (!conclusion) return undefined;
+  if (conclusion.kind === 'cancelled') return { outcome: 'cancelled' };
+  if (conclusion.kind !== 'completed') return { outcome: 'blocked' };
+  const terminal = await runs.terminal(tenant, onlyAttempt(input.taskId));
+  if (terminal?.envelope.type !== 'task.complete') throw new Error('The result of this run is no longer kept');
+  if (terminal.envelope.payload.sealed !== undefined) throw new Error('The result is sealed; this Host submits plaintext executions');
+  return { outcome: 'complete', document: terminal.envelope.payload.document };
+}
 
 function nonempty(value: unknown, label: string): asserts value is string {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${label} must be non-empty`);
@@ -69,9 +109,6 @@ function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as { [key: string]: unknown })[key])}`).join(',')}}`;
   return JSON.stringify(value) ?? 'undefined';
-}
-function sameAgent(a: { agentId: string; profileRevision: string }, b: { agentId: string; profileRevision: string }): boolean {
-  return a.agentId === b.agentId && a.profileRevision === b.profileRevision;
 }
 function parseDecision(document: unknown, now: number): GoalDecision {
   if (!document || typeof document !== 'object' || Array.isArray(document)) throw new Error('Missing goal result document');
@@ -97,7 +134,7 @@ function parseDecision(document: unknown, now: number): GoalDecision {
 }
 
 export class GoalBtwHost {
-  constructor(private readonly server: Server, private readonly store: SqliteGoalBtwStore, private readonly now: () => number,
+  constructor(private readonly host: RunHost, private readonly store: SqliteGoalBtwStore, private readonly now: () => number,
     private readonly acceptGoalResult: (goal: Readonly<HostGoal>, decision: GoalDecision) => boolean | Promise<boolean>) {}
   private time(): number { const time = this.now(); safeTime(time); return time; }
   private read<T extends Record>(kind: T['kind'], id: string): HostSnapshot<T> {
@@ -159,24 +196,8 @@ export class GoalBtwHost {
     goal.pending = { input, phase: 'reserved' }; goal.steps += 1; goal.resumeAt = null; goal.reason = null;
     return this.store.write(`goal:${id}`, revision, goal, taskId);
   }
-  private async verifyOffer(input: Input): Promise<boolean> {
-    const offer = await this.server.tasks.offer(input.taskId);
-    if (!offer) return false;
-    const { payload } = input;
-    if (offer.taskId !== input.taskId || offer.deviceId !== input.deviceId || offer.type !== 'task.offer' || canonical(offer.payload) !== canonical(payload)) {
-      throw new Error('Persisted SDK offer differs from the reserved Host input');
-    }
-    return offer.delivered;
-  }
   private async flushCancellation(record: Record): Promise<void> {
-    if (!record.pending) return;
-    const attempt = await this.server.tasks.attempt(record.pending.input.taskId);
-    if (attempt) {
-      const input = record.pending.input;
-      if (attempt.taskId !== input.taskId || attempt.deviceId !== input.deviceId || !attempt.agentRef || !sameAgent(attempt.agentRef, input.payload.agentRef)) throw new Error('Cancellation target differs from the reservation');
-      await this.verifyOffer(input);
-      await this.server.tasks.cancel(input.taskId, 'Host stopped this execution');
-    }
+    if (record.pending) await stopRun(this.host, record.pending.input, 'Host stopped this execution');
   }
   private stopped(record: Record): boolean {
     return record.kind === 'goal' ? ['cancelled', 'exhausted'].includes(record.status) : record.status === 'cancelled';
@@ -196,16 +217,7 @@ export class GoalBtwHost {
       row.value.pending.phase = 'sending';
       row = this.store.write(`${kind}:${id}`, revision, row.value);
     }
-    const input = row.value.pending!.input;
-    if (!await this.verifyOffer(input)) {
-      // A durable offer without its delivered marker is not evidence that append
-      // never happened. Only the SDK's exact-input recovery path may repair it.
-      const latest = this.read<T>(kind, id);
-      if (this.stopped(latest.value)) { await this.flushCancellation(latest.value); return latest; }
-      if (latest.value.kind === 'goal' && latest.value.status !== 'active') return latest;
-      try { await this.server.executions.submit(input); }
-      catch (error) { if (!await this.verifyOffer(input)) throw error; }
-    }
+    await submitInput(this.host, row.value.pending!.input);
     const latest = this.read<T>(kind, id);
     if (this.stopped(latest.value)) await this.flushCancellation(latest.value);
     return latest;
@@ -213,24 +225,10 @@ export class GoalBtwHost {
   sendGoalStep(id: string, revision: number): Promise<HostSnapshot<HostGoal>> { return this.send('goal', id, revision, false); }
   recoverGoalStep(id: string, revision: number): Promise<HostSnapshot<HostGoal>> { return this.send('goal', id, revision, true); }
 
-  private async terminal(input: Input) {
-    const attempt = await this.server.tasks.attempt(input.taskId);
-    if (!attempt) return undefined;
-    if (attempt.taskId !== input.taskId || attempt.deviceId !== input.deviceId || !attempt.agentRef || !sameAgent(attempt.agentRef, input.payload.agentRef)) throw new Error('SDK attempt differs from the reservation');
-    const terminal = await this.server.tasks.deviceTerminal(input.taskId);
-    // Cancellation intent is authoritative even when a late complete exists.
-    const latest = await this.server.tasks.attempt(input.taskId);
-    if (!latest || latest.cancellation) return { outcome: 'cancelled' as const };
-    if (!terminal) return undefined;
-    if (terminal.envelope.task_id !== input.taskId) throw new Error('Terminal differs from the reservation');
-    if (terminal.envelope.type !== 'task.complete') return { outcome: 'blocked' as const };
-    if (terminal.envelope.payload.sealed !== undefined) throw new Error('Terminal is sealed; this Host submits plaintext executions');
-    return { outcome: 'complete' as const, document: terminal.envelope.payload.document };
-  }
   async reconcileGoal(id: string, revision: number): Promise<HostSnapshot<HostGoal>> {
     const row = this.goal(id); this.checkRevision(row, revision);
     if (!row.value.pending) return row;
-    const observed = await this.terminal(row.value.pending.input);
+    const observed = await endOf(this.host, row.value.pending.input);
     if (!observed) return row;
     const goal = row.value; goal.lastTaskId = goal.pending!.input.taskId; goal.pending = null;
     if (this.stopped(goal)) return this.store.write(`goal:${id}`, revision, goal);
@@ -284,16 +282,16 @@ export class GoalBtwHost {
     for (const key of ['id', 'taskId', 'mainTaskId', 'mainDestination', 'destination', 'snapshotRevision', 'question'] as const) nonempty(input[key], key);
     validateTarget(input.target);
     if (typeof input.snapshot !== 'string') throw new Error('Provide an explicit Host-selected snapshot');
-    const main = await this.server.tasks.attempt(input.mainTaskId);
-    if (!main?.agentRef || main.status !== 'running' || main.cancellation) throw new Error('The main task is not running');
-    if (input.target.agentRef.agentId === main.agentRef.agentId) throw new Error('btw requires a different Agent home, not a different profileRevision');
+    const main = await this.host.runs.get(this.host.tenant, runId(input.mainTaskId));
+    if (main?.phase.phase !== 'working') throw new Error('The main task is not running');
+    if (input.target.agentRef.agentId === main.submission.agent) throw new Error('btw requires a different Agent home, not a different profileRevision');
     if (input.destination === input.mainDestination || input.taskId === input.mainTaskId) throw new Error('btw requires an independent task and destination');
     const { deviceId, ...selection } = input.target;
     const execution: Input = { taskId: input.taskId, deviceId, payload: { ...selection, session: { mode: 'fresh' },
       instruction: `Host-selected main-thread snapshot (${input.snapshotRevision}):\n${input.snapshot}\n\nSide question:\n${input.question}\n\nAnswer independently. Do not change or steer the main task. Call submit_result with JSON {"contract":"${BTW_RESULT_CONTRACT}","answer":"your answer"}.`,
       terminalProjection: { mode: 'result-document', contract: BTW_RESULT_CONTRACT, schema: BTW_RESULT_SCHEMA } } };
     return this.store.write(`btw:${input.id}`, null, {
-      kind: 'btw', id: input.id, mainTaskId: input.mainTaskId, mainAgentId: main.agentRef.agentId,
+      kind: 'btw', id: input.id, mainTaskId: input.mainTaskId, mainAgentId: main.submission.agent,
       mainDestination: input.mainDestination, destination: input.destination, snapshotRevision: input.snapshotRevision,
       status: 'pending', pending: { input: execution, phase: 'reserved' }, answer: null, reason: null,
     }, input.taskId);
@@ -303,7 +301,7 @@ export class GoalBtwHost {
   async reconcileBtw(id: string, revision: number): Promise<HostSnapshot<HostBtw>> {
     const row = this.btw(id); this.checkRevision(row, revision);
     if (row.value.status !== 'pending') return row;
-    const observed = await this.terminal(row.value.pending.input);
+    const observed = await endOf(this.host, row.value.pending.input);
     if (!observed) return row;
     if (observed.outcome !== 'complete') { row.value.status = 'blocked'; row.value.reason = 'side_execution_failed_or_cancelled'; }
     else {

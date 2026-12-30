@@ -1,12 +1,12 @@
 /**
- * Sealed members and ciphertext blobs for the Host tests of #654 E3b. Each
- * seal draws a new salt and nonce, as a sender that seals again on a retry
- * does. Test data only.
+ * Sealed members and ciphertext blobs for the Host tests. Each seal draws a
+ * new salt and nonce, as a sender that seals again on a retry does. Test data
+ * only.
  */
 import type { TenantId } from '@byok-sdk/kernel';
 import type { SealableMessageType } from '@byok-sdk/wire/internal';
-import type { CloudHarness, PairedDevice } from './harness';
-import { corpusScopeKey, sealSigner, sealParts, type ContentParts } from '../../../../../wire/src/__tests__/support/seal-signer';
+import type { AppHarness, PairedDevice } from './harness';
+import { type ContentParts, corpusScopeKey, sealParts, sealSigner } from '../../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -23,6 +23,8 @@ export interface SealedInput {
   /** The sealable wire type, which is also the binding family. */
   readonly type: SealableMessageType;
   readonly identity: Readonly<Record<string, string>>;
+  /** The Agent of the task, as its offer names it. */
+  readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
   readonly plaintext: Readonly<Record<string, string>>;
 }
 
@@ -40,7 +42,7 @@ export async function sealInput(input: SealedInput): Promise<ContentParts> {
       direction: 'server-to-daemon',
       identity: input.identity,
       deviceId: input.deviceId,
-      agentRef: null,
+      agentRef: { ...input.agentRef },
       categories: [...SEALING.categories],
       notAfter: null,
     },
@@ -56,7 +58,7 @@ export interface TemplateInput {
   readonly plaintext: Readonly<Record<string, string>>;
 }
 
-/** One routine template (#654 E3d), sealed now: family `routine.template`, no device. */
+/** One routine template, sealed now: family `routine.template`, no device. */
 export async function sealTemplate(input: TemplateInput): Promise<ContentParts> {
   return sealParts({
     scopeKey: SCOPE_KEY,
@@ -105,7 +107,7 @@ export async function sha256Hash(bytes: Uint8Array): Promise<string> {
 
 /** Uploads `bytes` through the device blob routes, and finalizes it unless told not to. */
 export async function uploadCiphertext(
-  harness: CloudHarness,
+  harness: AppHarness,
   device: PairedDevice,
   bytes: Uint8Array,
   options: { readonly contentType?: string; readonly finalize?: boolean } = {},

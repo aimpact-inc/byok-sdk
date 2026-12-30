@@ -12,7 +12,6 @@
 //   bin:<name>                        package.json `bin` of a public package
 //   union:<union>#<member>            member of a Host-visible union type
 //   store:<id>                        on-disk store format identity
-//   example:<dir>                     vendored example (K4, K8) version + source digest
 //   config:<field>                    top-level DaemonConfig field of the generated schema (#1094)
 //   interprocess:<id>                 protocol version SDK processes must share to exclude each other (#1149)
 //
@@ -80,21 +79,6 @@ export const UNIONS = [
  */
 export const STORES = [
   {
-    id: 'bot-collaboration-ledger',
-    source: 'packages/host/src/execution-core/ledger.ts',
-    format: (root, file) => {
-      // #2286: host_store_format holds one row per layer, k4 and K8's k8.
-      const k8File = 'packages/bot-collaboration/src/compaction.ts';
-      const step4File = 'packages/store/src/stores/sqlite/schema.ts';
-      const ledger = read(root, file);
-      const schema = requireMatch(ledger, /^const SCHEMA = `([\s\S]*?)`;$/m, file);
-      const step4Schema = read(root, step4File);
-      const k4 = requireMatch(ledger, /^const K4_FORMAT = (\d+);$/m, file);
-      const k8 = requireMatch(read(root, k8File), /^export const K8_FORMAT = (\d+);$/m, k8File);
-      return `k4=${k4} k8=${k8} ddl-sha256=${sha256(`${schema}\n${step4Schema}`).slice(0, 16)}`;
-    },
-  },
-  {
     id: 'server-sqlite',
     source: 'packages/store/src/stores/sqlite/index.ts',
     format: (root, file) => `schema_version=${requireMatch(read(root, file), /^const SQLITE_SCHEMA_VERSION = '([^']+)';$/m, file)}`,
@@ -142,11 +126,6 @@ export const STORES = [
 export const INTERPROCESS_PROTOCOLS = [
   { id: 'path-mutation-gate', source: 'packages/platform/src/util/path-mutation-gate.ts', constant: 'PATH_MUTATION_GATE_PROTOCOL' },
   { id: 'pi-projection-acl', source: 'packages/cli/src/pi-provider-launcher-core.ts', constant: 'PI_PROJECTION_ACL_PROTOCOL' },
-];
-
-/** Examples that Hosts copy (vendor) instead of installing. */
-export const VENDORED_EXAMPLES = [
-  { id: 'host-execution-core', label: 'K4' },
 ];
 
 /**
@@ -328,16 +307,6 @@ export function buildSnapshot(root) {
   for (const protocol of INTERPROCESS_PROTOCOLS) {
     const pattern = new RegExp(`^export const ${protocol.constant} = (\\d+);$`, 'm');
     add(`interprocess:${protocol.id}`, `protocol=${requireMatch(read(root, track(protocol.source)), pattern, protocol.source)}`);
-  }
-
-  // Vendored examples.
-  for (const example of VENDORED_EXAMPLES) {
-    const dir = `examples/${example.id}`;
-    const manifest = JSON.parse(read(root, track(`${dir}/package.json`)));
-    if (!existsSync(path.join(root, dir, 'src'))) throw new Error(`${dir}/src is missing`);
-    const files = listFiles(root, `${dir}/src`).filter((file) => !/\.test\.[cm]?[jt]sx?$/.test(file));
-    const digest = sha256(files.map((file) => `${file.slice(dir.length + 1)} ${fileDigest(root, track(file))}`).join('\n'));
-    add(`example:${example.id}`, `${example.label} ${manifest.version} src-sha256=${digest.slice(0, 16)}`);
   }
 
   for (const item of configFieldItems(root, track)) add(item.id, item.value);

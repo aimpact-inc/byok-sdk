@@ -103,11 +103,10 @@ export function dependencyLockImpact(before, after, { cwd, admitted = [] }) {
       delete old.bin['byok-mcp-hub'];
       roots.add(dir);
     }
-    // #2411: only K8's removed Vitest optional peer may change this metadata.
-    if (dir === 'packages/bot-collaboration' && Array.isArray(old.optionalPeers) && Array.isArray(next.optionalPeers)
-      && Object.hasOwn(old.peerDependencies ?? {}, 'vitest') && !Object.hasOwn(next.peerDependencies ?? {}, 'vitest')) {
-      const index = old.optionalPeers.indexOf('vitest');
-      if (index !== -1) old.optionalPeers.splice(index, 1);
+    // #3612: only the removal of all peers of K8, which were optional, may change this metadata. Remove it once the base has it.
+    if (dir === 'packages/bot-collaboration' && next.peerDependencies === undefined && next.optionalPeers === undefined
+      && isDeepStrictEqual(old.optionalPeers, Object.keys(old.peerDependencies ?? {}).sort())) {
+      delete old.optionalPeers;
     }
     for (const value of [old, next]) { delete value.version; for (const field of fields) delete value[field]; }
     if (!isDeepStrictEqual(old, next)) fail('lock workspace changes more than dependency fields');

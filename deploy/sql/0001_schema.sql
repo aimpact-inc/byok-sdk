@@ -1,7 +1,7 @@
--- 0001_schema.sql — Fresh empty-DB baseline schema for Stage D (wire v9).
+-- 0001_schema.sql: the schema of a new Host database.
 --
--- Fail closed on any pre-existing database: Stage D schema cutover starts on
--- an empty database with zero in-place legacy migrations.
+-- It refuses a database that has other tables: nothing of an older release is
+-- carried over, and nothing in it is touched.
 
 DO $$
 DECLARE
@@ -23,59 +23,19 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- Trigger functions
--- ---------------------------------------------------------------------------
-
-CREATE FUNCTION outbox_mailbox_wake() RETURNS trigger
-  LANGUAGE plpgsql
-  AS $$
-BEGIN
-  PERFORM pg_notify('byok_mailbox_wake', md5(NEW.tenant_id || E'\n' || NEW.device_id));
-  RETURN NULL;
-END;
-$$;
-
-CREATE FUNCTION task_events_wake() RETURNS trigger
-  LANGUAGE plpgsql
-  AS $$
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    PERFORM pg_notify('byok_task_events_wake', md5(OLD.tenant_id || E'\n' || OLD.task_id));
-  ELSE
-    PERFORM pg_notify('byok_task_events_wake', md5(NEW.tenant_id || E'\n' || NEW.task_id));
-  END IF;
-  RETURN NULL;
-END;
-$$;
-
-CREATE FUNCTION extension_row_approval_wake() RETURNS trigger
-  LANGUAGE plpgsql
-  AS $$
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    IF OLD.area = 'approvals' THEN
-      PERFORM pg_notify('byok_task_events_wake', md5(OLD.tenant_id || E'\n' || OLD.key));
-    END IF;
-  ELSE
-    IF NEW.area = 'approvals' THEN
-      PERFORM pg_notify('byok_task_events_wake', md5(NEW.tenant_id || E'\n' || NEW.key));
-    END IF;
-  END IF;
-  RETURN NULL;
-END;
-$$;
-
--- ---------------------------------------------------------------------------
 -- Wire epoch & tenant erasure control
 -- ---------------------------------------------------------------------------
 
+-- `generation` counts the schemas of one epoch that start on a new database.
+-- The schemas up to 0.57 have no such column.
 CREATE TABLE byok_wire_epoch (
   singleton boolean DEFAULT true NOT NULL PRIMARY KEY,
   epoch integer NOT NULL,
+  generation integer NOT NULL,
   CONSTRAINT byok_wire_epoch_singleton_check CHECK (singleton)
 );
 
-INSERT INTO byok_wire_epoch (singleton, epoch) VALUES (true, 9);
+INSERT INTO byok_wire_epoch (singleton, epoch, generation) VALUES (true, 9, 1);
 
 CREATE TABLE tenant_erasure_operation (
   tenant_id text NOT NULL,
@@ -128,12 +88,16 @@ CREATE TABLE device (
   capabilities jsonb,
   machine_id text,
   harnesses jsonb,
+  revoked_cause text,
   PRIMARY KEY (tenant_id, device_id),
   CONSTRAINT device_device_id_key UNIQUE (device_id),
   CONSTRAINT device_capabilities_shape CHECK ((capabilities IS NULL) OR (jsonb_typeof(capabilities) = 'array'::text)),
   CONSTRAINT device_machine_id_shape CHECK ((machine_id IS NULL) OR (machine_id ~ '^[0-9a-f]{64}$'::text)),
-  CONSTRAINT device_proof_key_epoch_nonnegative CHECK (proof_key_epoch >= 0)
+  CONSTRAINT device_proof_key_epoch_nonnegative CHECK (proof_key_epoch >= 0),
+  CONSTRAINT device_revoked_with_cause CHECK (revoked = (revoked_cause IS NOT NULL))
 );
+
+CREATE INDEX device_revoked_idx ON device (tenant_id, device_id) WHERE revoked;
 
 CREATE UNIQUE INDEX device_active_machine_key
   ON device (tenant_id, product_id, machine_id) WHERE ((machine_id IS NOT NULL) AND (NOT revoked));
@@ -154,28 +118,6 @@ CREATE TABLE auth_nonce (
   used boolean DEFAULT false NOT NULL,
   PRIMARY KEY (tenant_id, device_id, nonce)
 );
-
-CREATE TABLE inbound_dedup (
-  tenant_id text NOT NULL,
-  device_id text NOT NULL,
-  envelope_id text NOT NULL,
-  recorded_seq bigserial NOT NULL,
-  agent_id text DEFAULT ''::text NOT NULL,
-  agent_profile_revision text DEFAULT ''::text NOT NULL,
-  PRIMARY KEY (tenant_id, device_id, agent_id, agent_profile_revision, envelope_id),
-  CONSTRAINT inbound_dedup_agent_scope_shape CHECK (
-    ((agent_id = ''::text) AND (agent_profile_revision = ''::text))
-    OR (
-      (octet_length(agent_id) >= 1) AND (octet_length(agent_id) <= 160)
-      AND (octet_length(agent_profile_revision) >= 1) AND (octet_length(agent_profile_revision) <= 160)
-      AND (agent_id !~ '[[:cntrl:]]'::text)
-      AND (agent_profile_revision !~ '[[:cntrl:]]'::text)
-    )
-  )
-);
-
-CREATE INDEX inbound_dedup_reclaim_idx
-  ON inbound_dedup (tenant_id, device_id, agent_id, agent_profile_revision, recorded_seq);
 
 CREATE TABLE device_assertion_replay (
   tenant_id text NOT NULL,
@@ -252,53 +194,8 @@ CREATE INDEX proof_request_receipt_recorded_idx
   ON proof_request_receipt (tenant_id, recorded_at);
 
 -- ---------------------------------------------------------------------------
--- Mailbox, board & attested truth
+-- Board & attested truth
 -- ---------------------------------------------------------------------------
-
-CREATE TABLE device_stream (
-  tenant_id text NOT NULL,
-  device_id text NOT NULL,
-  next_seq bigint DEFAULT 1 NOT NULL,
-  acked_seq bigint DEFAULT 0 NOT NULL,
-  acked_at text,
-  delivered_seq bigint DEFAULT 0 NOT NULL,
-  closed_at text,
-  closed_cause text,
-  PRIMARY KEY (tenant_id, device_id),
-  CONSTRAINT device_stream_ack_within_delivery CHECK (acked_seq <= delivered_seq),
-  CONSTRAINT device_stream_closed_cause_check CHECK (
-    closed_cause = ANY (ARRAY['device_revoked'::text, 'device_superseded'::text])
-  ),
-  CONSTRAINT device_stream_closed_pair CHECK ((closed_at IS NULL) = (closed_cause IS NULL)),
-  CONSTRAINT device_stream_delivery_nonnegative CHECK (delivered_seq >= 0)
-);
-
-CREATE TABLE outbox (
-  tenant_id text NOT NULL,
-  device_id text NOT NULL,
-  seq bigint NOT NULL,
-  message_id text NOT NULL,
-  body text NOT NULL,
-  body_hash text NOT NULL,
-  byte_size bigint NOT NULL,
-  state text NOT NULL,
-  appended_at text NOT NULL,
-  replay_source_seq bigint,
-  PRIMARY KEY (tenant_id, device_id, seq),
-  CONSTRAINT outbox_tenant_device_message_key UNIQUE (tenant_id, device_id, message_id)
-);
-
-CREATE INDEX outbox_retention_idx
-  ON outbox (tenant_id, device_id, state, appended_at);
-
-CREATE INDEX outbox_tenant_pending_bytes_idx
-  ON outbox (tenant_id) INCLUDE (byte_size) WHERE (state = 'pending'::text);
-
-CREATE TRIGGER outbox_mailbox_wake
-  AFTER INSERT ON outbox
-  FOR EACH ROW
-  WHEN (NEW.state = 'pending'::text)
-  EXECUTE FUNCTION outbox_mailbox_wake();
 
 CREATE TABLE tenant_stream (
   tenant_id text NOT NULL PRIMARY KEY,
@@ -339,77 +236,8 @@ CREATE TABLE attested_record (
 );
 
 -- ---------------------------------------------------------------------------
--- Tasks, admissions, drafts, steer refusals, egress & SaaS Host
+-- Message drafts
 -- ---------------------------------------------------------------------------
-
-CREATE TABLE task (
-  tenant_id text NOT NULL,
-  task_id text NOT NULL,
-  device_id text NOT NULL,
-  owner_device_id text,
-  status text NOT NULL,
-  updated_at timestamp with time zone NOT NULL,
-  cancel_requested_at timestamp with time zone,
-  cancel_reason text,
-  cancel_message_id text,
-  agent_id text NOT NULL,
-  agent_profile_revision text NOT NULL,
-  terminal_cause text,
-  settlement_kind text,
-  claimed_runtime_capabilities jsonb,
-  claimed_harness_id text,
-  offered_at timestamp with time zone,
-  claimed_at timestamp with time zone,
-  first_output_at timestamp with time zone,
-  terminal_at timestamp with time zone,
-  archive_after timestamp with time zone,
-  archived_at timestamp with time zone,
-  archive_settled_at timestamp with time zone,
-  PRIMARY KEY (tenant_id, task_id),
-  CONSTRAINT task_settlement_kind_check CHECK (
-    settlement_kind IS NULL OR settlement_kind = ANY (ARRAY['installation'::text, 'host'::text, 'retired'::text])
-  ),
-  CONSTRAINT task_agent_ref_bounded CHECK (
-    (octet_length(agent_id) >= 1) AND (octet_length(agent_id) <= 160)
-    AND (octet_length(agent_profile_revision) >= 1) AND (octet_length(agent_profile_revision) <= 160)
-    AND (POSITION('/'::text IN agent_id) = 0)
-    AND (POSITION('\'::text IN agent_id) = 0)
-    AND (POSITION(':'::text IN agent_id) = 0)
-    AND (agent_id !~ '[<>"|?*]'::text)
-    AND (agent_id <> ALL (ARRAY['.'::text, '..'::text]))
-    AND (agent_id !~ '[. ]$'::text)
-    AND (lower(split_part(agent_id, '.'::text, 1)) !~ '^(con|prn|aux|nul|com[1-9]|lpt[1-9])$'::text)
-    AND (agent_id !~ '[[:cntrl:]]'::text)
-    AND (agent_profile_revision !~ '[[:cntrl:]]'::text)
-  ),
-  CONSTRAINT task_agent_ref_pair CHECK ((agent_id IS NULL) = (agent_profile_revision IS NULL)),
-  CONSTRAINT task_claimed_executor_present CHECK ((owner_device_id IS NULL) = (claimed_harness_id IS NULL))
-);
-
-CREATE INDEX task_archive_eligible_idx
-  ON task (tenant_id, archive_after, task_id)
-  WHERE ((archived_at IS NULL) AND (archive_after IS NOT NULL));
-
-CREATE INDEX task_archive_unsettled_idx
-  ON task (tenant_id, task_id)
-  WHERE ((archived_at IS NOT NULL) AND (archive_settled_at IS NULL));
-
-CREATE TRIGGER task_events_wake
-  AFTER INSERT OR UPDATE OR DELETE ON task
-  FOR EACH ROW
-  EXECUTE FUNCTION task_events_wake();
-
-CREATE TABLE agent_message_admission (
-  tenant_id text NOT NULL,
-  device_id text NOT NULL,
-  task_id text NOT NULL,
-  message_id text NOT NULL,
-  payload_body text NOT NULL,
-  terminal_body text,
-  PRIMARY KEY (tenant_id, device_id, task_id),
-  CONSTRAINT agent_message_admission_tenant_id_task_id_fkey
-    FOREIGN KEY (tenant_id, task_id) REFERENCES task (tenant_id, task_id) ON DELETE CASCADE
-);
 
 CREATE TABLE agent_message_draft (
   tenant_id text NOT NULL,
@@ -431,132 +259,8 @@ CREATE TABLE agent_message_draft (
 CREATE INDEX agent_message_draft_expiry
   ON agent_message_draft (expires_at);
 
-CREATE TABLE task_steer_refusal (
-  tenant_id text NOT NULL,
-  task_id text NOT NULL,
-  steer_message_id text NOT NULL,
-  reason text NOT NULL,
-  device_id text NOT NULL,
-  recorded_at timestamp with time zone NOT NULL,
-  revision integer NOT NULL,
-  PRIMARY KEY (tenant_id, task_id, steer_message_id),
-  CONSTRAINT task_steer_refusal_revision_key UNIQUE (tenant_id, task_id, revision),
-  CONSTRAINT task_steer_refusal_revision_check CHECK (revision > 0)
-);
-
-CREATE TRIGGER task_events_wake
-  AFTER INSERT OR UPDATE OR DELETE ON task_steer_refusal
-  FOR EACH ROW
-  EXECUTE FUNCTION task_events_wake();
-
-CREATE TABLE agent_egress_event (
-  tenant_id text NOT NULL,
-  device_id text NOT NULL,
-  event_id uuid NOT NULL,
-  agent_id text NOT NULL,
-  agent_profile_revision text NOT NULL,
-  session_ref text NOT NULL,
-  policy_revision text NOT NULL,
-  cursor bigint NOT NULL,
-  payload_json jsonb NOT NULL,
-  content_hash text NOT NULL,
-  byte_count integer NOT NULL,
-  receipt_id uuid NOT NULL,
-  recorded_at timestamp with time zone NOT NULL,
-  PRIMARY KEY (tenant_id, device_id, agent_id, agent_profile_revision, event_id),
-  CONSTRAINT agent_egress_event_agent_ref_bounded CHECK (
-    (octet_length(agent_id) >= 1) AND (octet_length(agent_id) <= 160)
-    AND (octet_length(agent_profile_revision) >= 1) AND (octet_length(agent_profile_revision) <= 160)
-    AND (agent_id !~ '[[:cntrl:]]'::text)
-    AND (agent_profile_revision !~ '[[:cntrl:]]'::text)
-  ),
-  CONSTRAINT agent_egress_event_byte_count CHECK ((byte_count >= 0) AND (byte_count <= 262144)),
-  CONSTRAINT agent_egress_event_cursor_positive CHECK ((cursor > 0) AND (cursor <= 2147483647)),
-  CONSTRAINT agent_egress_event_hash_shape CHECK (content_hash ~ '^sha256:[a-f0-9]{64}$'::text),
-  CONSTRAINT agent_egress_event_policy_bounded CHECK (
-    (octet_length(policy_revision) >= 1) AND (octet_length(policy_revision) <= 160)
-    AND (policy_revision !~ '[[:cntrl:]]'::text)
-  ),
-  CONSTRAINT agent_egress_event_session_bounded CHECK (
-    (octet_length(session_ref) >= 1) AND (octet_length(session_ref) <= 512)
-    AND (session_ref !~ '[[:cntrl:]]'::text)
-  )
-);
-
-CREATE INDEX agent_egress_event_cursor_idx
-  ON agent_egress_event (tenant_id, device_id, agent_id, agent_profile_revision, session_ref, cursor);
-
-CREATE TABLE saas_host_capability_grant (
-  tenant_id text NOT NULL,
-  declaration_id text NOT NULL,
-  enabled boolean NOT NULL,
-  allowed_actors jsonb NOT NULL,
-  granted_at timestamp with time zone NOT NULL,
-  PRIMARY KEY (tenant_id, declaration_id),
-  CONSTRAINT saas_host_capability_grant_actors_shape CHECK (
-    (jsonb_typeof(allowed_actors) = 'array'::text) AND (jsonb_array_length(allowed_actors) > 0)
-  )
-);
-
-CREATE TABLE saas_host_execution_receipt (
-  tenant_id text NOT NULL,
-  task_id text NOT NULL,
-  declaration_id text NOT NULL,
-  device_id text NOT NULL,
-  account_id text,
-  account_label text,
-  status text NOT NULL,
-  result_body_kind text NOT NULL,
-  result_json jsonb,
-  result_object_hash text,
-  result_byte_size bigint,
-  recorded_at timestamp with time zone NOT NULL,
-  updated_at timestamp with time zone NOT NULL,
-  PRIMARY KEY (tenant_id, task_id),
-  CONSTRAINT saas_host_execution_receipt_result_form CHECK (
-    ((result_body_kind = 'none'::text) AND (result_json IS NULL) AND (result_object_hash IS NULL) AND (result_byte_size IS NULL))
-    OR (
-      (status = ANY (ARRAY['complete'::text, 'failed'::text, 'cancelled'::text]))
-      AND (
-        ((result_body_kind = 'inline'::text) AND (result_json IS NOT NULL) AND (result_object_hash IS NULL) AND (result_byte_size IS NOT NULL) AND (result_byte_size >= 0))
-        OR ((result_body_kind = 'object'::text) AND (result_json IS NULL) AND (result_object_hash ~ '^sha256:[0-9a-f]{64}$'::text) AND (result_byte_size IS NOT NULL) AND (result_byte_size >= 0))
-      )
-    )
-  ),
-  CONSTRAINT saas_host_execution_receipt_status_check CHECK (
-    status = ANY (ARRAY['offered'::text, 'complete'::text, 'failed'::text, 'cancelled'::text])
-  )
-);
-
-CREATE INDEX saas_host_execution_receipt_tenant_decl_status_idx
-  ON saas_host_execution_receipt (tenant_id, declaration_id, status);
-
-CREATE TABLE saas_host_task_ownership (
-  tenant_id text NOT NULL,
-  task_id text NOT NULL,
-  declaration_id text,
-  device_id text,
-  account_id text,
-  account_label text,
-  claimed_at timestamp with time zone NOT NULL,
-  cancel_requested_at timestamp with time zone,
-  cancel_reason text,
-  PRIMARY KEY (tenant_id, task_id),
-  CONSTRAINT saas_host_task_ownership_cancel_pair CHECK ((cancel_reason IS NULL) OR (cancel_requested_at IS NOT NULL)),
-  CONSTRAINT saas_host_task_ownership_intent_pair CHECK (
-    ((declaration_id IS NULL) AND (device_id IS NULL) AND (account_id IS NULL) AND (account_label IS NULL))
-    OR ((declaration_id IS NOT NULL) AND (device_id IS NOT NULL))
-  )
-);
-
-CREATE INDEX saas_host_task_ownership_task_id_idx
-  ON saas_host_task_ownership (task_id);
-
-CREATE INDEX saas_host_task_ownership_tenant_decl_idx
-  ON saas_host_task_ownership (tenant_id, declaration_id) WHERE (declaration_id IS NOT NULL);
-
 -- ---------------------------------------------------------------------------
--- Objects, quota, retention & cleanup (T42: content_type on object_reference)
+-- Objects & quota
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE object_manifest (
@@ -592,14 +296,14 @@ CREATE TABLE object_reference (
   PRIMARY KEY (tenant_id, hash, ref_kind, ref_id)
 );
 
+CREATE INDEX object_reference_owner_idx ON object_reference (tenant_id, ref_kind, ref_id);
+
 CREATE TABLE storage_entitlement (
   tenant_id text NOT NULL PRIMARY KEY,
   version bigint NOT NULL,
   hard_limit_bytes bigint NOT NULL,
   max_object_bytes bigint NOT NULL,
   max_inline_bytes bigint NOT NULL,
-  mailbox_limit_bytes bigint NOT NULL,
-  retention_policy_id text NOT NULL,
   downgrade_grace_until text
 );
 
@@ -638,54 +342,6 @@ CREATE TABLE gc_cursor (
   cursor_value text,
   updated_at text NOT NULL,
   PRIMARY KEY (tenant_id, cursor_kind)
-);
-
-CREATE TABLE cleanup_job (
-  tenant_id text NOT NULL,
-  job_id text NOT NULL,
-  kind text NOT NULL,
-  state text NOT NULL,
-  started_at text NOT NULL,
-  finished_at text,
-  mailbox_deleted_count bigint DEFAULT 0 NOT NULL,
-  mailbox_expired_count bigint DEFAULT 0 NOT NULL,
-  mailbox_released_bytes bigint DEFAULT 0 NOT NULL,
-  reservations_expired bigint DEFAULT 0 NOT NULL,
-  ttl_rows_deleted bigint DEFAULT 0 NOT NULL,
-  objects_tombstoned bigint DEFAULT 0 NOT NULL,
-  objects_deleted bigint DEFAULT 0 NOT NULL,
-  object_released_bytes bigint DEFAULT 0 NOT NULL,
-  orphan_witnesses_created bigint DEFAULT 0 NOT NULL,
-  missing_objects bigint DEFAULT 0 NOT NULL,
-  shape_drift bigint DEFAULT 0 NOT NULL,
-  invalid_object_keys bigint DEFAULT 0 NOT NULL,
-  operation_errors bigint DEFAULT 0 NOT NULL,
-  error_message text,
-  PRIMARY KEY (tenant_id, job_id)
-);
-
-CREATE INDEX cleanup_job_state_idx
-  ON cleanup_job (tenant_id, state, started_at);
-
-CREATE TABLE tenant_retention_policy (
-  tenant_id text NOT NULL,
-  policy_id text NOT NULL,
-  mailbox_acked_retention_ms bigint NOT NULL,
-  mailbox_unacked_retention_ms bigint NOT NULL,
-  request_receipt_retention_ms bigint NOT NULL,
-  object_orphan_grace_ms bigint NOT NULL,
-  updated_at text NOT NULL,
-  mailbox_dead_letter_retention_ms bigint DEFAULT '2592000000'::bigint NOT NULL,
-  terminal_task_archive_ms bigint NOT NULL,
-  PRIMARY KEY (tenant_id, policy_id),
-  CONSTRAINT tenant_retention_policy_nonnegative CHECK (
-    (mailbox_acked_retention_ms >= 0)
-    AND (mailbox_unacked_retention_ms >= 0)
-    AND (mailbox_dead_letter_retention_ms >= 0)
-    AND (request_receipt_retention_ms >= 0)
-    AND (object_orphan_grace_ms >= 0)
-    AND (terminal_task_archive_ms >= 0)
-  )
 );
 
 -- ---------------------------------------------------------------------------
@@ -768,8 +424,8 @@ CREATE TABLE e2ee_scope_shred (
 );
 
 -- ---------------------------------------------------------------------------
--- Co-frozen Step 4 execution & extension row tables (byok-rust schema parity,
--- tenant-scoped via tenant_id for unified tenant erasure)
+-- Runs and the rows of extensions, with the names of byok-rust. Each table has
+-- the tenant, so that the erasure of a tenant finds its rows.
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE runs (
@@ -815,6 +471,30 @@ CREATE TABLE queues (
 CREATE INDEX held_queues
   ON queues (tenant_id, installation) WHERE (holder IS NOT NULL);
 
+-- What each installation still has to be told, as references, and the last sequence number that it got.
+CREATE TABLE mailbox (
+  tenant_id    text COLLATE "C" NOT NULL,
+  installation text COLLATE "C" NOT NULL,
+  seq          bigint NOT NULL,
+  attempt      text COLLATE "C",
+  body         text NOT NULL,
+  PRIMARY KEY (tenant_id, installation, seq)
+);
+
+CREATE INDEX messages_of_attempts
+  ON mailbox (tenant_id, attempt) WHERE (attempt IS NOT NULL);
+
+CREATE INDEX messages_without_attempt
+  ON mailbox (tenant_id, installation, seq) WHERE (attempt IS NULL);
+
+CREATE TABLE streams (
+  tenant_id     text COLLATE "C" NOT NULL,
+  installation  text COLLATE "C" NOT NULL,
+  last_seq      bigint NOT NULL,
+  delivered_seq bigint DEFAULT 0 NOT NULL,
+  PRIMARY KEY (tenant_id, installation)
+);
+
 CREATE TABLE extension_rows (
   tenant_id text COLLATE "C" NOT NULL,
   area      text COLLATE "C" NOT NULL,
@@ -828,11 +508,6 @@ CREATE TABLE extension_rows (
 CREATE INDEX waking_rows
   ON extension_rows (area, wake, tenant_id, key) WHERE (wake IS NOT NULL);
 
-CREATE TRIGGER task_events_wake
-  AFTER INSERT OR UPDATE OR DELETE ON extension_rows
-  FOR EACH ROW
-  EXECUTE FUNCTION extension_row_approval_wake();
-
 CREATE TABLE extension_places (
   tenant_id text COLLATE "C" NOT NULL,
   area      text COLLATE "C" NOT NULL,
@@ -845,15 +520,3 @@ CREATE TABLE extension_places (
 
 CREATE INDEX places_of_rows
   ON extension_places (tenant_id, area, key);
-
-CREATE TABLE actions (
-  tenant_id text COLLATE "C" NOT NULL,
-  key       text COLLATE "C" NOT NULL,
-  revision  bigint NOT NULL,
-  wake      bigint,
-  body      text NOT NULL,
-  PRIMARY KEY (tenant_id, key)
-);
-
-CREATE INDEX waking_actions
-  ON actions (wake, tenant_id, key) WHERE (wake IS NOT NULL);

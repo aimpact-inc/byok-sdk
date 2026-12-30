@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,21 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import {
-  TASK_ASSERTION_SCHEMA_ID,
-  type TaskAssertionClaims,
-  taskAssertionSigningInput,
-} from '@byok-sdk/wire';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
-import { createByokServer } from '@byok-sdk/host/node';
 import { MICROSOFT_LINK_ORIGINS, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
 import type { OAuthLoginEvent } from '../../bridge/domains/oauth.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
+import { testCaller } from '../../test/report-store.test-support.ts';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
+import type { Caller, TaskCallers } from '../bots/contract.ts';
 import { composeHost, type ComposedHost } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
-import { Conversation } from '../k8/conversation.ts';
 import { listenEphemeralLoopback } from '../loopback-port.ts';
 import { MicrosoftOAuth } from '../microsoft/oauth.ts';
 import { Outlook } from '../microsoft/outlook.ts';
@@ -103,12 +96,11 @@ describe('markdownToSimpleHtml', () => {
   });
 });
 
-describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, () => {
+describe('the Outlook toolset', { timeout: 60_000 }, () => {
   it('registers byok-desktop-outlook with read/write allow rules, enforces reservation, and gates by switch and connection', async () => {
     const adapter = new DesktopResultRuntime();
     vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
     const openStore = vi.spyOn(HostStore, 'open');
-    const openConversation = vi.spyOn(Conversation, 'open');
     const createDaemon = vi.spyOn(sdkClient, 'createDaemonWithAdapters');
     const hostStorageRoot = path.join(root, 'home');
     const host: ComposedHost = await composeHost({
@@ -127,7 +119,6 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
     await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
     const { handlers } = host.domains;
     const store = openStore.mock.results.at(-1)!.value as HostStore;
-    const conversation = await (openConversation.mock.results[0]!.value as Promise<Conversation>);
     const daemonConfig = createDaemon.mock.calls[0]![0];
 
     expect(daemonConfig.deviceAssertion?.audiences).toContain(OUTLOOK_TOOLSET_AUDIENCE);
@@ -163,10 +154,10 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
     });
     await handlers['bot.save']({ ...WRITER, autonomy: 'auto' });
     const { threadId } = await handlers['thread.open']({ requestId: 'ol-t1', botId: WRITER.id, title: 'Mail', provider: 'pi' });
+    const before = adapter.starts.length;
     const { turnId } = await handlers['thread.send']({ actionId: 'a1', botId: WRITER.id, threadId, text: 'Draft an email' });
     const start = await vi.waitFor(() => {
-      const taskId = conversation.bot.core.intent(turnId)?.taskId;
-      const found = adapter.starts.find(input => input.manifest.taskId === taskId);
+      const found = adapter.starts[before];
       if (!found) throw new Error(`Turn ${turnId} not started yet`);
       return found;
     }, { timeout: 15_000 });
@@ -245,7 +236,7 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
 
     const store = HostStore.open(':memory:');
     cleanups.push(async () => store.close());
-    store.saveBot(WRITER, () => {});
+    store.saveBot(WRITER);
     const secrets = new InMemoryKeyStore();
     let finishLogin!: (event: OAuthLoginEvent) => void;
     let loginDone = new Promise<OAuthLoginEvent>(resolve => { finishLogin = resolve; });
@@ -270,70 +261,17 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
     };
 
     const serverUrl = 'http://127.0.0.1:4321';
-    const productId = 'byok-outlook-unit';
-    const server = createByokServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, hostMcpTaskContext: { enabled: true } });
-    cleanups.push(() => server.close());
-    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-    const { code: pairingCode } = await server.pairing.createPairingCode({ productId });
-    const pairing = await server.hono.request('/byok/pair', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ pairingCode, deviceName: 'outlook-test', devicePublicKey: publicKey.export({ format: 'jwk' }).x, expectedDeviceDigest: null }),
-    });
-    expect(pairing.status).toBe(200);
-    const { deviceId, accessToken } = await pairing.json() as { deviceId: string; accessToken: string };
-    const agentRef = { agentId: WRITER.id, profileRevision: '1' };
-    const send = async (envelope: Envelope) => {
-      const response = await server.hono.request('/byok/messages', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ messages: [envelope] }),
-      });
-      expect(response.status).toBe(200);
-    };
-    await send(createEnvelope('conn.hello', {
-      deviceId, productId, protocolVersions: [VERSION],
-      capabilities: ['agent-home-contract', 'toolset-selection'],
-      harnesses: [{ id: 'pi', capabilities: {
-        steer: false, resume: true, approvalInteractive: false, selectionModes: ['device-default'], effort: false,
-      } }],
-    }));
-    const taskId = 'task-1';
-    await server.dispatch({
-      taskId, deviceId, agentRef, instruction: 'outlook test', target: { lane: 'auto' },
-      sessionRef: 'session-1', requiredToolsets: [OUTLOOK_TOOLSET_ID],
-    });
-    await send(createEnvelope('task.claim', { deviceId, agentRef, executor: { id: 'pi' } }, { taskId }));
-    await send(createEnvelope('task.started', {}, { taskId }));
-    const mintAssertion = () => {
-      const issued = Date.now();
-      const claims: TaskAssertionClaims = {
-        version: 1,
-        issuer: new URL(serverUrl).origin,
-        productId,
-        deviceId,
-        audience: OUTLOOK_TOOLSET_AUDIENCE,
-        jti: randomBytes(16).toString('base64url'),
-        issuedAt: new Date(issued).toISOString(),
-        expiresAt: new Date(issued + 60_000).toISOString(),
-        taskId,
-        agentRef,
-        toolsetId: OUTLOOK_TOOLSET_ID,
-      };
-      return {
-        schema: TASK_ASSERTION_SCHEMA_ID,
-        algorithm: 'ed25519',
-        protected: claims,
-        signature: sign(null, taskAssertionSigningInput(claims), privateKey).toString('base64url'),
-      };
+    let caller: Caller | null = testCaller(WRITER.id, 'turn-1');
+    const verified: unknown[] = [];
+    const callers: TaskCallers = {
+      running: async () => caller,
+      verify: async input => {
+        verified.push(input);
+        return { taskId: 'task-1', agent: { agentId: WRITER.id, profileRevision: '1' }, caller };
+      },
     };
     const service = new OutlookService({
-      server,
-      serverUrl,
-      callerOf: () => ({
-        activeTurn: () => ({ id: 'turn-1', botId: WRITER.id, threadId: `main:${WRITER.id}`, source: 'user' }),
-        inputRoot: () => undefined,
-      }),
+      callers,
       store,
       microsoft,
       outlook: new Outlook(microsoft, graphServer.url),
@@ -345,7 +283,7 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
       const res = await handler(new Request(`${serverUrl}${route}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ assertion: mintAssertion(), arguments: args }),
+        body: JSON.stringify({ assertion: 'assertion', arguments: args }),
       }));
       expect(res.status).toBe(200);
       return await res.json() as { ok: boolean; value?: Record<string, unknown>; failure?: { error: string; message: string } };
@@ -382,6 +320,17 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
     // When Graph omits webLink, returns {}.
     includeWebLink = false;
     expect(await post(OUTLOOK_CREATE_DRAFT_ROUTE, { subject: 'Plain', body: 'Body' })).toEqual({ ok: true, value: {} });
+
+    // The Host is asked for each call, and a task that has ended may do nothing.
+    expect(new Set(verified.map(input => JSON.stringify(input)))).toEqual(new Set([
+      JSON.stringify({ assertion: 'assertion', audience: OUTLOOK_TOOLSET_AUDIENCE, toolset: OUTLOOK_TOOLSET_ID }),
+    ]));
+    const calls = graphCalls.length;
+    const running = caller;
+    caller = null;
+    expect(await post(OUTLOOK_CREATE_DRAFT_ROUTE, { subject: 'Plain', body: 'Body' })).toMatchObject({ ok: false });
+    expect(graphCalls).toHaveLength(calls);
+    caller = running;
 
     // Validation bounds on createDraft.
     expect(await post(OUTLOOK_CREATE_DRAFT_ROUTE, {

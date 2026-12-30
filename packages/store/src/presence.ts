@@ -22,7 +22,7 @@ export type PresenceLevel = (typeof PRESENCE_LEVELS)[number];
 
 /**
  * The capability matrix a daemon reported for one runtime: the shape of
- * `@byok-sdk/protocol`'s `RuntimeCapabilities` (#1103). Omitted fields are unknown.
+ * `RuntimeCapabilities` of the wire (#1103). Omitted fields are unknown.
  */
 export interface PresenceRuntimeCapabilities {
   readonly steer?: boolean;
@@ -196,6 +196,6 @@ export interface PresenceStore {
   publish(tenant: TenantId, input: PresenceHintInput): Promise<PresenceHint>;
   read(tenant: TenantId, deviceId: string): Promise<PresenceHint | undefined>;
   list(tenant: TenantId): Promise<readonly PresenceHint[]>;
-  /** Deletes this tenant's hint for `deviceId`; a no-op when there is none. Called by device retirement. */
+  /** Deletes this tenant's hint for `deviceId`; a no-op when there is none. Called when its registration ends. */
   deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }

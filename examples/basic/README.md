@@ -1,9 +1,8 @@
 # @byok-sdk/example-basic
 
 End-to-end demo for the BYOK SDK.
-A hono server embeds `@byok-sdk/host`'s self-hosted façade over the shared
-`@byok-sdk/kernel` domain kernel and serves a single plain-HTML/JS page (no
-frontend build step). A separate `byok-agent` daemon process (from
+A hono server opens a Host of `@byok-sdk/host` in its own process, on one SQLite
+file, and serves a single plain-HTML/JS page (no frontend build step). A separate `byok-agent` daemon process (from
 `@byok-sdk/cli`) runs on "the user's machine", uses authenticated
 long-poll HTTP for both directions, and drives the local coding-agent
 runtimes it detects (`pi`, `claude`, `codex`).
@@ -14,6 +13,10 @@ shorten `longPollHoldMs` to work around a readiness problem.
 stub runtime on every CI run. `packed-cases.ts` runs it with a SQLite file on the
 packed npm packages, outside the repository; `scripts/release/packed-examples.mjs`
 installs and starts it.
+
+**This example has no login.** Anyone who reaches its port can pair a machine,
+start tasks and read their results. Put the login of your product before every
+`/api/*` route before you make it reachable from outside your machine.
 
 Not published — this package is `private` and lives under `examples/`.
 
@@ -88,20 +91,26 @@ see `server.ts`); a mismatch is rejected by authenticated HTTP admission.
    runtimes the connected daemon detected and reported (the chips under
    **Connected machines** are the same report). A runtime whose credentials
    were not found is marked "(no credentials detected)", and **Dispatch** is
-   disabled while no machine is connected. The server submits the task with
-   `byok.executions.submit` as the example's one Agent (`byok-example`), so a
-   machine runs one of its tasks at a time; a second waits for the Agent home
-   and is declined. The feed streams the task's state, Agent progress,
-   artifacts and approval requests via SSE from `byok.tasks.events`
-   (`task-events-route.ts`); each event's SSE `id` is its cursor, so a
-   reconnecting browser resumes where it left off. A new stream, or one whose
-   cursor the server cannot resume (after a restart), starts at the task's
-   current state with `from: 'state'`: its latest state, after the pending
-   approval request while it awaits one. A finished task whose feed is gone
-   gets its final state. The task runs with a
-   `latest-value` egress policy, so the daemon may send only the latest
-   progress event of each batch. The approve/reject/cancel buttons call
-   `byok.tasks.approve`, `reject` and `cancel` by taskId. `"agentEgress": {}`
+   disabled while no machine is connected.
+
+   The server submits the task as a *run* (`runs.apply`), for the one Agent of
+   the example (`byok-example`). An Agent home has one writer at a time, so a
+   second task for the same machine is `Queued` and starts when the first one has
+   ended. A run can have several attempts; this example allows one, and the device
+   knows it as `<taskId>.1`. In the same commit as the run, the server writes a
+   small row of its own with the instruction. `GET /api/tasks` lists these rows.
+
+   The feed shows the state of the task, the progress and artifacts of the Agent
+   and its approval requests. `task-events-route.ts` makes it from `app.watch`, as
+   server-sent events. A stream starts with the stored state and the latest output,
+   so a browser that reconnects needs nothing to go on from, and the page just
+   starts its log again. Progress is stored nowhere: after a restart of the server,
+   the feed shows the state and what comes next. The task has a `latest-value`
+   egress policy, so the daemon may send only the latest progress event of each
+   batch.
+
+   The buttons call `runs.decideApproval` and `runs.cancel`. A cancelled task is
+   `Stopping` until the device says that it stopped. `"agentEgress": {}`
    gives the daemon the default egress policy, which is the one the server
    sends; the daemon declines an offer whose policy differs.
 
@@ -109,28 +118,29 @@ see `server.ts`); a mismatch is rejected by authenticated HTTP admission.
 
 The server keeps its state in one SQLite file, `examples/basic/data/byok.sqlite`
 (ignored by Git); override it with `BYOK_SQLITE_PATH=/absolute/path/to/byok.sqlite`.
-The file persists task attempts, cancellation delivery/mailbox state, object manifests,
-blob metadata, blob bytes and device enrollment in one database. Unredeemed
-pairing codes, device presence, nonces, quota counters and message drafts are
-process-local: a restart loses them. Successfully paired devices can renew authentication after restart;
-the host must retain the configured token signer and daemon credentials. An unavailable or invalid
-SQLite database aborts startup.
+It holds the paired devices, the tasks with their results, the messages that a
+device has not taken yet, and the artifacts. What only matters for a moment
+(presence, pairing codes that nobody used, message drafts, progress) is in memory,
+and a restart loses it. One process at a time can have the file open. The server
+does not start when it cannot open the file.
+
+`keepMs` says how long the content of a finished task stays (30 days here, seven
+days at least). After that, only the outcome is left. The row of the example keeps
+the instruction until the product writes something else there.
+
+A restart also ends the access tokens of the devices, because `server.ts` sets no
+`tokenSigner`. Each device gets a new token with its key, without a new pairing.
 
 To exercise restart readback manually, dispatch a task, stop the
 server with `Ctrl-C`, and run the same command again with the same
-`BYOK_SQLITE_PATH`. The task snapshot remains in `/api/tasks`; existing device enrollment remains
-valid and reconnects without another pairing.
-Committed artifact links continue to resolve from the same database.
+`BYOK_SQLITE_PATH`. The task is still in `/api/tasks`, its artifacts can still be
+downloaded, and the device reconnects without another pairing.
 
-Existing schema v1/v2 files without coordination history require explicit adoption before this example can
-start. Stop all writers and follow the one-shot migration instructions in
-`docs/host-local-storage-layout.md`; the example does not automatically migrate storage.
-
-`GET /api/blobs/:blobId/url` now uses the trusted embedder blob surface and
-returns a committed blob's signed URL, or `404` when no downloadable blob is
-owned by this server. Device revocation remains available through
-`POST /api/machines/:deviceId/revoke`; the façade binds its single tenant and
-accepts only the device id.
+`GET /api/blobs/:blobId/url` returns a download address that works for a short
+time, or `404` when this product has no such blob. The SDK checks only the product.
+If your product has several users, check in this route that the user may see the
+task. `POST /api/machines/:deviceId/revoke` ends the open tasks of a device and its
+access.
 
 ## Provider API key (for a *real* pi run)
 
@@ -219,7 +229,7 @@ once, rather than something byok selects per task:
    ```sh
    curl -s -X POST http://localhost:8787/api/tasks \
      -H 'content-type: application/json' \
-     -d '{"instruction": "Create a file named hello.txt containing '"'"'hello from GLM'"'"'", "runtime": "pi"}'
+     -d '{"deviceId": "<id from GET /api/machines>", "instruction": "Create a file named hello.txt containing '"'"'hello from GLM'"'"'", "runtime": "pi"}'
    ```
 
    or use the web UI's dispatch form with that same instruction. Verify via
@@ -265,11 +275,11 @@ explicit sidecar path that cannot execute, or an unsupported offer field.
 
 ## Goal and btw Host integration
 
-See the private [goal/btw Host reference](./goal-btw-usage.md) for bounded goals and independent side questions using [goal-btw.ts](./goal-btw.ts). It uses explicit Host state and public SDK APIs; the existing quickstart is unchanged.
+See the private [goal/btw Host reference](./goal-btw-usage.md) for bounded goals and independent side questions using [goal-btw.ts](./goal-btw.ts). It keeps its own state and uses only public SDK APIs; `server.ts` does not use it.
 
 The daemon needs Agent-home support, the matching `agentEgress.policy` and
 a durable terminal journal, which every daemon has. Offers carry the example's frozen schema; the runtime calls the SDK `submit_result` tool. On Host restart, recover pending
-records by exact taskId before reconciling their terminal results. Drive
+records by exact taskId before reconciling their results. Drive
 `tickGoal` from your Host scheduler; no timer or per-step limit is supplied.
 `acceptGoalResult` must be idempotent and verify product evidence. This is a
 copy-and-own SQLite reference for one Host scheduling worker, with independent
@@ -280,4 +290,4 @@ Host storage; it is not a production multi-worker scheduler or SDK storage API.
 For asynchronous SaaS Bot questions, see [clarification-usage.md](clarification-usage.md)
 and the `clarification.ts` / `clarification-store.ts` reference. It persists
 single-choice/text tickets and answers, retries notifications, and dispatches a
-new fresh Execution after an answer. It is not an SDK API or native Pi ask tool.
+new run after an answer. It is not an SDK API or native Pi ask tool.

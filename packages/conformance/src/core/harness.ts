@@ -1,14 +1,6 @@
-import { runCoreRetentionConformance } from './retention';
 /**
- * The composition-parameterized conformance harness.
- *
- * The whole point of this file is the signature: `runCoreConformance(name,
- * factory)`. Assertions are fixed and live here; a composition supplies a
- * factory and nothing else. When the Postgres + R2 composition arrives (S4A) it
- * must pass this suite *unmodified* — if any assertion needed a
- * composition-specific branch, that would be evidence the port contract is
- * wrong, not the test. Same for a self-hosted server composition, or the
- * optional D1 adapter.
+ * What every composition of `CoreStores` must do. A composition gives a factory and nothing else: an assertion that needs
+ * to know which composition it runs against shows a fault in the contract of the store.
  *
  * Time is injected rather than slept on: `advanceTime` is part of the factory
  * contract because TTL expiry (presence, activity, reservations) is contract
@@ -16,13 +8,13 @@ import { runCoreRetentionConformance } from './retention';
  */
 import { describe } from 'vitest';
 import type { CoreStores } from '@byok-sdk/store';
-import { runMailboxConformance } from './mailbox';
 import { runBoardConformance } from './board';
 import { runTruthConformance } from './truth';
 import { runPresenceConformance } from './presence';
 import { runObjectConformance } from './objects';
 import { runQuotaConformance } from './quota';
 import { runTenantIsolationConformance } from './tenant-isolation';
+import { runCoreRetentionConformance } from './retention';
 import { runTimestampConformance } from './timestamps';
 import { runPortInventoryConformance } from './port-inventory';
 
@@ -73,7 +65,6 @@ export async function withComposition(
 export function runCoreConformance(name: string, factory: CoreCompositionFactory): void {
   describe(`core conformance [${name}]`, () => {
     runPortInventoryConformance(factory);
-    runMailboxConformance(factory);
     runBoardConformance(factory);
     runTruthConformance(factory);
     runPresenceConformance(factory);

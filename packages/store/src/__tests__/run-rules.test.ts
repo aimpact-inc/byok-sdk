@@ -1,48 +1,27 @@
 import { fileURLToPath } from 'node:url';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
-import { handleInboundEnvelope, parseCanonicalTerminalReceipt } from '@byok-sdk/host';
-import {
-  attemptReportFromEnvelopeJson,
-  encodeCanonicalRunMailbox,
-} from '../../../host/src/terminal-result.js';
-import { createInProcessMailboxWake } from '../stores/in-process-wake.js';
-import { tenantStoresFor } from '../tenant-stores.js';
-import { VERSION, createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import {
   type Queue,
   type QueueKey,
   type State,
   type Submission,
   type TenantId,
-  runConclusion,
   runQueueKey,
   runWake,
   submitRun,
   tenantId,
   runId,
-  attemptId,
   agentId,
   installationId,
-  executor,
 } from '@byok-sdk/kernel';
 import { runQueuedAt, serializeRun } from '@byok-sdk/kernel/internal';
 import { createMutableClock } from '../clock.js';
-import {
-  RUN_ATTEMPT_EXTENSION_AREA,
-  StoreConflictError,
-  executeRunStep,
-  reportRunStep,
-  runLaneKey,
-  submitRunStep,
-} from '../run-store.js';
+import { RUN_ATTEMPT_EXTENSION_AREA, runLaneKey } from '../run-store.js';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
-import { PostgresAgentMessageDraftStore } from '../stores/agent-message-draft';
+import { PostgresObjectStore } from '../stores/core/objects';
 import { PostgresDeviceDirectory } from '../stores/devices';
-import { PostgresInboundDedupStore } from '../stores/dedup';
-import { PostgresRequestReceiptStore } from '../stores/receipts';
 import { PostgresRunStore } from '../stores/runs';
-import { PostgresTaskAttemptStore } from '../stores/task-attempts';
 import {
   createDataplaneScope,
   POSTGRES_URL,
@@ -60,26 +39,7 @@ if (POSTGRES_URL === undefined) {
     const scope = await createDataplaneScope();
     await migrate(scope.pool, DEPLOY_SQL);
     const clock = createMutableClock();
-    const ensureEntitlement = async (tenant: TenantId) => {
-      await scope.pool.query(
-        `INSERT INTO storage_entitlement
-           (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id, downgrade_grace_until)
-         VALUES ($1, 1, 1073741824, 16777216, 65536, 67108864, 'default', NULL)
-         ON CONFLICT (tenant_id) DO NOTHING`,
-        [tenant],
-      );
-    };
-    const store = new PostgresRunStore(scope.pool, {
-      clock,
-      deliverMailbox: true,
-      mailboxEncoder: encodeCanonicalRunMailbox,
-      requireRegisteredDevice: false,
-    });
-    const baseCommit = store.commit.bind(store);
-    store.commit = async (tenant, commit) => {
-      await ensureEntitlement(tenant);
-      return baseCommit(tenant, commit);
-    };
+    const store = new PostgresRunStore(scope.pool, clock);
 
     const insertRun = async (tenant: TenantId, run: State['run'], requestBody?: string) => {
       const key = runQueueKey(run.submission);
@@ -111,6 +71,8 @@ if (POSTGRES_URL === undefined) {
 
     return {
       store,
+      devices: new PostgresDeviceDirectory(scope.pool, clock),
+      objects: new PostgresObjectStore(scope.pool, clock, { deleteObject: async () => { throw new Error('not used'); } }),
       async seedQueue(tenant: TenantId, key: QueueKey, queue: Queue) {
         const lane = runLaneKey(key.home);
         await scope.pool.query(
@@ -139,25 +101,6 @@ if (POSTGRES_URL === undefined) {
           );
         }
       },
-      async readMessages(tenant: TenantId, installation: string) {
-        const res = await scope.pool.query<{ readonly body: string }>(
-          `SELECT body FROM outbox
-           WHERE tenant_id = $1 AND device_id = $2
-           ORDER BY seq`,
-          [tenant, installation],
-        );
-        return res.rows.map((row) => {
-          const env = decodeEnvelope(row.body);
-          expect(env.v).toBe(VERSION);
-          if (env.type === 'task.offer') {
-            return { type: 'offer' as const, attempt: attemptId(env.task_id!), agent: agentId(env.payload.agentRef.agentId) };
-          }
-          if (env.type === 'task.cancel') {
-            return { type: 'cancel' as const, attempt: attemptId(env.task_id!), reason: env.payload.reason ?? '' };
-          }
-          throw new Error(`unexpected envelope type ${env.type}`);
-        });
-      },
       dispose: () => scope.dispose(),
     };
   }, console.info);
@@ -167,21 +110,17 @@ if (POSTGRES_URL === undefined) {
       const scope = await createDataplaneScope();
       try {
         await migrate(scope.pool, DEPLOY_SQL);
-        const clock = createMutableClock(new Date(1_000));
-        const store = new PostgresRunStore(scope.pool, {
-          clock,
-          deliverMailbox: true,
-          mailboxEncoder: encodeCanonicalRunMailbox,
-          requireRegisteredDevice: false,
-        });
+        const store = new PostgresRunStore(scope.pool, createMutableClock());
         const tenant = tenantId('pg-fault-tenant');
-        await scope.pool.query(
-          `INSERT INTO storage_entitlement
-             (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id, downgrade_grace_until)
-           VALUES ($1, 1, 1073741824, 16777216, 65536, 67108864, 'default', NULL)
-           ON CONFLICT (tenant_id) DO NOTHING`,
-          [tenant],
-        );
+        await new PostgresDeviceDirectory(scope.pool, createMutableClock()).register(tenant, {
+          productId: 'fault',
+          deviceId: 'dev-1',
+          deviceName: 'Fault device',
+          devicePublicKey: 'public-key',
+          proofKeyId: 'proof-1',
+          proofKeyEpoch: 1,
+          expectedDeviceDigest: null,
+        });
         const submission: Submission = {
           id: runId('pg-run-atomic-1'),
           installation: installationId('dev-1'),
@@ -211,9 +150,7 @@ if (POSTGRES_URL === undefined) {
           }],
           mail: {
             installation: installationId('dev-1'),
-            messageId: 'run:pg-fault:1',
-            kind: 'offer' as const,
-            body: encodeEnvelope(createEnvelope('task.cancel', { reason: 'pg-fault-check' }, { taskId: 'pg-run-atomic-1.1', seq: 1 })),
+            mail: { area: 'bot.thread', key: 'th-1', version: 'v1' },
           },
         };
 
@@ -232,9 +169,8 @@ if (POSTGRES_URL === undefined) {
           { name: 'attempt', table: 'extension_rows', whenClause: `WHEN (NEW.area = '${RUN_ATTEMPT_EXTENSION_AREA}')` },
           { name: 'ext_row', table: 'extension_rows', whenClause: "WHEN (NEW.area = 'bot.thread')" },
           { name: 'ext_place', table: 'extension_places' },
-          { name: 'task', table: 'task' },
-          { name: 'receipt', table: 'device_request_receipts' },
-          { name: 'outbox', table: 'outbox' },
+          { name: 'streams', table: 'streams' },
+          { name: 'mailbox', table: 'mailbox' },
         ];
 
         const countAll = async () => {
@@ -244,9 +180,8 @@ if (POSTGRES_URL === undefined) {
             scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM requests WHERE tenant_id = $1', [tenant]),
             scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM extension_rows WHERE tenant_id = $1', [tenant]),
             scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM extension_places WHERE tenant_id = $1', [tenant]),
-            scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM task WHERE tenant_id = $1', [tenant]),
-            scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM device_request_receipts WHERE tenant_id = $1', [tenant]),
-            scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM outbox WHERE tenant_id = $1', [tenant]),
+            scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM streams WHERE tenant_id = $1', [tenant]),
+            scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM mailbox WHERE tenant_id = $1', [tenant]),
           ]);
           return {
             queues: Number(counts[0].rows[0]?.n ?? 0),
@@ -254,9 +189,8 @@ if (POSTGRES_URL === undefined) {
             requests: Number(counts[2].rows[0]?.n ?? 0),
             extRows: Number(counts[3].rows[0]?.n ?? 0),
             extPlaces: Number(counts[4].rows[0]?.n ?? 0),
-            tasks: Number(counts[5].rows[0]?.n ?? 0),
-            receipts: Number(counts[6].rows[0]?.n ?? 0),
-            outbox: Number(counts[7].rows[0]?.n ?? 0),
+            streams: Number(counts[5].rows[0]?.n ?? 0),
+            mail: Number(counts[6].rows[0]?.n ?? 0),
           };
         };
 
@@ -272,9 +206,8 @@ if (POSTGRES_URL === undefined) {
             requests: 0,
             extRows: 0,
             extPlaces: 0,
-            tasks: 0,
-            receipts: 0,
-            outbox: 0,
+            streams: 0,
+            mail: 0,
           });
         }
 
@@ -285,135 +218,9 @@ if (POSTGRES_URL === undefined) {
           requests: 1,
           extRows: 2,
           extPlaces: 1,
-          tasks: 1,
-          receipts: 1,
-          outbox: 2,
+          streams: 1,
+          mail: 2,
         });
-
-        // GK4B2-001: End-to-end Postgres RunStore offer -> inbound task.claim -> task.started -> task.complete -> reportRunStep!
-        const e2eTenant = tenantId('pg-e2e-run-tenant');
-        const deviceId = 'pg-dev-e2e-1';
-        await scope.pool.query(
-          `INSERT INTO storage_entitlement
-             (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id, downgrade_grace_until)
-           VALUES ($1, 1, 1073741824, 16777216, 65536, 67108864, 'default', NULL)
-           ON CONFLICT (tenant_id) DO NOTHING`,
-          [e2eTenant],
-        );
-        const e2eSub: Submission = {
-          id: runId('pg-run-e2e-1'),
-          installation: installationId(deviceId),
-          agent: agentId('main'),
-          home: { access: 'writer' },
-          wait: 60_000n,
-          retry: { delays: [], failures: false },
-        };
-        expect(await submitRunStep(store, e2eTenant, e2eSub, '{"prompt":"pg-hello"}', 2_000n)).toBe('committed');
-        const taskId = attemptId('pg-run-e2e-1.1');
-        const tasksStore = new PostgresTaskAttemptStore(scope.pool, clock, parseCanonicalTerminalReceipt);
-        const receiptsStore = new PostgresRequestReceiptStore(scope.pool, clock);
-        const dedupStore = new PostgresInboundDedupStore(scope.pool);
-        const devicesStore = new PostgresDeviceDirectory(scope.pool, clock);
-        await devicesStore.register(e2eTenant, {
-          productId: 'pg-e2e',
-          deviceId,
-          deviceName: 'PG E2E Device',
-          devicePublicKey: 'pub-pg-e2e',
-          proofKeyId: 'proof-1',
-          proofKeyEpoch: 1,
-          expectedDeviceDigest: null,
-        });
-        const attemptRow = await tasksStore.get(e2eTenant, taskId);
-        expect(attemptRow).toMatchObject({ taskId, deviceId, status: 'offered' });
-
-        const bound = tenantStoresFor(
-          { kind: 'device', tenantId: e2eTenant, productId: 'pg-e2e', deviceId },
-          {
-            core: {
-              objects: { get: async () => undefined },
-              board: { get: async () => undefined },
-            } as never,
-            cloud: {
-              tasks: tasksStore,
-              receipts: receiptsStore,
-              dedup: dedupStore,
-              devices: devicesStore,
-              agentMessageDraft: new PostgresAgentMessageDraftStore(scope.pool, clock),
-              rateLimiter: { consume: async () => ({ allowed: true }) },
-            } as never,
-            mailboxWake: createInProcessMailboxWake(),
-          },
-        );
-        const helloEnv = createEnvelope('conn.hello', {
-          protocolVersions: [VERSION],
-          harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: true } }],
-          capabilities: [],
-          deviceId,
-          productId: 'pg-e2e',
-        });
-        expect((await handleInboundEnvelope(bound, deviceId, helloEnv)).outcome).toBe('accepted');
-
-        const claimEnv = createEnvelope('task.claim', {
-          deviceId,
-          executor: { id: 'pi' },
-          agentRef: attemptRow!.agentRef,
-        }, { taskId });
-        expect((await handleInboundEnvelope(bound, deviceId, claimEnv)).outcome).toBe('accepted');
-
-        const startEnv = createEnvelope('task.started', {}, { taskId });
-        expect((await handleInboundEnvelope(bound, deviceId, startEnv)).outcome).toBe('accepted');
-
-        const completeEnv = createEnvelope('task.complete', {
-          executor: { id: 'pi' },
-          agentRef: attemptRow!.agentRef,
-          summary: 'PG Done',
-          finalMessage: 'PG E2E completed',
-          sessionRef: 'pg-sess-1',
-        }, { taskId });
-        expect((await handleInboundEnvelope(bound, deviceId, completeEnv)).outcome).toBe('accepted');
-
-        expect((await tasksStore.get(e2eTenant, taskId))?.status).toBe('complete');
-        const report = attemptReportFromEnvelopeJson(encodeEnvelope(completeEnv), taskId);
-        expect(report).toBeDefined();
-        await reportRunStep(store, e2eTenant, taskId, { type: 'claim', by: installationId(deviceId), executor: executor('pi') }, 2_100n);
-        await reportRunStep(store, e2eTenant, taskId, { type: 'start', by: installationId(deviceId) }, 2_200n);
-        await reportRunStep(store, e2eTenant, taskId, { type: 'settle', by: installationId(deviceId), executor: executor('pi'), report: report! }, 2_500n);
-        const settledRun = await store.loadRun(e2eTenant, runId('pg-run-e2e-1'));
-        expect(settledRun?.ended).toBe(2_500n);
-        expect(runConclusion(settledRun!)).toMatchObject({ kind: 'completed' });
-
-        // GK4B2-001 (#644): Postgres cancel sets cancel_message_id and closes open head approval; colliding task_id fails closed!
-        const cancelSub: Submission = { ...e2eSub, id: runId('pg-run-e2e-cancel') };
-        expect(await submitRunStep(store, e2eTenant, cancelSub, '{"prompt":"pg-cancel"}', 2_600n)).toBe('committed');
-        const cancelAttemptId = 'pg-run-e2e-cancel.1';
-        await store.writeRows(e2eTenant, {
-          rows: [{
-            area: 'approvals',
-            key: cancelAttemptId,
-            expected: null,
-            body: JSON.stringify({ state: 'pending', approvalId: 'pg-apr-1' }),
-          }],
-        });
-        expect(await executeRunStep(store, e2eTenant, runId('pg-run-e2e-cancel'), { type: 'cancel', reason: 'owner_cancel' }, 2_700n)).toBe('committed');
-        const cancelledRow = await scope.pool.query<{ status: string; cancel_message_id: string | null }>(
-          'SELECT status, cancel_message_id FROM task WHERE tenant_id = $1 AND task_id = $2',
-          [e2eTenant, cancelAttemptId],
-        );
-        expect(cancelledRow.rows[0]).toEqual({ status: 'cancel_requested', cancel_message_id: `run:cancel:${cancelAttemptId}` });
-        const approvalAfterCancel = await store.loadRow(e2eTenant, 'approvals', cancelAttemptId);
-        expect(approvalAfterCancel).not.toBeNull();
-        expect(JSON.parse(approvalAfterCancel!.value)).toMatchObject({ head: { state: 'closed' } });
-
-        const collideSub: Submission = { ...e2eSub, id: runId('pg-run-e2e-collide') };
-        await scope.pool.query(
-          `INSERT INTO task
-             (tenant_id, task_id, device_id, agent_id, agent_profile_revision, owner_device_id, status, offered_at, updated_at)
-           VALUES ($1, $2, $3, 'other', '9', NULL, 'offered', $4, $4)`,
-          [e2eTenant, 'pg-run-e2e-collide.1', deviceId, '2026-01-01T00:00:00.000Z'],
-        );
-        await expect(
-          submitRunStep(store, e2eTenant, collideSub, '{"prompt":"pg-collide"}', 2_900n),
-        ).rejects.toBeInstanceOf(StoreConflictError);
       } finally {
         await scope.dispose();
       }

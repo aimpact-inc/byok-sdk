@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthManager } from '../daemon/auth-manager';
 import { ConnectionManager } from '../daemon/connection-manager';
 import { CursorStore } from '../daemon/cursor-store';
+import { submitAgentRun } from './fixtures/agent-run';
 import { startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { openBarrier } from './fixtures/lifecycle-barrier';
 
@@ -78,9 +79,9 @@ describe('protocol-version admission at real long-poll receive', () => {
     });
     await connection.start();
     await opens.waitForOpen(connection);
-    await real.byok.dispatch({
+    await submitAgentRun(real.host, {
       deviceId: record.deviceId, instruction: 'known v1 offer must not run', target: { lane: 'auto' },
-      agentRef: { agentId: 'version-admission-agent', profileRevision: 'rev-1' }, sessionRef: 'version-admission-session',
+      session: { mode: 'resume', sessionRef: 'version-admission-session' },
     });
 
     await vi.waitFor(() => expect(rewroteKnownOffer).toBe(true));

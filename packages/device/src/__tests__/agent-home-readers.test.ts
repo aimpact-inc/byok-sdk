@@ -5,7 +5,7 @@ import { promises as fs, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { type AgentMemorySelection, type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { AGENT_HOME_MEMORY_DIGEST_MAX_BYTES } from '@byok-sdk/wire/internal';
 import {
   AGENT_HOME_DIRECTORY,
@@ -187,15 +187,17 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     reader?: boolean;
     coordinator?: boolean;
     sessionRef?: string;
-    agentMemory?: 'none';
+    agentMemory?: AgentMemorySelection;
     profileRevision?: string;
-    runtime?: 'pi' | 'claude' | 'codex' | 'agy';
+    /** `null` leaves the choice to the device. */
+    runtime?: 'pi' | 'claude' | 'codex' | 'agy' | null;
     requiredToolsets?: string[];
   } = {}): void {
     server.send(createEnvelope('task.offer', {
       instruction: `work for ${agentId}`,
       agentRef: { agentId, profileRevision: options.profileRevision ?? 'r1' },
-      target: { lane: 'harness', harnessId: options.runtime ?? 'pi', selection: { mode: 'device-default' } },
+      target: options.runtime === null ? { lane: 'auto' }
+        : { lane: 'harness', harnessId: options.runtime ?? 'pi', selection: { mode: 'device-default' } },
       ...(options.reader === true ? { homeAccess: 'memory-reader' as const } : {}),
       ...(options.coordinator ? { coordinator: options.coordinator } : {}),
       ...(options.requiredToolsets === undefined ? {} : { requiredToolsets: options.requiredToolsets }),
@@ -615,6 +617,39 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     offer('unsupported-coordinator', 'coordinator', { runtime: 'codex', coordinator: true });
     expect(await declined('unsupported-coordinator')).toMatchObject({ retryable: false, code: 'coordinator_unsupported' });
     expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'unsupported-coordinator')).toBe(false);
+  });
+
+  it('starts a coordinator that may change nothing only on a runtime without its own write tools', async () => {
+    const agy = new StubRuntimeAdapter('agy');
+    Object.defineProperty(agy, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...agy.descriptor, coordinator: 'prompt-only' }) });
+    const detect = vi.spyOn(agy, 'detect');
+    const { daemon: started, pi } = await start({ runtimePreference: ['agy', 'pi'], runWithoutAsking: () => true }, undefined, [agy]);
+    detect.mockClear();
+    // Without the tools of the memory, the device declines `read` before it looks at a runtime.
+    const isAdmitted = started.status().agentMemoryMcp === 'admitted';
+    for (const agentMemory of ['read-if-admitted', 'none', ...(isAdmitted ? ['read' as const] : [])] as const) {
+      const taskId = `may-change-nothing-${agentMemory}`;
+      offer(taskId, 'coordinator', { runtime: 'agy', coordinator: true, agentMemory });
+      expect(await declined(taskId)).toMatchObject({
+        retryable: false, code: 'coordinator_unsupported', reason: expect.stringContaining('may change nothing'),
+      });
+    }
+    expect(detect).not.toHaveBeenCalled();
+    expect(agy.startCalls).toHaveLength(0);
+
+    // The device picks the runtime that can keep the promise, though it prefers the other one.
+    offer('may-change-nothing-any', 'one', { runtime: null, coordinator: true, agentMemory: 'read-if-admitted' });
+    await claimed('may-change-nothing-any');
+    expect(pi.startCalls.map(({ ctx }) => ctx.disableNativeWriteTools)).toEqual([true]);
+    expect(agy.startCalls).toHaveLength(0);
+
+    // The main thread of the owner may change the memory, and runs on both.
+    offer('may-change-memory', 'two', { runtime: 'agy', coordinator: true, agentMemory: 'read-write-if-admitted' });
+    await claimed('may-change-memory');
+    offer('may-change-memory-off', 'three', { coordinator: true, agentMemory: 'read-write-if-admitted' });
+    await claimed('may-change-memory-off');
+    expect(agy.startCalls).toHaveLength(1);
+    expect(pi.startCalls).toHaveLength(2);
   });
 
   it('gives Pi write access to the reusable git worktree, keeps the read-only folder unwritable, and names only that folder on each Turn', async () => {

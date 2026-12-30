@@ -1,19 +1,4 @@
-/**
- * The composition side of the port method inventory (sprint I7).
- *
- * The table itself is contract data and lives in `@byok-sdk/core`'s shipped source
- * (`CORE_PORT_METHODS`), because it is enforced from two directions that must
- * read the same list:
- *
- * - core's `constraints.test.ts` scans the *source interfaces* and asserts each
- *   listed method exists, is async, and takes a required `TenantId` first.
- * - this module asserts every *composition under test* implements exactly these
- *   methods — no missing method, and no extra one that the contract has not
- *   pinned down and that therefore no other composition would implement.
- *
- * Adding a port method means editing that table, which is the point: a port
- * grows by contract, not by whichever composition needed something.
- */
+/** Every composition has exactly the methods of `CORE_PORT_METHODS`: one more would be there for that composition only. */
 import { describe, expect, it } from 'vitest';
 import { CORE_PORT_METHODS, CORE_STORE_NAMES } from '@byok-sdk/store/internal';
 import { withComposition, type CoreCompositionFactory } from './harness';

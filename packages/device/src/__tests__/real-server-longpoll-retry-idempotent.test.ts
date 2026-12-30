@@ -7,38 +7,20 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { dispatchResumedAgentTask, startRealServer, waitForTaskEvent, type RealServerHandle } from './fixtures/real-server';
+import { approve, conclusionOf, waitForApproval, waitForConclusion, waitForPhase, waitForTerminal } from './fixtures/agent-run';
+import { startRealServer, submitResumedAgentRun, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
 /**
- * Wave 2 integration test #3: a `POST /byok/messages` whose response is
- * lost/fails exactly once must be safely retried with the SAME batch (same
- * envelope `id`s — `ConnectionManager.drainOutbox` never rebuilds an
- * envelope on resend, finding F1) so the server's per-(deviceId,id) dedup
- * (now the cloud kernel's inbound gate) makes the resend a no-op replay,
- * not a second application — exactly-once processing despite an
- * at-least-once send.
- *
- * Targets the `task.await_approval` POST specifically (rather than just
- * "the first POST ever"): this is the riskiest point to get wrong — if a
- * retry ever rebuilt the envelope (a fresh `id`), the server's dedup window
- * would not recognize the resend, and depending on timing could apply a
- * `task.await_approval` "twice" (idempotent no-op per §9's own guard in
- * `onAwaitApproval`, but only IF the id matches its own first delivery) or
- * otherwise let the task limp into an inconsistent state instead of a clean
- * `AwaitApproval -> Running -> Complete` progression.
- *
- * Run against the REAL `@byok-sdk/server`, which since WP3B Step 2 serves no
- * WS upgrade at all, so every daemon->server envelope genuinely travels over
- * `POST /byok/messages`. The "lost response" is
- * simulated by monkey-patching `globalThis.fetch` to fail exactly the first
- * POST whose body contains a `task.await_approval` envelope, then
- * delegating to the real fetch for everything else (including the retry).
+ * A `POST /byok/messages` whose answer is lost is sent again with the SAME batch and the same envelope
+ * ids (`ConnectionManager.drainOutbox` never rebuilds an envelope), and the Host recognizes what it
+ * already has. The lost answer is the one to `task.await_approval`: a rebuilt request would ask the
+ * user twice or be refused. `globalThis.fetch` fails exactly the first POST that carries it.
  */
-describe('a lost/failed long-poll POST is retried with the identical batch, exactly-once server-side (Design B, real @byok-sdk/server, long-poll only)', () => {
+describe('a lost/failed long-poll POST is retried with the identical batch, exactly-once at the Host (Design B, real Host)', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
   let originalFetch: typeof globalThis.fetch;
@@ -49,7 +31,7 @@ describe('a lost/failed long-poll POST is retried with the identical batch, exac
     await real.close();
   });
 
-  it('the retried POST carries the same envelope ids as the failed attempt, and the task reaches Complete via a clean AwaitApproval, not Failed', async () => {
+  it('the retried POST carries the same envelope ids as the failed attempt, and the run asks for the approval and completes', async () => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
@@ -66,9 +48,7 @@ describe('a lost/failed long-poll POST is retried with the identical batch, exac
     const pairing = await real.createPairingCode();
     const record = await daemon.pair(pairing.code);
     await daemon.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
     // Intercept fetch: fail exactly the first POST to /byok/messages whose
     // body contains a task.await_approval envelope (network-level failure —
@@ -91,17 +71,15 @@ describe('a lost/failed long-poll POST is retried with the identical batch, exac
       return originalFetch(input, init);
     }) as typeof globalThis.fetch;
 
-    const { handle, session } = await dispatchResumedAgentTask(real, adapter, { deviceId: record.deviceId, instruction: 'needs a human to say go' });
+    const { run, attempt, session } = await submitResumedAgentRun(real, adapter, { deviceId: record.deviceId, instruction: 'needs a human to say go' });
 
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'Running');
+    await waitForPhase(real.host, attempt, 'running');
 
     void session.requestApproval('about to do the risky thing');
 
-    // Must still reach AwaitApproval despite the first POST attempt failing
-    // — proving the retry landed and was accepted, not silently dropped or
-    // force-failed via an illegal-transition/duplicate-id mismatch.
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'AwaitApproval');
-    expect((await real.byok.tasks.get(handle.taskId))?.state).toBe('AwaitApproval'); // NOT Failed
+    // The repeated request landed: it was neither dropped nor refused as a second one.
+    const waiting = await waitForApproval(real.host, attempt);
+    expect(await conclusionOf(real.host, run)).toBeNull();
 
     // Exactly one failed attempt, and the retry resent the IDENTICAL batch
     // (same ids, same length) — never rebuilt via a fresh createEnvelope
@@ -113,16 +91,15 @@ describe('a lost/failed long-poll POST is retried with the identical batch, exac
     // progress/complete aren't affected by the interception any further.
     globalThis.fetch = originalFetch;
 
-    await handle.approve();
+    await approve(real.host, waiting);
     await vi.waitFor(() => expect(session.approvalResults).toEqual([{ approved: true }]), { timeout: 5000 });
 
     session.emit({ type: 'progress', text: 'finishing up' });
     session.emit({ type: 'turn_end' });
 
-    const result = await handle.result();
-    expect(result.state).toBe('Complete');
+    expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
     // No double progress: the summary reflects the single 'finishing up'
     // progress event exactly once, not duplicated by a retried resend.
-    expect(result.summary).toBe('finishing up');
+    expect((await waitForTerminal(real.host, attempt, 'task.complete')).summary).toBe('finishing up');
   }, 15000);
 });

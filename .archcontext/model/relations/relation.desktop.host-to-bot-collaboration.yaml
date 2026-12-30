@@ -5,5 +5,5 @@
   "source": "component.desktop.host",
   "target": "module.sdk.bot-collaboration",
   "synchrony": "synchronous",
-  "intent": "Run Bot collaboration, team and thread domains in the Host."
+  "intent": "Run the Bots, threads, routines and channels of the desktop in its Host."
 }

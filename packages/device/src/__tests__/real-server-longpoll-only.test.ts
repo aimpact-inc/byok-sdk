@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { type RealServerHandle, startRealServer, submitAgentTask, waitForTaskResult, waitForTaskState } from './fixtures/real-server';
+import { agentWork, now, submitAgentRun, waitForConclusion, waitForPhase, waitForTerminal } from './fixtures/agent-run';
+import { type RealServerHandle, findMachine, startRealServer, waitForConnected } from './fixtures/real-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -18,10 +19,9 @@ async function tmpDir(prefix: string): Promise<string> {
  * Finding F6 (long-poll can receive but never send): a full task lifecycle
  * — offer, claim, started, progress, complete — carried entirely over
  * `GET /byok/events` (receive) + `POST /byok/messages` (send). Run against
- * the real `@byok-sdk/server` (not the client's own `TestServer` stub) via
- * `startRealServer`.
+ * a real Host (not the `TestServer` stub of this package) via `startRealServer`.
  */
-describe('a full task lifecycle over long-poll (finding F6, real @byok-sdk/server)', () => {
+describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
 
@@ -87,16 +87,16 @@ describe('a full task lifecycle over long-poll (finding F6, real @byok-sdk/serve
     expect(traffic.completedPolls()).toBe(0);
 
     // Work dispatched after open is delivered by the held poll.
-    const heldTask = await submitAgentTask(real, { taskId: 'task-held-poll', deviceId: record.deviceId, instruction: 'delivered by the held poll' });
-    await waitForTaskState(real, heldTask, 'Running');
+    const held = await submitAgentRun(real.host, { deviceId: record.deviceId, instruction: 'delivered by the held poll' });
+    await waitForPhase(real.host, held.attempt, 'running');
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), { timeout: 5_000 });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
-    await waitForTaskResult(real, heldTask);
+    await waitForConclusion(real.host, held.run);
 
     // Past one full default hold: still open on both sides, and no poll failed.
     await new Promise((resolve) => setTimeout(resolve, 56_000));
     expect(daemon.status().lifecycle).toEqual(OPEN_LIFECYCLE);
-    expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
+    expect((await findMachine(real, record.deviceId))?.connected).toBe(true);
     expect(traffic.failedPolls()).toBe(0);
     expect(traffic.posts.filter((post) => post.types.includes('conn.hello'))).toHaveLength(1);
   }, 75_000);
@@ -165,18 +165,8 @@ describe('a full task lifecycle over long-poll (finding F6, real @byok-sdk/serve
     expect(helloAnsweredAt).toBeDefined();
     expect(openedAt).toBeGreaterThanOrEqual(helloAnsweredAt!);
     // No retry loop: the server already holds the device's Agent capabilities.
-    await expect(real.byok.executions.submit({
-      taskId: 'task-hello-gate',
-      deviceId: record.deviceId,
-      payload: {
-        session: { mode: 'fresh' },
-        instruction: 'admitted right after open',
-        target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-        agentRef: { agentId: 'agent-hello-gate', profileRevision: 'profile-1' },
-        egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-        terminalProjection: { mode: 'none' },
-      },
-    })).resolves.toBeDefined();
+    const work = agentWork({ deviceId: record.deviceId, instruction: 'admitted right after open' });
+    await expect(real.host.runs.submit(real.host.tenant, work, now())).resolves.toBe('committed');
   }, 15_000);
 
   it('aborts the active held GET when the daemon stops', async () => {
@@ -239,17 +229,15 @@ describe('a full task lifecycle over long-poll (finding F6, real @byok-sdk/serve
     expect(daemon.status().lifecycle).toEqual(OPEN_LIFECYCLE);
 
     // Wait until the server observes the first events poll before dispatching.
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
-    const taskId = await submitAgentTask(real, { taskId: 'task-over-long-poll', deviceId: record.deviceId, instruction: 'do it over long-poll' });
+    const { run, attempt } = await submitAgentRun(real.host, { deviceId: record.deviceId, instruction: 'do it over long-poll' });
 
     // Running (after claim and started): proves the offer was received over
     // GET /byok/events and the daemon's outbound replies reached the server
     // over POST /byok/messages (there is no other path for them to have
     // arrived).
-    await waitForTaskState(real, taskId, 'Running');
+    await waitForPhase(real.host, attempt, 'running');
     expect(daemon.status().lifecycle).toEqual(OPEN_LIFECYCLE); // still true throughout — WS never came up
 
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), { timeout: 5_000 });
@@ -257,9 +245,8 @@ describe('a full task lifecycle over long-poll (finding F6, real @byok-sdk/serve
     session.emit({ type: 'progress', text: 'working over long-poll' });
     session.emit({ type: 'turn_end' });
 
-    const result = await waitForTaskResult(real, taskId);
-    expect(result.state).toBe('Complete');
-    expect(result.summary).toBe('working over long-poll');
+    expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
+    expect((await waitForTerminal(real.host, attempt, 'task.complete')).summary).toBe('working over long-poll');
 
     expect(daemon.status().lifecycle).toEqual(OPEN_LIFECYCLE);
   }, 15000);
@@ -289,28 +276,16 @@ describe('a full task lifecycle over long-poll (finding F6, real @byok-sdk/serve
     const record = await daemon.pair((await real.createPairingCode()).code);
     await daemon.start();
 
-    // Fresh Agent execution has one entry (#470/#484). A refused submit writes
-    // nothing, so the same host-owned taskId is retried until admission.
-    const taskId = 'task-agent-longpoll';
-    await vi.waitFor(async () => {
-      expect(await real.byok.executions.submit({
-        taskId,
-        deviceId: record.deviceId,
-        payload: {
-          session: { mode: 'fresh' },
-          instruction: 'run in the durable Agent home over long-poll',
-          target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-          agentRef: { agentId: 'agent-longpoll', profileRevision: 'profile-1' },
-          egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-          terminalProjection: { mode: 'none' },
-        },
-      })).toMatchObject({ taskId });
-    }, { timeout: 5000, interval: 20 });
+    const { run, attempt } = await submitAgentRun(real.host, {
+      deviceId: record.deviceId,
+      instruction: 'run in the durable Agent home over long-poll',
+      agentRef: { agentId: 'agent-longpoll', profileRevision: 'profile-1' },
+    });
 
-    await vi.waitFor(async () => expect((await real.byok.tasks.get(taskId))?.state).toBe('Running'), { timeout: 10_000, interval: 20 });
+    await waitForPhase(real.host, attempt, 'running');
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), { timeout: 5_000 });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
-    await vi.waitFor(async () => expect((await real.byok.tasks.get(taskId))?.result).toMatchObject({ state: 'Complete' }), { timeout: 10_000, interval: 20 });
+    expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
     expect(adapter.startCalls[0]?.ctx.workspaceDir).toBe(
       path.join(await fs.realpath(hostStorageRoot), 'agents', 'agent-longpoll'),
     );

@@ -25,13 +25,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./extensions": {
+      "types": "./dist/extensions/index.d.ts",
+      "import": "./dist/extensions/index.js"
+    },
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
-    },
-    "./experimental/saas-host": {
-      "types": "./dist/experimental/saas-host.d.ts",
-      "import": "./dist/experimental/saas-host.js"
     },
     "./package.json": "./package.json"
   },

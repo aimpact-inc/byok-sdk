@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { filePortStore } from '../personal-host.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BotsStage } from '../../test/bots-stage.test-support.ts';
 import { HostStore } from '../store/store.ts';
-import { PhoneCommitCoordinator, PhoneRevokedError, assertPhoneCommitAuthorized, runLocalCommitUnderPhoneFence } from './commit-fence.ts';
+import { PhoneCommitCoordinator, PhoneRevokedError, assertPhoneCommitAuthorized, guardPhoneCommits, runLocalCommitUnderPhoneFence } from './commit-fence.ts';
 import {
   MOBILE_REMOTE_PAIR_PATH,
   MOBILE_REMOTE_WS_PATH,
@@ -128,7 +129,7 @@ describe('PhoneCommitCoordinator', () => {
     const root = await makeTempDir();
     const store = HostStore.open(path.join(root, 'store.sqlite'));
     try {
-      store.saveBot({ id: 'b1', name: 'Bot', role: 'r', persona: 'p', model: 'pi' }, () => {});
+      store.saveBot({ id: 'b1', name: 'Bot', role: 'r', persona: 'p', model: 'pi' });
       const coordinator = new PhoneCommitCoordinator();
       const phoneId = 'P'.repeat(43);
       const controller = new AbortController();
@@ -140,7 +141,10 @@ describe('PhoneCommitCoordinator', () => {
 
       const racingCall = coordinator.runCall(phoneId, controller.signal, async () => {
         await paused;
-        store.recordInput('act-1', 'b1', 'main:b1', 'hello');
+        store.setRoutineGrant({
+          botId: 'b1', routineId: 'r1', extensionId: 'e1', operationId: 'o1', definitionDigest: 'd1', bindingDigest: 'd2',
+          scopeSummary: '', effect: 'read', status: 'granted', expectedRevision: 0,
+        });
         await runLocalCommitUnderPhoneFence(() => { committed(); });
       });
 
@@ -150,9 +154,42 @@ describe('PhoneCommitCoordinator', () => {
       await revoking;
       await expect(racingCall).rejects.toBeInstanceOf(PhoneRevokedError);
       expect(committed).not.toHaveBeenCalled();
-      expect(store.transcript('main:b1')).toEqual([]);
+      expect(store.routineGrants('b1')).toEqual([]);
     } finally {
       store.close();
+    }
+  });
+
+  it('refuses the command of a revoked phone, and lets the Host finish what a command had begun', async () => {
+    const stage = await BotsStage.open();
+    try {
+      await stage.bot();
+      await stage.restart(guardPhoneCommits);
+      const coordinator = new PhoneCommitCoordinator();
+      const phoneId = 'P'.repeat(43);
+      const call = <T>(work: () => Promise<T>) => coordinator.runCall(phoneId, new AbortController().signal, work);
+
+      await call(async () => {
+        await stage.thread('before');
+        await coordinator.beginRevocation(phoneId);
+        // The Host goes on with other work in the same call.
+        await stage.thread('follows');
+      });
+      expect((await stage.threads()).map(({ id }) => id)).toEqual(expect.arrayContaining(['before', 'follows']));
+
+      const other = 'Q'.repeat(43);
+      let go = () => {};
+      const waits = new Promise<void>(resolve => { go = resolve; });
+      const late = coordinator.runCall(other, new AbortController().signal, async () => {
+        await waits;
+        await stage.thread('late');
+      });
+      await coordinator.beginRevocation(other);
+      go();
+      await expect(late).rejects.toBeInstanceOf(PhoneRevokedError);
+      expect((await stage.threads()).map(({ id }) => id)).not.toContain('late');
+    } finally {
+      await stage.dispose();
     }
   });
 });

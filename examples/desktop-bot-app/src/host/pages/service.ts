@@ -2,8 +2,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync
 import path from 'node:path';
 import type { DaemonOfferOptions } from '@byok-sdk/device';
 import type { NativeArtifactHost } from '@byok-sdk/runtime';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
+import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
 import {
@@ -13,8 +12,9 @@ import {
   buildPageShellHtml, extractPageHtmlFromShell, suggestedPageFileName, type PageShellHostInfo,
 } from '../../pages/shell.ts';
 import { pageTaskInactive, refusePage, type PageFailure, type PageOutcome, type PageReadResult, type PageWriteResult } from '../../pages/types.ts';
+import type { Caller, TaskCallers } from '../bots/contract.ts';
 import { StoreConflictError, type HostStore } from '../store/store.ts';
-import type { PageCaller, PageRecord } from '../store/types.ts';
+import type { PageRecord } from '../store/types.ts';
 import { PAGE_TOOL_ROUTES, PAGE_TOOLSET_AUDIENCE, PAGE_TOOLSET_ID, type PageToolRoute } from './protocol.ts';
 
 export type PageHandler = (request: Request) => Promise<Response>;
@@ -31,7 +31,7 @@ export interface PageTask {
 
 /**
  * The pages toolset's routes on the loopback listener, and the save of pages a runtime publishes itself. Bound once the
- * k8 domain opens; until then routes answer 503 immediately so a waiting request cannot stall shutdown after a failed
+ * Bots are open; until then routes answer 503 immediately so a waiting request cannot stall shutdown after a failed
  * start, and no page is admitted.
  */
 export function latePageRoute(): {
@@ -49,8 +49,8 @@ export function latePageRoute(): {
     matches: request => request.method === 'POST' && routes.has(pathOf(request)),
     handle: request => (bound?.[pathOf(request)] ?? unavailable)(request),
     nativeArtifacts: task => ({
-      admit: page => artifacts === undefined ? 'The page library is not ready yet' : artifacts(task).admit(page),
-      published: page => artifacts?.(task).published(page),
+      admit: async page => artifacts === undefined ? 'The page library is not ready yet' : await artifacts(task).admit(page),
+      published: async page => { await artifacts?.(task).published(page); },
     }),
     bind: (handlers, nativeArtifacts) => { bound = handlers; artifacts = nativeArtifacts; },
   };
@@ -98,12 +98,10 @@ function writeVersionFileOnce(filePath: string, content: Buffer): () => void {
 }
 
 export interface PageServiceOptions {
-  readonly server: ByokServer;
-  readonly serverUrl: string;
+  readonly callers: TaskCallers;
   readonly hostStorageRoot: string;
   readonly hostInfo: PageShellHostInfo;
   readonly locale?: () => string;
-  readonly callerOf: (taskId: string, agentRef: { readonly agentId: string; readonly profileRevision: string }) => PageCaller;
   readonly store: Pick<HostStore, 'bots' | 'createPage' | 'updatePage' | 'pages' | 'page' | 'pageWriteRefusal'>;
   readonly changed: () => void;
   readonly shutdownSignal?: AbortSignal | undefined;
@@ -132,12 +130,11 @@ function parsePageRef(params: unknown): { readonly botId: string; readonly pageI
 }
 
 /**
- * Authorizes and dispatches `create_page`, `update_page`, `read_page`, and the shell-only `bot.pageFile` read
- * (ADR-0070 D3, D4, D5).
+ * Authorizes and dispatches `create_page`, `update_page`, `read_page`, and the shell-only `bot.pageFile` read.
  */
 export class PageService {
   readonly #options: PageServiceOptions;
-  readonly #calls = new Set<Promise<Response>>();
+  readonly #calls = new Set<Promise<unknown>>();
   #closing = false;
 
   constructor(options: PageServiceOptions) {
@@ -150,14 +147,26 @@ export class PageService {
 
   async close(): Promise<void> {
     this.#closing = true;
-    await Promise.all(this.#calls);
+    await Promise.allSettled(this.#calls);
+  }
+
+  get #unavailable(): boolean {
+    return this.#closing || this.#options.shutdownSignal?.aborted === true;
+  }
+
+  /** {@link close} waits for it. */
+  async #tracked<T>(call: Promise<T>): Promise<T> {
+    this.#calls.add(call);
+    try {
+      return await call;
+    } finally {
+      this.#calls.delete(call);
+    }
   }
 
   #admit<T>(request: Request, run: (envelope: Envelope) => Promise<PageOutcome<T>>, writes = true): Promise<Response> {
-    if (this.#closing || this.#options.shutdownSignal?.aborted) return Promise.resolve(refused(503, 'unavailable'));
-    const call = this.#answer(request, run, writes).catch(() => refused(500, 'internal'));
-    this.#calls.add(call);
-    return call.finally(() => this.#calls.delete(call));
+    if (this.#unavailable) return Promise.resolve(refused(503, 'unavailable'));
+    return this.#tracked(this.#answer(request, run, writes).catch(() => refused(500, 'internal')));
   }
 
   async #answer<T>(request: Request, run: (envelope: Envelope) => Promise<PageOutcome<T>>, writes: boolean): Promise<Response> {
@@ -175,19 +184,8 @@ export class PageService {
     return Response.json(outcome);
   }
 
-  async #authorize(envelope: Envelope): Promise<PageCaller | undefined> {
-    const { server, serverUrl, callerOf } = this.#options;
-    const { taskId, agentRef } = await verifyHostMcpTaskAssertion(server, {
-      assertion: envelope.assertion,
-      issuer: new URL(serverUrl).origin,
-      audience: PAGE_TOOLSET_AUDIENCE,
-      toolset: PAGE_TOOLSET_ID,
-    });
-    const caller = callerOf(taskId, agentRef);
-    const attempt = await server.tasks.attempt(taskId);
-    if (!attempt || attempt.cancellation !== undefined || (attempt.status !== 'claimed' && attempt.status !== 'running')) {
-      return undefined;
-    }
+  async #authorize({ assertion }: Envelope): Promise<Caller | null> {
+    const { caller } = await this.#options.callers.verify({ assertion, audience: PAGE_TOOLSET_AUDIENCE, toolset: PAGE_TOOLSET_ID });
     return caller;
   }
 
@@ -262,36 +260,34 @@ export class PageService {
       .find(page => page.version < PAGE_LIMITS.versionsPerPage && this.#artifactUrl(page) === url);
   }
 
-  /** Saves the pages one task's runtime publishes with its own artifact tool (ADR-0070 D8). */
+  /** Saves the pages one task's runtime publishes with its own artifact tool. */
   readonly nativeArtifacts = ({ taskId, agentRef }: PageTask): NativeArtifactHost => {
-    const caller = this.#options.callerOf(taskId, agentRef);
+    const running = () => this.#options.callers.running(taskId, agentRef);
     return {
-      admit: ({ html, url }) => {
-        const refusal = this.#artifactRefusal(caller, html, url);
+      admit: async ({ html, url }) => {
+        const caller = await running();
+        const refusal = caller === null || this.#unavailable ? pageTaskInactive().failure : this.#artifactRefusal(caller, html, url);
         return refusal && (refusal.issues[0]?.message ?? refusal.reason);
       },
-      published: page => {
-        const saved = this.#saveArtifact(caller, page);
+      // The page is public already, so a Host that shuts down still saves it.
+      published: page => this.#tracked(running().then(caller => {
+        const saved = caller === null ? pageTaskInactive() : this.#saveArtifact(caller, page);
         if (!saved.ok) throw new Error(saved.failure.issues[0]?.message ?? saved.failure.reason);
         this.#options.changed();
-      },
+      })),
     };
   };
 
-  #artifactRefusal(caller: PageCaller, html: string, url: string | undefined): PageFailure | undefined {
-    const turn = caller.activeTurn();
-    if (!turn || this.#closing || this.#options.shutdownSignal?.aborted) return pageTaskInactive().failure;
+  #artifactRefusal(caller: Caller, html: string, url: string | undefined): PageFailure | undefined {
     for (const checked of [checkPageHtmlBytes(html), checkSelfContainedScripts(html)]) if (!checked.ok) return checked.failure;
     // Claude reports the title only after the publish, so count the longest escaped one.
     const bytes = Buffer.byteLength(this.#shellFor('"'.repeat(PAGE_LIMITS.titleMaxChars), PAGE_LIMITS.versionsPerPage, html), 'utf8');
-    return this.#options.store.pageWriteRefusal(turn, bytes, this.#publishedPage(turn.botId, url))?.failure;
+    return this.#options.store.pageWriteRefusal(caller, bytes, this.#publishedPage(caller.bot, url))?.failure;
   }
 
-  #saveArtifact(caller: PageCaller, { html, url, title = '' }: Parameters<NativeArtifactHost['published']>[0]): PageOutcome<PageWriteResult> {
+  #saveArtifact(caller: Caller, { html, url, title = '' }: Parameters<NativeArtifactHost['published']>[0]): PageOutcome<PageWriteResult> {
     const { hostStorageRoot, store } = this.#options;
-    const turn = caller.activeTurn();
-    if (!turn) return pageTaskInactive();
-    const known = this.#publishedPage(turn.botId, url);
+    const known = this.#publishedPage(caller.bot, url);
     if (known) {
       return store.updatePage(caller, { pageId: known.pageId, baseVersion: known.version }, page => {
         const version = page.version + 1;
@@ -321,15 +317,13 @@ export class PageService {
     if (!caller) return pageTaskInactive();
     const args = validateReadPageInput(envelope.arguments);
     if (!args.ok) return args;
-    const turn = caller.activeTurn();
-    if (!turn) return pageTaskInactive();
     if (args.value.pageId === undefined) {
-      const pages = this.#options.store.pages(turn.botId)
-        .sort((a, b) => b.anchor - a.anchor || b.pageId - a.pageId)
+      const pages = this.#options.store.pages(caller.bot)
+        .sort((a, b) => b.at - a.at || b.pageId - a.pageId)
         .map(({ pageId, title, version }) => ({ pageId, title, version }));
       return { ok: true, value: { pages } };
     }
-    const page = this.#options.store.page(turn.botId, args.value.pageId);
+    const page = this.#options.store.page(caller.bot, args.value.pageId);
     if (!page) {
       return refusePage('PAGE_NOT_FOUND', 'page-not-found', '/pageId', 'No page owned by this Bot has this pageId; call read_page without pageId to list pages');
     }
@@ -350,7 +344,7 @@ export class PageService {
   }
 
   /**
-   * Shell-only (`bot.pageFile`, ADR-0070 D5): resolves the stored shell HTML path and suggested `.html` save name for
+   * Shell-only (`bot.pageFile`): resolves the stored shell HTML path and suggested `.html` save name for
    * one page version. An archived Bot still answers so its saved pages stay openable and exportable.
    */
   async pageFile(params: unknown): Promise<{ path: string; name: string }> {

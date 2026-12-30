@@ -35,8 +35,6 @@ export interface TenantStorageEntitlement {
   hardLimitBytes: bigint;
   maxObjectBytes: bigint;
   maxInlineBytes: bigint;
-  mailboxLimitBytes: bigint;
-  retentionPolicyId: string;
   /** Canonical ISO-8601 UTC instant — see {@link TenantStorageEntitlementInput}. */
   downgradeGraceUntil?: string;
 }
@@ -61,8 +59,6 @@ export interface TenantStorageEntitlementInput {
   readonly hardLimitBytes: bigint;
   readonly maxObjectBytes: bigint;
   readonly maxInlineBytes: bigint;
-  readonly mailboxLimitBytes: bigint;
-  readonly retentionPolicyId: string;
   /**
    * Deadline after which an over-limit tenant is suspended rather than blocked.
    *

@@ -17,12 +17,8 @@ import {
 import { ByokKeysError, InMemoryKeyStore, type KeyStore } from '@byok-sdk/platform';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { MODEL_PROFILES } from '../host/keys/model-profiles.ts';
-import type { ExecutionTemplate } from '@byok-sdk/host';
-import { executionCatalog } from '../host/conversation/catalog.ts';
-import { CREATE_BOT_GUIDANCE } from '../host/conversation/create-bot-guidance.ts';
-import { INSTALL_PLUGIN_GUIDANCE } from '../host/plugins/creator-protocol.ts';
-import { WIDGET_GUIDANCE, WIDGET_TOOLSET_ID } from '../host/widgets/protocol.ts';
-import { catalogEntryFor, ProviderProfiles } from '../host/keys/catalog.ts';
+import { modelCatalog } from '../host/conversation/catalog.ts';
+import { ProviderProfiles } from '../host/keys/catalog.ts';
 import { refusalReceipt, runCustody } from './child.ts';
 import { CustodyError, type CustodyAnswer, type CustodyChange, type CustodyReceipt, type CustodyRequest, type CustodyStatusOf } from './protocol.ts';
 
@@ -86,50 +82,41 @@ describe('custody child', () => {
     const profiles = new ProviderProfiles(keysDb);
     const seen: string[] = [];
     profiles.subscribe(next => seen.push(...next.map(profile => profile.profile_ref)));
-    const base = { deviceId: 'device', payload: { target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, instruction: 'reply' } } as unknown as ExecutionTemplate;
     const [profile] = await profiles.load();
-    expect(catalogEntryFor(profile!, base)?.payload.target).toEqual({
+    const target = {
       lane: 'harness',
       harnessId: 'pi',
       selection: { mode: 'byok-profile', providerProfile: { profileRef: 'writer', profileRevision: status.profile_revision, profileHash: status.profile_hash,
         requiredCapabilities: [] } },
-    });
-    expect(catalogEntryFor({ ...profile!, model: 'zai/glm-5.3-flash' }, base)).toMatchObject({
-      logicalModelId: 'glm-5.3-flash',
-      modelProfile: MODEL_PROFILES['glm-5.3-flash'],
-    });
-    expect(catalogEntryFor(profile!, base)?.modelProfile).toBeUndefined();
-    // K8's catalog: the composed runtimes, then one pinned Pi entry per profile Pi can launch; nothing for a profile without
-    // pi_model, and none at all without the Pi adapter.
+    };
+    // The runtimes of the app, then one model for each key that Pi can use. Without Pi there is none.
     const { pi_model: _piModel, ...withoutPi } = profile!;
     const pi = { descriptor: { id: 'pi', selectionModes: ['device-default'], capabilities: { mcpToolsets: true } } } as unknown as Pick<RuntimeAdapter, 'descriptor'>;
     const claude = { descriptor: { id: 'claude', selectionModes: ['device-default'], capabilities: {} } } as unknown as Pick<RuntimeAdapter, 'descriptor'>;
-    const brand = { instruction: 'reply', models: { pi: { label: 'Pi' } } };
-    const catalog = executionCatalog(brand, 'device', [pi], [profile!, { ...withoutPi, profile_ref: 'no-pi' }]);
+    const labels = { pi: { label: 'Pi' } };
+    const catalog = modelCatalog(labels, [pi], [profile!, { ...withoutPi, profile_ref: 'no-pi' }]);
     expect(catalog.choices).toEqual([{ id: 'pi', label: 'Pi', runtime: 'pi', mcpToolsets: true, skills: false, resources: false, keyProfile: false }, { id: 'pi:writer', label: 'Writer model', runtime: 'pi', mcpToolsets: true, skills: false, resources: false, keyProfile: true }]);
-    expect(catalog.models['pi:writer']).toEqual(catalogEntryFor(profile!, catalog.models.pi!));
-    expect(executionCatalog(brand, 'device', [claude], [profile!]).choices.map(choice => choice.id)).toEqual(['claude']);
-    // ADR-064 D2: a harness taking `subscription` selections adds one classified thread provider per built-in route on it,
-    // outside the Bot picker, so main can open threads on a fresh install.
+    expect(catalog.models.get('pi:writer')?.target).toEqual(target);
+    expect(catalog.models.get('pi:writer')?.modelProfile).toBeUndefined();
+    expect(modelCatalog(labels, [pi], [{ ...profile!, model: 'zai/glm-5.3-flash' }]).models.get('pi:writer')).toMatchObject({
+      logicalModelId: 'glm-5.3-flash',
+      modelProfile: MODEL_PROFILES['glm-5.3-flash'],
+    });
+    expect(modelCatalog(labels, [claude], [profile!]).choices.map(choice => choice.id)).toEqual(['claude']);
+    // A subscription brings each model that the desktop knows. Only threads beside the main one have them, so a new app can open threads.
     const subscribed = { descriptor: { ...claude.descriptor, selectionModes: ['device-default', 'subscription'] } } as unknown as Pick<RuntimeAdapter, 'descriptor'>;
-    const withProviders = executionCatalog(brand, 'device', [subscribed], []);
+    const withProviders = modelCatalog(labels, [subscribed], []);
     expect(withProviders.choices.map(choice => choice.id)).toEqual(['claude']);
     expect(withProviders.providers.map(choice => choice.id)).toEqual(['claude:opus', 'claude:sonnet', 'claude:fable', 'claude:haiku']);
-    expect(withProviders.models['claude:opus']).toMatchObject({ logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus,
-      payload: { target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'subscription', modelId: 'opus' } } } });
-    expect(withProviders.models.claude!.logicalModelId).toBeUndefined();
-    expect(withProviders.models.claude!.modelProfile).toBeUndefined();
-    expect((withProviders.models['claude:opus']!.payload.target as { effort?: string }).effort).toBeUndefined();
+    expect(withProviders.models.get('claude:opus')).toMatchObject({ logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus });
+    expect(withProviders.models.get('claude:opus')?.target).toEqual({ lane: 'harness', harnessId: 'claude', selection: { mode: 'subscription', modelId: 'opus' } });
+    expect(withProviders.models.get('claude')?.logicalModelId).toBeUndefined();
+    expect(withProviders.models.get('claude')?.modelProfile).toBeUndefined();
     const effortful = { descriptor: { ...subscribed.descriptor, supportsEffort: true } } as unknown as Pick<RuntimeAdapter, 'descriptor'>;
-    expect(executionCatalog(brand, 'device', [effortful], []).models['claude:opus']!.payload.target).toMatchObject({ effort: 'high' });
-    expect(executionCatalog(brand, 'device', [claude], []).providers).toEqual([]);
-    // #2922: every template, Bot model and thread provider alike, carries the widget guidance after the brand instruction
-    // when the Host has its widget toolset, so main and every thread present figures in widgets on any runtime.
-    const widgets = executionCatalog(brand, 'device', [subscribed], [], [WIDGET_TOOLSET_ID]);
-    for (const template of Object.values(widgets.models)) expect(template.payload.instruction).toBe(`reply\n\n${CREATE_BOT_GUIDANCE}\n\n${INSTALL_PLUGIN_GUIDANCE}\n\n${WIDGET_GUIDANCE}`);
-    expect(catalog.models.pi!.payload.instruction).toBe(`reply\n\n${CREATE_BOT_GUIDANCE}\n\n${INSTALL_PLUGIN_GUIDANCE}`);
+    expect(modelCatalog(labels, [effortful], []).models.get('claude:opus')?.target).toMatchObject({ effort: 'high' });
+    expect(modelCatalog(labels, [claude], []).providers).toEqual([]);
     const colliding = { descriptor: { ...pi.descriptor, id: 'pi:writer' } } as unknown as Pick<RuntimeAdapter, 'descriptor'>;
-    expect(() => executionCatalog(brand, 'device', [pi, colliding], [profile!])).toThrow('Runtime pi:writer collides with the keys profile writer');
+    expect(() => modelCatalog(labels, [pi, colliding], [profile!])).toThrow('Two models have the id pi:writer');
     // A store that is neither absent nor accepted refuses with the store's own reason.
     await expect(new ProviderProfiles(root).load()).rejects.toThrow(`Keys store ${root} is rejected: The store path is not a regular file`);
     const rotated = await submitToCustody(secrets, { op: 'replace_secret', profileRef: 'writer', secret: `${SECRET}-2` });

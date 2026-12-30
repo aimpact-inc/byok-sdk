@@ -155,23 +155,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [`pair-${suffix}`, tenant, now],
   );
   await pool.query(`INSERT INTO auth_nonce (tenant_id, device_id, nonce, expires_at) VALUES ($1, $2, 'nonce', $3)`, [tenant, device, now]);
-  await pool.query(`INSERT INTO inbound_dedup (tenant_id, device_id, envelope_id) VALUES ($1, $2, 'envelope')`, [tenant, device]);
-  await pool.query(
-    `INSERT INTO task (tenant_id, task_id, device_id, agent_id, agent_profile_revision, status, updated_at)
-     VALUES ($1, 'task', $2, 'agent-1', 'rev-1', 'offered', $3)`,
-    [tenant, device, now],
-  );
-  await pool.query(
-    `INSERT INTO task_steer_refusal (tenant_id, task_id, steer_message_id, reason, device_id, recorded_at, revision)
-     VALUES ($1, 'task', 'steer', 'steer_unsupported', $2, $3, 1)`,
-    [tenant, device, now],
-  );
-  await pool.query(
-    `INSERT INTO agent_message_admission
-       (tenant_id, device_id, task_id, message_id, payload_body)
-     VALUES ($1, $2, 'task', 'message-admission', '{}')`,
-    [tenant, device],
-  );
   await pool.query(
     `INSERT INTO agent_message_draft
        (tenant_id, task_id, device_id, agent_ref, revision, text, byte_count, state, updated_at, expires_at)
@@ -193,12 +176,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [tenant, device, now],
   );
   await pool.query(`INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at) VALUES ($1, 'receipt', '{}', $2)`, [tenant, now]);
-  await pool.query(`INSERT INTO device_stream (tenant_id, device_id) VALUES ($1, $2)`, [tenant, device]);
-  await pool.query(
-    `INSERT INTO outbox (tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at)
-     VALUES ($1, $2, 1, 'message', '{}', $3, 2, 'pending', $4)`,
-    [tenant, device, hash, now],
-  );
   await pool.query(`INSERT INTO tenant_stream (tenant_id) VALUES ($1)`, [tenant]);
   await pool.query(
     `INSERT INTO board_item (tenant_id, item_id, channel, title, status, board_seq, created_at, updated_at)
@@ -228,8 +205,8 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
   );
   await pool.query(
     `INSERT INTO storage_entitlement (
-       tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id
-     ) VALUES ($1, 1, 100, 100, 100, 100, 'policy')`,
+       tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes
+     ) VALUES ($1, 1, 100, 100, 100)`,
     [tenant],
   );
   await pool.query(`INSERT INTO storage_usage (tenant_id, updated_at) VALUES ($1, $2)`, [tenant, now]);
@@ -238,18 +215,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
        tenant_id, reservation_id, state, kind, expected_bytes, content_hash, content_type, created_at, expires_at
      ) VALUES ($1, 'reservation', 'reserved', 'object', 2, $2, 'text/plain', $3, $3)`,
     [tenant, hash, now],
-  );
-  await pool.query(
-    `INSERT INTO tenant_retention_policy (
-       tenant_id, policy_id, mailbox_acked_retention_ms, mailbox_unacked_retention_ms,
-       mailbox_dead_letter_retention_ms, request_receipt_retention_ms, object_orphan_grace_ms, terminal_task_archive_ms, updated_at
-     ) VALUES ($1, 'policy', 0, 0, 0, 0, 0, 0, $2)`,
-    [tenant, now],
-  );
-  await pool.query(
-    `INSERT INTO cleanup_job (tenant_id, job_id, kind, state, started_at)
-     VALUES ($1, 'cleanup', 'retention', 'completed', $2)`,
-    [tenant, now],
   );
   await pool.query(`INSERT INTO gc_cursor (tenant_id, cursor_kind, updated_at) VALUES ($1, 'manifest', $2)`, [tenant, now]);
   await pool.query(
@@ -263,39 +228,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
        tenant_id, issuer, product_id, device_id, audience, schema, jti, expires_at
      ) VALUES ($1, 'issuer', 'product', $2, 'audience', $4, 'jti', $3)`,
     [tenant, device, now, DEVICE_ASSERTION_SCHEMA_ID],
-  );
-  await pool.query(
-    `INSERT INTO agent_egress_event (
-       tenant_id, device_id, event_id, agent_id, agent_profile_revision,
-       session_ref, policy_revision, cursor, payload_json, content_hash,
-       byte_count, receipt_id, recorded_at
-     ) VALUES (
-       $1, $2, '10000000-0000-4000-8000-000000000001', 'agent', 'profile',
-       'session', 'policy', 1, '{}'::jsonb, $3, 0,
-       '10000000-0000-4000-8000-000000000002', $4
-     )`,
-    [tenant, device, hash, now],
-  );
-  await pool.query(
-    `INSERT INTO saas_host_capability_grant (tenant_id, declaration_id, enabled, allowed_actors, granted_at)
-     VALUES ($1, 'example-renewals/renewals_due', true, '["person"]'::jsonb, $2)`,
-    [tenant, now],
-  );
-  await pool.query(
-    `INSERT INTO saas_host_task_ownership (
-       tenant_id, task_id, declaration_id, device_id, account_id, account_label, claimed_at
-     ) VALUES ($1, $2, 'example-renewals/renewals_due', $3, 'acct-erasure', 'acme-crm', $4)`,
-    [tenant, `saas-task-${suffix}`, device, now],
-  );
-  await pool.query(
-    `INSERT INTO saas_host_execution_receipt (
-       tenant_id, task_id, declaration_id, device_id, account_id, account_label,
-       status, result_body_kind, result_json, result_object_hash, result_byte_size, recorded_at, updated_at
-     ) VALUES (
-       $1, $2, 'example-renewals/renewals_due', $3, 'acct-erasure', 'acme-crm',
-       'offered', 'none', NULL, NULL, NULL, $4, $4
-     )`,
-    [tenant, `saas-task-${suffix}`, device, now],
   );
   await pool.query(
     `INSERT INTO runs (tenant_id, id, installation, agent, lane, body)
@@ -313,6 +245,14 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [tenant, device],
   );
   await pool.query(
+    `INSERT INTO mailbox (tenant_id, installation, seq, body) VALUES ($1, $2, 1, '{}')`,
+    [tenant, device],
+  );
+  await pool.query(
+    `INSERT INTO streams (tenant_id, installation, last_seq) VALUES ($1, $2, 1)`,
+    [tenant, device],
+  );
+  await pool.query(
     `INSERT INTO extension_rows (tenant_id, area, key, revision, body)
      VALUES ($1, 'approvals', 'task', 1, '{}')`,
     [tenant],
@@ -320,11 +260,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
   await pool.query(
     `INSERT INTO extension_places (tenant_id, area, name, grp, at, key)
      VALUES ($1, 'bot', 'idx', 'g', 1, 'k')`,
-    [tenant],
-  );
-  await pool.query(
-    `INSERT INTO actions (tenant_id, key, revision, body)
-     VALUES ($1, 'act-1', 1, '{}')`,
     [tenant],
   );
 }

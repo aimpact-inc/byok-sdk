@@ -19,7 +19,7 @@ import { openBarrier } from './fixtures/lifecycle-barrier';
  * landed, however long the client waited. The batch is now admitted or
  * refused as one unit before any envelope applies.
  */
-describe('a backlog larger than the rate burst still drains (real @byok-sdk/server)', () => {
+describe('a backlog larger than the rate burst still drains (real Host)', () => {
   let real: RealServerHandle;
   let connection: ConnectionManager | undefined;
   let originalFetch: typeof globalThis.fetch;

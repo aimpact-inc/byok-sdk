@@ -2,7 +2,7 @@
   {
     "id": "agent-result-in-memory-staging",
     "impact": "breaking",
-    "summary": "submit_result outcomes are staged in memory on the live execution context instead of .byok/results/ on disk; the agent-result retention class and storage.retention.ttlMs['agent-result'] option are removed (#3524).",
+    "summary": "@byok-sdk/device createDaemonWithAdapters, and createDaemon of @byok-sdk/cli: what an Agent gives to submit_result stays in memory until the task ends and is no longer written to .byok/results/ of the Agent home. DaemonConfig.storage.retention.ttlMs['agent-result'] is refused: remove it. Take a result from the report of the task.",
     "migration": "docs/releases/next/3524-step5b-device-cutover.md#agent-result-in-memory-staging-3524",
     "items": [
       "behavior:agent-result-in-memory-staging"
@@ -11,7 +11,7 @@
   {
     "id": "agent-result-retention-class-removed",
     "impact": "breaking",
-    "summary": "DiagnosticsSnapshot (via ControlStatusResult.storage) drops the removed agent-result retention class, and LocalTaskJournal requires recordDeviceExecution to persist decideDevice state before side effects (#3524).",
+    "summary": "DiagnosticsSnapshot (now of @byok-sdk/cli) has no class agent-result in its storage part. A journal of your own (LocalTaskJournal of @byok-sdk/client in 0.57) needs recordDeviceExecution, which stores the state of a task before the device acts on it.",
     "migration": "docs/releases/next/3524-step5b-device-cutover.md#agent-result-in-memory-staging-3524",
     "items": [
       "export:@byok-sdk/client#DiagnosticsSnapshot",

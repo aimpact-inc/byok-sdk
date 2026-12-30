@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { runId } from '@byok-sdk/kernel';
 import { createTaskTools, type KeySpec } from './index';
-import { policy } from '@byok-sdk/example-host-execution-core/test-support';
-import { AGENT, call, cleanup, connect, openDaemonHost } from './tools.test-support';
+import { AGENT, policy } from './store.test-support';
+import { call, cleanup, connect, openDaemonHost } from './tools.test-support';
 
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close(); });
 const scopes: KeySpec['scopes'] = ['tasks.dispatch', 'tasks.read', 'tasks.cancel', 'artifacts.read'];
@@ -18,9 +19,9 @@ async function until(client: Client, taskId: string, done: (state: string) => bo
   return status.value;
 }
 
-it('runs submit, status and list against the real daemon, and frees the slot at the device terminal', async () => {
+it('runs submit, status and list against the real daemon, and frees the slot at the end of the task', async () => {
   const host = await openDaemonHost();
-  const key = host.ledger.issueKey({ label: 'Bot A', scopes, deviceIds: [host.deviceId], runtimes: ['pi'], agentRef: AGENT });
+  const key = await host.ledger.issueKey({ label: 'Bot A', scopes, deviceIds: [host.deviceId], runtimes: ['pi'], agentRef: AGENT });
   const client = await connect(host, key.token);
   expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(TOOLS);
   expect((await call(client, 'byok_whoami', {})).value).toEqual({ keyId: key.key.keyId, label: 'Bot A', scopes, runtimes: ['pi'],
@@ -29,35 +30,33 @@ it('runs submit, status and list against the real daemon, and frees the slot at 
   expect((await call(client, 'byok_runtimes')).value).toEqual({ devices: [{ deviceId: host.deviceId, registered: true, connected: true,
     runtimes: [{ id: 'pi', installed: true, version: '0.0.0-fake' }] }] });
 
-  const args = { runtime: 'pi', instruction: 'Write the B3 answer.' };
+  const args = { runtime: 'pi', instruction: 'Write the answer.' };
   const submitted = await call(client, 'byok_task_submit', args);
   expect(submitted).toEqual({ isError: false, value: { taskId: expect.stringMatching(/^[a-f0-9]{64}$/), state: 'Offered', deduplicated: false } });
   const { taskId } = submitted.value;
   const retry = await call(client, 'byok_task_submit', args);
   expect(retry.value).toEqual({ taskId, state: expect.any(String), deduplicated: true });
 
-  const session = await host.runtime.session(taskId);
-  expect(host.runtime.offers).toEqual([expect.objectContaining({ instruction: 'Write the B3 answer.', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } })]);
+  const session = await host.runtime.session(`${taskId}.1`);
+  expect(host.runtime.offers).toEqual([expect.objectContaining({ instruction: 'Write the answer.', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } })]);
   expect((await call(client, 'byok_whoami')).value.quota.now).toMatchObject({ runningTasks: 1, remainingSubmits: 59 });
-  session.emit({ type: 'progress', text: 'B3 answer' }); session.emit({ type: 'turn_end' });
+  session.emit({ type: 'progress', text: 'The answer' }); session.emit({ type: 'turn_end' });
   const outcome = await until(client, taskId, state => state === 'Complete');
-  expect(outcome).toEqual({ taskId, state: 'Complete', finalMessage: 'B3 answer', artifacts: [] });
-  // The status read that saw the device terminal released the slot itself.
-  expect(host.ledger.quota(host.ledger.authenticate(`Bearer ${key.token}`)).runningTasks).toBe(0);
+  expect(outcome).toEqual({ taskId, state: 'Complete', finalMessage: 'The answer', artifacts: [] });
   expect((await call(client, 'byok_whoami')).value.quota.now).toMatchObject({ runningTasks: 0, remainingSubmits: 59 });
   expect((await call(client, 'byok_task_list')).value).toEqual({ tasks: [{ taskId, runtime: 'pi', createdAt: expect.any(String), state: 'Complete' }] });
 
-  // A retry after the terminal reads the task back; it never dispatches it again.
+  // A retry after the end reads the task back. It does not start it again.
   expect((await call(client, 'byok_task_submit', args)).value).toEqual({ taskId, state: 'Complete', deduplicated: true });
   expect(host.runtime.offers).toHaveLength(1);
 });
 
 it('cancels a running task on the real daemon, and a repeated cancel keeps the final state', async () => {
   const host = await openDaemonHost();
-  const key = host.ledger.issueKey({ label: 'Bot A', scopes, deviceIds: [host.deviceId], runtimes: ['pi'], agentRef: AGENT });
+  const key = await host.ledger.issueKey({ label: 'Bot A', scopes, deviceIds: [host.deviceId], runtimes: ['pi'], agentRef: AGENT });
   const client = await connect(host, key.token);
   const { taskId } = (await call(client, 'byok_task_submit', { runtime: 'pi', instruction: 'Run until cancelled.', clientRequestId: 'cancel-1' })).value;
-  const session = await host.runtime.session(taskId);
+  const session = await host.runtime.session(`${taskId}.1`);
   await until(client, taskId, state => state === 'Running');
 
   // A wait with no state change ends at its deadline and reports the unchanged state.
@@ -65,18 +64,20 @@ it('cancels a running task on the real daemon, and a repeated cancel keeps the f
   expect((await call(client, 'byok_task_status', { taskId, waitSeconds: 1 })).value.state).toBe('Running');
   expect(Date.now() - started).toBeGreaterThanOrEqual(900);
 
-  expect((await call(client, 'byok_task_cancel', { taskId, reason: 'User stopped it' })).value).toEqual({ taskId, state: 'Cancelled' });
+  // The device has the task, so it is stopping until the device says that it stopped.
+  expect((await call(client, 'byok_task_cancel', { taskId, reason: 'User stopped it' })).value).toEqual({ taskId, state: 'Stopping' });
   await vi.waitFor(() => expect(session.closed).toBe(true), { timeout: 3000, interval: 20 });
-  await vi.waitFor(async () => expect((await call(client, 'byok_whoami')).value.quota.now.runningTasks).toBe(0), { timeout: 3000, interval: 50 });
+  await until(client, taskId, state => state === 'Cancelled');
+  expect((await call(client, 'byok_whoami')).value.quota.now.runningTasks).toBe(0);
   expect((await call(client, 'byok_task_cancel', { taskId })).value).toEqual({ taskId, state: 'Cancelled' });
   expect((await call(client, 'byok_task_status', { taskId })).value).toEqual({ taskId, state: 'Cancelled', artifacts: [], reason: 'User stopped it' });
 });
 
 it('refuses bad or ungranted submits before admission, and hides foreign tasks', async () => {
   const host = await openDaemonHost();
-  const key = host.ledger.issueKey({ label: 'Bot A', scopes, deviceIds: [host.deviceId], runtimes: ['pi'], agentRef: AGENT });
-  const reader = host.ledger.issueKey({ label: 'Bot B', scopes: ['tasks.read'], deviceIds: [host.deviceId], runtimes: ['pi'] });
-  const offline = host.ledger.issueKey({ label: 'Bot C', scopes, deviceIds: ['dev-not-paired'], runtimes: ['pi'], agentRef: AGENT });
+  const key = await host.ledger.issueKey({ label: 'Bot A', scopes, deviceIds: [host.deviceId], runtimes: ['pi'], agentRef: AGENT });
+  const reader = await host.ledger.issueKey({ label: 'Bot B', scopes: ['tasks.read'], deviceIds: [host.deviceId], runtimes: ['pi'] });
+  const offline = await host.ledger.issueKey({ label: 'Bot C', scopes, deviceIds: ['dev-not-paired'], runtimes: ['pi'], agentRef: AGENT });
   const client = await connect(host, key.token);
   const refused = async (target: Client, name: string, args: Record<string, unknown>) => {
     const result = await call(target, name, args); expect(result.isError).toBe(true); return result.value.code as string;
@@ -93,7 +94,7 @@ it('refuses bad or ungranted submits before admission, and hides foreign tasks',
   expect((await call(client, 'byok_whoami')).value.quota.now).toMatchObject({ runningTasks: 0, remainingSubmits: 60 });
   expect(host.runtime.offers).toHaveLength(0);
   for (const blobBaseUrl of ['http://bot.example', 'https://bot.example/sdk', 'not a url']) {
-    expect(() => createTaskTools({ sdk: host.server, ledger: host.ledger, egressPolicy: policy, blobBaseUrl })).toThrow(TypeError);
+    expect(() => createTaskTools({ host: host.host, ledger: host.ledger, egressPolicy: policy, blobBaseUrl })).toThrow(TypeError);
   }
 
   const { taskId } = (await call(client, 'byok_task_submit', { runtime: 'pi', instruction: 'Owned by Bot A.' })).value;
@@ -104,9 +105,9 @@ it('refuses bad or ungranted submits before admission, and hides foreign tasks',
   expect(foreign).toEqual({ isError: true, value: { code: 'not_found', message: 'Resource not found' } });
   expect(unknown).toEqual(foreign);
   expect(await refused(other, 'byok_task_cancel', { taskId })).toBe('forbidden');
-  const canceller = await connect(host, host.ledger.issueKey({ label: 'Bot D', scopes: ['tasks.cancel'], deviceIds: [host.deviceId], runtimes: ['pi'] }).token);
+  const canceller = await connect(host, (await host.ledger.issueKey({ label: 'Bot D', scopes: ['tasks.cancel'], deviceIds: [host.deviceId], runtimes: ['pi'] })).token);
   expect(await call(canceller, 'byok_task_cancel', { taskId })).toEqual(foreign);
-  expect((await host.server.tasks.get(taskId))?.state).not.toBe('Cancelled');
+  expect((await host.host.runs.get(host.host.tenant, runId(taskId)))?.phase.phase).toMatch(/^(offered|working)$/);
   expect((await call(other, 'byok_task_list')).value).toEqual({ tasks: [] });
   expect(await refused(client, 'byok_artifact_url', { taskId: 'f'.repeat(64), index: 0 })).toBe('not_found');
 });

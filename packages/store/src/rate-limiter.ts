@@ -221,10 +221,9 @@ export class RateLimiter {
 }
 
 /**
- * The counting `InboundRateLimiter` (`@byok-sdk/cloud`'s store port) this
- * package composes the kernel with.
+ * The counting `InboundRateLimiter` of the Host on SQLite.
  *
- * Position matters and is not this adapter's choice: the kernel charges a
+ * Position matters and is not this adapter's choice: `App` charges a
  * `POST /byok/messages` batch one `envelope` token per envelope before the
  * first one reaches its inbound gate, and one `request` token when it admits
  * any other authenticated device route. Both spend the same bucket.

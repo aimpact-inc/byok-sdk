@@ -31,7 +31,7 @@ import type { R2ObjectMaintenance } from '../r2-blobs.js';
  *   snapshot its statement started with, so an unlocked `addReference` reads a
  *   `committed` state, and `markDeletePending`'s `ref_count = 0` guard can pass
  *   in the window before the reference row lands — leaving `delete_pending`
- *   with a live reference, which is a truth record pointing at bytes S4B's GC
+ *   with a live reference, which is a truth record pointing at bytes the GC
  *   is entitled to delete. Taking the manifest row exclusively first makes the
  *   tombstone and the reference write queue against each other, exactly as
  *   `PostgresQuotaStore.reserve` serializes reservers on the entitlement row.
@@ -254,6 +254,28 @@ export async function pinValidatedReferenceInTransaction(
     await recountReferences(client, tenant, ref.hash, now);
   }
   return true;
+}
+
+/** Removes every reference of one owner inside the caller's transaction. */
+export async function releaseReferencesInTransaction(
+  client: PoolClient,
+  tenant: TenantId,
+  refKind: string,
+  refId: string,
+  now: string,
+): Promise<void> {
+  const held = await client.query<{ hash: ContentHash }>(
+    'SELECT hash FROM object_reference WHERE tenant_id = $1 AND ref_kind = $2 AND ref_id = $3 ORDER BY hash',
+    [tenant, refKind, refId],
+  );
+  for (const { hash } of held.rows) {
+    await lockManifestRow(client, tenant, hash);
+    await client.query(
+      'DELETE FROM object_reference WHERE tenant_id = $1 AND hash = $2 AND ref_kind = $3 AND ref_id = $4',
+      [tenant, hash, refKind, refId],
+    );
+    await recountReferences(client, tenant, hash, now);
+  }
 }
 
 export class PostgresObjectStore implements ObjectStore {

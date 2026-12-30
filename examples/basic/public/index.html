@@ -104,7 +104,8 @@
       case 'agent': return `[agent] ${describeAgentEvent(event.event)}`;
       case 'artifact': return `[artifact] ${event.artifact.name} (${event.artifact.contentType})`;
       case 'await_approval': return `[await_approval] ${event.summary}`;
-      case 'error': return `[error] ${event.reason}${event.retryable ? ' (retryable)' : ''}`;
+      case 'approval_closed': return '[approval] decided';
+      case 'missed': return `[missed] ${event.count} older outputs`;
       default: return `[?] ${JSON.stringify(event)}`;
     }
   }
@@ -115,13 +116,9 @@
     $('pairing-info').textContent = `code: ${info.code}   (expires ${new Date(info.expiresAt).toLocaleTimeString()})`;
   });
 
-  // Client-side only: devices we've clicked "Revoke" on. `MachineInfo` (the
-  // server's read-only machine view) has no `revoked` field of its own —
-  // revocation (protocol §6.3) is server-side-only with no wire message, so
-  // the only observable proof is the daemon's *next* challenge/token/WS
-  // attempt getting a 401 (visible as presence disappearing, and
-  // in the daemon's own `byok-agent start` status log as `"revoked": true`).
-  // This tag just marks "we asked the server to revoke this one."
+  // The devices that we clicked "Revoke" on. The server forgets a revoked device,
+  // and the device hears of it when its next request gets a 401 (`byok-agent start`
+  // then logs `"revoked": true`). This tag only marks what we asked for.
   const revokedDevices = new Set();
 
   function runtimeChips(harnesses = []) {
@@ -239,7 +236,7 @@
     try {
       await fetch(`/api/machines/${encodeURIComponent(deviceId)}/revoke`, { method: 'POST' });
       revokedDevices.add(deviceId);
-      // Revoked devices disappear from the durable directory immediately.
+      // A revoked device is no longer in the list.
       await refreshMachines();
     } finally {
       button.disabled = false;
@@ -249,12 +246,9 @@
   refreshMachines();
   setInterval(refreshMachines, 2000);
 
-  // Protocol §7: an artifact over 64KB arrives as a `blobRef`, not inlined —
-  // fetch its presigned download URL from the example server's own
-  // `/api/blobs/:blobId/url` (the browser has no device bearer token to call
-  // the SDK's `GET /byok/blobs/:id/url` directly). A small (<=64KB) artifact
-  // already carries its bytes in `inline` (base64), so a data: URL works
-  // without any extra round trip.
+  // An artifact over 64KB arrives as a `blobRef`: ask the example server for its
+  // download address. A smaller one carries its bytes in `inline` (base64), so a
+  // data: URL is enough.
   async function renderArtifact(artifact) {
     const container = $('artifacts');
     const link = document.createElement('a');
@@ -278,14 +272,9 @@
     container.appendChild(link);
   }
 
-  // M4 Phase 3: the approvals panel — a task in AwaitApproval carries a
-  // human-readable `summary` of the gated action on the `await_approval`
-  // server event (already logged into the feed at line ~99 below; this
-  // surfaces the SAME data in a dedicated, non-scrolling banner instead of
-  // requiring the operator to scroll the log to find it). Cleared on any
-  // state transition OUT of AwaitApproval (Running once approved, or a
-  // terminal state once rejected) — never left showing a stale summary for
-  // a decision that's already been made.
+  // Shows what the agent asks for above the log, so that nobody has to scroll for
+  // it. It goes away when somebody decided, here or on the device, or when the
+  // state of the task changes.
   function showApprovalPanel(summary) {
     $('approval-summary').textContent = summary;
     $('approval-panel').hidden = false;
@@ -301,6 +290,12 @@
     hideApprovalPanel();
     const source = new EventSource(`/api/tasks/${taskId}/events`);
     currentSource = source;
+    // Also after a reconnect. Each stream starts with the state and the latest output, so start again too.
+    source.onopen = () => {
+      $('feed').textContent = '';
+      $('artifacts').innerHTML = '';
+      hideApprovalPanel();
+    };
     source.onmessage = (ev) => {
       let event;
       try { event = JSON.parse(ev.data); }
@@ -308,8 +303,8 @@
       logLine(describeServerEvent(event));
       if (event.kind === 'artifact') void renderArtifact(event.artifact);
       if (event.kind === 'await_approval') showApprovalPanel(event.summary);
-      if (event.kind === 'state' && event.state !== 'AwaitApproval') hideApprovalPanel();
-      if (event.kind === 'state' && ['Complete', 'Failed', 'Cancelled'].includes(event.state)) {
+      if (event.kind === 'state' || event.kind === 'approval_closed') hideApprovalPanel();
+      if (event.kind === 'state' && ['Complete', 'Failed', 'Cancelled', 'Expired'].includes(event.state)) {
         source.close();
         void showResult(taskId);
       }

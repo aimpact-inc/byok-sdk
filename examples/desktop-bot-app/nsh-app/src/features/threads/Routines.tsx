@@ -152,7 +152,7 @@ function RoutineRow(props: { routine: RoutineView }) {
       <If when={props.routine.lastError}>
         {(error) => (
           <Text testID={`${id()}-last-error`} class="text-xs px-3 pb-2 text-destructive">
-            {t("routines.lastError", { error: error().message })}
+            {t("routines.lastError", { at: formatDate(error().at) })}
           </Text>
         )}
       </If>

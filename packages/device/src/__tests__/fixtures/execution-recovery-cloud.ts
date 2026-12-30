@@ -1,33 +1,13 @@
-import { createInProcessMailboxWake } from '@byok-sdk/store';
-import { appendFileSync, existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../daemon/agent-egress-policy';
 import { createInterface } from 'node:readline';
 import type { Server as HttpServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { serve } from '@hono/node-server';
-import {
-  AgentExecutionInputSchema,
-  createByokCloud,
-  createHmacTokenSigner,
-  createWebCrypto,
-  fullCapabilityDeclaration,
-  parseCanonicalTerminalReceipt,
-} from '@byok-sdk/host';
-import { tenantId } from '@byok-sdk/kernel';
-import type { DeviceDirectory, DeviceRecord, DeviceRegistration } from '@byok-sdk/store';
-import type {
-  DeviceRegistrationResult,
-  InboundDedupStore,
-} from '../../../../store/src/stores/ports.js';
-import {
-  ProcessLocalPairingCodeStore,
-} from '../../../../store/src/stores/process-local/pairing-codes.js';
-import { createSqliteEmbeddedStores } from '../../../../store/src/stores/sqlite/index.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { PresenceStore, TenantReadiness } from '@byok-sdk/store';
-import { PRESENCE_LEVELS } from '../../../../store/src/presence.js';
-import { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, type AgentRef } from '@byok-sdk/wire';
-import { pairDeviceDigest } from '@byok-sdk/wire';
+import { type Work, createHmacTokenSigner } from '@byok-sdk/host';
+import { openEmbeddedHost } from '@byok-sdk/host/node';
+import { attemptId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { type AgentRef, type HostOfferPlainPayload, encodeEnvelope } from '@byok-sdk/wire';
 
 interface Config {
   readonly dbPath: string;
@@ -47,306 +27,42 @@ interface RpcRequest {
 }
 
 const config = JSON.parse(readFileSync(process.argv[2]!, 'utf8')) as Config;
-const clock = { now: () => new Date() };
-const crypto = createWebCrypto();
-const tenant = tenantId('tenant-execution-recovery');
-// Capture the actual owner only during synchronous construction. A second
-// connection cannot inspect or write this EXCLUSIVE database while it is live.
-async function createFixtureStores() {
-  const prepare = DatabaseSync.prototype.prepare;
-  const handles = new Set<DatabaseSync>();
-  let stores;
-  try {
-    DatabaseSync.prototype.prepare = function (this: DatabaseSync, sql: string) {
-      handles.add(this);
-      return prepare.call(this, sql);
-    };
-    stores = createSqliteEmbeddedStores(
-      { path: config.dbPath },
-      { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt },
-    );
-  } finally {
-    DatabaseSync.prototype.prepare = prepare;
-  }
-  try {
-    const expected = realpathSync(config.dbPath);
-    // Construction may also open and close a short-lived connection; only a live one can own the store.
-    const matches = [...handles].filter((handle) => {
-      if (!handle.isOpen) return false;
-      if (handle.isTransaction !== false) throw new Error('fixture capture observed an open transaction');
-      const main = prepare.call(handle, 'PRAGMA database_list').all().find((row) => row.name === 'main');
-      return main?.file && realpathSync(String(main.file)) === expected;
-    });
-    if (matches.length !== 1) throw new Error(`fixture requires exactly one SQLite owner; captured ${matches.length}`);
-    return { embedded: stores, db: matches[0]! };
-  } catch (error) {
-    await stores.close();
-    throw error;
-  }
-}
 
-const { embedded, db } = await createFixtureStores();
+// What the product keeps, in a file of its own: the Host has its file open alone. Each statement
+// commits by itself, so it is durable before a SIGKILL that follows it.
+const product = new DatabaseSync(`${config.dbPath}.fixture`);
+product.exec(`
+  CREATE TABLE IF NOT EXISTS fixture_message (task_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS fixture_wire (body TEXT NOT NULL);
+`);
+const recordWire = (messages: readonly unknown[]) => product.prepare('INSERT INTO fixture_wire (body) VALUES (?)').run(JSON.stringify(messages));
 
-// The coordinator awaits inside transactions, even for synchronous callbacks.
-// Wait outside that transaction, then do the entire fixture operation without
-// yielding so a bare INSERT really autocommits before a receipt SIGKILL.
-// Reads use the same guard to observe committed state and leave no iterator open.
-async function ownerWrite<T>(operation: () => T): Promise<T> {
-  const deadline = performance.now() + 2_000;
-  for (;;) {
-    if (!db.isOpen) throw new Error('fixture SQLite owner is closed');
-    if (typeof db.isTransaction !== 'boolean') throw new Error('fixture SQLite transaction state is unavailable');
-    if (!db.isTransaction) return operation();
-    if (performance.now() >= deadline) throw new Error('fixture SQLite owner transaction did not finish within 2 seconds');
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-}
+const tokenSecret = new TextEncoder().encode(config.tokenSecret);
+if (tokenSecret.byteLength !== 32) throw new Error('fixture tokenSecret must encode to exactly 32 bytes');
+const host = await openEmbeddedHost({
+  productId: config.productId,
+  path: config.dbPath,
+  keepMs: 7n * 86_400_000n,
+  // The daemon goes on with its token after a restart of this process.
+  tokenSigner: createHmacTokenSigner(tokenSecret, { now: () => new Date() }),
+  agentMessage: { consume: async ({ taskId, payload }) => {
+    product.prepare('INSERT OR IGNORE INTO fixture_message (task_id, payload) VALUES (?, ?)').run(taskId, JSON.stringify(payload));
+    return { outcome: 'accepted' };
+  } },
+  longPollHoldMs: 100,
+});
+const { runs, tenant } = host;
 
-// The store refuses a database holding objects outside its schema (#2286 part C),
-// so the Host-side tables live in an attached file on the same owner connection;
-// unqualified names below resolve to it because main has no such tables.
-await ownerWrite(() => db.prepare('ATTACH DATABASE ? AS fixture').run(`${config.dbPath}.fixture`));
-await ownerWrite(() => db.exec(`
-  CREATE TABLE IF NOT EXISTS fixture.fixture_message (task_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS fixture.fixture_wire (body TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS fixture.fixture_device (
-    tenant_id TEXT NOT NULL,
-    product_id TEXT NOT NULL,
-    device_id TEXT NOT NULL,
-    device_name TEXT NOT NULL,
-    device_public_key TEXT NOT NULL,
-    proof_key_id TEXT NOT NULL,
-    proof_key_epoch INTEGER NOT NULL,
-    machine_id TEXT,
-    capabilities_json TEXT,
-    harnesses_json TEXT,
-    PRIMARY KEY (tenant_id, device_id),
-    UNIQUE (device_id)
-  );
-  CREATE TABLE IF NOT EXISTS fixture.fixture_inbound_dedup (
-    scope TEXT NOT NULL,
-    envelope_id TEXT NOT NULL,
-    PRIMARY KEY (scope, envelope_id)
-  );
-`));
-
-function deviceFromRow(row: Record<string, unknown> | undefined): DeviceRecord | undefined {
-  if (row === undefined) return undefined;
-  const capabilities = row.capabilities_json === null ? undefined : JSON.parse(String(row.capabilities_json));
-  const harnesses = row.harnesses_json === null ? undefined : JSON.parse(String(row.harnesses_json));
-  return {
-    tenantId: String(row.tenant_id) as TenantId,
-    productId: String(row.product_id),
-    deviceId: String(row.device_id),
-    deviceName: String(row.device_name),
-    devicePublicKey: String(row.device_public_key),
-    proofKeyId: String(row.proof_key_id),
-    proofKeyEpoch: Number(row.proof_key_epoch),
-    revoked: false,
-    ...(row.machine_id === null ? {} : { machineId: String(row.machine_id) }),
-    ...(capabilities === undefined ? {} : { capabilities }),
-    ...(harnesses === undefined ? {} : { harnesses }),
-  };
-}
-
-class SqliteFixtureDevices implements DeviceDirectory {
-  async register(owner: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult> {
-    // The registration fence (#2045). The digest is async, so the transaction
-    // below re-reads the machine's device and fails loudly if it moved: the
-    // fixture never pairs one machine concurrently.
-    const currentOf = () => input.machineId === undefined ? undefined : (db.prepare(
-      'SELECT device_id FROM fixture_device WHERE tenant_id = ? AND product_id = ? AND machine_id = ?',
-    ).get(owner, input.productId, input.machineId) as { device_id: string } | undefined)?.device_id;
-    const current = await ownerWrite(currentOf);
-    if (input.machineId !== undefined) {
-      const currentDeviceDigest = current === undefined
-        ? null
-        : await pairDeviceDigest({ tenantId: owner, productId: input.productId, deviceId: current });
-      if (currentDeviceDigest !== input.expectedDeviceDigest) return { outcome: 'conflict', currentDeviceDigest };
-    }
-    await ownerWrite(() => {
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        if (currentOf() !== current) throw new Error('fixture: a concurrent registration moved the machine');
-        if (input.machineId !== undefined) {
-          db.prepare(
-            'DELETE FROM fixture_device WHERE tenant_id = ? AND product_id = ? AND machine_id = ? AND device_id <> ?',
-          ).run(owner, input.productId, input.machineId, input.deviceId);
-        }
-        db.prepare(
-          `INSERT INTO fixture_device
-             (tenant_id, product_id, device_id, device_name, device_public_key, proof_key_id, proof_key_epoch, machine_id, capabilities_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
-           ON CONFLICT (tenant_id, device_id) DO UPDATE SET
-             product_id = excluded.product_id, device_name = excluded.device_name,
-             device_public_key = excluded.device_public_key, proof_key_id = excluded.proof_key_id,
-             proof_key_epoch = excluded.proof_key_epoch, machine_id = excluded.machine_id,
-             capabilities_json = NULL, harnesses_json = NULL`,
-        ).run(
-          owner,
-          input.productId,
-          input.deviceId,
-          input.deviceName,
-          input.devicePublicKey,
-          input.proofKeyId,
-          input.proofKeyEpoch,
-          input.machineId ?? null,
-        );
-        db.exec('COMMIT');
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
-    });
-    return { outcome: 'registered', device: (await this.get(owner, input.deviceId))! };
-  }
-
-  async get(owner: TenantId, deviceId: string): Promise<DeviceRecord | undefined> {
-    return ownerWrite(() => deviceFromRow(
-      db.prepare('SELECT * FROM fixture_device WHERE tenant_id = ? AND device_id = ?').get(owner, deviceId) as
-        | Record<string, unknown>
-        | undefined,
-    ));
-  }
-
-  async resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined> {
-    return ownerWrite(() => deviceFromRow(
-      db.prepare('SELECT * FROM fixture_device WHERE device_id = ?').get(deviceId) as Record<string, unknown> | undefined,
-    ));
-  }
-
-  async revoke(owner: TenantId, deviceId: string): Promise<void> {
-    await ownerWrite(() => db.prepare('DELETE FROM fixture_device WHERE tenant_id = ? AND device_id = ?').run(owner, deviceId));
-  }
-
-  async list(owner: TenantId): Promise<readonly DeviceRecord[]> {
-    return ownerWrite(() => (db.prepare('SELECT * FROM fixture_device WHERE tenant_id = ? ORDER BY device_id').all(owner) as Record<string, unknown>[])
-      .map((row) => deviceFromRow(row)!));
-  }
-
-  async recordCapabilities(
-    owner: TenantId,
-    input: Parameters<DeviceDirectory['recordCapabilities']>[1],
-  ): Promise<DeviceRecord | undefined> {
-    await ownerWrite(() => db.prepare('UPDATE fixture_device SET capabilities_json = ?, harnesses_json = ? WHERE tenant_id = ? AND device_id = ?')
-      .run(JSON.stringify(input.capabilities), input.harnesses === undefined ? null : JSON.stringify(input.harnesses), owner, input.deviceId));
-    return this.get(owner, input.deviceId);
-  }
-
-  async readiness(owner: TenantId, presence: PresenceStore): Promise<TenantReadiness> {
-    const devices = await this.list(owner);
-    const hints = await presence.list(owner);
-    const live = new Map(hints.map((hint) => [hint.deviceId, hint]));
-    const observedPresenceByLevel = Object.fromEntries(PRESENCE_LEVELS.map((level) => [level, 0])) as Record<
-      (typeof PRESENCE_LEVELS)[number],
-      number
-    >;
-    for (const hint of hints) observedPresenceByLevel[hint.level] += 1;
-    return {
-      tenantId: owner,
-      activePairedDeviceCount: devices.length,
-      revokedDeviceCount: 0,
-      observedPresenceCount: hints.length,
-      observedPresenceByLevel,
-      devices: devices.map((device) => {
-        const hint = live.get(device.deviceId);
-        return {
-          deviceId: device.deviceId,
-          productId: device.productId,
-          deviceName: device.deviceName,
-          revoked: false,
-          ...(hint === undefined
-            ? {}
-            : {
-                presence: {
-                  level: hint.level,
-                  ...(hint.detail === undefined ? {} : { detail: hint.detail }),
-                  observedAt: hint.observedAt,
-                  expiresAt: hint.expiresAt,
-                },
-              }),
-        };
-      }),
-    };
-  }
-}
-
-class SqliteFixtureDedup implements InboundDedupStore {
-  async checkAndRecord(owner: TenantId, deviceId: string, envelopeId: string): Promise<boolean> {
-    return this.record(`${owner}\0${deviceId}`, envelopeId);
-  }
-
-  async checkAndRecordAgent(owner: TenantId, deviceId: string, ref: AgentRef, envelopeId: string): Promise<boolean> {
-    return this.record(`${owner}\0${deviceId}\0${ref.agentId}\0${ref.profileRevision}`, envelopeId);
-  }
-
-  async deleteDevice(owner: TenantId, deviceId: string): Promise<void> {
-    const scope = `${owner}\0${deviceId}`;
-    // A byte prefix: SQLite's text substr() stops at the NUL separators.
-    const agentPrefix = Buffer.from(`${scope}\0`);
-    await ownerWrite(() => {
-      db.prepare('DELETE FROM fixture_inbound_dedup WHERE scope = ? OR substr(CAST(scope AS BLOB), 1, ?) = ?')
-        .run(scope, agentPrefix.length, agentPrefix);
-    });
-  }
-
-  private record(scope: string, envelopeId: string): Promise<boolean> {
-    return ownerWrite(() => {
-      const result = db.prepare('INSERT OR IGNORE INTO fixture_inbound_dedup (scope, envelope_id) VALUES (?, ?)')
-        .run(scope, envelopeId);
-      return Number(result.changes) === 0;
-    });
-  }
-}
-
-const baseApplyCommand = embedded.cloud.tasks.applyCommand.bind(embedded.cloud.tasks);
-embedded.cloud.tasks.applyCommand = async (owner, input) => {
-  const applied = await baseApplyCommand(owner, input);
-  if (input.type === 'settle' && applied?.decision === 'commit' && existsSync(config.receiptFaultFile)) {
+const report = runs.report.bind(runs);
+runs.report = async (...args) => {
+  const applied = await report(...args);
+  if (args[2].type === 'settle' && applied === 'committed' && existsSync(config.receiptFaultFile)) {
     unlinkSync(config.receiptFaultFile);
-    writeFileSync(config.receiptFaultReachedFile, 'terminal-receipt-row-committed\n');
+    writeFileSync(config.receiptFaultReachedFile, 'terminal-committed\n');
     process.kill(process.pid, 'SIGKILL');
   }
   return applied;
 };
-
-const devices = new SqliteFixtureDevices();
-const pairing = new ProcessLocalPairingCodeStore(clock, devices);
-const stores = {
-  ...embedded.cloud,
-  devices,
-  pairingCodes: { issue: pairing.issue.bind(pairing), collectExpired: pairing.collectExpired.bind(pairing) },
-  pairing: { redeemAndRegister: pairing.redeemAndRegister.bind(pairing) },
-  dedup: new SqliteFixtureDedup(),
-  rateLimiter: { consume: async () => ({ allowed: true as const }) },
-};
-const tokenSecret = new TextEncoder().encode(config.tokenSecret);
-if (tokenSecret.byteLength !== 32) throw new Error('fixture tokenSecret must encode to exactly 32 bytes');
-const cloud = createByokCloud({
-  core: embedded.core,
-  proofReceiptRetention: { authority: embedded.proofReceiptAuthority },
-  cloud: stores,
-  blobContentProxy: embedded.blobContentProxy,
-  crypto,
-  tokenSigner: createHmacTokenSigner(tokenSecret, clock),
-  clock,
-  capabilities: fullCapabilityDeclaration(),
-  instanceProductId: config.productId,
-  agentMessage: { consume: async ({ taskId, payload }) => {
-    await ownerWrite(() => db.prepare('INSERT OR IGNORE INTO fixture_message (task_id, payload) VALUES (?, ?)').run(taskId, JSON.stringify(payload)));
-    return { outcome: 'accepted' };
-  } },
-  longPollHoldMs: 100,
-  mailboxWake: createInProcessMailboxWake({ fallbackMs: 10 }),
-});
-await embedded.core.quota.writeEntitlement(tenant, {
-  version: 1n,
-  hardLimitBytes: 1_000_000_000n,
-  maxObjectBytes: 100_000_000n,
-  maxInlineBytes: 1_000_000n,
-  mailboxLimitBytes: 100_000_000n,
-  retentionPolicyId: 'fixture',
-});
 
 function hasTerminal(body: unknown): boolean {
   if (typeof body !== 'object' || body === null) return false;
@@ -357,11 +73,15 @@ function hasTerminal(body: unknown): boolean {
   });
 }
 
+/** The device tells with each poll up to where it keeps the messages. The Host does not store it. */
+let ackedSeq = 0;
+
 const httpServer = serve({
   hostname: '127.0.0.1',
   port: config.port,
   fetch: async (request: Request) => {
-    const faultCandidate = request.method === 'POST' && new URL(request.url).pathname === '/byok/messages'
+    const { pathname, searchParams } = new URL(request.url);
+    const faultCandidate = request.method === 'POST' && pathname === '/byok/messages'
       ? await request.clone().json().catch(() => undefined)
       : undefined;
     if (faultCandidate !== undefined) {
@@ -375,15 +95,15 @@ const httpServer = serve({
       }
       if (publishAt >= 0 && existsSync(`${config.dbPath}.message-outage`)) {
         appendFileSync(`${config.dbPath}.message-blocked-batches`, `${JSON.stringify(messages.map((message) => message.type))}\n`);
-        // The cloud applies a batch in order and never rolls back (handlers/messages.ts),
+        // The Host applies a batch in order and never rolls back (app/messages.ts),
         // so an outage at the publish leaves the envelopes before it committed.
         // No test arms the terminal fault below together with this outage.
         if (publishAt > 0) {
           const prefix = messages.slice(0, publishAt);
           const headers = new Headers(request.headers);
           headers.delete('content-length');
-          await ownerWrite(() => db.prepare('INSERT INTO fixture_wire (body) VALUES (?)').run(JSON.stringify(prefix)));
-          const committed = await cloud.fetch(new Request(request.url, {
+          recordWire(prefix);
+          const committed = await host.fetch(new Request(request.url, {
             method: 'POST', headers, body: JSON.stringify({ ...(faultCandidate as object), messages: prefix }),
           }));
           if (!committed.ok) return committed;
@@ -391,12 +111,13 @@ const httpServer = serve({
         writeFileSync(`${config.dbPath}.message-blocked`, JSON.stringify(messages[publishAt]!.payload));
         return new Response('message admission unavailable', { status: 503 });
       }
-      await ownerWrite(() => db.prepare('INSERT INTO fixture_wire (body) VALUES (?)').run(JSON.stringify(messages)));
+      recordWire(messages);
     }
-    const response = await cloud.fetch(request);
+    const response = await host.fetch(request);
+    if (response.ok && pathname === '/byok/events') ackedSeq = Number(searchParams.get('cursor') ?? 0);
     if (response.ok && hasTerminal(faultCandidate) && existsSync(config.faultFile)) {
       unlinkSync(config.faultFile);
-      writeFileSync(config.faultReachedFile, 'cloud-receipt-committed\n');
+      writeFileSync(config.faultReachedFile, 'terminal-answered\n');
       process.kill(process.pid, 'SIGKILL');
     }
     return response;
@@ -405,15 +126,45 @@ const httpServer = serve({
   process.stdout.write(`${JSON.stringify({ ready: true, url: `http://127.0.0.1:${info.port}`, tenant })}\n`);
 }) as HttpServer;
 
-/** Fresh Agent admission reads the capability snapshot the daemon's long-poll `conn.hello` records. */
-async function waitForAgentEgressCapabilities(deviceId: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const device = (await cloud.listDevices(tenant)).find((candidate) => candidate.deviceId === deviceId);
-    if (device?.capabilities?.includes(AGENT_EGRESS_FRESH_SESSION_CAPABILITY)) return;
-    if (Date.now() >= deadline) throw new Error(`device ${deviceId} never advertised ${AGENT_EGRESS_FRESH_SESSION_CAPABILITY}`);
+/**
+ * Submits a run of one attempt as soon as the Host knows from the `conn.hello` of the daemon what the
+ * device can do. Returns the id under which the daemon knows the attempt.
+ */
+async function submit(
+  { deviceId, taskId }: Record<string, unknown>,
+  { messageContext, ...offer }: Pick<HostOfferPlainPayload, 'instruction' | 'agentRef'> & Partial<HostOfferPlainPayload> & Pick<Work, 'messageContext'>,
+): Promise<{ readonly taskId: string }> {
+  const work: Work = {
+    run: runId(String(taskId ?? globalThis.crypto.randomUUID())),
+    installation: installationId(String(deviceId)),
+    offer: {
+      target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+      session: { mode: 'fresh' },
+      egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      terminalProjection: { mode: 'none' },
+      ...offer,
+    },
+    ...(messageContext === undefined ? {} : { messageContext }),
+    home: { access: 'writer' },
+    wait: 86_400_000n,
+    retry: { delays: [], failures: false },
+  };
+  for (const deadline = Date.now() + 10_000; ;) {
+    try {
+      await runs.submit(tenant, work, BigInt(Date.now()));
+      return { taskId: `${work.run}.1` };
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 'agent_capability_missing' || Date.now() >= deadline) throw error;
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+}
+
+async function readAttempt(taskId: unknown) {
+  const attempt = await runs.attempt(tenant, attemptId(String(taskId)));
+  const run = attempt?.run === undefined ? null : await runs.get(tenant, attempt.run);
+  if (attempt === null || run === null) throw new Error(`there is no attempt ${String(taskId)}`);
+  return { run: run.submission.id, phase: attempt.phase, conclusion: runConclusion(run) };
 }
 
 function respond(id: number, result?: unknown, error?: unknown): void {
@@ -427,71 +178,51 @@ lines.on('line', (line) => {
     const params = request.params ?? {};
     switch (request.method) {
       case 'createPairingCode':
-        return cloud.createPairingCode(tenant, { productId: config.productId });
-      case 'enqueueFreshOffer':
-        // Fresh Agent execution has one entry (#470/#484): submitAgentExecution.
-        // Without an agentRef each offer runs as its own Agent, so no two tasks share a home.
-        await waitForAgentEgressCapabilities(String(params.deviceId));
-        return cloud.submitAgentExecution(tenant, AgentExecutionInputSchema.parse({
-          taskId: params.taskId ?? globalThis.crypto.randomUUID(),
-          deviceId: params.deviceId,
-          payload: {
-            instruction: String(params.instruction), target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-            agentRef: params.agentRef ?? { agentId: `recovery-${globalThis.crypto.randomUUID()}`, profileRevision: '1' },
-            session: { mode: 'fresh' },
-            egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-            terminalProjection: { mode: 'none' },
-          },
-        }));
-      case 'enqueueMessageOffer':
-        return cloud.submitAgentExecution(tenant, AgentExecutionInputSchema.parse({
-          taskId: params.taskId,
-          deviceId: params.deviceId,
-          agentMessageContext: { destinationBinding: 'fixture-conversation', freshnessCursor: 'fixture-turn' },
-          payload: {
-            instruction: 'publish durable reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-            agentRef: { agentId: 'agent-message', profileRevision: 'profile-v1' },
-            session: { mode: 'fresh' },
-            egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-            messageEgress: { mode: 'required', contract: 'fixture.chat.v1', contentType: 'text/markdown', maxBytes: 100_000 },
-            terminalProjection: { mode: 'none' },
-          },
-        }));
-      case 'enqueueResultOffer':
-        // Wire v3 result-document offer: the frozen schema rides in the offer.
-        return cloud.submitAgentExecution(tenant, AgentExecutionInputSchema.parse({
-          taskId: params.taskId,
-          deviceId: params.deviceId,
-          payload: {
-            instruction: 'submit one structured result', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-            agentRef: { agentId: 'agent-result', profileRevision: 'profile-v1' },
-            session: { mode: 'fresh' },
-            egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-            terminalProjection: { mode: 'result-document', contract: 'fixture.result.v1', schema: {
-              type: 'object', additionalProperties: false, required: ['verdict'],
-              properties: { verdict: { type: 'string', enum: ['pass', 'fail'] }, score: { type: 'integer', minimum: 0 } },
-            } },
-          },
-        }));
+        return host.createPairingCode();
+      case 'submitRun':
+        // Without an agentRef each run has its own Agent, so no two of them share a home.
+        return submit(params, {
+          instruction: String(params.instruction),
+          agentRef: (params.agentRef as AgentRef | undefined) ?? { agentId: `recovery-${globalThis.crypto.randomUUID()}`, profileRevision: '1' },
+        });
+      case 'submitMessageRun':
+        return submit(params, {
+          instruction: 'publish durable reply',
+          agentRef: { agentId: 'agent-message', profileRevision: 'profile-v1' },
+          messageEgress: { mode: 'required', contract: 'fixture.chat.v1', contentType: 'text/markdown', maxBytes: 100_000 },
+          messageContext: { destinationBinding: 'fixture-conversation', freshnessCursor: 'fixture-turn' },
+        });
+      case 'submitResultRun':
+        return submit(params, {
+          instruction: 'submit one structured result',
+          agentRef: { agentId: 'agent-result', profileRevision: 'profile-v1' },
+          terminalProjection: { mode: 'result-document', contract: 'fixture.result.v1', schema: {
+            type: 'object', additionalProperties: false, required: ['verdict'],
+            properties: { verdict: { type: 'string', enum: ['pass', 'fail'] }, score: { type: 'integer', minimum: 0 } },
+          } },
+        });
       case 'readMessages':
-        return ownerWrite(() => db.prepare('SELECT * FROM fixture_message').all());
+        return product.prepare('SELECT * FROM fixture_message').all();
       case 'readWire':
-        return ownerWrite(() => db.prepare('SELECT body FROM fixture_wire').all().flatMap((row) => JSON.parse(String(row.body))));
-      case 'cancelTask':
-        return cloud.cancelTask(tenant, String(params.taskId), params.reason === undefined ? undefined : String(params.reason));
-      case 'readTaskAttempt':
-        return cloud.readTaskAttempt(tenant, String(params.taskId));
-      case 'readTerminalBody':
-        return (await cloud.readTerminalReceipt(tenant, String(params.taskId)))?.body;
+        return product.prepare('SELECT body FROM fixture_wire').all().flatMap((row) => JSON.parse(String(row.body)));
+      case 'cancelRun':
+        return runs.cancel(tenant, (await readAttempt(params.taskId)).run, String(params.reason), BigInt(Date.now()));
+      case 'readAttempt':
+        return readAttempt(params.taskId);
+      case 'readTerminalBody': {
+        const terminal = await runs.terminal(tenant, attemptId(String(params.taskId)));
+        return terminal === null ? undefined : encodeEnvelope(terminal.envelope);
+      }
       case 'readCursor':
-        return embedded.core.mailbox.readCursor(tenant, String(params.deviceId));
+        return ackedSeq;
       case 'close':
         await new Promise<void>((resolve) => {
           httpServer.close(() => resolve());
           // The live daemon can keep a polling connection open after listener shutdown.
           httpServer.closeAllConnections();
         });
-        await embedded.close();
+        await host.close();
+        product.close();
         lines.close();
         return 'closed';
       default:
