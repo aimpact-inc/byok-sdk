@@ -3026,7 +3026,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	store	byok_store::blobs::read	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
 -	-	enum	store	byok_store::devices::Enrolled	all	-	Rust only	-	-	-	PairingEnrollmentResult has these answers.
 -	-	struct	store	byok_store::devices::Enrollment	all	-	Rust only	-	-	-	PairingEnrollmentInput has these members.
--	-	struct	store	byok_store::devices::PairingCode	all	-	Rust only	-	-	-	PairingCodeInfo has the code and its end.
+-	-	struct	store	byok_store::devices::PairingCode	all	-	Rust only	-	-	-	PairingCodeInfo has the code and its end. The table pairing_code holds the code itself; Rust stores its hash and the tries that are left.
 -	-	struct	store	byok_store::devices::SecretHash	all	-	Rust only	-	-	-	language
 -	-	function	store	byok_store::execute	all	-	Rust only	-	-	-	reportRunStep changes an attempt with its run. TypeScript has no attempt without a run.
 -	-	function	store	byok_store::offer	all	-	Rust only	-	-	-	An attempt starts only with its run (submitRunStep).
