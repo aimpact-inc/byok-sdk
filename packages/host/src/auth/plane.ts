@@ -16,7 +16,7 @@
  * - nonce issue/atomic-consume and token minting take that ROW, so the
  *   tenant they act on is the row's, by construction.
  */
-import type { TenantId } from '@byok-sdk/kernel';
+import { type TenantId, installationId } from '@byok-sdk/kernel';
 import type { Clock } from '@byok-sdk/store';
 import { DEVICE_PROOF_KEY } from '@byok-sdk/wire';
 import { PairResponseSchema } from '@byok-sdk/wire/internal';
@@ -122,7 +122,7 @@ export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
       }
       return stores.pairing.redeemAndRegister({
         pairingCode: input.pairingCode,
-        deviceId,
+        deviceId: installationId(deviceId),
         deviceName: input.deviceName,
         devicePublicKey: input.devicePublicKey,
         proofKeyId: DEVICE_PROOF_KEY.id,

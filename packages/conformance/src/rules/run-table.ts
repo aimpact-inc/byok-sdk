@@ -1,4 +1,4 @@
-import type { AgentId, AttemptId, InstallationId, Lane, RunId } from '@byok-sdk/kernel';
+import type { AgentId, AttemptId, Digest, InstallationId, Lane, RunId } from '@byok-sdk/kernel';
 import { readRules } from './rules-file';
 import type { Command as AttemptCommand, Message, Phase as AttemptPhase, Refusal as AttemptRefusal } from './attempt-table';
 
@@ -22,7 +22,7 @@ export interface RunSubmission {
 }
 
 export type RunConclusion =
-  | { readonly kind: 'completed'; readonly result: string }
+  | { readonly kind: 'completed'; readonly result: Digest }
   | { readonly kind: 'failed'; readonly reason: string }
   | { readonly kind: 'declined'; readonly reason: string }
   | { readonly kind: 'cancelled'; readonly reason: string | null }
@@ -43,7 +43,7 @@ export interface RunRecord {
   readonly attempts: number;
   readonly phase: RunPhase;
   readonly ended: bigint | null;
-  readonly forgotten: string | null;
+  readonly forgotten: Digest | null;
 }
 
 export interface RunQueue {
@@ -117,11 +117,11 @@ export interface RunSubmissionCase {
 
 export interface RunForgetCase {
   readonly ended: bigint | null;
-  readonly forgotten: string | null;
+  readonly forgotten: Digest | null;
   readonly now: bigint;
   readonly keep: bigint;
-  readonly content: string;
-  readonly writes: string | null;
+  readonly content: Digest;
+  readonly writes: Digest | null;
 }
 
 export interface RunTable {
@@ -156,7 +156,7 @@ interface RawRunRecord {
   readonly attempts: number;
   readonly phase: RawRunPhase;
   readonly ended: number | string | null;
-  readonly forgotten: string | null;
+  readonly forgotten: Digest | null;
 }
 
 interface RawRunQueue {
@@ -195,11 +195,11 @@ interface RawRunJson {
   )[];
   readonly forgets: readonly {
     readonly ended: number | string | null;
-    readonly forgotten: string | null;
+    readonly forgotten: Digest | null;
     readonly now: number | string;
     readonly keep: number | string;
-    readonly content: string;
-    readonly writes: string | null;
+    readonly content: Digest;
+    readonly writes: Digest | null;
   }[];
   readonly commands: readonly RunRuleCommand[];
   readonly states: readonly {

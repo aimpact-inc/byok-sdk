@@ -3,7 +3,7 @@
  * the device cleanup that only Postgres runs inside the device transaction.
  */
 import { fileURLToPath } from 'node:url';
-import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import { type TenantId, installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { runE2eeMemberStoreConformance } from '@byok-sdk/conformance';
 import { pairDeviceDigest } from '@byok-sdk/wire';
@@ -74,7 +74,7 @@ async function seed(
 ) {
   await devices.register(tenant, {
     productId: 'product',
-    deviceId,
+    deviceId: installationId(deviceId),
     deviceName: deviceId,
     devicePublicKey: `${deviceId}-public-key`,
     proofKeyId: 'identity',

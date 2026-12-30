@@ -103,6 +103,7 @@ describe('malformed payload rejection', () => {
   it.each([
     ['agentRef', 'task.offer', { sealing, agentRef: [7] }],
     ['sealed', 'task.steer', { steerId: approve.id, sealed: null }],
+    ['sealed', 'task.offer', { sealed: {} }],
     ['sealed', 'task.steer', { steerId: approve.id, sealed: 7 }],
     ['text', 'task.steer', {}],
     // Only `task.offer` has its sealed form by `sealing`; the clear form of every other type refuses it.

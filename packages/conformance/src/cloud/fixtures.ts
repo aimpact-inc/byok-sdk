@@ -5,7 +5,7 @@
  * leakage with the same two ids, and so a leak shows up as a concrete pair in
  * the failure output rather than an abstract "isolation broke".
  */
-import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import { type TenantId, installationId, tenantId } from '@byok-sdk/kernel';
 import type { DeviceRegistration } from '@byok-sdk/store';
 import { pairDeviceDigest } from '@byok-sdk/wire';
 
@@ -16,7 +16,7 @@ export const TENANT_B: TenantId = tenantId('tenant-b');
 export function registration(deviceId: string, overrides: Partial<DeviceRegistration> = {}): DeviceRegistration {
   return {
     productId: 'product-1',
-    deviceId,
+    deviceId: installationId(deviceId),
     deviceName: `name-${deviceId}`,
     devicePublicKey: `pk-${deviceId}`,
     proofKeyId: 'identity',

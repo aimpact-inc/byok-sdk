@@ -91,7 +91,7 @@ function fromRow(row: Row): DeviceRecord {
   }
   return {
     tenantId: requiredString(row, 'tenant_id') as TenantId,
-    deviceId: requiredString(row, 'device_id'),
+    deviceId: requiredString(row, 'device_id') as InstallationId,
     productId: requiredString(row, 'product_id'),
     deviceName: requiredString(row, 'device_name'),
     devicePublicKey: requiredString(row, 'device_public_key'),
@@ -285,7 +285,7 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
     const devices = await this.list(tenant);
     const livePresence = await presence.list(tenant);
     const presenceByDevice = new Map(livePresence.map((hint) => [hint.deviceId, hint]));
-    const activeDeviceIds = new Set(
+    const activeDeviceIds = new Set<string>(
       devices.filter((device) => !device.revoked).map((device) => device.deviceId),
     );
     const observedPresenceByLevel = Object.fromEntries(

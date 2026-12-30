@@ -17,6 +17,8 @@ export type {
   ControlRuntimesEnvironmentResult,
   ControlStatusResult,
 } from '../daemon/control-protocol.js';
+export { TASK_STATES } from '../daemon/task-state.js';
+export type { TaskState } from '../daemon/task-state.js';
 export {
   DaemonOwnerActiveError,
   DaemonOwnerReclaimingError,

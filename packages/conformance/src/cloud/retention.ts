@@ -1,3 +1,4 @@
+import { installationId } from '@byok-sdk/kernel';
 import { describe, expect, it } from 'vitest';
 import { TENANT_A, TENANT_B, registration } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
@@ -29,7 +30,7 @@ export function runCloudRetentionConformance(name: string, factory: CloudComposi
         expect(await stores.pairingCodes.collectExpired(TENANT_A, { now: handle.now(), limit: 1 })).toEqual({ removed: 1, expired: 0, releasedBytes: 0n, more: true });
         expect(await stores.pairingCodes.collectExpired(TENANT_A, { now: handle.now(), limit: 1 })).toEqual({ removed: 1, expired: 0, releasedBytes: 0n, more: false });
         // A retry mints a fresh device id; the completion replays all the same.
-        expect(await stores.pairing.redeemAndRegister({ ...input, deviceId: 'paired-retry' })).toEqual(enrolled);
+        expect(await stores.pairing.redeemAndRegister({ ...input, deviceId: installationId('paired-retry') })).toEqual(enrolled);
       });
     });
   });

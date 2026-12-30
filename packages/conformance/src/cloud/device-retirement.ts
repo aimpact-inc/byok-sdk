@@ -4,7 +4,7 @@
  * transaction with the row. Its runs are closed one by one after that, which the
  * rules of the run store check.
  */
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store/internal';
 import { deviceAssertion, type DeviceAssertionClaims, taskAssertion } from '@byok-sdk/wire';
 import { generateEd25519KeyPair, signEd25519 } from '@byok-sdk/wire/crypto';
@@ -107,7 +107,7 @@ export function runDeviceRetirementConformance(factory: CloudCompositionFactory)
           .resolves.toEqual({ outcome: 'conflict', currentDeviceDigest });
         await expect(stores.pairing.redeemAndRegister({
           pairingCode: 'fenced-code',
-          deviceId: 'fenced-paired',
+          deviceId: installationId('fenced-paired'),
           deviceName: 'name-fenced-paired',
           devicePublicKey: 'pk-fenced-paired',
           proofKeyId: 'identity',

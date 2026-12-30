@@ -5,7 +5,7 @@
 import { PAIRING_CODE_TTL_MS } from '../../../host/src/auth/plane.js';
 import { capabilityDeclarationForPorts } from '../../../host/src/capabilities.js';
 import { isCloudError } from '../errors.js';
-import type { TenantId } from '@byok-sdk/kernel';
+import { type TenantId, installationId } from '@byok-sdk/kernel';
 import { type JsonValue } from '@byok-sdk/wire';
 import { canonicalizeJson } from '@byok-sdk/wire/internal';
 import { createMutableClock } from '../clock.js';
@@ -29,7 +29,7 @@ async function setup(withStore = true) {
     ? base.compose()
     : base.compose({ stores: base.storesWithoutMember, capabilities: capabilityDeclarationForPorts({}) });
   const registerDevice = (tenant: TenantId, deviceId: string, machineId?: string, expectedDeviceDigest: string | null = null) => base.stores.devices.register(tenant, {
-    productId: 'product', deviceId, deviceName: deviceId, devicePublicKey: `${deviceId}-key`, proofKeyId: 'identity', proofKeyEpoch: 0,
+    productId: 'product', deviceId: installationId(deviceId), deviceName: deviceId, devicePublicKey: `${deviceId}-key`, proofKeyId: 'identity', proofKeyEpoch: 0,
     ...(machineId === undefined ? {} : { machineId }), expectedDeviceDigest,
   });
   return { app, store: base.store, clock: base.clock, base, registerDevice };

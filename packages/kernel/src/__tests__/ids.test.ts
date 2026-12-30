@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deserializeRun, serializeRun, submitRun } from '../run';
-import { type AttemptId, type Lane, agentId, attemptId, executor, installationId, lane, runId } from '../ids';
+import { type AttemptId, type Lane, agentId, attemptId, digest, executor, installationId, lane, runId } from '../ids';
 
 describe('IDs', () => {
   // The limits of `byok_kernel::ids`: bytes, but UTF-16 code units for an installation.
@@ -9,6 +9,7 @@ describe('IDs', () => {
     ['AgentId', agentId, '\u00e9'.repeat(80), 'a'],
     ['Executor', executor, '\u00e9'.repeat(64), 'a'],
     ['Lane', lane, '\u00e9'.repeat(64), 'a'],
+    ['Digest', digest, `sha256:${'a'.repeat(64)}`, 'a'],
     ['InstallationId', installationId, '\u00e9'.repeat(64), 'a'],
   ] as const)('%s takes its longest value and refuses one more', (_, make, longest, more) => {
     expect(make(longest)).toBe(longest);
@@ -16,7 +17,7 @@ describe('IDs', () => {
   });
 
   it('refuses an empty value and a NUL byte, and does not limit an AttemptId', () => {
-    for (const make of [runId, attemptId, installationId, agentId, executor, lane]) {
+    for (const make of [runId, attemptId, installationId, agentId, executor, lane, digest]) {
       expect(() => make('')).toThrow(expect.objectContaining({ code: 'id_invalid' }));
       expect(() => make('a\0b')).toThrow(expect.objectContaining({ code: 'id_invalid' }));
     }

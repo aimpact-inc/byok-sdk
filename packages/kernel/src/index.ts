@@ -50,6 +50,7 @@ export { canonical, hash } from './execution-core/canonical.js';
 export {
   agentId,
   attemptId,
+  digest,
   executor,
   installationId,
   lane,
@@ -58,14 +59,15 @@ export {
 export type {
   AgentId,
   AttemptId,
+  Digest,
   Executor,
   InstallationId,
   Lane,
   RunId,
 } from './ids.js';
 export type { ControlPlanePrincipal, DevicePrincipal, Principal } from './principals.js';
-export { CollectExpiredFailure, assertCollectExpiredInput } from './retention.js';
-export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult } from './retention.js';
+export { CollectExpiredFailure, DEFAULT_KEEP, assertCollectExpiredInput, keep } from './retention.js';
+export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult, Keep } from './retention.js';
 export {
   forgetEndedRun,
   forgetRun,
@@ -84,7 +86,5 @@ export type {
   State,
   Submission,
 } from './run.js';
-export { TASK_STATES, TASK_TRANSITIONS } from './task-state.js';
-export type { TaskState } from './task-state.js';
 export { isTenantId, tenantId } from './tenant.js';
 export type { TenantId } from './tenant.js';

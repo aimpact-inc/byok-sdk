@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
@@ -12,7 +12,7 @@ const TENANT = tenantId('tenant-issues-112-120');
 function enrollment(code: string, deviceId: string) {
   return {
     pairingCode: code,
-    deviceId,
+    deviceId: installationId(deviceId),
     deviceName: 'durable-dataplane-device',
     devicePublicKey: 'durable-public-key',
     proofKeyId: 'identity',

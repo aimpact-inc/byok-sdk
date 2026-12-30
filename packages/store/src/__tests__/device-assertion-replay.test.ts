@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { deviceAssertion, type DeviceAssertionClaims, taskAssertion } from '@byok-sdk/wire';
 import { createMutableClock } from '../clock.js';
 import type { DeviceAssertionReplayConsumeInput } from '../device-assertion-replay.js';
@@ -54,7 +54,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device assertion replay authority', ()
       if (publicJwk.x === undefined) throw new Error('Ed25519 JWK has no x');
       await devices.register(tenantId('assertion-replay-a'), {
         productId: 'product-a',
-        deviceId: 'device-a',
+        deviceId: installationId('device-a'),
         deviceName: 'connector host',
         devicePublicKey: publicJwk.x,
         proofKeyId: 'identity',

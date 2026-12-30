@@ -114,7 +114,7 @@ if (POSTGRES_URL === undefined) {
         const tenant = tenantId('pg-fault-tenant');
         await new PostgresDeviceDirectory(scope.pool, createMutableClock()).register(tenant, {
           productId: 'fault',
-          deviceId: 'dev-1',
+          deviceId: installationId('dev-1'),
           deviceName: 'Fault device',
           devicePublicKey: 'public-key',
           proofKeyId: 'proof-1',

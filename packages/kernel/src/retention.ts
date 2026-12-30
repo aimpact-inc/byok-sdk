@@ -1,6 +1,18 @@
 import { ByokCoreError } from './errors.js';
 import { assertCanonicalTimestamp } from './time.js';
 
+/** How long the Host keeps what only a repetition still needs, in milliseconds. */
+export type Keep = bigint & { readonly __byokKeep: unique symbol };
+
+/** The shortest time: whoever got no answer may ask again for days. */
+export const DEFAULT_KEEP = (7n * 24n * 60n * 60n * 1000n) as Keep;
+
+/** @throws {RangeError} when it is shorter than {@link DEFAULT_KEEP}. */
+export function keep(ms: bigint): Keep {
+  if (ms < DEFAULT_KEEP) throw new RangeError(`keepMs (${ms}) must be at least ${DEFAULT_KEEP} (7 days)`);
+  return ms as Keep;
+}
+
 export interface CollectExpiredInput {
   readonly now: string;
   readonly limit: number;

@@ -1,6 +1,6 @@
 import type { RetentionClassId, RetentionTrigger, SweepReport } from './retention/registry.js';
 import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/runtime';
-import { TASK_TRANSITIONS, type TaskState } from '@byok-sdk/kernel';
+import { TASK_TRANSITIONS, type TaskState } from './task-state.js';
 import { type AgentEvent, type BlobRef, type Envelope, type OfferAdmissionTimings } from '@byok-sdk/wire';
 import { partitionAgentEvents } from '@byok-sdk/wire/internal';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
@@ -106,7 +106,7 @@ export type DaemonEvent =
    * Covers BOTH a post-claim `task.fail` and a pre-claim `task.decline` —
    * `preClaim` distinguishes the two. This mirrors the protocol's own
    * `Offered -> Failed` convention (docs/protocol.md "Declined vs. Failed";
-   * `TASK_TRANSITIONS`, `@byok-sdk/protocol`): a decline and a failure are the
+   * `TASK_TRANSITIONS`, `task-state.ts`): a decline and a failure are the
    * same outcome from a dispatcher's point of view, so this module doesn't
    * invent a parallel `declined` kind the wire model itself doesn't have.
    */

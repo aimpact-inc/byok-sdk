@@ -1,7 +1,7 @@
 import { createObjectStorageScope } from './support/dataplane';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { migrate } from '../migrate';
 import { PostgresDeviceDirectory } from '../stores/devices';
@@ -19,7 +19,7 @@ async function register(
 ): Promise<void> {
   await devices.register(tenant, {
     productId: 'test-product',
-    deviceId,
+    deviceId: installationId(deviceId),
     deviceName: deviceId,
     devicePublicKey: `${deviceId}-public-key`,
     proofKeyId: `${deviceId}-proof-key`,

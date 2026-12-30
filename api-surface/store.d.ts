@@ -95,7 +95,6 @@
 //   WakingRow -> dist/run-store.d.ts
 //   applyRunStep -> dist/run-store.d.ts
 //   executeRunStep -> dist/run-store.d.ts
-//   forgetRunStep -> dist/run-store.d.ts
 //   isCloudError -> dist/errors.d.ts
 //   reportRunStep -> dist/run-store.d.ts
 //   submitRunStep -> dist/run-store.d.ts
@@ -627,7 +626,7 @@ export type { MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofRe
 export type { PresenceHint, PresenceLevel, PresenceStore, TenantReadiness, TenantReadinessPresence, } from './presence.js';
 export type { StorageReservation, TenantStorageEntitlement } from './quota.js';
 export type { RateLimiterOptions } from './rate-limiter.js';
-export { JoinRefusedError, NEWEST_FIRST, ObjectNotHereError, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, executeRunStep, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, writeExtensionRows, } from './run-store.js';
+export { JoinRefusedError, NEWEST_FIRST, ObjectNotHereError, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, executeRunStep, reportRunStep, submitRunStep, tellExtensionRow, writeExtensionRows, } from './run-store.js';
 export type { Applied, BlobHold, Commit, Delivery, Due, ExtensionRowStore, HeldObject, Join, Joined, Mail, News, Place, RowChange, RowCheck, RowKey, RowMail, RunChange, RunStore, RunStoreErrorCode, Scope, Step, StepOptions, Versioned, WakingRow, } from './run-store.js';
 export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export type { Clock, CoreStores } from './stores.js';
@@ -1197,7 +1196,6 @@ export declare function applyRunStep(store: RunStore, tenant: TenantId, step: St
 export declare function submitRunStep(store: RunStore, tenant: TenantId, submission: Submission, request: string, now: bigint, options?: StepOptions): Promise<Applied>;
 export declare function executeRunStep(store: RunStore, tenant: TenantId, runId: RunId, command: Command, now: bigint, options?: StepOptions): Promise<Applied>;
 export declare function reportRunStep(store: RunStore, tenant: TenantId, attemptId: AttemptId, command: AttemptCommand, now: bigint, options?: StepOptions): Promise<Applied>;
-export declare function forgetRunStep(store: RunStore, tenant: TenantId, runId: RunId, keepMs: bigint, now: bigint, rows?: (run: Run) => Promise<readonly RowChange[]>): Promise<boolean>;
 export declare function writeExtensionRows(store: RunStore, tenant: TenantId, checks: readonly RowCheck[], rows: readonly RowChange[]): Promise<void>;
 export declare function tellExtensionRow(store: RunStore, tenant: TenantId, installation: InstallationId, row: RowChange, message: {
     readonly version: string;
@@ -1589,7 +1587,7 @@ export interface StoredHarnessInfo {
 export interface DeviceRecord {
     readonly tenantId: TenantId;
     readonly productId: string;
-    readonly deviceId: string;
+    readonly deviceId: InstallationId;
     readonly deviceName: string;
     readonly devicePublicKey: string;
     readonly proofKeyId: string;
@@ -1601,7 +1599,7 @@ export interface DeviceRecord {
 }
 export interface DeviceRegistration {
     readonly productId: string;
-    readonly deviceId: string;
+    readonly deviceId: InstallationId;
     readonly deviceName: string;
     readonly devicePublicKey: string;
     readonly proofKeyId: string;
@@ -1658,7 +1656,7 @@ export interface PairingCodeStore {
 }
 export interface PairingEnrollmentInput {
     readonly pairingCode: string;
-    readonly deviceId: string;
+    readonly deviceId: InstallationId;
     readonly deviceName: string;
     readonly devicePublicKey: string;
     readonly proofKeyId: string;

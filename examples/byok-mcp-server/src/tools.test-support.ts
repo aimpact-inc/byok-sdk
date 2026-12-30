@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { openEmbeddedHost } from '@byok-sdk/host/node';
-import { MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
+import { DEFAULT_KEEP } from '@byok-sdk/kernel';
 import { createDaemonWithAdapters } from '@byok-sdk/device';
 import {
   type RuntimeAdapter,
@@ -78,7 +78,7 @@ export class FakeRuntime implements RuntimeAdapter {
 
 export async function openHost(options: { now?: () => number } = {}) {
   const root = newDirectory(cleanup);
-  const host = await openEmbeddedHost({ productId: PRODUCT_ID, path: join(root, 'host.sqlite'), keepMs: MIN_RUN_KEEP_MS, longPollHoldMs: 200 });
+  const host = await openEmbeddedHost({ productId: PRODUCT_ID, path: join(root, 'host.sqlite'), keepMs: DEFAULT_KEEP, longPollHoldMs: 200 });
   let mcp: ReturnType<typeof createBetaMcpServer> | undefined;
   const http = serve({ hostname: '127.0.0.1', port: 0,
     fetch: request => {

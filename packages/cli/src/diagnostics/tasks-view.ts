@@ -1,4 +1,4 @@
-import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
+import { TASK_STATES, type TaskState } from '@byok-sdk/device/internal/cli-control';
 import type { DaemonTaskInfo } from '@byok-sdk/device';
 import type { DaemonLifecycle } from '@byok-sdk/device';
 import type { DaemonRecord } from '@byok-sdk/device';

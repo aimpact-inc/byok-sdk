@@ -1,3 +1,4 @@
+/** The words for a task that the status, the audit log and the observer of this device use. */
 export const TASK_STATES = [
   'Offered',
   'Claimed',

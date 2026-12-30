@@ -1,4 +1,5 @@
-import type { AttemptId, Report, TenantId } from '@byok-sdk/kernel';
+import { type AttemptId, type Digest, type Report, type TenantId, digest } from '@byok-sdk/kernel';
+import { sha256Hex } from '@byok-sdk/kernel/internal';
 import type { RowChange, RunStore } from '@byok-sdk/store';
 import { stableJson } from '@byok-sdk/store/internal';
 import { type Envelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
@@ -36,6 +37,11 @@ export async function forgottenTerminalRow(store: RunStore, tenant: TenantId, at
   return row === null ? null : { area: AREA, key: attempt, expected: row.revision, body: '' };
 }
 
+/** What stays of a result when the content of the run goes. */
+function digestOf(result: object): Digest {
+  return digest(`sha256:${sha256Hex(stableJson(result))}`);
+}
+
 /** What the kernel learns from the message. A sealed text stands there as its MAC. */
 export function reportOf(envelope: DeviceTerminal['envelope']): Report {
   switch (envelope.type) {
@@ -43,12 +49,12 @@ export function reportOf(envelope: DeviceTerminal['envelope']): Report {
       if (envelope.payload.sealed !== undefined) {
         return {
           kind: 'completed',
-          result: stableJson({ kind: 'sealed', contentMac: envelope.payload.sealed.contentMac }),
+          result: digestOf({ kind: 'sealed', contentMac: envelope.payload.sealed.contentMac }),
         };
       }
       return {
         kind: 'completed',
-        result: stableJson({
+        result: digestOf({
           kind: 'plain',
           summary: envelope.payload.summary,
           ...(envelope.payload.finalMessage === undefined ? {} : { finalMessage: envelope.payload.finalMessage }),

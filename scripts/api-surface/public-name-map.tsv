@@ -779,29 +779,32 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	Closing	type	kernel	byok_kernel::attempt::Closing	all	-	rename	-	-	-	proof: 1:1 Closing union matching byok_kernel::attempt::Closing
 @byok-sdk/kernel	CollectExpiredCounts	interface	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	CollectExpiredFailure	class	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	CollectExpiredInput	interface	kernel	byok_kernel::retention::Keep	all	-	new shape	open	-	-	A time and a page limit. Rust Keep is a duration of at least seven days with DEFAULT, from_ms, after, before.
+@byok-sdk/kernel	CollectExpiredInput	interface	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	CollectExpiredResult	interface	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	ContentHash	type	wire	byok_wire::v9::common::ContentHash	all	-	rename	-	-	-	proof: same sha256:<hex> branded wire content hash
 @byok-sdk/kernel	ControlPlanePrincipal	interface	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	CoreConflictError	class	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	CoreErrorCode	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DEVICE_MAX_WAITING_APPROVALS	const	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DEVICE_SEALED_KEY_UNAVAILABLE	const	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceDecision	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceEffect	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceExecution	interface	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceInput	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceNotSteered	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceOffer	interface	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceOpenFault	type	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	DEFAULT_KEEP	const	kernel	byok_kernel::retention::Keep::DEFAULT	all	-	rename	-	-	-	proof: both equal 604800000 ms
+@byok-sdk/kernel	DEVICE_MAX_WAITING_APPROVALS	const	kernel	byok_kernel::device::MAX_WAITING_APPROVALS	all	-	rename	-	-	-	proof: both equal 16
+@byok-sdk/kernel	DEVICE_SEALED_KEY_UNAVAILABLE	const	kernel	byok_kernel::device::SEALED_KEY_UNAVAILABLE	all	-	rename	-	-	-	proof: both equal "sealed_key_unavailable"
+@byok-sdk/kernel	DeviceDecision	type	kernel	byok_kernel::device::Decision	all	-	new shape	done	packages/kernel/src/__tests__/device-rules.test.ts#decideDevice	-	The same variants and members. The IDs are plain strings
+@byok-sdk/kernel	DeviceEffect	type	kernel	byok_kernel::device::Effect	all	-	new shape	done	packages/kernel/src/__tests__/device-rules.test.ts#decideDevice	-	The same variants and members. The IDs are plain strings
+@byok-sdk/kernel	DeviceExecution	interface	kernel	byok_kernel::device::Execution	all	-	new shape	done	packages/kernel/src/__tests__/device-rules.test.ts#decideDevice	-	The same variants and members. The IDs are plain strings
+@byok-sdk/kernel	DeviceInput	type	kernel	byok_kernel::device::Input	all	-	new shape	done	packages/kernel/src/__tests__/device-rules.test.ts#decideDevice	-	The same variants and members. The IDs are plain strings
+@byok-sdk/kernel	DeviceNotSteered	type	kernel	byok_kernel::device::NotSteered	all	-	rename	-	-	-	proof: the same variants and members
+@byok-sdk/kernel	DeviceOffer	interface	kernel	byok_kernel::device::Offer	all	-	new shape	done	packages/kernel/src/__tests__/device-rules.test.ts#decideDevice	-	The same variants and members. The IDs are plain strings
+@byok-sdk/kernel	DeviceOpenFault	type	kernel	byok_kernel::device::OpenFault	all	-	rename	-	-	-	proof: the same variants and members
 @byok-sdk/kernel	DevicePrincipal	interface	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceReport	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DeviceVerdict	type	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	DeviceReport	type	kernel	byok_kernel::device::Report	all	-	rename	-	-	-	proof: the same variants and members
+@byok-sdk/kernel	DeviceVerdict	type	kernel	byok_kernel::device::Verdict	all	-	rename	-	-	-	proof: the same variants and members
+@byok-sdk/kernel	Digest	type	kernel	byok_kernel::Digest	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	Executor	type	kernel	byok_kernel::Executor	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	HeadApproval	type	kernel	byok_kernel::approval::HeadApproval	all	-	rename	-	-	-	proof: 1:1 HeadApproval sum type matching byok_kernel::approval::HeadApproval
 @byok-sdk/kernel	Home	type	kernel	byok_kernel::run::Home	all	-	rename	-	-	-	1:1 Home union matching byok_kernel::run::Home
 @byok-sdk/kernel	Idle	const	kernel	byok_kernel::approval::HeadApproval::Idle	all	-	rename	-	-	-	proof: constant Idle variant matching HeadApproval::Idle
 @byok-sdk/kernel	InstallationId	type	kernel	byok_kernel::InstallationId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
+@byok-sdk/kernel	Keep	type	kernel	byok_kernel::retention::Keep	all	-	rename	-	-	-	proof: a checked time in milliseconds of at least seven days
 @byok-sdk/kernel	Lane	type	kernel	byok_kernel::Lane	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	-	-	proof: both equal 4
 @byok-sdk/kernel	MAX_SETTLED_HISTORY	const	kernel	byok_kernel::approval::MAX_SETTLED_HISTORY	all	-	rename	-	-	-	proof: both equal 128
@@ -817,31 +820,30 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	Settlement	type	kernel	byok_kernel::attempt::Settlement	all	-	rename	-	-	-	proof: 1:1 Settlement union matching byok_kernel::attempt::Settlement
 @byok-sdk/kernel	State	interface	kernel	byok_kernel::run::State	all	-	rename	-	-	-	1:1 State struct matching byok_kernel::run::State
 @byok-sdk/kernel	Submission	interface	kernel	byok_kernel::run::Submission	all	-	rename	-	-	-	1:1 Submission struct matching byok_kernel::run::Submission
-@byok-sdk/kernel	TASK_STATES	const	kernel	byok_kernel::attempt::Phase	all	-	behavior first	open	-	-	Seven words with AwaitApproval, Complete, Failed. Rust Phase: Offered, Claimed, Running, Cancelling, Settled, each with its data.
-@byok-sdk/kernel	TASK_TRANSITIONS	const	kernel	byok_kernel::attempt::Attempt::decide	all	-	behavior first	open	-	-	A table of allowed words. Rust Attempt::decide takes a command and gives commit, replay or a refusal.
-@byok-sdk/kernel	TaskState	type	kernel	byok_kernel::attempt::Phase	all	-	behavior first	open	-	-	Union of seven words. Rust Phase has Cancelling and Settled, and carries executor, reason and settlement.
 @byok-sdk/kernel	TenantId	type	kernel	byok_kernel::TenantId	all	-	rename	-	-	-	proof: same non-empty branded tenant identifier
 @byok-sdk/kernel	Verdict	type	kernel	byok_kernel::approval::Verdict	all	-	rename	-	-	-	proof: 1:1 Verdict union matching byok_kernel::approval::Verdict
 @byok-sdk/kernel	admits_calls	function	kernel	byok_kernel::attempt::Attempt::admits_calls	all	-	rename	-	-	-	proof: 1:1 call admission check matching Attempt::admits_calls
 @byok-sdk/kernel	admits_output	function	kernel	byok_kernel::attempt::Attempt::admits_output	all	-	rename	-	-	-	proof: 1:1 output admission check matching Attempt::admits_output
 @byok-sdk/kernel	agentId	function	kernel	byok_kernel::AgentId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#agentId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
-@byok-sdk/kernel	assertCollectExpiredInput	function	kernel	byok_kernel::retention::Keep	all	-	new shape	open	-	-	Checks a timestamp and a page limit. Rust Keep::from_ms refuses a duration under seven days (TooShort).
+@byok-sdk/kernel	assertCollectExpiredInput	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	attemptId	function	kernel	byok_kernel::AttemptId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#attemptId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
-@byok-sdk/kernel	canonical	function	wire	byok_wire::proof::canonical_json	all	-	new shape	open	-	aiphabee	takes any value, drops undefined and does not refuse unsafe or fractional numbers; Rust canonical_json refuses them, as wire canonicalizeJson does
-@byok-sdk/kernel	contentHash	function	store	byok_store::blobs::BlobStore	all	-	behavior first	open	-	-	Only checks a sha256 text. Rust BlobStore has size, version, load, stage and remove per tenant.
-@byok-sdk/kernel	decideDevice	function	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	canonical	function	wire	byok_wire::proof::canonical_json	all	-	new shape	done	packages/kernel/src/__tests__/execution-core/canonical-entry.test.ts#canonical	aiphabee	The same text for the values that Rust takes. It also takes fractions and leaves out undefined, because stored keys come from it (#3609). canonicalizeJson of wire refuses them, as Rust does
+@byok-sdk/kernel	contentHash	function	wire	byok_wire::v9::common::ContentHash::new	all	-	new shape	done	packages/kernel/src/digest.ts#contentHash	-	The same check. Throws ByokCoreError where Rust gives an error
+@byok-sdk/kernel	decideDevice	function	kernel	byok_kernel::device::decide	all	-	new shape	done	packages/kernel/src/__tests__/device-rules.test.ts#decideDevice	-	The same rule, checked against device.json. The IDs are plain strings
 @byok-sdk/kernel	decide_with_history	function	kernel	byok_kernel::approval::decide_with_history	all	-	rename	-	-	-	proof: 1:1 history-aware head approval transition matching decide_with_history
+@byok-sdk/kernel	digest	function	kernel	byok_kernel::Digest::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#digest	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	executionReport	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	executor	function	kernel	byok_kernel::Executor::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#executor	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	forgetEndedRun	function	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	forgetRun	function	kernel	byok_kernel::run::Run::forget	all	-	behavior first	open	-	-	Same rule as run.json, but content is a plain string (Rust: Digest) and keepMs a bare bigint that throws (Rust: Keep).
-@byok-sdk/kernel	hash	function	kernel	byok_kernel::Digest	all	-	new shape	open	-	aiphabee	Hashes canonical JSON to bare hex. Rust Digest is a checked type; no such branded type here.
+@byok-sdk/kernel	forgetRun	function	kernel	byok_kernel::run::Run::forget	all	-	rename	-	-	-	proof: the same arguments (Digest, Keep, now) and the cases of run.json
+@byok-sdk/kernel	hash	function	kernel	-	-	-	TypeScript only	-	-	aiphabee	The bare hex of the SHA-256 of canonical JSON, for keys. Rust has no function for it. The type Digest is Digest here too
 @byok-sdk/kernel	installationId	function	kernel	byok_kernel::InstallationId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#installationId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
-@byok-sdk/kernel	isContentHash	function	wire	byok_wire::v9::common::ContentHash	all	-	new shape	open	-	-	only a boolean guard, in kernel; Rust has the type ContentHash with new and as_str in wire
+@byok-sdk/kernel	isContentHash	function	wire	byok_wire::v9::common::ContentHash::new	all	-	new shape	done	packages/kernel/src/digest.ts#isContentHash	-	Boolean form of contentHash with the same branded type
 @byok-sdk/kernel	isCoreConflictError	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	isCoreError	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	isTenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	done	packages/kernel/src/__tests__/tenant.test.ts#isTenantId	salesko	Boolean form of tenantId with the same branded type. Accepts what Rust wire TenantId accepts; kernel TenantId::new allows more.
 @byok-sdk/kernel	is_closed	function	kernel	byok_kernel::approval::HeadApproval::is_closed	all	-	rename	-	-	-	proof: 1:1 is_closed predicate matching HeadApproval::is_closed
+@byok-sdk/kernel	keep	function	kernel	byok_kernel::retention::Keep::from_ms	all	-	new shape	done	packages/host/src/__tests__/run-rules.test.ts#keep	-	The same limit. Throws RangeError where Rust gives TooShort
 @byok-sdk/kernel	lane	function	kernel	byok_kernel::Lane::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#lane	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	offer	function	kernel	byok_kernel::attempt::Attempt::offer	all	-	rename	-	-	-	proof: 1:1 attempt constructor matching Attempt::offer
 @byok-sdk/kernel	outcome	function	kernel	byok_kernel::attempt::Attempt::outcome	all	-	rename	-	-	-	proof: 1:1 outcome projection matching Attempt::outcome
@@ -874,7 +876,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/attempt	Attempt	interface	kernel	byok_kernel::attempt::Attempt	all	-	rename	-	-	-	proof: 1:1 sum-type Attempt matching byok_kernel::attempt::Attempt
 @byok-sdk/kernel/attempt	AttemptAdmission	type	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/attempt	Closing	type	kernel	byok_kernel::attempt::Closing	all	-	rename	-	-	-	proof: 1:1 Closing union matching byok_kernel::attempt::Closing
-@byok-sdk/kernel/attempt	Command	type	kernel	byok_kernel::attempt::Command	all	-	behavior first	open	-	-	The IDs are those of Rust, but a completed report takes any string as its result, also an empty one (Rust: Digest).
+@byok-sdk/kernel/attempt	Command	type	kernel	byok_kernel::attempt::Command	all	-	rename	-	-	-	proof: the same commands and members, with the types of the IDs and of the digest
 @byok-sdk/kernel/attempt	Decision	type	kernel	byok_kernel::attempt::Decision	all	-	rename	-	-	-	proof: 1:1 Decision union matching byok_kernel::attempt::Decision
 @byok-sdk/kernel/attempt	MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	-	-	proof: both equal 4
 @byok-sdk/kernel/attempt	Message	type	kernel	byok_kernel::attempt::Message	all	-	rename	-	-	-	proof: 1:1 Message union matching byok_kernel::attempt::Message
@@ -897,7 +899,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/run	Decision	type	kernel	byok_kernel::run::Decision	all	-	rename	-	-	-	1:1 Decision union matching byok_kernel::run::Decision
 @byok-sdk/kernel/run	Home	type	kernel	byok_kernel::run::Home	all	-	rename	-	-	-	1:1 Home union matching byok_kernel::run::Home
 @byok-sdk/kernel/run	MAX_RUN_TIME	const	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	MIN_RUN_KEEP_MS	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	Phase	type	kernel	byok_kernel::run::Phase	all	-	rename	-	-	-	1:1 Phase union matching byok_kernel::run::Phase
 @byok-sdk/kernel/run	Queue	interface	kernel	byok_kernel::run::Queue	all	-	rename	-	-	-	1:1 Queue struct matching byok_kernel::run::Queue
 @byok-sdk/kernel/run	QueueKey	interface	kernel	byok_kernel::run::QueueKey	all	-	rename	-	-	-	1:1 QueueKey struct matching byok_kernel::run::QueueKey
@@ -910,7 +911,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/run	decideRun	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	deserializeRun	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	forgetEndedRun	function	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	forgetRun	function	kernel	byok_kernel::run::Run::forget	all	-	behavior first	open	-	-	Same rule as run.json, but content is a plain string (Rust: Digest) and keepMs a bare bigint that throws (Rust: Keep).
+@byok-sdk/kernel/run	forgetRun	function	kernel	byok_kernel::run::Run::forget	all	-	rename	-	-	-	proof: the same arguments (Digest, Keep, now) and the cases of run.json
 @byok-sdk/kernel/run	reportRun	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	runAttemptId	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	runAttemptIds	function	kernel	-	-	-	internal	-	-	-	-
@@ -1516,7 +1517,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	BoardItem	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	BoardItemInput	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	BoardListQuery	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	ByokCloudError	class	store	byok_store::StoreError	all	-	new shape	open	-	-	Many product codes. Rust StoreError has Conflict, NotRegistered, Foreign, Format, Nul, Uncertain, Backend.
+@byok-sdk/store	ByokCloudError	class	store	-	-	-	TypeScript only	-	-	-	What a call to the Host refuses, with a code. byok_host answers with its own errors. A store throws RunStoreError
 @byok-sdk/store	ByokServerStorage	interface	host	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Clock	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	CloudBlobStore	interface	store	-	-	-	internal	-	-	-	-
@@ -1527,8 +1528,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	CoreStores	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Delivery	interface	store	byok_store::Delivery	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/store	DeviceAssertionReplayAuthority	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	open	-	-	register, list, readiness, capabilities, revocations, forget. Missing: enroll, issue_code, nonces, token_holder, use_once.
-@byok-sdk/store	DeviceRecord	interface	store	byok_store::devices::Device	all	-	new shape	open	-	-	deviceId is a plain string (Rust: InstallationId). platform adds credentials; store adds proof key, revoked, capabilities.
+@byok-sdk/store	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	done	packages/conformance/src/cloud/device-retirement.ts#devices	-	The devices of a tenant. Pairing codes, nonces and used assertions have stores of their own in CloudStores, and an access token is signed and not stored
+@byok-sdk/store	DeviceRecord	interface	store	byok_store::devices::Device	all	-	new shape	done	packages/store/src/stores/ports.ts#DeviceRecord	-	The same IDs. Also the name, the proof key, the capabilities and the harnesses of the device
 @byok-sdk/store	DeviceRegistration	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Due	interface	store	byok_store::runs::Due	all	-	behavior first	done	packages/store/src/run-store.ts#Due	aiphabee	at, tenantId and a RunId, as in Rust.
 @byok-sdk/store	E2eeMemberStore	interface	store	-	-	-	internal	-	-	-	-
@@ -1569,9 +1570,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	RunIdReusedError	class	store	byok_store::runs::RunError::IdReused	all	-	new shape	done	packages/host/src/__tests__/cloud/prepared-offer-enqueue.test.ts#RunIdReusedError	-	An error of its own for the variant.
 @byok-sdk/store	RunNotFoundError	class	store	byok_store::runs::RunError::NotFound	all	-	new shape	done	packages/host/src/__tests__/cloud/approval-control.test.ts#RunNotFoundError	-	An error of its own for the variant.
 @byok-sdk/store	RunRefusedError	class	store	byok_store::runs::RunError::Refused	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#RunRefusedError	-	An error of its own for the variant, with the refusal.
-@byok-sdk/store	RunStore	interface	store	byok_store::runs::RunStore	all	-	behavior first	open	-	-	Runs, rows, messages to a device and listen are in one interface. DeviceStore is apart (DeviceDirectory), and there is no commit of an attempt without a run.
-@byok-sdk/store	RunStoreError	class	store	byok_store::runs::RunError	all	-	behavior first	open	-	-	The base of the errors, with a code. Of the store it has conflict, not registered and NUL; Uncertain, Foreign, Format and Backend are missing.
-@byok-sdk/store	RunStoreErrorCode	type	store	byok_store::runs::RunError	all	-	behavior first	open	-	-	The codes of RunStoreError. Of the store it has conflict, not registered and NUL; Uncertain, Foreign, Format and Backend are missing.
+@byok-sdk/store	RunStore	interface	store	byok_store::runs::RunStore	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#RunStore	-	The same commits, reads and waits. Messages to a device and listen are in it too. An attempt changes only with its run
+@byok-sdk/store	RunStoreError	class	store	byok_store::runs::RunError	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#RunRefusedError	-	The base class of the errors, with a code. An error of the database comes through as it is, also a lost answer to a commit (Uncertain in Rust, which no Host acts on). Format and Foreign are SqliteSchemaError and SqliteOwnershipError
+@byok-sdk/store	RunStoreErrorCode	type	store	byok_store::runs::RunError	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#RunRefusedError	-	The variants of RunError and those of StoreError that a store decides
 @byok-sdk/store	Scope	interface	store	byok_store::runs::Scope	all	-	rename	-	-	-	1:1 Scope struct matching byok_store::runs::Scope
 @byok-sdk/store	Step	type	store	byok_store::runs::Step	all	-	rename	-	-	-	1:1 Step enum matching byok_store::runs::Step
 @byok-sdk/store	StepOptions	interface	store	byok_store::runs::Join	all	-	new shape	done	packages/store/src/run-store.ts#StepOptions	-	join is the Join of Rust, as a function. rows also adds rows that depend on all changes of the step.
@@ -1581,7 +1582,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	StoreConflictError	class	store	byok_store::StoreError::Conflict	all	-	new shape	done	packages/conformance/src/rules/action-rules.ts#StoreConflictError	-	An error of its own for the variant.
 @byok-sdk/store	StoreNotRegisteredError	class	store	byok_store::StoreError::NotRegistered	all	-	new shape	done	packages/conformance/src/rules/app-rules.ts#StoreNotRegisteredError	-	An error of its own for the variant.
 @byok-sdk/store	StoreNulByteError	class	store	byok_store::StoreError::Nul	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#StoreNulByteError	-	An error of its own for the variant.
-@byok-sdk/store	TenantReadiness	interface	wire	byok_wire::v9::http::PresenceDetail	all	-	new shape	open	-	salesko	counts and device list of a tenant; Rust PresenceDetail is one bounded detail text
+@byok-sdk/store	TenantReadiness	interface	wire	-	-	-	TypeScript only	-	-	salesko	The devices of a tenant with their presence, for a page of an operator. Rust has no such answer
 @byok-sdk/store	TenantReadinessPresence	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TenantStorageEntitlement	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthCommitInput	interface	store	-	-	-	internal	-	-	-	-
@@ -1595,8 +1596,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	WakingRow	interface	store	byok_store::runs::WakingRow	all	-	rename	-	-	-	1:1 WakingRow struct matching byok_store::runs::WakingRow
 @byok-sdk/store	applyRunStep	function	store	byok_store::runs::apply	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#executeRunStep	-	The same steps and answers. It can also add rows that depend on all changes, and keep stored images.
 @byok-sdk/store	executeRunStep	function	store	byok_store::runs::execute	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#executeRunStep	-	Behaves like Rust, with a RunId.
-@byok-sdk/store	forgetRunStep	function	store	byok_store::runs::forget	all	-	behavior first	open	-	-	The caller gives the rows to forget with the run. Rust releases blobs and messages of the agent itself.
-@byok-sdk/store	isCloudError	function	store	byok_store::StoreError	all	-	new shape	open	-	salesko	Tests ByokCloudError and its product codes. Rust StoreError has seven variants, such as Conflict and Uncertain.
+@byok-sdk/store	isCloudError	function	store	-	-	-	TypeScript only	-	-	salesko	Tests ByokCloudError
 @byok-sdk/store	reportRunStep	function	store	byok_store::runs::report	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#reportRunStep	-	Behaves like Rust, with an AttemptId.
 @byok-sdk/store	submitRunStep	function	store	byok_store::runs::submit	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#submitRunStep	-	The same answers, also for a run whose content was forgotten.
 @byok-sdk/store	tellExtensionRow	function	store	byok_store::runs::tell_with	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#tellExtensionRow	-	The row and its message in one commit, with other checks and rows. The message can also name its attempt.
@@ -1612,14 +1612,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store/postgres	PostgresCloudStores	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresCoreStoreOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresDeviceAssertionReplayAuthority	class	store	-	-	-	TypeScript only	-	-	salesko	TS-only helper/type/test-double imported by downstream
-@byok-sdk/store/postgres	PostgresDeviceDirectory	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	One class per store. Rust has one PostgresStore with connect that implements every store trait.
+@byok-sdk/store/postgres	PostgresDeviceDirectory	class	store	byok_store::PostgresStore	all	postgres	new shape	done	packages/store/src/__tests__/device-revocation.test.ts#PostgresDeviceDirectory	-	One class for each store on one pool, because a Worker loads only what it uses. Rust has one PostgresStore
 @byok-sdk/store/postgres	PostgresObjectStorageOptions	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresObjectStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresPairingCodeStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresProofReceiptRetentionAuthority	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresQuotaStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresRateLimitOptions	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresRunStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	Runs, rows and messages to a device. Rust has one PostgresStore, also for attempts, devices and actions.
+@byok-sdk/store/postgres	PostgresRunStore	class	store	byok_store::PostgresStore	all	postgres	new shape	done	packages/store/src/__tests__/run-rules.test.ts#PostgresRunStore	-	One class for each store on one pool, because a Worker loads only what it uses. Rust has one PostgresStore
 @byok-sdk/store/postgres	PostgresStoreEpochUnsupportedError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresTruthCommitter	class	store	-	-	-	TypeScript only	-	-	salesko	TS-only helper/type/test-double imported by downstream
 @byok-sdk/store/postgres	PostgresTruthCommitterOptions	interface	store	-	-	-	internal	-	-	-	-
@@ -1634,8 +1634,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store/postgres	R2ObjectMaintenanceStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	R2ObjectPage	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	createByokPool	function	store	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/store/postgres	createPostgresCloudStores	function	store	byok_store::PostgresStore::connect	all	postgres	behavior first	open	-	salesko	Returns an object of many stores. Rust connect gives one PostgresStore.
-@byok-sdk/store/postgres	createPostgresCoreStores	function	store	byok_store::PostgresStore::connect	all	postgres	behavior first	open	-	salesko	Returns an object of core stores. Rust connect gives one PostgresStore.
+@byok-sdk/store/postgres	createPostgresCloudStores	function	store	byok_store::PostgresStore::connect	all	postgres	new shape	done	packages/store/src/__tests__/conformance.test.ts#createPostgresCloudStores	salesko	Takes a pool and gives the stores of the devices. Checks the format of the database first, as connect does
+@byok-sdk/store/postgres	createPostgresCoreStores	function	store	byok_store::PostgresStore::connect	all	postgres	new shape	done	packages/store/src/__tests__/core-conformance.test.ts#createPostgresCoreStores	salesko	Takes a pool and gives the stores of the objects, the board and the presence
 @byok-sdk/store/postgres/migrate	MigrationChecksumMismatchError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres/migrate	MigrationFilenameError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres/migrate	MigrationStateMismatchError	class	store	-	-	-	internal	-	-	-	-
@@ -2403,7 +2403,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::DedupDecision	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::DeliveryPolicy	all	-	Rust only	-	-	-	#3602
 -	-	constant	bot-collaboration	byok_bot_collaboration::rules::MAX_WORKING_STATE_BYTES	all	-	Rust only	-	-	-	#3602
--	-	constant	bot-collaboration	byok_bot_collaboration::rules::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	bot-collaboration	byok_bot_collaboration::rules::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	MOST_RESIDENT_BYTES of wire has the value.
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::MemoryEntryRef	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::MemoryOriginAnchor	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::MemoryPartition	all	-	Rust only	-	-	-	not in TypeScript
@@ -2459,7 +2459,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::inherit_work_class	all	-	Rust only	-	-	-	#3603
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::AnchorError	all	-	Rust only	-	-	-	language
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::DedupDecision	all	-	Rust only	-	-	-	not in TypeScript
--	-	constant	bot-collaboration	byok_bot_collaboration::rules::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	bot-collaboration	byok_bot_collaboration::rules::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	MOST_RESIDENT_BYTES of wire has the value.
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryEntryRef	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryOriginAnchor	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryPartition	all	-	Rust only	-	-	-	not in TypeScript
@@ -2542,7 +2542,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	device	byok_device::accounts::sign_in_url	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::assertions::AssertionError	all	-	Rust only	-	-	-	language
 -	-	struct	device	byok_device::assertions::BadAudience	all	-	Rust only	-	-	-	language
--	-	constant	device	byok_device::assertions::LIFETIME	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::assertions::LIFETIME	all	-	Rust only	-	-	-	DEVICE_ASSERTION_DEFAULT_TTL_MS of wire has the value.
 -	-	struct	device	byok_device::assertions::TaskAssertions	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::blobs::BlobError	all	-	Rust only	-	-	-	language
 -	-	trait	device	byok_device::blobs::Download	all	-	Rust only	-	-	-	#3610
@@ -2558,7 +2558,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::executions::Executions	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::executions::MESSAGE_REFUSED	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::executions::MOST_OUTPUT_BYTES	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::executions::MOST_USAGES	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::executions::MOST_USAGES	all	-	Rust only	-	-	-	TERMINAL_INFERENCE_USAGE_MAX_STEPS of wire has the value.
 -	-	struct	device	byok_device::executions::MemoryEvidence	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::executions::NoTurn	all	-	Rust only	-	-	-	#3610
 -	-	trait	device	byok_device::executions::Outbox	all	-	Rust only	-	-	-	#3610
@@ -2602,7 +2602,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::identity::StoredPairing	all	-	Rust only	-	-	-	#3610
 -	-	function	device	byok_device::identity::forget	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::images::Images	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::images::MOST_IMAGE_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::images::MOST_IMAGE_BYTES	all	-	Rust only	-	-	-	MOST_IMAGE_BYTES of wire, internal, has the value.
 -	-	enum	device	byok_device::mailbox::Answer	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::mailbox::Incoming	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::mailbox::Lost	all	-	Rust only	-	-	-	language
@@ -2612,7 +2612,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	trait	device	byok_device::mailbox::Transport	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::memory::MAX_BACKUPS	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	device	byok_device::memory::MAX_BACKUP_BYTES	all	-	Rust only	-	-	-	not in TypeScript
--	-	constant	device	byok_device::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	MOST_RESIDENT_BYTES of wire has the value.
 -	-	enum	device	byok_device::memory::MemoryAccess	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::memory::MemoryBackupStore	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	device	byok_device::memory::MemoryIndex	all	-	Rust only	-	-	-	not in TypeScript
@@ -2658,7 +2658,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::plugins::PluginSkill	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::plugins::Plugins	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	device	byok_device::preparations::DEFAULT_ARTIFACT_TTL	all	-	Rust only	-	-	-	not in TypeScript
--	-	constant	device	byok_device::preparations::INPUT_PREPARATION_CAPABILITY	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::preparations::INPUT_PREPARATION_CAPABILITY	all	-	Rust only	-	-	-	AGENT_INPUT_PREPARATION_CAPABILITY of wire has the value.
 -	-	enum	device	byok_device::preparations::PreparationError	all	-	Rust only	-	-	-	language
 -	-	trait	device	byok_device::preparations::PreparationReceipts	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::preparations::PreparationUploadError	all	-	Rust only	-	-	-	language
@@ -2704,7 +2704,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	constant	device	byok_device::tasks::CAPABILITIES	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::tasks::MOST_TRIES	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	device	byok_device::tasks::REPORT_REFUSED	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::tasks::SEALED_CAPABILITY	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::tasks::SEALED_CAPABILITY	all	-	Rust only	-	-	-	SEALED_CONTENT_CAPABILITY of wire has the value.
 -	-	struct	device	byok_device::tasks::TaskOutbox	all	-	Rust only	-	-	-	#3610
 -	-	function	device	byok_device::tasks::capabilities	all	-	Rust only	-	-	-	#3610
 -	-	function	device	byok_device::tasks::capabilities_with_prepared	all	-	Rust only	-	-	-	#3610
@@ -2712,7 +2712,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::toolsets::RemoteToolset	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::toolsets::StdioTaskTools	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::toolsets::StdioToolset	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::toolsets::TASK_CONTEXT_CAPABILITY	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::toolsets::TASK_CONTEXT_CAPABILITY	all	-	Rust only	-	-	-	TASK_CONTEXT_CAPABILITY of wire, internal, has the value.
 -	-	struct	device	byok_device::toolsets::TaskRight	all	-	Rust only	-	-	-	language
 -	-	struct	device	byok_device::toolsets::TaskTools	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::worker::WorkerRuntime	all	-	Rust only	-	-	-	not in TypeScript
@@ -2757,24 +2757,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	kernel	byok_kernel::ApprovalId	all	-	Rust only	-	-	-	language
 -	-	enum	kernel	byok_kernel::IdError	all	-	Rust only	-	-	-	language
 -	-	struct	kernel	byok_kernel::MessageId	all	-	Rust only	-	-	-	language
--	-	enum	kernel	byok_kernel::device::Decision	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Effect	all	-	Rust only	-	-	-	#3609
--	-	struct	kernel	byok_kernel::device::Ending	all	-	Rust only	-	-	-	#3609
--	-	struct	kernel	byok_kernel::device::Execution	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Input	all	-	Rust only	-	-	-	#3609
--	-	constant	kernel	byok_kernel::device::MAX_WAITING_APPROVALS	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Message	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::NotSteered	all	-	Rust only	-	-	-	#3609
--	-	struct	kernel	byok_kernel::device::Offer	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Open	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::OpenFault	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Phase	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Refusal	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Report	all	-	Rust only	-	-	-	#3609
--	-	struct	kernel	byok_kernel::device::Runner	all	-	Rust only	-	-	-	#3609
--	-	constant	kernel	byok_kernel::device::SEALED_KEY_UNAVAILABLE	all	-	Rust only	-	-	-	#3609
--	-	enum	kernel	byok_kernel::device::Verdict	all	-	Rust only	-	-	-	#3609
--	-	function	kernel	byok_kernel::device::decide	all	-	Rust only	-	-	-	#3609
+-	-	struct	kernel	byok_kernel::device::Ending	all	-	Rust only	-	-	-	The ending phase of DeviceExecution.
+-	-	enum	kernel	byok_kernel::device::Message	all	-	Rust only	-	-	-	The message of the send effect in DeviceEffect.
+-	-	enum	kernel	byok_kernel::device::Open	all	-	Rust only	-	-	-	The open member of the ending phase of DeviceExecution.
+-	-	enum	kernel	byok_kernel::device::Phase	all	-	Rust only	-	-	-	The phase member of DeviceExecution.
+-	-	enum	kernel	byok_kernel::device::Refusal	all	-	Rust only	-	-	-	The cause member of DeviceDecision.
+-	-	struct	kernel	byok_kernel::device::Runner	all	-	Rust only	-	-	-	The runner member of DeviceInput and of the phases.
 -	-	enum	kernel	byok_kernel::preparation::ExpireDecision	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	kernel	byok_kernel::preparation::HostReply	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	kernel	byok_kernel::preparation::HostReplyDecision	all	-	Rust only	-	-	-	not in TypeScript
@@ -2794,10 +2782,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	kernel	byok_kernel::preparation::decide_record	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	kernel	byok_kernel::preparation::is_permanent_host_error	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	kernel	byok_kernel::retention::TooShort	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::directory::Directory	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::directory::Directory	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::directory::DirectoryId	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::directory::DirectoryLock	all	-	Rust only	-	-	-	#3609
--	-	struct	platform	byok_platform::directory::FileVersion	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::directory::DirectoryLock	all	-	Rust only	-	-	-	#3610
+-	-	struct	platform	byok_platform::directory::FileVersion	all	-	Rust only	-	-	-	#3610
 -	-	enum	platform	byok_platform::directory::Kind	all	-	Rust only	-	-	-	language
 -	-	enum	platform	byok_platform::directory::ReplaceError	all	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::directory::links	all	-	Rust only	-	-	-	language
@@ -2805,17 +2793,17 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	platform	byok_platform::login_shell::LoginShellError	linux,macos	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::machine::host_name	all	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::machine::ignores_hangup	linux,macos	-	Rust only	-	-	-	not in TypeScript
--	-	function	platform	byok_platform::machine::machine_id	all	-	Rust only	-	-	-	#3609
+-	-	function	platform	byok_platform::machine::machine_id	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::output::Output	all	-	Rust only	-	-	-	language
 -	-	enum	platform	byok_platform::output::Stream	all	-	Rust only	-	-	-	language
--	-	constant	platform	byok_platform::process_tree::LOOK_EVERY	all	-	Rust only	-	-	-	#3609
+-	-	constant	platform	byok_platform::process_tree::LOOK_EVERY	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::process_tree::NotProven	all	-	Rust only	-	-	-	language
 -	-	struct	platform	byok_platform::process_tree::Pipes	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::process_tree::ProcessTrees	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::process_tree::ProcessTrees	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::process_tree::Root	all	-	Rust only	-	-	-	language
 -	-	enum	platform	byok_platform::process_tree::SpawnError	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::service::Installed	all	-	Rust only	-	-	-	#3609
--	-	constant	platform	byok_platform::service::STOP_WITHIN_SECONDS	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::service::Installed	all	-	Rust only	-	-	-	#3610
+-	-	constant	platform	byok_platform::service::STOP_WITHIN_SECONDS	all	-	Rust only	-	-	-	#3610
 -	-	enum	platform	byok_platform::service::ServiceError	all	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::shell::bash	all	-	Rust only	-	-	-	#3610
 -	-	function	platform	byok_platform::shell::exit_code	all	-	Rust only	-	-	-	language
@@ -2998,33 +2986,34 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	runtime	byok_runtime::testing::ScriptedRuntime	all	testing	Rust only	-	-	-	#3610
 -	-	function	runtime	byok_runtime::testing::check_runtime	all	testing	Rust only	-	-	-	#3610
 -	-	trait	store	byok_store::AttemptStore	all	-	Rust only	-	-	-	RunStore has loadAttempt, deliveries and delivered. An attempt changes only with its run.
--	-	struct	store	byok_store::Change	all	-	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::Entry	all	-	Rust only	-	-	-	#3609
+-	-	struct	store	byok_store::Change	all	-	Rust only	-	-	-	An attempt starts and changes only with its run, so there is no change without RunChange.
+-	-	struct	store	byok_store::Entry	all	-	Rust only	-	-	-	#3610
 -	-	enum	store	byok_store::ExecuteError	all	-	Rust only	-	-	-	language
 -	-	struct	store	byok_store::FileBlobs	all	files	Rust only	-	-	-	not in TypeScript
--	-	trait	store	byok_store::Journal	all	-	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::Letter	all	-	Rust only	-	-	-	#3609
--	-	trait	store	byok_store::Mailbox	all	-	Rust only	-	-	-	#3609
--	-	trait	store	byok_store::MemberStore	all	-	Rust only	-	-	-	#3609
+-	-	trait	store	byok_store::Journal	all	-	Rust only	-	-	-	#3610
+-	-	struct	store	byok_store::Letter	all	-	Rust only	-	-	-	#3610
+-	-	trait	store	byok_store::Mailbox	all	-	Rust only	-	-	-	#3610
+-	-	trait	store	byok_store::MemberStore	all	-	Rust only	-	-	-	#3610
 -	-	struct	store	byok_store::PreparationEntry	all	-	Rust only	-	-	-	not in TypeScript
--	-	struct	store	byok_store::SqliteMailbox	all	sqlite	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::SqliteMemberStore	all	sqlite	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::SqliteStore	all	sqlite	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::Waiting	all	-	Rust only	-	-	-	#3609
+-	-	struct	store	byok_store::SqliteMailbox	all	sqlite	Rust only	-	-	-	#3610
+-	-	struct	store	byok_store::SqliteMemberStore	all	sqlite	Rust only	-	-	-	#3610
+-	-	struct	store	byok_store::SqliteStore	all	sqlite	Rust only	-	-	-	#3610
+-	-	struct	store	byok_store::Waiting	all	-	Rust only	-	-	-	#3610
 -	-	struct	store	byok_store::actions::ActionChange	all	-	Rust only	-	-	-	Actions keeps its requests in rows of RunStore. The TypeScript store has no interface for them.
 -	-	trait	store	byok_store::actions::ActionStore	all	-	Rust only	-	-	-	Actions keeps its requests in rows of RunStore. The TypeScript store has no interface for them.
 -	-	struct	store	byok_store::actions::DueAction	all	-	Rust only	-	-	-	Actions keeps its requests in rows of RunStore. The TypeScript store has no interface for them.
--	-	struct	store	byok_store::blob_rows::Expected	all	-	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::blob_rows::Found	all	-	Rust only	-	-	-	#3609
--	-	enum	store	byok_store::blob_rows::Namer	all	-	Rust only	-	-	-	#3609
--	-	function	store	byok_store::blob_rows::arrived	all	-	Rust only	-	-	-	#3609
--	-	function	store	byok_store::blob_rows::clean	all	-	Rust only	-	-	-	#3609
--	-	function	store	byok_store::blob_rows::expect	all	-	Rust only	-	-	-	#3609
--	-	function	store	byok_store::blob_rows::find	all	-	Rust only	-	-	-	#3609
--	-	function	store	byok_store::blob_rows::names	all	-	Rust only	-	-	-	#3609
--	-	function	store	byok_store::blob_rows::put	all	-	Rust only	-	-	-	#3609
+-	-	struct	store	byok_store::blob_rows::Expected	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	struct	store	byok_store::blob_rows::Found	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	enum	store	byok_store::blob_rows::Namer	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	function	store	byok_store::blob_rows::arrived	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	function	store	byok_store::blob_rows::clean	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	function	store	byok_store::blob_rows::expect	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	function	store	byok_store::blob_rows::find	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	function	store	byok_store::blob_rows::names	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	function	store	byok_store::blob_rows::put	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
 -	-	enum	store	byok_store::blobs::BlobError	all	-	Rust only	-	-	-	language
 -	-	struct	store	byok_store::blobs::BlobId	all	-	Rust only	-	-	-	language
+-	-	trait	store	byok_store::blobs::BlobStore	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
 -	-	constant	store	byok_store::blobs::CHUNK	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	store	byok_store::blobs::Checked	all	-	Rust only	-	-	-	language
 -	-	struct	store	byok_store::blobs::Limits	all	-	Rust only	-	-	-	not in TypeScript
@@ -3033,17 +3022,18 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	store	byok_store::blobs::Unchecked	all	-	Rust only	-	-	-	language
 -	-	struct	store	byok_store::blobs::Upload	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	store	byok_store::blobs::Version	all	-	Rust only	-	-	-	not in TypeScript
--	-	function	store	byok_store::blobs::put	all	-	Rust only	-	-	-	#3609
--	-	function	store	byok_store::blobs::read	all	-	Rust only	-	-	-	#3609
--	-	enum	store	byok_store::devices::Enrolled	all	-	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::devices::Enrollment	all	-	Rust only	-	-	-	#3609
--	-	struct	store	byok_store::devices::PairingCode	all	-	Rust only	-	-	-	#3609
+-	-	function	store	byok_store::blobs::put	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	function	store	byok_store::blobs::read	all	-	Rust only	-	-	-	TypeScript keeps a manifest of the objects with a quota for each tenant (CoreStores.objects), and a commit names what it holds (BlobHold).
+-	-	enum	store	byok_store::devices::Enrolled	all	-	Rust only	-	-	-	PairingEnrollmentResult has these answers.
+-	-	struct	store	byok_store::devices::Enrollment	all	-	Rust only	-	-	-	PairingEnrollmentInput has these members.
+-	-	struct	store	byok_store::devices::PairingCode	all	-	Rust only	-	-	-	PairingCodeInfo has the code and its end. The table pairing_code holds the code itself; Rust stores its hash and the tries that are left.
 -	-	struct	store	byok_store::devices::SecretHash	all	-	Rust only	-	-	-	language
 -	-	function	store	byok_store::execute	all	-	Rust only	-	-	-	reportRunStep changes an attempt with its run. TypeScript has no attempt without a run.
--	-	function	store	byok_store::offer	all	-	Rust only	-	-	-	#3609
+-	-	function	store	byok_store::offer	all	-	Rust only	-	-	-	An attempt starts only with its run (submitRunStep).
 -	-	constant	store	byok_store::runs::AGENT_MESSAGES	all	-	Rust only	-	-	-	Rust store area for retained messages. TS exposes no store area constant.
 -	-	struct	store	byok_store::runs::Alone	all	-	Rust only	-	-	-	language
 -	-	enum	store	byok_store::runs::JoinError	all	-	Rust only	-	-	-	language
+-	-	function	store	byok_store::runs::forget	all	-	Rust only	-	-	-	forgetRunStep, internal: the Host uses it, and gives the rows to forget with the run.
 -	-	function	store	byok_store::runs::tell	all	-	Rust only	-	-	-	tellExtensionRow is both, because its checks and other rows can be left out.
 -	-	struct	store	byok_store::testing::Meter	all	testing	Rust only	-	-	-	not in TypeScript
 -	-	struct	store	byok_store::testing::Work	all	testing	Rust only	-	-	-	not in TypeScript
@@ -3202,6 +3192,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	wire	byok_wire::v9::http::MachineId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::http::MessageOutcome	all	-	Rust only	-	-	-	TypeScript reads it with MessageSendOutcomeSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::http::PollTail	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::http::PresenceDetail	all	-	Rust only	-	-	-	A plain string that the schema of the presence checks.
 -	-	struct	wire	byok_wire::v9::http::PresencePublishRequest	all	-	Rust only	-	-	-	TypeScript reads it with PresencePublishRequestSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::http::SecretText	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::http::SendOutcome	all	-	Rust only	-	-	-	language

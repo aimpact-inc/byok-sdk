@@ -5,7 +5,7 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import type { App, LiveOutput, Seen } from '@byok-sdk/host';
-import { type Run, attemptId, tenantId } from '@byok-sdk/kernel';
+import { type Run, attemptId, digest, tenantId } from '@byok-sdk/kernel';
 import { taskEventsRoute } from './task-events-route';
 
 const tenant = tenantId('product:test');
@@ -51,7 +51,7 @@ describe('GET /api/tasks/:taskId/events', () => {
       { kind: 'missed', count: 3 },
       output('task.progress', { seq: 4, events: [{ type: 'progress', text: 'one' }, { type: 'progress', text: 'two' }] }),
       output('task.artifact', { name: 'a.txt', contentType: 'text/plain', inline: 'aGk=' }),
-      run({ phase: 'ended', conclusion: { kind: 'completed', result: '' } }),
+      run({ phase: 'ended', conclusion: { kind: 'completed', result: digest('sha256:a') } }),
     ]);
     const response = await app(watch).request('/api/tasks/task-1/events');
     expect(response.headers.get('content-type')).toContain('text/event-stream');

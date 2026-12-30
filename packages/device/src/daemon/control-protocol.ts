@@ -3,7 +3,7 @@ import { PreparedAgentMemoryModeSchema } from '@byok-sdk/wire/internal';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { privateSocketEndpoint } from '@byok-sdk/platform/internal';
-import type { TaskState } from '@byok-sdk/kernel';
+import type { TaskState } from './task-state.js';
 import type { ApprovalDecision, PendingApproval } from './approvals.js';
 import type { ClockSkewObservation } from './auth-manager.js';
 import type { StoragePressureState } from './retention/pressure.js';

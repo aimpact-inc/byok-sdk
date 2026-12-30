@@ -57,7 +57,7 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     const composition = createSqliteEmbeddedStores({ path }, { clock, crypto });
     try {
       await composition.cloud.devices.register(TENANT, {
-        productId: 'product-1', deviceId: 'device-1', deviceName: 'device-1',
+        productId: 'product-1', deviceId: installationId('device-1'), deviceName: 'device-1',
         devicePublicKey: 'pk-device-1', proofKeyId: 'identity', proofKeyEpoch: 0, expectedDeviceDigest: null,
       });
       await composition.core.presence.publish(TENANT, { deviceId: 'device-1', level: 'online', ttlMs: 60_000, minimumIntervalMs: 0 });
@@ -141,7 +141,7 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     const first = createSqliteEmbeddedStores({ path }, { clock, crypto });
 
     await first.cloud.devices.register(TENANT, {
-      productId: 'product-1', deviceId: 'device-1', deviceName: 'device-1',
+      productId: 'product-1', deviceId: installationId('device-1'), deviceName: 'device-1',
       devicePublicKey: 'pk-device-1', proofKeyId: 'identity', proofKeyEpoch: 0, expectedDeviceDigest: null,
     });
     const run = runId('run-restart');

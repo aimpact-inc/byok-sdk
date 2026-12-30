@@ -4,8 +4,7 @@
  * A Host of many tenants composes `App` and `Runs` over its own stores, and calls {@link Runs.advance},
  * {@link Runs.clean}, `App.finishRevocations` and `App.runMaintenance` with a timer of its own.
  */
-import type { TenantId } from '@byok-sdk/kernel';
-import { MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
+import { type TenantId, keep } from '@byok-sdk/kernel';
 import type { MaintenanceReport, PairingCodeInfo, RateLimiterOptions, RunStore } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import { type InputImageBlobRef, pairDeviceDigest } from '@byok-sdk/wire';
@@ -96,7 +95,7 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
   const { productId, path, keepMs, store = (own) => own, tokenSigner, follower, agentMessage, rateLimit, onRateLimited, maintenanceIntervalMs, healthz, hostMcpTaskContext, ...rest } = options;
   const intervalMs = maintenanceIntervalMs ?? DEFAULT_MAINTENANCE_INTERVAL_MS;
   assertMaintenanceInterval(intervalMs);
-  if (keepMs < MIN_RUN_KEEP_MS) throw new RangeError(`keepMs (${keepMs}) must be at least ${MIN_RUN_KEEP_MS} (7 days)`);
+  const kept = keep(keepMs);
   const longPollHoldMs = rest.longPollHoldMs ?? DEFAULT_LONG_POLL_HOLD_MS;
   const presenceTtlMs = rest.presenceTtlMs ?? longPollHoldMs + PRESENCE_GRACE_MS;
   // A device says nothing while its poll is held.
@@ -180,7 +179,7 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
   const cleanRuns = async (now: bigint): Promise<void> => {
     let after: Parameters<Runs['clean']>[2] = {};
     for (;;) {
-      const { next, failed } = await runs.clean(keepMs, now, after);
+      const { next, failed } = await runs.clean(kept, now, after);
       for (const { error } of failed) onError(error);
       if (next === null) return;
       after = { after: next };
@@ -191,7 +190,7 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
     // One that fails stops no other one.
     await app.finishRevocations().then((failed) => failed.forEach(({ error }) => onError(error)), onError);
     await cleanRuns(BigInt(now.getTime())).catch(onError);
-    await runs.prunePreparations(keepMs, BigInt(now.getTime())).catch(onError);
+    await runs.prunePreparations(kept, BigInt(now.getTime())).catch(onError);
     const report = await app.runMaintenance({ tenant, now: now.toISOString() });
     for (const step of report.steps) {
       if (step.status === 'failed') onError(new Error(`The clean-up of ${step.step} failed: ${step.errorCode}`));

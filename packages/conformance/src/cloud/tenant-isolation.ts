@@ -26,6 +26,7 @@
  * there is deliberately no such method. If one is ever added, every assertion
  * in this file becomes conditional on it not having been called.
  */
+import { installationId } from '@byok-sdk/kernel';
 import { describe, expect, it } from 'vitest';
 import { deviceDigest, registration, TENANT_A, TENANT_B } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
@@ -136,7 +137,7 @@ export function runCloudTenantIsolationConformance(factory: CloudCompositionFact
 
         expect(await stores.pairing.redeemAndRegister({
           pairingCode: 'code-a',
-          deviceId: 'device-a',
+          deviceId: installationId('device-a'),
           deviceName: 'device-a',
           devicePublicKey: 'pk-a',
           proofKeyId: 'identity',
@@ -148,7 +149,7 @@ export function runCloudTenantIsolationConformance(factory: CloudCompositionFact
         });
         expect(await stores.pairing.redeemAndRegister({
           pairingCode: 'code-b',
-          deviceId: 'device-b',
+          deviceId: installationId('device-b'),
           deviceName: 'device-b',
           devicePublicKey: 'pk-b',
           proofKeyId: 'identity',

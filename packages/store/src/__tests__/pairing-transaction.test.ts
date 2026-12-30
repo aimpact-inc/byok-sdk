@@ -8,7 +8,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { pairDeviceDigest } from '@byok-sdk/wire';
 import { migrate } from '../migrate';
@@ -24,7 +24,7 @@ const MACHINE_ID = '11'.repeat(32);
 function enrollment(pairingCode: string, deviceId: string, machineId?: string, expectedDeviceDigest: string | null = null) {
   return {
     pairingCode,
-    deviceId,
+    deviceId: installationId(deviceId),
     deviceName: `name-${deviceId}`,
     devicePublicKey: `pk-${deviceId}`,
     proofKeyId: 'identity',
@@ -49,7 +49,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       });
       await devices.register(TENANT, {
         productId: 'product-transaction',
-        deviceId: 'device-predecessor',
+        deviceId: installationId('device-predecessor'),
         deviceName: 'predecessor',
         devicePublicKey: 'pk-predecessor',
         proofKeyId: 'identity',
@@ -140,7 +140,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
         Array.from({ length: 8 }, (_, index) =>
           devices.register(TENANT, {
             productId: 'product-race',
-            deviceId: `device-race-${index}`,
+            deviceId: installationId(`device-race-${index}`),
             deviceName: `race-${index}`,
             devicePublicKey: `pk-race-${index}`,
             proofKeyId: 'identity',
@@ -204,7 +204,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       // and pauses immediately before its INSERT statement.
       const loserPromise = loserDir.register(TENANT, {
         productId: 'product-interleave',
-        deviceId: 'device-loser',
+        deviceId: installationId('device-loser'),
         deviceName: 'loser',
         devicePublicKey: 'pk-loser',
         proofKeyId: 'identity',
@@ -217,7 +217,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       // Winner registers and commits while loser is poised before INSERT.
       const winnerResult = await winnerDir.register(TENANT, {
         productId: 'product-interleave',
-        deviceId: 'device-winner',
+        deviceId: installationId('device-winner'),
         deviceName: 'winner',
         devicePublicKey: 'pk-winner',
         proofKeyId: 'identity',
@@ -280,7 +280,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       // Loser observes 0 rows, passes expectedDeviceDigest === null, and pauses before INSERT.
       const loserPromise = loserDir.register(TENANT, {
         productId: 'product-same-id',
-        deviceId: 'device-same-id',
+        deviceId: installationId('device-same-id'),
         deviceName: 'loser-name',
         devicePublicKey: 'pk-loser',
         proofKeyId: 'identity',
@@ -293,7 +293,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       // Winner registers the exact same deviceId and commits first.
       const winnerResult = await winnerDir.register(TENANT, {
         productId: 'product-same-id',
-        deviceId: 'device-same-id',
+        deviceId: installationId('device-same-id'),
         deviceName: 'winner-name',
         devicePublicKey: 'pk-winner',
         proofKeyId: 'identity',
@@ -343,7 +343,7 @@ describe('Postgres device fence digest parity (substrate-free)', () => {
     const devices = new PostgresDeviceDirectory(pool, createMutableClock());
     const result = await devices.register(TENANT, {
       productId: 'product-parity',
-      deviceId: 'device-new',
+      deviceId: installationId('device-new'),
       deviceName: 'new',
       devicePublicKey: 'pk-new',
       proofKeyId: 'identity',
