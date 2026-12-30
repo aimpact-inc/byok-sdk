@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEnvelope, decodeEnvelope } from '../codec';
 import { RUNTIME_UNAVAILABLE_CAUSES } from '../protocol-values';
-import { readDeclineCode } from '../messages-task-lifecycle';
+import { readDeclineCode, type TaskDeclinePayload } from '../messages-task-lifecycle';
 import { VERSION } from '../version';
 import { TASK_FAIL_REASON_MAX_BYTES } from '../protocol-values';
 
@@ -22,8 +22,9 @@ describe('typed home-busy decline code', () => {
 
   it('keeps a well-formed code it does not know verbatim and reads it as unknown (#1121)', () => {
     const payload = { reason: 'display only', retryable: true, code: 'agent_home_busy' };
-    expect(decodeEnvelope(wire(payload)).payload).toEqual(payload);
-    expect(readDeclineCode('agent_home_busy')).toEqual({ code: 'unknown', reportedCode: 'agent_home_busy' });
+    const decoded = decodeEnvelope(wire(payload)).payload as TaskDeclinePayload;
+    expect(decoded).toEqual(payload);
+    expect(readDeclineCode(decoded.code!)).toEqual({ code: 'unknown', reportedCode: 'agent_home_busy' });
     expect(readDeclineCode('agent_home_writer_busy')).toEqual({ code: 'agent_home_writer_busy' });
   });
 

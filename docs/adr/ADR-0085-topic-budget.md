@@ -20,7 +20,7 @@ Desktop BBS topics (ADR-0080) coordinate work across one or more Bots by dispatc
 
 Neither `AgentEvent` (`type: 'usage'`) nor `TerminalInferenceUsage` carries a USD cost field for any runtime (subscription or API-key), and `usageOfExecution` never populated `cost` for real executions. Every runtime (`RUNTIME_IDS`: Pi, Claude, Codex, Agy) reports token counters on `TerminalInferenceUsage` (`docs/spec.md`). Topic budgets therefore account in `'tokens'`, and `TopicBudget.unit` is `'tokens'`.
 
-`tokensOfTerminalUsage` in `@byok-sdk/bot-collaboration` extracts token counts honoring each runtime's native counter semantics without re-interpreting billing:
+`tokensOfTerminalUsage` in `@byok-sdk/wire` extracts token counts honoring each runtime's native counter semantics without re-interpreting billing:
 
 - **Pi** (`stepGranularity: 'step'`): sum `steps` using `totalTokens` or `inputTokens + outputTokens` (`inputTokens` already includes cache read and write counters).
 - **Claude** (`turn_aggregate`): `inputTokens` is uncached input only, so sum `inputTokens + cachedInputTokens + cacheWriteInputTokens + outputTokens` when `totalTokens` is absent.

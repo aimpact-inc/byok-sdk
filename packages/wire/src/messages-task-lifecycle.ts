@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { boundFailureReason } from './protocol-values.js';
+import { boundFailureReason, type UnrecognizedToken } from './protocol-values.js';
 import { BlobRefSchema } from './blob.js';
 import {
   SEALED_DECLINE_CODES,
@@ -230,7 +230,8 @@ export const DECLINE_CODES = [
   'reader_session_unavailable',
   'coordinator_unsupported',
 ] as const;
-export type TaskDeclineCode = (typeof DECLINE_CODES)[number];
+type KnownDeclineCode = (typeof DECLINE_CODES)[number];
+export type TaskDeclineCode = KnownDeclineCode | UnrecognizedToken;
 /**
  * The typed reason a runtime was unavailable before claim (#1103 D6).
  * Append-only: an unknown well-formed cause is accepted and kept verbatim
@@ -264,12 +265,12 @@ function permanentOfferDecline(payload: { code?: string; retryable?: boolean }, 
 
 /** A decline code as this version understands it: one it does not know reads as `unknown`, its raw token kept. */
 export type TaskDeclineCodeReading =
-  | { readonly code: TaskDeclineCode }
+  | { readonly code: KnownDeclineCode }
   | { readonly code: 'unknown'; readonly reportedCode: string };
 
-export function readDeclineCode(code: string): TaskDeclineCodeReading {
+export function readDeclineCode(code: TaskDeclineCode): TaskDeclineCodeReading {
   return (DECLINE_CODES as readonly string[]).includes(code)
-    ? { code: code as TaskDeclineCode }
+    ? { code: code as KnownDeclineCode }
     : { code: 'unknown', reportedCode: code };
 }
 
@@ -289,8 +290,8 @@ const TaskDeclinePlainPayloadSchema = DeclineFields.refine(
  * cannot open or use the scope key often cannot seal a reply either.
  */
 const SEALED_BRANCH_DECLINE_CODES = DECLINE_CODES.filter(
-  (code): code is Exclude<TaskDeclineCode, SealedDeclineCode> => !(SEALED_DECLINE_CODES as readonly string[]).includes(code),
-) as [Exclude<TaskDeclineCode, SealedDeclineCode>, ...Exclude<TaskDeclineCode, SealedDeclineCode>[]];
+  (code): code is Exclude<KnownDeclineCode, SealedDeclineCode> => !(SEALED_DECLINE_CODES as readonly string[]).includes(code),
+) as [Exclude<KnownDeclineCode, SealedDeclineCode>, ...Exclude<KnownDeclineCode, SealedDeclineCode>[]];
 export const TaskDeclineSealedPayloadSchema = DeclineFields.omit({ reason: true })
   .extend({
     code: z.union([z.enum(SEALED_BRANCH_DECLINE_CODES), unrecognizedToken(DECLINE_CODES)]).optional(),
@@ -387,7 +388,8 @@ export const TaskAwaitApprovalPayloadSchema = z.union([
 
 /** Why a device did not deliver a `task.steer` to the runtime (#2009). Append-only. */
 export const STEER_REFUSAL_REASONS = ['input_too_large', 'steer_unsupported', 'task_not_active'] as const;
-export type SteerRefusalReason = (typeof STEER_REFUSAL_REASONS)[number];
+type KnownSteerRefusalReason = (typeof STEER_REFUSAL_REASONS)[number];
+export type SteerRefusalReason = KnownSteerRefusalReason | UnrecognizedToken;
 
 /**
  * daemon -> server (wire v7, #2009): the device received this `task.steer`
@@ -408,12 +410,12 @@ export type TaskSteerRefusedPayload = z.infer<typeof TaskSteerRefusedPayloadSche
 
 /** A steer refusal reason as this version understands it. */
 export type SteerRefusalReasonReading =
-  | { readonly reason: SteerRefusalReason }
+  | { readonly reason: KnownSteerRefusalReason }
   | { readonly reason: 'unknown'; readonly reportedReason: string };
 
 export function readSteerRefusalReason(reason: string): SteerRefusalReasonReading {
   return (STEER_REFUSAL_REASONS as readonly string[]).includes(reason)
-    ? { reason: reason as SteerRefusalReason }
+    ? { reason: reason as KnownSteerRefusalReason }
     : { reason: 'unknown', reportedReason: reason };
 }
 

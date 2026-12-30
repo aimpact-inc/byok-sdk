@@ -217,6 +217,8 @@ export type {
   TerminalResidentMemoryOverLimit,
 } from './messages-task-terminal.js';
 export type { MessageType } from './messages.js';
+export { plainOffer, plainSteer } from './opened-payload.js';
+export type { OpenedSteer, PlainOfferResult, PlainSteerResult } from './opened-payload.js';
 export { pairDeviceDigest } from './pair-device-digest.js';
 export {
   DEFAULT_MAX_INLINE_EVENT_BYTES,
@@ -224,7 +226,7 @@ export {
   RUNTIME_IDS,
   collidingMcpToolsetServerName,
 } from './protocol-values.js';
-export type { RuntimeUnavailableCause } from './protocol-values.js';
+export type { RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
@@ -241,3 +243,4 @@ export { MAX_AHEAD, VERSION } from './version.js';
 export type { CapabilityFlag } from './version.js';
 export { requiredReceiverCapabilities } from './wire-additions.js';
 export { SEALED_INLINE_MAX_PADDED_LENGTH } from './wire-scalars.js';
+export { tokensOfTerminalUsage } from './terminal-usage.js';
