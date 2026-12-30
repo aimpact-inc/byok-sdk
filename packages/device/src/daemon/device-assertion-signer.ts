@@ -1,18 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import {
-  DEVICE_ASSERTION_MAX_TTL_MS,
-  DEVICE_ASSERTION_SCHEMA_ID,
+  type AssertionKind,
   type DeviceAssertionClaims,
-  type DeviceAssertionEnvelopeV1,
-  TASK_ASSERTION_SCHEMA_ID,
+  type ProofEnvelope,
   type TaskAssertionAgentRef,
   type TaskAssertionClaims,
-  type TaskAssertionEnvelopeV1,
-  deviceAssertionSigningInput,
-  taskAssertionSigningInput,
+  DEVICE_ASSERTION_MAX_TTL_MS,
+  deviceAssertion,
+  taskAssertion,
 } from '@byok-sdk/wire';
-import { DeviceAssertionClaimsSchema, TaskAssertionClaimsSchema } from '@byok-sdk/wire/internal';
-import { signEd25519 } from '@byok-sdk/wire/crypto';
 import { importPrivateKeyPem } from './device-keys.js';
 import type { DeviceRecord } from './store.js';
 
@@ -41,8 +37,8 @@ import type { DeviceRecord } from './store.js';
  *    at all.
  *
  * Both lanes sign through the SAME single key import ({@link signWithDeviceKey})
- * over DIFFERENT domain-separated bytes: the domain prefix and the canonical
- * projection come from core, so no signature produced for one lane can be
+ * over DIFFERENT domain-separated bytes: the domain prefix comes with the
+ * kind of envelope, so no signature produced for one lane can be
  * reinterpreted as the other (§8.1, "zero interchange").
  */
 
@@ -60,14 +56,14 @@ export interface MintDeviceAssertionInput {
 }
 
 export interface MintedDeviceAssertion {
-  readonly envelope: DeviceAssertionEnvelopeV1;
+  readonly envelope: ProofEnvelope<DeviceAssertionClaims>;
   readonly claims: DeviceAssertionClaims;
   readonly expiresAt: string;
 }
 
 /**
  * 128 bits of CSPRNG, base64url — 22 unpadded characters, which is exactly
- * what core's claim schema admits. The daemon keeps no ledger of these: it is
+ * what the claim schema admits. The daemon keeps no ledger of these: it is
  * not on the verification path, so a local "have I seen this jti" table would
  * be theatre. Its obligations are only that the value is unpredictable, that
  * the window is short, and that no value is ever reused — all three of which
@@ -81,38 +77,30 @@ function freshJti(): string {
  * The ONLY place the device private key is imported, in either lane.
  *
  * Imported here, used once, and dropped: the WebCrypto key is a local binding
- * in a function that returns a base64url string, so nothing outside this call
+ * in a function that returns the envelope, so nothing outside this call
  * can ever reach it. Never assign it to module scope.
  */
-async function signWithDeviceKey(record: DeviceRecord, signingInput: Uint8Array): Promise<string> {
-  const privateKey = await importPrivateKeyPem(record.devicePrivateKeyPem);
-  return Buffer.from(await signEd25519(privateKey, signingInput)).toString('base64url');
+async function signWithDeviceKey<C>(kind: AssertionKind<C>, record: DeviceRecord, claims: C): Promise<ProofEnvelope<C>> {
+  return kind.sign(claims, await importPrivateKeyPem(record.devicePrivateKeyPem));
 }
 
-export async function mintDeviceAssertion(input: MintDeviceAssertionInput): Promise<MintedDeviceAssertion> {
-  const issuedAtMs = input.now.getTime();
-  const expiresAt = new Date(issuedAtMs + input.ttlMs).toISOString();
-  const claims = DeviceAssertionClaimsSchema.parse({
+/** The claims both lanes carry. */
+function commonClaims(input: MintDeviceAssertionInput): DeviceAssertionClaims {
+  return {
     version: 1,
     issuer: input.issuer,
     productId: input.productId,
     deviceId: input.record.deviceId,
     audience: input.audience,
     jti: freshJti(),
-    issuedAt: new Date(issuedAtMs).toISOString(),
-    expiresAt,
-  });
-  const signature = await signWithDeviceKey(input.record, deviceAssertionSigningInput(claims));
-  return {
-    envelope: {
-      schema: DEVICE_ASSERTION_SCHEMA_ID,
-      algorithm: 'ed25519',
-      protected: claims,
-      signature,
-    },
-    claims,
-    expiresAt,
+    issuedAt: input.now.toISOString(),
+    expiresAt: new Date(input.now.getTime() + input.ttlMs).toISOString(),
   };
+}
+
+export async function mintDeviceAssertion(input: MintDeviceAssertionInput): Promise<MintedDeviceAssertion> {
+  const envelope = await signWithDeviceKey(deviceAssertion, input.record, commonClaims(input));
+  return { envelope, claims: envelope.protected, expiresAt: envelope.protected.expiresAt };
 }
 
 /**
@@ -125,17 +113,7 @@ export async function mintDeviceAssertion(input: MintDeviceAssertionInput): Prom
  * signature deliberately offers no way to pass a "requested" one alongside the
  * resolved one.
  */
-export interface MintTaskAssertionInput {
-  /** The record just read from disk — never a cached one. */
-  readonly record: DeviceRecord;
-  /** The paired server's normalized origin (`url.ts`'s `toHttpBase` → `origin`). */
-  readonly issuer: string;
-  readonly productId: string;
-  /** Already checked against the configured allowlist by the caller. */
-  readonly audience: string;
-  /** The device lane's configured TTL. §8.1: the task lane inherits it, it does not define a second formula. */
-  readonly ttlMs: number;
-  readonly now: Date;
+export interface MintTaskAssertionInput extends MintDeviceAssertionInput {
   /** From the daemon's nonce registry entry. The sole execution locator (§8.1). */
   readonly taskId: string;
   /** From the FROZEN offer, carried in the registry entry — never re-read from a working directory's `profile.json` (§8.1). */
@@ -145,7 +123,7 @@ export interface MintTaskAssertionInput {
 }
 
 export interface MintedTaskAssertion {
-  readonly envelope: TaskAssertionEnvelopeV1;
+  readonly envelope: ProofEnvelope<TaskAssertionClaims>;
   readonly claims: TaskAssertionClaims;
   readonly expiresAt: string;
 }
@@ -167,30 +145,11 @@ export async function mintTaskAssertion(input: MintTaskAssertionInput): Promise<
       `task assertion ttlMs must be a positive integer no greater than ${DEVICE_ASSERTION_MAX_TTL_MS} ms — got ${JSON.stringify(input.ttlMs)}`,
     );
   }
-  const issuedAtMs = input.now.getTime();
-  const expiresAt = new Date(issuedAtMs + input.ttlMs).toISOString();
-  const claims = TaskAssertionClaimsSchema.parse({
-    version: 1,
-    issuer: input.issuer,
-    productId: input.productId,
-    deviceId: input.record.deviceId,
-    audience: input.audience,
-    jti: freshJti(),
-    issuedAt: new Date(issuedAtMs).toISOString(),
-    expiresAt,
+  const envelope = await signWithDeviceKey(taskAssertion, input.record, {
+    ...commonClaims(input),
     taskId: input.taskId,
     agentRef: { agentId: input.agentRef.agentId, profileRevision: input.agentRef.profileRevision },
     toolsetId: input.toolsetId,
   });
-  const signature = await signWithDeviceKey(input.record, taskAssertionSigningInput(claims));
-  return {
-    envelope: {
-      schema: TASK_ASSERTION_SCHEMA_ID,
-      algorithm: 'ed25519',
-      protected: claims,
-      signature,
-    },
-    claims,
-    expiresAt,
-  };
+  return { envelope, claims: envelope.protected, expiresAt: envelope.protected.expiresAt };
 }

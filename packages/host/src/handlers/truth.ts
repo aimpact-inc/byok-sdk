@@ -7,7 +7,6 @@ import {
   type StorageErrorCode,
   TRUTH_RECORD_KINDS,
 } from '@byok-sdk/store/internal';
-import { DEVICE_PROOF_HEADER } from '@byok-sdk/wire';
 import type { Context } from 'hono';
 import { parseJsonBytes } from '../json-bytes.js';
 import type { DeviceProofAuthDeps } from '../auth/device-proof.js';
@@ -29,10 +28,6 @@ import {
 import { isTruthCommitError } from '@byok-sdk/store/internal';
 import { authenticateProofRequest, readProofRequestBody } from './device-proof-request.js';
 
-// Re-exported from core (single source of truth for the wire header); still
-// part of this module's public surface for callers importing it from cloud.
-export { DEVICE_PROOF_HEADER };
-export { MAX_DEVICE_PROOF_HEADER_BYTES } from './device-proof-request.js';
 export const DEFAULT_MAX_TRUTH_REQUEST_BYTES = 2 * 1024 * 1024;
 
 const EMPTY_BODY = new Uint8Array();

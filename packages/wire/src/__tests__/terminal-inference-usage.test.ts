@@ -96,6 +96,16 @@ describe('tokensOfTerminalUsage', () => {
       steps: [{ scope: 'root', inputTokens: 100, cachedInputTokens: 60, outputTokens: 20, reasoningTokens: 5 }],
     })).toBe(120);
 
+    // Pi: per-call steps (inputTokens already includes cacheRead + cacheWrite).
+    expect(tokensOfTerminalUsage({
+      runtime: 'pi', clientVersion: '1.0.0', reportedAt, durationMs: 500,
+      promptTokens: 200, completionTokens: 25, stepGranularity: 'step',
+      steps: [
+        { scope: 'root', inputTokens: 120, cachedInputTokens: 30, cacheWriteInputTokens: 0, outputTokens: 12, totalTokens: 132 },
+        { scope: 'root', inputTokens: 200, cachedInputTokens: 100, cacheWriteInputTokens: 0, outputTokens: 25, totalTokens: 225 },
+      ],
+    })).toBe(357);
+
     // Fallback to top-level promptTokens + completionTokens when steps are absent.
     expect(tokensOfTerminalUsage({
       runtime: 'agy', clientVersion: '1.0.0', reportedAt,

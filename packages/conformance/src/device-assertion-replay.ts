@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tenantId } from '@byok-sdk/kernel';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import { DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
+import { deviceAssertion, taskAssertion } from '@byok-sdk/wire';
 
 export interface DeviceAssertionReplayCompositionHandle {
   readonly replay: DeviceAssertionReplayAuthority;
@@ -22,7 +22,7 @@ export function runDeviceAssertionReplayConformance(
       const handle = await factory.create();
       try {
         const tenant = tenantId('replay-retention');
-        const input = { schema: DEVICE_ASSERTION_SCHEMA_ID, tenantId: tenant, issuer: 'https://api.example.com', productId: 'product-a', deviceId: 'device-a', audience: 'connector-binding', expiresAt: '2026-08-12T04:47:00.000Z' } as const;
+        const input = { schema: deviceAssertion.schema, tenantId: tenant, issuer: 'https://api.example.com', productId: 'product-a', deviceId: 'device-a', audience: 'connector-binding', expiresAt: '2026-08-12T04:47:00.000Z' } as const;
         for (const jti of ['AAAAAAAAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBBBBBBBB', 'CCCCCCCCCCCCCCCCCCCCCC']) await handle.replay.consume({ ...input, jti });
         const other = { ...input, tenantId: tenantId('replay-other'), jti: 'DDDDDDDDDDDDDDDDDDDDDD' };
         await handle.replay.consume(other);
@@ -37,7 +37,7 @@ export function runDeviceAssertionReplayConformance(
       const handle = await factory.create();
       try {
         const input = {
-          schema: DEVICE_ASSERTION_SCHEMA_ID,
+          schema: deviceAssertion.schema,
           tenantId: tenantId('replay-conformance'),
           issuer: 'https://api.example.com',
           productId: 'product-a',
@@ -59,7 +59,7 @@ export function runDeviceAssertionReplayConformance(
       const handle = await factory.create();
       try {
         const base = {
-          schema: DEVICE_ASSERTION_SCHEMA_ID,
+          schema: deviceAssertion.schema,
           tenantId: tenantId('replay-conformance-a'),
           issuer: 'https://api.example.com',
           productId: 'product-a',
@@ -95,8 +95,8 @@ export function runDeviceAssertionReplayConformance(
           jti: 'DDDDDDDDDDDDDDDDDDDDDD',
           expiresAt: '2026-08-12T04:47:00.000Z',
         } as const;
-        const device = { ...base, schema: DEVICE_ASSERTION_SCHEMA_ID } as const;
-        const task = { ...base, schema: TASK_ASSERTION_SCHEMA_ID } as const;
+        const device = { ...base, schema: deviceAssertion.schema } as const;
+        const task = { ...base, schema: taskAssertion.schema } as const;
 
         await expect(handle.replay.consume(device)).resolves.toBe(true);
         // The task lane's slot is still free: the device consumption above did

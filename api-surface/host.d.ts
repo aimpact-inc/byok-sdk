@@ -25,8 +25,6 @@
 //   ByokCloudObserver -> dist/observer.d.ts
 //   CLOUD_CAPABILITIES -> dist/capabilities.d.ts
 //   Cleaned -> dist/runs/runs.d.ts
-//   DeviceAssertionAuthorityRow -> dist/device-assertion-auth.d.ts
-//   DeviceAssertionExpectedBinding -> dist/device-assertion-auth.d.ts
 //   DeviceTerminal -> dist/runs/terminal.d.ts
 //   EgressRecord -> dist/runs/egress.d.ts
 //   Failure -> dist/runs/runs.d.ts
@@ -44,7 +42,6 @@
 //   InboundRefused -> dist/observer.d.ts
 //   Join -> dist/runs/runs.d.ts
 //   LiveOutput -> dist/app/live.d.ts
-//   MAX_DEVICE_PROOF_HEADER_BYTES -> dist/handlers/device-proof-request.d.ts
 //   MachineInfo -> dist/app/machines.d.ts
 //   MaintenanceInput -> dist/app/maintenance.d.ts
 //   Members -> dist/app/members.d.ts
@@ -349,16 +346,14 @@ export interface TaskAssertionContext {
     readonly issuedAfterMs?: number;
 }
 // ==== @byok-sdk/host dist/auth/device-assertion.d.ts ====
-import type { Clock, DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import { type AuthenticatedDeviceAssertion, type AuthenticatedTaskAssertion, type DeviceAssertionExpectedBinding } from '../device-assertion-auth.js';
-import type { CloudCrypto } from '@byok-sdk/store';
-import type { DeviceDirectory } from '@byok-sdk/store';
+import type { Clock, DeviceAssertionReplayAuthority, DeviceDirectory } from '@byok-sdk/store';
+import type { ExpectedBinding } from '@byok-sdk/wire';
+import { type AuthenticatedDeviceAssertion, type AuthenticatedTaskAssertion } from '../device-assertion-auth.js';
 export interface HostedDeviceAssertionAuthDeps {
     readonly devices: DeviceDirectory;
-    readonly crypto: CloudCrypto;
     readonly replay: DeviceAssertionReplayAuthority;
     readonly clock: Clock;
-    readonly expected: DeviceAssertionExpectedBinding;
+    readonly expected: ExpectedBinding;
     readonly maxLifetimeMs?: number;
 }
 export declare function authenticateHostedDeviceAssertion(input: unknown, deps: HostedDeviceAssertionAuthDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
@@ -396,25 +391,13 @@ export declare const CLOUD_CAPABILITIES: {
     readonly e2eeMemberKemEpoch: 'e2ee.member.kem-epoch';
 };
 // ==== @byok-sdk/host dist/device-assertion-auth.d.ts ====
-import { type DeviceAssertionDeviceRow, type DeviceAssertionVerifier, type TaskAssertionAgentRef } from '@byok-sdk/wire';
+import { type DeviceKeyRow, type ExpectedBinding, type TaskAssertionAgentRef } from '@byok-sdk/wire';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import type { DevicePrincipal } from '@byok-sdk/kernel';
-import { type TenantId } from '@byok-sdk/kernel';
-export interface DeviceAssertionAuthorityRow extends DeviceAssertionDeviceRow {
-    readonly tenantId: TenantId;
-    readonly productId: string;
-    readonly deviceId: string;
-}
-export interface DeviceAssertionExpectedBinding {
-    readonly issuer: string;
-    readonly productId: string;
-    readonly audience: string;
-}
+import { type DevicePrincipal } from '@byok-sdk/kernel';
 export interface AuthenticateDeviceAssertionDeps {
-    readonly verifier: DeviceAssertionVerifier;
-    readonly lookupDevice: (deviceId: string) => Promise<DeviceAssertionAuthorityRow | undefined> | DeviceAssertionAuthorityRow | undefined;
+    readonly lookupDevice: (deviceId: string) => Promise<DeviceKeyRow | undefined> | DeviceKeyRow | undefined;
     readonly replay: DeviceAssertionReplayAuthority;
-    readonly expected: DeviceAssertionExpectedBinding;
+    readonly expected: ExpectedBinding;
     readonly now: Date;
     readonly maxLifetimeMs?: number;
 }
@@ -752,8 +735,6 @@ export declare class Tools {
     readonly digest: string;
     call(caller: Caller, toolset: string, tool: string, input: string): Promise<string>;
 }
-// ==== @byok-sdk/host dist/handlers/device-proof-request.d.ts ====
-export declare const MAX_DEVICE_PROOF_HEADER_BYTES: number;
 // ==== @byok-sdk/host dist/index.d.ts ====
 export type { Waking } from './alarm.js';
 export { App } from './app/app.js';
@@ -771,10 +752,9 @@ export type { AccessTokenClaims, TokenSigner } from './auth/tokens.js';
 export { createWebCrypto } from './auth/web-crypto.js';
 export { CLOUD_CAPABILITIES } from './capabilities.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';
-export type { AuthenticateDeviceAssertionDeps, AuthenticatedAssertion, AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionAuthorityRow, DeviceAssertionExpectedBinding, } from './device-assertion-auth.js';
+export type { AuthenticateDeviceAssertionDeps, AuthenticatedAssertion, AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, } from './device-assertion-auth.js';
 export { declareReadToolset, inspectOperation, logicalId } from './extension-preview.js';
 export type { HostEvidence, Operation, OperationBinding, OperationBlocker, OperationCustody, OperationDependency, OperationEffect, OperationEntry, OperationEntryPreview, OperationInspection, OperationLocation, OperationProtocol, OperationRecovery, OperationSource, ReadToolsetDeclaration, } from './extension-preview.js';
-export { MAX_DEVICE_PROOF_HEADER_BYTES } from './handlers/device-proof-request.js';
 export type { ByokCloudObserver, InboundCommitted, InboundRefused } from './observer.js';
 export type { InboundRefusalReason } from './refusals.js';
 export type { RouteClass, RouteDescriptor, RouteMethod } from './router/registry.js';

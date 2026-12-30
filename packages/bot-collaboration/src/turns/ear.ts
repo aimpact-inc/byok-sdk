@@ -8,7 +8,7 @@ import { readTaskFailure } from '@byok-sdk/wire/internal';
 import { type Asked, type Proposed, data, digestOf, readAnswer } from '../content/index.js';
 import { messagesOf } from '../messaging/out.js';
 import {
-  type ActionKind, DEFAULT_LIMITS, type Failure, type NewAsk, type Outcome, type Row, type Target, type Thread, type Usage, isDream,
+  type ActionKind, DEFAULT_LIMITS, type Failure, type NewAsk, type Outcome, type Row, type Target, type Thread, isDream,
 } from '../rules/index.js';
 import { type Ended, type Heard, type Listener, type NewsItem, follow, introduced, newsAfter, untoldCards } from '../store/index.js';
 import { change, load } from '../store/table.js';

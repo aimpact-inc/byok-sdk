@@ -22,7 +22,7 @@
  * Zod-free and free of node builtins.
  */
 import { Validator, type OutputUnit } from '@cfworker/json-schema';
-import { canonicalizePlainJson, type BoundedPlainJsonCheck } from './plain-json.js';
+import { canonicalizePlainJson, frozen, type BoundedPlainJsonCheck } from './plain-json.js';
 import { BOT_TURN_OUTCOME_CONTRACT_PREFIX, CONTRACT, botTurnOutcomeMismatches, isObject, token } from './bot-turn-outcome-contract.js';
 import { PayloadError } from './errors.js';
 
@@ -350,14 +350,6 @@ function fragmentToPointer(location: string): string {
 
 export function schemaRefusal(reason: string, { pointer, keyword, problem }: Mismatch): string {
   return `result schema ${reason} at '${pointer}' (${keyword}): ${problem}`;
-}
-
-function frozen<T>(value: T): T {
-  if (value !== null && typeof value === 'object') {
-    for (const member of Object.values(value)) frozen(member);
-    Object.freeze(value);
-  }
-  return value;
 }
 
 /** A result schema that every party admits. It keeps a snapshot, so no later change of the source reaches it. */

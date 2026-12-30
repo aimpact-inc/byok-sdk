@@ -1,12 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isTenantId, tenantId } from '@byok-sdk/kernel';
-import { type DeviceProofEnvelopeV1, type DeviceProofProtectedClaims } from '@byok-sdk/wire';
-import {
-  DEVICE_PROOF_SCHEMA_ID,
-  DeviceProofProtectedClaimsSchema,
-  deviceProofSigningInput,
-} from '@byok-sdk/wire/internal';
-import { signEd25519 } from '@byok-sdk/wire/crypto';
+import { type DeviceProofClaims, type ProofEnvelope, deviceProof } from '@byok-sdk/wire';
 import { snapshotPlainData } from '@byok-sdk/runtime';
 import { importPrivateKeyPem } from './device-keys.js';
 import type { AuthManager } from './auth-manager.js';
@@ -28,7 +22,7 @@ export interface DeviceProofRequest {
 
 /** Local signing seam consumed by the truth client. It never exposes key bytes. */
 export interface DeviceProofSigner {
-  sign(request: DeviceProofRequest): Promise<DeviceProofEnvelopeV1>;
+  sign(request: DeviceProofRequest): Promise<ProofEnvelope<DeviceProofClaims>>;
 }
 
 export interface StoredDeviceProofSignerOptions {
@@ -63,12 +57,12 @@ export class StoredDeviceProofSigner implements DeviceProofSigner {
     this.#clock = options.clock ?? (() => new Date());
   }
 
-  async sign(request: DeviceProofRequest): Promise<DeviceProofEnvelopeV1> {
+  async sign(request: DeviceProofRequest): Promise<ProofEnvelope<DeviceProofClaims>> {
     const record = await this.options.auth.readCurrent();
     if (record === undefined) {
       throw new Error('device is not paired; cannot sign a device proof');
     }
-    const claims = DeviceProofProtectedClaimsSchema.parse(
+    const claims = deviceProof.claims(
       proofClaimsInput(request, {
         tenantId: this.#tenantId,
         productId: this.options.productId,
@@ -115,16 +109,8 @@ function proofClaimsInput(request: DeviceProofRequest, identity: ProofClaimsIden
 }
 
 /** Signs validated claims over core's canonical bytes. The key is imported, used once and dropped. */
-async function signProofClaims(claims: DeviceProofProtectedClaims, devicePrivateKeyPem: string): Promise<DeviceProofEnvelopeV1> {
-  const signature = Buffer.from(
-    await signEd25519(await importPrivateKeyPem(devicePrivateKeyPem), deviceProofSigningInput(claims)),
-  ).toString('base64url');
-  return {
-    schema: DEVICE_PROOF_SCHEMA_ID,
-    algorithm: 'ed25519',
-    protected: claims,
-    signature,
-  };
+async function signProofClaims(claims: DeviceProofClaims, devicePrivateKeyPem: string): Promise<ProofEnvelope<DeviceProofClaims>> {
+  return deviceProof.sign(claims, await importPrivateKeyPem(devicePrivateKeyPem));
 }
 
 const HOST_SIGNER_MESSAGES = {
@@ -208,7 +194,7 @@ export function createStoredDeviceProofSigner(options: CreateStoredDeviceProofSi
   const { productId, storeDir, deviceCredentials, nativeAssetRoot, expected, operations, clock } = config;
   const allowed = new Set<string>(operations);
 
-  const sign = async (request: DeviceProofRequest): Promise<DeviceProofEnvelopeV1> => {
+  const sign = async (request: DeviceProofRequest): Promise<ProofEnvelope<DeviceProofClaims>> => {
     // One plain-data copy of the request; everything below uses the copy only,
     // so the operation checked against the allowlist is the operation signed.
     let snapshot: RequestSnapshot;
@@ -229,19 +215,23 @@ export function createStoredDeviceProofSigner(options: CreateStoredDeviceProofSi
         throw new DeviceProofSignerError('invalid_options');
       }
     }
-    const parsed = DeviceProofProtectedClaimsSchema.safeParse(
-      proofClaimsInput(snapshot, {
-        tenantId: expected.tenantId,
-        productId,
-        deviceId: expected.deviceId,
-        keyId: expected.proofKeyId,
-        keyEpoch: expected.proofKeyEpoch,
-        issuedAt,
-      }),
-    );
+    let claims: DeviceProofClaims;
+    try {
+      claims = deviceProof.claims(
+        proofClaimsInput(snapshot, {
+          tenantId: expected.tenantId,
+          productId,
+          deviceId: expected.deviceId,
+          keyId: expected.proofKeyId,
+          keyEpoch: expected.proofKeyEpoch,
+          issuedAt,
+        }),
+      );
+    } catch {
+      throw new DeviceProofSignerError('invalid_request');
+    }
     // The validated claims are what gets signed; recheck their operation.
-    if (!parsed.success || !allowed.has(parsed.data.operation)) throw new DeviceProofSignerError('invalid_request');
-    const claims = parsed.data;
+    if (!allowed.has(claims.operation)) throw new DeviceProofSignerError('invalid_request');
 
     let read: Awaited<ReturnType<typeof readEnrollmentAuthority>>;
     try {

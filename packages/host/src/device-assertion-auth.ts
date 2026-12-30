@@ -8,42 +8,38 @@
  * principal minting — a host concern.
  */
 import {
-  DEVICE_ASSERTION_SCHEMA_ID,
-  type DeviceAssertionDeviceRow,
-  type DeviceAssertionVerifier,
-  TASK_ASSERTION_SCHEMA_ID,
+  type AssertionKind,
+  type DeviceAssertionClaims,
+  type DeviceKeyRow,
+  type ExpectedBinding,
+  type ProofEnvelope,
   type TaskAssertionAgentRef,
+  ProofVerifyError,
+  deviceAssertion,
+  taskAssertion,
 } from '@byok-sdk/wire';
-import {
-  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
-  verifyDeviceAssertion,
-  verifyTaskAssertion,
-} from '@byok-sdk/wire/internal';
-import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import type { DevicePrincipal } from '@byok-sdk/kernel';
-import { type TenantId, isTenantId } from '@byok-sdk/kernel';
+import type { DeviceAssertionReplayAuthority, DeviceRecord } from '@byok-sdk/store';
+import { type DevicePrincipal, tenantId } from '@byok-sdk/kernel';
 
-/** The verifier's complete current row. Claims remain lookup keys, never authority. */
-export interface DeviceAssertionAuthorityRow extends DeviceAssertionDeviceRow {
-  readonly tenantId: TenantId;
-  readonly productId: string;
-  readonly deviceId: string;
-}
-
-/** Trusted deployment values the host compares with exact string equality. */
-export interface DeviceAssertionExpectedBinding {
-  readonly issuer: string;
-  readonly productId: string;
-  readonly audience: string;
+/** The key row of a directory record. The one projection every device signature is checked against. */
+export function deviceKeyRow(record: DeviceRecord): DeviceKeyRow {
+  return {
+    tenantId: record.tenantId,
+    productId: record.productId,
+    deviceId: record.deviceId,
+    publicKey: record.devicePublicKey,
+    proofKeyId: record.proofKeyId,
+    proofKeyEpoch: record.proofKeyEpoch,
+    revoked: record.revoked,
+  };
 }
 
 export interface AuthenticateDeviceAssertionDeps {
-  readonly verifier: DeviceAssertionVerifier;
-  readonly lookupDevice: (
-    deviceId: string,
-  ) => Promise<DeviceAssertionAuthorityRow | undefined> | DeviceAssertionAuthorityRow | undefined;
+  /** Your own current row of the claimed device, or `undefined` for an unknown one. */
+  readonly lookupDevice: (deviceId: string) => Promise<DeviceKeyRow | undefined> | DeviceKeyRow | undefined;
   readonly replay: DeviceAssertionReplayAuthority;
-  readonly expected: DeviceAssertionExpectedBinding;
+  /** What this deployment serves, compared exactly. */
+  readonly expected: ExpectedBinding;
   readonly now: Date;
   readonly maxLifetimeMs?: number;
 }
@@ -93,177 +89,81 @@ export interface AuthenticatedTaskAssertion extends AuthenticatedAssertion {
   readonly toolsetId: string;
 }
 
-function utf8ByteLength(value: string): number {
-  return new TextEncoder().encode(value).length;
-}
+/**
+ * Verify one assertion of `kind` and atomically consume its `jti`.
+ *
+ * `undefined` for every refusal alike. A failure of the lookup or of the replay
+ * store rejects: a store outage must never read as a refused credential, nor
+ * degrade to signature-only acceptance. The `jti` is burned only after every
+ * check passed, under the schema id of the kind.
+ */
+async function authenticate<C extends DeviceAssertionClaims>(
+  kind: AssertionKind<C>,
+  input: unknown,
+  deps: AuthenticateDeviceAssertionDeps,
+): Promise<{ readonly claims: C; readonly base: AuthenticatedAssertion } | undefined> {
+  let envelope: ProofEnvelope<C>;
+  try {
+    envelope = kind.decode(input);
+  } catch {
+    return undefined;
+  }
+  const claims = envelope.protected;
+  const row = await deps.lookupDevice(claims.deviceId);
+  if (row === undefined || row === null) return undefined;
+  try {
+    await kind.verify(envelope, deps.expected, row, deps.now, deps.maxLifetimeMs);
+  } catch (error) {
+    if (error instanceof ProofVerifyError) return undefined;
+    throw error;
+  }
 
-function isNonEmptyExactString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.trim() === value;
-}
-
-function isAuthorityRow(row: unknown, requestedDeviceId: string): row is DeviceAssertionAuthorityRow {
-  if (row === null || typeof row !== 'object') return false;
-  const candidate = row as Partial<DeviceAssertionAuthorityRow>;
-  return (
-    isTenantId(candidate.tenantId) &&
-    isNonEmptyExactString(candidate.productId) &&
-    candidate.deviceId === requestedDeviceId
-  );
+  const device: DevicePrincipal = {
+    kind: 'device',
+    tenantId: tenantId(row.tenantId),
+    productId: row.productId,
+    deviceId: row.deviceId,
+  };
+  const { issuer, audience, jti, issuedAt, expiresAt } = claims;
+  const consumed = await deps.replay.consume({
+    schema: kind.schema,
+    tenantId: device.tenantId,
+    issuer,
+    productId: device.productId,
+    deviceId: device.deviceId,
+    audience,
+    jti,
+    expiresAt,
+  });
+  return consumed ? { claims, base: { device, issuer, audience, jti, issuedAt, expiresAt } } : undefined;
 }
 
 /**
- * Authenticate one device assertion and atomically consume its JTI.
- *
- * All invalid authentication states collapse to `undefined`. Replay-store
- * operational failures reject the promise, allowing a host to return an
- * availability error without ever degrading to signature-only acceptance.
+ * Authenticate one device assertion and atomically consume its `jti`.
+ * `undefined` for every refusal; a failing lookup or replay store rejects.
  */
 export async function authenticateDeviceAssertion(
   input: unknown,
   deps: AuthenticateDeviceAssertionDeps,
 ): Promise<AuthenticatedDeviceAssertion | undefined> {
-  if (
-    !isNonEmptyExactString(deps.expected.issuer) ||
-    !isNonEmptyExactString(deps.expected.productId) ||
-    !isNonEmptyExactString(deps.expected.audience) ||
-    utf8ByteLength(deps.expected.audience) > DEVICE_ASSERTION_AUDIENCE_MAX_BYTES
-  ) {
-    return undefined;
-  }
-
-  let authorityRow: DeviceAssertionAuthorityRow | undefined;
-  const claims = await verifyDeviceAssertion(input, {
-    verifier: deps.verifier,
-    lookupDevice: async (deviceId) => {
-      const row = await deps.lookupDevice(deviceId);
-      if (!isAuthorityRow(row, deviceId)) return undefined;
-      authorityRow = row;
-      return { publicKeyJwkX: row.publicKeyJwkX, revoked: row.revoked };
-    },
-    now: deps.now,
-    ...(deps.maxLifetimeMs === undefined ? {} : { maxLifetimeMs: deps.maxLifetimeMs }),
-  });
-  if (claims === undefined || authorityRow === undefined) return undefined;
-
-  if (
-    claims.issuer !== deps.expected.issuer ||
-    claims.productId !== deps.expected.productId ||
-    claims.audience !== deps.expected.audience ||
-    authorityRow.productId !== deps.expected.productId ||
-    authorityRow.deviceId !== claims.deviceId
-  ) {
-    return undefined;
-  }
-
-  const consumed = await deps.replay.consume({
-    schema: DEVICE_ASSERTION_SCHEMA_ID,
-    tenantId: authorityRow.tenantId,
-    issuer: claims.issuer,
-    productId: authorityRow.productId,
-    deviceId: authorityRow.deviceId,
-    audience: claims.audience,
-    jti: claims.jti,
-    expiresAt: claims.expiresAt,
-  });
-  if (!consumed) return undefined;
-
-  return {
-    lane: 'device',
-    device: {
-      kind: 'device',
-      tenantId: authorityRow.tenantId,
-      productId: authorityRow.productId,
-      deviceId: authorityRow.deviceId,
-    },
-    issuer: claims.issuer,
-    audience: claims.audience,
-    jti: claims.jti,
-    issuedAt: claims.issuedAt,
-    expiresAt: claims.expiresAt,
-  };
+  const verified = await authenticate(deviceAssertion, input, deps);
+  return verified && { lane: 'device', ...verified.base };
 }
 
 /**
- * Authenticate one task assertion and atomically consume its JTI under the
- * `byok-task-assertion-v1` replay segment.
+ * The same for one TASK assertion. Either lane refuses the other's envelope.
  *
- * Identical in shape and failure discipline to
- * {@link authenticateDeviceAssertion}: every invalid state collapses to
- * `undefined`, and a replay-store operational failure REJECTS rather than
- * degrading to signature-only acceptance (§8.2(2): an unavailable replay store
- * fails, it does not downgrade authentication).
- *
- * Consumption is the last step, after every binding comparison, so a rejected
- * assertion never burns a key — the "reject before side effects" ordering AC11
- * requires. The frozen-offer check (`taskId`/`agentRef`/`toolsetId` belong to
- * this Execution) is deliberately NOT here: that authority lives in the Host,
- * and a core function that accepted it as an argument would be inviting a
- * caller to synthesize it.
+ * What this does NOT decide is contract §8.2(3): that the claimed `taskId`,
+ * device and AgentRef belong to a live execution whose frozen offer still
+ * authorizes `toolsetId`. That recheck needs the host's own stores and tool
+ * registry, and a verified assertion is not a substitute for it.
  */
 export async function authenticateTaskAssertion(
   input: unknown,
   deps: AuthenticateDeviceAssertionDeps,
 ): Promise<AuthenticatedTaskAssertion | undefined> {
-  if (
-    !isNonEmptyExactString(deps.expected.issuer) ||
-    !isNonEmptyExactString(deps.expected.productId) ||
-    !isNonEmptyExactString(deps.expected.audience) ||
-    utf8ByteLength(deps.expected.audience) > DEVICE_ASSERTION_AUDIENCE_MAX_BYTES
-  ) {
-    return undefined;
-  }
-
-  let authorityRow: DeviceAssertionAuthorityRow | undefined;
-  const claims = await verifyTaskAssertion(input, {
-    verifier: deps.verifier,
-    lookupDevice: async (deviceId) => {
-      const row = await deps.lookupDevice(deviceId);
-      if (!isAuthorityRow(row, deviceId)) return undefined;
-      authorityRow = row;
-      return { publicKeyJwkX: row.publicKeyJwkX, revoked: row.revoked };
-    },
-    now: deps.now,
-    ...(deps.maxLifetimeMs === undefined ? {} : { maxLifetimeMs: deps.maxLifetimeMs }),
-  });
-  if (claims === undefined || authorityRow === undefined) return undefined;
-
-  if (
-    claims.issuer !== deps.expected.issuer ||
-    claims.productId !== deps.expected.productId ||
-    claims.audience !== deps.expected.audience ||
-    authorityRow.productId !== deps.expected.productId ||
-    authorityRow.deviceId !== claims.deviceId
-  ) {
-    return undefined;
-  }
-
-  const consumed = await deps.replay.consume({
-    schema: TASK_ASSERTION_SCHEMA_ID,
-    tenantId: authorityRow.tenantId,
-    issuer: claims.issuer,
-    productId: authorityRow.productId,
-    deviceId: authorityRow.deviceId,
-    audience: claims.audience,
-    jti: claims.jti,
-    expiresAt: claims.expiresAt,
-  });
-  if (!consumed) return undefined;
-
-  return {
-    lane: 'task',
-    device: {
-      kind: 'device',
-      tenantId: authorityRow.tenantId,
-      productId: authorityRow.productId,
-      deviceId: authorityRow.deviceId,
-    },
-    issuer: claims.issuer,
-    audience: claims.audience,
-    jti: claims.jti,
-    issuedAt: claims.issuedAt,
-    expiresAt: claims.expiresAt,
-    taskId: claims.taskId,
-    agentRef: claims.agentRef,
-    toolsetId: claims.toolsetId,
-  };
+  const verified = await authenticate(taskAssertion, input, deps);
+  if (verified === undefined) return undefined;
+  const { taskId, agentRef, toolsetId } = verified.claims;
+  return { lane: 'task', ...verified.base, taskId, agentRef, toolsetId };
 }

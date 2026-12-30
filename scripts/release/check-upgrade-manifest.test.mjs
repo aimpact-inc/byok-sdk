@@ -138,7 +138,9 @@ function fixture(t) {
 // Drops the `export { name } from` line, as a removed public re-export shows up
 // in the golden.
 function removeExport(text, name) {
-  return text.replace(new RegExp(`^export \\{ ${name} \\} from .*\\n`, 'm'), '');
+  return text
+    .replace(new RegExp(`^export \\{ ${name} \\} from .*\\n`, 'm'), '')
+    .replace(new RegExp(`^(export \\{ (?:.*, )?)${name}, `, 'm'), '$1');
 }
 
 test('an unchanged tree passes and the snapshot is deterministic', (t) => {

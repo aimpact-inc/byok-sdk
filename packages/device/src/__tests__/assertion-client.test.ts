@@ -5,8 +5,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { verifyDeviceAssertion, verifyTaskAssertion } from '@byok-sdk/wire/internal';
-import { createPublicKey, verify as edVerify } from 'node:crypto';
+import { deviceAssertion, taskAssertion } from '@byok-sdk/wire';
 import * as publicApi from '../index';
 import { createEnvelope } from '@byok-sdk/wire';
 import { requestDeviceAssertion, requestTaskAssertion } from '../daemon/assertion-client';
@@ -14,6 +13,7 @@ import { connectControlClient } from '../daemon/control-client';
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
+import { verifiedClaims } from './fixtures/verified-claims';
 import { TestServer } from './fixtures/test-server';
 
 // Pass-through spy: the real control client still dials the daemon; the spy
@@ -245,23 +245,7 @@ describe('requestDeviceAssertion', () => {
     const record = JSON.parse(await fs.readFile(path.join(built.storeDir, 'device.json'), 'utf8')) as {
       devicePublicKey: string;
     };
-    await expect(
-      verifyDeviceAssertion(result.assertion, {
-        verifier: {
-          verify: ({ publicKey, signature, signingInput }) =>
-            Promise.resolve(
-              edVerify(
-                null,
-                signingInput,
-                createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: publicKey }, format: 'jwk' }),
-                Buffer.from(signature, 'base64url'),
-              ),
-            ),
-        },
-        lookupDevice: () => ({ publicKeyJwkX: record.devicePublicKey, revoked: false }),
-        now: new Date(result.assertion.protected.issuedAt),
-      }),
-    ).resolves.toBeDefined();
+    await expect(verifiedClaims(deviceAssertion, result.assertion, record.devicePublicKey)).resolves.toBeDefined();
   });
 
   it('surfaces the daemon\'s own refusal code rather than throwing', async () => {
@@ -396,23 +380,7 @@ describe('requestTaskAssertion', () => {
     const record = JSON.parse(await fs.readFile(path.join(built.storeDir, 'device.json'), 'utf8')) as {
       devicePublicKey: string;
     };
-    await expect(
-      verifyTaskAssertion(result.assertion, {
-        verifier: {
-          verify: ({ publicKey, signature, signingInput }) =>
-            Promise.resolve(
-              edVerify(
-                null,
-                signingInput,
-                createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: publicKey }, format: 'jwk' }),
-                Buffer.from(signature, 'base64url'),
-              ),
-            ),
-        },
-        lookupDevice: () => ({ publicKeyJwkX: record.devicePublicKey, revoked: false }),
-        now: new Date(result.assertion.protected.issuedAt),
-      }),
-    ).resolves.toBeDefined();
+    await expect(verifiedClaims(taskAssertion, result.assertion, record.devicePublicKey)).resolves.toBeDefined();
   });
 
   it('caches nothing: two calls are two round trips and two jti', async () => {

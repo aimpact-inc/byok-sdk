@@ -18,6 +18,7 @@
  */
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock } from '@byok-sdk/store';
+import { DEVICE_PROOF_KEY } from '@byok-sdk/wire';
 import { PairResponseSchema } from '@byok-sdk/wire/internal';
 import type { CloudCrypto } from '@byok-sdk/store';
 import type {
@@ -41,10 +42,6 @@ const PAIRING_CODE_LENGTH = 8;
  * enters the system: at the mint.
  */
 export const PAIRING_CODE_PRODUCT_ID_MAX_LENGTH = 64;
-
-/** The paired identity key is the first and only proof key in S6. */
-export const DEVICE_IDENTITY_PROOF_KEY_ID = 'identity';
-export const DEVICE_IDENTITY_PROOF_KEY_EPOCH = 0;
 
 export interface PairInput {
   readonly pairingCode: string;
@@ -128,8 +125,8 @@ export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
         deviceId,
         deviceName: input.deviceName,
         devicePublicKey: input.devicePublicKey,
-        proofKeyId: DEVICE_IDENTITY_PROOF_KEY_ID,
-        proofKeyEpoch: DEVICE_IDENTITY_PROOF_KEY_EPOCH,
+        proofKeyId: DEVICE_PROOF_KEY.id,
+        proofKeyEpoch: DEVICE_PROOF_KEY.epoch,
         expectedDeviceDigest: input.expectedDeviceDigest,
         ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
       });

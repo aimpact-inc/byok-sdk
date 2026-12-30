@@ -497,12 +497,6 @@ describe('device proof', () => {
     expect(read('attestation.ts')).toContain('byok-device-proof-v1');
   });
 
-  it('keeps crypto out of core: verification is an injected port', () => {
-    const code = stripComments(read('attestation.ts'));
-    expect(code).not.toMatch(/\bcrypto\b/);
-    expect(code).toMatch(/export interface DeviceProofVerifier \{/);
-  });
-
   it('keeps its golden outside the protocol golden', () => {
     const goldenFiles = readdirSync(new URL('./golden/', new URL('__tests__/', SRC_URL)));
     expect(goldenFiles).toContain('device-proof-v1.canonical.json');
@@ -514,12 +508,6 @@ describe('device assertion', () => {
     expect(read('device-assertion.ts')).toContain('byok-device-assertion-v1');
   });
 
-  it('keeps crypto out of core: verification is an injected port', () => {
-    const code = stripComments(read('device-assertion.ts'));
-    expect(code).not.toMatch(/\bcrypto\b/);
-    expect(code).toMatch(/export interface DeviceAssertionVerifier \{/);
-  });
-
   it('freezes its own signing bytes with its own golden', () => {
     const goldenFiles = readdirSync(new URL('./golden/', new URL('__tests__/', SRC_URL)));
     expect(goldenFiles).toContain('device-assertion-v1.canonical.json');
@@ -528,7 +516,7 @@ describe('device assertion', () => {
   it('reuses the one canonicalizer rather than growing a second one', () => {
     // A second canonicalizer would be a second byte authority; the whole
     // envelope design rests on there being exactly one.
-    const code = stripComments(read('device-assertion.ts'));
+    const code = stripComments(read('proof.ts'));
     expect(code).toMatch(/from '\.\/attestation\.js'/);
     expect(code).not.toContain('function canonicalizeValue');
   });

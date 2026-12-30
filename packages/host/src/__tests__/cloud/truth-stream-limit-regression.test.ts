@@ -1,8 +1,7 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store/internal';
-import { type DeviceProofProtectedClaims } from '@byok-sdk/wire';
-import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
+import { deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fullCapabilityDeclaration } from '../../capabilities';
 import { createSqliteApp, type SqliteApp } from './support/sqlite-cloud';
@@ -187,12 +186,12 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
   }
 
   async function proofHeader(bytes: Uint8Array): Promise<string> {
-    const claims: DeviceProofProtectedClaims = {
+    const claims: DeviceProofClaims = {
       version: 1, tenantId: TENANT, productId: 'product-a', deviceId: 'device-a',
       keyId: 'identity', keyEpoch: 0, requestId: 'stream-limit-write',
       operation: 'truth.write', resource: 'memory/profile', method: 'PUT', path: PATH,
       bodySha256: await crypto.sha256(bytes), bodySize: bytes.byteLength, issuedAt: NOW,
     };
-    return Buffer.from(JSON.stringify({ schema: DEVICE_PROOF_SCHEMA_ID, algorithm: 'ed25519', protected: claims, signature: sign(null, deviceProofSigningInput(claims), keys.privateKey).toString('base64url') })).toString('base64url');
+    return Buffer.from(JSON.stringify({ schema: deviceProof.schema, algorithm: 'ed25519', protected: claims, signature: sign(null, deviceProof.signingInput(claims), keys.privateKey).toString('base64url') })).toString('base64url');
   }
 });

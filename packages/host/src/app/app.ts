@@ -211,7 +211,6 @@ export class App {
       core: options.core,
       stores,
       bearer: admission.bearer,
-      crypto: options.crypto,
       clock,
       members: (device) => this.members.context(principalTenant(device)),
     }, options);

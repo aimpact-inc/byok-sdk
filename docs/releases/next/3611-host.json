@@ -383,7 +383,6 @@
       "export:@byok-sdk/host#AuthenticateDeviceAssertionDeps",
       "export:@byok-sdk/host#AuthenticatedAssertion",
       "export:@byok-sdk/host#Cleaned",
-      "export:@byok-sdk/host#DeviceAssertionAuthorityRow",
       "export:@byok-sdk/host#EgressRecord",
       "export:@byok-sdk/host#Failure",
       "export:@byok-sdk/host#Followed",

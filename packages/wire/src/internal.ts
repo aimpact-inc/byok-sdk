@@ -6,13 +6,7 @@ export {
   AgentHomeProjectionHostRevisionSchema,
   compareProjectionOrder,
 } from './agent-home-projection.js';
-export {
-  canonicalizeJson,
-  DEVICE_PROOF_SCHEMA_ID,
-  DeviceProofProtectedClaimsSchema,
-  deviceProofSigningInput,
-  parseDeviceProofEnvelope,
-} from './attestation.js';
+export { canonicalizeJson } from './attestation.js';
 export { CONTRACT } from './bot-turn-outcome-contract.js';
 export {
   BOT_TURN_OUTCOME_LIMITS,
@@ -49,16 +43,7 @@ export {
   MCP_OBSERVATION_INDEX_MAX_ENTRIES,
   MCP_OBSERVATION_MAX_STRUCTURED_BYTES,
 } from './protocol-values.js';
-export {
-  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
-  DEVICE_ASSERTION_DEFAULT_TTL_MS,
-  DeviceAssertionClaimsSchema,
-  parseDeviceAssertionEnvelope,
-  parseTaskAssertionEnvelope,
-  TaskAssertionClaimsSchema,
-  verifyDeviceAssertion,
-  verifyTaskAssertion,
-} from './device-assertion.js';
+export { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS } from './device-assertion.js';
 export {
   E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
   E2EE_SCOPE_ID_MAX_LENGTH,

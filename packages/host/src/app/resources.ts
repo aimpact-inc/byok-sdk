@@ -1,6 +1,6 @@
 /** The routes of a device beside its work: the board, presence, files, records and member keys. */
 import type { DevicePrincipal } from '@byok-sdk/kernel';
-import type { BlobContentProxy, Clock, CloudCrypto, CloudStores, CoreStores, TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
+import type { BlobContentProxy, Clock, CloudStores, CoreStores, TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
 import {
   DEFAULT_PRESENCE_DETAIL_MAX_BYTES,
   DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS,
@@ -81,7 +81,6 @@ export interface ResourceDeps {
   readonly core: CoreStores;
   readonly stores: CloudStores;
   readonly bearer: BearerAuthDeps;
-  readonly crypto: CloudCrypto;
   readonly clock: Clock;
   readonly members: (device: DevicePrincipal) => E2eeMemberContext;
 }
@@ -89,7 +88,7 @@ export interface ResourceDeps {
 export function mountResources(registry: CloudRouteRegistry, deps: ResourceDeps, options: AppResourceOptions): void {
   const { declaration, core, stores, bearer, clock } = deps;
   const device = { core, stores, bearer };
-  const proof = { devices: stores.devices, crypto: deps.crypto, clock };
+  const proof = { devices: stores.devices, clock };
   const has = (capability: CloudCapability): boolean => declares(declaration, capability);
   const mount = (method: RouteMethod, path: string, required: RouteClass, handler: CloudRouteHandler): void =>
     registry.register({ method, path, class: required }, handler);

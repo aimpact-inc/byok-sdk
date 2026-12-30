@@ -1,14 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AttemptId, installationId, lane, runId, tenantId } from '@byok-sdk/kernel';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import {
-  DEVICE_ASSERTION_SCHEMA_ID,
-  type DeviceAssertionClaims,
-  TASK_ASSERTION_SCHEMA_ID,
-  type TaskAssertionClaims,
-  deviceAssertionSigningInput,
-  taskAssertionSigningInput,
-} from '@byok-sdk/wire';
+import { deviceAssertion, type DeviceAssertionClaims, taskAssertion, type TaskAssertionClaims } from '@byok-sdk/wire';
 import { CLOUD_CAPABILITIES } from '../capabilities.js';
 import { type AgentRef, type ToolsetId, createEnvelope } from '@byok-sdk/wire';
 import { HostMcpTaskAssertionError, resolveHostMcpTaskContext } from '../task-assertion';
@@ -52,10 +45,10 @@ function signTaskAssertion(
     ...overrides,
   };
   return {
-    schema: TASK_ASSERTION_SCHEMA_ID,
+    schema: taskAssertion.schema,
     algorithm: 'ed25519' as const,
     protected: claims,
-    signature: keys.signRawNonce(Buffer.from(taskAssertionSigningInput(claims)).toString('utf8')),
+    signature: keys.signRawNonce(Buffer.from(taskAssertion.signingInput(claims)).toString('utf8')),
   };
 }
 
@@ -77,10 +70,10 @@ function signDeviceAssertion(
     ...overrides,
   };
   return {
-    schema: DEVICE_ASSERTION_SCHEMA_ID,
+    schema: deviceAssertion.schema,
     algorithm: 'ed25519' as const,
     protected: claims,
-    signature: keys.signRawNonce(Buffer.from(deviceAssertionSigningInput(claims)).toString('utf8')),
+    signature: keys.signRawNonce(Buffer.from(deviceAssertion.signingInput(claims)).toString('utf8')),
   };
 }
 
