@@ -128,9 +128,8 @@ test('a published package LICENSE selects the release pack; a LICENSE outside th
 test('shared device credential fixtures select client consumers and native smoke owners', () => {
   const impact = selectImpact(['packages/platform/src/testing/device-credentials.ts',
     'scripts/testing/device-credentials.mjs', 'scripts/testing/device-credentials.d.mts']);
-  for (const dir of ['packages/device', 'examples/basic', 'examples/host-execution-core',
-    'packages/bot-collaboration', 'examples/byok-mcp-server', 'examples/hosted-bot-collaboration',
-    'examples/hosted-bot-collaboration-worker', 'examples/packaging']) {
+  for (const dir of ['packages/device', 'examples/basic',
+    'examples/byok-mcp-server', 'examples/hosted-bot-collaboration-worker', 'examples/packaging']) {
     assert.ok(impact.dirs.includes(dir), dir);
   }
   assert.deepEqual(impact.families, ['adapter-lifecycle-smoke', 'dataplane', 'packageability-smoke', 'packed-examples']);
@@ -138,8 +137,6 @@ test('shared device credential fixtures select client consumers and native smoke
     const families = ['execution-recovery-native', 'service-upgrade-smoke', 'windows-client'];
     assert.deepEqual(families.filter(id => selectImpact([path]).families.includes(id)), families);
   }
-  const hostTurn = selectImpact(['scripts/testing/host-turn.ts']).dirs;
-  for (const dir of ['packages/bot-collaboration', 'examples/desktop-bot-app']) assert.ok(hostTurn.includes(dir), dir);
   const desktopHostTurn = selectImpact(['examples/desktop-bot-app/src/test/host-turn.test-support.ts']);
   assert.deepEqual(desktopHostTurn.dirs, ['examples/desktop-bot-app']);
   assert.deepEqual(desktopHostTurn.families, ['desktop']);
@@ -366,16 +363,9 @@ test('client source/deleted tests select reverse dependents and only the datapla
   ]) {
     const impact = selectImpact([path]);
     assert.ok(impact.dirs.includes('packages/device'));
-    assert.ok(impact.dirs.includes('examples/host-execution-core'));
+    assert.ok(impact.dirs.includes('examples/basic'));
     assert.deepEqual(impact.families, ['dataplane', 'packed-examples'], path);
   }
-});
-
-test('#1106: the moved K4 source selects the K4 example and its Windows qualification', () => {
-  const ledger = selectImpact(['packages/host/src/execution-core/ledger.ts']);
-  assert.ok(ledger.dirs.includes('examples/host-execution-core'));
-  assert.ok(ledger.families.includes('adapter-lifecycle-smoke'));
-  assert.ok(!ledger.families.includes('agent-memory-export-linux'));
 });
 
 test('the desktop keys browser script selects its owner and unknown siblings remain unmapped', () => {
@@ -443,6 +433,7 @@ test('a platform family is selected only by a path it owns', () => {
     'packaging-consistency': 'packages/cli/src/adapters/packaging.ts',
     'windows-service-smoke': 'packages/platform/src/lifecycle/winsw.ts',
     'linux-systemd-smoke': 'templates/service/systemd/smoke-test.mjs',
+    'desktop-way-back': 'examples/desktop-bot-app/src/host/upgrade/from-057.ts',
     'service-upgrade-smoke': 'examples/service-upgrade/upgrade-smoke.mjs',
     desktop: 'examples/desktop-bot-app/nsh-app/App.tsx',
     'ipc-smoke': 'packages/device/src/daemon/control-server.ts',
@@ -485,9 +476,6 @@ test('a platform family is selected only by a path it owns', () => {
   }
   for (const file of ['inspect.ts', 'preview.ts', 'preview.test.ts', 'starter.ts', 'starter.test.ts']) {
     assert.ok(selectImpact([`examples/desktop-bot-app/extensions/${file}`]).families.includes('desktop'), file);
-  }
-  for (const file of ['preview.ts', 'starter.ts']) {
-    assert.ok(selectImpact([`examples/desktop-bot-app/extensions/${file}`]).dirs.includes('examples/hosted-bot-collaboration'), file);
   }
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.ts']), /mapping/i);
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.mjs']), /mapping/i);
@@ -1031,7 +1019,7 @@ test('selection is deterministic, deduplicated, and uses only known family IDs',
   const selection = selectImpact(paths);
   assert.deepEqual(selection, selectImpact([...paths].reverse().concat(paths)));
   assert.ok(selection.families.every(id => knownFamilies.includes(id)));
-  assert.equal(knownFamilies.length, 23);
+  assert.equal(knownFamilies.length, 24);
 });
 
 test('CLI accepts JSON stdin and fails closed without an output selection on bad JSON', () => {
@@ -1116,13 +1104,6 @@ test('gate packaging fixtures select only their reviewed packaging owner (#1149)
     });
   }
   assert.throws(() => selectImpact(['examples/packaging/gate-unknown.ts']), /reviewed CI mapping required/i);
-});
-
-test('#793 O5: a direct hosted example path selects that example, its Worker composition (#794 D3) and the dataplane/packed-examples families', () => {
-  for (const path of ['examples/hosted-bot-collaboration/src/k8-entry.test.ts', 'examples/hosted-bot-collaboration/vitest.config.ts']) {
-    assert.deepEqual(selectImpact([path]), { dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker'], files: [path],
-      families: ['dataplane', 'packed-examples'], reason: 'impacted' });
-  }
 });
 
 test('#794 D3: a direct Worker example path selects only that example and the dataplane/packed-examples families', () => {

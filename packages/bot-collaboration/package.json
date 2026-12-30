@@ -25,10 +25,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./host-kit": {
-      "types": "./dist/host-kit.d.ts",
-      "import": "./dist/host-kit.js"
-    },
     "./rules": {
       "types": "./dist/rules/index.d.ts",
       "import": "./dist/rules/index.js"
@@ -36,14 +32,6 @@
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
-    },
-    "./testing/host": {
-      "types": "./dist/testing-host.d.ts",
-      "import": "./dist/testing-host.js"
-    },
-    "./node": {
-      "types": "./dist/node.d.ts",
-      "import": "./dist/node.js"
     },
     "./package.json": "./package.json"
   },
@@ -69,37 +57,7 @@
     "@byok-sdk/store": "workspace:*",
     "@byok-sdk/wire": "workspace:*"
   },
-  "peerDependencies": {
-    "@byok-sdk/device": "workspace:*",
-    "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
-    "@byok-sdk/worker": "workspace:*",
-    "@hono/node-server": "^2.1.6"
-  },
-  "peerDependenciesMeta": {
-    "@byok-sdk/device": {
-      "optional": true
-    },
-    "@byok-sdk/platform": {
-      "optional": true
-    },
-    "@byok-sdk/runtime": {
-      "optional": true
-    },
-    "@byok-sdk/worker": {
-      "optional": true
-    },
-    "@hono/node-server": {
-      "optional": true
-    }
-  },
   "devDependencies": {
-    "@byok-sdk/device": "workspace:*",
-    "@byok-sdk/example-host-execution-core": "workspace:*",
-    "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
-    "@byok-sdk/worker": "workspace:*",
-    "@hono/node-server": "^2.1.6",
     "@types/node": "^24",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

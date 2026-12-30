@@ -323,7 +323,7 @@ describe('runtime contract wire parity and device offer mapping', () => {
     expectTypeOf<ExecutionTarget>().toEqualTypeOf<WireExecutionTarget>();
     expectTypeOf<AgentEvent>().toEqualTypeOf<WireAgentEvent>();
     expectTypeOf<HarnessTodoTool>().toEqualTypeOf<WireHarnessTodoTool>();
-    expectTypeOf<RuntimeFailureClass>().toEqualTypeOf<WireRuntimeFailureClass | 'quota'>();
+    expectTypeOf<Exclude<RuntimeFailureClass, 'quota'>>().toEqualTypeOf<WireRuntimeFailureClass>();
     expectTypeOf<RuntimeQuotaScope>().toEqualTypeOf<WireRuntimeQuotaScope>();
     expectTypeOf<TaskFailure>().toExtend<WireTaskFailure>();
     expectTypeOf<RuntimeUnavailableCause | UnrecognizedToken>().toEqualTypeOf<WireRuntimeUnavailableCause>();

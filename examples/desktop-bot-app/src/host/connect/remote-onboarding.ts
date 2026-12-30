@@ -17,13 +17,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { CardStart } from '@byok-sdk/bot-collaboration';
-import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
+import type { ActionDefinition, Call, Outcome } from '@byok-sdk/host/extensions';
 import type { KeyStore } from '@byok-sdk/platform';
-import type { Json } from '@byok-sdk/host';
 import { z } from 'zod';
 import { parseHostExternalUrl } from '../external-url.ts';
-import type { CardPort } from '../k8/conversation.ts';
+import { notDone } from '../bots/action-registry.ts';
+import type { ActionGroupFactory } from '../bots/contract.ts';
+import type { CardFailureCode } from '../conversation/card-types.ts';
+import { failureText } from '../conversation/cards.ts';
 import { inboundMcpPortFile } from './endpoint.ts';
 import { remoteOnboardingFile, remoteTunnelSecretName } from './mobile-custody.ts';
 import { MOBILE_REMOTE_WS_PATH } from './mobile-listener.ts';
@@ -31,6 +32,7 @@ import type { MobileRemoteService } from './mobile-remote.ts';
 import {
   MOBILE_REMOTE_PROVIDERS,
   REMOTE_SETUP_ACTION,
+  REMOTE_SETUP_GUIDANCE,
   REMOTE_SETUP_OPERATIONS,
   REMOTE_SIGN_IN_ORIGINS,
   type MobileRemoteAgentStatus,
@@ -43,9 +45,8 @@ import {
   type RemoteOnboardingStepView,
   type RemoteSetupDraft,
 } from './remote-onboarding-guidance.ts';
-import type { ConnectChange, MobileRemoteView } from './types.ts';
+import type { MobileRemoteChange, MobileRemoteView } from './types.ts';
 
-export const REMOTE_SETUP_RUN_DEADLINE_MS = 120_000;
 const CLI_STATUS_TIMEOUT_MS = 10_000;
 const CLI_ACTION_TIMEOUT_MS = 60_000;
 const CLI_LOGIN_TIMEOUT_MS = 180_000;
@@ -617,20 +618,25 @@ export function toAgentRemoteSetupView(view: MobileRemoteSetupView): MobileRemot
   };
 }
 
-/** Closed draft schema for the Desktop Agent's `remote_setup` confirm card. Accepts zero ports or secrets. */
-export const REMOTE_SETUP_BRANCH: ConfirmableSpec = {
-  action: REMOTE_SETUP_ACTION,
-  runDeadlineMs: REMOTE_SETUP_RUN_DEADLINE_MS,
-  draft: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['operation'],
-    properties: {
-      operation: { type: 'string', enum: [...REMOTE_SETUP_OPERATIONS] },
-      provider: { type: 'string', enum: [...MOBILE_REMOTE_PROVIDERS] },
-      hostname: { type: 'string', minLength: 1, maxLength: 253 },
-    },
+/** The draft takes no port and no secret. */
+export const REMOTE_SETUP: ActionDefinition = {
+  about: {
+    name: REMOTE_SETUP_ACTION,
+    description: 'Lets the phone of the owner reach this computer. "enable" turns it on and sets it up with a provider, "continue" goes on with the setup, "probe" checks the connection, and "disable" turns it off.',
+    inputSchema: JSON.stringify({
+      type: 'object',
+      additionalProperties: false,
+      required: ['operation'],
+      properties: {
+        operation: { type: 'string', enum: [...REMOTE_SETUP_OPERATIONS] },
+        provider: { type: 'string', enum: [...MOBILE_REMOTE_PROVIDERS] },
+        hostname: { type: 'string', minLength: 1, maxLength: 253 },
+      },
+    }),
   },
+  connector: null,
+  repeatable: false,
+  limitMs: 120_000,
 };
 
 export interface RemoteSetupAgentTools {
@@ -652,48 +658,63 @@ export function createRemoteSetupAgentTools(onboarding: RemoteOnboardingService)
   };
 }
 
-function isRefusal<T>(value: ConnectChange<T>): value is Extract<ConnectChange<T>, { readonly ok: false }> {
+function isRefusal<T>(value: MobileRemoteChange<T>): value is Extract<MobileRemoteChange<T>, { readonly ok: false }> {
   return typeof value === 'object' && value !== null && 'ok' in value && (value as { ok?: unknown }).ok === false;
 }
 
-/**
- * K8 Confirm Card connector for `remote_setup` cards (#3093).
- * Executes deterministic Host onboarding steps on owner confirmation and settles strictly with
- * `MobileRemoteAgentStatus` (zero secrets, zero `qrPayload`, zero `pairingSecret`).
- */
-export function createRemoteSetupConnector(
-  onboarding: () => RemoteOnboardingService | undefined,
-  port: CardPort,
-  closed: () => boolean,
-): (card: CardStart, signal: AbortSignal) => boolean {
-  return (card, signal) => {
-    if (card.action !== REMOTE_SETUP_ACTION) return false;
-    const run = async (): Promise<{ result: Json } | { error: string }> => {
-      if (closed() || signal.aborted) {
-        return { error: 'cancelled: Card was cancelled before remote setup started' };
-      }
-      const service = onboarding();
-      if (!service) {
-        return { error: 'mobile_unavailable: Remote setup service is not available' };
-      }
-      const draft = card.draft as unknown as RemoteSetupDraft;
-      const outcome = await service.runAgentOperation(draft, signal);
-      if (!outcome.ok) {
-        return { error: `${outcome.code}: ${scrubOnboardingSecrets(outcome.message)}` };
-      }
-      return { result: outcome.status as unknown as Json };
-    };
-    void run()
-      .catch((error: unknown) => {
-        const code = error instanceof RemoteOnboardingError ? error.code : 'remote_setup_failed';
-        const message = scrubOnboardingSecrets(error instanceof Error ? error.message : String(error)).slice(0, 300);
-        return { error: `${code}: ${message}` };
-      })
-      .then(outcome => port.settle(card.id, outcome))
-      .catch(() => {});
-    return true;
-  };
+export interface RemoteSetupDeps {
+  /** `undefined` while the phone access is not there, for example before the Host is up. */
+  readonly onboarding: () => RemoteOnboardingService | undefined;
 }
+
+/** A Bot proposes a step of the remote access. Its receipt is a {@link MobileRemoteAgentStatus}, which has no secret. */
+export const remoteSetupActions: ActionGroupFactory<RemoteSetupDeps> = ({ onboarding }) => {
+  const check = (input: string): string | null => {
+    const service = onboarding();
+    return service === undefined ? 'Remote access is not ready on this computer yet. Try again later.' : service.refusalOf(JSON.parse(input) as RemoteSetupDraft)?.message ?? null;
+  };
+  const guarded = async (work: () => Promise<Outcome>): Promise<Outcome> => {
+    try {
+      return await work();
+    } catch (error) {
+      return { kind: 'unknown', why: failureText('the setup of the remote access failed', error) };
+    }
+  };
+  return {
+    actions: [{
+      definition: REMOTE_SETUP,
+      check,
+      run: ({ input, signal }: Call) => guarded(async () => {
+        const service = onboarding();
+        if (service === undefined) return notDone('remote_not_ready', 'Remote access is not ready on this computer yet.');
+        return service.runAgentOperation(JSON.parse(input) as RemoteSetupDraft, signal);
+      }),
+      find: ({ input, signal }: Call) => guarded(async () => {
+        const service = onboarding();
+        return service === undefined
+          ? { kind: 'unknown', why: 'remote access is not ready yet' }
+          : service.findAgentOperation(JSON.parse(input) as RemoteSetupDraft, signal);
+      }),
+    }],
+    offer: () => onboarding() === undefined ? { names: [], draftChoices: {} } : { names: [REMOTE_SETUP_ACTION], draftChoices: {} },
+    face: ({ proposal }) => {
+      if (proposal.kind !== 'action' || proposal.action.name !== REMOTE_SETUP_ACTION) return null;
+      const { operation, provider, hostname } = JSON.parse(proposal.draft) as RemoteSetupDraft;
+      return {
+        subject: { kind: 'remote_setup', operation, ...(provider === undefined ? {} : { provider }), ...(hostname === undefined ? {} : { hostname }) },
+        undoability: 'undoable',
+      };
+    },
+    guidance: REMOTE_SETUP_GUIDANCE,
+  };
+};
+
+interface Refused {
+  readonly code: CardFailureCode;
+  readonly message: string;
+}
+/** What a Bot and the owner read about a refusal. The words of the listener can name a file. */
+const wordsOf = ({ code, message }: Refused): string => code.startsWith('mobile_') ? 'Remote access does not work on this computer now' : message;
 
 export class RemoteOnboardingService {
   readonly #deps: RemoteOnboardingServiceDeps;
@@ -773,7 +794,7 @@ export class RemoteOnboardingService {
   }
 
   /** Turns remote access on or off, tearing down tunnels and disconnecting phones cleanly when turning off. */
-  async setEnabled(enabled: boolean, callerSignal?: AbortSignal): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async setEnabled(enabled: boolean, callerSignal?: AbortSignal): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     if (!enabled) {
       this.#signInAbort?.abort(new RemoteOnboardingError('sign_in_cancelled', 'Remote access turned off'));
     }
@@ -807,7 +828,7 @@ export class RemoteOnboardingService {
     provider: MobileRemoteProvider,
     hostname?: string,
     callerSignal?: AbortSignal,
-  ): Promise<ConnectChange<MobileRemoteSetupView>> {
+  ): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
       if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
@@ -867,7 +888,7 @@ export class RemoteOnboardingService {
   }
 
   /** Cancels an active browser sign-in flow. */
-  async cancelSignIn(): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async cancelSignIn(): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     if (this.#signInAbort) {
       this.#signInAbort.abort(new RemoteOnboardingError('sign_in_cancelled', 'Sign-in was cancelled'));
     }
@@ -881,7 +902,7 @@ export class RemoteOnboardingService {
    * Idempotently advances guided setup from the next incomplete step without redoing completed steps.
    * Never mints a pairing QR until HTTPS reachability succeeds for the live `(hostUrl, remotePort)`.
    */
-  async continueSetup(options?: { readonly targetPortOverride?: number; readonly signal?: AbortSignal }): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async continueSetup(options?: { readonly targetPortOverride?: number; readonly signal?: AbortSignal }): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
       if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
@@ -978,7 +999,7 @@ export class RemoteOnboardingService {
   }
 
   /** Runs an explicit HTTPS reachability probe for the configured hostUrl and live remote port. */
-  async probeReachability(callerSignal?: AbortSignal): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async probeReachability(callerSignal?: AbortSignal): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
       if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
@@ -1019,7 +1040,7 @@ export class RemoteOnboardingService {
   }
 
   /** Mints a pairing QR ONLY after HTTPS reachability is verified for the live `(hostUrl, remotePort)`. */
-  async startVerifiedPairing(callerSignal?: AbortSignal): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async startVerifiedPairing(callerSignal?: AbortSignal): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
       if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
@@ -1047,79 +1068,118 @@ export class RemoteOnboardingService {
     }, callerSignal);
   }
 
-  /** Executes a Desktop Agent confirmed `remote_setup` draft and returns strictly non-secret `MobileRemoteAgentStatus`. */
-  async runAgentOperation(
-    draft: RemoteSetupDraft,
-    signal: AbortSignal,
-  ): Promise<{ readonly ok: true; readonly status: MobileRemoteAgentStatus } | { readonly ok: false; readonly code: string; readonly message: string }> {
-    if (signal.aborted) {
-      return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
-    }
-    let outcome: ConnectChange<MobileRemoteSetupView>;
-    switch (draft.operation) {
+  /** Why a step makes no sense now. */
+  refusalOf({ operation, provider, hostname }: RemoteSetupDraft): Refused | null {
+    const view = this.view();
+    switch (operation) {
       case 'disable':
-        outcome = await this.setEnabled(false, signal);
-        break;
-      case 'enable': {
-        const enabled = await this.setEnabled(true, signal);
-        if (isRefusal(enabled)) {
-          outcome = enabled;
-          break;
-        }
-        if (signal.aborted) {
-          return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
-        }
-        if (draft.provider !== undefined) {
-          const selected = await this.selectProvider(draft.provider, draft.hostname, signal);
-          if (isRefusal(selected)) {
-            outcome = selected;
-            break;
-          }
-          if (signal.aborted) {
-            return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
-          }
-          outcome = await this.continueSetup({ signal });
-        } else {
-          outcome = enabled;
+      case 'probe': return view.enabled ? null : { code: 'remote_disabled', message: 'Remote access is off.' };
+      case 'enable':
+        if (view.enabled && view.provider !== null && (provider === undefined || provider === view.provider)) {
+          return { code: 'remote_enabled', message: 'Remote access is on already. The operation "continue" finishes the setup.' };
         }
         break;
-      }
-      case 'continue': {
-        if (draft.provider !== undefined) {
-          const enabled = this.#deps.mobile.view().enabled ? this.view() : await this.setEnabled(true, signal);
-          if (isRefusal(enabled)) {
-            outcome = enabled;
-            break;
-          }
-          if (signal.aborted) {
-            return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
-          }
-          const selected = await this.selectProvider(draft.provider, draft.hostname, signal);
-          if (isRefusal(selected)) {
-            outcome = selected;
-            break;
-          }
-          if (signal.aborted) {
-            return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
-          }
+      case 'continue':
+        if (view.nextStep === 'done') return { code: 'remote_ready', message: 'Remote access is set up already.' };
+        // Before the first load nobody knows what was chosen.
+        if (provider === undefined && view.provider === null && this.#loaded) {
+          return { code: 'provider_required', message: 'Name a provider, tailscale or cloudflare.' };
         }
-        outcome = await this.continueSetup({ signal });
-        break;
-      }
-      case 'probe':
-        outcome = await this.probeReachability(signal);
         break;
     }
-    if (isRefusal(outcome)) {
-      return { ok: false, code: outcome.code, message: scrubOnboardingSecrets(outcome.message) };
+    if (hostname !== undefined && provider !== 'cloudflare') return { code: 'hostname_invalid', message: 'Only the provider cloudflare takes a hostname.' };
+    if (hostname !== undefined && normalizeTunnelHostname(hostname) === null) return { code: 'hostname_invalid', message: 'This is no public hostname.' };
+    const next = provider ?? (operation === 'continue' ? view.provider : null);
+    if (next !== null && !view.providers[next].available) {
+      return { code: 'provider_unavailable', message: `The provider ${next} is not available on this computer.` };
     }
-    return { ok: true, status: toAgentRemoteSetupView(outcome) };
+    const hasName = hostname !== undefined || (view.provider === next && view.hostname !== null);
+    return next === 'cloudflare' && !hasName && this.#loaded
+      ? { code: 'hostname_required', message: 'The provider cloudflare needs a hostname.' }
+      : null;
+  }
+
+  /**
+   * Carries out what the owner confirmed on a `remote_setup` card. Once something is on, chosen or signed in, a step that
+   * fails leaves it so, and the phone can still get through later. So only what fails before that did not happen.
+   */
+  async runAgentOperation(draft: RemoteSetupDraft, signal: AbortSignal): Promise<Outcome> {
+    if (signal.aborted) return notDone('sign_in_cancelled', 'Remote setup was cancelled');
+    if (this.#busy) return notDone('setup_busy', 'Remote access setup is already running');
+    const loaded = this.#queue.then(() => this.#loadPersisted());
+    this.#queue = loaded;
+    await loaded;
+    // The state can have changed while the card was open.
+    const refusal = this.refusalOf(draft);
+    if (refusal !== null) return notDone(refusal.code, wordsOf(refusal));
+    const { change, hasBegun } = await this.#agentOperation(draft, signal);
+    if (signal.aborted) return { kind: 'unknown', why: 'remote setup was stopped on its way' };
+    return isRefusal(change) && hasBegun ? { kind: 'unknown', why: `${change.code}: ${wordsOf(change)}` } : this.#outcomeOf(change);
+  }
+
+  /**
+   * What became of {@link runAgentOperation}. While another operation runs, nobody can tell: it can be the same one, which
+   * has not noticed yet that nobody waits for it.
+   */
+  async findAgentOperation({ operation, provider, hostname }: RemoteSetupDraft, signal: AbortSignal): Promise<Outcome> {
+    if (this.#busy || this.#closed) return { kind: 'unknown', why: 'remote access is busy' };
+    // Turning it on or off changes only this computer.
+    if (operation === 'disable' || (operation === 'enable' && provider === undefined)) {
+      await this.#queue;
+      const view = this.view();
+      const wanted = operation === 'enable';
+      return view.enabled === wanted
+        ? { kind: 'done', receipt: JSON.stringify(toAgentRemoteSetupView(view)) }
+        : wanted ? notDone('remote_disabled', 'Remote access is still off.') : notDone('remote_enabled', 'Remote access is still on.');
+    }
+    if (operation !== 'probe' && !this.view().enabled) return { kind: 'unknown', why: 'remote access is off now' };
+    const before = this.#lastError;
+    const probed = await this.probeReachability(signal);
+    if (operation !== 'probe' && isRefusal(probed) && before !== null) {
+      // Settings goes on to show why the setup stopped, and not what this look ran into.
+      this.#lastError = before;
+      this.#deps.changed();
+    }
+    if (signal.aborted) return { kind: 'unknown', why: 'the look took too long' };
+    // To ask again is all that a probe does.
+    if (operation === 'probe') return isRefusal(probed) && probed.code === 'setup_busy' ? { kind: 'unknown', why: 'remote access is busy' } : this.#outcomeOf(probed);
+    if (isRefusal(probed)) return { kind: 'unknown', why: `the phone cannot reach this computer yet: ${probed.code}` };
+    const isWanted = (provider === undefined || provider === probed.provider)
+      && (hostname === undefined || normalizeTunnelHostname(hostname) === probed.hostname);
+    return isWanted ? this.#outcomeOf(probed) : { kind: 'unknown', why: 'remote access is on with another provider or name' };
+  }
+
+  #outcomeOf(change: MobileRemoteChange<MobileRemoteSetupView>): Outcome {
+    return isRefusal(change)
+      ? notDone(change.code, wordsOf(change))
+      : { kind: 'done', receipt: JSON.stringify(toAgentRemoteSetupView(change)) };
+  }
+
+  /** `hasBegun`: something of it can have taken effect, or can still do so. */
+  async #agentOperation(
+    { operation, provider, hostname }: RemoteSetupDraft,
+    signal: AbortSignal,
+  ): Promise<{ readonly change: MobileRemoteChange<MobileRemoteSetupView>; readonly hasBegun: boolean }> {
+    // The tunnel goes first, and the look afterwards can tell if the rest is off too.
+    if (operation === 'disable') return { change: await this.setEnabled(false, signal), hasBegun: true };
+    if (operation === 'probe') return { change: await this.probeReachability(signal), hasBegun: false };
+    const wasOn = this.#deps.mobile.view().enabled;
+    if (operation === 'enable' || !wasOn) {
+      const enabled = await this.setEnabled(true, signal);
+      if (isRefusal(enabled) || (operation === 'enable' && provider === undefined)) return { change: enabled, hasBegun: false };
+    }
+    // Each of these does nothing when the signal is aborted.
+    if (provider !== undefined) {
+      const selected = await this.selectProvider(provider, hostname, signal);
+      if (isRefusal(selected)) return { change: selected, hasBegun: true };
+    }
+    return { change: await this.continueSetup({ signal }), hasBegun: true };
   }
 
   async #runExclusive(
-    work: (signal: AbortSignal) => Promise<ConnectChange<MobileRemoteSetupView>>,
+    work: (signal: AbortSignal) => Promise<MobileRemoteChange<MobileRemoteSetupView>>,
     callerSignal?: AbortSignal,
-  ): Promise<ConnectChange<MobileRemoteSetupView>> {
+  ): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     if (this.#closed) {
       return { ok: false, code: 'mobile_unavailable', message: 'Host remote service is closed' };
     }
@@ -1130,8 +1190,8 @@ export class RemoteOnboardingService {
       return { ok: false, code: 'setup_busy', message: 'Remote access setup is already running' };
     }
     this.#busy = true;
-    const task = this.#queue.then(async (): Promise<ConnectChange<MobileRemoteSetupView>> => {
-      let outcome: ConnectChange<MobileRemoteSetupView> | undefined;
+    const task = this.#queue.then(async (): Promise<MobileRemoteChange<MobileRemoteSetupView>> => {
+      let outcome: MobileRemoteChange<MobileRemoteSetupView> | undefined;
       try {
         if (this.#closed) {
           return { ok: false, code: 'mobile_unavailable', message: 'Host remote service is closed' } as const;
@@ -1158,7 +1218,6 @@ export class RemoteOnboardingService {
 
   async #loadPersisted(): Promise<void> {
     if (this.#loaded) return;
-    this.#loaded = true;
     const file = remoteOnboardingFile(this.#deps.hostStorageRoot);
     try {
       const raw = await readFile(file, 'utf8');
@@ -1167,6 +1226,7 @@ export class RemoteOnboardingService {
     } catch {
       this.#persisted = EMPTY_PERSISTED;
     }
+    this.#loaded = true;
   }
 
   async #savePersisted(): Promise<void> {
@@ -1568,7 +1628,7 @@ export class RemoteOnboardingService {
     this.#log({ event: 'probe_passed', provider, step: 'reachability' });
   }
 
-  async #mintVerifiedPairing(mobile: MobileRemoteView): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async #mintVerifiedPairing(mobile: MobileRemoteView): Promise<MobileRemoteChange<MobileRemoteSetupView>> {
     if (!mobile.enabled || !mobile.listening || mobile.port === null) {
       return this.#fail('remote_disabled', 'Turn on mobile remote access first');
     }
@@ -1616,7 +1676,7 @@ export class RemoteOnboardingService {
     provider: MobileRemoteProvider,
     error: unknown,
     signal?: AbortSignal,
-  ): Extract<ConnectChange<MobileRemoteSetupView>, { readonly ok: false }> {
+  ): Extract<MobileRemoteChange<MobileRemoteSetupView>, { readonly ok: false }> {
     const code: RemoteOnboardingErrorCode = error instanceof RemoteOnboardingError
       ? error.code
       : this.#signInAbort?.signal.aborted || signal?.aborted
@@ -1635,7 +1695,7 @@ export class RemoteOnboardingService {
     return this.#fail(code, message);
   }
 
-  #fail(code: RemoteOnboardingErrorCode, message: string): Extract<ConnectChange<MobileRemoteSetupView>, { readonly ok: false }> {
+  #fail(code: RemoteOnboardingErrorCode, message: string): Extract<MobileRemoteChange<MobileRemoteSetupView>, { readonly ok: false }> {
     const safeMessage = scrubOnboardingSecrets(message);
     this.#lastError = { code, message: safeMessage };
     this.#deps.changed();

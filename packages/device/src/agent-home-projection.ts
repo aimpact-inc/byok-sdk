@@ -6,7 +6,7 @@ import {
   AgentHomeProjectionPayloadSchema,
   type AgentRef,
 } from '@byok-sdk/wire';
-import { AgentHomeProjectionHostRevisionSchema } from '@byok-sdk/wire/internal';
+import { AgentHomeProjectionHostRevisionSchema, compareProjectionOrder } from '@byok-sdk/wire/internal';
 import type {
   AgentHomeBinding,
   AgentHomeCollisionError,
@@ -185,16 +185,6 @@ function homeFileWriter(
       for (const result of await Promise.allSettled(writes)) if (result.status === 'rejected') throw result.reason;
     },
   };
-}
-
-/** Orders projections by `(profileRevision, hostRevision)`; an absent `hostRevision` is 0. */
-function compareProjectionOrder(left: ProjectionOrderKey, right: ProjectionOrderKey): -1 | 0 | 1 {
-  const leftRevision = BigInt(left.agentRef.profileRevision);
-  const rightRevision = BigInt(right.agentRef.profileRevision);
-  if (leftRevision !== rightRevision) return leftRevision < rightRevision ? -1 : 1;
-  const leftHost = left.hostRevision ?? 0;
-  const rightHost = right.hostRevision ?? 0;
-  return leftHost < rightHost ? -1 : leftHost > rightHost ? 1 : 0;
 }
 
 export async function runAgentHomeProjection(

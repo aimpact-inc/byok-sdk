@@ -1,7 +1,7 @@
 /**
  * The report-check runner (ADR-056 D14.4). `run.mjs` loads this file; see its header for the command line.
  *
- * It composes a real Host (`composeHost`: embedded server, daemon, K8, store, the widget toolset and the real runtime
+ * It composes a real Host (`composeHost`: embedded Host, daemon, Bots, store, the widget toolset and the real runtime
  * adapters) in a new temporary data root, attaches the fixture data toolset, and checks the engine through the Host's
  * own detection. Without --execute it stops there. With --execute it runs every chosen scenario and locale as full
  * Turns in new Bots and writes one JSON record per run, a summary and the tools/list measurement to --out.

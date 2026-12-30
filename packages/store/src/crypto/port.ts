@@ -1,10 +1,8 @@
 /**
  * The crypto seam.
  *
- * `@byok-sdk/server` reaches straight for `node:crypto`. Cloud cannot: a hosted
- * composition has to load on Workers and Deno too, and `src/__tests__/
- * constraints.test.ts` asserts this package never imports a `node:` module.
- * So every primitive the device surface needs — random identifiers, Ed25519
+ * A Host has to load on Workers and Deno too, so it never imports a `node:`
+ * module. Every primitive the device surface needs — random identifiers, Ed25519
  * verification of a challenge signature, HMAC for presigned blob URLs,
  * SHA-256 for content addressing — arrives through this port.
  *

@@ -1,25 +1,47 @@
-import {
-  type ByokCloud,
-  type ByokCloudOptions,
-  createByokCloud,
-  createHmacTokenSigner,
-} from '@byok-sdk/host';
-import { createInProcessMailboxWake } from '@byok-sdk/store';
+import { type TenantId, installationId } from '@byok-sdk/kernel';
+import { type AgentMessageConsumers, App, type AppOptions, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import type { Clock } from '@byok-sdk/store';
+import { BYOK_PAIR_PATH } from '@byok-sdk/wire';
+import { PairResponseSchema } from '@byok-sdk/wire/internal';
+import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
+import { type AppProcess, Device, type Host, PRODUCT } from '../rules/app-device';
 
-/** What a composition contributes to a Host: its stores and what they were built with. */
-export type ConformanceHostOptions = Pick<
-  ByokCloudOptions,
-  'core' | 'cloud' | 'proofReceiptRetention' | 'capabilities' | 'blobContentProxy' | 'clock' | 'crypto'
->;
-
-export interface ConformanceHost extends ConformanceHostOptions {
-  readonly byok: ByokCloud;
-  readonly mailboxWake: ByokCloudOptions['mailboxWake'];
+/** A Host over the stores of one process, for the cases that a device's own requests drive. */
+export function openHost(
+  process: AppProcess,
+  clock: Clock,
+  { agentMessage, ...options }: Partial<AppOptions> & { readonly agentMessage?: AgentMessageConsumers } = {},
+): Host {
+  const runs = new Runs(process.store, {
+    devices: process.cloud.devices,
+    drafts: process.cloud.agentMessageDraft,
+    board: process.core.board,
+    ...(agentMessage === undefined ? {} : { agentMessage }),
+  });
+  const app = new App({
+    runs,
+    core: process.core,
+    stores: process.cloud,
+    proofReceiptRetention: { authority: process.proofReceiptAuthority },
+    crypto: createWebCrypto(),
+    clock,
+    tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(7), clock),
+    longPollHoldMs: 0,
+    ...options,
+  });
+  return { ...process, app, runs };
 }
 
-/** A Host over the composition under test, for the cases that a device's own requests or the inbound gate drive. */
-export function createConformanceHost(options: ConformanceHostOptions): ConformanceHost {
-  const mailboxWake = createInProcessMailboxWake();
-  const tokenSigner = createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), options.clock);
-  return { ...options, mailboxWake, byok: createByokCloud({ ...options, mailboxWake, tokenSigner }) };
+/** Pairs a device over the route. The caller says hello for it. */
+export async function pairDevice(host: Pick<Host, 'app'>, tenant: TenantId, deviceName = 'Device'): Promise<Device> {
+  const { code } = await host.app.createPairingCode(tenant, { productId: PRODUCT });
+  const { publicKeyBase64Url } = await generateEd25519KeyPair();
+  const response = await host.app.fetch(new Request(`http://host.test${BYOK_PAIR_PATH}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pairingCode: code, deviceName, devicePublicKey: publicKeyBase64Url, expectedDeviceDigest: null }),
+  }));
+  if (response.status !== 200) throw new Error(`the pairing answered HTTP ${response.status}: ${await response.text()}`);
+  const { deviceId, accessToken } = PairResponseSchema.parse(await response.json());
+  return new Device(tenant, installationId(deviceId), accessToken);
 }

@@ -13,8 +13,8 @@ import { RunWithoutAskingLink } from "../settings/RunWithoutAsking.tsx";
 type WorkingItem = Extract<ConversationItem, { kind: "working" }>;
 
 /**
- * The running Turn (#2697 D4): "Working on it · <elapsed>" and the Turn's number in its thread (#2847), its latest steps in words, a line when it waits for an
- * approval; then one approval card per pending approval and the streaming draft. The task id comes from the latest view on every read: K8 gives a Turn a new one when it runs it again.
+ * The running Turn (#2697 D4): "Working on it · <elapsed>", or what keeps it from starting, and the Turn's number in its thread (#2847), its latest steps in words, a line when it waits for an
+ * approval; then one approval card per pending approval and the streaming draft. The task id comes from the latest view on every read: a Turn that runs again has a new one.
  */
 export function WorkingRow(props: { item: () => WorkingItem }) {
   cleanup(holdClock());
@@ -28,6 +28,7 @@ export function WorkingRow(props: { item: () => WorkingItem }) {
   const heading = () => {
     const reason = props.item().blocked;
     if (reason === undefined) return t("conversation.workingOnIt");
+    if (reason === "budget_exhausted") return t("threads.reason.blockedLimit");
     const detail = failureText(reason);
     return detail === undefined ? t("conversation.waiting") : t("conversation.waitingDetail", { reason: detail });
   };

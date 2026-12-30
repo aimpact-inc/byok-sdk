@@ -12,7 +12,7 @@ async function setup() {
   const composition = createSqliteEmbeddedStores({ path: ':memory:' }, { clock, crypto });
   const bytes = new TextEncoder().encode('retained bytes');
   const hash = contentHash(await crypto.sha256(bytes));
-  await composition.core.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 1000n, maxObjectBytes: 100n, maxInlineBytes: 100n, mailboxLimitBytes: 100n, retentionPolicyId: 'test' });
+  await composition.core.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 1000n, maxObjectBytes: 100n, maxInlineBytes: 100n });
   const reservation = await composition.core.quota.reserve(tenant, { reservationId: 'one', kind: 'object', expectedBytes: BigInt(bytes.length), contentHash: hash, contentType: 'text/plain', ttlMs: 60_000 });
   const grant = await composition.cloud.blobs.createUpload(tenant, reservation);
   expect(await composition.blobContentProxy.writeContent(grant.blobId, bytes)).toEqual({ ok: true });

@@ -2,8 +2,8 @@
   {
     "id": "attempt-decide-alignment",
     "impact": "breaking",
-    "summary": "@byok-sdk/cloud, @byok-sdk/server, and @byok-sdk/cloud-dataplane now run every task-attempt transition through the pure @byok-sdk/core decideAttempt kernel inside a single store transaction, closing all attempt.json differences with byok-rust: cancelTask throws ByokCloudError('task_already_settled') when a task already settled by the installation or retirement; cancelling an unclaimed task stays in status 'cancel_requested' until a device report or retirement settles it (while readTaskResult still reports 'cancelled'); conflicting second terminals, post-claim task.decline, and post-cancel/post-settlement task.claim or task.started are refused with wire state_conflict; and custom TaskAttemptStore implementations must implement applyCommand.",
-    "migration": "docs/releases/next/3524-step1-decide-attempt.md#attempt-transitions-follow-decideattempt",
+    "summary": "@byok-sdk/host Runs.cancel: a run that ended refuses the cancellation with RunRefusedError; in 0.57 cancelTask of @byok-sdk/cloud gave the ended task back. Catch the error where a late cancellation is normal. A device that reports a second end, declines after its claim, or claims after the end gets state_conflict; 0.57 took some of these.",
+    "migration": "docs/releases/next/3524-step1-decide-attempt.md#what-a-task-still-takes-after-its-end-3524",
     "items": [
       "behavior:attempt-decide-alignment"
     ]

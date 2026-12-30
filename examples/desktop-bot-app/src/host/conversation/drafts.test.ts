@@ -1,46 +1,53 @@
+import type { App } from '@byok-sdk/host';
+import { attemptId, tenantId } from '@byok-sdk/kernel';
 import { expect, it, vi } from 'vitest';
-import { DraftFollowers, type DraftTarget } from './drafts.ts';
+import { type DraftNews, watchDraft } from './drafts.ts';
 
-const target = (threadId: string, turnId: string): DraftTarget => ({ botId: 'writer', threadId, turnId, taskId: `k-${turnId}`, deviceId: 'dev', agentRef: {} as DraftTarget['agentRef'] });
+type DraftEvent = ReturnType<App['messageDraft']> extends AsyncIterable<infer Event> ? Event : never;
 
-/** A server whose draft streams stay open until aborted, recording which tasks are followed now. */
-function streams() {
-  const open = new Set<string>();
-  const server = {
-    tasks: {
-      async *messageDraft(taskId: string, _deviceId: string, _agentRef: unknown, options: { signal: AbortSignal }) {
-        open.add(taskId);
-        yield { kind: 'append' as const, revision: 1, text: taskId };
-        await new Promise<void>(resolve => options.signal.addEventListener('abort', () => resolve(), { once: true }));
-        open.delete(taskId);
-      },
-    },
-  };
-  return { open, server: server as unknown as ConstructorParameters<typeof DraftFollowers>[0] };
+const ATTEMPT = attemptId('run.1');
+
+/** Tells the events, then breaks or waits until the reader leaves. */
+function drafting(events: readonly DraftEvent[], broken?: Error) {
+  const left = vi.fn();
+  async function* messageDraft(_tenant: unknown, _attempt: unknown, { signal }: { signal?: AbortSignal } = {}) {
+    yield* events;
+    if (broken) throw broken;
+    if (events.at(-1)?.kind === 'ended') return;
+    await new Promise(resolve => signal?.addEventListener('abort', resolve));
+    left();
+  }
+  const host = { tenant: tenantId('desk'), app: { messageDraft } } as unknown as Parameters<typeof watchDraft>[0];
+  const news: (DraftNews | null)[] = [];
+  return { news, left, stop: watchDraft(host, ATTEMPT, one => news.push(one)) };
 }
 
-const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const append = (revision: number, offset: number, text: string): DraftEvent => ({ kind: 'append', revision, offset, text });
+const open = (revision: number, text: string): DraftNews => ({ revision, draft: { text, state: 'open' } });
 
-it('follows the running Turns of each thread read: reading one thread never stops another thread\'s drafts', async () => {
-  const { open, server } = streams();
-  const onDraft = vi.fn();
-  const drafts = new DraftFollowers(server, () => {}, onDraft);
-  drafts.follow('main', [target('main', 't1')]);
-  drafts.follow('thread-a', [target('thread-a', 't2')]);
-  await settle();
-  expect([...open].sort()).toEqual(['k-t1', 'k-t2']);
-  expect([...drafts.drafts().keys()].sort()).toEqual(['t1', 't2']);
-  expect(onDraft).toHaveBeenCalledWith({ botId: 'writer', threadId: 'thread-a', turnId: 't2', revision: 1,
-    draft: { state: 'open', text: 'k-t2' } });
+it('tells the whole text each time, begins again with a new revision and ends with nothing', async () => {
+  const { news } = drafting([append(1, 0, 'Good '), append(1, 5, 'morning'), append(2, 0, 'Hello'), { kind: 'ended' }]);
+  await vi.waitFor(() => expect(news).toEqual([open(1, 'Good '), open(1, 'Good morning'), open(2, 'Hello'), null]));
+});
 
-  // Reading `main` again keeps thread-a's stream; a Turn `main` no longer runs stops.
-  drafts.follow('main', []);
-  drafts.follow('thread-a', [target('thread-a', 't2')]);
-  await settle();
-  expect([...open]).toEqual(['k-t2']);
-  expect([...drafts.drafts().keys()]).toEqual(['t2']);
+it('leaves out the line of next messages while the Bot writes it', async () => {
+  const { news, stop } = drafting([append(1, 0, 'Done.\n<!-- next: Go'), append(1, 19, ' on -->')]);
+  await vi.waitFor(() => expect(news).toEqual([open(1, 'Done.'), open(1, 'Done.')]));
+  stop();
+});
 
-  drafts.close();
-  await settle();
-  expect(open.size).toBe(0);
+it('keeps the text and says why nothing more comes', async () => {
+  const gap = drafting([append(1, 0, 'So far'), { kind: 'gap', revision: 1 }]);
+  await vi.waitFor(() => expect(gap.news.at(-1)).toEqual({ revision: 1, draft: { text: 'So far', state: 'gap' } }));
+  gap.stop();
+  const broken = drafting([append(1, 0, 'So far')], new Error('no more'));
+  await vi.waitFor(() => expect(broken.news.at(-1)).toEqual({ revision: 1, draft: { text: 'So far', state: 'failed', error: 'no more' } }));
+});
+
+it('tells nothing after the stop', async () => {
+  const { news, left, stop } = drafting([append(1, 0, 'So far')]);
+  await vi.waitFor(() => expect(news).toHaveLength(1));
+  stop();
+  await vi.waitFor(() => expect(left).toHaveBeenCalled());
+  expect(news).toHaveLength(1);
 });

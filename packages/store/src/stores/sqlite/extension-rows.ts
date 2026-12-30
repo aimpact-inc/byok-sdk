@@ -12,19 +12,10 @@ import {
 } from '../../run-store.js';
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
 
-/** Minimal serialized SQLite runner satisfied by both `SqliteCoordinator` and `HostLedger`. */
+/** Minimal serialized SQLite runner of `SqliteCoordinator`. */
 export interface SqliteRowRunner {
   run<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
   transaction<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
-}
-
-/** Optional counters for verifying O(1) row read/write amplification in benchmarks and tests. */
-export interface ExtensionRowMetrics {
-  rowsRead: number;
-  rowsWritten: number;
-  placesRead: number;
-  placesWritten: number;
-  checksRun: number;
 }
 
 function asBigInt(value: unknown): bigint {
@@ -46,6 +37,7 @@ function prepareBigInt(db: DatabaseSync, sql: string): StatementSync {
 }
 
 function validateChecksAndRows(checks: readonly RowCheck[], rows: readonly RowChange[]): void {
+  if (rows.some(({ holds }) => holds !== undefined)) throw new TypeError('Only a RunStore can hold objects');
   validateRunCommit({ runs: [], checks, rows });
 }
 
@@ -54,9 +46,7 @@ export function checkRowInTx(
   db: DatabaseSync,
   tenant: TenantId,
   check: RowCheck,
-  metrics?: ExtensionRowMetrics,
 ): void {
-  if (metrics) metrics.checksRun += 1;
   if (check.revision === null) {
     const existing = db.prepare(
       'SELECT 1 FROM extension_rows WHERE tenant_id = ? AND area = ? AND key = ?',
@@ -79,7 +69,6 @@ export function putRowInTx(
   db: DatabaseSync,
   tenant: TenantId,
   row: RowChange,
-  metrics?: ExtensionRowMetrics,
 ): void {
   const wake: SQLInputValue = row.wake == null ? null : row.wake;
   if (row.expected === null) {
@@ -102,7 +91,6 @@ export function putRowInTx(
       'DELETE FROM extension_places WHERE tenant_id = ? AND area = ? AND key = ?',
     ).run(tenant, row.area, row.key);
   }
-  if (metrics) metrics.rowsWritten += 1;
 
   const places = row.places;
   if (places !== undefined && places.length > 0) {
@@ -112,7 +100,6 @@ export function putRowInTx(
     );
     for (const place of places) {
       insertPlace.run(tenant, row.area, place.index, place.group, place.at, row.key);
-      if (metrics) metrics.placesWritten += 1;
     }
   }
 }
@@ -123,12 +110,10 @@ export function loadRowFromDb(
   tenant: TenantId,
   area: string,
   key: string,
-  metrics?: ExtensionRowMetrics,
 ): Versioned<string> | null {
   const row = db.prepare(
     'SELECT revision, body FROM extension_rows WHERE tenant_id = ? AND area = ? AND key = ?',
   ).get(tenant, area, key) as { revision: number | bigint; body: string } | undefined;
-  if (metrics) metrics.rowsRead += 1;
   if (row === undefined) return null;
   return { revision: asRevision(row.revision), value: row.body };
 }
@@ -138,7 +123,6 @@ export function loadRowsFromDb(
   db: DatabaseSync,
   tenant: TenantId,
   keys: readonly RowKey[],
-  metrics?: ExtensionRowMetrics,
 ): Map<string, Versioned<string>> {
   const out = new Map<string, Versioned<string>>();
   if (keys.length === 0) return out;
@@ -148,7 +132,6 @@ export function loadRowsFromDb(
   for (const { area, key } of keys) {
     const mapKey = extensionRowMapKey(area, key);
     if (out.has(mapKey)) continue;
-    if (metrics) metrics.rowsRead += 1;
     const row = stmt.get(tenant, area, key) as { revision: number | bigint; body: string } | undefined;
     if (row !== undefined) {
       out.set(mapKey, { revision: asRevision(row.revision), value: row.body });
@@ -165,7 +148,6 @@ export function readPlacesFromDb(
   index: string,
   group: string,
   options?: { readonly after?: { readonly at: bigint; readonly key: string }; readonly limit?: number },
-  metrics?: ExtensionRowMetrics,
 ): { readonly at: bigint; readonly key: string }[] {
   const limit = options?.limit ?? 1000;
   const afterAt = options?.after ? options.after.at : -1n;
@@ -178,7 +160,6 @@ export function readPlacesFromDb(
      ORDER BY at, key LIMIT ?`,
   );
   const rows = stmt.all(tenant, area, index, group, afterAt, afterAt, afterKey, limit) as { at: bigint; key: string }[];
-  if (metrics) metrics.placesRead += rows.length;
   return rows.map((row) => ({ at: asBigInt(row.at), key: String(row.key) }));
 }
 
@@ -190,7 +171,6 @@ export function countPlacesFromDb(
   index: string,
   group: string,
   options?: { readonly upTo?: { readonly at: bigint; readonly key: string } },
-  metrics?: ExtensionRowMetrics,
 ): number {
   const row = options?.upTo === undefined
     ? db.prepare(
@@ -203,7 +183,6 @@ export function countPlacesFromDb(
            AND (at < ? OR (at = ? AND key < ?))`,
       ).get(tenant, area, index, group, options.upTo.at, options.upTo.at, options.upTo.key) as { total: number | bigint };
   const total = Number(row.total);
-  if (metrics) metrics.placesRead += 1;
   return total;
 }
 
@@ -213,7 +192,6 @@ export function readWakingRowsFromDb(
   area: string,
   until: bigint,
   options?: { readonly after?: WakingRow; readonly limit?: number },
-  metrics?: ExtensionRowMetrics,
 ): WakingRow[] {
   const limit = options?.limit ?? 1000;
   const afterAt = options?.after ? options.after.at : -1n;
@@ -231,7 +209,6 @@ export function readWakingRowsFromDb(
     tenant_id: string;
     key: string;
   }[];
-  if (metrics) metrics.rowsRead += rows.length;
   return rows.map((row) => ({
     at: asBigInt(row.wake),
     tenantId: String(row.tenant_id) as TenantId,
@@ -241,17 +218,14 @@ export function readWakingRowsFromDb(
 
 /** SQLite implementation of {@link ExtensionRowStore} over `extension_rows` & `extension_places`. */
 export class SqliteExtensionRowStore implements ExtensionRowStore {
-  constructor(
-    protected readonly runner: SqliteRowRunner,
-    protected readonly metrics?: ExtensionRowMetrics,
-  ) {}
+  constructor(protected readonly runner: SqliteRowRunner) {}
 
   loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null> {
-    return this.runner.run((db) => loadRowFromDb(db, tenant, area, key, this.metrics));
+    return this.runner.run((db) => loadRowFromDb(db, tenant, area, key));
   }
 
   loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>> {
-    return this.runner.run((db) => loadRowsFromDb(db, tenant, keys, this.metrics));
+    return this.runner.run((db) => loadRowsFromDb(db, tenant, keys));
   }
 
   places(
@@ -261,7 +235,7 @@ export class SqliteExtensionRowStore implements ExtensionRowStore {
     group: string,
     options?: { readonly after?: { readonly at: bigint; readonly key: string }; readonly limit?: number },
   ): Promise<readonly { readonly at: bigint; readonly key: string }[]> {
-    return this.runner.run((db) => readPlacesFromDb(db, tenant, area, index, group, options, this.metrics));
+    return this.runner.run((db) => readPlacesFromDb(db, tenant, area, index, group, options));
   }
 
   countPlaces(
@@ -271,7 +245,7 @@ export class SqliteExtensionRowStore implements ExtensionRowStore {
     group: string,
     options?: { readonly upTo?: { readonly at: bigint; readonly key: string } },
   ): Promise<number> {
-    return this.runner.run((db) => countPlacesFromDb(db, tenant, area, index, group, options, this.metrics));
+    return this.runner.run((db) => countPlacesFromDb(db, tenant, area, index, group, options));
   }
 
   wakingRows(
@@ -279,7 +253,7 @@ export class SqliteExtensionRowStore implements ExtensionRowStore {
     until: bigint,
     options?: { readonly after?: WakingRow; readonly limit?: number },
   ): Promise<readonly WakingRow[]> {
-    return this.runner.run((db) => readWakingRowsFromDb(db, area, until, options, this.metrics));
+    return this.runner.run((db) => readWakingRowsFromDb(db, area, until, options));
   }
 
   async writeRows(
@@ -289,8 +263,8 @@ export class SqliteExtensionRowStore implements ExtensionRowStore {
     const checks = input.checks ?? [];
     validateChecksAndRows(checks, input.rows);
     return this.runner.transaction((db) => {
-      for (const check of checks) checkRowInTx(db, tenant, check, this.metrics);
-      for (const row of input.rows) putRowInTx(db, tenant, row, this.metrics);
+      for (const check of checks) checkRowInTx(db, tenant, check);
+      for (const row of input.rows) putRowInTx(db, tenant, row);
     });
   }
 }

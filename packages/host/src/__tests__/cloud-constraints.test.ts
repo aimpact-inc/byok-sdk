@@ -1,12 +1,11 @@
 /**
- * The S3a constraint list, made executable.
+ * Constraints of the package, made executable.
  *
  * These are properties that are cheap to state, expensive to lose, and
- * invisible in a normal test run: a `@byok-sdk/server` import that quietly turns
- * the hosted surface into a wrapper around the embedded coordinator, a `node:`
- * import that breaks the Workers composition, a module-level `Map` that turns
- * a stateless handler into a single-instance one, a `TenantId` threaded
- * through a handler by hand instead of through the facade. None of them would
+ * invisible in a normal test run: a `node:` import that breaks the Workers
+ * composition, a module-level `Map` that turns a stateless handler into a
+ * single-instance one, a `TenantId` threaded through a handler by hand
+ * instead of through the facade. None of them would
  * fail a behavioral test — they show up as a broken deployment, or a
  * cross-tenant read, much later.
  *
@@ -17,26 +16,10 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { tenantStoresFor } from '@byok-sdk/store';
 import { CLOUD_STORE_NAMES } from '../../../store/src/stores/ports.js';
-import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';
-import type {
-  AgentEgressReliablePayload,
-  AgentRef,
-  ClaimedExecutor,
-  HarnessInfo,
-  RuntimeCapabilities,
-} from '@byok-sdk/wire';
-import type { OperationEntry } from '../extension-preview.js';
+import type { AgentRef, HarnessInfo, RuntimeCapabilities } from '@byok-sdk/wire';
 import * as publicApi from '../index';
-import type {
-  StoreAgentRef,
-  StoredAgentEgressPayload,
-  StoredClaimedExecutor,
-  StoredHarnessInfo,
-  StoredRuntimeCapabilities,
-} from '../../../store/src/stores/ports.js';
-import type { CapabilityActor } from '@byok-sdk/store';
+import type { StoreAgentRef, StoredHarnessInfo, StoredRuntimeCapabilities } from '../../../store/src/stores/ports.js';
 
 const SRC_URL = new URL('../', import.meta.url);
 const STORE_SRC_URL = new URL('../../../store/src/', import.meta.url);
@@ -64,22 +47,13 @@ const SHIPPED = ALL_SOURCES.filter((file) => !file.path.includes('__tests__/'));
 
 /** This file necessarily writes down every pattern it forbids, so it excludes itself from the scans. */
 const SCANNER = '__tests__/cloud-constraints.test.ts';
-/** Node-only embedded server and execution-core host modules (shipped on `@byok-sdk/host/node`, off the Workers-portable root). */
+/** The modules of `@byok-sdk/host/node`, which the Workers-portable root never loads. */
 const NODE_ONLY_HOST_FILES = new Set([
   'node.ts',
-  'server.ts',
   'loopback.ts',
+  'embedded.ts',
   'input-image-upload.ts',
   'embedded-input-images.ts',
-  'event-queue.ts',
-  'live-progress.ts',
-  'projection-waiters.ts',
-  'relay.ts',
-  'snapshot.ts',
-  'task-events.ts',
-  'task-handle.ts',
-  'execution-core/core.ts',
-  'execution-core/ledger.ts',
 ]);
 const CLOUD_SURFACE_SHIPPED = SHIPPED.filter((file) => !NODE_ONLY_HOST_FILES.has(file.path));
 
@@ -98,12 +72,6 @@ describe('dependency boundaries', () => {
   it('scans a non-trivial source tree', () => {
     expect(SHIPPED.length).toBeGreaterThan(15);
     expect(ALL_SOURCES.some((file) => file.path === SCANNER)).toBe(true);
-  });
-
-  it('never imports dissolved @byok-sdk/server', () => {
-    for (const file of SHIPPED) {
-      expect(code(file.text), file.path).not.toMatch(/from\s+['"]@byok-sdk\/server/);
-    }
   });
 
   it('never imports a node: builtin on the Workers-portable cloud surface', () => {
@@ -159,9 +127,18 @@ describe('dependency boundaries', () => {
 describe('statelessness', () => {
   /** Pure per-call scratch collections in Workers-portable helpers (no module-level state). */
   const PURE_LOCAL_COLLECTIONS = new Set([
+    // Timers of one process.
+    'alarm.ts',
+    'app/app.ts',
+    // What one process heard, which no request needs.
+    'app/live.ts',
+    'app/live-dedup.ts',
+    'app/machines.ts',
     'extension-preview.ts',
-    'execution-core/model.ts',
-    'execution-core/transitions.ts',
+    'extensions/connector.ts',
+    'extensions/hiding.ts',
+    'extensions/registry.ts',
+    'extensions/tools.ts',
   ]);
 
   it('holds no module-level mutable binding anywhere in the shipped source', () => {
@@ -193,16 +170,6 @@ describe('statelessness', () => {
     }
   });
 
-  it('holds through an injected wake port without handler subscription state', () => {
-    const events = shipped('handlers/events.ts');
-    // Request subscriptions live behind the lossy port; handlers only read.
-    expect(events).not.toMatch(/new\s+(Map|Set)\s*[<(]/);
-    expect(events).not.toContain('new Promise');
-    expect(events).toContain('readAfter');
-    expect(events).not.toContain('setTimeout');
-    expect(events).toContain('watch(');
-  });
-
   it('resolves the tenant from the request on every device route, never from a cache', () => {
     const shared = shipped('handlers/shared.ts');
     expect(shared).toContain('authenticateBearer');
@@ -212,21 +179,21 @@ describe('statelessness', () => {
 
 describe('tenant plumbing', () => {
   it('names no TenantId inside a handler', () => {
-    for (const file of SHIPPED.filter((candidate) => candidate.path.startsWith('handlers/'))) {
+    const facade = 'handlers/tenant-stores.ts';
+    for (const file of SHIPPED.filter(({ path }) => path.startsWith('handlers/') && path !== facade)) {
       expect(code(file.text), file.path).not.toContain('TenantId');
     }
   });
 
   it('builds the facade only from a principal', () => {
-    const facade = code(readFileSync(new URL('tenant-stores.ts', STORE_SRC_URL), 'utf8'));
-    expect(facade).toMatch(/export function tenantStoresFor\(\s*principal: Principal/);
-    // One mint point for the bound tenant: kernel's `principalTenant`.
-    expect(facade).toContain('principalTenant(principal)');
+    const facade = shipped('handlers/tenant-stores.ts');
+    expect(facade).toMatch(/export function tenantStoresFor\(\s*principal: DevicePrincipal/);
+    expect(facade).toContain('const tenant = principal.tenantId');
     expect(facade.match(/const tenant =/g)).toHaveLength(1);
   });
 
   it('keeps every pre-tenant method off the facade, port or proxy', () => {
-    const facade = code(readFileSync(new URL('tenant-stores.ts', STORE_SRC_URL), 'utf8'));
+    const facade = shipped('handlers/tenant-stores.ts');
     for (const method of ['resolveByDeviceId', 'redeem(', 'verifySignedUrl', 'writeContent', 'readContent']) {
       expect(facade, method).not.toContain(method);
     }
@@ -251,88 +218,23 @@ describe('tenant plumbing', () => {
   });
 });
 
-describe('coordination vocabulary isolation', () => {
-  it('keeps board status literals out of the frozen wire ingress module', () => {
-    const inbound = shipped('inbound.ts');
-    for (const status of ['todo', 'in_progress', 'in_review', 'done', 'closed']) {
-      expect(inbound, status).not.toContain(`'${status}'`);
-    }
-  });
-
-  it('keeps wire message and execution-state vocabulary out of the board projection', () => {
-    const projection = shipped('board-projection.ts');
-    expect(projection).not.toContain('task.complete');
-    expect(projection).not.toContain('task.fail');
-    for (const state of ['Offered', 'Claimed', 'Running', 'AwaitApproval', 'CancelRequested', 'Complete', 'Failed', 'Cancelled']) {
-      expect(projection, state).not.toContain(state);
-    }
-  });
-});
-
 describe('the public surface', () => {
-  it('exports the composition entry points the contract names', () => {
-    expect(typeof publicApi.createByokCloud).toBe('function');
-    expect(typeof tenantStoresFor).toBe('function');
-    expect(typeof publicApi.handleInboundEnvelope).toBe('function');
-    expect(typeof publicApi.createWebCrypto).toBe('function');
-    expect(NONCE_SIGNING_DOMAIN).toBe('byok-nonce-v1\n');
-  });
-
-  it('exports every cloud-local port name', () => {
+  it('knows every store that a composition brings', () => {
     expect([...CLOUD_STORE_NAMES]).toEqual([
-      'approvals',
       'agentMessageDraft',
       'devices',
       'pairingCodes',
       'pairing',
       'nonces',
-      'dedup',
-      'tasks',
-      'cancellations',
-      'receipts',
-      'steerRefusals',
-      'egress',
       'proofReceipts',
       'blobs',
       'rateLimiter',
-      'taskArchive',
     ]);
   });
 
   it('exposes no naked cross-tenant lookup', () => {
     for (const exported of Object.keys(publicApi)) {
       expect(exported).not.toMatch(/resolveByDeviceId|redeemPairingCode/);
-    }
-  });
-
-  it('keeps experimental saas-host symbols and imports completely off the root entry', () => {
-    const rootIndex = shipped('index.ts');
-    expect(rootIndex).not.toContain('experimental/');
-    expect(rootIndex).not.toContain('saas-host');
-    for (const symbol of [
-      'createExperimentalSaasHost',
-      'ProcessLocalSaasHostStore',
-      'createProcessLocalSaasHostStore',
-      'evaluateSaasHostEnvironment',
-      'operationKey',
-      'operationDigest',
-      'SaasHostRefusalError',
-    ]) {
-      expect(Object.hasOwn(publicApi, symbol), `root entry must not export ${symbol}`).toBe(false);
-    }
-  });
-
-  it('keeps credential storage and credential resolution out of the experimental saas-host entry', () => {
-    const saasHostFiles = new Set([
-      'experimental/saas-host.ts',
-      'composition/saas-host.ts',
-      'stores/saas-host-port.ts',
-      'stores/process-local-saas-host.ts',
-    ]);
-    for (const file of SHIPPED.filter((candidate) => saasHostFiles.has(candidate.path))) {
-      const text = code(file.text);
-      expect(text, file.path).not.toContain('credentialRef');
-      expect(text, file.path).not.toContain('resolveTenantConnectionCredential');
     }
   });
 });
@@ -343,16 +245,10 @@ describe('store record parity with wire types', () => {
     const _checks: [
       AssertAssignable<AgentRef, StoreAgentRef>,
       AssertAssignable<StoreAgentRef, AgentRef>,
-      AssertAssignable<ClaimedExecutor, StoredClaimedExecutor>,
-      AssertAssignable<StoredClaimedExecutor, ClaimedExecutor>,
       AssertAssignable<RuntimeCapabilities, StoredRuntimeCapabilities>,
       AssertAssignable<StoredRuntimeCapabilities, RuntimeCapabilities>,
       AssertAssignable<HarnessInfo, StoredHarnessInfo>,
       AssertAssignable<StoredHarnessInfo, HarnessInfo>,
-      AssertAssignable<AgentEgressReliablePayload, StoredAgentEgressPayload>,
-      AssertAssignable<StoredAgentEgressPayload, AgentEgressReliablePayload>,
-      AssertAssignable<OperationEntry, CapabilityActor>,
-      AssertAssignable<CapabilityActor, OperationEntry>,
     ] | undefined = undefined;
     expect(_checks).toBeUndefined();
   });

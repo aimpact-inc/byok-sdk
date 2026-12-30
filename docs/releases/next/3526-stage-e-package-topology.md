@@ -1,38 +1,77 @@
-## Stage E package topology
+## The packages have the names of byok-rust (`#3526`)
 
-Stage E (#3526) replaces the 7 legacy split packages (`@byok-sdk/core`, `@byok-sdk/protocol`, `@byok-sdk/keys`, `@byok-sdk/client`, `@byok-sdk/cloud`, `@byok-sdk/cloud-dataplane`, `@byok-sdk/server`) with 9 packages aligned 1:1 with the `byok-rust` crate graph, alongside the 3 retained product packages (`@byok-sdk/bot-collaboration`, `@byok-sdk/market-data`, `@byok-sdk/watch-worker`):
+`@byok-sdk/core`, `protocol`, `keys`, `client`, `cloud`, `cloud-dataplane` and `server` are gone, without an alias and without
+a package that forwards. This concerns every product. `@byok-sdk/bot-collaboration`, `market-data` and `watch-worker` keep
+their names.
 
-| Legacy package | Stage E package(s) |
+| Import of 0.57 | Now |
 | --- | --- |
-| `@byok-sdk/core` | `@byok-sdk/kernel` (leaf contracts/rules), `@byok-sdk/store` (ports/in-memory/SQLite), `@byok-sdk/wire` (crypto/sealed-payload/direct-channel) |
-| `@byok-sdk/protocol` | `@byok-sdk/wire` (and `./constants`, `./crypto`, `./sealed-payload`, `./direct-channel`, `./agent-memory`) |
-| `@byok-sdk/keys` | `@byok-sdk/runtime` (`./provider-profile` neutral entry), `@byok-sdk/device` (SQLite profile store & credential custody), `@byok-sdk/cli` (`byok-pi-provider-launcher` bin) |
-| `@byok-sdk/client` | `@byok-sdk/platform` (OS/service/koffi/helper), `@byok-sdk/runtime` (adapter contracts), `@byok-sdk/worker` (concrete runtime adapters & Pi pin), `@byok-sdk/device` (daemon/Agent home/MCP/control), `@byok-sdk/cli` (`byok-agent` & helper bins, `./packaging`) |
-| `@byok-sdk/cloud` | `@byok-sdk/host` (Worker-safe coordination kernel root + `./experimental/saas-host`) |
-| `@byok-sdk/cloud-dataplane` | `@byok-sdk/store/postgres` (Worker/Node Postgres & R2 stores) and `@byok-sdk/store/postgres/migrate` (Node migrations) |
-| `@byok-sdk/server` | `@byok-sdk/host/node` (embedded Node server & `HostLedger`), `@byok-sdk/host` (portable execution-core model), `@byok-sdk/store/sqlite` (SQLite stores) |
+| `@byok-sdk/client` | `@byok-sdk/cli` (`createDaemon`, `checkDaemonConfig`, the service installation, `byok-agent`), `@byok-sdk/device` (the daemon, Agent homes, MCP), `@byok-sdk/worker` (the adapters of the AI programs), `@byok-sdk/runtime` (what an adapter implements), `@byok-sdk/platform` (credentials, the background service) |
+| `@byok-sdk/client/adapters`, `./adapters/<name>` | the adapter and its options: `@byok-sdk/worker/<name>`. `createRuntimeAdapters`: `@byok-sdk/worker`. What an adapter implements, with `CodexSandboxSetting`, `DshSandboxMode` and `PiByokLauncherConfig`: `@byok-sdk/runtime`. The process of a runtime and its temporary files: `@byok-sdk/platform` |
+| `@byok-sdk/client/agent-memory`, `./assertion-client`, `./host-layout`, `./mcp-server`, `./mcp-server/http` | the same entries of `@byok-sdk/device` |
+| `@byok-sdk/client/packaging` | `@byok-sdk/cli/packaging` |
+| `@byok-sdk/client/testing` | `@byok-sdk/worker/testing` has all of it |
+| `@byok-sdk/protocol` | `@byok-sdk/wire`; the types of an AI program and its events are in `@byok-sdk/runtime` |
+| `@byok-sdk/protocol/constants`, `./agent-memory` | the same entries of `@byok-sdk/wire` |
+| `@byok-sdk/protocol/extension-preview` | `@byok-sdk/host` |
+| `@byok-sdk/protocol/watch` | `@byok-sdk/watch-worker/contract`, see "Price watch extracted into a composable plugin" |
+| `@byok-sdk/protocol/report-layout` | gone. Copy `examples/desktop-bot-app/src/reports/layout` |
+| `@byok-sdk/core` | `@byok-sdk/kernel` (ids, hashes, the rules of a run), `@byok-sdk/store` (what a store implements), `@byok-sdk/wire` |
+| `@byok-sdk/core/crypto`, `./direct-channel`, `./sealed-payload` | the same entries of `@byok-sdk/wire` |
+| `@byok-sdk/core/provider-model`, `./sqlite-node`, `./system-tool` | `@byok-sdk/runtime`, `@byok-sdk/store/sqlite`, `resolveSystemTool` of `@byok-sdk/platform` |
+| `@byok-sdk/keys` | `@byok-sdk/device` (`ProviderRegistry`, the stores of profiles), `@byok-sdk/runtime` (the profile and its schema, also as `./provider-profile` without Node), `@byok-sdk/platform` (the key store), `@byok-sdk/cli` (`runPiProviderLauncher`) |
+| `@byok-sdk/keys/model-route`, `./pi-catalog` | gone. Copy `examples/desktop-bot-app/src/keys` |
+| `@byok-sdk/cloud`, `@byok-sdk/server` | `@byok-sdk/host`, `@byok-sdk/host/node`, `@byok-sdk/store/sqlite` |
+| `@byok-sdk/cloud-dataplane` | `@byok-sdk/store/postgres`, `@byok-sdk/store/postgres/migrate` |
 
-Host migration steps:
+**Host steps**
 
-1. Update `package.json` dependencies from the dissolved package names to the target Stage E packages above.
-2. Move Node-only host and bot-collaboration composition imports (`createByokServer`, `HostLedger`, `BotCollaboration`, `connectPersonalHostBot`) to `@byok-sdk/host/node` and `@byok-sdk/bot-collaboration/node`; keep Worker consumers on the neutral roots (`@byok-sdk/kernel`, `@byok-sdk/wire`, `@byok-sdk/runtime/provider-profile`, `@byok-sdk/store`, `@byok-sdk/store/postgres`, `@byok-sdk/host`, `@byok-sdk/bot-collaboration`).
-3. Install `@byok-sdk/cli` for operator commands (`byok-agent`, `byok-pi-*`, `byok-agent-*-mcp`). A Host that embeds `@byok-sdk/device` with `createDaemonWithAdapters` needs it too, because the daemon and the Pi adapter start its helper scripts; a single-file product sets `sdkHelperHost` instead. `@byok-sdk/cli` installs and runs without `@byok-sdk/bot-collaboration`.
-4. Update any direct imports of Stage E aligned Rust-named symbols in `@byok-sdk/kernel` and `@byok-sdk/bot-collaboration` (`Kind`, `ACTIVE_THREADS_MAX`, `Deed`, `Row`, `Standing`, etc.).
+1. Replace the packages in `package.json`, all in one version.
+2. Compose the Host anew, as "The Host is `App` and `Runs`" says. For the Bots, follow "Bots with the rules of byok-rust".
+3. Change the imports, with the table above and the names below.
+4. Install `@byok-sdk/cli` for the commands `byok-agent`, `byok-pi-*` and `byok-agent-*-mcp`. A Host that embeds
+   `@byok-sdk/device` with `createDaemonWithAdapters` needs it too, because the daemon and the Pi adapter start its helper
+   scripts. A product in a single file sets `sdkHelperHost` instead.
+5. In code that runs without Node, such as a Worker, do not import `@byok-sdk/cli`, `device`, `worker`, `platform`, the root
+   of `@byok-sdk/runtime`, `@byok-sdk/host/node`, `@byok-sdk/store/sqlite`, `@byok-sdk/store/postgres/migrate` or
+   `@byok-sdk/watch-worker/host`. They need Node, and the other entries do not.
+6. Do not import `./internal` of a package. It has no promise and changes without a note.
 
-### Behavior to check in a Host
+It works when your lockfile has no package of the left column, the typecheck passes, `byok-agent config check` takes the
+configuration of the device, and a short task ends as completed.
 
-- **Input preparation with your own adapter list.** `createDaemonWithAdapters` takes the input compiler from the `PiAdapter` in the list. A list with no `PiAdapter`, or with a wrapper object around it, cannot prepare input. With `inputPreparation` configured, `daemon.start()` then fails with a clear error. Pass `inputPreparationCompiler` in that case. Older versions used the Pi compiler for every list.
-- **Bot model profiles.** The SDK ships no model catalog. A `BotExecutionTemplate` with only `logicalModelId` is now unclassified, so it gets no new work by itself. Set `modelProfile` on the template.
-- **Dead-letter replay.** `PostgresCloudCleanup` needs `rebindEnvelopeSeq` from `@byok-sdk/host` to run `replayDeadLetter`. Without it the call throws `cleanup_invalid_input`.
+**Names that changed**
 
-### Worker declaration boundary
+| 0.57 | Now |
+| --- | --- |
+| `MacOsKeychainSecretStore`, `WindowsCredentialManagerSecretStore`, `LinuxSecretServiceSecretStore` | `openKeyStore({ servicePrefix })` of `@byok-sdk/platform`. The stored keys stay where they are |
+| `SecretStore`, `InMemorySecretStore` | `KeyStore`, `InMemoryKeyStore`, with `read` for `get` and `write` for `set` |
+| `createServiceLifecycle`, `ServiceLifecycle` | `createService`, `Service` of `@byok-sdk/platform`. An installed service needs no new installation |
+| `createHostDirectChannelSession`, `createClientDirectChannelSession` | `HostSession`, `PhoneSession` of `@byok-sdk/wire/direct-channel`. A paired phone stays paired |
+| `encodeQrPairingPayload`, `createPairingRequest`, `redeemPairingRequest` | `QrPayload`, `PendingPairing`, `redeem` |
+| `MemberChainState` and its functions, `MemberKeyBundleV1`, the pairing functions of a member | `MemberChain`, `MemberKeys`, `MemberBundle`, `PairingVerification` of `@byok-sdk/wire/sealed-payload` |
+| `sealContent`, `openSealedContent`, a scope key as bytes | `Sealer`, `Opener`, `ScopeKey`, see "Sealed content version 2" |
 
-Stage E preview consumers should call `checkExistingDurableReplica(file, probe)` on a disposable replica copy. It opens and closes the existing replica inside Worker. It rejects invalid replicas without creating a database. The preview exports `openLocalDurableStorage`, `openExistingLocalDurableStorage` and `closeLocalDurableStorage` are now internal. The persisted format is unchanged.
+The CHANGELOG entries with `#3609` name each old call with its new one.
 
-The test-only symbols `PREPARED_HOST_ASSISTANT_PROVENANCE`, `PreparedRequestError`, `PreparedSessionError` and `buildPreparedTranscriptMessages` leave the Worker root. `createPreparedGate` and `registerPreparedProvider` leave `@byok-sdk/worker/pi-runtime-host`. Applications should use the public input preparation compiler and runtime host operations. The Pi-specific model, message and storage types stay inside Worker.
+**Names that are gone**
 
-### Test-only imports in the Stage E preview
+- Names that only the SDK itself or its tests used are not public any more. When you need the type of one, take it from a
+  public function, for example `Parameters<Daemon['subscribe']>[0]` for the listener of a daemon.
+- The errors of a pairing (`PairingCodeRejectedError`, `PairingBusyError`, `PairingSupersededError`,
+  `PairingInputInvalidError`, `PairingAttemptRefusedError`) are thrown as before, but you cannot import them. Compare
+  `error.name`.
+- `resetDeviceCursor` is only the command `byok-agent doctor --repair reset-cursor --yes`.
+- For `releaseAgentHomeLeases`, call `releaseStoreLeases` of the result of `agentServiceInstallation`. For one store without a
+  service, `releaseAgentHomeLeaseMarkers(hostStorageRoot, stableAgentHomeOwnerId(DeviceStore.resolveDir(productId, storeDir), productId))`
+  of `@byok-sdk/device` removes the markers. It does not check that the daemon ended, so make sure of it first.
+- `claimServiceLifecycleOwner`, `inspectDeviceEnrollmentClear`, `upgradeRuntime`, `checkSuggestedRuntimeVersion` and
+  `checkProviderKey` have no replacement.
+- The SDK has no list of models and vendors: `MODEL_PROFILES`, `mergeModelProfile` and `MODEL_PROVIDER_VENDORS` are gone. The
+  desktop template has its own, `examples/desktop-bot-app/src/host/keys/model-profiles.ts` and
+  `examples/desktop-bot-app/src/keys/provider-catalog.ts`.
 
-The preview removes 339 test-only exports from CLI, Device, Host, Kernel, Platform, Runtime, Store, Wire and Worker. Applications should use the supported package entries listed above. For example, derive the daemon listener type from `Parameters<Daemon['subscribe']>[0]`. Workspace tests import implementation details from their source modules. Those source paths are private and are unavailable in the npm packages.
-
-The CLI still loads `runPiPreparedHost` and `runPiRpcHost` dynamically from `@byok-sdk/worker/pi-runtime-host`. Both remain available at that entry.
+**Input preparation with your own list of adapters.** `createDaemonWithAdapters` takes the input compiler from the
+`PiAdapter` in the list. A list without one, or with an object around it, cannot prepare input: with `inputPreparation` in the
+configuration, `daemon.start()` then fails with a clear error. Pass `inputPreparationCompiler` in that case. 0.57 used the Pi
+compiler for every list.

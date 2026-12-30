@@ -26,7 +26,6 @@ import { WIRE_CONTENT_HASH_PATTERN, isWireCanonicalTimestamp } from '../wire-sca
 
 /** Source interface names are test data; the shipped method inventory is the contract. */
 const CORE_PORT_INTERFACES: Readonly<Record<CoreStoreName, string>> = {
-  mailbox: 'MailboxStore',
   board: 'BoardStore',
   truth: 'TruthStore',
   presence: 'PresenceStore',
@@ -351,7 +350,6 @@ function parseMethod(member: string): MethodSignature | undefined {
 }
 
 const PORT_SOURCE_FILES: Readonly<Record<string, string>> = {
-  MailboxStore: 'mailbox.ts',
   BoardStore: 'board.ts',
   TruthStore: 'truth.ts',
   PresenceStore: 'presence.ts',

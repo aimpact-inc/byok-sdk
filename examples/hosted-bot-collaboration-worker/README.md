@@ -1,419 +1,263 @@
-# Hosted Bot collaboration on Workers (H, D3)
+# Hosted Bot collaboration on Cloudflare Workers
 
-Private example for #794 (#606 D3). It composes the hosted (H) Host of `examples/hosted-bot-collaboration` (D2) as one
-Cloudflare Worker and runs it on local workerd (`wrangler dev`). It changes no H code.
+A Host for Bots that work together, as one Cloudflare Worker over Postgres. People write to their Bots by HTTP, the Bots
+work on the computers of these people, and the Host keeps everything in between. It has a small device too, so you can try
+the whole way from a message to its answer on one computer.
 
-Do not use this example as a deployed Host. It has never run on Cloudflare: see Evidence.
+Copy it as the start of your own Host. It has not run on Cloudflare itself yet, see
+[What the tests show](#what-the-tests-show).
 
-## Composition
+## The idea in one minute
 
-`src/worker.ts` composes the whole Host for each invocation (a request or a clock alarm) and ends it before the
-invocation is done:
+- A **scope** is one tenant of the SDK with one owner. Its row in the table `host_scope` says which Bots there are, on which
+  device each one works, and with which model.
+- A **Bot** has a main thread, which talks with its owner, and other threads, which do the work.
+- A **turn** is one message, or several, and the answer to it. The Host gives it as a **run** to a device.
+- A **device** is a computer with a coding agent, for example Codex. It asks the Host for work, so it needs no open port.
+- An **action** changes something outside of the conversation. A Bot can only propose it, on a **card**, and nothing happens
+  before the owner agrees. The action of this example puts a note on the board of the scope.
 
-- two new pools over the Hyperdrive binding `BYOK_PG`: the SDK pool from `createByokPool` (its int8 parser, `max: 3`),
-  and the H store's own `pg.Pool` (`max: 2`), as the H README asks. Together they stay below the connections that one
-  Worker invocation may hold open at once;
-- `createPostgresCoreStores` and `createPostgresCloudStores` from `@byok-sdk/store/postgres`, and
-  `createByokCloud` with H's message consumer and a new in-process mailbox wake with a 1 s fallback;
-- `HostedCollaborationStore` and one `HostedPasses`, which runs the routine scheduler (`start()` and `run()`), the reconciler,
-  the composed sync of each changed scope (reply checker, device observer, `store.sync`), the due scheduler and the
-  submitter, then the composed sync of each scope where the submitter concluded an intent with no SDK call (the queued
-  expiry, or a sealed row with no sealed lane), so that Turn settles in the same pass. The task port has both lanes:
-  `submit` is `submitAgentExecution`, and `submitSealed` is `submitSealedAgentExecution`.
+Postgres is the only memory. Every request opens a Host, uses it and closes it. So it does not matter which instance answers,
+and nothing is lost when one is cut off in the middle.
 
-A device response keeps its invocation's pools open until its body ends or is cancelled (`src/body-lifetime.ts`): the
-board SSE stream keeps querying after `cloud.fetch` returns its headers.
+| File | What is in it |
+| --- | --- |
+| `src/worker.ts` | the handlers of the Worker |
+| `src/routes.ts` | the HTTP routes |
+| `src/clock.ts` | when the Host works: `HostClock`, and the pass after a request |
+| `src/host.ts` | the packages of the SDK put together, the work that is due, and the clean-up |
+| `src/product.ts` | what **you** decide: where a Bot works, with which model, and what it can propose |
+| `src/host-scopes.ts` | the table `host_scope`, in place of your own tables for users and settings |
+| `src/env.ts` | bindings, variables and the log |
+| `src/operator-provision-cli.ts` | the command line that writes a scope |
+| `src/device-runner.ts`, `src/device-session.ts` | a device for the command line |
 
-Module scope holds no mutable state. Postgres is the only memory between invocations: no `LISTEN`, no timer that
-outlives an invocation, no session map.
+Start with `product.ts`. The other files stay mostly as they are when you copy the example.
 
-- The Host passes run from the clock and from `POST /host/passes`. Both call the same function. The cron trigger runs no
-  pass: it only arms the clock.
-- The clock is one Durable Object for the deployment, `HostClock` (`idFromName('deployment')`). Its `alarm()` first sets
-  the next alarm `H_CLOCK_MS` later (10 s by default, 15 s at most), then runs one pass in its own composition. A failed
-  pass is logged, not thrown; `alarm()` throws only when `H_CLOCK_MS` or `H_FAULT` is invalid, before it sets the next
-  alarm. The alarm keeps no Host state, only its next time, so a lost, repeated or cut-off alarm is made up by the next
-  one, which rereads Postgres. The cron trigger (`* * * * *`) asks the clock to arm itself if it has no alarm, so a new
-  deployment starts its clock, and a clock whose alarm is gone starts again, within a minute and with no request.
-- A notification only schedules one more pass with `ctx.waitUntil`. A notification is an SDK observer call after a device
-  commit, or a product command. That pass rereads Postgres. A lost notification delays work to the next pass, and a
-  repeated one changes nothing.
-- Each `HostedPasses` pass also runs the outbox sender, after the submitter, and then syncs the scopes that the sender changed. It
-  delivers projection rows to the `host_projection` table (deduplicated by `(scope, id)`) and runs the Agent home
-  operations through the SDK, so a Bot becomes ready and its next Turn can freeze. The Worker wires no channel and no
-  connector: a card row or a delivery row is listed in `send.failed` (`The Host has no connector for a card call`, `The
-  Host has no channel for a delivery`) and retried after the sender's `backoffMs`. A pass sends at most 100 rows.
-- `HostedRoutineScheduler.start()` is K4 `recover`. It reads the routine rows, so it runs on every pass: a Worker has no
-  process start. The scheduler gets `H_CLOCK_MS` as its `intervalMs`, so H's own check against the K8 late bound runs.
+## Try it on this computer
 
-Node migrates and provisions; the Worker serves. The SDK migrations, the H DDL, the `host_scope` table and the `host_projection` table (`hostProjectionDdl`) are created
-from Node before `wrangler dev` starts. The Worker never migrates. See [Operator provisioning](#operator-provisioning)
-for the scope and tenant rows used by the deployed Host.
-Provision a fresh H schema with the hosted store's v8 DDL. `HostedCollaborationStore` rejects older schemas and scope versions.
+You need Docker, and the Node and Bun versions of this repository. The commands start in the root of the repository.
 
-## Operator provisioning
-
-Build the workspace and apply the SDK migrations first. Set `DATABASE_URL` to the direct Postgres DSN for the role whose
-`search_path` selects the SDK schema. For a Host scope also set `HOST_SCHEMA` to the Worker's `host_scope` schema;
-create that table with `hostScopeDdl` first. Keep these values in the private operator environment, not command arguments.
-From `examples/hosted-bot-collaboration-worker` run:
+**1. Build, and start Postgres and an S3 server.**
 
 ```sh
-node --import tsx src/operator-provision-cli.ts scope SCOPE --owner OWNER_ID --config host-config.json
-node --import tsx src/operator-provision-cli.ts entitlement TENANT
+bun ci && bun run build
+docker compose -f docker-compose.test.yml up -d --wait
 ```
 
-The config is a `HostConfig` JSON object with `models` containing the Bot execution templates and an optional `dreaming`
-setting. The owner is a human principal ID. The scope command also provisions its tenant entitlement and prints the owner session token exactly once
-to stdout. Capture it privately. Running scope again rotates the token and invalidates the prior token. Both commands
-preserve existing entitlements; new tenants get the example limits (1 GB total, 100 MB per object, 1 MB inline,
-100 MB mailbox). Use a fresh tenant for each acceptance run.
-
-### Routes
-
-| Route | Caller | What it does |
-| --- | --- | --- |
-| `/byok/*` | device | the SDK device surface (`cloud.fetch`) |
-| `POST /host/input` | owner, with the session bearer | `HostedCommandEntry.input` with `{ threadId, key, request }`: authenticate, commit, sync |
-| `POST /host/cancel` | owner, with the session bearer | `HostedCommandEntry.cancelTurn` with `{ turnId }`: cancels the Turn, and its device task if one was offered |
-| `POST /host/sealed-routine` | owner, with the session bearer | `HostedCommandEntry.createSealedRoutine`: the member endpoint's sealed routine (#953) |
-| `POST /host/sealed-routine/reseal` | owner, with the session bearer | `HostedCommandEntry.resealRoutine`: the next version of a sealed routine, after its Bot's Agent changed (#953) |
-| `POST /host/passes` | operator bearer | one Host pass; returns its report |
-| `POST /host/pairing-code` | operator bearer | `cloud.createPairingCode` for a provisioned scope |
-| `POST /host/board-item` | operator bearer | `cloud.createBoardItem`: the Host's own board write |
-| `HostClock` alarm | Cloudflare | the same pass as `/host/passes`, every `H_CLOCK_MS` |
-| cron `* * * * *` | Cloudflare | arms `HostClock` if it has no alarm; runs no pass |
-
-### Configuration
-
-| Name | Kind | Meaning |
-| --- | --- | --- |
-| `BYOK_PG` | Hyperdrive binding | the database of the SDK, H and `host_scope` schemas; see [Hyperdrive query caching](../../packages/store/README.md#hyperdrive-query-caching) |
-| `HOST_CLOCK` | Durable Object binding | the namespace of `HostClock` (SQLite-backed class, migration `v1`) |
-| `H_SCHEMA`, `HOST_SCHEMA` | var | the H store's schema; the schema of `host_scope` |
-| `BYOK_TOKEN_SECRET` | secret | lowercase hex HMAC key of the SDK token signer |
-| `HOST_ADMIN_TOKEN` | secret | the operator bearer |
-| `BYOK_S3_ENDPOINT`, `BYOK_S3_BUCKET`, `BYOK_S3_ACCESS_KEY_ID`, `BYOK_S3_SECRET_ACCESS_KEY`, `BYOK_S3_REGION` | var, secret | the S3 API of the object store (R2's S3 endpoint in a deployment) |
-| `H_SUBMIT_LEASE_MS`, `H_RECONCILE_POLL_MS` | var, optional | the submitter lease and the reconciler's wait between readbacks |
-| `H_CLOCK_MS` | var, optional | the clock's alarm interval, from 1 to 15 000 ms; 10 000 when unset |
-| `H_COALESCE_WINDOW_MS` | var, optional | input coalescing (the H store's `coalesce` option) with this window and the K8 defaults; off when unset |
-| `H_FAULT` | var, tests only | a comma-separated list of `drop-notify`, `duplicate-notify`, `drop-alarm`, `duplicate-alarm`, `hang-after-submit`, `hang-after-terminal-read`, `hang-after-consume` |
-
-One scope is one SDK tenant, and the scope string is the tenant id. `host_scope` holds each scope's owner session hash,
-owner principal and H Host config. It stands in for a product's own user and device tables. An invocation reads only
-the rows it needs, each once: H awaits `host(scope)` and the entry's `owner(scope)`, and the owner's token is looked up
-by its hash.
-
-## Running a device
-
-`device-runner` is a private example CLI. For device acceptance, use the published stable release tag selected by t3 for the
-window, **at least `v0.42.0`**. Build the SDK packages from that tag, then overlay only `device-runner.ts` and
-`device-session.ts` from the agreed **window SHA** on `main`. The runner calls `daemon.whenTaskSettled` (#1838), which
-requires this minimum SDK version. Record the release tag, its SDK source commit and the window SHA separately;
-confirm that the npm packages for the tag were published from that source commit. The
-[Workers acceptance runbook](../../deploy/runbooks/workers-acceptance.md) defines window selection, gates and teardown.
-
-Use Node satisfying the tagged client's `engines` requirement. Run one runner per dedicated OS user on each device.
-The Host must already have a provisioned scope and supply a fresh pairing code from `POST /host/pairing-code`; the
-device needs only the Host URL and that code, never the operator bearer.
-
-macOS, from a fresh device checkout (use the same window SHA and SDK tag supplied by t3; replace Host and
-pairing-code placeholders privately). On mac-pro, create and verify the dedicated keychain as in runbook row 2.7 first:
+**2. Make the tables.** Node does that. The Worker never changes a table.
 
 ```sh
-set -e
-git fetch origin main --tags
-WINDOW_SHA='<t3-supplied>'
-SDK_TAG='<t3-supplied>'
-# Confirm SDK_TAG is a published stable release >= v0.42.0 before continuing.
-git checkout --detach "$SDK_TAG"
-git checkout "$WINDOW_SHA" -- \
-  examples/hosted-bot-collaboration-worker/src/device-runner.ts \
-  examples/hosted-bot-collaboration-worker/src/device-session.ts
-bun install --frozen-lockfile
-bun run build
-bun run --filter @byok-sdk/example-hosted-bot-collaboration-worker typecheck
+export DATABASE_URL=postgres://byok:byok@127.0.0.1:5433/byok_test HOST_SCHEMA=public
+deploy/scripts/migrate
 cd examples/hosted-bot-collaboration-worker
-node --import tsx src/device-runner.ts \
-  --server-url 'https://HOST.workers.dev' \
-  --pairing-code 'PAIRING_CODE' \
-  --root "$HOME/byok-p9/device-root" \
-  --runtime stub \
-  --macos-keychain-path "$HOME/Library/Keychains/byok-p9.keychain-db"
+node --import tsx src/operator-provision-cli.ts table
 ```
 
-Windows PowerShell, from the repository root:
+**3. Write a scope.** Save this as `scope.json`. `pi` is the runtime of the stub device below.
 
-```powershell
-git fetch origin main --tags
-$WINDOW_SHA = '<t3-supplied>'
-$SDK_TAG = '<t3-supplied>'
-# Use the same WINDOW_SHA and SDK_TAG supplied by t3; stable release >= v0.42.0.
-git checkout --detach $SDK_TAG
-git checkout $WINDOW_SHA -- `
-  examples/hosted-bot-collaboration-worker/src/device-runner.ts `
-  examples/hosted-bot-collaboration-worker/src/device-session.ts
-bun install --frozen-lockfile
-bun run build
-bun run --filter @byok-sdk/example-hosted-bot-collaboration-worker typecheck
-Set-Location examples/hosted-bot-collaboration-worker
-node --import tsx src/device-runner.ts `
-  --server-url 'https://HOST.workers.dev' `
-  --pairing-code 'PAIRING_CODE' `
-  --root "$env:USERPROFILE\byok-p9\device-root" `
-  --runtime stub
+```json
+{
+  "model": { "id": "default", "harness": "pi" },
+  "limits": { "ms": 7200000, "tokens": null },
+  "bots": [{ "id": "main", "name": "Ada", "instructions": "Be short.", "device": null }]
+}
 ```
 
-Use the same root for that device's enrollment and Agent homes. The runner uses the SDK's best-effort OS machine
-identity probe and OS credential custody: the user's macOS Keychain or Windows Credential Manager. It supplies no
-synthetic identity or in-memory credential backend. `--macos-keychain-path` passes an absolute path to the public
-`deviceCredentials.macosKeychainPath` configuration; the SDK validates it and uses that keychain for all device records.
-On mac-pro this dedicated keychain is the default for acceptance, following the write failure (exit 36) in the login
-keychain on 2026-11-11, including from a GUI terminal. Verify a `security` write/read/delete round trip first and delete
-the dedicated keychain during teardown. Omit this macOS-only option on Windows.
-The unpackaged Windows runner requires the client's `koffi`
-optional dependency; install optional dependencies and verify it loads on the acceptance machine. If `koffi` is missing
-or cannot load, custody fails closed. A locked or unavailable credential store also fails the run.
-
-The machine-id probe can return no identity when the OS identifier is unavailable. For cross-device acceptance, check
-that the enrolled device's `device.machine_id` is non-null in Postgres; a `ready` event alone does not prove that fact.
-A different root does not create a second physical machine identity, and the SDK refuses a store not bound to the
-existing enrollment. Use the dedicated user's original root; this CLI does not implicitly replace another store's
-enrollment.
-
-Stdout is JSON lines, suitable for capturing through an operator's remote terminal (`hc run` / `hc exec`):
-
-```jsonl
-{"type":"ready","deviceId":"device-id","runtime":"stub"}
-{"type":"started","taskId":"task-id","agentId":"agent-a","runtime":"stub"}
-{"type":"finished","taskId":"task-id","runtime":"stub"}
-```
-
-`ready` means the Host accepted this run's `conn.hello`. In stub mode, send a JSON line on stdin for each result after
-`started`, using its task id and the result document required by the Host's template. For the collaboration example:
-
-```jsonl
-{"type":"finish","taskId":"task-id","document":{"open_thread":[{"localId":"t1","title":"Totals","request":"Check the totals"}]}}
-```
-
-The opened thread Turn and its follow-up report can finish with `"document":{}`. Stub `finished` acknowledges result submission to the local
-session, as the IPC fixture does; read the Host's settled Turn to establish completion. Task stdout events carry
-`runtime` so synthetic evidence stays separate from real-runtime evidence. The local `approval-code` display described
-below uses its own exact shape without `runtime`. Credentials, pairing codes, result documents
-and raw SDK errors are omitted from the event output. Operational SDK diagnostics and a generic CLI failure go to stderr.
-Keep pairing-code argv and remote-terminal history private; do not paste them into evidence.
-
-For a Host requiring E2EE pairing, also pass `--verification-secret 'VERIFICATION_SECRET'` beside `--pairing-code`.
-The member supplies that base32 secret through the same private operator channel as the code. Keep both values private,
-including argv and terminal history. The runner passes the secret to the SDK and never echoes it. An invalid secret or
-failed member verification fails closed. This mode emits one additional metadata-only event immediately after enrollment:
-
-```jsonl
-{"type":"paired","deviceId":"device-id","runtime":"stub"}
-```
-
-`paired` means the device registered its member bundle. The operator member can now verify its MAC, approve it and put
-scope keys. It precedes `ready`; for E2EE, `ready` also requires the persisted relay approver key to match the locally
-compared key. In both member and non-member runs, runtime admission opens only as `ready` is emitted; it stays closed
-while startup is still waiting for the connection. Scope-key readiness is established by the Host's capability read.
-
-For the deployed sealed canary, keep the W1 driver, member keys, Postgres/R2 credentials, bearer and tail capture on
-mini-cf, following [the deployed canary setup](src/fixtures/sealed-canary/README.md). Prepare the device with the tagged
-SDK and two-file overlay above. In mini-cf's private operator environment, optionally set `BYOK_CANARY_DEVICE` to a JSON
-object with `machine` (the configured hc machine name), `cwd` (the absolute prepared checkout path on that machine),
-`root` (that dedicated user's absolute enrollment root), and optional `macosKeychainPath` (required for mac-pro's dedicated
-acceptance keychain). W1 forwards it as the same `--macos-keychain-path` runner argument. For example, using placeholder paths:
+`limits` hold for each request of the owner with everything that follows from it. `device: null` means the only device of
+the scope. With more than one device, write the `deviceId` that a device prints when it is ready.
 
 ```sh
-export BYOK_CANARY_DEVICE='{"machine":"mac-pro","cwd":"/path/to/byok-sdk","root":"/path/to/device-root","macosKeychainPath":"/path/to/byok-p9.keychain-db"}'
-bun run --filter @byok-sdk/example-hosted-bot-collaboration-worker test \
-  src/sealed-zero-hit.test.ts -t 'owner-configured HTTPS canary'
+node --import tsx src/operator-provision-cli.ts scope my-scope --owner me --config scope.json
 ```
 
-Without this variable the driver uses its in-process daemon. With it, the driver uses `hc run --bg --on <machine>` to
-start the stub runner with `--canary-controls`, `hc send` for stdin and `hc read` for metadata. Before adding the device,
-the driver sends its public bundle, verifies the runner's code against the MAC-authenticated device registration, and
-sends `approve` (a mismatch sends `reject` and fails). Only the Host URL, pairing code, verification secret, public member
-bundle and synthetic canary content reach the device. It approves the registered member and installs scope keys from
-mini-cf, runs the sealed task and plaintext twin, then stops and removes its own hc terminal. Run each physical device
-separately and record its SDK source commit, overlay window SHA, OS identity and result independently.
+It prints the token of the owner once, and the table has only its hash. Keep it as `OWNER_TOKEN`. The same command changes a
+scope later. It makes a new token each time, and the one before stops to work.
 
-After `started`, the driver sends this single canary trigger on stdin:
+**4. Start the Worker.** Save this as `src/.dev.vars`. Git ignores the file.
+
+```sh
+HOST_SCHEMA="public"
+BYOK_TOKEN_SECRET="the output of: openssl rand -hex 32"
+HOST_ADMIN_TOKEN="local-operator"
+BYOK_S3_ENDPOINT="http://127.0.0.1:9100"
+BYOK_S3_BUCKET="byok"
+BYOK_S3_REGION="us-east-1"
+BYOK_S3_ACCESS_KEY_ID="byokminio"
+BYOK_S3_SECRET_ACCESS_KEY="byokminio"
+```
+
+```sh
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_BYOK_PG="$DATABASE_URL" \
+  bunx wrangler dev --config src/wrangler.json --port 8787 --test-scheduled
+```
+
+Nobody has made the bucket `byok` here. The steps below do not need it: only a large result or a file goes there.
+
+**5. Make the Bot, start the clock and get a code for a device**, in another terminal. On Cloudflare the cron starts the
+clock.
+
+```sh
+post() { curl -s "http://127.0.0.1:8787$1" -H "authorization: Bearer $2" -H 'content-type: application/json' -d "$3"; }
+post /host/bots local-operator '{"scope":"my-scope"}'
+curl -s 'http://127.0.0.1:8787/__scheduled?cron=*+*+*+*+*'
+post /host/pairing-code local-operator '{"scope":"my-scope"}'
+```
+
+**6. Start the device** with this code, in a third terminal. `stub` runs no model: you give the answers.
+
+```sh
+node --import tsx src/device-runner.ts --server-url http://127.0.0.1:8787 --pairing-code CODE --root /tmp/my-device --runtime stub
+```
+
+**7. Write to the Bot.** Its main thread has the id `<bot>/main`.
+
+```sh
+post /host/input "$OWNER_TOKEN" '{"threadId":"main/main","key":"1","request":"Hello"}'
+```
+
+The device prints `{"type":"started","taskId":"…"}`. End the task there with one line, and read the answer:
 
 ```jsonl
-{"type":"canary","taskId":"task-id","text":"synthetic-canary","sealed":true}
+{"type":"finish","taskId":"…","document":{}}
 ```
 
-With `--runtime stub --canary-controls`, this checks the opened instruction, emits progress, waits for `Steer synthetic-canary`, requests
-`Approve synthetic-canary`, and requires approval. It writes a fixed `notes.txt` artifact, emits two bounded progress
-events to exercise terminal object spill, submits `{ "text": "synthetic-canary" }`, and waits for local task cleanup
-before `finished`. The Host driver supplies the steer and approval through the existing sealed canary RPCs. Set
-`sealed` to `false` for the plaintext twin's smaller progress events. Missing sessions, mismatched input, refused
-approval, timeout or interruption fail the run. The command adds no content-bearing output event; the existing
-`ready/started/finished/error` shapes stay the same. Each command runs sequentially; Ctrl-C/SIGTERM interrupts a pending
-canary, while a stdin `stop` follows the current command. This synthetic probe makes no model call. The default stub
-retains its original non-interactive capabilities; only explicit canary modes select the scripted adapter. The two
-canary flags are mutually exclusive and valid only with `--runtime stub`.
-
-For the browser member's separate round trip, add `--stub-canary` with `--runtime stub`. This opt-in mode sets
-`agentMemoryMcp: 'off'` so the SDK does not prepend Agent-memory guidance to the opened instruction. It automatically
-submits `{ "text": instruction }` for each admitted instruction task, using the instruction bytes the daemon opened.
-It needs no stdin `finish` or canary trigger. Its extra event hashes exactly the UTF-8 instruction bytes:
-
-```jsonl
-{"type":"canary-result","taskId":"task-id","sha256":"64-lowercase-hex-digits","runtime":"stub"}
+```sh
+post /host/threads "$OWNER_TOKEN" '{}'
 ```
 
-The browser compares that digest with its decrypted C3 `document.text`. The terminal summary can differ because the
-stub emits the JSON result document as progress. `finished` still follows the daemon's completed event; a digest event
-alone does not prove Host completion. Prepared launches are refused by this mode. The flag is invalid with
-`--runtime real`. With the flag off, the runner continues waiting for stdin controls.
+With `--runtime real` the device starts the agents that are installed on the computer, and they use your account. Write the
+id of one, for example `codex`, as `harness` into `scope.json`, and repeat step 3 and `/host/bots`.
 
-Whenever `--verification-secret` is given, in stub or real mode, the runner registers its device member, emits `paired`,
-and pauses before `daemon.start()`. Copy the browser member's **public** bundle JSON from the page into the device's local
-stdin, using this command (the placeholder denotes the actual JSON object):
+## Routes
 
-```jsonl
-{"type":"member-bundle","bundle":{"v":1,"memberId":"...","signingPublicJwk":{"kty":"EC","crv":"P-256","x":"...","y":"..."},"kemPublicJwk":{"kty":"EC","crv":"P-256","x":"...","y":"..."},"kemEpoch":1,"kemSig":"..."}}
-```
+All below `/host/` are `POST` with a JSON object. A refusal is `{ "error": "<code>" }` with 400, 401, 404 or 409. A 500 says
+nothing more than `internal`.
 
-The runner validates the complete public bundle and its self-signature, rejecting private key fields and unexpected
-fields. It reads only the tenant id and public device bundle from the local SQLite `member.db` state store and emits exactly:
+| Route | Who | Body | What it does |
+| --- | --- | --- | --- |
+| `/byok/*` | device | - | the routes of the SDK |
+| `/host/input` | owner | `threadId`, `key`, `request` | a message for a Bot. The same `key` again gives the same `turnId` and sends nothing. Messages to a thread that is busy share one turn |
+| `/host/cancel` | owner | `turnId` | stops a turn |
+| `/host/threads` | owner | - | the Bots with their threads |
+| `/host/turns` | owner | `threadId` | the newest turns of a thread with answers, questions and cards |
+| `/host/decide` | owner | `cardId`, `digest`, `verdict` | `approve` or `reject`. `digest` is of the card that the owner has seen |
+| `/host/pairing-code` | operator | `scope` | a code with which one device can pair |
+| `/host/bots` | operator | `scope` | makes the Bots of the scope as its row describes them. **Call it after each change of the row** |
+| `/host/passes` | operator | - | does at once what is due, but for the actions |
 
-```jsonl
-{"type":"approval-code","code":"50 decimal digits without spaces"}
-```
+The owner has the token of his scope, and the operator has `HOST_ADMIN_TOKEN`. In your product the owner comes from your own
+login. `Turns.command` can do more than these routes, for example answer a question of a Bot, and `Routines` and `Dreaming`
+have what a person changes about routines and nights.
 
-Compare these digits with the page's ten groups of five **before** confirming either side. On a match, send
-`{"type":"approve"}` to the device, then confirm on the page so it signs `add(device)` and relays the client MAC.
-The device can now start and resume member verification. Before emitting `ready`, it reads the public persisted
-`anchor.approverSigningPublicJwk` and compares its canonical `kty/crv/x/y` fields with the approved key; a different or
-missing anchor stops the daemon and emits a fixed error. A successful binding alone does not open admission: the
-single admission gate stays pending until the connection is open and `ready` is emitted, for both member and non-member
-runs. Before that, `prepare()` returns `member binding pending` with `retryable:false`; any failed `start()` or `pair()`,
-including a binding failure, abort, SDK rejection or readiness failure, closes the gate with `member binding failed`
-and `retryable:false` before rethrowing. `stop()` also closes it.
-Submit work only after `ready`: tasks offered before it are terminally declined and are not retried.
-A sealed offer may still be opened in process memory before this refusal; nothing leaves the
-process and no runtime starts. On a mismatch send `{"type":"reject"}`; the
-runner stops before daemon startup or member relay acceptance. `approve` without a successful comparison, a second
-bundle or task controls during the comparison fails closed. Keep this code on the device's local operator display;
-do not send it to the browser or include it in evidence. The SDK's 10-minute pairing-verification TTL runs during this
-pause: a slow operator fails closed and must pair again. The runner imports the SDK TTL from the pinned internal
-module and measures the deadline from initiating pairing, never extending it. Binding waits remain interruptible by
-Ctrl-C/SIGTERM. Discard the device root after a binding failure: its persisted anchor must never be resumed.
+## When the Host works
 
-This comparison uses SDK-internal `DeviceMemberRecords` and the credential provider through source imports from the
-pinned checkout. It reads only the public SQLite member state (`member.db`), never the private `member-keys` entry or pairing-secret entry. The
-public `@byok-sdk/wire/sealed-payload` parser and fingerprint function are resolved through the installed device package's
-dependency. Missing modules or an incompatible/missing local record fail with a fixed comparison diagnostic. This is
-an example overlay pinned to the checkout above; no SDK export or wire shape changes. The remote W1 driver follows
-this same comparison gate.
+Everything that waits is a row with a time. `Host.work` does what is due, in all scopes. Two things call it:
 
-For an explicitly approved real-runtime run, change only `--runtime stub` to `--runtime real` in the commands above.
-That selects the SDK's bundled runtime adapters (Pi, Claude and Codex); the Host's execution template selects the
-runtime and model, and the runtime must already be installed and authenticated on the device. The runner makes no
-model call during setup. A real task completes through its runtime, and `finished` follows the daemon's completed
-event. A stdin `finish` in real mode stops the daemon and exits the runner with status 1. Failures and cancellations
-emit an `error` event with the task id and fixed text.
-This CLI does not grant approval for model calls or establish cross-device acceptance evidence.
+- **A request that brought something new**, for example a message or the report of a device. It happens after the response, in
+  `ctx.waitUntil`, so nobody waits for it.
+- **The clock.** `HostClock` is one Durable Object with one alarm. The alarm comes every `H_CLOCK_MS`, and earlier when
+  something is due earlier. It is what starts routines, and it makes up for a pass after a request that got lost: it also
+  tries again each turn that could not start, for example for want of a device.
 
-Send `{"type":"stop"}` on stdin, close stdin, or press Ctrl-C to stop and release the daemon. SIGTERM also stops it.
-Keep stdin open while driving the Host from another terminal. A TTY enters raw mode before reading controls to disable
-echo; its original mode is restored on success, error and interruption. Ctrl-C/Ctrl-D still stop the runner. Malformed
-arguments or commands exit nonzero without echoing their contents. The original `device.child.ts` remains the test-only IPC entry with synthetic identities and
-in-memory custody; both entries share task and event logic in `device-session.ts`.
+The limits of Cloudflare that this is made for, from its documentation in December 2026:
+
+| Limit | What follows |
+| --- | --- |
+| `waitUntil` ends 30 seconds after the response | a pass after a request carries out no action |
+| an alarm may work for 15 minutes | the clock carries out the actions |
+| two alarms of one Durable Object never overlap | while an action works, routines wait. Messages do not, because their passes run elsewhere |
+| an alarm that throws is tried again up to six times | the clock logs a failure and does not throw |
+| an instance can end at any time | the next alarm is set before the work begins, so there always is one |
+| a Durable Object has one alarm | a call for an earlier time moves it, and nothing moves it to a later one |
+
+What failed stays due. The clock then waits at least five seconds, so nothing fails in a loop, and one scope that fails does
+not stop the others.
+
+Two crons are in `wrangler.json`. `* * * * *` sets the clock going when it has no alarm, for example after a deployment.
+`17 * * * *` cleans up: the words of runs that ended 30 days ago, uploads that nobody names, and what a revoked device left.
+
+### Actions
+
+`BoardNote` in `product.ts` is an action. The Host stores that it begins, calls `run`, and stores how it ended. When the
+instance ends in between, nobody knows whether it happened. So the Host never calls `run` again. It asks `find`, which looks
+in the other system for the id of the call. `find` says `unknown` as long as something that was sent can still arrive.
+
+**Long actions.** The clock is there for all scopes, so the action here has ten seconds. When yours can take minutes, give
+each one a Durable Object of its own: keep the `Approved` of `Turns.advance` in its storage, set its alarm to now, and call
+`Turns.act` there. `act` can be repeated at any time.
+
+An approved action starts at the alarm that `/host/decide` asks for. In rare cases a pass after another request sees the card
+first. Then the action starts a minute later.
+
+## Put it on Cloudflare
+
+This makes resources that cost money.
+
+1. Make the tables as in step 2, with the address of your Postgres. Give the Worker a role of its own, with the schema of the
+   SDK as its `search_path`.
+2. Make a Hyperdrive **without query cache**, because the Host reads what it has just written:
+   `npx wrangler hyperdrive create my-host --connection-string="…" --caching-disabled`. Write its id into `wrangler.json`.
+3. Make an R2 bucket and an API token for it. The Host uses the S3 API of R2, because devices upload with signed addresses.
+4. Put the variables below into `wrangler.json`, and set each secret with
+   `npx wrangler secret put <NAME> --config src/wrangler.json`.
+5. `npx wrangler deploy --config src/wrangler.json`. The clock starts within a minute.
+
+| Name | Kind | What it is |
+| --- | --- | --- |
+| `BYOK_PG` | Hyperdrive | Postgres |
+| `HOST_CLOCK` | Durable Object | the clock |
+| `HOST_SCHEMA` | variable | the schema of the table `host_scope` |
+| `BYOK_TOKEN_SECRET` | **secret** | lowercase hex. It signs the tokens of the devices. A new one ends all of them, and each device gets another |
+| `HOST_ADMIN_TOKEN` | **secret** | the token of the operator |
+| `BYOK_S3_ENDPOINT`, `BYOK_S3_BUCKET`, `BYOK_S3_REGION` | variable | the bucket |
+| `BYOK_S3_ACCESS_KEY_ID`, `BYOK_S3_SECRET_ACCESS_KEY` | **secret** | the API token of the bucket |
+| `H_CLOCK_MS` | variable, optional | the longest time between two alarms, 1 to 15 000. 10 000 when it is not set |
+
+The log has no words of a user, a Bot or a device. For an error it has the name and the code, never the message: a Postgres
+error can quote a whole row. Keep it like that when you add to it.
+
+## The device
+
+`device-runner.ts` is a device for the command line. A product for ordinary people ships an app instead, with
+`@byok-sdk/device` in it.
+
+It writes one JSON object per line: `ready`, `started`, `finished` and `error`. None has the content of a task. On its input
+it takes `{"type":"finish","taskId":"…","document":{…}}`, for `stub` only, and `{"type":"stop"}`. The end of the input and
+Ctrl-C stop it too. The log of the SDK goes to stderr.
+
+The key of the device is in the Keychain of macOS or the Credential Manager of Windows. `--macos-keychain-path` takes another
+keychain. `--root` is where the homes of the Bots are.
+
+The egress policy in `product.ts` is on both sides. A device takes no work with another one.
 
 ## Tests
 
-The suites need the substrate of `docker-compose.test.yml` and an opt-in, because they start `wrangler dev`:
-
 ```sh
 docker compose -f docker-compose.test.yml up -d --wait
-export BYOK_TEST_WORKER_DATAPLANE=1
-export BYOK_TEST_POSTGRES_URL=postgres://byok:byok@127.0.0.1:5433/byok_test
-export BYOK_TEST_S3_ENDPOINT=http://127.0.0.1:9100
+export BYOK_TEST_POSTGRES_URL=postgres://byok:byok@127.0.0.1:5433/byok_test BYOK_TEST_S3_ENDPOINT=http://127.0.0.1:9100
+export BYOK_TEST_WORKER_DATAPLANE=1 # for the suites that start workerd and devices
 bun run --filter @byok-sdk/example-hosted-bot-collaboration-worker test
 ```
 
-Without the opt-in they skip. CI's `dataplane` job sets `BYOK_REQUIRE_WORKER_DATAPLANE=1`, which turns an unmet gate into
-a failure (`src/ci.test.ts` pins that step). Each run has its own Postgres role and schemas, and drops them.
+Without the variables the suites that need them are skipped. In CI, `BYOK_REQUIRE_WORKER_DATAPLANE=1` makes that an error.
+`worker-harness.test.ts` needs no variable: it always starts `wrangler dev`, without a database.
 
-`src/packed-cases.ts` is not part of these suites: `scripts/release/packed-examples.mjs` runs it on the packed npm
-packages, outside the repository, against the same substrate.
-
-- `worker.test.ts`: one owner Turn through the command entry, a pass, a device process and a pass, with one offer row and
-  one command record; a request with no valid owner session writes nothing; a board row written after
-  `/byok/board/stream` returned its headers arrives as `event: board` (the stream keeps its pools); requests do not
-  arm the clock, the cron trigger does, and then its alarm runs passes. `body-lifetime.test.ts` checks the release on
-  body end, error and cancel.
-- `clock.test.ts` (H4): each test arms the clock once through the cron route, then reaches its subject with notifications
-  dropped and no `/host/passes` call, so only an alarm pass can do the work. A
-  routine slot fires as `scheduled` within the K8 late bound and its Turn is offered; a duplicate alarm (two passes at
-  once) records one occurrence and makes one offer; an instance lost mid-alarm after the routine Turn's submit leaves one
-  occurrence and one offer, and the next instance's stored alarm reads the offer back; a coalesced input batch seals with
-  reason `window` within a minute of its seal time; dropped alarms leave a due batch open, and the next alarm seals it.
-- `sealed.test.ts` (#953): an owner creates a sealed routine through `/host/sealed-routine`, and its occurrence goes to
-  `submitSealedAgentExecution`, not `submit`. The device has no E2EE member keyring, so the SDK refuses the sealed offer
-  before its mailbox append (`sealed-content-v2`), and no mailbox row is written. Also an untried intent that reaches
-  its wait time ends `expired` in the submitter, and its Turn ends in the same pass. A reseal through
-  `/host/sealed-routine/reseal` with no open occurrence replaces version 1 with version 2 at once. A request with no
-  session or an unknown one gets 401, and another scope's owner acts only in its own scope; neither writes anything here.
-- `faults.test.ts`: a lost notification (the alarm passes find the work); a duplicate notification (one submit, one
-  outcome); an instance destroyed after the SDK accepted a submit (the next instance reads the offer back and submits
-  nothing new); an instance destroyed after it read a device terminal (the next one applies the outcome once); a scope
-  whose sync throws is retried on every pass while the other scopes go on.
-- `two-devices.test.ts`: two device processes, each with its own pairing, store dir and Agent home. Bot A runs on device 1
-  and Bot B runs on device 2 (including an executor thread opened by Bot B whose completion reports back via `thread_report`).
-  Each Turn runs once on its Bot's device, with one outcome and one reply record. Also an instance destroyed after the consumer committed a
-  reply: the decision and its record stay. The same file tests runner argument/command validation, sealed pairing and canary controls, the hc driver adapter,
-  shutdown and real adapter event forwarding without a model call. Its local runner case drives stdin/stdout against the Worker Host,
-  checks an OS-derived machine id and uses a disposable macOS keychain (in-memory test custody on other platforms).
-
-A kill is SIGKILL to wrangler and workerd with no grace, so nothing in the Worker runs after it. A restart of the same
-scope keeps the local storage dir (`--persist-to`), so the clock keeps its alarm, as Durable Object storage does on
-Cloudflare: local workerd fires a stored alarm after a restart with no request. The device processes
-(`src/device.child.ts`) run the K8 stub adapter as a synthetic runtime. Their machine identities are synthetic.
-
-## Evidence
-
-Results are given per row and never merged into one PASS. `VALIDATION.md` of `packages/bot-collaboration` is not changed
-here; its two rows stay OPEN.
-
-Each row's result is recorded in its PR, with the commit and the CI run.
-
-| Row | Evidence here | What it still needs |
+| File | What it shows | Needs |
 | --- | --- | --- |
-| Node H (D2) | `examples/hosted-bot-collaboration` on Node and Postgres (D2's suites) | none from this lane |
-| Worker H, local workerd | `worker.test.ts`, `faults.test.ts`, `clock.test.ts`, `sealed.test.ts` on local workerd; deployed acceptance targets PlanetScale Postgres 18. The local compose evidence uses Postgres 17 and the compose S3 endpoint | a deployment: real Hyperdrive (transaction pooling, the connection limit per invocation), R2 over its S3 endpoint, Durable Object alarms on Cloudflare (at-least-once delivery, retries, placement), cron on Cloudflare (the clock's start and recovery path), isolate eviction by Cloudflare, and a sealed routine run on a device with the hosted E2EE member setup |
-| Two device processes, one Host | `two-devices.test.ts`, synthetic runtime, one computer | two physical computers (macOS and Windows), each with its own OS user and network path |
-| Real runtime multi-device run | none: no paid runtime call is approved | one two-device run with real runtimes, each call approved by the maintainer, recorded apart from the synthetic results |
+| `host.test.ts` | the handlers in one process: a turn, a thread and its report, an action that is cut off, one scope that fails, refusals, clean-up | Postgres |
+| `worker.test.ts` | the command line of the operator; one turn, the board stream and the cron on `workerd` | Postgres; `workerd` |
+| `clock.test.ts` | the alarm alone: a routine, two alarms at once, an instance lost in the alarm, lost alarms | `workerd` |
+| `faults.test.ts` | a pass that is lost or doubled, an instance killed after an offer and after an end, one scope that fails | `workerd` |
+| `two-devices.test.ts` | the command line of the device; two devices for two Bots, a restart while both work | nothing; `workerd` |
+| `worker-harness.test.ts` | the start of `wrangler dev` for the tests: its port, and that the right server answers | `workerd` |
+| `packed-cases.ts` | the example with the packed npm packages, started by `scripts/release/packed-examples.mjs` | `workerd` |
+| `src/browser/` | the encryption of the wire in three browsers, see [its README](src/browser/README.md) | browsers |
 
-### For `packages/bot-collaboration/VALIDATION.md`
+The faults come from `faults.test-support.ts` through the `Seams` of `clock.ts`. The Worker that you deploy has none.
 
-Proposed text for lane K8 or the coordinator to apply. The status stays OPEN:
+### What the tests show
 
-- "Two Topology L Host processes": the D3 lane ran two device processes against one H Host on local workerd
-  (`examples/hosted-bot-collaboration-worker/src/two-devices.test.ts`). That is the H topology with a synthetic runtime;
-  it is not evidence for two L Host processes, which stay out of the first release (#606 O4).
-- "Two physical computers": still needs the same scenario on a macOS and a Windows computer against a deployed H Host,
-  then one chain with real runtimes. Two processes on one computer with synthetic machine identities do not prove it.
-
-## Limits
-
-- Local Hyperdrive is a direct connection, so these runs cannot show a transaction-pooling fault. The H store was checked
-  by reading it: every statement runs in `inSchema` (`BEGIN`, `SET LOCAL search_path`, `COMMIT`), `migrate()` uses
-  `pg_advisory_xact_lock`, and there is no `LISTEN`, session `SET`, named prepared statement or temp table.
-- R2: the SDK object path is the S3 API (`R2CloudBlobStore`, presigned URLs that the device uploads to). Miniflare's R2
-  is a binding with no S3 endpoint, so the tests use the compose S3 endpoint, as `packages/store/worker-smoke/`
-  does. No scenario here stores an object.
-- A failing scope or routine waits out H's backoff (`scope.retry_at`, `routine.retry_at`), which every invocation reads
-  from Postgres. The Worker uses H's default of 60 s; `faults.test.ts` shows that the next pass does not retry a failed
-  scope. H's own tests cover the retry after the wait.
-- One clock for the whole deployment. Each alarm pass reads every scope's due rows: at most 100 routine fires and 100 due
-  syncs a pass, so about 10 of each a second at the default 10 s. A slot or due step is late by up to `H_CLOCK_MS` plus
-  the time of the pass before it. At 10x scopes the pass grows (the due scan, one sync per due scope), so lateness climbs toward the K8 late bound (60 s), past which a slot fires as `catch_up` with an
-  occurrence key that differs from L's. Requests never reach the clock object: only the alarm and the once-a-minute
-  arm-only cron do, so an alarm that is gone is replaced within a minute, with or without traffic. The next step is an
-  alarm per scope: each scope's object sets its alarm to its own next due time and passes only its own rows.
-- The H bundle uses only Workers-portable `@byok-sdk/*` entries (`@byok-sdk/host`, `@byok-sdk/store/postgres`, `@byok-sdk/bot-collaboration`, `@byok-sdk/wire`, `@byok-sdk/kernel`) and `node:crypto` under `nodejs_compat` (zero `node:sqlite`, `node:http`, or `node:child_process`).
+They run on local `workerd` with Postgres 17 and an S3 server, with a runtime that calls no model, and with all devices on one
+computer. They do not show how Cloudflare ends an instance, how Hyperdrive behaves under load, R2 itself, or two real
+computers.

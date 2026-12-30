@@ -70,7 +70,7 @@ const WARNING_NUMERATOR = 80n;
 const WARNING_DENOMINATOR = 100n;
 
 const ENTITLEMENT_COLUMNS =
-  'tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id, downgrade_grace_until';
+  'tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, downgrade_grace_until';
 
 const RESERVATION_COLUMNS =
   'tenant_id, reservation_id, state, kind, expected_bytes, content_hash, content_type, created_at, expires_at, settled_at, deduplicated';
@@ -84,8 +84,6 @@ interface EntitlementRow {
   readonly hard_limit_bytes: bigint;
   readonly max_object_bytes: bigint;
   readonly max_inline_bytes: bigint;
-  readonly mailbox_limit_bytes: bigint;
-  readonly retention_policy_id: string;
   readonly downgrade_grace_until: string | null;
 }
 
@@ -118,8 +116,6 @@ function toEntitlement(row: EntitlementRow): TenantStorageEntitlement {
     hardLimitBytes: row.hard_limit_bytes,
     maxObjectBytes: row.max_object_bytes,
     maxInlineBytes: row.max_inline_bytes,
-    mailboxLimitBytes: row.mailbox_limit_bytes,
-    retentionPolicyId: row.retention_policy_id,
     ...(row.downgrade_grace_until === null
       ? {}
       : { downgradeGraceUntil: row.downgrade_grace_until }),
@@ -203,20 +199,18 @@ export class PostgresQuotaStore implements QuotaStore {
     const applied = await this.#pool.query<EntitlementRow>(
       `WITH applied AS (
          INSERT INTO storage_entitlement (${ENTITLEMENT_COLUMNS})
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (tenant_id) DO UPDATE
             SET version               = EXCLUDED.version,
                 hard_limit_bytes      = EXCLUDED.hard_limit_bytes,
                 max_object_bytes      = EXCLUDED.max_object_bytes,
                 max_inline_bytes      = EXCLUDED.max_inline_bytes,
-                mailbox_limit_bytes   = EXCLUDED.mailbox_limit_bytes,
-                retention_policy_id   = EXCLUDED.retention_policy_id,
                 downgrade_grace_until = EXCLUDED.downgrade_grace_until
           WHERE storage_entitlement.version < EXCLUDED.version
          RETURNING ${ENTITLEMENT_COLUMNS}
        ), seeded AS (
          INSERT INTO storage_usage (tenant_id, updated_at)
-         SELECT $1, $9 FROM applied
+         SELECT $1, $7 FROM applied
          ON CONFLICT (tenant_id) DO NOTHING
          RETURNING 1
        )
@@ -227,8 +221,6 @@ export class PostgresQuotaStore implements QuotaStore {
         input.hardLimitBytes,
         input.maxObjectBytes,
         input.maxInlineBytes,
-        input.mailboxLimitBytes,
-        input.retentionPolicyId,
         input.downgradeGraceUntil ?? null,
         this.#now(),
       ],

@@ -17,7 +17,7 @@ async function save(enabled: boolean): Promise<string | null> {
   }
 }
 
-/** The way to the switch from work that waits or ended because no Bot may work without asking (`reason` is K8's or the device's code). */
+/** The way to the switch from work that waits or ended because no Bot may work without asking (`reason` is the Host's or the device's code). */
 export function RunWithoutAskingLink(props: { testID: string; reason: string | undefined }) {
   return (
     <If when={props.reason === "tool_authorization_unsupported"}>

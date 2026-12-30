@@ -59,6 +59,8 @@ SDK 基线：`7c0bbebc720de5bebb13b7529ad161b9c19f03bb`。第一版随 [PR #685]
 
 ## 2. P1：现状与真实边界
 
+> **修订**（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）：本节是写作时的状态。表、行号和 `ByokCloud` 的调用已经换掉，谁能读到什么以 [security.md](../security.md#hosted-surface-threat-model) 为准。
+
 ### 2.0 托管 wire 地图
 
 托管 wire 由三个包承载。`@byok-sdk/protocol` 定义 envelope 和 payload schema。`@byok-sdk/cloud` 注册路由，处理 inbound。`@byok-sdk/cloud-dataplane` 把数据存进 Postgres 和 R2。
@@ -273,9 +275,11 @@ v1 的范围（§14 D17）：只交付 C1 和 C3，C2 按需开启。下面三�
 
 ### 6.3 Host 发起的 routine 任务
 
-- K4 的 routine 由 Host 调度。每个 occurrence 的每次执行都是新的 SDK task，taskId 由 K4 core 分配（`docs/host-execution-core.md:13-19`、`:64`）。在 H 里，调度在 Host 服务上运行（`docs/host-execution-core.md:25`）。occurrence 发生时不一定有成员在线。AAD 和 MAC 都绑定 taskId（§8.2、§9.1），所以成员事先封装的 C1 不能在下一个 occurrence 上复用。
+> **修订**（2026-12-29，[ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 7 条）：`@byok-sdk/bot-collaboration` 不再有密封的例行任务，它的例行任务只有明文。下面是 wire 上模板消息的设计；wire 和设备端的校验没有变。产品要让 Host 看不到例行任务的内容，就由成员的客户端到点密封并下发普通的密封任务。
+
+- K4 的 routine 由 Host 调度。每个 occurrence 的每次执行都是新的 SDK task，taskId 由当时的执行核心分配。在 H 里，调度在 Host 服务上运行。occurrence 发生时不一定有成员在线。AAD 和 MAC 都绑定 taskId（§8.2、§9.1），所以成员事先封装的 C1 不能在下一个 occurrence 上复用。
 - 决定：成员封装一份 routine 模板（§14 D15）。模板只含成员写的 routine 输入，例如 AiphaBee 复核提到的 S10 watchlist routine。K8 示例（#953）在 #925 加上明文 Host 字段之前，把 K8 Turn frame 一起封进模板，所以 sealed Turn 没有 ContextPack；#925 之后 frame 改放明文字段。
-- 模板身份是 `routineId` 加 `definitionVersion`，与 K4 occurrence key 用同一对值（`docs/host-execution-core.md:176`）。消息族为 `routine.template`。模板的 AAD 和 MAC 用这个身份代替 taskId，不带目标 `deviceId`。AAD 另外绑定 `agentRef`、成员设定的到期时间 `notAfter`，以及成员为这个 routine 选的类别 `categories`。
+- 模板身份是 `routineId` 加 `definitionVersion`，与例行任务某一次的 key 用同一对值。消息族为 `routine.template`。模板的 AAD 和 MAC 用这个身份代替 taskId，不带目标 `deviceId`。AAD 另外绑定 `agentRef`、成员设定的到期时间 `notAfter`，以及成员为这个 routine 选的类别 `categories`。
 - Host 把模板密文与 routine 定义存在一起。每次执行的 offer 把模板原样放在 `sealed` 成员里，再加一个明文的 `routineRef: { routineId, definitionVersion, notAfter }`。AAD 绑定 `notAfter`，设备要用它重建 AAD，所以它以明文传输。`definitionVersion` 是整数，`notAfter` 是 core 绑定的规范 UTC 时刻。只有 `task.offer_for_agent_with_egress_fresh_sealed` 带 `routineRef`，而且这个 offer 必须加密 `task-input`。offer 的 `sealing.epoch` 取模板的 epoch。Host 组装的内容按 §6.2 放在明文字段里。
 - 设备校验：消息族是 `routine.template`；AAD 身份等于 `routineRef`；`agentRef` 相同；offer 的 `sealing.categories` 等于模板的 `categories`，否则 AEAD 校验失败，返回 `sealed_open_failed`（与 §6.2 的降级保护相同）；没有过 `notAfter`，否则返回 `sealing_policy_mismatch`，Host 不检查这一项；解密后 MAC 相符。任何一项不符，设备做非重试 decline。
 - 幂等不变：offer 仍以 taskId 为身份。比较投影带 `routineRef` 和模板的 `contentMac`。同一 taskId 换了模板，返回 `coordination_input_invalid`。
@@ -530,6 +534,8 @@ MAC 只依赖 scope、epoch、类别、消息族、身份和明文，与 salt �
 
 ### 9.2 比较规则
 
+> **修订**（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）：只有 steer 还用比较投影。offer 与 byok-rust 一致，比较整个请求：同一 run id 下，重新封装的相同内容也返回 `RunIdReusedError`，所以发送方只封装一次，重试时发送同一份字节。§13.2 里幂等的那一条同样以此为准。
+
 - Host 比较「比较投影」：payload 的明文字段，加上 `sealed` 的 `v`、`suite`、`category`、`scope`、`paddedLength` 和 `contentMac`。salt、nonce、`sig`、密文、`ciphertextRef` 和 `sender` 不参与比较。
 - 投影相同时按重复处理，保留第一份密文。Host 用 receipt 里的第一份密文物化 mailbox 行，所以 `readTaskOffer` 和设备收到同一份字节。
 - 投影不同时，同一 taskId 返回 `coordination_input_invalid`，错误代码不变。其他位置沿用各自现有的冲突代码。
@@ -637,6 +643,8 @@ identity receipt 是防重放的 fence，同时保存了正文，而且永不过
 - E5b-1 的 Host 部分（owner batch §50g A、§50h A）：Host 在追加链条目的同一个事务里识别 `op: 'shred'`（协议把它的主体限定为严格的 `{ scopeId }`），先删这个 scope 的 key package，再删它的 epoch，把 scope 记进 `e2ee_scope_shred`（迁移 0028），并写 `e2ee-scope-shred:<scopeId>` 审计 receipt。之后对这个 scope 的 key package 写入返回 409 `e2ee_scope_shredded`。Postgres 里 shred 和写入都先拿 `(tenant, scope)` 的事务 advisory 锁。Host 不验签名，`docs/security.md` 记录了这个代价。
 
 ### 11.3 scoped row-delete（脱敏删除）
+
+> **修订**（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）：`redactTasks` 和 mailbox 的正文行已删除。给设备的消息只是对行的引用，正文在 run 的请求和行里。`Runs.redact` 删一个已结束 run 的正文，`Runs.clean` 按期限做同样的事，留下的是没有正文的结局和请求的 SHA-256。现状见 [security.md](../security.md#deletion-paths)。
 
 - 新增 control-plane 操作，例如 `redactTasks(tenant, { taskIds })` 和 `redactScope(tenant, { scopeId })`。
 - 操作把正文列换成无正文的 tombstone，保留 key、摘要、长度、时间、状态和 disposition。它删除只被这些行引用的 R2 对象，并写一条审计 receipt。
@@ -791,7 +799,7 @@ identity receipt 是防重放的 fence，同时保存了正文，而且永不过
   - 查找 canary 的 UTF-8、JSON 转义和 hex 形式。base64 和 base64url 形式按三种字节偏移各生成一次；也可以先解码能解码的列，再查找。
   - 测试有一份期望清单，它断言两件事：扫描命中的 `(表, 列)` 集合等于清单；`docs/security.md` 的表格列出同一个集合。以后新增存内容的列而不更新清单和文档，测试就失败。
   - 摘要列不会命中 canary。`docs/security.md` 把它们单独列出（§9.3）。
-  - S0-b 的清单只记明文任务，以后也不改。E6 另跑一次加密任务：`examples/hosted-bot-collaboration/src/sealed-zero-hit.test.ts` 用真 daemon 经 E2EE 配对，跑加密任务和同形状的明文孪生，复用 S0 的扫描器。加密 canary 必须零命中，密文落点要等于 `docs/security.md` 的 `hosted-sealed-inventory` 块，成员要能打开 Host 读接口返回的密文。这是 #654 需求 5 的测量部分。
+  - S0-b 的清单只记明文任务，以后也不改。E6 另跑一次加密任务：`packages/store/src/__tests__/hosted-sealed-inventory.test.ts` 用真的密封代码跑加密任务和同形状的明文孪生，复用 S0 的扫描器。加密 canary 必须零命中，密文落点要等于 `docs/security.md` 的 `hosted-sealed-inventory` 块，成员要能打开 Host 读接口返回的密文。这是 #654 需求 5 的测量部分。
 
 S0-b 是已有测试目录里的一个新文件，预计不改 CI 映射。实现时在 PR 里确认。
 

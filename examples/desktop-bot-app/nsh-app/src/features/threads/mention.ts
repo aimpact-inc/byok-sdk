@@ -4,7 +4,7 @@ export interface MentionTarget {
   readonly name: string;
 }
 
-/** The longest query an `@` takes: K8's limit of a thread title (ADR-057, `THREAD_TITLE_MAX_LENGTH`). */
+/** The longest query an `@` takes: the Host's limit of a thread title (ADR-057, `THREAD_TITLE_MAX_LENGTH`). */
 const QUERY_MAX = 80;
 
 /** The last index of any of `marks` in `text`, or -1. */

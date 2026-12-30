@@ -24,6 +24,10 @@ const InstalledPluginRecordSchema = z.strictObject({
   description: z.string().optional(),
   directory: z.string().refine(value => path.isAbsolute(value), 'directory must be an absolute path'),
   enabled: z.boolean(),
+  /** Of the installed package. A record of an older version of the app has none. */
+  digest: z.string().min(1).optional(),
+  /** The install has begun to change something and has not come to its end. */
+  unfinished: z.literal(true).optional(),
   servers: z.array(PluginServerSchema),
   problems: z.array(PluginProblemSchema),
 });

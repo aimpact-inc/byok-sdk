@@ -11,14 +11,6 @@
  * means, so no route can be written that accepts the undomained form. There
  * is deliberately no dual mode and no grace window — a device on the old
  * encoding re-pairs.
- *
- * The domain literal itself lives in `@byok-sdk/core` (`src/pairing.ts`): the
- * daemon must not be able to tell self-hosted from hosted, and three copies
- * each commented as byte-identical to the other two were a drift hazard, not a
- * design. Importing the constant from the package all three ends already depend
- * on is not the same as importing the server — parity of *behavior* is still
- * asserted by behavior tests, and this package still has no `@byok-sdk/server`
- * edge. Re-exported so this module's public surface is unchanged.
  */
 import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';
 import type { CloudCrypto } from '@byok-sdk/store';

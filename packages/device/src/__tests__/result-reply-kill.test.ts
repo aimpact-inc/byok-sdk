@@ -4,12 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
+import { runId } from '@byok-sdk/kernel';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 import { AgentMessageOutbox } from '../daemon/agent-message-outbox';
 import { InMemoryDeviceCredentialBackend } from '../../../platform/src/__tests__/fixtures/credential-backend';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { firstAttempt, now, submitAgentRun } from './fixtures/agent-run';
 import { startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -34,11 +36,15 @@ it.skipIf(process.platform === 'win32').each([
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-result-reply-kill-'));
   const bundle = path.join(root, 'daemon.mjs');
   execFileSync('bun', ['build', fileURLToPath(new URL('./fixtures/result-reply-kill-daemon.ts', import.meta.url)), journalWorkerBunConfig(root), '--target=node', '--outfile', bundle], { stdio: 'pipe' });
+  const run = runId('reply-accepted-then-killed');
+  const taskId = firstAttempt(run);
   const consumed: string[] = [];
   const terminalPresentAtConsumption: boolean[] = [];
-  server = await startRealServer({ productId: 'result-reply-kill', storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 30,
+  const terminalOf = () => server!.host.runs.terminal(server!.host.tenant, taskId);
+  const messageOf = () => server!.host.runs.agentMessage(server!.host.tenant, taskId);
+  server = await startRealServer({ productId: 'result-reply-kill', longPollHoldMs: 30,
     agentMessage: { consume: async ({ payload }) => {
-      terminalPresentAtConsumption.push((await server!.byok.tasks.deviceTerminal('reply-accepted-then-killed')) !== undefined);
+      terminalPresentAtConsumption.push((await terminalOf()) !== null);
       consumed.push(payload.body);
       return { outcome, ...(outcome === 'accepted' ? {} : { reasonCode: outcome === 'held' ? 'freshness_pending' : 'stale_product_context' }) };
     } },
@@ -59,23 +65,25 @@ it.skipIf(process.platform === 'win32').each([
   child.stdout!.on('data', data => { stdout += String(data); });
   child.stderr!.on('data', data => { stderr += String(data); });
   await vi.waitFor(() => { expect(child!.exitCode, stderr).toBeNull(); expect(stdout).toContain('ready'); }, { timeout: 10_000 });
-  const taskId = 'reply-accepted-then-killed';
   const agentRef = { agentId: 'reply-agent', profileRevision: '1' };
-  await server.byok.executions.submit({ taskId, deviceId, payload: { target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, instruction: 'Reply without a result.', agentRef, session: { mode: 'fresh' },
-    egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-    messageEgress: { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 1024 },
-    terminalProjection: { mode: 'result-document', contract: 'result.v1', schema: { type: 'object', required: ['done'], properties: { done: { type: 'boolean' } } } },
-  }, agentMessageContext: { destinationBinding: 'chat' } });
+  await submitAgentRun(server.host, {
+    deviceId, run, agentRef, instruction: 'Reply without a result.',
+    offer: {
+      messageEgress: { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 1024 },
+      terminalProjection: { mode: 'result-document', contract: 'result.v1', schema: { type: 'object', required: ['done'], properties: { done: { type: 'boolean' } } } },
+    },
+    messageContext: { destinationBinding: 'chat' },
+  });
   await vi.waitFor(() => expect(child!.signalCode, stderr).toBe('SIGKILL'), { timeout: 10_000 });
   expect(await fs.readFile(checkpoint, 'utf8')).toBe(checkpointMode);
   if (checkpointMode === 'accepted-before-terminal') {
     expect(consumed).toEqual(['Crash-safe required reply.']);
-    expect(await server.byok.tasks.agentMessage(taskId, deviceId, agentRef)).toMatchObject({ disposition: { outcome: 'accepted' } });
+    expect(await messageOf()).toMatchObject({ disposition: { outcome: 'accepted' } });
   } else {
     expect(consumed).toEqual([]);
-    expect(await server.byok.tasks.agentMessage(taskId, deviceId, agentRef)).toBeUndefined();
+    expect(await messageOf()).toBeNull();
   }
-  expect(await server.byok.tasks.deviceTerminal(taskId)).toBeUndefined();
+  expect(await terminalOf()).toBeNull();
   const outbox = await AgentMessageOutbox.open(path.join(config.agentHome.hostStorageRoot, 'agents', agentRef.agentId));
   if (checkpointMode === 'accepted-before-terminal') expect(outbox.get(taskId)).toBeUndefined();
   else {
@@ -88,18 +96,18 @@ it.skipIf(process.platform === 'win32').each([
   const adapter = new StubRuntimeAdapter();
   daemon = createDaemonWithAdapters(config, [adapter], { deviceCredentials: credentials });
   await daemon.start(); await waitForDaemonOpen(daemon);
-  await vi.waitFor(async () => expect(await server!.byok.tasks.agentMessage(taskId, deviceId, agentRef)).toMatchObject({ disposition: { outcome } }), { timeout: 10_000 });
+  await vi.waitFor(async () => expect(await messageOf()).toMatchObject({ disposition: { outcome } }), { timeout: 10_000 });
   expect(consumed).toEqual(['Crash-safe required reply.']);
   expect(terminalPresentAtConsumption).toEqual([false]);
   if (outcome === 'held') {
-    expect(await server.byok.tasks.deviceTerminal(taskId)).toBeUndefined();
+    expect(await terminalOf()).toBeNull();
     expect(adapter.sessions).toHaveLength(0);
     await daemon.stop();
     const restartedAdapter = new StubRuntimeAdapter();
     daemon = createDaemonWithAdapters(config, [restartedAdapter], { deviceCredentials: credentials });
     await daemon.start(); await waitForDaemonOpen(daemon);
-    expect(await server.byok.tasks.agentMessage(taskId, deviceId, agentRef)).toMatchObject({ disposition: { outcome: 'held' } });
-    expect(await server.byok.tasks.deviceTerminal(taskId)).toBeUndefined();
+    expect(await messageOf()).toMatchObject({ disposition: { outcome: 'held' } });
+    expect(await terminalOf()).toBeNull();
     expect(restartedAdapter.sessions).toHaveLength(0);
     await daemon.stop();
     const recoveredJournal = new SqliteLocalTaskJournal({ storeDir: config.storeDir });
@@ -111,11 +119,11 @@ it.skipIf(process.platform === 'win32').each([
     daemon = createDaemonWithAdapters(config, [cancelAdapter], { deviceCredentials: credentials });
     await daemon.start(); await waitForDaemonOpen(daemon);
     const consumedBeforeCancel = [...consumed];
-    await server.byok.tasks.cancel(taskId, 'cancel recovered held reply');
-    await vi.waitFor(async () => expect(await server!.byok.tasks.deviceTerminal(taskId)).toMatchObject({
+    await server.host.runs.cancel(server.host.tenant, run, 'cancel recovered held reply', now());
+    await vi.waitFor(async () => expect(await terminalOf()).toMatchObject({
       envelope: { type: 'task.cancelled' },
     }), { timeout: 10_000 });
-    const cancelledTerminal = await server.byok.tasks.deviceTerminal(taskId);
+    const cancelledTerminal = await terminalOf();
     expect(cancelAdapter.sessions).toHaveLength(0);
     await daemon.stop();
     const cancelledOutbox = await AgentMessageOutbox.open(path.join(config.agentHome.hostStorageRoot, 'agents', agentRef.agentId));
@@ -126,21 +134,21 @@ it.skipIf(process.platform === 'win32').each([
     await daemon.start(); await waitForDaemonOpen(daemon);
     expect(consumed).toEqual(consumedBeforeCancel);
     expect(afterCancelAdapter.sessions).toHaveLength(0);
-    expect(await server.byok.tasks.deviceTerminal(taskId)).toEqual(cancelledTerminal);
+    expect(await terminalOf()).toEqual(cancelledTerminal);
     const reopenedCancelledOutbox = await AgentMessageOutbox.open(path.join(config.agentHome.hostStorageRoot, 'agents', agentRef.agentId));
     expect(reopenedCancelledOutbox.terminalRecords().map(record => record.taskId)).toContain(taskId);
     expect(reopenedCancelledOutbox.retryableRecords()).toEqual([]);
     return;
   }
-  await vi.waitFor(async () => expect(await server!.byok.tasks.deviceTerminal(taskId)).toMatchObject({ envelope: {
+  await vi.waitFor(async () => expect(await terminalOf()).toMatchObject({ envelope: {
     type: 'task.fail', payload: { reason: outcome === 'refused' ? expect.stringContaining('required Agent message was refused') : expect.stringMatching(/^result_not_submitted:/), retryable: false },
   } }), { timeout: 10_000 });
-  const terminal = await server.byok.tasks.deviceTerminal(taskId);
+  const terminal = await terminalOf();
   expect(terminal!.envelope.payload).not.toHaveProperty('document');
   expect(adapter.sessions).toHaveLength(0);
   await daemon.stop();
   daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
   await daemon.start(); await waitForDaemonOpen(daemon);
   expect(consumed).toEqual(['Crash-safe required reply.']);
-  expect(await server.byok.tasks.deviceTerminal(taskId)).toEqual(terminal);
+  expect(await terminalOf()).toEqual(terminal);
 }, 30_000);

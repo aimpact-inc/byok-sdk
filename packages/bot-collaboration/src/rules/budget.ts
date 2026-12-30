@@ -1,146 +1,127 @@
-import { newBudget, type Budget, type TurnsState } from './turn.js';
-
 /**
- * Per-root continuation and duration/token budget rules (ADR-057 D5, ADR-0083, ADR-0085, #3524).
- * - Correction #18: keeps BOTH `THREAD_CONTINUATION_LIMIT = 4` AND `ROOT_CONTINUATION_LIMIT = 16`,
- *   deriving the root total by summing `threadContinuations` (zero duplicate stored `continuation` field).
- * - Improvement #8: drops unbounded `Budget.settled` map (settlement removes from `active`).
- * - Improvement #10: drops unused `maxCost` / `estimatedCost` / `spentCost`.
+ * What the work that follows from one request may use.
+ *
+ * The first turn of a request is its root. Every turn that work of the root causes is charged to it, so a Bot
+ * cannot escape a limit by starting more turns.
  */
+import type { RunId } from '@byok-sdk/kernel';
+import type { ThreadId, TurnId } from '../ids.js';
+import { Refused, UnfitError } from './decision.js';
+import type { Audience } from './messaging.js';
+import type { Reports } from './report.js';
 
-/** Per-thread and per-root self-continuation (`continue_thread`) caps. */
-export const THREAD_CONTINUATION_LIMIT = 4;
-export const ROOT_CONTINUATION_LIMIT = 16;
-
-/** Default per-root execution duration cap (2 hours); `maxTokens` is unset (unlimited) by default. */
-export const DEFAULT_ROOT_MAX_DURATION_MS = 2 * 60 * 60 * 1000;
-
-/** User-adjustable per-root duration and token caps (ADR-0085). Absent fields mean no cap on that axis. */
-export interface RootBudgetPolicy {
-  readonly maxDurationMs?: number;
-  readonly maxTokens?: number;
+/** The spending of one root. */
+export interface Root {
+  readonly id: TurnId;
+  /**
+   * The work came to the main thread, which hears how other threads end their part of it. It has no part in
+   * what the owner says to another thread, or in what a routine does.
+   */
+  readonly ofMain: boolean;
+  readonly audience: Audience;
+  /** Without the runs that still work. See {@link spentBy}. */
+  readonly spent: Spent;
+  /**
+   * The runs that have not ended, and when a device took each of them. A run counts from then on, not while
+   * it waits for its device.
+   */
+  readonly running: readonly { readonly run: RunId; readonly since: number }[];
+  /** The owner's own limits for this root. */
+  readonly limits: Limits;
+  /** Threads that work of the root opened. */
+  readonly opened: number;
+  /** Messages that the main thread sent to other threads in work of the root. */
+  readonly messages: number;
+  /** How often each thread went on by itself. */
+  readonly continued: readonly { readonly thread: ThreadId; readonly times: number }[];
+  /** What the main thread has not heard yet. See the command `report`. */
+  readonly reports: Reports | null;
+  /** The last turn that told the main thread about this root. */
+  readonly toldIn: TurnId | null;
 }
 
-export const DEFAULT_ROOT_BUDGET: RootBudgetPolicy = { maxDurationMs: DEFAULT_ROOT_MAX_DURATION_MS };
-
-/** Correction #18: derives per-root continuation total by summing `threadContinuations`. */
-export function rootContinuationCount(budget: Pick<Budget, 'threadContinuations'> | undefined): number {
-  if (!budget?.threadContinuations) return 0;
-  let total = 0;
-  for (const count of Object.values(budget.threadContinuations)) total += count;
-  return total;
+export interface Spent {
+  readonly ms: number;
+  readonly tokens: number;
 }
 
-/** Validates and normalizes `BotOptions.rootBudget` (ADR-0085). */
-export function rootBudgetPolicy(options?: RootBudgetPolicy): RootBudgetPolicy {
-  if (!options) return DEFAULT_ROOT_BUDGET;
-  const maxDurationMs = options.maxDurationMs === undefined ? DEFAULT_ROOT_MAX_DURATION_MS : options.maxDurationMs;
-  if (!Number.isFinite(maxDurationMs) || maxDurationMs <= 0) {
-    throw new Error('rootBudget.maxDurationMs must be a positive finite number');
-  }
-  if (options.maxTokens !== undefined && (!Number.isFinite(options.maxTokens) || options.maxTokens < 0)) {
-    throw new Error('rootBudget.maxTokens must be a non-negative finite number');
-  }
+/** `null` is no limit here. Make one with {@link toLimits}. */
+export interface Limits {
+  /** More than 0. */
+  readonly ms: number | null;
+  /** 0 is allowed: a product that shares one limit between roots gives a root what is left. */
+  readonly tokens: number | null;
+}
+
+/** Two hours of work and any number of tokens. */
+export const DEFAULT_LIMITS: Limits = Object.freeze({ ms: 2 * 60 * 60 * 1000, tokens: null });
+
+/** What a run used. The Host reports it only for a run that worked. */
+export interface Usage {
+  /** `null` when the runtime does not measure it. The time since the device took the run counts then. */
+  readonly ms: number | null;
+  readonly tokens: number;
+}
+
+/** @throws {UnfitError} for a limit that is no whole number, for one below 0 and for 0 milliseconds. */
+export function toLimits({ ms, tokens }: Limits): Limits {
+  if (ms !== null && !(Number.isSafeInteger(ms) && ms > 0)) throw new UnfitError('ms is out of range');
+  if (tokens !== null && !(Number.isSafeInteger(tokens) && tokens >= 0)) throw new UnfitError('tokens is out of range');
+  return { ms, tokens };
+}
+
+export function newRoot(id: TurnId, ofMain: boolean, audience: Audience): Root {
   return {
-    maxDurationMs,
-    ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
+    id,
+    ofMain,
+    audience,
+    spent: { ms: 0, tokens: 0 },
+    running: [],
+    limits: { ms: null, tokens: null },
+    opened: 0,
+    messages: 0,
+    continued: [],
+    reports: null,
+    toldIn: null,
   };
 }
 
-/** Validates a per-root budget override persisted on `Budget.policy` (ADR-0085). Absent fields inherit the Host default. */
-export function rootBudgetOverride(options: RootBudgetPolicy): RootBudgetPolicy {
-  const { maxDurationMs, maxTokens } = options;
-  if (maxDurationMs === undefined && maxTokens === undefined) {
-    throw new Error('Per-root budget override must set at least one limit');
-  }
-  if (maxDurationMs !== undefined && (!Number.isFinite(maxDurationMs) || maxDurationMs <= 0)) {
-    throw new Error('rootBudget.maxDurationMs must be a positive finite number');
-  }
-  if (maxTokens !== undefined && (!Number.isFinite(maxTokens) || maxTokens < 0)) {
-    throw new Error('rootBudget.maxTokens must be a non-negative finite number');
-  }
+/** Everything used up to `now`, including the time of the runs that still work. */
+export function spentBy(root: Root, now: number): Spent {
   return {
-    ...(maxDurationMs === undefined ? {} : { maxDurationMs }),
-    ...(maxTokens === undefined ? {} : { maxTokens }),
+    ms: root.running.reduce((ms, { since }) => ms + elapsed(since, now), root.spent.ms),
+    tokens: root.spent.tokens,
   };
 }
 
-/** Effective budget policy for `root`: its persisted per-root override merged over the Host default `policy`. */
-export function effectiveRootBudget(
-  state: Pick<TurnsState, 'budgets'>,
-  root: string,
-  policy: RootBudgetPolicy = DEFAULT_ROOT_BUDGET,
-): RootBudgetPolicy {
-  const override = state.budgets[root]?.policy;
-  return override ? { ...policy, ...override } : policy;
+/** Whether the root may start no more work. `defaults` hold where the owner set nothing. */
+export function isExhausted(root: Root, defaults: Limits, now: number): boolean {
+  const spent = spentBy(root, now);
+  const ms = root.limits.ms ?? defaults.ms;
+  const tokens = root.limits.tokens ?? defaults.tokens;
+  return (ms !== null && spent.ms >= ms) || (tokens !== null && spent.tokens >= tokens);
 }
 
-function budgetOf(state: Pick<TurnsState, 'budgets'>, root: string) {
-  return state.budgets[root] ??= newBudget();
+/** The row after a device took the run. */
+export function claimRun(root: Root, run: RunId, now: number): Root {
+  return { ...root, running: [...root.running.filter(other => other.run !== run), { run, since: now }] };
 }
 
-/** Reserves an active execution run against `root` so in-flight elapsed duration counts immediately. Idempotent by `executionId`. */
-export function reserveRootBudget(state: Pick<TurnsState, 'budgets'>, root: string, executionId: string, startedAt: number): void {
-  const row = budgetOf(state, root);
-  if (row.active?.[executionId]) return;
-  (row.active ??= {})[executionId] = { startedAt };
+/** The row after the run ended. `usage` is `null` for a run that never worked, and that costs nothing. */
+export function settleRun(root: Root, run: RunId, usage: Usage | null, now: number): Root {
+  const claimed = root.running.find(other => other.run === run);
+  const running = root.running.filter(other => other.run !== run);
+  if (usage === null) return { ...root, running };
+  const ms = usage.ms ?? (claimed ? elapsed(claimed.since, now) : 0);
+  return { ...root, running, spent: { ms: root.spent.ms + ms, tokens: root.spent.tokens + usage.tokens } };
 }
 
-/** Releases an active reservation that never ran (e.g., cancelled before claim or declined without execution). */
-export function releaseRootBudget(state: Pick<TurnsState, 'budgets'>, root: string, executionId: string): void {
-  const row = state.budgets[root];
-  if (!row?.active || !Object.hasOwn(row.active, executionId)) return;
-  delete row.active[executionId];
-  if (!Object.keys(row.active).length) delete row.active;
+/** @throws {Refused} when this is another root. */
+export function checkRoot(root: Root, id: TurnId): void {
+  if (root.id !== id) throw new Refused('wrong_row');
 }
 
-/**
- * Settles observed duration and tokens of one execution into `budgets[root]` (Improvement #8:
- * removes the run from `active` instead of appending to an unbounded `settled` list).
- */
-export function settleRootBudget(
-  state: Pick<TurnsState, 'budgets'>,
-  root: string,
-  executionId: string,
-  usage: { readonly durationMs?: number; readonly tokens?: number; readonly endedAt?: number; readonly force?: boolean },
-): void {
-  const row = budgetOf(state, root);
-  const active = row.active && Object.hasOwn(row.active, executionId) ? row.active[executionId] : undefined;
-  if (!active && usage.force !== true) return;
-  if (active) {
-    delete row.active![executionId];
-    if (!Object.keys(row.active!).length) delete row.active;
-  }
-  const durationMs = usage.durationMs !== undefined && Number.isFinite(usage.durationMs) && usage.durationMs >= 0
-    ? usage.durationMs
-    : active && usage.endedAt !== undefined ? Math.max(0, usage.endedAt - active.startedAt) : 0;
-  const tokens = usage.tokens !== undefined && Number.isFinite(usage.tokens) && usage.tokens >= 0 ? usage.tokens : 0;
-  row.spentDurationMs += durationMs;
-  row.spentTokens += tokens;
-}
-
-/** Cumulative spent + live active duration and tokens for `root` at `now` (ADR-0085). */
-export function rootBudgetSpent(state: Pick<TurnsState, 'budgets'>, root: string, now: number): {
-  durationMs: number; tokens: number; settledDurationMs: number; settledTokens: number;
-} {
-  const row = state.budgets[root];
-  if (!row) return { durationMs: 0, tokens: 0, settledDurationMs: 0, settledTokens: 0 };
-  let activeDurationMs = 0;
-  for (const run of Object.values(row.active ?? {})) {
-    activeDurationMs += Math.max(0, now - run.startedAt);
-  }
-  return {
-    durationMs: row.spentDurationMs + activeDurationMs,
-    tokens: row.spentTokens,
-    settledDurationMs: row.spentDurationMs,
-    settledTokens: row.spentTokens,
-  };
-}
-
-/** Whether `root` has reached its effective `maxDurationMs` or `maxTokens` limit at `now` (ADR-0085). */
-export function rootBudgetExhausted(state: Pick<TurnsState, 'budgets'>, root: string, policy: RootBudgetPolicy = DEFAULT_ROOT_BUDGET, now = 0): boolean {
-  const effective = effectiveRootBudget(state, root, policy);
-  const spent = rootBudgetSpent(state, root, now);
-  return (effective.maxDurationMs !== undefined && spent.durationMs >= effective.maxDurationMs)
-    || (effective.maxTokens !== undefined && spent.tokens >= effective.maxTokens);
+/** The clock of this Host can be behind the one that wrote `since`. */
+function elapsed(since: number, now: number): number {
+  return Math.max(0, now - since);
 }

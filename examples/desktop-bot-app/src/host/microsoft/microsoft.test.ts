@@ -8,7 +8,7 @@ import { checkConnectorSwitch, connectorsView, MICROSOFT_CONNECTORS, microsoftCo
 import { listenEphemeralLoopback } from '../loopback-port.ts';
 import { createOneDriveDomain } from '../onedrive/domain.ts';
 import { OneDriveArtifacts } from '../onedrive/service.ts';
-import { seedReport } from '../../test/report-store.test-support.ts';
+import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { HostStore } from '../store/store.ts';
 import { createMicrosoftDomain } from './domain.ts';
 import { MicrosoftOAuth } from './oauth.ts';
@@ -148,7 +148,7 @@ async function fixture() {
   const secrets = new InMemoryKeyStore();
   const store = HostStore.open(':memory:');
   cleanup.push(async () => store.close());
-  store.saveBot({ id: BOT, name: FOLDER, role: 'Writes', persona: 'Concise', model: 'pi' }, () => {});
+  store.saveBot({ id: BOT, name: FOLDER, role: 'Writes', persona: 'Concise', model: 'pi' });
   const shutdownSignal = new AbortController().signal;
   const microsoft = new MicrosoftConnection({
     oauth: new MicrosoftOAuth({
@@ -357,8 +357,7 @@ describe('Microsoft 365 Host', () => {
 
   it("lists a switched-on Bot's reports whose newest rev is not in OneDrive as a PDF, and none while OneDrive is not granted", async () => {
     const f = await fixture();
-    const caller = { activeTurn: () => ({ id: 't1', botId: BOT, source: 'answer' as const, threadId: `main:${BOT}` }), inputRoot: () => undefined };
-    expect(seedReport(f.store, caller).reportId).toBe('r1');
+    expect(seedReport(f.store, testCaller(BOT, 't1')).reportId).toBe('r1');
     // Disconnected: empty even if the switch were on.
     expect(f.d['onedrive.pending'](undefined)).toEqual([]);
     // Outlook-only grant: OneDrive is not granted, so still empty.

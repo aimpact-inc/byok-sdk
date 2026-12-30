@@ -174,7 +174,7 @@ const archiveReceipt = await archiveAgentTerminalMessages(config, {
 
 本节对应 #553（Octop ③）。daemon 为每个已启动的执行产生一条本地执行记录。记录说明 SDK 是否看到了这次执行的完整事件轨迹。它是采集诊断。它不是任务结果、Agent 健康或设备健康的证明。
 
-记录不改变 terminal 类型、`retryable`、outcome 应用和 K4 结论，也不触发重跑。它不上 wire。记录只有计数和封闭的原因码，不含工具名、工具输入输出、路径或错误文本。
+记录不改变 terminal 类型、`retryable`、outcome 应用和 run 的结论，也不触发重跑。它不上 wire。记录只有计数和封闭的原因码，不含工具名、工具输入输出、路径或错误文本。
 
 ```ts
 import type { ExecutionRecord } from '@byok-sdk/device';
@@ -220,7 +220,7 @@ await daemon.start();
 ### 展示规则
 
 1. 把记录显示在这次执行的任务结果旁边（第 2 节第 4 步）。不放进设备诊断，也不计入 doctor `checks`。
-2. 任务状态以 canonical device terminal 为准（[K4 指南第 5 节](host-execution-core.md#5-settlement-and-retry)）。记录里的 `terminal` 只用于对照。
+2. 任务状态以 canonical device terminal 为准（[Host 指南第 4 节](host-execution-core.md#4-from-a-submission-to-a-conclusion)）。记录里的 `terminal` 只用于对照。
 3. 不按记录重试、取消、重跑或改变结论。`partial` 不用失败样式显示。
 4. 不为解释缺口去读取 transcript、工具内容或 runtime 的本地会话文件。
 5. 执行中断或结果不确定时，仍按第 3 节处理。先核对外部副作用。
@@ -278,4 +278,4 @@ await daemon.start();
 - [journal recovery contract](../packages/device/src/daemon/journal/journal.ts)
 - [diagnostics tests](../packages/cli/src/__tests__/diagnostics.test.ts)、[support bundle tests](../packages/cli/src/__tests__/support-bundle.test.ts)
 - [execution record](../packages/device/src/daemon/execution-record.ts)、[DaemonEvent](../packages/device/src/daemon/observer.ts)、[DaemonRecord](../packages/device/src/daemon/daemon-record.ts)
-- [execution record tests](../packages/cli/src/__tests__/execution-record.test.ts)、[TaskRunner tests](../packages/device/src/__tests__/task-runner-execution-record.test.ts)、[Pi tests](../packages/worker/src/__tests__/pi-execution-record.test.ts)、[K4 conclusion test](../examples/host-execution-core/src/execution-record.test.ts)
+- [execution record tests](../packages/cli/src/__tests__/execution-record.test.ts)、[TaskRunner tests](../packages/device/src/__tests__/task-runner-execution-record.test.ts)、[Pi tests](../packages/worker/src/__tests__/pi-execution-record.test.ts)

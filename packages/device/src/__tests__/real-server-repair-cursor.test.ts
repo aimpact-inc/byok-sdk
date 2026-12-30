@@ -7,7 +7,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { type RealServerHandle, startRealServer, submitAgentTask, waitForTaskResult } from './fixtures/real-server';
+import { submitAgentRun, waitForConclusion } from './fixtures/agent-run';
+import { type RealServerHandle, startRealServer, waitForConnected } from './fixtures/real-server';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -18,9 +19,9 @@ const LONG_POLL_DAEMON_OPTIONS = {
 } as const;
 
 /**
- * Finding F5 (stale cursor across re-pair), against the REAL `@byok-sdk/server`
+ * Finding F5 (stale cursor across re-pair), against a real Host
  * — this is deliberate, not just consistency with the F2 test: the real
- * server's `POST /byok/pair` always mints a brand new `deviceId`, even for
+ * Host's `POST /byok/pair` always mints a brand new `deviceId`, even for
  * a re-pair with the identical device keypair. The client's own lightweight
  * `TestServer` test stub deliberately does NOT reproduce that (it reuses the
  * deviceId for an already-seen public key — see its own doc comment), so it
@@ -32,7 +33,7 @@ const LONG_POLL_DAEMON_OPTIONS = {
  * unchanged too: device B's mailbox starts at seq 1, so its very first
  * `task.offer` carries a seq device A's (higher) cursor would have filtered out.
  */
-describe('re-pair does not inherit a stale cursor from the previous device (finding F5, real @byok-sdk/server)', () => {
+describe('re-pair does not inherit a stale cursor from the previous device (finding F5, real Host)', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
 
@@ -55,16 +56,14 @@ describe('re-pair does not inherit a stale cursor from the previous device (find
     const firstPairing = await real.createPairingCode();
     const recordA = await daemon.pair(firstPairing.code);
     await daemon.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === recordA.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, recordA.deviceId);
 
     // Advance this device's cursor well past 1 so a later "did it inherit
     // this?" check is unambiguous — dispatch a task through claim/complete.
-    const taskA = await submitAgentTask(real, { taskId: 'task-first-device', deviceId: recordA.deviceId, instruction: 'first device task' });
+    const first = await submitAgentRun(real.host, { deviceId: recordA.deviceId, instruction: 'first device task' });
     await vi.waitFor(() => expect(adapterA.sessions).toHaveLength(1));
     adapterA.sessions[0]!.emit({ type: 'turn_end' });
-    await waitForTaskResult(real, taskA);
+    await waitForConclusion(real.host, first.run);
 
     await daemon.stop();
 
@@ -83,17 +82,14 @@ describe('re-pair does not inherit a stale cursor from the previous device (find
     );
     daemon = daemon2;
     await daemon2.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === recordB.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, recordB.deviceId);
 
     // The new device's own server-side mailbox starts fresh (nextSeq=1), so
     // its very first task.offer gets a LOW seq — exactly what the bug would
     // drop if this daemon had inherited device A's (higher) stale cursor.
-    const taskB = await submitAgentTask(real, { taskId: 'task-second-device', deviceId: recordB.deviceId, instruction: 'second device task' });
+    const second = await submitAgentRun(real.host, { deviceId: recordB.deviceId, instruction: 'second device task' });
     await vi.waitFor(() => expect(adapterB.sessions).toHaveLength(1));
     adapterB.sessions[0]!.emit({ type: 'turn_end' });
-    const resultB = await waitForTaskResult(real, taskB);
-    expect(resultB.state).toBe('Complete');
+    expect(await waitForConclusion(real.host, second.run)).toMatchObject({ kind: 'completed' });
   }, 15000);
 });

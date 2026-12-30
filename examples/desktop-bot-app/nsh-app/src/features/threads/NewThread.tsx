@@ -5,12 +5,12 @@ import { createCommand } from "../conversation/command.ts";
 import { threadErrorText } from "./copy.ts";
 import { Button, Dialog, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input } from "../../ui/index.ts";
 
-/** K8's limit of a thread title, in code points (ADR-057, `THREAD_TITLE_MAX_LENGTH`). */
+/** The Host's limit of a thread title, in code points (ADR-057, `THREAD_TITLE_MAX_LENGTH`). */
 const TITLE_MAX = 80;
 
 /**
- * New thread (DESIGN.md §23): the owner names a thread of the Bot, which K8 opens with no Turn (`thread.open`), and the
- * centre shows it, ready for the first message. A refusal (the Bot's open-thread limit, a title K8 refuses) shows here.
+ * New thread (DESIGN.md §23): the owner names a thread of the Bot, which the Host opens with no Turn (`thread.open`), and the
+ * centre shows it, ready for the first message. A refusal (the Bot's open-thread limit, a title the Host refuses) shows here.
  * New Thread… (`mod+t`, DESIGN.md §25) and the conversation header's New thread open it with the focus in its title;
  * the right panel's Threads tab only shows status. Return creates the thread, as Create does, wherever the focus is in
  * the dialog: the title field submits itself, a focused button keeps its own Return, and anywhere else (the focus left

@@ -5,5 +5,5 @@
   "source": "module.sdk.bot-collaboration",
   "target": "module.sdk.store",
   "synchrony": "synchronous",
-  "intent": "Read and commit collaboration rows through store ports."
+  "intent": "Read and commit the rows of the Bots through the run store, together with the runs they belong to."
 }

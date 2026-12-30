@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { actionReasonText, cardErrorText, cardTitle, phaseText } from "./copy.ts";
+import { actionReasonText, cardErrorText, cardTitle, lookText, phaseText } from "./copy.ts";
 
 test("a card command's refusal reads the Host's leading code; any other failure reads its bridge code (#2714)", () => {
   expect(cardErrorText({ code: "invalid_params", message: "card_expired: Card expired" })).toBe("This card expired before your answer.");
@@ -31,6 +31,31 @@ test("a thread running a confirmed card says what runs (ADR-058 D2)", () => {
   expect(cardTitle({ kind: "unknown", action: "removed/action" })).toBe("Unsupported action (removed/action)");
   expect(cardTitle({ kind: "plugin_install", name: "demo", skills: ["a"], servers: [{ name: "api", host: "mcp.example.com" }] })).toBe("Install a plugin");
   expect(actionReasonText({ kind: "action", subject: "plugin_install", target: "demo" })).toBe("Running: installing “demo”");
-  expect(phaseText({ phase: "failed", subject: { kind: "plugin_install", gone: true }, error: "plugin_changed: changed" })).toBe("Failed: folder changed");
-  expect(phaseText({ phase: "failed", subject: { kind: "plugin_install", gone: true }, error: "plugin_gone: gone" })).toBe("Failed: folder is gone");
+});
+
+test("a failed card says why in words, and never shows the code or the text of the Host", () => {
+  const failed = (error?: string) => phaseText({ phase: "failed", error });
+  expect(failed("plugin_changed: Plugin folder changed")).toBe("The plugin’s folder changed. Ask the Bot to try again.");
+  expect(failed("watch_limit: This Bot has 8 watches already.")).toBe("There are too many watches. Remove one, then ask the Bot again.");
+  expect(failed("watch_push_fanout_limit: Too many")).toBe(failed("watch_limit: Too many"));
+  expect(failed("watch_test_failed: The test read did not work (http_500).")).toBe("The data source couldn’t be read. Try again later.");
+  expect(failed("rule_revoked: The rule does not hold")).toBe("The rule that allowed this no longer applies. Ask the Bot to try again.");
+  expect(failed("never_heard_of: Something")).toBe("Failed: nothing ran");
+  expect(failed("constructor: Something")).toBe("Failed: nothing ran");
+  expect(failed("Text without a code")).toBe("Failed: nothing ran");
+  expect(failed()).toBe("Failed: nothing ran");
+});
+
+test("a card with an unknown end says where to look", () => {
+  const report = {
+    kind: "extension", extensionId: "x", action: "x/save", title: "Save", target: "r1.md", fields: [], risk: "low",
+    report: { reportId: "r1", rev: 1 },
+  } as const;
+  expect(phaseText({ phase: "unknown", runEnd: "deadline" })).toBe("Not sure if it worked");
+  expect(phaseText({ phase: "unknown", runEnd: "cancelled" })).toBe("Stopped by you; the outcome is unknown");
+  expect(lookText({ phase: "unknown", subject: { kind: "secret", name: "FX_KEY" } })).toBe("Check in Settings › Connections.");
+  expect(lookText({ phase: "unknown", subject: { kind: "remote_setup", operation: "enable" } })).toBe("Check in Settings › Connections.");
+  expect(lookText({ phase: "unknown", subject: { kind: "plugin_install", gone: true } })).toBe("Check in Settings › Tools.");
+  expect(lookText({ phase: "unknown", subject: report })).toBe("Check the folder for the file.");
+  expect(lookText({ phase: "succeeded", subject: report })).toBe(undefined);
 });

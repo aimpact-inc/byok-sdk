@@ -32,12 +32,12 @@ const SAME_REFUSAL: Readonly<Record<Refusal, { readonly answer: string; readonly
   NotClaimed: { answer: 'not_permitted', reasons: ['task_not_claimed'] },
   AlreadyClaimed: { answer: 'state_conflict', reasons: ['attempt_already_claimed'] },
   Cancelled: { answer: 'state_conflict', reasons: ['attempt_cancelled'] },
-  AlreadySettled: { answer: 'state_conflict', reasons: ['attempt_already_settled', 'task_settled_by_cloud'] },
+  AlreadySettled: { answer: 'state_conflict', reasons: ['attempt_already_settled'] },
 };
 
 async function prepare(host: AttemptHost, table: AttemptTable, path: readonly number[]): Promise<{ offered: Offered; at: Snapshot }> {
   const offered = await host.offer();
-  let at = await host.read(offered.taskId);
+  let at = await host.read(offered.attempt);
   for (const c of path) at = (await host.apply(offered, at, table.commands[c]!)).after;
   return { offered, at };
 }
@@ -71,7 +71,7 @@ async function observe(host: AttemptHost, table: AttemptTable): Promise<Observat
 function expectedOf(table: AttemptTable, decision: Decision): Expected {
   if (decision.decision !== 'commit') return decision;
   const { phase, outcome } = table.states[decision.next]!;
-  return { decision: 'commit', after: { phase, outcome, terminal: phase.phase === 'settled' }, messages: decision.messages };
+  return { decision: 'commit', after: { phase, outcome }, messages: decision.messages };
 }
 
 /**
@@ -165,8 +165,8 @@ export function runAttemptRulesConformance(name: string, factory: AttemptRulesFa
     });
 
     it('sends the offer that the rules name', async () => {
-      const { taskId, messages } = await host.offer();
-      expect({ messages, state: stateOf(table, await host.read(taskId)) }).toEqual({ messages: table.offer.messages, state: table.offer.next });
+      const { attempt, messages } = await host.offer();
+      expect({ messages, state: stateOf(table, await host.read(attempt)) }).toEqual({ messages: table.offer.messages, state: table.offer.next });
     });
 
     // One case that agrees and one that is listed as different.
@@ -180,23 +180,24 @@ export function runAttemptRulesConformance(name: string, factory: AttemptRulesFa
       expect(compare({ ...table, decisions }, observations).problems).toContainEqual(expect.stringMatching(`^state ${table.offer.next}, command ${c}:`));
     });
 
-    // `retire` is `abandonTask` above, because a revoked device can send nothing more.
-    it('ends an attempt by a revocation as abandonTask does', async () => {
+    // `retire` above is a call of the Host, because a revoked device can send nothing more.
+    it('ends an attempt by a revocation as `retire` does', async () => {
       const revoked = await AttemptHost.open(await factory(), table);
       try {
         const claim = table.commands.findIndex((command) => command.type === 'claim');
         const cancel = table.commands.findIndex((command) => command.type === 'cancel');
-        const retire: Command = { type: 'retire', cause: 'retire-a' };
+        const retire: Command = { type: 'retire', cause: 'device_revoked' };
         const pairs = [];
         for (const path of [[], [cancel], [claim], [claim, cancel]]) {
-          const abandoned = await prepare(revoked, table, path);
-          const { after } = await revoked.apply(abandoned.offered, abandoned.at, retire);
+          const retired = await prepare(revoked, table, path);
+          const { after } = await revoked.apply(retired.offered, retired.at, retire);
           pairs.push({ after, open: await prepare(revoked, table, path) });
         }
-        await revoked.cloud.revokeDevice(revoked.tenant, revoked.deviceId(table.attempt.installation));
+        const { app } = revoked.host;
+        await app.revokeDevice(revoked.tenant, revoked.device(table.attempt.installation).id);
         for (const { after, open } of pairs) {
-          const { phase, outcome, terminal } = await revoked.read(open.offered.taskId);
-          expect({ phase, outcome, terminal }).toEqual({ phase: after.phase, outcome: after.outcome, terminal: after.terminal });
+          const { phase, outcome } = await revoked.read(open.offered.attempt);
+          expect({ phase, outcome }).toEqual({ phase: after.phase, outcome: after.outcome });
           await expect(revoked.apply(open.offered, open.at, { type: 'start', by: table.attempt.installation })).rejects.toThrow('HTTP 401');
         }
       } finally {
@@ -207,8 +208,8 @@ export function runAttemptRulesConformance(name: string, factory: AttemptRulesFa
     // Rust allows a `RunId` of 480 bytes of any characters but NUL, and names the attempt `<run>.<number>`.
     it.each([['ASCII', 'r'.repeat(480)], ['other characters', 'é'.repeat(240)]])('takes the longest run ID of Rust: %s', async (_, run) => {
       const [claim] = table.commands;
-      const offered = await host.offer(`${run}.1`);
-      const { observed } = await host.apply(offered, await host.read(offered.taskId), claim!);
+      const offered = await host.offer(run);
+      const { observed } = await host.apply(offered, await host.read(offered.attempt), claim!);
       expect(observed).toMatchObject({ decision: 'commit', after: { phase: { phase: 'claimed' } } });
     });
   });

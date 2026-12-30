@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
-import { type DeviceAssertionReplayAuthority, createMutableClock } from '@byok-sdk/store';
+import { type DeviceAssertionReplayAuthority } from '@byok-sdk/store';
 import { deviceAssertion, type DeviceAssertionClaims, taskAssertion, type TaskAssertionClaims } from '@byok-sdk/wire';
 import { CapabilityDeclarationSchema } from '@byok-sdk/wire/internal';
 import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from '../../auth/device-assertion';
 import { CLOUD_CAPABILITIES, declares, fullCapabilityDeclaration } from '../../capabilities';
 import type { DeviceDirectory } from '@byok-sdk/store';
-import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
+import { createMutableClock, ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
 import { createSqliteStores } from './support/sqlite-cloud';
 
 const TENANT = tenantId('tenant-a');

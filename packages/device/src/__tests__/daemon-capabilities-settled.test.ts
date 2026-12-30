@@ -135,6 +135,7 @@ import { CursorStore } from '../daemon/cursor-store';
 import { DeviceStore } from '../daemon/store';
 import { InMemoryDeviceCredentialBackend } from '../../../platform/src/__tests__/fixtures/credential-backend';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
+import { agentWork, firstAttempt, now } from './fixtures/agent-run';
 import { startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testAgentHomeConfig } from './fixtures/test-agent';
@@ -313,7 +314,7 @@ describe('Daemon.whenCapabilitiesSettled (#2471)', () => {
     await barrierStarted;
 
     // Immediately after `whenOpen()`, the server has only seen the initial conn.hello (without commit capability).
-    const beforeMachines = await real.byok.machines.list();
+    const beforeMachines = await real.host.app.listMachines(real.host.tenant);
     expect(beforeMachines).toHaveLength(1);
     expect(beforeMachines[0]?.capabilities).toBeDefined();
     expect(beforeMachines[0]?.capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
@@ -333,26 +334,18 @@ describe('Daemon.whenCapabilitiesSettled (#2471)', () => {
     });
 
     // Server MachineInfo.capabilities reflects the server-acknowledged capability snapshot.
-    const afterMachines = await real.byok.machines.list();
+    const afterMachines = await real.host.app.listMachines(real.host.tenant);
     expect(afterMachines[0]?.capabilities).toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
 
     // First Turn with `agentMemoryCommit: 'on-success-if-advertised'` deterministically selects `'on-success'`.
-    const taskId = 'cap-settled-first-turn';
-    await real.byok.executions.submit({
-      taskId,
+    const work = agentWork({
       deviceId,
-      payload: {
-        instruction: 'verify settled memory commit selection',
-        target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-        agentRef: { agentId: 'agent-settled', profileRevision: 'rev-1' },
-        session: { mode: 'fresh' },
-        egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-        terminalProjection: { mode: 'none' },
-        agentMemoryCommit: 'on-success-if-advertised',
-      },
+      instruction: 'verify settled memory commit selection',
+      offer: { agentMemoryCommit: 'on-success-if-advertised' },
     });
-    const offer = await real.byok.tasks.offer(taskId);
-    expect(offer?.payload.agentMemoryCommit).toBe('on-success');
+    await real.host.runs.submit(real.host.tenant, work, now());
+    const offer = await real.host.runs.offer(real.host.tenant, firstAttempt(work.run));
+    expect(offer?.agentMemoryCommit).toBe('on-success');
   });
 
   it('waits for server HTTP-200 ACK of the refreshed conn.hello even after helper proof completes', async () => {

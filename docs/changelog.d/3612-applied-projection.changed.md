@@ -1,0 +1,1 @@
+- **Changed (device, #3612).** The record of the last text applied to an Agent home is `.byok/applied-projection.json`. The old file `.byok/agent-home-projection.json` is neither read nor deleted, so a user who goes back to 0.57 finds it as it was. The first text of a new Host is applied to every home.

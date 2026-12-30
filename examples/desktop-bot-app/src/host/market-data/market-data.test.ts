@@ -1,10 +1,11 @@
 import { afterEach, expect, expectTypeOf, test, vi } from 'vitest';
 import { marketWidgetPointer } from '@byok-sdk/market-data';
 import type { DaemonTaskMcpObservations } from '@byok-sdk/device';
-import type { ByokServer } from '@byok-sdk/host/node';
 import { marketFetch, recordedDates } from '../../test/market-data/market-fetch.ts';
 import { declareReadToolset, inspectOperation } from '@byok-sdk/host';
 import starter, { renewals } from '../../../extensions/starter.ts';
+import { testCaller } from '../../test/report-store.test-support.ts';
+import type { TaskCallers } from '../bots/contract.ts';
 import { checkConnectorSwitch, connectorsView } from '../connectors/view.ts';
 import type { DesktopHostExtensions } from '../launch.ts';
 import { productToolsetPolicy } from '../permissions/product-toolsets.ts';
@@ -19,38 +20,31 @@ import { MARKET_DATA_TOOLSET_ID } from './identity.ts';
 import { handleMarketDataCall, marketDataToolset, marketSnapshotSources } from './mcp-server.ts';
 
 const bot = { id: 'bot', name: 'Bot', role: 'Research', persona: '', model: 'pi' };
-const agentRef = { agentId: bot.id, profileRevision: '1' };
 const taskId = 'market-task';
-const threadId = 'thread';
-
-vi.mock('@byok-sdk/host', async importOriginal => ({
-  ...await importOriginal<typeof import('@byok-sdk/host')>(),
-  HostMcpTaskAssertionError: Error,
-  verifyHostMcpTaskAssertion: async () => ({ taskId, agentRef }),
-}));
+const caller = testCaller(bot.id, 'turn');
+const callers: TaskCallers = {
+  running: async () => caller,
+  verify: async () => ({ taskId, agent: { agentId: bot.id, profileRevision: '1' }, caller }),
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
 test('commits each validated market snapshot through render_widget using its original task observation', async () => {
   vi.stubGlobal('fetch', marketFetch);
   const store = HostStore.open(':memory:');
-  store.saveBot(bot, () => {});
+  store.saveBot(bot);
   const observations: Extract<DaemonTaskMcpObservations, { status: 'active' }>['entries'][number][] = [];
   const service = new WidgetService({
     snapshotSources: marketSnapshotSources,
     genui: FINANCE_GENUI_RUNTIME,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
-    server: { tasks: { attempt: async () => ({ status: 'running' }) } } as unknown as ByokServer,
-    serverUrl: 'http://127.0.0.1:1',
+    callers,
     daemon: {
       readTaskMcpObservations: () => ({
         status: 'active', revision: observations.length, entries: observations,
         toolsetServers: { [MARKET_DATA_TOOLSET_ID]: { toolsetId: MARKET_DATA_TOOLSET_ID } },
       }),
       waitForTaskMcpObservations: () => { throw new Error('Expected an immediate match'); },
-    },
-    conversation: {
-      widgetCaller: () => ({ activeTurn: () => ({ id: 'turn', botId: bot.id, source: 'answer', threadId }), inputRoot: () => undefined }),
     },
     store, changed: () => {},
     composeReport: () => { throw new Error('Unexpected report call'); },
@@ -93,7 +87,7 @@ test('commits each validated market snapshot through render_widget using its ori
       { component: 'price_chart', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
       { component: 'relative_trend', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
     ]);
-    // A quote's strip is one verified figure (ADR-0090 D5): its last price and change, read from the snapshot only.
+    // A quote's strip is one verified figure: its last price and change, read from the snapshot only.
     const figures = store.widgets(bot.id).map(widget => widgetView(widget, code => { throw new Error(code); }, FINANCE_GENUI_RUNTIME).figure);
     expect(figures.map(figure => figure !== undefined)).toEqual([false, true, false, false]);
     expect(figures[1]).toMatchObject({ subject: { code: '600519.SH' }, kind: 'per_share', asOf: '2026-12-11', change: { kind: 'percent' } });
@@ -157,10 +151,10 @@ test('attaches Market data as a selectable direct read and keeps an existing Bot
 
   const store = HostStore.open(':memory:');
   try {
-    store.saveBot({ ...bot, toolsets: ['custom'] }, () => {});
+    store.saveBot({ ...bot, toolsets: ['custom'] });
     store.syncDefaultToolsets([MARKET_DATA_TOOLSET_ID], [MARKET_DATA_TOOLSET_ID]);
     expect(store.bots()[0]?.toolsets).toEqual(['custom', MARKET_DATA_TOOLSET_ID]);
-    store.saveBot({ ...bot, toolsets: ['custom'] }, () => {});
+    store.saveBot({ ...bot, toolsets: ['custom'] });
     store.syncDefaultToolsets([MARKET_DATA_TOOLSET_ID], [MARKET_DATA_TOOLSET_ID]);
     expect(store.bots()[0]?.toolsets).toEqual(['custom']);
   } finally {
@@ -172,29 +166,28 @@ test.each(['default', 'opt-in'])('detaches the selected %s product on withdrawal
   const store = HostStore.open(':memory:');
   const ids = [MARKET_DATA_TOOLSET_ID];
   try {
-    store.saveBot({ ...bot, toolsets: ['custom', 'missing'] }, () => {});
+    store.saveBot({ ...bot, toolsets: ['custom', 'missing'] });
     if (kind === 'opt-in') {
-      const original = store.roster();
+      const original = store.bots();
       store.syncDefaultToolsets([], ids);
-      expect(store.roster()).toEqual(original);
-      store.saveBot({ ...bot, toolsets: ['custom', 'missing', ...ids] }, () => {});
+      expect(store.bots()).toEqual(original);
+      store.saveBot({ ...bot, toolsets: ['custom', 'missing', ...ids] });
     } else {
       store.syncDefaultToolsets(ids, ids);
     }
-    const before = store.roster();
+    const before = store.bots();
     store.syncDefaultToolsets([], ids);
-    expect(store.roster()).toEqual(before);
+    expect(store.bots()).toEqual(before);
     store.syncDefaultToolsets([], []);
     expect(store.bots()[0]?.toolsets).toEqual(['custom', 'missing']);
-    const withdrawn = store.roster();
-    expect(withdrawn.revision).toBe(before.revision + 1);
+    const withdrawn = store.bots();
     store.syncDefaultToolsets([], []);
     store.syncDefaultToolsets(ids, ids);
-    expect(store.roster()).toEqual(withdrawn);
+    expect(store.bots()).toEqual(withdrawn);
 
     // A custom toolset reusing a retired id must not be removed on every subsequent launch.
     store.syncDefaultToolsets([], []);
-    store.saveBot({ ...bot, toolsets: ids }, () => {});
+    store.saveBot({ ...bot, toolsets: ids });
     store.syncDefaultToolsets([], []);
     expect(store.bots()[0]?.toolsets).toEqual(ids);
   } finally { store.close(); }
@@ -204,10 +197,10 @@ test('preserves a Bot’s full existing tool selection', () => {
   const store = HostStore.open(':memory:');
   try {
     const toolsets = Array.from({ length: USER_BOT_TOOLSETS_MAX }, (_, index) => `custom-${index.toString().padStart(2, '0')}`);
-    store.saveBot({ ...bot, toolsets }, () => {});
-    const before = store.roster();
+    store.saveBot({ ...bot, toolsets });
+    const before = store.bots();
     store.syncDefaultToolsets([MARKET_DATA_TOOLSET_ID], [MARKET_DATA_TOOLSET_ID]);
-    expect(store.roster()).toEqual(before);
+    expect(store.bots()).toEqual(before);
   } finally {
     store.close();
   }
@@ -228,7 +221,7 @@ test('honors task cancellation before fetching market data', async () => {
 test('refuses widget snapshot evidence across tasks, omitted products, or user MCP servers', async () => {
   vi.stubGlobal('fetch', marketFetch);
   const store = HostStore.open(':memory:');
-  store.saveBot(bot, () => {});
+  store.saveBot(bot);
   const args = { instrumentId: 'eq_cn_sh_600519' };
   const output = await handleMarketDataCall({
     name: 'get_quote_snapshot', arguments: args, signal: new AbortController().signal,
@@ -263,8 +256,7 @@ test('refuses widget snapshot evidence across tasks, omitted products, or user M
     snapshotSources,
     genui: FINANCE_GENUI_RUNTIME,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
-    server: { tasks: { attempt: async () => ({ status: 'running' }) } } as unknown as ByokServer,
-    serverUrl: 'http://127.0.0.1:1',
+    callers,
     daemon: {
       readTaskMcpObservations: () => ({
         status: 'active', revision: 1,
@@ -275,9 +267,6 @@ test('refuses widget snapshot evidence across tasks, omitted products, or user M
         toolsetServers: { [server]: { toolsetId } },
       }),
       waitForTaskMcpObservations: () => { throw new Error('Expected immediate snapshot resolution'); },
-    },
-    conversation: {
-      widgetCaller: () => ({ activeTurn: () => ({ id: 'turn', botId: bot.id, source: 'answer', threadId }), inputRoot: () => undefined }),
     },
     store, changed: () => {},
     composeReport: () => { throw new Error('Unexpected report call'); },
@@ -307,7 +296,7 @@ test('refuses widget snapshot evidence across tasks, omitted products, or user M
   }
 });
 
-test('keeps user MCP toolsets, product toolsets, and Bot connector switches strictly separate (ADR-0088 D2/D6)', () => {
+test('keeps user MCP toolsets, product toolsets, and Bot connector switches strictly separate', () => {
   const host = { executable: 'byok-host' };
   const { productToolsets } = starter.createExtensions({ helperHost: host });
   const market = marketDataToolset(host.executable, []);
@@ -333,7 +322,7 @@ test('keeps user MCP toolsets, product toolsets, and Bot connector switches stri
   // Bot toolsets (user + product) remain separate from connector references and device-wide connector auth.
   const store = HostStore.open(':memory:');
   try {
-    store.saveBot({ ...bot, toolsets: ['user-crm'] }, () => {});
+    store.saveBot({ ...bot, toolsets: ['user-crm'] });
     store.syncDefaultToolsets([MARKET_DATA_TOOLSET_ID], [MARKET_DATA_TOOLSET_ID]);
     expect(store.bots()[0]?.toolsets).toEqual([MARKET_DATA_TOOLSET_ID, 'user-crm']);
     expect(store.botConnectors(bot.id)).toEqual([]);

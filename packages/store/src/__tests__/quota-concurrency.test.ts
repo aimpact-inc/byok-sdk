@@ -68,8 +68,6 @@ describe.skipIf(SKIP_DATAPLANE)('quota reservation under real concurrency', () =
         hardLimitBytes: HARD_LIMIT,
         maxObjectBytes: 400n,
         maxInlineBytes: 100n,
-        mailboxLimitBytes: 500n,
-        retentionPolicyId: 'default',
       });
 
       for (let round = 0; round < ROUNDS; round += 1) {
@@ -126,8 +124,6 @@ describe.skipIf(SKIP_DATAPLANE)('quota reservation under real concurrency', () =
         hardLimitBytes: HARD_LIMIT,
         maxObjectBytes: 400n,
         maxInlineBytes: 100n,
-        mailboxLimitBytes: 500n,
-        retentionPolicyId: 'default',
       });
       for (let index = 0; index < DEDUP_RACERS; index += 1) {
         await quota.reserve(TENANT, {

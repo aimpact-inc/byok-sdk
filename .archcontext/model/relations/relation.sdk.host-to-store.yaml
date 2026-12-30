@@ -5,5 +5,5 @@
   "source": "module.sdk.host",
   "target": "module.sdk.store",
   "synchrony": "synchronous",
-  "intent": "Persist coordination and execution-core state through injected store ports."
+  "intent": "Persist devices, runs, queues and extension rows through injected store ports."
 }

@@ -1,22 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { tenantId } from '@byok-sdk/kernel';
-import type { Clock } from '@byok-sdk/store';
-import { createEnvelope } from '@byok-sdk/wire';
-import { PI_EXECUTOR } from './fixtures';
-import { createConformanceHost, type ConformanceHostOptions } from './host';
-import { handleInboundEnvelope } from '@byok-sdk/host';
+import { attemptId, runId, tenantId } from '@byok-sdk/kernel';
+import type { AgentMessageDraftApplyInput, AgentMessageDraftStore, Clock } from '@byok-sdk/store';
 import {
-  type AgentMessageDraftApplyInput,
-  type AgentMessageDraftStore,
-  tenantStoresFor,
-} from '@byok-sdk/store';
+  AGENT, type AppProcess, CAPABILITIES, DAY, EXECUTOR, NO_RETRY, OFFER, about, claim, complete, fail,
+} from '../rules/app-device';
+import { openHost, pairDevice } from './host';
 
 const AGENT_MESSAGE_DRAFT_TTL_MS = 10 * 60_000;
 
 export interface AgentMessageDraftCompositionHandle {
   readonly store: AgentMessageDraftStore;
-  /** The rest of the composition that `store` belongs to. */
-  host(): ConformanceHostOptions | Promise<ConformanceHostOptions>;
+  /** The composition that `store` belongs to. {@link dispose} closes it. */
+  readonly process: Omit<AppProcess, 'close'>;
   readonly clock: Clock;
   advanceTime(ms: number): void;
   dispose?(): void | Promise<void>;
@@ -115,28 +110,72 @@ export function runAgentMessageDraftConformance(name: string, factory: AgentMess
       await h.store.delete(tenant, taskId);
       expect(await h.store.read(tenant, taskId)).toBeUndefined();
     });
-    for (const type of ['task.complete', 'task.fail', 'task.cancelled', 'task.decline'] as const) {
-      check(`deletes on inbound ${type} and rejects a wrong identity`, async h => {
-        const { core, cloud: stores, mailboxWake } = createConformanceHost(await h.host());
-        const bound = tenantStoresFor({ kind: 'control-plane', tenantId: tenant, operatorId: 'draft-test' }, { core, cloud: stores, mailboxWake });
-        await stores.tasks.reserveAgentOffer(tenant, { taskId, deviceId, agentRef });
-        await stores.receipts.record(tenant, { key: `agent-message-offer:${deviceId}:${taskId}`, body: JSON.stringify({ agentRef,
-          requirement: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 16 }, context: { destinationBinding: 'chat' } }) });
-        const frame = createEnvelope('agent.message.draft', { agentRef, revision: 1, offset: 0, text: '你好' }, { taskId });
-        expect(await handleInboundEnvelope(bound, 'wrong-device', frame)).toMatchObject({ outcome: 'rejected', reason: 'agent_message_draft_invalid' });
-        expect(await h.store.read(tenant, taskId)).toBeUndefined();
-        expect(await handleInboundEnvelope(bound, deviceId, frame, undefined, undefined, undefined, h.clock.now().toISOString())).toEqual({ outcome: 'accepted' });
-        expect(await h.store.read(tenant, taskId)).toMatchObject({ text: '你好' });
-        // Wire v7: a completion or failure follows a claim and echoes its executor (#2289).
-        if (type === 'task.complete' || type === 'task.fail') await stores.tasks.claim(tenant, { taskId, deviceId, executor: PI_EXECUTOR });
-        const terminal = type === 'task.complete' ? createEnvelope(type, { agentRef, executor: PI_EXECUTOR, summary: 'done', sessionRef: 'session' }, { taskId })
-          : type === 'task.fail' ? createEnvelope(type, { agentRef, executor: PI_EXECUTOR, reason: 'stop' }, { taskId })
-          : type === 'task.cancelled' ? createEnvelope(type, { agentRef }, { taskId })
-          : createEnvelope(type, { agentRef, reason: 'stop' }, { taskId });
-        expect(await handleInboundEnvelope(bound, deviceId, terminal)).toEqual({ outcome: 'accepted' });
-        expect(await h.store.read(tenant, taskId)).toBeUndefined();
-        expect(await handleInboundEnvelope(bound, deviceId, frame)).toMatchObject({ outcome: 'rejected', reason: 'agent_message_draft_invalid' });
+    const attempt = attemptId('drafted.1');
+    const draft = (offset: number, text: string) =>
+      about('agent.message.draft', attempt, { agentRef: AGENT, revision: 1, offset, text });
+    /** A run whose offer asks for an agent message, on a paired device. `wrap` changes the draft store of the Host. */
+    async function offered(h: AgentMessageDraftCompositionHandle, wrap = (store: AgentMessageDraftStore) => store) {
+      const cloud = { ...h.process.cloud, agentMessageDraft: wrap(h.store) };
+      const host = openHost({ ...h.process, cloud, close: async () => undefined }, h.clock);
+      const device = await pairDevice(host, tenant);
+      await device.greet(host, [...CAPABILITIES, 'agent-message-egress']);
+      await host.runs.submit(tenant, {
+        run: runId('drafted'),
+        installation: device.id,
+        offer: { ...OFFER, messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 100 } },
+        messageContext: { destinationBinding: 'chat' },
+        home: { access: 'writer' },
+        wait: BigInt(DAY),
+        retry: NO_RETRY,
+      }, BigInt(h.clock.now().getTime()));
+      return { host, device };
+    }
+    const cancelled = about('task.cancelled', attempt, { executor: EXECUTOR, agentRef: AGENT });
+    for (const [title, isClaimed, terminal] of [
+      ['task.complete', true, complete(attempt)],
+      ['task.fail', true, fail(attempt)],
+      ['task.cancelled', true, cancelled],
+      ['task.decline', false, about('task.decline', attempt, { agentRef: AGENT, reason: 'stop', retryable: false })],
+    ] as const) {
+      check(`deletes on inbound ${title} and refuses the draft of another device`, async h => {
+        const { host, device } = await offered(h);
+        const stranger = await pairDevice(host, tenant);
+        await stranger.greet(host);
+        expect(await stranger.say(host, draft(0, '你好'))).toEqual(['rejected: not_permitted']);
+        expect(await h.store.read(tenant, attempt)).toBeUndefined();
+        expect(await device.say(host, draft(0, '你好'))).toEqual(['accepted']);
+        expect(await h.store.read(tenant, attempt)).toMatchObject({ text: '你好' });
+        if (isClaimed) expect(await device.say(host, claim(device, attempt))).toEqual(['accepted']);
+        expect(await device.say(host, terminal)).toEqual(['accepted']);
+        expect(await h.store.read(tenant, attempt)).toBeUndefined();
+        expect(await device.say(host, draft(6, '!'))).toEqual(['rejected: not_permitted']);
+        expect(await h.store.read(tenant, attempt)).toBeUndefined();
       });
     }
+    check('keeps the draft after a cancellation by the Host until the device ends the work', async h => {
+      const { host, device } = await offered(h);
+      await device.say(host, claim(device, attempt), draft(0, 'before'));
+      await host.runs.cancel(tenant, runId('drafted'), 'not needed', BigInt(h.clock.now().getTime()));
+      expect(await h.store.read(tenant, attempt)).toMatchObject({ text: 'before', state: 'open' });
+      expect(await device.say(host, draft(6, ' after'))).toEqual(['accepted']);
+      expect(await h.store.read(tenant, attempt)).toMatchObject({ text: 'before after', state: 'open' });
+      expect(await device.say(host, cancelled)).toEqual(['accepted']);
+      expect(await h.store.read(tenant, attempt)).toBeUndefined();
+    });
+    check('leaves no draft when the work ends between the check and the write', async h => {
+      let end = async (): Promise<void> => undefined;
+      const { host, device } = await offered(h, store => ({
+        apply: async (...input) => { await end(); return store.apply(...input); },
+        read: (...input) => store.read(...input),
+        delete: (...input) => store.delete(...input),
+        sweepExpired: (...input) => store.sweepExpired(...input),
+      }));
+      await device.say(host, claim(device, attempt));
+      const ended: string[] = [];
+      end = async () => void ended.push(...await device.say(host, complete(attempt)));
+      await device.say(host, draft(0, 'late'));
+      expect(ended).toEqual(['accepted']);
+      expect(await h.store.read(tenant, attempt)).toBeUndefined();
+    });
   });
 }

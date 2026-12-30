@@ -32,12 +32,6 @@ export interface AgentMessageDraftStore {
   delete(tenant: TenantId, taskId: string): Promise<void>;
   sweepExpired(now: string): Promise<void>;
 }
-export interface AgentMessageDraftReadback extends AgentMessageDraftCursor {
-  readonly text: string;
-  readonly byteCount: number;
-  readonly state: AgentMessageDraftRow['state'] | 'ended' | 'discarded';
-}
-
 /** The cursor is a UTF-8 boundary. A cursor beyond retained text has no suffix. */
 export function agentMessageDraftSuffix(text: string, cursor: AgentMessageDraftCursor | undefined, revision: number): { offset: number; text: string } {
   if (cursor === undefined || cursor.revision !== revision) return { offset: 0, text };

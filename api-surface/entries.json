@@ -2,8 +2,8 @@
   "@byok-sdk/bot-collaboration": {
     "kind": "exports",
     "policy": {
-      "purpose": "Workers-portable bot collaboration: turns, threads, cards, dreams, routines, views, and BotRowStore",
-      "budgetBytes": 1063149,
+      "purpose": "Workers-portable bot collaboration: turns, threads, cards, dreams, routines, and views over the Runs of a Host",
+      "budgetBytes": 724474,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -26,9 +26,12 @@
       ],
       "bareImports": [
         "@byok-sdk/host",
+        "@byok-sdk/host/extensions",
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/wire",
@@ -49,176 +52,6 @@
       "nodeBuiltins": {
         "workspace": [],
         "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/bot-collaboration/host-kit": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "K8 modules a Host adapter composes; Worker-loadable, zero Node builtins",
-      "budgetBytes": 1068579,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/bot-collaboration/dist/host-kit.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/bot-collaboration/dist/host-kit.d.ts"
-      ],
-      "bareImports": [
-        "@byok-sdk/host",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/bot-collaboration/node": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "Node-only SQLite HostLedger BotCollaboration, personal-host bot wiring, and ledger inspection",
-      "budgetBytes": 1821716,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "hono",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/bot-collaboration/dist/node.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/bot-collaboration/dist/node.d.ts"
-      ],
-      "bareImports": [
-        "@byok-sdk/host",
-        "@byok-sdk/host/node",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "hono",
-        "node:async_hooks",
-        "node:child_process",
-        "node:crypto",
-        "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:os",
-        "node:path",
-        "node:util",
-        "zod"
-      ],
-      "lazyImports": [
-        "./input-image-upload.js"
-      ],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "hono",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "node:async_hooks",
-          "node:child_process",
-          "node:crypto",
-          "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:os",
-          "node:path",
-          "node:util"
-        ],
-        "thirdParty": [
-          "node:http",
-          "node:http2",
-          "node:stream"
-        ]
       },
       "codegen": [
         {
@@ -243,7 +76,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 3052,
+      "budgetBytes": 1841,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -271,8 +104,8 @@
   "@byok-sdk/bot-collaboration/rules": {
     "kind": "exports",
     "policy": {
-      "purpose": "K8 pure rules; Worker-safe, zero Node builtins",
-      "budgetBytes": 425300,
+      "purpose": "The pure rules of the Bots; Worker-safe, zero Node builtins",
+      "budgetBytes": 306371,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -295,7 +128,6 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/wire",
-        "@byok-sdk/wire/internal",
         "@cfworker/json-schema",
         "zod"
       ],
@@ -332,8 +164,8 @@
   "@byok-sdk/bot-collaboration/testing": {
     "kind": "exports",
     "policy": {
-      "purpose": "K8 shared conformance vectors and K4 fixtures; Worker-loadable, zero Node builtins",
-      "budgetBytes": 929634,
+      "purpose": "Test support for a product with Bots; Worker-loadable, zero Node builtins",
+      "budgetBytes": 52631,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -355,222 +187,24 @@
         "packages/bot-collaboration/dist/testing.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/host",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
+        "@byok-sdk/kernel"
       ],
       "lazyImports": [],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ],
+      "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [],
         "thirdParty": []
       },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/bot-collaboration/testing/host": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "K8 local L test Host and result-document stub runtime adapter",
-      "budgetBytes": 3723929,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "hono",
-        "pkce-challenge",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/bot-collaboration/dist/testing-host.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/bot-collaboration/dist/testing-host.d.ts"
-      ],
-      "bareImports": [
-        "#byok-device-cli-control",
-        "#byok-mcp-server",
-        "#byok-mcp-server-http",
-        "@byok-sdk/device",
-        "@byok-sdk/host/node",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/platform",
-        "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/agent-memory",
-        "@byok-sdk/wire/constants",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@byok-sdk/wire/sealed-payload",
-        "@byok-sdk/worker",
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "hono",
-        "node:async_hooks",
-        "node:child_process",
-        "node:crypto",
-        "node:events",
-        "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:https",
-        "node:module",
-        "node:net",
-        "node:os",
-        "node:path",
-        "node:readline",
-        "node:stream",
-        "node:string_decoder",
-        "node:url",
-        "node:util",
-        "node:worker_threads",
-        "node:zlib",
-        "zod"
-      ],
-      "lazyImports": [
-        "#byok-npm-acp",
-        "#byok-npm-child",
-        "#byok-npm-claude",
-        "#byok-npm-codex",
-        "#byok-npm-dsh",
-        "#byok-npm-opencode",
-        "#byok-pi-runtime-host",
-        "./input-image-upload.js",
-        "./platform/win32-job-object.js",
-        "./util/path-mutation-gate.js",
-        "./util/secure-dir.js",
-        "@earendil-works/chord/context",
-        "@earendil-works/pi-ai",
-        "@earendil-works/pi-ai/api/openai-completions",
-        "@earendil-works/pi-ai/providers/model-schema",
-        "@earendil-works/pi-coding-agent",
-        "@earendil-works/pi-durable/storage/sqlite",
-        "@earendil-works/pi-durable/storage/sqlite/node",
-        "koffi",
-        "node:http"
-      ],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "hono",
-        "pkce-challenge",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "node:async_hooks",
-          "node:child_process",
-          "node:crypto",
-          "node:events",
-          "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:https",
-          "node:module",
-          "node:net",
-          "node:os",
-          "node:path",
-          "node:readline",
-          "node:stream",
-          "node:string_decoder",
-          "node:url",
-          "node:util",
-          "node:worker_threads",
-          "node:zlib"
-        ],
-        "thirdParty": [
-          "node:crypto",
-          "node:http",
-          "node:http2",
-          "node:stream"
-        ]
-      },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
+      "codegen": []
     }
   },
   "@byok-sdk/cli": {
     "kind": "exports",
     "policy": {
       "purpose": "CLI executable composition: daemon lifecycle, default drivers, diagnostics, and host wiring",
-      "budgetBytes": 3967466,
+      "budgetBytes": 3603732,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -607,8 +241,10 @@
         "@byok-sdk/device/mcp-server",
         "@byok-sdk/host/node",
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
@@ -627,7 +263,6 @@
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "hono",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -685,7 +320,6 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -768,7 +402,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Bundler packaging plugin and import.meta exemptions for compiled Hosts",
-      "budgetBytes": 1221675,
+      "budgetBytes": 1189741,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -900,7 +534,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local device daemon: identity, journal, admission, agent homes, plugins, and delivery",
-      "budgetBytes": 2521764,
+      "budgetBytes": 2399201,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -930,7 +564,6 @@
         "#byok-mcp-server",
         "#byok-mcp-server-http",
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
@@ -1140,7 +773,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Daemon-side device and task assertion request client",
-      "budgetBytes": 655820,
+      "budgetBytes": 643076,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1249,7 +882,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Canonical per-host local storage layout helper (resolveHostLayout)",
-      "budgetBytes": 242751,
+      "budgetBytes": 238578,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1312,7 +945,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "CLI-only daemon control client, protocol, store lock, and reserved MCP stdio runners",
-      "budgetBytes": 462920,
+      "budgetBytes": 459380,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1624,7 +1257,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for CLI daemon control and owner lock",
-      "budgetBytes": 462920,
+      "budgetBytes": 459380,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1907,7 +1540,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Workers-portable Host: runs, retries, Hono HTTP application, execution-core rules, and schedules",
-      "budgetBytes": 581482,
+      "budgetBytes": 461152,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1930,8 +1563,10 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/wire",
@@ -1972,11 +1607,11 @@
       ]
     }
   },
-  "@byok-sdk/host/experimental/saas-host": {
+  "@byok-sdk/host/extensions": {
     "kind": "exports",
     "policy": {
-      "purpose": "Experimental hosted SaaS Host contract and terminal receipt helpers (Workers-portable)",
-      "budgetBytes": 376937,
+      "purpose": "What a product adds to a Host: actions, toolsets and their outcomes",
+      "budgetBytes": 222476,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1985,24 +1620,22 @@
       },
       "thirdParty": [
         "@cfworker/json-schema",
+        "hono",
         "zod"
       ]
     },
     "facts": {
-      "target": "packages/host/dist/experimental/saas-host.js",
+      "target": "packages/host/dist/extensions/index.js",
       "conditions": [
         "import"
       ],
       "types": [
-        "packages/host/dist/experimental/saas-host.d.ts"
+        "packages/host/dist/extensions/index.d.ts"
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
         "@byok-sdk/wire/internal",
         "@cfworker/json-schema",
         "zod"
@@ -2040,8 +1673,8 @@
   "@byok-sdk/host/node": {
     "kind": "exports",
     "policy": {
-      "purpose": "Node-only Host: loopback HTTP server, SQLite createByokServer, HostLedger, and HostExecutionCore",
-      "budgetBytes": 926332,
+      "purpose": "Node-only Host: openEmbeddedHost on SQLite, the loopback HTTP server, and the alarm",
+      "budgetBytes": 590966,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2065,8 +1698,10 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/store/sqlite",
@@ -2076,7 +1711,6 @@
         "@cfworker/json-schema",
         "@hono/node-server",
         "hono",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:fs",
@@ -2100,7 +1734,6 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:fs",
@@ -2139,7 +1772,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 1892,
+      "budgetBytes": 1866,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2236,7 +1869,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Kernel task-attempt decision state machine",
-      "budgetBytes": 6402,
+      "budgetBytes": 9444,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2270,7 +1903,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 27770,
+      "budgetBytes": 29077,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2333,7 +1966,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Kernel run decision state machine",
-      "budgetBytes": 16983,
+      "budgetBytes": 20807,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2457,7 +2090,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "OS-level primitives: process trees, path mutation gate, file durability, service lifecycle, and key stores",
-      "budgetBytes": 239259,
+      "budgetBytes": 219475,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2845,7 +2478,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Workers-portable store ports, contracts, truth types, and process-local stores",
-      "budgetBytes": 145140,
+      "budgetBytes": 62093,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2866,7 +2499,6 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal"
       ],
       "lazyImports": [],
@@ -2884,7 +2516,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 98962,
+      "budgetBytes": 72767,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2905,7 +2537,6 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "zod"
       ],
@@ -2971,7 +2602,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Cloudflare Workers online Postgres (Hyperdrive/pg) and R2 object/blob stores",
-      "budgetBytes": 373933,
+      "budgetBytes": 229306,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3013,7 +2644,6 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "aws4fetch",
         "fast-xml-parser",
@@ -3085,7 +2715,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Node-only Postgres schema migration runner, cleanup, and tenant erasure",
-      "budgetBytes": 88589,
+      "budgetBytes": 77940,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3129,7 +2759,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Node-only SQLite store implementations and snapshot/compatibility utilities",
-      "budgetBytes": 292071,
+      "budgetBytes": 176653,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3148,9 +2778,7 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
-        "node:crypto",
         "node:fs",
         "node:os",
         "node:path"
@@ -3161,7 +2789,6 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:crypto",
           "node:fs",
           "node:os",
           "node:path"
@@ -3280,7 +2907,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Watch plugin Host-side rules, watch.sqlite store, and crash-safe hit-confirm-once bridge",
-      "budgetBytes": 343345,
+      "budgetBytes": 228472,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3299,12 +2926,10 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/store/sqlite",
         "crypto",
         "fs",
-        "node:crypto",
         "node:fs",
         "node:os",
         "node:path",
@@ -3318,7 +2943,6 @@
         "workspace": [
           "crypto",
           "fs",
-          "node:crypto",
           "node:fs",
           "node:os",
           "node:path",
@@ -3489,7 +3113,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Portable wire version and capability constants (zero Zod)",
-      "budgetBytes": 10519,
+      "budgetBytes": 3475,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3559,7 +3183,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Portable direct-channel E2EE handshake and transport framing (zero Zod)",
-      "budgetBytes": 149805,
+      "budgetBytes": 132593,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3595,7 +3219,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 188248,
+      "budgetBytes": 190044,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3740,7 +3364,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Coding-agent worker adapters composition, runtime environment builder, and native asset helpers",
-      "budgetBytes": 1212272,
+      "budgetBytes": 1180328,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3871,7 +3495,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Antigravity runtime adapter subpath",
-      "budgetBytes": 520943,
+      "budgetBytes": 519070,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3983,7 +3607,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Claude Code runtime adapter subpath",
-      "budgetBytes": 584182,
+      "budgetBytes": 582309,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4091,7 +3715,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Codex runtime adapter subpath",
-      "budgetBytes": 568596,
+      "budgetBytes": 566723,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4197,7 +3821,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "DSH runtime adapter subpath",
-      "budgetBytes": 527626,
+      "budgetBytes": 525753,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4305,7 +3929,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Grok runtime adapter subpath",
-      "budgetBytes": 515806,
+      "budgetBytes": 513933,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4411,7 +4035,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "OpenCode runtime adapter subpath",
-      "budgetBytes": 482717,
+      "budgetBytes": 480843,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4659,7 +4283,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Isolated Pi RPC/prepared/durable runtime host entry (carries @earendil-works/* closure)",
-      "budgetBytes": 772797,
+      "budgetBytes": 768755,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -5531,7 +5155,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for published OAR OpenCode driver",
-      "budgetBytes": 441672,
+      "budgetBytes": 439799,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -5668,7 +5292,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for Pi runtime host",
-      "budgetBytes": 772797,
+      "budgetBytes": 768755,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -6055,7 +5679,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "BYOK headless daemon and CLI executable",
-      "budgetBytes": 3475795,
+      "budgetBytes": 3336762,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -6083,7 +5707,6 @@
         "@byok-sdk/device",
         "@byok-sdk/device/internal/cli-control",
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
@@ -6204,7 +5827,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Agent memory MCP helper",
-      "budgetBytes": 49485,
+      "budgetBytes": 41598,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -6245,7 +5868,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Agent message MCP helper",
-      "budgetBytes": 49489,
+      "budgetBytes": 41602,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -6286,7 +5909,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Task-bound structured outcome MCP helper",
-      "budgetBytes": 49485,
+      "budgetBytes": 41598,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -6392,7 +6015,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Provider credential custody launcher",
-      "budgetBytes": 243265,
+      "budgetBytes": 120738,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

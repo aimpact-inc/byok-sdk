@@ -67,7 +67,7 @@ for (const [label, file] of [
 
 const { createService } = await import(pathToFileURL(platformDistIndex).href);
 const { nodeAgentProgram } = await import(new URL('./internal.js', pathToFileURL(platformDistIndex)).href);
-const { createByokServer } = await import(pathToFileURL(serverDistIndex).href);
+const { openEmbeddedHost } = await import(pathToFileURL(serverDistIndex).href);
 const { serve } = await import('@hono/node-server');
 
 const workDir = await fs.realpath(await fs.mkdtemp(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-ctlsocket-check-')));
@@ -80,11 +80,9 @@ const configPath = path.join(workDir, 'config.json');
 // A fixed short prefix: the service name plus a UUID can exceed the 64-character
 // productId bound that createPairingCode enforces.
 const productId = `ctlsocket-check-${randomUUID()}`;
-// Default long-poll hold: this façade serves the wire over HTTP only (WP3B
-// Step 2 removed the WS attachment), so the service-launched daemon runs the
-// protocol §8 long-poll transport. Stopping the daemon aborts its in-flight
+// Default long-poll hold. Stopping the daemon aborts its in-flight
 // `GET /byok/events`, so teardown does not wait for the ~50s hold.
-const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId });
+let host;
 let httpServer;
 let lifecycle;
 let failed = false;
@@ -111,13 +109,14 @@ async function printServiceLogs() {
 }
 
 try {
+  host = await openEmbeddedHost({ productId, path: path.join(workDir, 'host.sqlite'), keepMs: 7n * 86_400_000n });
   const port = await new Promise((resolve) => {
-    httpServer = serve({ fetch: byok.hono.fetch, port: 0 }, (info) => resolve(info.port));
+    httpServer = serve({ fetch: host.fetch, port: 0 }, (info) => resolve(info.port));
   });
   const serverUrl = `http://127.0.0.1:${port}`;
   console.log(`==> real @byok-sdk/host/node reference implementation listening at ${serverUrl}`);
 
-  const { code: pairingCode } = await byok.pairing.createPairingCode({ productId });
+  const { code: pairingCode } = await host.createPairingCode();
   await fs.writeFile(
     configPath,
     JSON.stringify({
@@ -231,6 +230,7 @@ try {
       httpServer.closeAllConnections?.();
     });
   }
+  await host?.close();
   await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
 }
 

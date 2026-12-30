@@ -6,7 +6,6 @@ import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 import { composeHost } from '../../src/host/compose.ts';
-import { Conversation } from '../../src/host/k8/conversation.ts';
 import {
   FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
 } from '../../src/host/genui/finance-assembly.ts';
@@ -134,7 +133,7 @@ describe('the deterministic S3 cases through the Host report admission', () => {
 });
 
 describe('the fixture data', () => {
-  it('admits verified bound-series period counts in card and report block titles while refusing mismatches and cited narratives (#3148)', () => {
+  it('admits verified bound-series period counts in card and report block titles while refusing mismatches and cited narratives', () => {
     const tool = 'get_price_history';
     const input = { code: 'PRLR.FIX' };
     const result = callFixtureTool(tool, input);
@@ -328,10 +327,11 @@ const SCRIPTS: ((turn: ScriptedTurn) => Promise<string>)[] = [
   },
 ];
 
+const instructionOf = (start: RuntimeOperationStartInput): string => start.kind === 'instruction' ? start.instruction : '';
+
 describe('the report checks on a real Host with a scripted engine', { timeout: 120_000 }, () => {
   it('runs a scenario as full Turns and records calls, refusals and reports', async () => {
     const adapter = new DesktopResultRuntime();
-    const openConversation = vi.spyOn(Conversation, 'open');
     vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
     let reportStore: HostStore | undefined;
     const host = await composeHost({
@@ -347,7 +347,6 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
     cleanups.push(() => host.close());
     await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
     const { handlers } = host.domains;
-    const conversation = await (openConversation.mock.results[0]!.value as Promise<Conversation>);
 
     // Play one script per prompted Turn, in start order.
     const played = new Set<string>();
@@ -361,15 +360,14 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
         // handoff, which on a loaded machine lands after start() resolves; a call before then finds no snapshot.
         if (played.has(taskId) || session === undefined || host.daemon.readTaskMcpObservations(taskId).status !== 'active') continue;
         played.add(taskId);
-        const source = conversation.widgetCaller(taskId, start.manifest.agentRef!).activeTurn()?.source;
-        // K8 may wake main with the executor's first report while the follow-up is still running.
-        if (source === 'thread_report') {
+        // The main thread hears of the first answer, which can be while the second message is still worked on.
+        if (!instructionOf(start).includes('# Message of the owner\n')) {
           void session.finish({}, true, 'Noted.').catch(error => { failures.push(error); });
           continue;
         }
         const script = SCRIPTS[prompted.length];
-        if (source !== 'user' || script === undefined) {
-          failures.push(new Error(`Unexpected Turn for script ${prompted.length + 1}: ${source}`));
+        if (script === undefined) {
+          failures.push(new Error(`Unexpected Turn for script ${prompted.length + 1}`));
           continue;
         }
         prompted.push(start);

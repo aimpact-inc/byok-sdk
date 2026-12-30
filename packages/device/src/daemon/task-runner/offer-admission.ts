@@ -132,7 +132,7 @@ export function admitOfferLimits(
     const consent = ctx.deps.runWithoutAsking;
     const runWithoutAsking = (typeof consent === 'function' ? consent() : consent) === true;
     const options = ctx.deps.resolveOfferOptions?.(Object.freeze({
-      taskId, agentRef,
+      taskId, agentRef, ...(payload.homeAccess === undefined ? {} : { homeAccess: payload.homeAccess }),
     }));
     if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options))) {
       throw new TypeError('invalid Host offer options');

@@ -201,12 +201,13 @@ describe('#1117 renewal 401: only the typed body is revocation', () => {
   });
 });
 
-describe('#1117 renewal 401 end to end against the reference server', () => {
+describe('#1117 renewal 401 end to end against the real Host', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
 
   beforeEach(async () => {
-    real = await startRealServer({ productId: 'test-product' });
+    // Nothing wakes a held poll when its device is revoked. It hears of it when it reads again.
+    real = await startRealServer({ productId: 'test-product', rereadMs: 200 });
   });
 
   afterEach(async () => {
@@ -220,7 +221,7 @@ describe('#1117 renewal 401 end to end against the reference server', () => {
     const auth = new AuthManager({ serverUrl: real.url, store: createTestDeviceStore(await tmpDir('byok-real-typed-401-')) });
     const record = await auth.pair((await real.createPairingCode()).code);
     const calls = interceptAuthRoutes(() => undefined);
-    await real.byok.devices.revoke(record.deviceId);
+    await real.host.app.revokeDevice(real.host.tenant, record.deviceId);
 
     await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(DeviceRevokedError);
 
@@ -265,7 +266,7 @@ describe('#1117 renewal 401 end to end against the reference server', () => {
     await waitForDaemonOpen(daemon);
     const calls = interceptAuthRoutes(() => undefined);
 
-    await real.byok.devices.revoke(record.deviceId);
+    await real.host.app.revokeDevice(real.host.tenant, record.deviceId);
 
     await vi.waitFor(() => expect(daemon?.status().lifecycle).toMatchObject({ phase: 'halted', reason: 'device_revoked' }), { timeout: 5_000 });
     expect(calls.get('/byok/challenge')).toBe(1);

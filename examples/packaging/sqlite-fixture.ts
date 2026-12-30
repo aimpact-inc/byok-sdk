@@ -4,8 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHmacTokenSigner } from '@byok-sdk/host';
-import { createByokServer } from '@byok-sdk/host/node';
+import { openEmbeddedHost } from '@byok-sdk/host/node';
 import { SqliteLocalTaskJournal, createDaemonWithAdapters, journalHash } from '@byok-sdk/device';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
@@ -15,14 +14,17 @@ async function main() {
   const root = await realpath(await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'b-sql-')));
   try {
     new DatabaseSync(':memory:').close(); // Control: the runtime really has SQLite.
-    const options = { productId: 'sqlite-bundle', storage: { kind: 'sqlite' as const, path: join(root, 'server.sqlite') },
-      tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(1), { now: () => new Date() }), wake: { consume: async () => {} } };
-    let server = createByokServer(options);
-    try { await server.wakes.schedule({ dedupKey: 'roundtrip', availableAt: Date.now() + 60_000 }); }
-    finally { await server.close(); }
-    server = createByokServer(options);
-    try { assert.equal((await server.wakes.pending())[0]?.dedupKey, 'roundtrip'); }
-    finally { await server.close(); }
+    const options = { productId: 'sqlite-bundle', path: join(root, 'server.sqlite'), keepMs: 604_800_000n };
+    let host = await openEmbeddedHost(options);
+    try {
+      const { code } = await host.createPairingCode();
+      const paired = await host.fetch(new Request('http://host.invalid/byok/pair', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pairingCode: code, deviceName: 'roundtrip', devicePublicKey: 'public-key', expectedDeviceDigest: null }) }));
+      assert.equal(paired.status, 200);
+    } finally { await host.close(); }
+    host = await openEmbeddedHost(options);
+    try { assert.equal((await host.app.listMachines(host.tenant))[0]?.deviceName, 'roundtrip'); }
+    finally { await host.close(); }
 
     const storeDir = join(root, 'daemon');
     const daemon = createDaemonWithAdapters({ productId: 'sqlite-bundle', productName: 'SQLite bundle probe',

@@ -1,6 +1,4 @@
-This Host reads schema 20 directly (including `turns` execution/terminal columns and the `turns_task` index, plus `routine_grants`, `remote_phones`, and `meta.mobile_remote_enabled`). There is no automatic 17→18, 18→19, or 19→20 SQLite store converter; heterogeneous schema-20 stores (such as `#3172` stores with `deliveries`, old schema-19 `turns` columns, or missing required tables/columns/indexes) are also refused unchanged.
-
-Schema 19, schema 18, schema 17, pre-release schema 16, v0.52.0 schema 15, and the `store-v2.sqlite` fixture are all refused unchanged. For an explicit **Start fresh** (ADR-0057 D11), take a snapshot with the old app first. The action moves the original stores, including snapshots and permissions, aside. The new Host creates schema 20 directly. Keep the old app and its matching data for rollback.
+This Host reads schema 21 only. It refuses a store of any other schema, and a store that says 21 but has other tables, columns, indexes or meta keys. It never changes a file that it refuses. The way on is **Start fresh** (ADR-0057 D11): take a snapshot with the old app first, then the action moves the original stores, with snapshots and permissions, aside, and the new Host makes new ones. Keep the old app and its data for a rollback.
 
 `store-v2.sqlite` was created by `HostStore` at `fa287bc6d` with Node 24.22.1 and the script below. It seeds two Bots, one with toolsets and one archived. The transcript has a retained Turn, a clear, a failed Turn and an unbound input. `close()` left no `-wal` or `-shm` file. SHA-256: `bd1945aa9da1a4b4b6eb1b12009e280ed8b5259adeb4040811e2281c3e0e400f`.
 
@@ -31,4 +29,4 @@ store.archiveBot('critic');
 store.close();
 ```
 
-`../../k8/conversation.test.ts` and `../../host.test.ts` check that a store of any other schema (this fixture, schemas 6–19 from fixed SQL, heterogeneous schema 20, and future schema 21) is refused with its file unchanged. The v2 SQLite fixture retains its original bytes.
+`../schema-21.test.ts` checks the refusals, with this fixture and with stores that it makes itself.

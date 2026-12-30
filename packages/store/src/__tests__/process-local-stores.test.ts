@@ -13,7 +13,7 @@ describe('quota maintenance committed prefix', () => {
     const tenant = tenantId('quota-partial');
     const { core: stores } = createSqliteStores(clock);
     await stores.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 100n, maxObjectBytes: 100n,
-      maxInlineBytes: 100n, mailboxLimitBytes: 100n, retentionPolicyId: 'test' });
+      maxInlineBytes: 100n });
     for (let i = 1; i <= 2; i++) {
       await stores.quota.reserve(tenant, { reservationId: `r${i}`, kind: 'inline', expectedBytes: 10n,
         contentHash: contentHash(`sha256:${String(i).repeat(64)}`), contentType: 'text/plain', ttlMs: 1 });

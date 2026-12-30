@@ -6,5 +6,5 @@
   "hyperdrive": [{ "binding": "BYOK_PG", "id": "byok-hosted-collaboration-worker-local" }],
   "durable_objects": { "bindings": [{ "name": "HOST_CLOCK", "class_name": "HostClock" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HostClock"] }],
-  "triggers": { "crons": ["* * * * *"] }
+  "triggers": { "crons": ["* * * * *", "17 * * * *"] }
 }

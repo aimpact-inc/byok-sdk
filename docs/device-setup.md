@@ -408,9 +408,10 @@ if (unit.state === 'repairable') await lifecycle.repair();
 ```
 
 A Host whose binary is not `byok-agent` passes its own `ServiceDefinition`
-(`program`, `storeDir`, `logDir`, `owner`). A Host that sets autostart through
-its own mechanism, such as a login item, calls `claimServiceLifecycleOwner`
-so the CLI's `install` refuses instead of adding a second autostart.
+(`program`, `storeDir`, `logDir`, `owner`). The SDK records an owner only when
+it installs the service itself (`lifecycle.install()`). A Host that sets
+autostart through its own mechanism, such as a login item, cannot record it: the
+CLI's `install` then adds a second autostart, so do not run it for that store.
 
 ## Upgrade
 
@@ -771,9 +772,11 @@ await installation.install(verifiedPayloadDir); // throws ServiceInstallationErr
 
 A Host whose service is not `byok-agent` calls `createServiceInstallation`
 with its own `program(versionDir)`, `precheck(versionDir)` and
-`releaseStoreLeases` (`() => releaseAgentHomeLeases(config, { confirmed: true })`,
-summing the results when several daemon stores have an `agentHome`, or
-`'no-agent-home'`); the precheck
+`releaseStoreLeases`. Take the last from
+`agentServiceInstallation({ config, configPath, installRoot, owner }).releaseStoreLeases`:
+it is the release of one daemon store, or `'no-agent-home'`. When several daemon
+stores have an `agentHome`, pass one function that calls each and sums the `kept`
+counts. The precheck
 prints `{ "stores": [...] }` as `upgrade check --store --json` does and lists
 every store the candidate rewrites, including any server or provider-key
 store (`inspectSqliteStore`, `inspectProviderProfileStore`). A listed store
@@ -883,9 +886,10 @@ await clearDeviceEnrollment({
   the operator explicitly chooses to discard another store's enrollment, call
   `clearDeviceEnrollment(options, { replaceOtherStore: true })` (#2917). This
   discards the product's member entries, credential and any staged pairing
-  attempt. It leaves the other store's files untouched. Pass the same option
-  to `inspectDeviceEnrollmentClear` for a read-only precheck. The default clear
-  refuses another store's enrollment or staged attempt (#1964). Under
+  attempt. It leaves the other store's files untouched. The default clear
+  refuses another store's enrollment or staged attempt (#1964). There is no
+  read-only precheck: run the default clear, and ask the operator only when it
+  fails with `store_not_bound`. Under
   the store's owner lease the clear takes a per-user `productId` lock and holds
   it from its validation through its deletion. A running daemon's token
   renewal takes the same lock only to check that the OS entry still holds its
@@ -948,10 +952,21 @@ uninstall prints how many: `byok-agent doctor` lists each with its path, owner
 and what clears it. Delete one only once you have confirmed that the machine or
 container that wrote it no longer writes to this store.
 
-An embedded Host that retires a store without uninstalling its service calls
-`releaseAgentHomeLeases(config, { confirmed: true })` after the daemon exits and
-before it deletes the store; `marker: { markerPath, ownerId }` names a marker
-it cannot prove free, under the same condition.
+An embedded Host that retires a store without uninstalling its service releases
+the markers itself, after the daemon and its runtime processes have ended and
+before it deletes the store:
+
+```ts
+import { DeviceStore, releaseAgentHomeLeaseMarkers, stableAgentHomeOwnerId } from '@byok-sdk/device';
+
+const owner = stableAgentHomeOwnerId(DeviceStore.resolveDir(productId, storeDir), productId);
+await releaseAgentHomeLeaseMarkers(hostStorageRoot, owner);
+```
+
+Unlike uninstall, this call does not check that the daemon ended. It refuses
+while a writer of a marker of this store is proved running. A third argument,
+`{ markerPath, ownerId }`, also removes a marker it cannot prove free; pass it
+only once you have confirmed that its writer no longer writes to this store.
 
 ## Reset
 
@@ -973,7 +988,10 @@ byok-agent doctor --repair reset-cursor --yes --config device.json
 byok-agent start --config device.json
 ```
 
-Embedded hosts call `resetDeviceCursor(config, { confirmed: true })`. The reset
+This is also the only reset for an embedded Host, which has no function for it.
+Give the command a config file with the same `productName`, `productId`,
+`serverUrl`, `storeDir` and `deviceCredentials` as the Host. The command cannot
+use a credential backend that the Host injects in code. The reset
 refuses while the daemon runs and needs a paired device record. It writes 0, so
 the next start asks the server to replay everything it still retains for this
 device. Replay is safe: an offer this device already journaled is matched by
@@ -1024,7 +1042,7 @@ interaction; the next renewal then succeeds. On headless Linux (where no Secret
 Service session is running), configure `deviceCredentials.filePath` to an
 absolute path outside `<hostStorageRoot>/agents/` and `scratchRoot` to store
 enrollment, staged pairing attempts, and E2EE device member entries in a
-private `0600` JSON file (`openPersonalHost` defaults to
+private `0600` JSON file (`openPersonalHostDevice` of `@byok-sdk/cli` defaults to
 `<storageRoot>/host/device-credentials.json` on Linux when no credential
 backend or `deviceCredentials` config is supplied). Selecting an OS keyring
 never falls back to a file if the keyring fails or locks. Do not re-pair for this: the
@@ -1048,8 +1066,8 @@ Renewal of the current enrollment writes nothing, so the attempt stays. A
 successful replacement promotes the new enrollment, and the other store then
 reads as not bound. After promotion, the entry is an ordinary enrollment again.
 Two layers keep the entry within its 2,400-byte bound. Every stored field
-has a wire bound in UTF-16 code units and is text without control characters
-(`isPairingText`); under those bounds the measured worst case of an
+has a wire bound in UTF-16 code units and is well-formed text without control
+characters; under those bounds the measured worst case of an
 enrollment beside an attempt is 2,106 bytes. What guarantees the fit is the
 store's check of the encoded entry's byte length before every write: an entry
 over the bound is refused with `DeviceCredentialStoreError`, and pairing runs
@@ -1059,9 +1077,12 @@ refused pairing writes nothing. An injected
 `replace`, `clear`) must keep the same staging semantics; `replace` promotes a
 pairing and discards its attempt.
 
+**Pairing errors.** The daemon's pairing errors are not exported: tell them
+apart by `error.name`, which is one of the names below, not with `instanceof`.
+
 **Device name refused.** `deviceName`, or the hostname when it is unset, must
 be 1 to 64 UTF-16 code units of well-formed text without control characters
-(`isPairingText`; an astral character such as an emoji counts as two). Any
+(an astral character such as an emoji counts as two). Any
 other value fails `config check`, and pairing throws `PairingInputInvalidError`
 (`field: 'deviceName'`) before it stages or sends anything; set `deviceName`. A `machineId` resolver that does not return a
 lowercase hex SHA-256 fails the same way with `field: 'machineId'`.
@@ -1097,9 +1118,10 @@ deletes it.
 address for 250 ms by default before it moves to the next one. When a device's
 IPv6 route is broken and IPv4 takes longer than that to connect, every provider
 request fails before any HTTP response (`EHOSTUNREACH` for IPv6, `ETIMEDOUT` for
-IPv4); a key check reports it as `unreachable`. The SDK's Pi hosts set a
-3000 ms per-address attempt timeout at start. The provider key check runs in the
-Host's own process, and the Host owns that process's network defaults: call
+IPv4). The SDK's Pi hosts set a
+3000 ms per-address attempt timeout at start. A check of a provider key that
+your Host makes runs in its own process, and the Host owns that process's
+network defaults: call
 `net.setDefaultAutoSelectFamilyAttemptTimeout(3000)` from `node:net` at process
 start, or start Node with `--network-family-autoselection-attempt-timeout=3000`.
 A Bun-compiled Host accepts the same call, but it has no effect on Bun's own

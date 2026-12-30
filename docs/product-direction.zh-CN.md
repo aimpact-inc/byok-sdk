@@ -126,9 +126,9 @@ AiphaBee 金融研究提供真实下游场景。客户续约只做可控的非�
 | 路径 | 谁调度和恢复 | 验证什么 |
 | --- | --- | --- |
 | A · Personal Host 连接产品 | AiphaBee 桌面端。网页通过[远程连接](https://github.com/Ancienttwo/aiphabee/blob/3161c9b5d815b62c1d7934deee134e58b1876559/desktop/aiphabee/remote-bridge.ts)访问获准的方法 | 网页和桌面共用原任务，批准只生效一次。中断、解绑或撤销各有明确结果，独立本地任务继续 |
-| B · SaaS Host 调度设备 | [托管示例](../examples/hosted-bot-collaboration/README.md)维护租户状态并调度设备 daemon | 模拟租户甲允许、乙拒绝，设备不支持时给出原因。跨租户不共享身份、连接、批准或回执 |
+| B · SaaS Host 调度设备 | [托管示例](../examples/hosted-bot-collaboration-worker/README.md)维护租户状态并调度设备 daemon | 模拟租户甲允许、乙拒绝，设备不支持时给出原因。跨租户不共享身份、连接、批准或回执 |
 
-[Worker 示例](../examples/hosted-bot-collaboration-worker/README.md)的本地验证不能证明云上部署和真实连接器已可用。每条路径都能独立撤回候选配置，保留原任务和回执。
+托管示例的本地验证不能证明云上部署和真实连接器已可用。每条路径都能独立撤回候选配置，保留原任务和回执。
 
 参考 DSH 的[有序组合与配置检查](https://github.com/deepseek-ai/deepseek-harness/blob/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87/docs/architecture.md#profiles-and-bundles)和[插件开发教程](https://github.com/deepseek-ai/deepseek-harness/blob/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87/docs/cordis-tutorial/01-first-plugin.md)。套件覆盖从空项目到交付的完整过程。下表描述工具职责，具体命令和包划分待试点验证。
 

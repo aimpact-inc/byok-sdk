@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type AgentEgressConfig, type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import type { TaskSnapshot } from '@byok-sdk/host';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openWorkerEndpoint, type WorkerEndpoint } from '../hosted-bot-collaboration-worker/src/worker.test-endpoint';
 import { BotStubAdapter, waitForReady, waitForTaskCleanup } from './goal-btw.test-support';
@@ -34,19 +33,23 @@ async function api<T>(route: string, body?: unknown): Promise<T> {
   if (!response.ok) throw new Error(`${route}: HTTP ${response.status} ${await response.text()}`);
   return await response.json() as T;
 }
-const read = (taskId: string) => api<TaskSnapshot>(`/api/tasks/${taskId}`);
+/** The part of the answer of `server.ts` that the cases read. */
+interface Task { taskId: string; deviceId: string; state: string; createdAt: string; result?: { state: string; retryable?: boolean } }
+const read = (taskId: string) => api<Task>(`/api/tasks/${taskId}`);
 const submit = async (instruction: string) => (await api<{ taskId: string }>('/api/tasks', { deviceId, instruction, runtime: 'pi' })).taskId;
-const inState = (taskId: string, state: TaskSnapshot['state']) => vi.waitFor(async () => {
+const inState = (taskId: string, state: string) => vi.waitFor(async () => {
   const task = await read(taskId);
   expect(task.state).toBe(state);
   return task;
 }, WAIT);
+/** The device names the first attempt of the task. */
+const onlyAttempt = (taskId: string) => `${taskId}.1`;
 const session = (taskId: string) => vi.waitFor(() => {
-  const started = adapter.sessions.get(taskId);
+  const started = adapter.sessions.get(onlyAttempt(taskId));
   if (!started) throw new Error(`the device did not start ${taskId}`);
   return started;
 }, WAIT);
-const starts = (taskId: string) => adapter.starts.filter(start => start.manifest.taskId === taskId).length;
+const starts = (taskId: string) => adapter.starts.filter(start => start.manifest.taskId === onlyAttempt(taskId)).length;
 async function finish(taskId: string): Promise<void> {
   const running = await session(taskId);
   running.emit({ type: 'progress', text: 'stub done' });
@@ -54,7 +57,7 @@ async function finish(taskId: string): Promise<void> {
 }
 async function completed(taskId: string): Promise<void> {
   await inState(taskId, 'Complete');
-  // The device has one Agent home, so the next task needs it back.
+  // The next case starts with an idle device.
   await waitForTaskCleanup(daemon, await session(taskId));
   expect(starts(taskId)).toBe(1);
 }
@@ -107,12 +110,9 @@ it('cancel', async () => {
   const running = await session(taskId);
   await inState(taskId, 'Running');
   await api(`/api/tasks/${taskId}/cancel`, { reason: 'packed cancel' });
-  await inState(taskId, 'Cancelled');
-  // The server reports the state as soon as it stores the cancel. The device must also end the work and say so.
-  await vi.waitFor(async () => {
-    expect(running.closed).toBe(true);
-    expect((await read(taskId)).result).toMatchObject({ state: 'Cancelled' });
-  }, WAIT);
+  // The task is `Stopping` until the device ends the work and says so.
+  expect((await inState(taskId, 'Cancelled')).result).toMatchObject({ state: 'Cancelled' });
+  await vi.waitFor(() => { expect(running.closed).toBe(true); }, WAIT);
   await waitForTaskCleanup(daemon, running);
 });
 
@@ -137,7 +137,7 @@ it('kill and restart', async () => {
   await startServer();
   // The new process has only the SQLite file.
   expect(await read(taskId)).toMatchObject({ taskId, deviceId, state: 'Running', createdAt: before.createdAt });
-  const { tasks } = await api<{ tasks: TaskSnapshot[] }>('/api/tasks');
+  const { tasks } = await api<{ tasks: Task[] }>('/api/tasks');
   expect(tasks.filter(task => task.taskId === taskId)).toHaveLength(1);
   // The paired device comes back without a new pairing, and its running task ends as the same task.
   await finish(taskId);

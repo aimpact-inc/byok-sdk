@@ -5,10 +5,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createByokServer, inspectSqliteStore } from '../server';
-import { isSqliteAvailable } from '@byok-sdk/store/sqlite';
+import { inspectSqliteStore, isSqliteAvailable } from '@byok-sdk/store/sqlite';
+import { openEmbeddedHost } from '../embedded';
 
-/** #2530: hooks into the precheck's file reads, so a store file can vanish at an exact step. */
+/** Hooks into the precheck's file reads, so a store file can vanish at an exact step. */
 const fsHooks = vi.hoisted(() => ({
   afterStat: undefined as ((path: string) => void) | undefined,
   beforeCopy: undefined as ((source: string, destination: string) => void) | undefined,
@@ -33,7 +33,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...actual, default: { ...actual, statSync, copyFileSync }, statSync, copyFileSync };
 });
 
-/** #1102: the server SQLite store precheck, over checked-in stores written by released builds. */
+/** The precheck of the SQLite file of a Host, over checked-in stores written by released builds. */
 
 const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;
 const FIXTURES = fileURLToPath(new URL('../../../../scripts/release/fixtures/stores/', import.meta.url));
@@ -76,6 +76,8 @@ function fixtureCopy(label: string): string {
   copyFileSync(join(FIXTURES, relative), file);
   return file;
 }
+
+const createStore = async (path: string) => (await openEmbeddedHost({ productId: 'store-check', path, keepMs: 7n * 86_400_000n })).close();
 
 /** Bytes digest and mtime of every file in `directory`, by name. */
 function directoryState(directory: string): Record<string, string> {
@@ -136,8 +138,7 @@ describeSqlite('inspectSqliteStore', () => {
   it('reads the WAL and leaves every file of the store unchanged', async () => {
     const directory = tempDir();
     const file = join(directory, 'server.db');
-    const server = createByokServer({ productId: 'store-check', storage: { kind: 'sqlite', path: file } });
-    await server.close();
+    await createStore(file);
     // A schema_version that only the WAL holds: the verdict proves the WAL was read.
     const writer = new DatabaseSync(file);
     try {
@@ -153,7 +154,7 @@ describeSqlite('inspectSqliteStore', () => {
 
   it('refuses a WAL that vanishes between its fingerprint and its copy (#2530)', async () => {
     const file = join(tempDir(), 'server.db');
-    await createByokServer({ productId: 'store-check', storage: { kind: 'sqlite', path: file } }).close();
+    await createStore(file);
     writeFileSync(`${file}-wal`, '');
     fsHooks.beforeCopy = (source) => {
       if (source === `${file}-wal`) rmSync(source);
@@ -163,7 +164,7 @@ describeSqlite('inspectSqliteStore', () => {
 
   it('refuses a main file that vanishes after the first stat instead of checking a fresh copy (#2530)', async () => {
     const file = join(tempDir(), 'server.db');
-    await createByokServer({ productId: 'store-check', storage: { kind: 'sqlite', path: file } }).close();
+    await createStore(file);
     fsHooks.afterStat = (path) => {
       if (path !== file) return;
       fsHooks.afterStat = undefined;
@@ -174,7 +175,7 @@ describeSqlite('inspectSqliteStore', () => {
 
   it('lets a copy failure with the source intact propagate as itself (#2530)', async () => {
     const file = join(tempDir(), 'server.db');
-    await createByokServer({ productId: 'store-check', storage: { kind: 'sqlite', path: file } }).close();
+    await createStore(file);
     fsHooks.beforeCopy = (_source, destination) => rmSync(dirname(destination), { recursive: true, force: true });
     const error = await inspectSqliteStore(file).catch((caught: unknown) => caught);
     expect(error).toBe(fsHooks.copyError);

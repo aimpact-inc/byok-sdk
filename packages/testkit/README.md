@@ -30,12 +30,12 @@ import { createDeviceSimulator, runNegativeAssertions, failedAssertions } from '
 
 const simulator = await createDeviceSimulator({
   baseUrl: 'https://cloud.example.com',
-  // Optional. Defaults to globalThis.fetch; pass `cloud.fetch` to drive an
+  // Optional. Defaults to globalThis.fetch; pass `app.fetch` to drive an
   // in-process composition with no socket.
-  // fetch: async (input, init) => cloud.fetch(new Request(input, init)),
+  // fetch: async (input, init) => app.fetch(new Request(input, init)),
   host: {
-    listPresence: () => cloud.listPresence(tenant),
-    revokeDevice: (deviceId) => cloud.revokeDevice(tenant, deviceId),
+    listPresence: () => app.listPresence(tenant),
+    revokeDevice: (deviceId) => app.revokeDevice(tenant, deviceId),
   },
 });
 
@@ -64,7 +64,7 @@ await simulator.revoke();
 `pair`, `challenge`, `token`, and `publishPresence` go over HTTP, because those
 are real mounted routes. Minting a pairing code, reading presence back, and
 revoking a device are **not**: the SDK mounts no admin route, and those are
-in-process calls on `ByokCloud` / `ByokServer`. A deployment that exposes them
+in-process calls on `App`. A deployment that exposes them
 over HTTP chooses the paths and the credential itself, so this package will not
 guess either — you pass a `SimulatorHost` with two methods. In-process (above)
 and HTTP are both a few lines:

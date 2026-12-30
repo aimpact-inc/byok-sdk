@@ -11,7 +11,7 @@ function streamed() {
 
 it('shares Vitest with cross-workspace test helpers resolved from the root', () => {
   const localVitest = createRequire(import.meta.url).resolve('vitest');
-  for (const manifest of ['../../../package.json', '../../basic/package.json', '../../hosted-bot-collaboration/package.json', '../../host-execution-core/package.json']) {
+  for (const manifest of ['../../../package.json', '../../basic/package.json']) {
     expect(localVitest).toBe(createRequire(new URL(manifest, import.meta.url)).resolve('vitest'));
   }
 });

@@ -32,7 +32,7 @@ export class SqliteUnavailableError extends Error {
   }
 }
 
-export type SqliteSchemaErrorCode = 'SQLITE_SCHEMA_UNSUPPORTED' | 'SQLITE_SCHEMA_INVALID' | 'SQLITE_MAILBOX_PROTOCOL_UNSUPPORTED';
+export type SqliteSchemaErrorCode = 'SQLITE_SCHEMA_UNSUPPORTED' | 'SQLITE_SCHEMA_INVALID';
 
 export class SqliteSchemaError extends Error {
   readonly code: SqliteSchemaErrorCode;

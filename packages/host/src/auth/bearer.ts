@@ -12,7 +12,7 @@
  *
  * The returned {@link DevicePrincipal} is core's, carrying a minted
  * `TenantId` — which is what makes it the only legal input to
- * `tenantStoresFor` (`../tenant-stores.ts`).
+ * `tenantStoresFor` (`../handlers/tenant-stores.ts`).
  */
 import { type DevicePrincipal, isTenantId, tenantId } from '@byok-sdk/kernel';
 import type { DeviceDirectory } from '@byok-sdk/store';
@@ -28,7 +28,7 @@ export interface BearerAuthDeps {
    * fallback. A multi-product hosted control plane leaves this absent, and the
    * row is the whole product authority (`device.productId === claims.productId`
    * below). A single-product instance supplies it — that is the embedded shape,
-   * where `createByokServer({ productId })` always has one — and the token must
+   * where `openEmbeddedHost({ productId })` always has one — and the token must
    * then name THAT product as well, so a device paired through a code minted
    * for another product cannot reach this instance's bearer-authed routes at
    * all.

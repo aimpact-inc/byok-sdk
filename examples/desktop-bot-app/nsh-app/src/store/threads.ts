@@ -107,12 +107,12 @@ export async function openNewThread(botId: string, title: string): Promise<strin
   return threadId;
 }
 
-/** Closes a thread (`thread.close`): K8 disposes of the work still open in it (ADR-057 D4a). */
+/** Closes a thread (`thread.close`): the Host disposes of the work still open in it (ADR-057 D4a). */
 export async function closeThread(threadId: string): Promise<null> {
   return await bridge.call("thread.close", { threadId });
 }
 
-/** Renames a thread (`thread.rename`); K8 refuses `main` and a title outside 1 to 80 characters. */
+/** Renames a thread (`thread.rename`); the Host refuses `main` and a title outside 1 to 80 characters. */
 export async function renameThread(threadId: string, title: string): Promise<null> {
   const result = await bridge.call("thread.rename", { threadId, title });
   reloadBoardView();
@@ -137,9 +137,20 @@ export async function markThreadViewed(threadId: string): Promise<null> {
   return await bridge.call("thread.markViewed", { threadId });
 }
 
-/** Forwards an input or reply of a thread to another thread (`thread.forward`, ADR-057 D4b), then shows that thread. */
-export async function forwardItem(params: BridgeMethods["thread.forward"]["params"]): Promise<string> {
-  const { turnId } = await bridge.call("thread.forward", params);
+/** The action id of each forward that the Host has not confirmed. */
+const pendingForwards = new Map<string, string>();
+
+/**
+ * Forwards an input or reply of a thread to another thread (`thread.forward`, ADR-057 D4b), then shows that thread. The
+ * action id stays until the Host confirms it, so a retry after a lost reply sends nothing twice, and the next press sends
+ * it again.
+ */
+export async function forwardItem(params: Omit<BridgeMethods["thread.forward"]["params"], "actionId">): Promise<string> {
+  const forward = JSON.stringify([params.threadId, params.itemKey, params.toThreadId]);
+  const actionId = pendingForwards.get(forward) ?? crypto.randomUUID();
+  pendingForwards.set(forward, actionId);
+  const { turnId } = await bridge.call("thread.forward", { ...params, actionId });
+  pendingForwards.delete(forward);
   batch(() => {
     openThread(params.toBotId, params.toThreadId);
     reloadBoardView();

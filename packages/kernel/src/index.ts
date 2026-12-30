@@ -67,6 +67,7 @@ export type { ControlPlanePrincipal, DevicePrincipal, Principal } from './princi
 export { CollectExpiredFailure, assertCollectExpiredInput } from './retention.js';
 export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult } from './retention.js';
 export {
+  forgetEndedRun,
   forgetRun,
   runConclusion,
   runQueueKey,

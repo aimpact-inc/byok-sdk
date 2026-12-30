@@ -1,66 +1,28 @@
-import type { AgentMessageDraftStore } from '../agent-message-draft.js';
-import type { TaskArchiveStore } from '../task-archive.js';
-import type { E2eeMemberStore } from '../e2ee-member.js';
-import type { CollectExpiredInput, CollectExpiredResult } from '@byok-sdk/kernel';
-import { MAILBOX_STREAM_CLOSE_CAUSES } from '../mailbox.js';
 /**
- * The cloud-local store ports.
+ * The stores for devices: how they pair and log in, and what a Host keeps for them beside the runs.
  *
- * `@byok-sdk/core` owns the platform ports every composition shares (mailbox,
- * board, truth, objects, quota). These are the ones only a HOSTED device
- * surface needs — the auth plane and the task-attempt bookkeeping the device
- * routes read. S2 deliberately kept them out of core: they are hosted-surface
- * concerns, and S4A's schema work is the right moment to decide their durable
- * home. Cloud owning them keeps this slice additive and revertible.
- *
- * Two rules, same as core's (`stores.ts`):
- *
- * 1. **Async.** Every method returns a `Promise`, so a SQL or KV composition
- *    can implement the same contract a store in one process does.
- * 2. **Tenant-first.** Every method's first parameter is a required
- *    `TenantId` — with one documented lookup exception below. Pairing code
- *    consumption is a separate composition-owned enrollment operation: its
- *    bearer code resolves the tenant internally and it returns only the
- *    resulting device row.
- *
- * The lookup exception:
- *
- * - {@link DeviceDirectory.resolveByDeviceId} — `POST /byok/challenge` and
- *   `POST /byok/token` carry only a deviceId (the pinned wire contract), and
- *   the row is what tells the deployment which tenant to mint for.
- * It is not reachable through {@link TenantStores} (see `tenant-stores.ts`),
- * so a device-facing handler cannot call it.
- *
- * The byte-proxy trio that used to be a third pre-tenant exception is no
- * longer part of this bundle at all: it moved to {@link BlobContentProxy},
- * an OPTIONAL composition input rather than a {@link CloudStores} member,
- * because a composition backed by object storage physically cannot proxy
- * bytes (see the blobs section below).
+ * Every method is async, and its first parameter is the tenant. {@link DeviceDirectory.resolveByDeviceId},
+ * {@link DeviceDirectory.revocations} and {@link PairingEnrollment} are the exceptions: a device that logs in names only
+ * its id, a pairing code finds its tenant itself, and a Host finishes the revocations of all tenants. No route can
+ * call the first two.
  */
-import type { ContentHash, Report, TenantId } from '@byok-sdk/kernel';
-import type { Refusal } from '@byok-sdk/kernel/attempt';
-import type { MailboxBody, MailboxMessage } from '../mailbox.js';
+import type { CollectExpiredInput, CollectExpiredResult, InstallationId, TenantId } from '@byok-sdk/kernel';
+import type { AgentMessageDraftStore } from '../agent-message-draft.js';
+import type { E2eeMemberStore } from '../e2ee-member.js';
 import type { PresenceStore, TenantReadiness } from '../presence.js';
 import type { StorageReservation } from '../quota.js';
-import type { TaskApprovalStore } from '../head-approval.js';
-import type { TerminalReceiptParser } from '../attempt-report.js';
 
 // ---------------------------------------------------------------------------
-// Store-layer record shapes (plain IDs, flags, digests, and JSON data)
+// What the stores keep, without the types of the wire
 // ---------------------------------------------------------------------------
 
-/** Plain Agent identity record stored on attempts, dedup ledgers, drafts, archives, and egress facts. */
+/** The Agent of a draft. */
 export interface StoreAgentRef {
   readonly agentId: string;
   readonly profileRevision: string;
 }
 
-/** Plain executor identity snapshotted at claim time. */
-export interface StoredClaimedExecutor {
-  readonly id: string;
-}
-
-/** Plain runtime capability snapshot recorded on a claimed attempt or device harness. */
+/** What one harness of a device can do. */
 export interface StoredRuntimeCapabilities {
   steer?: boolean;
   images?: boolean;
@@ -104,29 +66,8 @@ export interface StoredHarnessInfo {
   };
 }
 
-/** Plain JSON value stored inside a reliable Agent egress record. */
-export type StoredJsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | StoredJsonValue[]
-  | { [key: string]: StoredJsonValue };
-
-/** Plain reliable Agent egress payload record stored by {@link AgentEgressStore}. */
-export interface StoredAgentEgressPayload {
-  agentRef: { agentId: string; profileRevision: string };
-  sessionRef: string;
-  policyRevision: string;
-  eventId: string;
-  cursor: number;
-  payload: StoredJsonValue;
-  contentHash: string;
-  byteCount: number;
-}
-
 // ---------------------------------------------------------------------------
-// Device directory (S1's `DeviceRegistry`, tenant-first)
+// Device directory
 // ---------------------------------------------------------------------------
 
 export interface DeviceRecord {
@@ -173,11 +114,9 @@ export interface DeviceRegistration {
   readonly proofKeyEpoch: number;
   /**
    * Optional client-hashed physical machine identity from `PairRequest`. When
-   * present, `register` DELETES this tenant/product's prior rows carrying the
-   * same value — and the device-scoped state those rows were the only reason
-   * to keep — and retires each one as {@link DeviceDirectory.revoke} does,
-   * under `device_superseded`, before inserting, so one physical machine holds
-   * one device row per product. It names no tenant and no product of
+   * present, `register` ends the access of the device that this tenant and
+   * product had for the same value, with the cause `device_superseded`, so one
+   * physical machine is one device per product. It names no tenant and no product of
    * its own — both still come from the redeemed pairing code's claims — so it
    * can only ever supersede rows the caller already addressed.
    */
@@ -194,99 +133,75 @@ export interface DeviceRegistration {
    * superseded and the value is not read.
    */
   readonly expectedDeviceDigest: string | null;
-  /** Optional authoritative wire-layer parser for stored terminal receipts during machine supersession. */
-  readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 
 /**
  * The outcome of {@link DeviceDirectory.register}. `conflict` carries the
  * `pairDeviceDigest` of the machine's current device, `null` when it has none,
- * and means nothing was written or retired.
+ * and means nothing was written.
  */
 export type DeviceRegistrationResult =
   | { readonly outcome: 'registered'; readonly device: DeviceRecord }
   | { readonly outcome: 'conflict'; readonly currentDeviceDigest: string | null };
 
+/** A device that lost its access while it still has open runs to be closed. */
+export interface Revocation {
+  readonly tenant: TenantId;
+  readonly installation: InstallationId;
+  readonly cause: string;
+}
+
+/** The device id is being revoked. Finish that first, see {@link DeviceDirectory.revocations}. */
+export class RevocationUnfinishedError extends Error {
+  constructor(readonly revocation: Revocation) {
+    super(`The revocation of device ${revocation.installation} is not finished`);
+    this.name = 'RevocationUnfinishedError';
+  }
+}
+
 /**
- * Device retirement — revocation, and the supersession of a machine's prior
- * rows on re-pairing — is ONE transaction with the registration change, and
- * every composition, a custom one included, must finalize the retired device
- * in it:
+ * A device loses its access when it is revoked, or when its machine pairs again (superseded). Both are one commit with
+ * the change of the registration, in every composition:
  *
- * 1. Every unfinished attempt of that device ({@link
- *    TASK_ATTEMPT_UNFINISHED_STATUSES}, matched on `deviceId` OR
- *    `ownerDeviceId`) becomes `cancelled` with `terminalCause`
- *    `device_revoked` or `device_superseded` and, when it has none,
- *    `terminalAt`. A terminal attempt is never touched; a cancellation
- *    tombstone stays as it was.
- * 2. The device's mailbox stream is closed with the same cause, and every
- *    `pending` row on it becomes `expired` (see `MailboxStore.closeStream`):
- *    the rows stop holding mailbox quota and raise the device's
- *    `recoverableFrom`, nothing is deleted, and no later append for that id
- *    commits until the id is registered again, which reopens the stream.
- * 3. The device's presence hint, challenge nonces and inbound dedup ledgers
- *    are deleted through `deleteDevice` on {@link DeviceScopedStores}, only
- *    once the registration change is durable: in the same transaction where
- *    those stores share its storage, otherwise after it commits and before
- *    the next registration change starts. A registration change that fails
- *    or rolls back deletes none of it, so a device that is still registered
- *    never loses its dedup ledger. When the call resolves, `PresenceStore`
- *    reads omit the device, `NonceStore.consumeIfValid` is `false` for every
- *    nonce issued to it before, and every earlier envelope id reads as unseen.
- *    When the composition has an E2EE member store (`CloudStores.e2eeMember`),
- *    the device's member state goes in the same step
- *    (`E2eeMemberStore.deleteDevice`).
+ * 1. With an open run, or a row of `DEVICE_ROW_AREAS`, the device keeps its row with the cause. No reader finds such a
+ *    row but {@link DeviceDirectory.revocations}. The Host closes the runs, empties the rows and then calls
+ *    {@link DeviceDirectory.forget}. Without any of them the row goes at once.
+ * 2. Its presence, its challenge nonces and the state of its member go too ({@link DeviceScopedStores}), and only once
+ *    the change is durable: in the same transaction where those stores share its storage, otherwise after the commit and
+ *    before the next change starts. A change that fails deletes none of it.
  *
- * Neither the task history nor the mailbox rows go away: what the device did
- * and what it was sent stay readable after its grant is gone.
+ * The used ids of its assertions stay until the assertions expire. They refuse a second use, so without them an
+ * assertion that was used before would count again when the same id registers with the same key (#2264).
  *
- * Assertion-replay entries are not device-scoped state: retirement leaves
- * them until the assertion expires and `collectExpired` removes them. They are
- * a deny-list guarding authentication, so deleting one would let an assertion
- * spent before the retirement authenticate again once the same id registers
- * with the same key (#2264).
- *
- * The device-scoped stores do not check the registration on write, so a
- * write admitted just before a retirement can recreate state just after it.
- * Presence and nonces then expire by TTL; a recreated dedup entry stays until
- * the id is revoked again, which clears it (see `revoke`).
+ * These stores do not look at the registration when they write. A write that was let in just before can so come back
+ * just after, and expires by its TTL.
  */
 export interface DeviceDirectory {
   /**
-   * Registers the device. With `input.machineId` set this ALSO deletes this tenant/product's prior rows carrying that same machine identity — one physical machine, one row — and retires each under `device_superseded`. In the same transaction it reopens the registered id's mailbox stream (`MailboxStore.reopenStream`), so a fresh grant for a retired id receives mail again.
+   * Registers the device. With `input.machineId` it also ends the access of the device that this machine had before in
+   * this tenant and product, with the cause `device_superseded`: one machine is one device.
    *
    * With `input.machineId`, the fence check of `expectedDeviceDigest`, the
    * supersession and the insert are one atomic section per (tenant, product,
    * machineId): two registrations of one machine never both read the same
    * current device. A mismatch answers `conflict` with no write. Without
-   * `machineId` it never retires another device.
+   * `machineId` it never ends the access of another device.
    */
   register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult>;
   /** The row `tenant` owns under `deviceId` — `undefined` including when the device exists under a DIFFERENT tenant. */
   get(tenant: TenantId, deviceId: string): Promise<DeviceRecord | undefined>;
   /**
-   * Deletes the registration and retires the device under `device_revoked`
-   * (see above). Afterwards every read answers exactly as it does for a device
+   * Ends the access of a device with the cause `device_revoked`. Afterwards every read answers as it does for a device
    * that was never registered.
    *
-   * The device-scoped state of `(tenant, deviceId)` is deleted whether or not
-   * a row was removed; tasks and mailbox rows are retired only when one was.
-   * So a revoke whose state cleanup failed (the call rejects) is recovered by
-   * calling it again, and a repeated revoke also clears state a racing write
-   * recreated. For an id this tenant does not own it changes nothing another
-   * tenant can see: every device-scoped store is keyed by tenant first.
+   * What hangs on the device goes whether or not there was a row, so the same call again finishes one that failed, and
+   * removes what a write brought back that ran beside it. A device of another tenant is not touched.
    *
-   * Machine supersession has no such retry, because the caller of `register`
-   * does not know the superseded ids. When a custom device-scoped store
-   * rejects after the registration committed, `register` rejects; the
-   * superseded id's presence and nonces then expire by TTL, and its dedup
-   * entries stay until that id is revoked or its tenant is erased.
+   * Nobody can repeat the call for a device that lost its machine to a new one, because the caller of `register` does
+   * not know it. When a store rejects after the registration committed, `register` rejects, and the presence and the
+   * nonces of that device expire by their TTL.
    */
-  revoke(
-    tenant: TenantId,
-    deviceId: string,
-    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
-  ): Promise<void>;
+  revoke(tenant: TenantId, deviceId: string): Promise<void>;
   list(tenant: TenantId): Promise<readonly DeviceRecord[]>;
   /** Set-wise tenant observation. `revokedDeviceCount` is structurally 0 — a revoked device has no row to count. */
   readiness(tenant: TenantId, presence: PresenceStore): Promise<TenantReadiness>;
@@ -300,12 +215,16 @@ export interface DeviceDirectory {
     tenant: TenantId,
     input: { readonly deviceId: string; readonly harnesses?: readonly StoredHarnessInfo[]; readonly capabilities: readonly string[] },
   ): Promise<DeviceRecord | undefined>;
-  /** Pre-tenant. Two callers only: `POST /byok/challenge` and `POST /byok/token`. Never exposed through the tenant facade. */
+  /** Every revocation that {@link forget} has not finished, in all tenants. */
+  revocations(): Promise<readonly Revocation[]>;
+  /** Removes a revoked device and what it was still to be told about no run, after its runs were closed. */
+  forget(revocation: Revocation): Promise<void>;
+  /** For `POST /byok/challenge` and `POST /byok/token`, where the device names no tenant. */
   resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
 }
 
 // ---------------------------------------------------------------------------
-// Pairing codes (S1's `PairingManager`, tenant-first mint)
+// Pairing codes
 // ---------------------------------------------------------------------------
 
 /**
@@ -351,8 +270,6 @@ export interface PairingEnrollmentInput {
   readonly machineId?: string;
   /** The `PairRequest` fence, as {@link DeviceRegistration.expectedDeviceDigest}. Never part of the completion binding. */
   readonly expectedDeviceDigest: string | null;
-  /** Optional authoritative wire-layer parser for stored terminal receipts during machine supersession. */
-  readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 
 /**
@@ -401,618 +318,16 @@ export interface NonceStore {
    * for the sole winner; every other case returns `false`.
    */
   consumeIfValid(tenant: TenantId, deviceId: string, nonce: string): Promise<boolean>;
-  /** Deletes every nonce issued to (tenant, deviceId), used or not. Called by device retirement. */
+  /** Deletes every nonce issued to (tenant, deviceId), used or not. Called when its registration ends. */
   deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
 
-// ---------------------------------------------------------------------------
-// Inbound envelope dedup (N3)
-// ---------------------------------------------------------------------------
-
-/** Envelope ids retained per physical or Agent-bound key. */
-export const DEDUP_RING_CAPACITY = 1024;
-
-export interface InboundDedupStore {
-  /**
-   * Device-physical envelope ledger (`conn.hello` and facts with no Agent
-   * binding). `true` when `envelopeId` was already seen for this (tenant,
-   * device); otherwise records it and returns `false`.
-   */
-  checkAndRecord(tenant: TenantId, deviceId: string, envelopeId: string): Promise<boolean>;
-  /**
-   * Agent-bound envelope ledger. The AgentRef is required: a same-device
-   * second Agent must never resolve or suppress this Agent's completed fact.
-   * Retention remains bounded per exact (tenant, device, AgentRef).
-   */
-  checkAndRecordAgent(
-    tenant: TenantId,
-    deviceId: string,
-    agentRef: StoreAgentRef,
-    envelopeId: string,
-  ): Promise<boolean>;
-  /**
-   * Deletes the device-physical ledger and every Agent-bound ledger of
-   * (tenant, deviceId), so each earlier envelope id reads as unseen. Called by
-   * device retirement.
-   */
-  deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
-}
-
-/** The stores whose state for one device retirement deletes (see {@link DeviceDirectory}). */
+/** The stores whose state for a device goes with its registration (see {@link DeviceDirectory}). */
 export interface DeviceScopedStores {
   readonly presence: Pick<PresenceStore, 'deleteDevice'>;
   readonly nonces: Pick<NonceStore, 'deleteDevice'>;
-  readonly dedup: Pick<InboundDedupStore, 'deleteDevice'>;
   /** The composition's `CloudStores.e2eeMember`, the same instance; absent when it has none. */
   readonly e2eeMember?: Pick<E2eeMemberStore, 'deleteDevice'>;
-}
-
-// ---------------------------------------------------------------------------
-// Task attempts — the ownership authority the inbound gate reads (N2)
-// ---------------------------------------------------------------------------
-
-export const TASK_ATTEMPT_STATUSES = [
-  'offered',
-  'claimed',
-  'running',
-  'cancel_requested',
-  'complete',
-  'failed',
-  'cancelled',
-] as const;
-export type TaskAttemptStatus = (typeof TASK_ATTEMPT_STATUSES)[number];
-
-/** Attempts that can still be in flight, provided no host cancellation is recorded. */
-export const TASK_ATTEMPT_ACTIVE_STATUSES = ['offered', 'claimed', 'running'] as const satisfies readonly TaskAttemptStatus[];
-
-/** Every non-terminal status, `cancel_requested` included: the attempts device retirement and abandonment settle. */
-export const TASK_ATTEMPT_UNFINISHED_STATUSES = [
-  'offered',
-  'claimed',
-  'running',
-  'cancel_requested',
-] as const satisfies readonly TaskAttemptStatus[];
-
-/**
- * The `terminalCause` cloud itself writes when it settles an attempt no device
- * will ever finish: `device_revoked` and `device_superseded` from device
- * retirement ({@link DeviceDirectory.revoke}, machine supersession in
- * {@link DeviceDirectory.register}), and any of the three from
- * `ByokCloud.abandonTask`. An attempt settled this way is `cancelled` and
- * carries no device terminal receipt.
- */
-export const TASK_ABANDON_CAUSES = ['operator', ...MAILBOX_STREAM_CLOSE_CAUSES] as const;
-export type TaskAbandonCause = (typeof TASK_ABANDON_CAUSES)[number];
-
-export function isTaskAbandonCause(value: unknown): value is TaskAbandonCause {
-  return (TASK_ABANDON_CAUSES as readonly unknown[]).includes(value);
-}
-
-/** One store aggregate; host cancellation is counted separately because it outranks status. */
-export interface TaskAttemptCounts {
-  /** Every status is present. Rows carrying a cancellation marker are excluded. */
-  readonly byStatus: Readonly<Record<TaskAttemptStatus, number>>;
-  /** Rows carrying a host cancellation marker, regardless of their status. */
-  readonly cancellationRequested: number;
-}
-
-/** The durable first-message reservation and, once present, its terminal disposition. */
-export interface AgentMessageAdmission {
-  readonly messageId: string;
-  readonly payloadBody: string;
-  readonly terminalBody?: string;
-}
-
-export type TaskAttemptSettlementKind = 'installation' | 'host' | 'retired';
-
-export interface TaskAttempt {
-  readonly tenantId: TenantId;
-  readonly taskId: string;
-  /** The device the offer was addressed to. */
-  readonly deviceId: string;
-  /** Exact Agent identity sealed when the strict Agent offer was reserved. */
-  readonly agentRef: { agentId: string; profileRevision: string };
-  /** Set by `task.claim`, and only by the first one. Attempts are target-device bound before this field is consulted. */
-  readonly ownerDeviceId?: string;
-  readonly status: TaskAttemptStatus;
-  /** Tagged authority that settled the attempt (`installation`, `host`, or `retired`), absent while open/cancelling. */
-  readonly settlementKind?: TaskAttemptSettlementKind;
-  /**
-   * The executor the CLAIMING daemon reported for itself on its own
-   * `task.claim` (`TaskClaimPayload.executor`), snapshotted at the
-   * `offered -> claimed` transition and never written again — a redelivered or
-   * losing claim leaves it exactly as the winning claim left it.
-   *
-   * ADR-028 forbids cloud holding EXECUTION state (a live `running`/`thinking`
-   * phase, a turn, a PID, the current tool call) — quantities that keep
-   * changing while an attempt runs. This is not one: it is written once, at
-   * the moment ownership is decided, and is an attribution fact about the
-   * attempt. Byte-for-byte the same semantics as the reference server's
-   * `TaskSnapshot.claimedExecutor` (`packages/server/src/types.ts`). A
-   * durable store may keep it in two columns, one of them null; it reads back
-   * as this one union.
-   *
-   * Absent until a claim wins.
-   */
-  readonly claimedExecutor?: StoredClaimedExecutor;
-  /**
-   * The capability block the CLAIMING adapter reported for ITSELF on that same
-   * `task.claim` (`TaskClaimPayload.capabilities`), snapshotted under exactly
-   * the same write-once rule as {@link TaskAttempt.claimedExecutor}.
-   *
-   * This is the ONLY input to the steer gate (`steer-control.ts`,
-   * `ByokCloud.steerTask`). The connection-level snapshot cloud keeps —
-   * `DeviceRecord.capabilities`, written from `conn.hello`
-   * (`inbound.ts`) — describes a device BUILD and never feeds it: a device can
-   * reconnect later with a different adapter set, while a task that is already
-   * running must keep being judged against what was true when it was claimed.
-   * Same single-source rule the reference server pins
-   * (`packages/server/src/__tests__/steer-runtime-capability-gate.test.ts`).
-   *
-   * Absent for a daemon that predates the field, which the gate reads as
-   * "unknown" and refuses — unknown is not supported.
-   */
-  readonly claimedRuntimeCapabilities?: StoredRuntimeCapabilities;
-  /** Runtime-reported terminal cause from the first winning terminal. */
-  readonly terminalCause?: string;
-  /** Durable host cancellation authority. Its presence outranks later device terminal receipts. */
-  readonly cancellation?: {
-    readonly requestedAt: string;
-    readonly reason?: string;
-  };
-  /**
-   * When the offer created this attempt. This and the three phase instants
-   * below are written once, by the store operation that makes the transition,
-   * from the same clock and in the same format as `updatedAt`, and never again.
-   *
-   * Like {@link TaskAttempt.claimedExecutor}, they are attribution facts, not
-   * the EXECUTION state ADR-028 keeps out of cloud: each stops changing at the
-   * transition that sets it. Each is absent until its transition happens, and
-   * on attempts stored before the field existed, which are never backfilled.
-   */
-  readonly offeredAt?: string;
-  /** The winning `task.claim` (`offered -> claimed`); a redelivered or losing claim leaves it as the winner left it. */
-  readonly claimedAt?: string;
-  /**
-   * The first visible output after the claim: an Agent message draft with
-   * text, or a message body.
-   * `task.progress` is not output. Output before the claim is not recorded, so
-   * this is never earlier than `claimedAt`.
-   */
-  readonly firstOutputAt?: string;
-  /** The first entry into `complete`, `failed` or `cancelled`. */
-  readonly terminalAt?: string;
-  /**
-   * Set once the archive step replaced this task's bodies with tombstones
-   * (#1120). The row and the tombstoned receipts stay as its identity fence.
-   */
-  readonly archivedAt?: string;
-  readonly updatedAt: string;
-}
-
-/**
- * One bounded page request over a tenant's task attempts.
- *
- * Keyset-paged by `taskId` ASCENDING, deliberately, and NOT chronologically: an
- * attempt carries no monotonic sequence, and `updatedAt` moves under an
- * in-flight page (a status transition would re-order rows mid-walk and let a
- * caller skip or repeat one). `taskId` is `task_<uuid>` — stable, unique per
- * tenant, and never rewritten — so it is the only column that gives a walk the
- * exactly-once property. The order is therefore arbitrary but TOTAL, which is
- * what a paged read model needs; a caller that wants recency sorts a page
- * itself.
- *
- * Adding a sequence column to get chronological order was rejected: it is a
- * migration across every composition to serve a read-model nicety, and a second
- * ordering authority to keep consistent with the row it decorates.
- */
-export interface TaskAttemptListQuery {
-  /** Maximum attempts in the page. Required and fail-closed: a non-positive or non-integer limit is rejected, never silently defaulted or clamped. */
-  readonly limit: number;
-  /**
-   * The `nextCursor` from the previous page — opaque to the caller, and an
-   * EXCLUSIVE lower bound on `taskId`. Absent starts at the beginning. A cursor
-   * naming a task that has since been deleted still resolves: it is a bound,
-   * not a lookup.
-   */
-  readonly cursor?: string;
-  /** Only TASK_ATTEMPT_ACTIVE_STATUSES without a cancellation marker; the same keyset order applies. */
-  readonly active?: true;
-}
-
-export interface TaskAttemptPage {
-  readonly attempts: readonly TaskAttempt[];
-  /**
-   * Pass as the next request's `cursor`. ABSENT means this page is the end of
-   * the walk — not "start over" — so a caller stops on absence rather than on
-   * an empty page, and a page that exactly fills `limit` with nothing after it
-   * still terminates.
-   */
-  readonly nextCursor?: string;
-}
-
-/** Committed ciphertext blob reference pinned inside an attempt commit transaction. */
-export interface TaskCiphertextRefInput {
-  readonly hash: ContentHash;
-  readonly byteSize: bigint;
-  readonly contentType: string;
-  readonly refKind: string;
-}
-
-export interface TaskOfferAcceptInput {
-  readonly taskId: string;
-  readonly deviceId: string;
-  readonly agentRef: StoreAgentRef;
-  readonly messageId: string;
-  /** Immutable `task-offer:<messageId>` receipt written in the same transaction. */
-  readonly offerReceipt: {
-    readonly key: string;
-    readonly body: string;
-  };
-  /** Optional immutable `agent-message-offer:<deviceId>:<taskId>` receipt written in the same transaction. */
-  readonly agentMessageOfferReceipt?: {
-    readonly key: string;
-    readonly body: string;
-  };
-  /** Optional committed sealed ciphertext blob pinned in the same transaction. */
-  readonly ciphertextRef?: TaskCiphertextRefInput;
-  readonly materialize: (seq: number) => MailboxBody | Promise<MailboxBody>;
-}
-
-export type TaskOfferAcceptResult =
-  | { readonly outcome: 'accepted'; readonly attempt: TaskAttempt; readonly message: MailboxMessage }
-  | {
-      readonly outcome: 'conflict';
-      readonly reason: 'already_exists' | 'agent_ref_mismatch';
-      readonly attempt?: TaskAttempt;
-    }
-  | { readonly outcome: 'invalid_ciphertext' };
-
-export interface TaskAttemptSettleInput {
-  readonly taskId: string;
-  readonly by: string;
-  readonly executor: string | null;
-  readonly report: Report;
-  /** Canonical encoded terminal envelope stored under `task:<taskId>:terminal` when committing. */
-  readonly terminalReceiptBody: string;
-  /** Optional wire terminal reason/code persisted in `terminal_cause` on installation settlement. */
-  readonly terminalCause?: string;
-  /** Optional committed sealed ciphertext blob pinned atomically when a new terminal receipt commits. */
-  readonly ciphertextRef?: TaskCiphertextRefInput;
-  /** Optional authoritative wire-layer validator for stored terminal receipts. */
-  readonly parseTerminalReceipt?: TerminalReceiptParser;
-  /** Optional SHA-256 digest of `terminalReceiptBody` for redacted tombstone comparison. */
-  readonly terminalBodySha256?: string;
-  /** Optional SHA-256 digest of the canonical `report` for redacted tombstone comparison. */
-  readonly reportSha256?: string;
-}
-
-export type TaskAttemptCommandInput =
-  | {
-      readonly taskId: string;
-      readonly type: 'claim';
-      readonly by: string;
-      readonly executor: string;
-      readonly capabilities?: StoredRuntimeCapabilities;
-      /** Optional authoritative wire-layer validator for stored terminal receipts. */
-      readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }
-  | {
-      readonly taskId: string;
-      readonly type: 'start';
-      readonly by: string;
-      /** Optional authoritative wire-layer validator for stored terminal receipts. */
-      readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }
-  | (TaskAttemptSettleInput & { readonly type: 'settle' });
-
-export type TaskAttemptCommandResult =
-  | { readonly decision: 'commit'; readonly attempt: TaskAttempt }
-  | { readonly decision: 'replay'; readonly attempt: TaskAttempt; readonly redacted?: true }
-  | { readonly decision: 'refuse'; readonly refusal: Refusal; readonly attempt: TaskAttempt }
-  | { readonly decision: 'corrupt_receipt'; readonly attempt: TaskAttempt }
-  | { readonly decision: 'invalid_ciphertext'; readonly attempt: TaskAttempt };
-
-export type TaskAttemptSettleResult = TaskAttemptCommandResult;
-
-export interface TaskAttemptStore {
-  /**
-   * Atomically accept one strict Agent offer in a single transaction: insert the
-   * attempt row, pin any sealed ciphertext reference, record the immutable offer
-   * receipt (and optional Agent message binding receipt), and append the limited
-   * `task.offer` mailbox row. Deterministic pre-commit refusals roll back every
-   * write; transport or lost-response failures leave commit state indeterminate
-   * and require authoritative `readTaskOffer` readback before retrying.
-   */
-  acceptOffer(
-    tenant: TenantId,
-    input: TaskOfferAcceptInput,
-  ): Promise<TaskOfferAcceptResult>;
-  /**
-   * Atomically reserve one strict Agent offer. `created: false` means the task
-   * id already had durable authority and no caller may append another offer.
-   */
-  reserveAgentOffer(
-    tenant: TenantId,
-    input: {
-      readonly taskId: string;
-      readonly deviceId: string;
-      readonly agentRef: StoreAgentRef;
-    },
-  ): Promise<{ readonly attempt: TaskAttempt; readonly created: boolean }>;
-  /**
-   * Atomically binds one message payload to a live task before an external
-   * consumer can run. `pending` is an existing exact reservation whose terminal
-   * receipt has not been recorded yet; callers retry the same product consumer
-   * contract so its own durable idempotency can reconcile a commit whose local
-   * finalization failed. Exact pending lookup precedes the live-task gate, while
-   * every new reservation remains lifecycle-gated.
-   */
-  reserveAgentMessage(
-    tenant: TenantId,
-    input: {
-      readonly taskId: string;
-      readonly deviceId: string;
-      readonly messageId: string;
-      readonly payloadBody: string;
-    },
-  ): Promise<'reserved' | 'pending' | 'rejected'>;
-  /**
-   * Write-once {@link TaskAttempt.firstOutputAt} for an Agent message draft,
-   * written separately after the draft has landed in its own store. Sets it
-   * only on an attempt of this device that is already claimed, is not yet
-   * terminal and has none; any other call is a no-op. Returns the attempt as stored, or `undefined`
-   * for an unknown task.
-   *
-   * A process that crashes between the draft write and this one leaves the
-   * instant to a later output, never to an instant with no output. A message
-   * body needs no call: `reserveAgentMessage` stamps it in the reservation's
-   * own write.
-   */
-  recordFirstOutput(
-    tenant: TenantId,
-    input: { readonly taskId: string; readonly deviceId: string },
-  ): Promise<TaskAttempt | undefined>;
-  /** Discover the unique immutable message for a tenant/device/task; caller validates its frozen Agent binding. */
-  readTaskAgentMessage(
-    tenant: TenantId,
-    input: { readonly taskId: string; readonly deviceId: string },
-  ): Promise<AgentMessageAdmission | undefined>;
-  /** Read only an exact reservation; conflicting task/message bindings are not observable. */
-  readAgentMessage(
-    tenant: TenantId,
-    input: {
-      readonly taskId: string;
-      readonly deviceId: string;
-      readonly messageId: string;
-      readonly payloadBody: string;
-    },
-  ): Promise<AgentMessageAdmission | undefined>;
-  /** CAS the exact reservation to one immutable terminal disposition body. */
-  finalizeAgentMessage(
-    tenant: TenantId,
-    input: {
-      readonly taskId: string;
-      readonly deviceId: string;
-      readonly messageId: string;
-      readonly payloadBody: string;
-      readonly terminalBody: string;
-    },
-  ): Promise<AgentMessageAdmission | undefined>;
-  get(tenant: TenantId, taskId: string): Promise<TaskAttempt | undefined>;
-  /** Batch lookup used by mailbox projection; implementations must not turn one poll into N queries. */
-  getMany(tenant: TenantId, taskIds: readonly string[]): Promise<readonly TaskAttempt[]>;
-  /**
-   * One bounded page of this tenant's attempts, keyset-paged by `taskId` — see
-   * {@link TaskAttemptListQuery} for why that key and not a timestamp.
-   * Implementations must read one page in one query (`taskId > cursor ORDER BY
-   * taskId LIMIT limit + 1`), never the whole tenant filtered in memory.
-   */
-  list(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
-  /** One aggregate over this tenant's stored rows, never an application-side page walk. */
-  countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
-  /**
-   * Read the current attempt and its terminal receipt inside one transaction,
-   * decide the transition through `@byok-sdk/core`'s `decideAttempt`, and write
-   * the resulting attempt state (and terminal receipt on `settle`) atomically.
-   * Returns `undefined` when `taskId` does not exist in `tenant`.
-   */
-  applyCommand(
-    tenant: TenantId,
-    input: TaskAttemptCommandInput,
-  ): Promise<TaskAttemptCommandResult | undefined>;
-  /**
-   * Settle an attempt in one transaction: decide through `@byok-sdk/core`'s
-   * `decideAttempt`, record the winning terminal receipt, pin any new sealed
-   * ciphertext reference, update the attempt row, and clear any message draft.
-   * Returns `undefined` when `taskId` does not exist in `tenant`.
-   */
-  settleAttempt(
-    tenant: TenantId,
-    input: TaskAttemptSettleInput,
-  ): Promise<TaskAttemptSettleResult | undefined>;
-  /**
-   * First claim wins the ownership; a later claim by the same device is
-   * idempotent. No-op (returns `undefined`) for a task this tenant never
-   * offered.
-   *
-   * `executor`/`capabilities` are the claiming daemon's self-report, written
-   * ONLY by the claim that actually wins the ownership CAS — an idempotent
-   * re-claim (and a losing one) must leave the recorded snapshot untouched,
-   * including when it carries a different or absent value.
-   */
-  claim(
-    tenant: TenantId,
-    input: {
-      readonly taskId: string;
-      readonly deviceId: string;
-      readonly executor: StoredClaimedExecutor;
-      readonly capabilities?: StoredRuntimeCapabilities;
-    },
-  ): Promise<TaskAttempt | undefined>;
-  /** Record a lifecycle transition. No-op (returns `undefined`) for an unknown task — same shape as the reference server's per-type handlers. */
-  recordStatus(
-    tenant: TenantId,
-    input: {
-      readonly taskId: string;
-      readonly status: TaskAttemptStatus;
-      readonly agentRef: StoreAgentRef;
-      readonly terminalCause?: string;
-      readonly parseTerminalReceipt?: TerminalReceiptParser;
-    },
-  ): Promise<TaskAttempt | undefined>;
-}
-
-export interface TaskCancellationRequest {
-  readonly taskId: string;
-  readonly proposedMessageId: string;
-  readonly reason?: string;
-  /**
-   * Cancel only an attempt no device has claimed (`ownerDeviceId` absent),
-   * decided under the same serialization as `TaskAttemptStore.claim`. A
-   * claimed, unsettled attempt is returned unchanged and nothing is written.
-   */
-  readonly ifUnclaimed?: true;
-  readonly materialize: (seq: number, messageId: string) => MailboxBody | Promise<MailboxBody>;
-  /** Optional authoritative wire-layer validator for stored terminal receipts. */
-  readonly parseTerminalReceipt?: TerminalReceiptParser;
-}
-
-export interface TaskCancellationMutation {
-  readonly attempt: TaskAttempt;
-  /** Absent when the task was terminal before cancellation, or once the delivery row is gone. */
-  readonly message?: MailboxMessage;
-  /** Present when `decideAttempt` refused the cancellation because the attempt already settled without a Host cancellation. */
-  readonly refusal?: Extract<Refusal, 'AlreadySettled'>;
-}
-
-export interface TaskAbandonRequest {
-  readonly taskId: string;
-  readonly cause: TaskAbandonCause;
-  /** Optional authoritative wire-layer validator for stored terminal receipts. */
-  readonly parseTerminalReceipt?: TerminalReceiptParser;
-}
-
-/**
- * One atomic authority for Host-side task termination plus its mailbox
- * effect. Implementations must commit both halves or neither.
- */
-export interface TaskCancellationStore {
-  /** The cancellation tombstone plus its durable device delivery. */
-  request(tenant: TenantId, input: TaskCancellationRequest): Promise<TaskCancellationMutation | undefined>;
-  /**
-   * Settles an attempt no device will finish, in one transaction: an
-   * unfinished attempt becomes `cancelled` with `terminalCause = cause` (and
-   * `terminalAt` when it has none), and every `pending` mailbox row of the
-   * task — a row whose envelope's top-level `task_id` names it — on a target
-   * or owner device that is no longer registered becomes `expired`. A
-   * registered device keeps its rows pending, so its `recoverableFrom` never
-   * passes a row it has not read. The same transition device retirement
-   * applies ({@link DeviceDirectory}). A terminal attempt is
-   * returned unchanged and nothing is written; a cancellation tombstone stays
-   * as it was. `undefined` for a task this tenant never offered.
-   */
-  abandon(tenant: TenantId, input: TaskAbandonRequest): Promise<TaskAttempt | undefined>;
-}
-
-// ---------------------------------------------------------------------------
-// Request receipts — the terminal idempotency seam
-// ---------------------------------------------------------------------------
-
-export interface RequestReceipt {
-  readonly tenantId: TenantId;
-  readonly key: string;
-  /** Opaque payload the caller recorded — for terminals, the encoded envelope. */
-  readonly body: string;
-  readonly recordedAt: string;
-}
-
-export interface RequestReceiptStore {
-  collectExpired(tenant: TenantId, input: ReceiptCollectExpiredInput): Promise<CollectExpiredResult>;
-  /**
-   * Record a receipt under `key`, or return the existing one untouched.
-   * `created` is `false` for a replay — the FIRST terminal is the fact
-   * (§12.6.4: 不覆写第一份事实), and a retry of the same terminal must not
-   * overwrite it.
-   */
-  record(
-    tenant: TenantId,
-    input: { readonly key: string; readonly body: string },
-  ): Promise<{ readonly receipt: RequestReceipt; readonly created: boolean }>;
-  get(tenant: TenantId, key: string): Promise<RequestReceipt | undefined>;
-}
-
-// ---------------------------------------------------------------------------
-// Steer refusals — the device's first answer to a steer it did not deliver
-// ---------------------------------------------------------------------------
-
-/**
- * A device's `task.steer_refused` for one steer (wire v7, #2009), as the
- * cloud recorded it. `reason` is the reported token, possibly one this
- * version does not know (`readSteerRefusalReason`).
- */
-export interface SteerRefusalRecord {
-  readonly taskId: string;
-  /** Envelope id of the refused `task.steer`. */
-  readonly steerMessageId: string;
-  readonly reason: string;
-  readonly deviceId: string;
-  readonly recordedAt: string;
-  /** Per task, gapless from 1 in commit order: the feed resumes by it. */
-  readonly revision: number;
-}
-
-/**
- * The one authority for steer refusals. First write wins on
- * (tenant, taskId, steerMessageId): a replay, with any reason, returns the
- * recorded refusal unchanged and `created: false`. A new refusal takes the
- * next revision of its task under the same per-task serialization as its
- * insert, so a committed revision never overtakes an uncommitted lower one.
- */
-export interface TaskSteerRefusalStore {
-  record(
-    tenant: TenantId,
-    input: {
-      readonly taskId: string;
-      readonly steerMessageId: string;
-      readonly reason: string;
-      readonly deviceId: string;
-    },
-  ): Promise<{ readonly refusal: SteerRefusalRecord; readonly created: boolean }>;
-  get(tenant: TenantId, taskId: string, steerMessageId: string): Promise<SteerRefusalRecord | undefined>;
-  /** The task's refusals with `revision > afterRevision`, ascending, at most `limit`. */
-  list(
-    tenant: TenantId,
-    query: { readonly taskId: string; readonly afterRevision: number; readonly limit: number },
-  ): Promise<readonly SteerRefusalRecord[]>;
-}
-
-// ---------------------------------------------------------------------------
-// Reliable Agent egress — durable event and acknowledgement receipt fact
-// ---------------------------------------------------------------------------
-
-export interface AgentEgressRecord {
-  readonly tenantId: TenantId;
-  readonly deviceId: string;
-  readonly payload: StoredAgentEgressPayload;
-  /** Stable cloud-generated receipt identity echoed on every exact replay. */
-  readonly receiptId: string;
-  readonly recordedAt: string;
-}
-
-export interface AgentEgressStore {
-  /** First event-id write wins; callers reject mismatches rather than updating. */
-  record(
-    tenant: TenantId,
-    input: Omit<AgentEgressRecord, 'tenantId' | 'recordedAt'>,
-  ): Promise<{ readonly record: AgentEgressRecord; readonly created: boolean }>;
-  /** Exact reliable fact lookup; device plus event id alone is ambiguous. */
-  get(
-    tenant: TenantId,
-    deviceId: string,
-    agentRef: StoreAgentRef,
-    eventId: string,
-  ): Promise<AgentEgressRecord | undefined>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1110,9 +425,7 @@ export type BlobReadResult =
  * The capability-minting half of blobs: what EVERY composition can honestly
  * provide, whoever holds the bytes.
  *
- * Both methods are tenant-first, and both are reachable through {@link
- * TenantStores}. There is no pre-tenant method left on this port — see
- * {@link BlobContentProxy} for where the other three went and why.
+ * Every method is tenant-first. What a presigned route needs, which has no tenant, is in {@link BlobContentProxy}.
  */
 export interface CloudBlobStore {
   /** Mint only from an already-admitted object reservation. */
@@ -1142,8 +455,7 @@ export interface CloudBlobStore {
  *
  * All three are pre-tenant by construction: the `/content` routes are
  * presigned, not bearer-authed, so there is no principal in scope at all and
- * the HMAC signature over the blob id is the whole credential. They stay off
- * {@link TenantStores} for the same reason the two exceptions above do.
+ * the HMAC signature over the blob id is the whole credential.
  *
  * A deployment supplying a proxy must also declare `blobs.contentproxy`
  * (ADR-010): the routes mount on proxy-presence AND declaration, never on
@@ -1208,54 +520,36 @@ export interface InboundRateLimiter {
 /**
  * All-or-nothing: a composition supplies every port here or it is not a
  * composition. {@link BlobContentProxy} is deliberately absent — it is an
- * optional input to `createByokCloud`, not a port, precisely so that the
+ * optional input to `App`, not a port, precisely so that the
  * bundle can stay all-or-nothing while byte proxying stays optional.
  *
  * `e2eeMember` is the one optional store: it is present exactly when the
  * deployment declares `e2ee.member`. It lives here, not in the
- * `createByokCloud` options, so the device directory that retires a device's
+ * options of `App`, so the device directory that deletes a device's
  * member state and the routes that serve it use the same store (#2267).
  */
 export interface CloudStores {
-  readonly approvals: TaskApprovalStore;
   readonly agentMessageDraft: AgentMessageDraftStore;
   readonly devices: DeviceDirectory;
   readonly pairingCodes: PairingCodeStore;
   readonly pairing: PairingEnrollment;
   readonly nonces: NonceStore;
-  readonly dedup: InboundDedupStore;
-  readonly tasks: TaskAttemptStore;
-  readonly cancellations: TaskCancellationStore;
-  readonly receipts: RequestReceiptStore;
-  readonly steerRefusals: TaskSteerRefusalStore;
-  readonly egress: AgentEgressStore;
   readonly proofReceipts: ProofRequestReceiptStore;
   readonly blobs: CloudBlobStore;
   readonly rateLimiter: InboundRateLimiter;
-  readonly taskArchive: TaskArchiveStore;
   readonly e2eeMember?: E2eeMemberStore;
 }
 
 /** Names of every required port in {@link CloudStores}, in contract order. */
 export const CLOUD_STORE_NAMES = [
-  'approvals',
   'agentMessageDraft',
   'devices',
   'pairingCodes',
   'pairing',
   'nonces',
-  'dedup',
-  'tasks',
-  'cancellations',
-  'receipts',
-  'steerRefusals',
-  'egress',
   'proofReceipts',
   'blobs',
   'rateLimiter',
-  'taskArchive',
 ] as const;
 
 export type CloudStoreName = (typeof CLOUD_STORE_NAMES)[number];
-
-export interface ReceiptCollectExpiredInput extends CollectExpiredInput { readonly requestBefore: string; }

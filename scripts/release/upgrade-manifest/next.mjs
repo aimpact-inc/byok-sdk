@@ -130,11 +130,31 @@ export function checkNext(root, anchorsOf) {
 
 const NEXT_LINK = new RegExp(`${NEXT_DIR.replaceAll('/', '\\/')}\\/${NAME}\\.md#`, 'g');
 
+// A code block or code span, which stays as it is, or the target of a link.
+const CODE_OR_TARGET = /(```[\s\S]*?```|`[^`\n]*`)|\]\(([^()\s]+)/g;
+
+/**
+ * The links of a note as they read in the checklist, which is one directory
+ * above the note. A link to a note points into the checklist, which holds all of
+ * them.
+ */
+function relocateLinks(text, notes, anchorsOf) {
+  return text.replace(CODE_OR_TARGET, (match, code, target) => {
+    if (code !== undefined || /^(?:#|\/|[a-z][a-z0-9+.-]*:)/i.test(target)) return match;
+    const [, file, anchor] = /^([^#]*)(#.*)?$/.exec(target);
+    const linked = path.posix.join(NEXT_DIR, file);
+    const note = notes.find((fragment) => fragment.path === linked);
+    if (note) return `](${anchor ?? `#${[...anchorsOf(note.text)][0]}`}`;
+    return `](${path.posix.relative(path.posix.dirname(NEXT_DIR), linked)}${anchor ?? ''}`;
+  });
+}
+
 /**
  * Release preparation: writes the `## <version>` CHANGELOG section, the
  * `docs/releases/host-upgrade-<version>.md` checklist and the shipped
  * manifest's entries from the fragments, points every next-release link at the
- * checklist, and deletes the fragments. It reads no clock: the date is an input.
+ * checklist and every relative link of a note at its target from there, and
+ * deletes the fragments. It reads no clock: the date is an input.
  */
 export function assemble({ root, version, date, previous, manifestPath, anchorsOf }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`the version must be x.y.z, not ${JSON.stringify(version)}`);
@@ -158,7 +178,7 @@ export function assemble({ root, version, date, previous, manifestPath, anchorsO
   const checklistFile = path.join(root, checklist);
   if (existsSync(checklistFile)) throw new Error(`${checklist} already exists`);
   writeFileSync(checklistFile, `# Host upgrade to ${version}\n\nThis checklist covers the upgrade from ${previous} to ${version}. Hosts on an earlier release first follow the\n[${previous} checklist](host-upgrade-${previous}.md) and its predecessors.\n`
-    + host.map((fragment) => `\n${relink(fragment.text)}`).join(''));
+    + host.map((fragment) => `\n${relink(relocateLinks(fragment.text, host, anchorsOf))}`).join(''));
 
   const manifestFile = path.join(root, manifestPath);
   const shipped = JSON.parse(readFileSync(manifestFile, 'utf8'));

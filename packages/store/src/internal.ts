@@ -1,9 +1,9 @@
 // @stage-e-manual-barrel
 /** Names that only the other SDK packages use. No public API: they change without a note. */
 export { agentMessageDraftSuffix } from './agent-message-draft.js';
-export { canonicalReportJson, stableJson, terminalReceiptKey } from './attempt-report.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
 export { BOARD_STATUSES } from './board.js';
+export { createMutableClock } from './clock.js';
 export {
   assertBoardLabels,
   DEFAULT_ACTIVITY_BOUNDS,
@@ -16,42 +16,18 @@ export {
 export { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from './crypto/device-proof-bounds.js';
 export { E2EE_SCOPE_SHRED_RECEIPT_PREFIX } from './e2ee-member.js';
 export type { E2eeMemberWriter } from './e2ee-member.js';
-export { pendingApproval, validateApprovalAwaitInput } from './head-approval.js';
-export { liveDedupFor } from './live-dedup/in-process.js';
-export {
-  DEFAULT_MAINTENANCE_LIMIT,
-  DEFAULT_RETENTION_POLICY,
-  MAINTENANCE_STEPS,
-  resolveProofReceiptRetention,
-  resolveRetentionPolicy,
-} from './maintenance.js';
+export { resolveProofReceiptRetention } from './maintenance.js';
 export type { ResolvedProofReceiptRetention } from './maintenance.js';
 export { CORE_PORT_METHODS } from './ports-contract.js';
 export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS } from './quota.js';
 export type { StorageErrorCode } from './quota.js';
-export { REQUEST_RECEIPT_PREFIXES } from './receipt-retention.js';
-export { assertNoNulText, extensionRowMapKey, validateRunCommit } from './run-store.js';
-export { sameSealedProjection } from './sealed-comparison.js';
+export { DEVICE_PLACES, DEVICE_ROW_AREAS, RUN_ATTEMPT_EXTENSION_AREA, forgetEndedRunStep, requestDigest } from './run-store.js';
+export { stableJson } from './stable-json.js';
 export { CORE_STORE_NAMES } from './stores.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
-export {
-  DEDUP_RING_CAPACITY,
-  isTaskAbandonCause,
-  NONCE_TTL_MS,
-  TASK_ABANDON_CAUSES,
-  TASK_ATTEMPT_ACTIVE_STATUSES,
-  TASK_ATTEMPT_STATUSES,
-} from './stores/ports.js';
+export { NONCE_TTL_MS } from './stores/ports.js';
 export type { BlobDeclaration } from './stores/ports.js';
 export { ProcessLocalDeviceAssertionReplayAuthority } from './stores/process-local/device-assertion-replay.js';
-export {
-  assertTaskContentPresent,
-  isTaskRedactionTombstone,
-  parseTaskRedactionInput,
-  sameTaskBody,
-  taskRedactionCodec,
-  taskRedactionReceiptKey,
-} from './task-redaction.js';
 export { TRUTH_RECORD_KINDS } from './truth.js';
 export {
   TRUTH_MANIFEST_MAX_LIMIT,
@@ -63,4 +39,3 @@ export {
 } from './truth/contract.js';
 export type { TruthBodyInput } from './truth/contract.js';
 export { isTruthCommitError } from './truth/errors.js';
-export { validateWakeInput, validateWakeKey, WAKE_WAIT_MS } from './wakes/types.js';

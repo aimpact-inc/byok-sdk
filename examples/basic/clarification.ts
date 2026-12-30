@@ -4,11 +4,9 @@
 // No per-step timer: Host must call tick/recover. Notification is at-least-once;
 // the receiver must durably deduplicate deliveryId. Never use SDK/Agent DBs here.
 import { randomUUID } from 'node:crypto';
-import type { AgentExecutionInput } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
 import { ExecutionTargetSchema, type ResultSchemaJson } from '@byok-sdk/wire';
 import { HostRevisionConflict, type HostSnapshot } from './goal-btw-store';
-import type { BotTarget } from './goal-btw';
+import { type BotTarget, type Input, type RunHost, endOf, stopRun, submitInput } from './goal-btw';
 import { SqliteClarificationStore } from './clarification-store';
 
 export const CLARIFICATION_CONTRACT = 'clarification-step.v1';
@@ -37,7 +35,6 @@ export type ClarificationResult =
   | { contract: typeof CLARIFICATION_CONTRACT; outcome: 'blocked'; reason: string }
   | { contract: typeof CLARIFICATION_CONTRACT; outcome: 'needs_input'; questionId: string; question: string; checkpoint: string; answerKind: 'text' }
   | { contract: typeof CLARIFICATION_CONTRACT; outcome: 'needs_input'; questionId: string; question: string; checkpoint: string; answerKind: 'single_choice'; options: { id: string; label: string }[] };
-type Input = AgentExecutionInput & { payload: AgentExecutionInput['payload'] & { instruction: string } };
 export interface QuestionBinding {
   tenantId: string; runId: string; sessionId: string; sourceTaskId: string; generation: number;
   contextRevision: string; questionId: string; questionRevision: number;
@@ -57,7 +54,6 @@ export interface ClarificationRun {
   pending: { input: Input; phase: 'reserved' | 'sending' } | null;
   tickets: Ticket[]; reason: string | null;
 }
-type Server = Pick<ByokServer, 'executions' | 'tasks'>;
 export interface Principal { tenantId: string; userId: string; }
 function text(value: unknown, label: string, max = 4096): asserts value is string {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Error(`Invalid ${label}`);
@@ -106,7 +102,7 @@ export function parseClarification(document: unknown): ClarificationResult {
 const stopped = (run: ClarificationRun) => ['cancelled','expired','obsolete','blocked','complete'].includes(run.status);
 
 export class ClarificationHost {
-  constructor(private readonly server: Server, private readonly store: SqliteClarificationStore, private readonly now: () => number) {}
+  constructor(private readonly host: RunHost, private readonly store: SqliteClarificationStore, private readonly now: () => number) {}
   private clock(): number { const n = this.now(); time(n); return n; }
   run(id: string): HostSnapshot<ClarificationRun> {
     const row = this.store.read<ClarificationRun>(id);
@@ -131,19 +127,8 @@ export class ClarificationHost {
     run.pending = { input: this.input(run,taskId), phase: 'reserved' };
     return this.write(run,null,taskId);
   }
-  private async offer(input: Input): Promise<boolean> {
-    const offer = await this.server.tasks.offer(input.taskId);
-    if (!offer) return false;
-    const { payload } = input;
-    if (offer.taskId !== input.taskId || offer.deviceId !== input.deviceId || offer.type !== 'task.offer' || canonical(offer.payload) !== canonical(payload)) throw new Error('SDK offer differs from reserved input');
-    return offer.delivered;
-  }
   private async cancelPending(run: ClarificationRun): Promise<void> {
-    if (!run.pending) return;
-    const input = run.pending.input; const attempt = await this.server.tasks.attempt(input.taskId);
-    if (!attempt) return;
-    if (attempt.taskId !== input.taskId || attempt.deviceId !== input.deviceId || canonical(attempt.agentRef) !== canonical(input.payload.agentRef)) throw new Error('SDK cancellation binding mismatch');
-    await this.offer(input); await this.server.tasks.cancel(input.taskId,'Host clarification stopped');
+    if (run.pending) await stopRun(this.host, run.pending.input, 'Host clarification stopped');
   }
   async recover(id: string, revision: number): Promise<HostSnapshot<ClarificationRun>> { return this.send(id,revision,true); }
   async send(id: string, revision: number, recovery = false): Promise<HostSnapshot<ClarificationRun>> {
@@ -155,13 +140,7 @@ export class ClarificationHost {
     if (row.value.pending.phase === 'reserved') {
       row.value.pending.phase = 'sending'; row.value.status = 'running'; row = this.write(row.value,revision);
     }
-    const input = row.value.pending!.input;
-    if (!await this.offer(input)) {
-      const latest = this.run(id);
-      if (stopped(latest.value)) { await this.cancelPending(latest.value); return latest; }
-      try { await this.server.executions.submit(input); }
-      catch (error) { if (!await this.offer(input)) throw error; }
-    }
+    await submitInput(this.host, row.value.pending!.input);
     const latest = this.run(id);
     if (stopped(latest.value)) await this.cancelPending(latest.value);
     return latest;
@@ -172,20 +151,13 @@ export class ClarificationHost {
     if (this.clock() >= run.deadline) return this.tick(id,revision);
     if (!run.pending) return row;
     const input = run.pending.input;
-    await this.offer(input);
-    const attempt = await this.server.tasks.attempt(input.taskId);
-    if (!attempt) return row;
-    if (attempt.deviceId !== input.deviceId || canonical(attempt.agentRef) !== canonical(input.payload.agentRef)) throw new Error('SDK terminal binding mismatch');
-    const terminal = await this.server.tasks.deviceTerminal(input.taskId);
-    const latest = await this.server.tasks.attempt(input.taskId);
-    if (latest?.cancellation) { run.status = 'blocked'; run.reason = 'execution_cancelled'; }
-    else if (!terminal) return row;
-    else if (terminal.envelope.task_id !== input.taskId) throw new Error('SDK terminal taskId mismatch');
-    else if (terminal.envelope.type !== 'task.complete') { run.status = 'blocked'; run.reason = 'execution_failed_or_declined'; }
-    else if (terminal.envelope.payload.sealed !== undefined) throw new Error('SDK terminal is sealed; this Host submits plaintext executions');
+    const end = await endOf(this.host, input);
+    if (!end) return row;
+    if (end.outcome === 'cancelled') { run.status = 'blocked'; run.reason = 'execution_cancelled'; }
+    else if (end.outcome === 'blocked') { run.status = 'blocked'; run.reason = 'execution_failed_or_declined'; }
     else {
       let result: ClarificationResult;
-      try { result = parseClarification(terminal.envelope.payload.document); }
+      try { result = parseClarification(end.document); }
       catch { run.status = 'blocked'; run.reason = 'invalid_clarification_result'; run.pending = null; return this.write(run,revision); }
       if (result.outcome === 'complete') run.status = 'complete';
       else if (result.outcome === 'blocked') { run.status = 'blocked'; run.reason = result.reason; }

@@ -1,101 +1,97 @@
-// The SSE route's own decisions: 404 before streaming, cursors as SSE ids,
-// `Last-Event-ID` passed back as `after`, and `from: 'state'` for a new stream
-// or an unknown cursor.
-// The feed itself is covered by @byok-sdk/host's tests.
+// The SSE route's own decisions: 404 before streaming, what the page gets for each
+// thing that a watch sees, the end of the stream with the end of the watch, and
+// the end of the watch when the browser leaves.
+// The watch itself is covered by @byok-sdk/host's tests.
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
-import {
-  type ServerTaskEvent,
-  type TaskEventEntry,
-  TaskEventsUnavailableError,
-  type TaskSnapshot,
-} from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
+import { describe, expect, it, vi } from 'vitest';
+import type { App, LiveOutput, Seen } from '@byok-sdk/host';
+import { type Run, attemptId, tenantId } from '@byok-sdk/kernel';
 import { taskEventsRoute } from './task-events-route';
 
-type Tasks = Pick<ByokServer['tasks'], 'get' | 'events'>;
+const tenant = tenantId('product:test');
 
-const SNAPSHOT = { taskId: 'task-1', state: 'Running', updatedAt: '2026-10-27T00:00:05.000Z' } as TaskSnapshot;
-
-function app(tasks: Tasks) {
+function app(watch: App['watch']) {
   const hono = new Hono();
-  hono.get('/api/tasks/:taskId/events', taskEventsRoute({ tasks }));
+  hono.get('/api/tasks/:taskId/events', taskEventsRoute({ tenant, app: { watch } }));
   return hono;
 }
 
-/** Each SSE message as its fields. */
-async function messages(response: Response): Promise<Array<{ id?: string; event: ServerTaskEvent }>> {
-  const text = await response.text();
-  return text.split('\n\n').filter((block) => block.trim() !== '').map((block) => {
-    const fields = new Map(block.split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()]));
-    const id = fields.get('id');
-    return { ...(id === undefined ? {} : { id }), event: JSON.parse(fields.get('data')!) as ServerTaskEvent };
+/** The events of a stream, in order. */
+async function events(response: Response): Promise<unknown[]> {
+  const blocks = (await response.text()).split('\n\n').filter((block) => block !== '');
+  return blocks.map((block) => {
+    expect(block).toMatch(/^data: [^\n]*$/);
+    return JSON.parse(block.slice('data: '.length)) as unknown;
   });
 }
 
-/** A scripted `tasks`: `get` answers `snapshot`; each `events` call takes the next script, a list of entries or an error to throw. */
-function scripted(snapshot: TaskSnapshot | undefined, scripts: Array<TaskEventEntry[] | Error>) {
-  const calls: Array<{ after?: string; from?: 'state' }> = [];
-  const tasks: Tasks = {
-    get: async () => snapshot,
-    events(_taskId, options) {
-      calls.push({ ...(options?.after === undefined ? {} : { after: options.after }), ...(options?.from === undefined ? {} : { from: options.from }) });
-      const script = scripts.shift();
-      return (async function* () {
-        if (script instanceof Error) throw script;
-        yield* script ?? [];
-      })();
-    },
+/** A watch that sees exactly this. */
+function scripted(seen: Seen[]) {
+  const asked: string[] = [];
+  const watch: App['watch'] = async (_tenant, run) => {
+    asked.push(run);
+    return (async function* () { yield* seen; })();
   };
-  return { tasks, calls };
+  return { asked, watch };
 }
 
-const RUNNING: TaskEventEntry = { cursor: 'feed-a.2', event: { kind: 'state', state: 'Running', at: '2026-10-27T00:00:02.000Z' } };
-const PROGRESS: TaskEventEntry = { cursor: 'feed-a.3', event: { kind: 'agent', event: { type: 'progress', text: 'working' } } };
+const run = (phase: Run['phase']): Seen => ({ kind: 'run', run: { phase } as Run });
+const output = (type: LiveOutput['type'], payload: object): Seen => ({ kind: 'output', output: { type, payload } as LiveOutput });
 
 describe('GET /api/tasks/:taskId/events', () => {
   it('answers 404 for an unknown task without opening a stream', async () => {
-    const { tasks, calls } = scripted(undefined, []);
-    const response = await app(tasks).request('/api/tasks/nope/events');
+    const response = await app(async () => null).request('/api/tasks/nope/events');
     expect(response.status).toBe(404);
-    expect(calls).toEqual([]);
+    expect(await response.json()).toEqual({ error: 'unknown taskId' });
   });
 
-  it('starts a new stream at the current state, each entry with its cursor as the SSE id', async () => {
-    const { tasks, calls } = scripted(SNAPSHOT, [[RUNNING, PROGRESS]]);
-    const response = await app(tasks).request('/api/tasks/task-1/events');
+  it('starts at the current state, sends output in order and ends with the task', async () => {
+    const { asked, watch } = scripted([
+      run({ phase: 'working' }),
+      { kind: 'missed', count: 3 },
+      output('task.progress', { seq: 4, events: [{ type: 'progress', text: 'one' }, { type: 'progress', text: 'two' }] }),
+      output('task.artifact', { name: 'a.txt', contentType: 'text/plain', inline: 'aGk=' }),
+      run({ phase: 'ended', conclusion: { kind: 'completed', result: '' } }),
+    ]);
+    const response = await app(watch).request('/api/tasks/task-1/events');
     expect(response.headers.get('content-type')).toContain('text/event-stream');
-    expect(await messages(response)).toEqual([
-      { id: 'feed-a.2', event: RUNNING.event },
-      { id: 'feed-a.3', event: PROGRESS.event },
+    expect(await events(response)).toEqual([
+      { kind: 'state', state: 'Running' },
+      { kind: 'missed', count: 3 },
+      { kind: 'agent', event: { type: 'progress', text: 'one' } },
+      { kind: 'agent', event: { type: 'progress', text: 'two' } },
+      { kind: 'artifact', artifact: { name: 'a.txt', contentType: 'text/plain', inline: 'aGk=' } },
+      { kind: 'state', state: 'Complete' },
     ]);
-    expect(calls).toEqual([{ from: 'state' }]);
+    expect(asked).toEqual(['task-1']);
   });
 
-  it('resumes after the Last-Event-ID a reconnecting browser sends', async () => {
-    const { tasks, calls } = scripted(SNAPSHOT, [[PROGRESS]]);
-    const response = await app(tasks).request('/api/tasks/task-1/events', { headers: { 'Last-Event-ID': 'feed-a.2' } });
-    expect(await messages(response)).toEqual([{ id: 'feed-a.3', event: PROGRESS.event }]);
-    expect(calls).toEqual([{ after: 'feed-a.2' }]);
-  });
-
-  it('starts at the current state when the cursor is unknown', async () => {
-    const live: TaskEventEntry = { cursor: 'feed-b.0', event: { kind: 'state', state: 'Running', at: '2026-10-27T00:00:06.000Z' } };
-    const { tasks, calls } = scripted(SNAPSHOT, [new TaskEventsUnavailableError('task-1', 'cursor_unknown'), [live]]);
-    const response = await app(tasks).request('/api/tasks/task-1/events', { headers: { 'Last-Event-ID': 'feed-a.3' } });
-    expect(await messages(response)).toEqual([{ id: 'feed-b.0', event: live.event }]);
-    expect(calls).toEqual([{ after: 'feed-a.3' }, { from: 'state' }]);
-  });
-
-  it('sends the pending approval with the current state when the fallback finds the task waiting', async () => {
-    const request: TaskEventEntry = { cursor: 'feed-b.4', event: { kind: 'await_approval', summary: 'ok to write?', approvalId: 'appr-7' } };
-    const waiting: TaskEventEntry = { cursor: 'feed-b.5', event: { kind: 'state', state: 'AwaitApproval', at: '2026-10-27T00:00:06.000Z' } };
-    const { tasks, calls } = scripted(SNAPSHOT, [new TaskEventsUnavailableError('task-1', 'cursor_unknown'), [request, waiting]]);
-    const response = await app(tasks).request('/api/tasks/task-1/events', { headers: { 'Last-Event-ID': 'feed-a.3' } });
-    expect(await messages(response)).toEqual([
-      { id: 'feed-b.4', event: request.event },
-      { id: 'feed-b.5', event: waiting.event },
+  it('sends the request of a waiting approval, and that it is decided', async () => {
+    const { watch } = scripted([
+      run({ phase: 'working' }),
+      { kind: 'approval', approval: { attempt: attemptId('task-1.1'), request: { summary: 'ok to write?', approvalId: 'appr-7' }, askedAt: '2026-10-27T00:00:06.000Z' } },
+      { kind: 'approval', approval: null },
     ]);
-    expect(calls).toEqual([{ after: 'feed-a.3' }, { from: 'state' }]);
+    expect(await events(await app(watch).request('/api/tasks/task-1/events'))).toEqual([
+      { kind: 'state', state: 'Running' },
+      { kind: 'await_approval', summary: 'ok to write?', approvalId: 'appr-7' },
+      { kind: 'approval_closed' },
+    ]);
+  });
+
+  it('ends the watch when the browser leaves', async () => {
+    let signal: AbortSignal | undefined;
+    const response = await app(async (_tenant, _run, options) => {
+      signal = options?.signal;
+      return (async function* () {
+        yield run({ phase: 'working' });
+        await new Promise<void>((resolve) => { signal!.addEventListener('abort', () => resolve()); });
+      })();
+    }).request('/api/tasks/task-1/events');
+    const reader = response.body!.getReader();
+    await reader.read();
+    expect(signal!.aborted).toBe(false);
+    await reader.cancel();
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true));
   });
 });

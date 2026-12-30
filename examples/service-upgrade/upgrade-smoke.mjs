@@ -29,7 +29,7 @@ import { build } from 'esbuild';
 import { sdkNativeAssetTargets } from '@byok-sdk/worker';
 import { writeServicePayloadManifest } from '@byok-sdk/cli';
 import { byokSdkPackaging } from '@byok-sdk/cli/packaging';
-import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
+import { listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
 import { writeKoffiAssetRoot } from '../../scripts/testing/sdk-koffi-asset-root.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -241,7 +241,7 @@ async function lifecycle(variant, cmd, server, payload) {
     await captureStartError(variant, cmd);
     throw error;
   });
-  const { code } = await server.byok.pairing.createPairingCode({ productId: server.productId });
+  const { code } = await server.host.createPairingCode();
   await ok([agentCli, 'pair', code, '--server', server.url, '--config', variant.config]);
   let pid = await runningPid(variant);
   log(`${owner}: running pid=${pid}`);
@@ -301,16 +301,16 @@ try {
   // Each run is its own product: an OS credential entry is per product, and one store's enrollment is not another's.
   for (const owner of ['cli', 'app']) {
     const productId = `byok-upgrade-smoke-${process.pid}-${owner}`;
-    const byok = createByokServer({ productId, storage: { kind: 'sqlite', path: path.join(work, `${owner}-server.sqlite`) } });
+    const host = await openEmbeddedHost({ productId, path: path.join(work, `${owner}-server.sqlite`), keepMs: 604_800_000n });
     let port = null;
     const listener = await listenLoopback({ portStore: { read: async () => port, claim: async (candidate) => (port ??= candidate) },
-      createHandler: () => (request) => byok.hono.fetch(request) });
+      createHandler: () => host.fetch });
     try {
       const payload = await writePayload(owner, '1.0.0', { 'byok-agent.mjs': agent });
-      await smoke(owner, { byok, productId, url: listener.serverUrl }, payload);
+      await smoke(owner, { host, productId, url: listener.serverUrl }, payload);
     } finally {
       await listener.close();
-      await byok.close();
+      await host.close();
     }
   }
   log('passed');

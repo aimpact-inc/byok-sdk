@@ -21,6 +21,4 @@ export const ENTITLEMENT = {
   hardLimitBytes: 1_000n,
   maxObjectBytes: 400n,
   maxInlineBytes: 100n,
-  mailboxLimitBytes: 500n,
-  retentionPolicyId: 'default',
 } as const;

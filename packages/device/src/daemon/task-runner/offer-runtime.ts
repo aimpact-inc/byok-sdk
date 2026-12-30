@@ -83,6 +83,7 @@ export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPh
       },
       descriptor => descriptor.onlyWithoutAsking === true && !localOptions.runWithoutAsking
         && !(payload.coordinator && descriptor.coordinator === 'tools-off'),
+      descriptor => coordinatorRefusal(payload, descriptor),
       blobAbort.signal,
     );
   } catch (error) {
@@ -99,13 +100,7 @@ export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPh
     });
     return undefined;
   }
-  const coordinator = payload.coordinator ? pick.descriptor.coordinator : undefined;
-  if (payload.coordinator && coordinator === undefined) {
-    decline({ reason: `runtime ${pick.descriptor.id} does not support coordinator offers`,
-      retryable: false, code: 'coordinator_unsupported' });
-    return undefined;
-  }
-  const disableNativeWriteTools = coordinator === 'tools-off';
+  const disableNativeWriteTools = payload.coordinator === true && pick.descriptor.coordinator === 'tools-off';
   const withoutAsking = localOptions.runWithoutAsking && !disableNativeWriteTools;
   const { resourceFolders } = localOptions;
   if (resourceFolders.length > 0 && (!readerAttempt || preparation !== undefined || pick.descriptor.readerResourceFolders !== true)) {
@@ -474,6 +469,25 @@ function descriptorSupportsTarget(descriptor: RuntimeAdapterDescriptor, target: 
   } }, target);
 }
 
+/**
+ * Why this runtime may not take the offer of a coordinator. One that may not even change the memory of its Agent can change
+ * nothing at all, and only a runtime without its own write tools keeps that. An offer that names no memory gets the default
+ * of a writer, which may.
+ */
+function coordinatorRefusal(
+  { coordinator, agentMemory }: OfferRuntimeInput['payload'], descriptor: RuntimeAdapterDescriptor,
+): Extract<PickResult, { ok: false }> | undefined {
+  if (!coordinator || descriptor.coordinator === 'tools-off') return undefined;
+  const mayChange = agentMemory === undefined || agentMemory === 'read-write' || agentMemory === 'read-write-if-admitted';
+  if (descriptor.coordinator !== undefined && mayChange) return undefined;
+  return {
+    ok: false, retryable: false, code: 'coordinator_unsupported',
+    reason: descriptor.coordinator === undefined
+      ? `runtime ${descriptor.id} does not support coordinator offers`
+      : `runtime ${descriptor.id} cannot switch off its own write tools, and this offer may change nothing`,
+  };
+}
+
 function withheldRuntime(id: string): PickResult {
   return {
     ok: false, retryable: false, code: 'tool_authorization_unsupported',
@@ -486,6 +500,7 @@ export async function pickAdapter(
   target: ExecutionTarget,
   requirements: RuntimeRequirements,
   withheld: (descriptor: RuntimeAdapterDescriptor) => boolean,
+  refusal: (descriptor: RuntimeAdapterDescriptor) => PickResult | undefined,
   signal: AbortSignal,
 ): Promise<PickResult> {
   const allowlist = ctx.deps.runtimeAllowlist;
@@ -511,6 +526,8 @@ export async function pickAdapter(
       };
     }
     const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
+    const refused = refusal(descriptor);
+    if (refused !== undefined) return refused;
     const unmet = unmetRequirements(descriptor, requirements);
     const isWithheld = withheld(descriptor);
 
@@ -565,10 +582,14 @@ export async function pickAdapter(
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
 
-  const allowlistedTargetAdapters = ctx.deps.adapters.filter(({ descriptor }) =>
+  const targetAdapters = ctx.deps.adapters.filter(({ descriptor }) =>
     (allowlist === undefined || allowlist.includes(descriptor.id)) && descriptorSupportsTarget(descriptor, target));
-  const eligible = allowlistedTargetAdapters.filter(({ descriptor }) =>
-    advertised.some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target)));
+  const isAdvertised = ({ descriptor }: RuntimeAdapter) =>
+    advertised.some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target));
+  const allowlistedTargetAdapters = targetAdapters.filter(({ descriptor }) => refusal(descriptor) === undefined);
+  const eligible = allowlistedTargetAdapters.filter(isAdvertised);
+  const onlyRefused = eligible.length === 0 ? targetAdapters.find(isAdvertised) : undefined;
+  if (onlyRefused !== undefined) return refusal(onlyRefused.descriptor)!;
   const skillCapable = requirements.skills ? eligible.filter(({ descriptor }) => descriptor.capabilities.skills === true) : eligible;
   const candidates = orderByPreference(skillCapable, ctx.deps.runtimePreference ?? DEFAULT_RUNTIME_PREFERENCE);
   let capabilityEligible = 0;

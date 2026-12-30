@@ -5,5 +5,5 @@
   "source": "module.sdk.bot-collaboration",
   "target": "module.sdk.kernel",
   "synchrony": "synchronous",
-  "intent": "Use kernel identifiers and state primitives across collaboration rules."
+  "intent": "Name tenants, agents, people and lanes with the types of the kernel."
 }

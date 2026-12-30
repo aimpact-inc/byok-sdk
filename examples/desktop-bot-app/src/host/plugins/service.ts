@@ -31,6 +31,12 @@ export interface PluginsServiceOptions {
   readonly changed: () => void;
 }
 
+export interface InstalledPackage {
+  readonly name: string;
+  readonly record: InstalledPluginRecord;
+  readonly skills: readonly string[];
+}
+
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const RESERVED_PLUGIN_SERVERS: ReadonlySet<string> = new Set([BRAVE]);
 
@@ -127,8 +133,24 @@ export class PluginsService {
     };
   }
 
-  install(folderPath: string, expectedDigest?: string): Promise<PluginsAddFolderResult> {
+  /**
+   * What was installed from the package with this digest. `unfinished` when the install stopped in the middle: a part of the
+   * plugin can be in use. It waits for an install that still runs.
+   */
+  installedFrom(digest: string): Promise<InstalledPackage | 'unfinished' | undefined> {
+    return this.exclusive(() => {
+      const found = Object.entries(this.options.store.current.plugins).find(([, record]) => record.digest === digest);
+      if (found === undefined) return undefined;
+      const [name, record] = found;
+      if (record.unfinished) return 'unfinished';
+      return { name, record, skills: this.options.skills.ownedByPlugin(name) };
+    });
+  }
+
+  /** After `signal` is aborted nothing begins any more, but an install that has begun to change something goes on to its end. */
+  install(folderPath: string, expectedDigest?: string, signal?: AbortSignal): Promise<PluginsAddFolderResult> {
     return this.exclusive(async () => {
+      signal?.throwIfAborted();
       const staged = await stagePluginPackage(
         folderPath,
         name => path.join(this.options.copyRoot, name, randomUUID()),
@@ -138,9 +160,12 @@ export class PluginsService {
         return { ok: false, code: 'invalid_package', message: staged.problems[0]?.message ?? 'Invalid plugin package', problems: staged.problems };
       }
       const { plugin: pkg, copyDir, copiedSkills, servers: stagedServers, problems, digest } = staged;
-      if (expectedDigest !== undefined && digest !== expectedDigest) {
+      const dropCopy = async () => {
         await rm(copyDir, { recursive: true, force: true }).catch(() => {});
         await rmdir(path.join(this.options.copyRoot, pkg.manifest.name)).catch(() => {});
+      };
+      if (expectedDigest !== undefined && digest !== expectedDigest) {
+        await dropCopy();
         return { ok: false, code: 'plugin_changed', message: 'Plugin folder changed since it was checked' };
       }
       const pluginName = pkg.manifest.name;
@@ -206,14 +231,19 @@ export class PluginsService {
         const prevServerNames = new Set([...ownedToolsets, ...(existing?.servers.map(s => s.name) ?? [])]);
         const leftToolsetIds = [...prevServerNames].filter(id => !nextServerNames.has(id));
         const removeFromLibraryIds = ownedToolsets.filter(id => !keptServerNames.has(id));
-        const busy = [...this.options.mcpToolsets.openTurnUsersOfLocked(removeFromLibraryIds), ...this.options.skills.openTurnUsersOfLocked(leftSkillIds)];
+        const busy = [...await this.options.mcpToolsets.runningUsersOfLocked(removeFromLibraryIds), ...await this.options.skills.runningUsersOfLocked(leftSkillIds)];
         if (busy.length > 0) {
-          await rm(copyDir, { recursive: true, force: true }).catch(() => {});
+          await dropCopy();
           return {
             ok: false as const, code: 'in_use' as const,
             message: `Plugin ${JSON.stringify(pluginName)} has items in use by an active Turn`,
             bots: [...new Map(busy.map(b => [b.id, b] as const)).values()],
           };
+        }
+
+        if (signal?.aborted) {
+          await dropCopy();
+          signal.throwIfAborted();
         }
 
         // Every server but a kept one starts by asking. First, so that a failure leaves the installed version as it was.
@@ -223,7 +253,7 @@ export class PluginsService {
           ...(displayName === undefined ? {} : { displayName }),
           ...(version === undefined ? {} : { version }),
           ...(description === undefined ? {} : { description }),
-          directory: copyDir, enabled, servers, problems,
+          directory: copyDir, enabled, servers, problems, digest, unfinished: true,
         });
         // Bots first: a crash may leave an unused library entry, but never a Bot that names a missing one.
         if (leftSkillIds.length > 0 || leftToolsetIds.length > 0) {
@@ -251,6 +281,8 @@ export class PluginsService {
         await this.connectServers(pluginName);
         await this.hooks().syncBots();
       }
+      const { unfinished: _, ...finished } = this.options.store.current.plugins[pluginName]!;
+      await this.savePlugin(pluginName, finished);
       await prunePluginCopies(this.options.copyRoot, pluginName, copyDir);
       this.options.changed();
       if (disconnectError !== undefined) throw disconnectError;
@@ -343,9 +375,9 @@ export class PluginsService {
         const ownedToolsets = this.options.mcpToolsets.ownedByPlugin(name).map(entry => entry.id);
         const allServerIds = [...new Set([...ownedToolsets, ...record.servers.map(s => s.name)])];
         const skillIds = this.options.skills.ownedByPlugin(name);
-        const busyToolsets = this.options.mcpToolsets.openTurnUsersOfLocked(ownedToolsets);
+        const busyToolsets = await this.options.mcpToolsets.runningUsersOfLocked(ownedToolsets);
         if (busyToolsets.length > 0) return { ok: false as const, code: 'mcp_toolset_in_use' as const, message: `Plugin ${JSON.stringify(name)} has MCP tools in use by an active Turn`, bots: busyToolsets };
-        const busySkills = this.options.skills.openTurnUsersOfLocked(skillIds);
+        const busySkills = await this.options.skills.runningUsersOfLocked(skillIds);
         if (busySkills.length > 0) return { ok: false as const, code: 'skill_in_use' as const, message: `Plugin ${JSON.stringify(name)} has Skills in use by an active Turn`, bots: busySkills };
 
         // First: a crash may leave a plugin that asks again, but never the decisions of a plugin that is gone.

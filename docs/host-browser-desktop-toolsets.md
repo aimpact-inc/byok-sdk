@@ -9,7 +9,7 @@ The desktop Host registers two Host-reserved stdio MCP servers (`BROWSER_TOOLSET
 - Ordinary `memory-reader` worker offers attach `readerToolsetDefaults` locally on the daemon without placing them on wire `requiredToolsets`. Coordinator (`main`) writer offers do not receive them.
 - Each reserved entry launches the Host executable's controlled MCP proxy subcommand (`byok-effects-runner mcp <browser|desktop> <serverUrl>`) with `taskContext: true`.
 - On every tool call, the proxy exchanges its task context file for a fresh `byok-task-assertion-v1` assertion (`EFFECTS_TOOLSET_AUDIENCE = 'byok-desktop-effects'`) and calls the loopback Host route (`EFFECTS_BROWSER_ROUTE` or `EFFECTS_DESKTOP_ROUTE`).
-- The Host authenticates every call through `verifyHostMcpTaskAssertion` with `readerDefaultToolset: true` (requiring a durable `homeAccess: 'memory-reader'` offer and refusing writer offers with `toolset_not_offered`), resolves the calling Bot from the verified `agentRef`, and forwards the call to the isolated runner process.
+- The Host authenticates every call through `App.verifyTaskAssertion` with `readerDefaultToolset: true` (requiring a durable `homeAccess: 'memory-reader'` offer and refusing writer offers with `toolset_not_offered`), resolves the calling Bot from the verified `agentRef`, and forwards the call to the isolated runner process.
 
 ## Controlled tool surface and untrusted output
 

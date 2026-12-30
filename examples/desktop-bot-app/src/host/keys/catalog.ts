@@ -1,39 +1,26 @@
-import type { BotExecutionTemplate } from '@byok-sdk/bot-collaboration';
 import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
 import { type ModelProviderProfile, exactProviderProfileBinding } from '@byok-sdk/runtime';
+import type { ModelTarget } from '../conversation/catalog.ts';
 import { MODEL_PROFILES, type ModelProfile, isLogicalModelId } from './model-profiles.ts';
 
-/** Matches a Pi provider profile's configured model to a built-in SDK logical model profile, when one exists (ADR-064 D2). */
-function piModelProfile(model: string): ModelProfile | undefined {
+/** What the desktop knows about the model of a key, when it knows it. */
+export function profileOfKeyModel(model: string): ModelProfile | undefined {
   if (isLogicalModelId(model)) return MODEL_PROFILES[model];
-  for (const profile of Object.values(MODEL_PROFILES)) {
-    if (profile.routes.some(route => route.runtimeId === 'pi' && route.model === model)) return profile;
-  }
-  return undefined;
+  return Object.values(MODEL_PROFILES)
+    .find(profile => profile.routes.some(route => route.runtimeId === 'pi' && route.model === model));
 }
 
 /**
- * Pins a Pi catalog entry to one provider profile (R6): lane `byok-profile`
- * with the SDK's exact binding. `enabled` marks the keys default and is not a
- * gate here; any later edit of the profile changes its revision or hash, and
- * the launcher refuses the stale binding until the catalog is rebuilt. A
- * profile Pi cannot launch (no `pi_model`) yields no entry.
+ * How Pi runs with one saved key. `undefined` for a key without `pi_model`, which Pi cannot use. Every later edit of the
+ * key changes the target, and the device refuses the old one.
  */
-export function catalogEntryFor(profile: ModelProviderProfile, base: BotExecutionTemplate): BotExecutionTemplate | undefined {
-  const { target } = base.payload;
-  if (target.lane !== 'harness' || target.harnessId !== 'pi') throw new Error('A provider profile pins only Pi entries');
+export function keyTarget(profile: ModelProviderProfile): ModelTarget | undefined {
   if (profile.pi_model === undefined) return undefined;
   const binding = exactProviderProfileBinding(profile);
-  const modelProfile = piModelProfile(profile.model);
   return {
-    ...base,
-    ...(modelProfile === undefined ? {} : { logicalModelId: modelProfile.id, modelProfile }),
-    payload: { ...base.payload, target: {
-      lane: 'harness', harnessId: 'pi', selection: {
-        mode: 'byok-profile',
-        providerProfile: { ...binding, requiredCapabilities: [...binding.requiredCapabilities] },
-      },
-    } },
+    lane: 'harness',
+    harnessId: 'pi',
+    selection: { mode: 'byok-profile', providerProfile: { ...binding, requiredCapabilities: [...binding.requiredCapabilities] } },
   };
 }
 

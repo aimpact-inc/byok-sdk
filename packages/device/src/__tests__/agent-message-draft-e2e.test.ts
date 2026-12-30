@@ -5,7 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessagePublishPlainPayload, Envelope } from '@byok-sdk/wire';
-import type { AgentMessageDraftEvent } from '../../../host/src/types.js';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { type Daemon, createDaemonWithAdapters } from '../daemon/create-daemon.js';
@@ -17,12 +16,12 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
-import { startRealServer, type RealServerHandle } from './fixtures/real-server';
+import { type SubmittedRun, now, submitAgentRun, waitForTerminal } from './fixtures/agent-run';
+import { type AgentMessageDraftEvent, startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 const piFixture = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 const agentRef = { agentId: 'stream-agent', profileRevision: '1' };
-const taskId = 'stream-task';
 const productId = 'draft-e2e';
 const policy = { ...DEFAULT_AGENT_EGRESS_POLICY,
   activity: { ...DEFAULT_AGENT_EGRESS_POLICY.activity, maxCoalesceMs: 25 } };
@@ -77,7 +76,7 @@ async function setup(options: { adapter?: RuntimeAdapter; gateReply?: boolean } 
   const accepted: AgentMessagePublishPlainPayload[] = [];
   const sent: Envelope[] = [];
   const rejections: unknown[] = [];
-  real = await startRealServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 30,
+  real = await startRealServer({ productId, longPollHoldMs: 30,
     agentMessage: { consume: async ({ payload }) => { accepted.push(payload); return { outcome: 'accepted' }; } },
   });
   const server = real;
@@ -103,17 +102,19 @@ async function setup(options: { adapter?: RuntimeAdapter; gateReply?: boolean } 
   const { deviceId } = await daemon.pair((await server.createPairingCode()).code);
   await daemon.start();
   await waitForDaemonOpen(daemon);
+  let submitted!: SubmittedRun;
   const submit = async (required = true) => {
-    await server.byok.executions.submit({ taskId, deviceId, payload: {
-      instruction: 'Write a reply.', agentRef, session: { mode: 'fresh' }, egressPolicy: policy,
+    submitted = await submitAgentRun(server.host, {
+      deviceId, agentRef, instruction: 'Write a reply.',
       target: providerProfile === undefined
         ? { lane: 'harness', harnessId: adapter.descriptor.id, selection: { mode: 'device-default' } }
         : { lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile } },
-      ...(required ? { messageEgress: {
-        mode: 'required' as const, contract: 'draft.v1', contentType: 'text/plain' as const, maxBytes: 1024,
-      } } : {}),
-      terminalProjection: { mode: 'none' },
-    }, ...(required ? { agentMessageContext: { destinationBinding: 'chat' } } : {}) });
+      offer: {
+        egressPolicy: policy,
+        ...(required ? { messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 1024 } } : {}),
+      },
+      ...(required ? { messageContext: { destinationBinding: 'chat' } } : {}),
+    });
     await vi.waitFor(() => {
       expect(sent.some(event => event.type === 'task.started'), JSON.stringify(sent.filter(event => event.type === 'task.decline' || event.type === 'task.fail'))).toBe(true);
     });
@@ -122,16 +123,15 @@ async function setup(options: { adapter?: RuntimeAdapter; gateReply?: boolean } 
     readerAbort = new AbortController();
     const events: AgentMessageDraftEvent[] = [];
     const done = (async () => {
-      for await (const event of server.byok.tasks.messageDraft(taskId, deviceId, agentRef, { signal: readerAbort!.signal })) {
+      for await (const event of server.host.app.messageDraft(server.host.tenant, submitted.attempt, { signal: readerAbort!.signal })) {
         events.push(event);
       }
     })();
     return { events, done };
   };
-  const terminal = () => vi.waitFor(async () => {
-    expect(await server.byok.tasks.deviceTerminal(taskId)).toMatchObject({ envelope: { type: 'task.complete' } });
-  }, { timeout: 10_000 });
-  return { server, deviceId, accepted, sent, rejections, submit, read, terminal,
+  const terminal = () => waitForTerminal(server.host, submitted.attempt, 'task.complete', 10_000);
+  const cancel = (reason: string) => server.host.runs.cancel(server.host.tenant, submitted.run, reason, now());
+  return { server, deviceId, accepted, sent, rejections, submit, read, terminal, cancel,
     release: (name: 'next' | 'finish') => fs.writeFile(path.join(gate, name), '') };
 }
 
@@ -150,7 +150,7 @@ function assertWireCapability(sent: Envelope[], id: string, expected: true | und
   expect(claim.payload.capabilities?.messageDraft).toBe(expected);
 }
 
-describe('Agent message drafts through the real server and daemon', () => {
+describe('Agent message drafts through the real Host and daemon', () => {
   it('streams at least two Pi appends whose trimmed text equals the accepted message', async () => {
     const f = await setup({ gateReply: true });
     await f.submit();
@@ -179,7 +179,7 @@ describe('Agent message drafts through the real server and daemon', () => {
     await f.submit();
     const reader = f.read();
     await vi.waitFor(() => expect(reader.events.some(e => e.kind === 'append')).toBe(true), { timeout: 10_000 });
-    await f.server.byok.tasks.cancel(taskId, 'cancel mid-reply');
+    await f.cancel('cancel mid-reply');
     await reader.done;
     expect(reader.events.at(-1)).toEqual({ kind: 'discarded' });
     expect(f.accepted).toEqual([]);

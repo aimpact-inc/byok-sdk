@@ -49,7 +49,7 @@ export interface AuthenticateDeviceAssertionDeps {
  * audit fields of the credential that was spent. Every result names one
  * lane; a consumer that serves both states that union explicitly.
  */
-interface AuthenticatedAssertionBase {
+export interface AuthenticatedAssertion {
   readonly device: DevicePrincipal;
   readonly issuer: string;
   readonly audience: string;
@@ -69,7 +69,7 @@ interface AuthenticatedAssertionBase {
  * an extension relationship would make a task credential satisfy every
  * device-lane type check for free.
  */
-export interface AuthenticatedDeviceAssertion extends AuthenticatedAssertionBase {
+export interface AuthenticatedDeviceAssertion extends AuthenticatedAssertion {
   readonly lane: 'device';
 }
 
@@ -79,10 +79,10 @@ export interface AuthenticatedDeviceAssertion extends AuthenticatedAssertionBase
  *
  * Separate from {@link AuthenticatedDeviceAssertion}: task authority must
  * never be assignable to device authority (§8.1). The results share audit
- * fields through {@link AuthenticatedAssertionBase} and differ in `lane`;
+ * fields through {@link AuthenticatedAssertion} and differ in `lane`;
  * a consumer that accepts both states that union explicitly.
  */
-export interface AuthenticatedTaskAssertion extends AuthenticatedAssertionBase {
+export interface AuthenticatedTaskAssertion extends AuthenticatedAssertion {
   readonly lane: 'task';
   readonly taskId: string;
   readonly agentRef: TaskAssertionAgentRef;
@@ -101,7 +101,7 @@ async function authenticate<C extends DeviceAssertionClaims>(
   kind: AssertionKind<C>,
   input: unknown,
   deps: AuthenticateDeviceAssertionDeps,
-): Promise<{ readonly claims: C; readonly base: AuthenticatedAssertionBase } | undefined> {
+): Promise<{ readonly claims: C; readonly base: AuthenticatedAssertion } | undefined> {
   let envelope: ProofEnvelope<C>;
   try {
     envelope = kind.decode(input);

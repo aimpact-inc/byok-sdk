@@ -1,6 +1,6 @@
 ## Applying and rolling back an upgrade removed (#3506)
 
-A service installation no longer switches between versions. Removed from `@byok-sdk/client`, with no alias:
+A service installation no longer switches between versions. Removed, with no alias (0.57 had them in `@byok-sdk/client`):
 
 - `byok-agent upgrade apply <payload-dir>`, `byok-agent upgrade rollback` and `byok-agent upgrade status`: each prints the usage and exits 1.
 - `ServiceInstallation.upgrade()` and `ServiceInstallation.rollback()`.
@@ -15,7 +15,7 @@ Unchanged: `install`, a same-version reinstall, `uninstall`, `receipt()`, `curre
 
 **Host steps:**
 
-1. Remove calls of `upgrade()` and `rollback()`, the CLI commands above, and any branch on the three removed codes. Remove both methods from a test double that implements `ServiceInstallation`.
+1. Remove calls of `upgrade()` and `rollback()`, the CLI commands above, and any branch on the three removed codes. Remove both methods from a test double. The type `ServiceInstallation` is not exported any more: use `ReturnType<typeof createServiceInstallation>`.
 2. Replace a version with `uninstall()`, then `install(newPayloadDir)`. With the CLI, pass the same `--install-root`, `--config`, `--name`, `--node-bin`, `--winsw-bin` and `--winsw-install-dir` as before. `install` over another version is still refused with `installation_exists` and changes nothing.
 3. Replace `upgrade status` with `installation.currentVersion()` and `installation.receipt()`. `byok-agent upgrade recover --json` prints the same `current` and `receipt`, but it also finishes a `pending` operation, so it is not a read-only query.
 4. When `install` or `uninstall` fails with `upgrade_pending`, run `recover()` first, then repeat it.
@@ -26,5 +26,6 @@ Unchanged: `install`, a same-version reinstall, `uninstall`, `receipt()`, `curre
 - Lost: every file under `versions/`, so keep the old payload when you may need the old version, and the snapshot in `snapshots/<id>` of an earlier upgrade.
 - When the new `install` fails, it restores the stores, but nothing is installed: install the old payload again. After a healthy install no snapshot is left, and an older version may refuse a store the new one migrated.
 - No service is installed between the two commands.
+- It works when `installation.currentVersion()` gives the new version and the service runs.
 
 The `previous` pointer, the version it names and `snapshots/<id>` that an earlier upgrade left stay on disk unused until `uninstall`.

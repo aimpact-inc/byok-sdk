@@ -7,7 +7,7 @@ import { TerminalCommitQueue } from './terminal-commit-queue.js';
 import type { RuntimeObservation } from '@byok-sdk/runtime';
 import { type ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import { serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
-import type { AgentEgressPolicy, Envelope, RuntimeId } from '@byok-sdk/wire';
+import type { AgentEgressPolicy, AgentHomeAccess, Envelope, RuntimeId } from '@byok-sdk/wire';
 import type {
   HostReservedToolsetConfig,
   McpToolsetConfig,
@@ -128,7 +128,11 @@ export type HostMcpToolAuthorizer = (
 
 /** Local offer settings frozen before the runtime starts. No field is accepted from the wire. */
 export interface DaemonOfferOptions {
-  /** Absolute paths outside the Agent home with the Host's per-folder access grant. */
+  /**
+   * Absolute paths outside the Agent home with the Host's per-folder access grant. Only an offer with `homeAccess`
+   * `memory-reader` that is not prepared can have them. The daemon declines every other offer with folders as
+   * `unsupported_input`, because its agent would work without the folders and nobody would notice.
+   */
   readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[];
   readonly mcpToolRules?: readonly import('@byok-sdk/runtime').HostMcpToolRule[];
   /** Live per-call Host authorization check invoked by the loopback MCP gateway before every MCP `tools/call`. */
@@ -144,11 +148,12 @@ export interface DaemonOfferOptions {
 }
 
 export interface DaemonConfig {
-  /** Resolve local settings using the exact task and Agent identities. */
+  /** Resolves the local settings of one offer. */
   resolveOfferOptions?: (offer: {
     readonly taskId: string;
     readonly agentRef: AgentRef;
-    /** Origin supplied by trusted Host ingress. */
+    /** As in the offer: absent when the task may write to the Agent home. Return `resourceFolders` only for a `memory-reader`. */
+    readonly homeAccess?: AgentHomeAccess;
   }) => DaemonOfferOptions | undefined;
   /** Opt in to sanitized Pi session input sent to the device BYOK model. Default false. macOS/Linux only. */
   nativeSessions?: boolean;

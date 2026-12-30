@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authenticateDeviceProof } from '../../auth/device-proof';
@@ -224,20 +224,20 @@ describe('device proof authentication (I3)', () => {
 describe('device retirement cleanup (#2237)', () => {
   it('a revoke whose state cleanup rejects is recovered by revoking again', async () => {
     const clock = createMutableClock(new Date(NOW));
-    const { devices, dedup } = createSqliteStores(clock).cloud;
-    vi.spyOn(dedup, 'deleteDevice').mockRejectedValueOnce(new Error('injected dedup cleanup failure'));
+    const { devices, nonces } = createSqliteStores(clock).cloud;
+    vi.spyOn(nonces, 'deleteDevice').mockRejectedValueOnce(new Error('injected nonce cleanup failure'));
     await devices.register(TENANT, {
       productId: 'product-1', deviceId: 'device-1', deviceName: 'device-1',
       devicePublicKey: 'pk-device-1', proofKeyId: 'identity', proofKeyEpoch: 0,
       expectedDeviceDigest: null,
     });
-    await dedup.checkAndRecord(TENANT, 'device-1', 'envelope-1');
+    const [kept, other] = [await nonces.issue(TENANT, 'device-1'), await nonces.issue(TENANT, 'device-1')];
 
-    await expect(devices.revoke(TENANT, 'device-1')).rejects.toThrow('injected dedup cleanup failure');
+    await expect(devices.revoke(TENANT, 'device-1')).rejects.toThrow('injected nonce cleanup failure');
     await expect(devices.get(TENANT, 'device-1')).resolves.toBeUndefined();
-    await expect(dedup.checkAndRecord(TENANT, 'device-1', 'envelope-1')).resolves.toBe(true);
+    await expect(nonces.consumeIfValid(TENANT, 'device-1', kept)).resolves.toBe(true);
 
     await devices.revoke(TENANT, 'device-1');
-    await expect(dedup.checkAndRecord(TENANT, 'device-1', 'envelope-1')).resolves.toBe(false);
+    await expect(nonces.consumeIfValid(TENANT, 'device-1', other)).resolves.toBe(false);
   });
 });

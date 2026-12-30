@@ -439,7 +439,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
             for await (const child of entries('home-temp', directory, homeBudget)) {
               const file = path.join(directory, child.name);
               if (child.isDirectory() && !internal && (directory === path.join(home, 'notes') || directory.startsWith(`${path.join(home, 'notes')}${path.sep}`))) { await visit(file, internal); continue; }
-              if (!child.isFile() || !(HOME_TEMP.test(child.name) || (internal && /^agent-home-projection\.json\.\d+-\d+\.tmp$/u.test(child.name)))) continue;
+              if (!child.isFile() || !(HOME_TEMP.test(child.name) || (internal && /^applied-projection\.json\.\d+-\d+\.tmp$/u.test(child.name)))) continue;
               const stat = await fs.lstat(file);
               if (budget.now.getTime() - stat.mtimeMs >= config.ttlMs['home-temp'] && homeBudget.available()) await remove(home, file, budget);
             }

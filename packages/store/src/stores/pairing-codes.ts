@@ -25,7 +25,6 @@ import {
  */
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock } from '../stores.js';
-import type { TerminalReceiptParser } from '../attempt-report.js';
 import type {
   DeviceRecord,
   PairingCodeInfo,
@@ -36,8 +35,7 @@ import type {
 } from './ports.js';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
-import { BEGIN_OUTBOX_WRITE } from './core/outbox-writer.js';
-import { getDeviceOnClient, isActiveMachineConflict, registerDeviceOnClient } from './devices.js';
+import { BEGIN_REGISTRATION, getDeviceOnClient, isActiveMachineConflict, registerDeviceOnClient } from './devices.js';
 
 const MAX_MACHINE_CONFLICT_RETRIES = 32;
 
@@ -48,11 +46,8 @@ interface PairingCodeRow {
   readonly redeemed_at: Date | null;
 }
 
-/** The completion binding: every input field except the code, the route-minted id, the fence, and runtime hooks. */
-type PairingBinding = Omit<
-  PairingEnrollmentInput,
-  'pairingCode' | 'deviceId' | 'expectedDeviceDigest' | 'parseTerminalReceipt'
->;
+/** The completion binding: every input field except the code, the route-minted id, and the fence. */
+type PairingBinding = Omit<PairingEnrollmentInput, 'pairingCode' | 'deviceId' | 'expectedDeviceDigest'>;
 
 const CODE_INVALID: PairingEnrollmentResult = { outcome: 'code_invalid' };
 
@@ -129,12 +124,10 @@ async function rollback(client: import('pg').PoolClient): Promise<void> {
 export class PostgresPairingCodeStore implements PairingCodeStore {
   readonly #pool: Pool;
   readonly #clock: Clock;
-  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
-  constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser) {
+  constructor(pool: ByokPool, clock: Clock) {
     this.#pool = pool;
     this.#clock = clock;
-    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   async collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult> {
@@ -202,7 +195,7 @@ export class PostgresPairingCodeStore implements PairingCodeStore {
       for (let attempt = 0; ; attempt += 1) {
         const now = this.#clock.now();
         try {
-          await client.query(BEGIN_OUTBOX_WRITE);
+          await client.query(BEGIN_REGISTRATION);
           const selected = await client.query<PairingCodeRow>(
             `SELECT tenant_id, product_id, expires_at, redeemed_at
                FROM pairing_code WHERE code = $1 FOR UPDATE`,
@@ -244,8 +237,7 @@ export class PostgresPairingCodeStore implements PairingCodeStore {
             proofKeyEpoch: input.proofKeyEpoch,
             expectedDeviceDigest: input.expectedDeviceDigest,
             ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
-            ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
-          }, now.toISOString(), this.#parseTerminalReceipt);
+          });
           if (registered.outcome === 'conflict') {
             await client.query('ROLLBACK');
             return registered;

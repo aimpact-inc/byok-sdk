@@ -1,27 +1,17 @@
-import { createInProcessMailboxWake } from '../stores/in-process-wake.js';
 import { fileURLToPath } from 'node:url';
-import {
-  CLOUD_CAPABILITIES,
-  createByokCloud,
-  createHmacTokenSigner,
-  createWebCrypto,
-  fullCapabilityDeclaration,
-} from '@byok-sdk/host';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { PairResponseSchema } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
-import { createPostgresCoreStores } from '../stores/core/index';
 import { PostgresDeviceDirectory } from '../stores/devices';
-import { createPostgresCloudStores } from '../stores/index';
 import {
   createDataplaneScope,
   createObjectStorageScope,
   SKIP_DATAPLANE,
   SKIP_REASON,
 } from './support/dataplane';
-import { PostgresProofReceiptRetentionAuthority } from '../stores/proof-receipts';
+import { openPostgresHost } from './support/run-host';
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
 const TENANT = tenantId('tenant-enrollment-projection');
@@ -39,33 +29,9 @@ if (SKIP_DATAPLANE) {
       try {
         await migrate(scope.pool, DEPLOY_SQL);
         const clock = createMutableClock();
-        const crypto = createWebCrypto();
-        const objectStorage = await createObjectStorageScope();
-        const stores = await createPostgresCloudStores({
-          rateLimit: { tokensPerSecond: 1_000, burst: 1_000 },
-          pool: scope.pool,
-          clock,
-          crypto,
-          objectStorage: objectStorage.config,
-        });
-        const capabilities = fullCapabilityDeclaration();
-        const cloud = createByokCloud({
-          proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(scope.pool) },
-          core: createPostgresCoreStores({ pool: scope.pool, clock, objectStorage: objectStorage.config }),
-          mailboxWake: createInProcessMailboxWake(),
-          cloud: stores,
-          crypto,
-          tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(17), clock),
-          clock,
-          capabilities: {
-            ...capabilities,
-            capabilities: capabilities.capabilities.filter(
-              (capability) => capability !== CLOUD_CAPABILITIES.blobsContentProxy,
-            ),
-          },
-        });
+        const { app } = await openPostgresHost(scope.pool, clock, (await createObjectStorageScope()).config);
 
-        const pairing = await cloud.createPairingCode(TENANT, { productId: 'stage-a-product' });
+        const pairing = await app.createPairingCode(TENANT, { productId: 'stage-a-product' });
         const body = JSON.stringify({
           pairingCode: pairing.code,
           deviceName: 'Stage A host',
@@ -73,7 +39,7 @@ if (SKIP_DATAPLANE) {
           expectedDeviceDigest: null,
           tenantId: OTHER_TENANT,
         });
-        const response = await cloud.fetch(new Request('http://cloud.test/byok/pair', {
+        const response = await app.fetch(new Request('http://host.test/byok/pair', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body,
@@ -82,7 +48,7 @@ if (SKIP_DATAPLANE) {
         const paired = PairResponseSchema.parse(await response.json());
         expect(paired.tenantId).toBe(TENANT);
 
-        const replay = await cloud.fetch(new Request('http://cloud.test/byok/pair', {
+        const replay = await app.fetch(new Request('http://host.test/byok/pair', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body,

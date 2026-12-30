@@ -15,10 +15,10 @@ import {
   type RevocationNoticeMessage,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { botId, Turns } from '@byok-sdk/bot-collaboration';
+import { mainThread } from '../bots/contract.ts';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
-import { Conversation } from '../k8/conversation.ts';
 import { startFresh } from '../recovery.ts';
 import { HostStore } from '../store/store.ts';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
@@ -367,7 +367,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
         const askStartIndex = runtime.starts.length;
         await expect(phone.call('thread.send', {
-          actionId: 'mob-ask-1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Need decision',
+          actionId: 'mob-ask-1', botId: 'writer', threadId: mainThread(botId('writer')), text: 'Need decision',
         })).resolves.toMatchObject({ ok: true, result: { turnId: expect.any(String) } });
         const askTaskId = await vi.waitFor(() => {
           const id = runtime.starts[askStartIndex]?.manifest.taskId;
@@ -385,7 +385,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
           status_note: 'Waiting on deploy target',
         }, true, 'Choose a deploy target');
         const questionKey = await vi.waitFor(async () => {
-          const b = await phone.call('board.view', { botId: 'writer', threadId: mainThreadId('writer') });
+          const b = await phone.call('board.view', { botId: 'writer', threadId: mainThread(botId('writer')) });
           if (!b.ok) throw new Error(b.message);
           const q = b.result.thread?.items.find(item => item.kind === 'question' && item.answer === undefined);
           if (!q || b.result.thread?.thread.status !== 'needs_you') throw new Error('ask_user question not active');
@@ -404,7 +404,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         }, { timeout: 10_000 });
         await runtime.sessions.get(answerTaskId)!.finish({}, true, 'Using staging');
         await vi.waitFor(async () => {
-          const b = await phone.call('board.view', { botId: 'writer', threadId: mainThreadId('writer') });
+          const b = await phone.call('board.view', { botId: 'writer', threadId: mainThread(botId('writer')) });
           if (!b.ok) throw new Error(b.message);
           expect(b.result.thread?.items.find(item => item.kind === 'question' && item.key === questionKey))
             .toMatchObject({ kind: 'question', answer: 'staging', answeredBy: 'owner' });
@@ -414,7 +414,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         // Send a turn from the phone and approve tool execution.
         const mobStartIndex = runtime.starts.length;
         const sendRes = await phone.call('thread.send', {
-          actionId: 'mob-1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Hi from phone',
+          actionId: 'mob-1', botId: 'writer', threadId: mainThread(botId('writer')), text: 'Hi from phone',
         });
         expect(sendRes).toMatchObject({ ok: true, result: { turnId: expect.any(String) } });
         const taskId = await vi.waitFor(() => {
@@ -446,7 +446,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         // Running Bot still finishes its task uninterrupted!
         await runtime.sessions.get(taskId)!.finish({}, true, 'Completed locally');
         await vi.waitFor(async () => {
-          const b = await handlers['board.view']({ botId: 'writer', threadId: mainThreadId('writer') });
+          const b = await handlers['board.view']({ botId: 'writer', threadId: mainThread(botId('writer')) });
           expect(b.thread?.items.some(i => i.kind === 'reply' && i.text === 'Completed locally')).toBe(true);
         }, { timeout: 5000 });
       } finally {
@@ -590,7 +590,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
     }
     await snapshotStores(layout, 'v1');
 
-    // 2. Reopen, connect Phone A, deterministically pause in-flight Conversation.send right before commit, then win with revoke(Phone A).
+    // 2. Reopen, connect Phone A, pause a message right before it is written, then win with revoke(Phone A).
     const host2 = await composeHost(baseOptions(secrets, { deviceCredentials }));
     try {
       const clientA = await connectPhoneWs(port, phoneA.pairedHost, phoneA.phoneKeys);
@@ -598,15 +598,15 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       const sendEntered = new Promise<void>(resolve => { enteredSend = resolve; });
       let releaseSend!: () => void;
       const sendGate = new Promise<void>(resolve => { releaseSend = resolve; });
-      const origSend = Conversation.prototype.send;
-      const sendSpy = vi.spyOn(Conversation.prototype, 'send').mockImplementation(async function (this: Conversation, ...args) {
+      const command = Turns.prototype.command;
+      const sendSpy = vi.spyOn(Turns.prototype, 'command').mockImplementation(async function (this: Turns, ...args) {
         enteredSend();
         await sendGate;
-        return origSend.apply(this, args);
+        return command.apply(this, args);
       });
 
       const sendPromise = clientA.call('thread.send', {
-        actionId: 'race-1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Should not commit',
+        actionId: 'race-1', botId: 'writer', threadId: mainThread(botId('writer')), text: 'Should not commit',
       });
       await sendEntered;
 
@@ -620,7 +620,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       expect(clientA.notices).toHaveLength(1);
       expect(clientA.notices[0]!.phoneId).toBe(phoneA.phoneKeys.id);
       expect(sendResult.ok).toBe(false);
-      const board = await host2.domains.handlers['board.view']({ botId: 'writer', threadId: mainThreadId('writer') });
+      const board = await host2.domains.handlers['board.view']({ botId: 'writer', threadId: mainThread(botId('writer')) });
       expect(board.thread?.items.some(item => item.kind === 'input' && item.text === 'Should not commit')).toBe(false);
 
       // Verify revocations.json exists outside host/ with mode 0600.
@@ -787,7 +787,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       });
       const clientB = await connectPhoneWs(port, phoneB.pairedHost, phoneB.phoneKeys);
       await clientB.call('thread.send', {
-        actionId: 'act-race-1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Need approval',
+        actionId: 'act-race-1', botId: 'writer', threadId: mainThread(botId('writer')), text: 'Need approval',
       });
       const taskId = await vi.waitFor(() => {
         const id = runtime.starts[0]?.manifest.taskId;
@@ -806,11 +806,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         return pending;
       }, { timeout: 5000 });
 
-      // Pause inside HostStore.prototype.activityCards/etc.? No — pause right inside `handlers['activity.approve']` is wrapped by `guardRemoteHandlers`!
-      // Instead, pause inside `HostStore.prototype.markApprovalDecided` or spy on `host.domains.handlers['activity.approve']`?
-      // Wait: createRemoteBridge already captured `domains.handlers`, so spy on `HostStore.prototype.recordDecision`?
-      // Actually firing `clientB.call('activity.approve', ...)` and immediately revoking Phone B races the commit; even better,
-      // wait on a microtask spy inside `runLocalCommitUnderPhoneFence` or `HostStore`: let's verify pending approval stays pending!
+      // The phone is refused while its answer is on the way, so the tool still waits.
       const approveCall = clientB.call('activity.approve', { taskId, approvalId });
       await host.domains.handlers['connect.mobileRevokePhone']({ phoneId: phoneB.phoneKeys.id });
       const [approveRes, closedB] = await Promise.all([approveCall, clientB.closed]);

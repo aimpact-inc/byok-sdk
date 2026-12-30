@@ -9,6 +9,7 @@ appliesTo:
 # ADR-0084：长期免确认规则（Standing Rules）
 
 > **修订 2026-12-26（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524) Step 4b，对齐 [ADR-0094](ADR-0094-align-with-rust.md) / `byok-rust` Bot 规则 8、9、12 与改进 #14、#15）**：长期免确认规则迁入 Bot 协作行存储（`extension_rows` 的 `k8.rule` / `bot.rule`），唯一键为 `(owner, scope, action, actionDigest, target)`（动作定义摘要或连接账号任一变化都必须重新征求 owner 同意）；`propose_rule` 批准与 `ApproveAlways`（`decide(cardId, 'confirmed', { always: true })`）均在单次提交内原子写入规则并结算卡片；移除桌面端 `HostStore.standing_rules` 重复表与外部 `standingRuleConnector`。
+> **修订**（2026-12-29，[ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 7 条）：长期规则按 `(owner, scope, action, target)` 存放，记下批准时的 action 合约；`matchStandingRule` 已删除。
 
 追踪 [#3049](https://github.com/aimpact-inc/byok-sdk/issues/3049)（第 7 项「同类只批一次」）与 [#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524)。
 

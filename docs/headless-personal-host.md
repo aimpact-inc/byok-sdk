@@ -1,98 +1,113 @@
 # Headless Personal Host Operations
 
-This guide covers deploying and operating one headless Personal Host assembled
-with `@byok-sdk/cli` (`openPersonalHostDevice`, `personalHostPaths`) and
-`@byok-sdk/bot-collaboration/node` (`connectPersonalHostBot`, `lateServerConsumers`)
-against current `origin/main` APIs. For `DaemonConfig` fields, OS credential custody,
+This guide covers deploying and operating one headless Personal Host: one person
+with Bots on one device, without a window. It is made of `openPersonalHostDevice`
+from `@byok-sdk/cli` and of `Turns`, `Routines`, `Dreaming` and `Views` from
+`@byok-sdk/bot-collaboration`. For `DaemonConfig` fields, OS credential custody,
 and CLI daemon commands (`byok-agent`), see [device setup](device-setup.md). For
 Agent-home containment and retention, see the
 [storage layout contract](host-local-storage-layout.md).
 
 ## Minimal assembly
 
-`openPersonalHostDevice` (`@byok-sdk/cli`) composes the embedded `@byok-sdk/host/node`
-server on `127.0.0.1` and the `@byok-sdk/device` daemon paired to that server via
-`daemon.pairEmbedded(server)`. `connectPersonalHostBot` (`@byok-sdk/bot-collaboration/node`)
-attaches the K8 `BotCollaboration` Host on `HostLedger` (tenant `product:<productId>`),
-keeping `@byok-sdk/cli` decoupled from `@byok-sdk/bot-collaboration`. It binds loopback only,
-has no default `agentEgress`, and exposes extension ports for runtimes, daemon policy,
-loopback routes, and K8 options.
+`openPersonalHostDevice` opens the embedded Host (`openEmbeddedHost` of
+`@byok-sdk/host/node`) on `127.0.0.1`, pairs the `@byok-sdk/device` daemon with it
+through `daemon.pairEmbedded`, calls your `attach` function, starts the daemon,
+and waits until it is connected. It does not depend on `@byok-sdk/bot-collaboration`: you attach the Bots.
+
+[`examples/desktop-bot-app/src/host/personal-host.ts`](../examples/desktop-bot-app/src/host/personal-host.ts)
+is the complete composition, `openPersonalHost`. It also takes connectors, and
+tells your product about each turn that ended (`onEnded`). This is the shortest
+form of it:
 
 ```ts
-import { openPersonalHostDevice, personalHostPaths } from '@byok-sdk/cli';
-import { connectPersonalHostBot, lateServerConsumers } from '@byok-sdk/bot-collaboration/node';
-import { createRuntimeAdapters } from '@byok-sdk/worker';
-import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import { Dreaming, Ear, type Product, Routines, Turns, Views, botId, personId, threadId } from '@byok-sdk/bot-collaboration';
+import { openPersonalHostDevice } from '@byok-sdk/cli';
+import { createBotPersonaProjection } from '@byok-sdk/device';
+import { Registry } from '@byok-sdk/host/extensions';
 import type { ToolAuthorizationPolicy } from '@byok-sdk/runtime';
+import { createRuntimeAdapters } from '@byok-sdk/worker';
 
 const storageRoot = process.env.PERSONAL_HOST_ROOT!; // absolute, mode 0700
-const paths = personalHostPaths(storageRoot);
-const agentEgressPolicy: AgentEgressPolicy = { /* your admitted policy */ };
+const DAY = 86_400_000n;
+const keepMs = 30n * DAY; // at least 7 days
+const onError = (error: unknown) => console.error(error);
+const now = () => BigInt(Date.now());
 const toolAuthorization: ToolAuthorizationPolicy = {
   default: 'auto',
-  onAsk: 'refuse', // unattended Host has no interactive prompt
+  onAsk: 'refuse', // an unattended Host has nobody to ask
 };
 
-const adapters = createRuntimeAdapters({
-  runtimeAllowlist: ['pi', 'claude', 'codex'],
-});
-const consumers = lateServerConsumers();
+let deviceId: string | undefined;
+const product: Product = myProduct({ deviceId: () => deviceId!, egress: myEgressPolicy });
+const registry = new Registry(); // registry.addAction(...) for what a Bot may propose
 
-const deviceHost = await openPersonalHostDevice({
+const own = await openPersonalHostDevice({
   productId: 'acme-personal-host',
   productName: 'Acme Personal Host',
   releaseVersion: '1.0.0',
   storageRoot,
-  adapters,
-  agentEgress: { policy: agentEgressPolicy },
+  adapters: createRuntimeAdapters({ runtimeAllowlist: ['pi', 'claude', 'codex'] }),
+  agentEgress: { policy: myEgressPolicy },
+  defaultAgentHomeProjection: createBotPersonaProjection(),
   daemon: { toolAuthorization },
-  serverOptions: { wake: consumers.wake, agentMessage: consumers.agentMessage },
-  routes: () => (request) => {
-    if (request.method === 'GET' && new URL(request.url).pathname === '/healthz') {
-      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
-    }
-    return undefined; // fall through to server.hono.fetch(request)
+  host: {
+    keepMs,
+    onError,
+    healthz: true,
+    follower: new Ear({ product, registry }),
+    agentMessage: { consume: async () => ({ outcome: 'accepted' }) },
   },
+}, async (device) => {
+  deviceId = device.deviceId;
+  const { runs } = device.host;
+  const turns = new Turns({ runs, clock: { now: () => new Date() }, keepMs, signal: device.shutdownSignal });
+  return { turns, routines: new Routines(turns.bots), dreaming: new Dreaming(turns.bots), views: new Views(runs.store) };
 });
 
-const botHost = await connectPersonalHostBot({
-  productId: 'acme-personal-host',
-  k8Ledger: paths.k8Ledger,
-  server: deviceHost.server,
-  deviceId: deviceHost.deviceId,
-  runtime: deviceHost.runtime,
-  consumers,
-  bot: ({ deviceId, bot }) => ({
-    providers: myProviders,
-    botId: 'main',
-    execution: myExecutionTemplate(deviceId),
-    connector: myCardConnector(bot),
-  }),
-});
+const { host, turns, routines, dreaming } = own;
+for (const source of [turns.waking(onError), turns.actions, routines, dreaming]) host.wake(source);
+
+const owner = personId('owner');
+await turns.create(host.tenant, { bot: botId('main'), owner, name: 'Ada', instructions: 'Be short.' }, threadId('main'), 'Main', now());
 
 const shutdown = async () => {
-  await botHost.close();
-  await deviceHost.close();
+  await own.close();
   process.exit(0);
 };
 process.once('SIGTERM', () => { void shutdown(); });
 process.once('SIGINT', () => { void shutdown(); });
 ```
 
-Key contract details on `origin/main`:
+What you have to know about it:
 
-- **`agentEgress` is required.** `PersonalHostOptions.agentEgress` has no
-  default; pass an explicit `AgentEgressConfig` matching the policy revision in
-  your execution template.
+- **The order.** The `Ear` has to exist when the Host opens. `attach` runs after the
+  pairing and before the daemon starts, so everything that a device can report to is
+  there. Wake the Bots only after `openPersonalHostDevice` has returned: it waits
+  until the device has told the Host what it can do. A turn that starts before that
+  is blocked, and stays so until `turns.retry`.
+- **`Product` decides where a turn runs.** `place()` names the device, the model, the
+  tools and the egress policy. The `runtime` of the `attach` context says what the
+  daemon knows: `turnAdmitted({ deviceId, payload: { target } })`, accounts and quotas.
+  When something changed that a waiting turn depends on, such as a login, call
+  `turns.retry`.
+- **The Bots need the memory of the daemon.** `daemon.status().agentMemoryMcp` must be
+  `admitted`: Linux has what it needs, macOS and Windows x64 need the native helper
+  that ships with the SDK. With `agentMemoryMcp: 'off'` the device refuses every turn
+  of a Bot.
+- **Read with `Views`.** Messages, answers, questions and cards stay for good. To
+  hear of changes, call `host.runs.store.listenTenant(host.tenant)`, then read, then wait.
+- **`agentEgress` is required.** It has no default. Pass an explicit
+  `AgentEgressConfig` whose policy revision is the one of `Place.egress`.
 - **Set `daemon.toolAuthorization` explicitly.** `DaemonConfig.toolAuthorization`
   supports `'auto'` or `'all'`; on an unattended headless Host with no
   interactive prompt, prefer `{ default: 'auto', onAsk: 'refuse' }` (plus
   explicit `rules` where needed) rather than leaving authorization unset.
-- **Credential custody (`deviceCredentials`).** `openPersonalHost` accepts an
+- **Credential custody (`deviceCredentials`).** `openPersonalHostDevice` accepts an
   optional `options.deviceCredentials?: DeviceCredentialBackend` and
   `options.daemon?.deviceCredentials?: DeviceCredentialConfig`:
   - On Linux, when neither `options.deviceCredentials` nor
-    `options.daemon?.deviceCredentials` is supplied, `openPersonalHost` defaults
+    `options.daemon?.deviceCredentials` is supplied, `openPersonalHostDevice` defaults
     to `daemon: { deviceCredentials: { filePath: paths.deviceCredentials } }`
     (`<storageRoot>/host/device-credentials.json`, mode `0600`). On macOS and
     Windows, omitting both uses the OS credential store.
@@ -108,13 +123,14 @@ Key contract details on `origin/main`:
 
   See [device setup](device-setup.md) and [pairing boundary](#pairing-boundary)
   for custody rules.
-- **Graceful shutdown.** `host.close()` is idempotent and closes in fixed order:
-  abort the shutdown signal, refuse unbound late server consumers,
-  `bot.close()`, `daemon.stop()`, `listener.close()`, `server.close()`, and
-  `ledger.close()`. `listener.close()` returns `503` for undispatched requests
-  and waits for every already-dispatched handler to settle with no timeout, so
-  custom route handlers must not wait on resources closed after
-  `listener.close()`.
+- **Graceful shutdown.** `close()` is idempotent and closes in a fixed order: it
+  aborts `shutdownSignal`, so no action starts any more, waits for what
+  `registerCloseBeforeDevice` got, then runs `daemon.stop()`, `listener.close()` and
+  `host.close()`. Close your own stores after it. `listener.close()` returns `503`
+  for undispatched requests and waits for every already-dispatched handler to
+  settle with no timeout, so custom route handlers must not wait on resources
+  closed after `listener.close()`. A hook must not wait for `close()` itself. In the desktop template a call of
+  `close()` inside `onEnded` only begins the close, so end the process and close your stores elsewhere.
 - **Adapter options.** Pass `runtimeAllowlist`, `runtimes`,
   `runtimeInstallRoot`, `codexSandbox`, `runtimeEnvironment`, `nativeAssetRoot`,
   `sdkHelperHost`, and `piByokLauncher` to `createRuntimeAdapters`, not to
@@ -130,14 +146,14 @@ Key contract details on `origin/main`:
 
 | Path | Owner | Contents |
 | --- | --- | --- |
-| `<storageRoot>/host/` (`0700` on POSIX) | SDK | `server.sqlite` (WAL, `locking_mode = EXCLUSIVE`), `k8.sqlite` (WAL, tenant `product:<productId>`), `loopback-port` (atomic temp + `fsync` + hard-link claim), `device-credentials.json` (`0600` private device credential file; default on Linux when no credential backend or `daemon.deviceCredentials` is supplied). |
+| `<storageRoot>/host/` (`0700` on POSIX) | SDK | `host.sqlite` (WAL, `locking_mode = EXCLUSIVE`; runs, devices and everything about the Bots), `loopback-port` (atomic temp + `fsync` + hard-link claim), `device-credentials.json` (`0600` private device credential file; default on Linux when no credential backend or `daemon.deviceCredentials` is supplied). |
 | `<storageRoot>/sdk/` | Daemon (`storeDir`) | `daemon.db` (WAL), `device.json` (`0600` non-secret enrollment projection), `audit.jsonl` (`0600`), `owned-processes/`, `tmp/`, `service-logs/`. |
 | `<storageRoot>/agents/` | Daemon (`agentHome.hostStorageRoot = storageRoot`) | One directory per Bot Agent (`MEMORY.md`, `notes/`, opaque files, `.byok/`). |
 
 ## Linux `systemd` supervision
 
 Run the Host as a dedicated non-root user with restrictive umask and a graceful
-stop window so `SIGTERM` triggers `host.close()` before `SIGKILL`:
+stop window so `SIGTERM` triggers `close()` before `SIGKILL`:
 
 ```ini
 [Unit]
@@ -184,10 +200,13 @@ exit-code contract (exit `0` stays stopped; non-zero restarts).
 
 ## Loopback `/healthz` and remote access boundary
 
-`PersonalHostOptions.routes` receives `serverUrl` and returns a handler invoked
-before `server.hono.fetch(request)`. Returning `undefined` forwards the request
-to the SDK server. Keep `/healthz` responses content-free (`{ ok: true }`,
-`Cache-Control: no-store`): never include tokens, paths, prompts, or tool output.
+`host: { healthz: true }` answers `GET /healthz` with `{ ok, uptimeMs }`: the process
+is up. It says nothing about the device or the runtimes.
+
+For routes of your own, `routes` receives `serverUrl` and returns a handler that sees
+each request first. Returning `undefined` forwards the request to the Host. A health
+route of your own must stay free of content: never include tokens, paths, prompts,
+or tool output.
 
 `listenLoopback` binds `127.0.0.1` only, validates an exact `Host` header,
 refuses `Cookie`, disables CORS unless `allowedOrigins` is explicitly set,
@@ -208,7 +227,7 @@ authentication or public E2EE framing. For remote phone or web access:
 
 ### What to back up
 
-1. **`<storageRoot>/host/`:** `server.sqlite`, `k8.sqlite`, `loopback-port`
+1. **`<storageRoot>/host/`:** `host.sqlite`, `loopback-port`
    (keeping `loopback-port` preserves the device's loopback `serverUrl` across
    restores), and `device-credentials.json` (`0600`) when using the default
    Linux file custody.
@@ -245,21 +264,20 @@ function snapshotSqlite(sourcePath, destPath) {
 }
 ```
 
-- `host/k8.sqlite` and `sdk/daemon.db` run WAL without `locking_mode = EXCLUSIVE`,
-  so `VACUUM INTO` can snapshot them online while the Host runs.
-- `host/server.sqlite` opens with `PRAGMA locking_mode = EXCLUSIVE`
+- `sdk/daemon.db` runs WAL without `locking_mode = EXCLUSIVE`, so `VACUUM INTO` can
+  snapshot it online while the Host runs.
+- `host/host.sqlite` opens with `PRAGMA locking_mode = EXCLUSIVE`
   (`packages/store/src/sqlite-support.ts`), which holds an exclusive lock until
-  `server.close()`. Stop the Host via `SIGTERM` (`host.close()`) before running
-  `VACUUM INTO` on `server.sqlite` and before capturing a cross-store backup so
-  `host/`, `sdk/`, `agents/`, and the credential entry correspond to one
-  quiescent point in time.
+  `host.close()`. Stop the Host via `SIGTERM` before running `VACUUM INTO` on it and
+  before capturing a cross-store backup, so `host/`, `sdk/`, `agents/`, and the
+  credential entry correspond to one quiescent point in time.
 
 ### Restore procedure
 
 1. Ensure the Host service is stopped.
 2. Create a fresh `storageRoot` with `host/` (`0700`), `sdk/`, and `agents/`
    owned by the non-root service user.
-3. Restore `server.sqlite`, `k8.sqlite`, `loopback-port`, `sdk/daemon.db`,
+3. Restore `host.sqlite`, `loopback-port`, `sdk/daemon.db`,
    `sdk/device.json` (`0600`), and `agents/` from the same backup generation.
 4. Restore the matching enrollment credential from the same backup generation:
    for file mode, place `host/device-credentials.json` (or the custom
@@ -274,30 +292,37 @@ function snapshotSqlite(sourcePath, destPath) {
    `PersonalHostPairingError` (`re_pair_required`), and restoring the
    credential file with group or world permissions (e.g., `0644`) is refused
    on POSIX.
-5. Start the Host and confirm `/healthz` returns `200`, `host.deviceId` matches
-   the pre-backup identity, and threads/Turns/Routines read back cleanly.
+5. Start the Host and confirm `/healthz` returns `200`, `deviceId` matches
+   the pre-backup identity, and `Views` shows the threads, turns and routines.
 
-`packages/bot-collaboration/src/personal-host-ops.test.ts` covers `VACUUM INTO`
-backup and restore into a fresh `storageRoot`, preserving `deviceId`,
-thread/Turn snapshots, and a single-occurrence Routine, as well as file-mode
-`0600` `device-credentials.json` backup/restore verification (failing closed
-with `PersonalHostPairingError` `re_pair_required` when omitted, then
-reopening and completing a post-restore Turn once restored with mode `0600`).
+`examples/desktop-bot-app/src/host/personal-host.test.ts` covers `VACUUM INTO`
+backup and restore into a fresh `storageRoot` with file custody: it fails closed
+with `PersonalHostPairingError` (`re_pair_required`) without
+`device-credentials.json`, and with it keeps `deviceId` and the turns, and completes
+a new turn.
 
 ### `PersonalHostPairingError` on restore divergence
 
-If the restored stores and credential entry disagree, `openPersonalHost` closes
+If the restored stores and credential entry disagree, `openPersonalHostDevice` closes
 everything it opened, leaves both stores unchanged, and throws
 `PersonalHostPairingError` (re-export of `EmbeddedPairingError`):
 
 | `reason` | Cause | Operator action |
 | --- | --- | --- |
-| `enrollment_missing` | `sdk/` is unpaired while `host/server.sqlite` already lists devices. | Restore the matching `sdk/` backup (or intentionally provision a fresh `storageRoot`). |
-| `device_unknown` | `sdk/device.json` names a `deviceId` absent from `host/server.sqlite`. | Restore matching `host/` and `sdk/` snapshots from the same backup generation. |
+| `enrollment_missing` | `sdk/` is unpaired while `host/host.sqlite` already lists devices. | Restore the matching `sdk/` backup (or intentionally provision a fresh `storageRoot`). |
+| `device_unknown` | `sdk/device.json` names a `deviceId` absent from `host/host.sqlite`. It is also what an upgrade from 0.57 meets, see [below](#upgrade-and-rollback). | Restore matching `host/` and `sdk/` snapshots from the same backup generation. |
 | `re_pair_required` | `sdk/device.json` exists, but its credential entry is missing from the credential store. | Restore the matching credential entry, or intentionally start from a fresh `storageRoot`. |
 | `store_not_bound` | The credential store entry belongs to a different enrollment (`deviceId`, `tenantId`, or `devicePublicKey` mismatch). | Restore the matching credential entry or `sdk/device.json` from the same enrollment. |
 
 ## Upgrade and rollback
+
+**From 0.57 to this version.** The Host keeps everything in the new file
+`host/host.sqlite`. It does not read `host/server.sqlite` and `host/k8.sqlite` of an
+older version, and leaves them as they are. On an old `storageRoot`, the start
+therefore stops with `PersonalHostPairingError` (`device_unknown`): the device in
+`sdk/` is paired with a Host that is new. Start with a fresh `storageRoot`, and make
+the Bots again. What the old Bots remembered stays in the files of the old
+`agents/<bot id>/`. To go back, start the old version on the old `storageRoot`.
 
 For `byok-agent`-packaged services, use `createServiceInstallation` from
 `@byok-sdk/cli` (demonstrated in
@@ -318,15 +343,15 @@ with SHA-256 digests), what `uninstall` removes, and `ServiceInstallationError`:
 - **Enrollment cleanup:** `uninstall` preserves stores and enrollment; use
   `clearDeviceEnrollment` explicitly when retiring a device.
 
-For a custom `openPersonalHost` binary not wrapped by `byok-agent`, follow the
-same sequence: stop with `SIGTERM` (`host.close()`), snapshot
-`server.sqlite`, `k8.sqlite`, and `sdk/daemon.db` with `VACUUM INTO`, switch
+For a custom binary not wrapped by `byok-agent`, follow the
+same sequence: stop with `SIGTERM`, snapshot
+`host.sqlite` and `sdk/daemon.db` with `VACUUM INTO`, switch
 the binary, verify `/healthz` and `deviceId`, and on failure stop the new
 binary and restore the previous binary plus matching store snapshots together.
 
 ## Pairing boundary
 
-`openPersonalHost` performs **self-pairing only** (`daemon.pairEmbedded(server)`):
+`openPersonalHostDevice` performs **self-pairing only** (`daemon.pairEmbedded`):
 a fresh `storageRoot` pairs once against its own embedded loopback server, and
 subsequent starts reconcile that identity without re-pairing. It does not expose
 remote device pairing, multi-device enrollment, or external pairing UI routes.

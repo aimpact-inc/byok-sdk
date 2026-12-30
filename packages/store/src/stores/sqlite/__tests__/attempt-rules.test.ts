@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createWebCrypto, fullCapabilityDeclaration } from '@byok-sdk/host';
+import { createWebCrypto } from '@byok-sdk/host';
 import { runAttemptRulesConformance } from '@byok-sdk/conformance';
 import { createMutableClock } from '../../../clock.js';
 import { describe } from 'vitest';
@@ -14,21 +14,13 @@ describeSqlite('SQLite', () => {
   runAttemptRulesConformance('server SQLite embedded', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'byok-attempt-rules-'));
     const clock = createMutableClock();
-    const crypto = createWebCrypto();
-    const { core, cloud, blobContentProxy, proofReceiptAuthority, close } = createSqliteEmbeddedStores(
+    const { runs: store, core, cloud, proofReceiptAuthority, close } = createSqliteEmbeddedStores(
       { path: join(directory, 'stores.sqlite') },
-      { clock, crypto },
+      { clock, crypto: createWebCrypto() },
     );
     return {
-      options: {
-        core,
-        cloud: { ...cloud, rateLimiter: { consume: async () => ({ allowed: true }) } },
-        blobContentProxy,
-        proofReceiptRetention: { authority: proofReceiptAuthority },
-        capabilities: fullCapabilityDeclaration(),
-        clock,
-        crypto,
-      },
+      clock,
+      process: { store, core, proofReceiptAuthority, cloud: { ...cloud, rateLimiter: { consume: async () => ({ allowed: true }) } } },
       dispose: async () => {
         await close();
         rmSync(directory, { recursive: true, force: true });

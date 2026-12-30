@@ -14,6 +14,7 @@ appliesTo:
 > **实现**：[#1477](https://github.com/Ancienttwo/byok-sdk/pull/1477)（`packages/protocol/src/dream.ts`）、[#1481](https://github.com/Ancienttwo/byok-sdk/pull/1481)（`examples/bot-collaboration/src/dream.ts`）。
 > **关联**：[ADR-046](ADR-0046-bot-shape-agent-unit.md)（Bot 状态归 Host）、[ADR-048](ADR-0048-device-injects-resident-memory.md)（`MEMORY.md` 注入）。
 > **修订 2026-12-26（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524)，对齐 [ADR-0094](ADR-0094-align-with-rust.md) / Rust [ADR-0012](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0012-placement-of-remaining-features.md)）**：D2 与 D7 改为**默认关闭**。未传 `dreaming` 或传 `false` 均关闭做梦；仅在用户显式启用（传入 `{}` 或 `DreamingOptions`，桌面端 `settings.json` `dreaming.enabled: true`）时才调度做梦。
+> **修订**（2026-12-29，[ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 7 条）：开关、钟点和时区按 Bot 设置，一晚是主线程上的一个回合，由 `Dreaming` 排期；`buildDreamInstruction`、Host 级的 `dreaming` 选项和例行任务形式的做梦都已删除。
 
 ## 1. 背景
 

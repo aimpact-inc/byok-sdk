@@ -72,14 +72,14 @@ const entry = path.resolve('packaging-plugin-entry.mjs');
 writeFileSync(entry, [
   "import { createDaemon, runSdkReservedHelperCommand } from '@byok-sdk/cli';",
   "import { bundledSdkHelperHost } from '@byok-sdk/platform';",
-  "import { createByokServer } from '@byok-sdk/host/node';",
+  "import { openEmbeddedHost } from '@byok-sdk/host/node';",
   '// No top-level await: the CommonJS bundle rejects it.',
   'void runSdkReservedHelperCommand().then(handled => {',
   '  if (handled) return;',
   "  const root = process.argv[2];",
   "  const daemon = createDaemon({ localAgentRelease: { version: '0.0.0-packaging' }, productName: 'Packaging', productId: 'packaging-plugin',",
   "    serverUrl: 'http://127.0.0.1:0', storeDir: root + '/store', storage: { scratchRoot: root }, sdkHelperHost: bundledSdkHelperHost() });",
-  `  console.log(${JSON.stringify(MARKER)} + JSON.stringify({ server: typeof createByokServer, paired: daemon.status().paired, helperHost: bundledSdkHelperHost().entry !== undefined }));`,
+  `  console.log(${JSON.stringify(MARKER)} + JSON.stringify({ server: typeof openEmbeddedHost, paired: daemon.status().paired, helperHost: bundledSdkHelperHost().entry !== undefined }));`,
   '});',
 ].join('\n'));
 const work = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-packed-plugin-')));

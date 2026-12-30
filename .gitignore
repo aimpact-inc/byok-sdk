@@ -49,6 +49,7 @@ _ops/
 .env
 .env.*
 !.env.example
+.dev.vars
 
 # OS metadata
 .DS_Store

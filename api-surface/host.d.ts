@@ -4,558 +4,351 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/host
-//   AGENT_HOME_CONTRACT_CAPABILITY -> dist/cloud.d.ts
-//   AgentExecutionInput -> dist/agent-execution.d.ts
-//   AgentExecutionInputSchema -> dist/agent-execution.d.ts
-//   AgentHomeProjectionRequest -> dist/types.d.ts
-//   AgentMessageConsumers -> dist/agent-message-disposition.d.ts
-//   AgentRoutineDefinition -> dist/execution-core/model.d.ts
-//   ApplicationRowEntry -> dist/execution-core/model.d.ts
+//   AccessTokenClaims -> dist/auth/tokens.d.ts
+//   Added -> dist/runs/runs.d.ts
+//   AgentMessage -> dist/runs/agent-messages.d.ts
+//   AgentMessageConsumers -> dist/runs/agent-messages.d.ts
+//   AgentMessageDecision -> dist/runs/agent-messages.d.ts
+//   AgentMessageDraftEvent -> dist/app/live.d.ts
+//   AgentMessageInput -> dist/runs/agent-messages.d.ts
+//   AgentMessageRefusedError -> dist/runs/agent-messages.d.ts
+//   App -> dist/app/app.d.ts
+//   AppOptions -> dist/app/app.d.ts
+//   AppResourceOptions -> dist/app/resources.d.ts
+//   ApprovalRefusedError -> dist/runs/approvals.d.ts
+//   ApprovalRequest -> dist/runs/approvals.d.ts
+//   AttemptFacts -> dist/runs/facts.d.ts
+//   AuthenticateDeviceAssertionDeps -> dist/device-assertion-auth.d.ts
+//   AuthenticatedAssertion -> dist/device-assertion-auth.d.ts
 //   AuthenticatedDeviceAssertion -> dist/device-assertion-auth.d.ts
 //   AuthenticatedTaskAssertion -> dist/device-assertion-auth.d.ts
-//   ByokCloud -> dist/cloud.d.ts
-//   ByokCloudObserver -> dist/inbound.d.ts
-//   ByokCloudOptions -> dist/cloud.d.ts
+//   ByokCloudObserver -> dist/observer.d.ts
 //   CLOUD_CAPABILITIES -> dist/capabilities.d.ts
-//   CompactVetoError -> dist/execution-core/model.d.ts
-//   Conclusion -> dist/execution-core/model.d.ts
-//   CreateByokServerOptions -> dist/types.d.ts
-//   DEFAULT_RETRY -> dist/execution-core/model.d.ts
-//   DeviceTerminal -> dist/terminal-result.d.ts
-//   ExecutionTemplate -> dist/execution-core/model.d.ts
-//   FrozenExecutionInput -> dist/execution-core/model.d.ts
-//   FrozenInput -> dist/execution-core/submit.d.ts
-//   FrozenOffer -> dist/execution-core/submit.d.ts
-//   FrozenOfferMismatchError -> dist/execution-core/submit.d.ts
-//   FrozenSubmitPort -> dist/execution-core/submit.d.ts
+//   Cleaned -> dist/runs/runs.d.ts
+//   DeviceTerminal -> dist/runs/terminal.d.ts
+//   EgressRecord -> dist/runs/egress.d.ts
+//   Failure -> dist/runs/runs.d.ts
+//   Followed -> dist/runs/runs.d.ts
+//   Follower -> dist/runs/runs.d.ts
+//   GivenHome -> dist/runs/homes.d.ts
+//   Home -> dist/runs/homes.d.ts
 //   HostEvidence -> dist/extension-preview.d.ts
-//   HostJobHandler -> dist/execution-core/model.d.ts
-//   HostJobResult -> dist/execution-core/model.d.ts
-//   HostJobRoutineDefinition -> dist/execution-core/model.d.ts
-//   HostJobRun -> dist/execution-core/model.d.ts
 //   HostMcpTaskAssertionError -> dist/task-assertion.d.ts
-//   HostOccurrenceRoutineDefinition -> dist/execution-core/model.d.ts
-//   HostOccurrenceRun -> dist/execution-core/model.d.ts
+//   HostMcpTaskAssertionErrorCode -> dist/task-assertion.d.ts
+//   HostedDeviceAssertionAuthDeps -> dist/auth/device-assertion.d.ts
 //   HostedTaskAssertionAuthDeps -> dist/auth/device-assertion.d.ts
-//   IGNORED_WAKE_AUDIT_LIMIT -> dist/execution-core/routines.d.ts
-//   InboundRefusalReason -> dist/inbound.d.ts
-//   Intent -> dist/execution-core/model.d.ts
-//   IntentExecution -> dist/execution-core/model.d.ts
-//   IntentInput -> dist/execution-core/model.d.ts
-//   Json -> dist/execution-core/model.d.ts
-//   LedgerDumpTombstone -> dist/execution-core/model.d.ts
-//   LedgerState -> dist/execution-core/model.d.ts
-//   MIN_TOMBSTONE_RETENTION_MS -> dist/execution-core/model.d.ts
-//   MachineInfo -> dist/types.d.ts
-//   NextOccurrence -> dist/execution-core/schedule.d.ts
-//   Occurrence -> dist/execution-core/model.d.ts
+//   InboundCommitted -> dist/observer.d.ts
+//   InboundRefusalReason -> dist/refusals.d.ts
+//   InboundRefused -> dist/observer.d.ts
+//   Join -> dist/runs/runs.d.ts
+//   LiveOutput -> dist/app/live.d.ts
+//   MachineInfo -> dist/app/machines.d.ts
+//   MaintenanceInput -> dist/app/maintenance.d.ts
+//   Members -> dist/app/members.d.ts
 //   Operation -> dist/extension-preview.d.ts
+//   OperationBinding -> dist/extension-preview.d.ts
+//   OperationBlocker -> dist/extension-preview.d.ts
+//   OperationCustody -> dist/extension-preview.d.ts
+//   OperationDependency -> dist/extension-preview.d.ts
+//   OperationEffect -> dist/extension-preview.d.ts
+//   OperationEntry -> dist/extension-preview.d.ts
+//   OperationEntryPreview -> dist/extension-preview.d.ts
 //   OperationInspection -> dist/extension-preview.d.ts
+//   OperationLocation -> dist/extension-preview.d.ts
+//   OperationProtocol -> dist/extension-preview.d.ts
+//   OperationRecovery -> dist/extension-preview.d.ts
 //   OperationSource -> dist/extension-preview.d.ts
+//   PublicRoute -> dist/app/app.d.ts
 //   ReadToolsetDeclaration -> dist/extension-preview.d.ts
-//   RetiredIntentIdentityError -> dist/execution-core/model.d.ts
-//   RetryPolicy -> dist/execution-core/model.d.ts
-//   Routine -> dist/execution-core/model.d.ts
-//   RoutineCommands -> dist/execution-core/routines.d.ts
-//   RoutineDefinition -> dist/execution-core/model.d.ts
-//   RoutineRef -> dist/execution-core/sealed-routine.d.ts
-//   SealedAgentExecutionInput -> dist/agent-execution.d.ts
-//   SealedDispatchUnavailableError -> dist/execution-core/submit.d.ts
-//   SealedExecutionTemplate -> dist/execution-core/model.d.ts
-//   ServerTaskEvent -> dist/types.d.ts
-//   TaskEventEntry -> dist/types.d.ts
-//   TaskEventsUnavailableError -> dist/types.d.ts
-//   TaskOfferReadback -> dist/cloud.d.ts
-//   TaskSnapshot -> dist/types.d.ts
-//   TombstoneKind -> dist/execution-core/model.d.ts
-//   WAKE_HORIZON_MS -> dist/execution-core/routines.d.ts
-//   agentKey -> dist/execution-core/transitions.d.ts
-//   applyPlan -> dist/execution-core/routines.d.ts
-//   auditCalendarError -> dist/execution-core/routines.d.ts
+//   RouteClass -> dist/router/registry.d.ts
+//   RouteDescriptor -> dist/router/registry.d.ts
+//   RouteMethod -> dist/router/registry.d.ts
+//   RunRequest -> dist/runs/work.d.ts
+//   Runs -> dist/runs/runs.d.ts
+//   Schedule -> dist/schedule.d.ts
+//   ScheduleUnfitError -> dist/schedule.d.ts
+//   Seen -> dist/app/live.d.ts
+//   SteerNotTakenError -> dist/runs/steers.d.ts
+//   SteerPayload -> dist/runs/steers.d.ts
+//   SteerRefusal -> dist/runs/steers.d.ts
+//   SteerRejection -> dist/runs/steers.d.ts
+//   SteerReusedError -> dist/runs/steers.d.ts
+//   Step -> dist/runs/runs.d.ts
+//   TaskAssertionContext -> dist/app/task-assertions.d.ts
+//   TokenSigner -> dist/auth/tokens.d.ts
+//   VerifyHostMcpTaskAssertionInput -> dist/task-assertion.d.ts
+//   WaitingApproval -> dist/runs/approvals.d.ts
+//   Waking -> dist/alarm.d.ts
+//   Work -> dist/runs/work.d.ts
 //   authenticateDeviceAssertion -> dist/device-assertion-auth.d.ts
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
 //   authenticateHostedTaskAssertion -> dist/auth/device-assertion.d.ts
-//   concludeOccurrence -> dist/execution-core/routines.d.ts
-//   createByokCloud -> dist/cloud.d.ts
 //   createHmacTokenSigner -> dist/auth/tokens.d.ts
-//   createRoutine -> dist/execution-core/routines.d.ts
 //   createWebCrypto -> dist/auth/web-crypto.d.ts
 //   declareReadToolset -> dist/extension-preview.d.ts
-//   enqueue -> dist/execution-core/transitions.d.ts
-//   fifoHeads -> dist/execution-core/transitions.d.ts
-//   frozenInput -> dist/execution-core/model.d.ts
-//   fullCapabilityDeclaration -> dist/capabilities.d.ts
-//   handleInboundEnvelope -> dist/inbound.d.ts
 //   inspectOperation -> dist/extension-preview.d.ts
-//   isOccurrenceIntentKey -> dist/execution-core/model.d.ts
-//   isSealed -> dist/execution-core/model.d.ts
 //   logicalId -> dist/extension-preview.d.ts
-//   nextIntervalOccurrence -> dist/execution-core/schedule.d.ts
-//   nextWake -> dist/execution-core/routines.d.ts
-//   occurrenceIntentKey -> dist/execution-core/model.d.ts
-//   occurrenceOfIntentKey -> dist/execution-core/model.d.ts
-//   occurrenceRun -> dist/execution-core/routines.d.ts
-//   parseCanonicalTerminalReceipt -> dist/terminal-result.d.ts
-//   parseRoutineWakeKey -> dist/execution-core/routines.d.ts
-//   project -> dist/execution-core/model.d.ts
-//   promoteOccurrence -> dist/execution-core/routines.d.ts
-//   queuedExpiry -> dist/execution-core/transitions.d.ts
-//   rebindEnvelopeSeq -> dist/envelope-seq.d.ts
-//   recordOccurrence -> dist/execution-core/routines.d.ts
-//   routineCommands -> dist/execution-core/routines.d.ts
-//   routineTemplateBinding -> dist/execution-core/sealed-routine.d.ts
-//   routineWakeKey -> dist/execution-core/routines.d.ts
-//   sameFrozenOffer -> dist/execution-core/submit.d.ts
-//   scheduleNext -> dist/execution-core/routines.d.ts
-//   setLifecycle -> dist/execution-core/routines.d.ts
-//   settle -> dist/execution-core/transitions.d.ts
-//   submitFrozen -> dist/execution-core/submit.d.ts
-//   switchVersion -> dist/execution-core/routines.d.ts
-//   taskId -> dist/execution-core/model.d.ts
-//   time -> dist/execution-core/model.d.ts
-//   validateJson -> dist/execution-core/model.d.ts
-//   validateRetry -> dist/execution-core/model.d.ts
-//   verifyHostMcpTaskAssertion -> dist/task-assertion.d.ts
-//   versionSwitchDue -> dist/execution-core/routines.d.ts
-// entry @byok-sdk/host/experimental/saas-host
-//   CapabilityActor -> @byok-sdk/store#CapabilityActor
-//   DesensitizedDeclarationInspection -> dist/composition/saas-host.d.ts
-//   DesensitizedTenantAccount -> @byok-sdk/store#DesensitizedTenantAccount
-//   EnvironmentDependency -> dist/composition/saas-host.d.ts
-//   ExperimentalSaasHost -> dist/composition/saas-host.d.ts
-//   ExperimentalSaasHostOptions -> dist/composition/saas-host.d.ts
-//   HarnessCapabilityRequirements -> dist/composition/saas-host.d.ts
-//   ProcessLocalSaasHostStore -> @byok-sdk/store#ProcessLocalSaasHostStore
-//   RegisteredSaasCapability -> dist/composition/saas-host.d.ts
-//   RevokeTenantCapabilityOptions -> dist/composition/saas-host.d.ts
-//   RevokeTenantCapabilityResult -> dist/composition/saas-host.d.ts
-//   SaasHostAccountLookup -> @byok-sdk/store#SaasHostAccountLookup
-//   SaasHostAccountPort -> @byok-sdk/store#SaasHostAccountPort
-//   SaasHostAdmissionAccepted -> dist/composition/saas-host.d.ts
-//   SaasHostAdmissionRefusal -> dist/composition/saas-host.d.ts
-//   SaasHostAdmissionRequest -> dist/composition/saas-host.d.ts
-//   SaasHostAdmissionResult -> dist/composition/saas-host.d.ts
-//   SaasHostBlocker -> dist/composition/saas-host.d.ts
-//   SaasHostCapability -> dist/composition/saas-host.d.ts
-//   SaasHostDispatchRequest -> dist/composition/saas-host.d.ts
-//   SaasHostDispatchResult -> dist/composition/saas-host.d.ts
-//   SaasHostEnvironmentEvaluation -> dist/composition/saas-host.d.ts
-//   SaasHostGrantRevocation -> @byok-sdk/store#SaasHostGrantRevocation
-//   SaasHostReceiptSettleResult -> @byok-sdk/store#SaasHostReceiptSettleResult
-//   SaasHostRefusalCode -> dist/composition/saas-host.d.ts
-//   SaasHostRefusalError -> dist/composition/saas-host.d.ts
-//   SaasHostRequirements -> dist/composition/saas-host.d.ts
-//   SaasHostStore -> @byok-sdk/store#SaasHostStore
-//   SaasHostTaskIntent -> @byok-sdk/store#SaasHostTaskIntent
-//   SaasHostTaskOwnership -> @byok-sdk/store#SaasHostTaskOwnership
-//   SaasHostTaskOwnershipClaim -> @byok-sdk/store#SaasHostTaskOwnershipClaim
-//   SaasHostTaskOwnershipClaimInput -> @byok-sdk/store#SaasHostTaskOwnershipClaimInput
-//   SaasHostTaskState -> dist/composition/saas-host.d.ts
-//   TenantAccountStatus -> @byok-sdk/store#TenantAccountStatus
-//   TenantCapabilityGrant -> @byok-sdk/store#TenantCapabilityGrant
-//   TenantExecutionReceipt -> @byok-sdk/store#TenantExecutionReceipt
-//   createExperimentalSaasHost -> dist/composition/saas-host.d.ts
-//   createProcessLocalSaasHostStore -> @byok-sdk/store#createProcessLocalSaasHostStore
-//   evaluateSaasHostEnvironment -> dist/composition/saas-host.d.ts
-//   operationDigest -> dist/composition/saas-host.d.ts
-//   operationKey -> dist/composition/saas-host.d.ts
+//   readRequest -> dist/runs/work.d.ts
+// entry @byok-sdk/host/extensions
+//   Action -> dist/extensions/actions.d.ts
+//   ActionDefinition -> dist/extensions/actions.d.ts
+//   Actions -> dist/extensions/actions.d.ts
+//   ActionsOptions -> dist/extensions/actions.d.ts
+//   Asker -> dist/extensions/actions.d.ts
+//   Call -> dist/extensions/actions.d.ts
+//   Caller -> dist/extensions/tools.d.ts
+//   Connector -> dist/extensions/connector.d.ts
+//   Credential -> dist/extensions/connector.d.ts
+//   Definition -> dist/extensions/definitions.d.ts
+//   Ending -> dist/extensions/actions.d.ts
+//   ExtensionError -> dist/extensions/errors.d.ts
+//   ExtensionErrorCode -> dist/extensions/errors.d.ts
+//   GIVE_UP_MS -> dist/extensions/actions.d.ts
+//   ListedToolset -> dist/extensions/tools.d.ts
+//   Offered -> dist/extensions/actions.d.ts
+//   Outcome -> dist/extensions/actions.d.ts
+//   Progress -> dist/extensions/actions.d.ts
+//   Registry -> dist/extensions/registry.d.ts
+//   Request -> dist/extensions/actions.d.ts
+//   Selection -> dist/extensions/registry.d.ts
+//   Tool -> dist/extensions/tools.d.ts
+//   ToolError -> dist/extensions/tools.d.ts
+//   Tools -> dist/extensions/tools.d.ts
 // entry @byok-sdk/host/node
-//   AgentMessageInput -> dist/execution-core/core.d.ts
-//   ApplicationRowCodec -> dist/execution-core/ledger.d.ts
-//   ApplicationRowEntry -> dist/execution-core/model.d.ts
-//   ApplicationRows -> dist/execution-core/ledger.d.ts
-//   ByokServer -> dist/server.d.ts
-//   CompactVeto -> dist/execution-core/ledger.d.ts
-//   CompactVetoError -> dist/execution-core/model.d.ts
-//   CompactionResult -> dist/execution-core/ledger.d.ts
-//   ExecutionServer -> dist/execution-core/core.d.ts
-//   HostExecutionCore -> dist/execution-core/core.d.ts
-//   HostLedger -> dist/execution-core/ledger.d.ts
-//   HostLedgerOptions -> dist/execution-core/ledger.d.ts
-//   HostOptions -> dist/execution-core/core.d.ts
-//   HostRowTransaction -> dist/execution-core/ledger.d.ts
-//   HostStoreFormatError -> dist/execution-core/ledger.d.ts
-//   LedgerDump -> dist/execution-core/ledger.d.ts
-//   LedgerDumpTombstone -> dist/execution-core/model.d.ts
+//   Alarm -> dist/alarm.d.ts
+//   EmbeddedHost -> dist/embedded.d.ts
+//   EmbeddedHostOptions -> dist/embedded.d.ts
+//   EmbeddedHostStats -> dist/embedded.d.ts
+//   HostMcpTaskContextOptions -> dist/task-assertion.d.ts
 //   LoopbackHandler -> dist/loopback.d.ts
 //   LoopbackListener -> dist/loopback.d.ts
 //   LoopbackListenerOptions -> dist/loopback.d.ts
 //   LoopbackPortStore -> dist/loopback.d.ts
-//   MessageTransaction -> dist/execution-core/core.d.ts
-//   OccurrenceHook -> dist/execution-core/core.d.ts
-//   OccurrenceTransaction -> dist/execution-core/core.d.ts
-//   OutboxFullError -> dist/execution-core/ledger.d.ts
-//   OutcomeTransaction -> dist/execution-core/core.d.ts
-//   RetiredIntentIdentityError -> dist/execution-core/model.d.ts
-//   WakeDispatchError -> dist/execution-core/core.d.ts
-//   createByokServer -> dist/server.d.ts
+//   UploadInputImage -> dist/embedded-input-images.d.ts
+//   Waking -> dist/alarm.d.ts
 //   listenLoopback -> dist/loopback.d.ts
-// ==== @byok-sdk/host dist/agent-execution.d.ts ====
-import { z } from 'zod';
-export declare const AgentExecutionInputSchema: z.ZodObject<{
-    taskId: z.ZodString;
-    deviceId: z.ZodString;
-    payload: z.ZodObject<{
-        sealed: z.ZodOptional<z.ZodNever>;
-        sealing: z.ZodOptional<z.ZodNever>;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        session: z.ZodDiscriminatedUnion<[z.ZodObject<{
-            mode: z.ZodLiteral<"resume">;
-            sessionRef: z.ZodString;
-        }, z.core.$strict>, z.ZodObject<{
-            mode: z.ZodLiteral<"fresh">;
-        }, z.core.$strict>], "mode">;
-        images: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            blob: z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-            mediaType: z.ZodEnum<{
-                "image/gif": "image/gif";
-                "image/jpeg": "image/jpeg";
-                "image/png": "image/png";
-                "image/webp": "image/webp";
-            }>;
-        }, z.core.$strict>>>;
-        agentMemory: z.ZodOptional<z.ZodEnum<{
-            none: "none";
-            read: "read";
-            "read-if-admitted": "read-if-admitted";
-            "read-write": "read-write";
-            "read-write-if-admitted": "read-write-if-admitted";
-        }>>;
-        homeAccess: z.ZodOptional<z.ZodLiteral<"memory-reader">>;
-        requiredToolsets: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        requiredSkills: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        target: z.ZodDiscriminatedUnion<[z.ZodObject<{
-            lane: z.ZodLiteral<"auto">;
-        }, z.core.$strict>, z.ZodObject<{
-            lane: z.ZodLiteral<"harness">;
-            harnessId: z.ZodString;
-            selection: z.ZodDiscriminatedUnion<[z.ZodObject<{
-                mode: z.ZodLiteral<"device-default">;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"adapter-model">;
-                modelId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"subscription">;
-                modelId: z.ZodString;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"byok">;
-                providerId: z.ZodString;
-                modelId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"byok-profile">;
-                providerProfile: z.ZodObject<{
-                    profileRef: z.ZodString;
-                    profileRevision: z.ZodString;
-                    profileHash: z.ZodString;
-                    requiredCapabilities: z.ZodArray<z.ZodEnum<{
-                        "image-input": "image-input";
-                    }>>;
-                }, z.core.$strict>;
-                modelId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strict>], "mode">;
-            effort: z.ZodOptional<z.ZodString>;
-            serviceTier: z.ZodOptional<z.ZodString>;
-            serviceTierFallback: z.ZodOptional<z.ZodLiteral<"default">>;
-            account: z.ZodOptional<z.ZodUUID>;
-        }, z.core.$strict>], "lane">;
-        terminalProjection: z.ZodNonOptional<z.ZodOptional<z.ZodDiscriminatedUnion<[z.ZodObject<{
-            mode: z.ZodLiteral<"none">;
-        }, z.core.$strict>, z.ZodObject<{
-            mode: z.ZodLiteral<"result-document">;
-            contract: z.ZodString;
-            schema: z.ZodType<import("@byok-sdk/wire").ResultSchemaJson, import("@byok-sdk/wire").ResultSchemaJson, z.core.$ZodTypeInternals<import("@byok-sdk/wire").ResultSchemaJson, import("@byok-sdk/wire").ResultSchemaJson>>;
-        }, z.core.$strict>], "mode">>>;
-        limits: z.ZodOptional<z.ZodObject<{
-            maxDurationMs: z.ZodOptional<z.ZodNumber>;
-        }, z.core.$strict>>;
-        egressPolicy: z.ZodOptional<z.ZodObject<{
-            policyRevision: z.ZodString;
-            activity: z.ZodObject<{
-                delivery: z.ZodLiteral<"latest-value">;
-                maxCoalesceMs: z.ZodNumber;
-                maxEventBytes: z.ZodNumber;
-            }, z.core.$strict>;
-            reliable: z.ZodObject<{
-                maxPendingEventsPerAgent: z.ZodNumber;
-                maxPendingBytesPerAgent: z.ZodNumber;
-                maxPendingBytesPerTenant: z.ZodNumber;
-            }, z.core.$strict>;
-            transfers: z.ZodObject<{
-                workspace: z.ZodUnion<readonly [z.ZodLiteral<"disabled">, z.ZodObject<{
-                    maxBytes: z.ZodNumber;
-                    allowedMimeTypes: z.ZodArray<z.ZodString>;
-                }, z.core.$strict>]>;
-                transcript: z.ZodUnion<readonly [z.ZodLiteral<"disabled">, z.ZodObject<{
-                    maxBytes: z.ZodNumber;
-                    allowedMimeTypes: z.ZodArray<z.ZodString>;
-                }, z.core.$strict>]>;
-                artifact: z.ZodUnion<readonly [z.ZodLiteral<"disabled">, z.ZodObject<{
-                    maxBytes: z.ZodNumber;
-                    allowedMimeTypes: z.ZodArray<z.ZodString>;
-                }, z.core.$strict>]>;
-            }, z.core.$strict>;
-        }, z.core.$strict>>;
-        messageEgress: z.ZodOptional<z.ZodObject<{
-            mode: z.ZodLiteral<"required">;
-            contract: z.ZodString;
-            contentType: z.ZodEnum<{
-                "text/markdown": "text/markdown";
-                "text/plain": "text/plain";
-            }>;
-            maxBytes: z.ZodNumber;
-        }, z.core.$strict>>;
-        routineRef: z.ZodOptional<z.ZodNever>;
-        instruction: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
-            blobRef: z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        }, z.core.$strict>]>>;
-        coordinator: z.ZodOptional<z.ZodLiteral<true>>;
-        agentMemoryCommit: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"on-success">, z.ZodLiteral<"on-success-if-advertised">]>>;
-        nativeSessions: z.ZodOptional<z.ZodObject<{
-            fromMs: z.ZodNumber;
-            toMs: z.ZodNumber;
-            ifAdvertised: z.ZodOptional<z.ZodLiteral<true>>;
-        }, z.core.$strict>>;
-        preparation: z.ZodOptional<z.ZodNever>;
-    }, z.core.$strict>;
-    agentMessageContext: z.ZodOptional<z.ZodObject<{
-        destinationBinding: z.ZodString;
-        freshnessCursor: z.ZodOptional<z.ZodString>;
-    }, z.core.$strict>>;
-}, z.core.$strict>;
-export type AgentExecutionInput = z.infer<typeof AgentExecutionInputSchema>;
-// support
-export declare const SealedAgentExecutionInputSchema: z.ZodObject<{
-    taskId: z.ZodString;
-    deviceId: z.ZodString;
-    payload: z.ZodObject<{
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        session: z.ZodDiscriminatedUnion<[z.ZodObject<{
-            mode: z.ZodLiteral<"resume">;
-            sessionRef: z.ZodString;
-        }, z.core.$strict>, z.ZodObject<{
-            mode: z.ZodLiteral<"fresh">;
-        }, z.core.$strict>], "mode">;
-        images: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            blob: z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-            mediaType: z.ZodEnum<{
-                "image/gif": "image/gif";
-                "image/jpeg": "image/jpeg";
-                "image/png": "image/png";
-                "image/webp": "image/webp";
-            }>;
-        }, z.core.$strict>>>;
-        agentMemory: z.ZodOptional<z.ZodEnum<{
-            none: "none";
-            read: "read";
-            "read-if-admitted": "read-if-admitted";
-            "read-write": "read-write";
-            "read-write-if-admitted": "read-write-if-admitted";
-        }>>;
-        homeAccess: z.ZodOptional<z.ZodLiteral<"memory-reader">>;
-        requiredToolsets: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        requiredSkills: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        target: z.ZodDiscriminatedUnion<[z.ZodObject<{
-            lane: z.ZodLiteral<"auto">;
-        }, z.core.$strict>, z.ZodObject<{
-            lane: z.ZodLiteral<"harness">;
-            harnessId: z.ZodString;
-            selection: z.ZodDiscriminatedUnion<[z.ZodObject<{
-                mode: z.ZodLiteral<"device-default">;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"adapter-model">;
-                modelId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"subscription">;
-                modelId: z.ZodString;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"byok">;
-                providerId: z.ZodString;
-                modelId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strict>, z.ZodObject<{
-                mode: z.ZodLiteral<"byok-profile">;
-                providerProfile: z.ZodObject<{
-                    profileRef: z.ZodString;
-                    profileRevision: z.ZodString;
-                    profileHash: z.ZodString;
-                    requiredCapabilities: z.ZodArray<z.ZodEnum<{
-                        "image-input": "image-input";
-                    }>>;
-                }, z.core.$strict>;
-                modelId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strict>], "mode">;
-            effort: z.ZodOptional<z.ZodString>;
-            serviceTier: z.ZodOptional<z.ZodString>;
-            serviceTierFallback: z.ZodOptional<z.ZodLiteral<"default">>;
-            account: z.ZodOptional<z.ZodUUID>;
-        }, z.core.$strict>], "lane">;
-        terminalProjection: z.ZodNonOptional<z.ZodOptional<z.ZodDiscriminatedUnion<[z.ZodObject<{
-            mode: z.ZodLiteral<"none">;
-        }, z.core.$strict>, z.ZodObject<{
-            mode: z.ZodLiteral<"result-document">;
-            contract: z.ZodString;
-            schema: z.ZodType<import("@byok-sdk/wire").ResultSchemaJson, import("@byok-sdk/wire").ResultSchemaJson, z.core.$ZodTypeInternals<import("@byok-sdk/wire").ResultSchemaJson, import("@byok-sdk/wire").ResultSchemaJson>>;
-        }, z.core.$strict>], "mode">>>;
-        limits: z.ZodOptional<z.ZodObject<{
-            maxDurationMs: z.ZodOptional<z.ZodNumber>;
-        }, z.core.$strict>>;
-        egressPolicy: z.ZodOptional<z.ZodObject<{
-            policyRevision: z.ZodString;
-            activity: z.ZodObject<{
-                delivery: z.ZodLiteral<"latest-value">;
-                maxCoalesceMs: z.ZodNumber;
-                maxEventBytes: z.ZodNumber;
-            }, z.core.$strict>;
-            reliable: z.ZodObject<{
-                maxPendingEventsPerAgent: z.ZodNumber;
-                maxPendingBytesPerAgent: z.ZodNumber;
-                maxPendingBytesPerTenant: z.ZodNumber;
-            }, z.core.$strict>;
-            transfers: z.ZodObject<{
-                workspace: z.ZodUnion<readonly [z.ZodLiteral<"disabled">, z.ZodObject<{
-                    maxBytes: z.ZodNumber;
-                    allowedMimeTypes: z.ZodArray<z.ZodString>;
-                }, z.core.$strict>]>;
-                transcript: z.ZodUnion<readonly [z.ZodLiteral<"disabled">, z.ZodObject<{
-                    maxBytes: z.ZodNumber;
-                    allowedMimeTypes: z.ZodArray<z.ZodString>;
-                }, z.core.$strict>]>;
-                artifact: z.ZodUnion<readonly [z.ZodLiteral<"disabled">, z.ZodObject<{
-                    maxBytes: z.ZodNumber;
-                    allowedMimeTypes: z.ZodArray<z.ZodString>;
-                }, z.core.$strict>]>;
-            }, z.core.$strict>;
-        }, z.core.$strict>>;
-        messageEgress: z.ZodOptional<z.ZodObject<{
-            mode: z.ZodLiteral<"required">;
-            contract: z.ZodString;
-            contentType: z.ZodEnum<{
-                "text/markdown": "text/markdown";
-                "text/plain": "text/plain";
-            }>;
-            maxBytes: z.ZodNumber;
-        }, z.core.$strict>>;
-        instruction: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
-            blobRef: z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        }, z.core.$strict>]>>;
-        sealing: z.ZodObject<{
-            scopeId: z.ZodString;
-            epoch: z.ZodNumber;
-            categories: z.ZodArray<z.ZodEnum<{
-                "agent-message": "agent-message";
-                "memory-projection": "memory-projection";
-                "task-input": "task-input";
-                "task-output": "task-output";
-            }>>;
-        }, z.core.$strict>;
-        sealed: z.ZodOptional<z.ZodObject<{
-            v: z.ZodLiteral<2>;
-            suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-            category: z.ZodLiteral<"task-input">;
-            scope: z.ZodObject<{
-                id: z.ZodString;
-                epoch: z.ZodNumber;
-                keyId: z.ZodString;
-            }, z.core.$strict>;
-            chainHead: z.ZodObject<{
-                seq: z.ZodNumber;
-                hash: z.ZodString;
-            }, z.core.$strict>;
-            sender: z.ZodString;
-            salt: z.ZodString;
-            nonce: z.ZodString;
-            paddedLength: z.ZodNumber;
-            contentMac: z.ZodString;
-            sig: z.ZodString;
-            ciphertext: z.ZodOptional<z.ZodString>;
-            ciphertextRef: z.ZodOptional<z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-            }, z.core.$strict>>;
-        }, z.core.$strict>>;
-        routineRef: z.ZodOptional<z.ZodObject<{
-            routineId: z.ZodString;
-            definitionVersion: z.ZodNumber;
-            notAfter: z.ZodString;
-        }, z.core.$strict>>;
-        agentMemoryCommit: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"on-success">, z.ZodLiteral<"on-success-if-advertised">]>>;
-        nativeSessions: z.ZodOptional<z.ZodObject<{
-            fromMs: z.ZodNumber;
-            toMs: z.ZodNumber;
-            ifAdvertised: z.ZodOptional<z.ZodLiteral<true>>;
-        }, z.core.$strict>>;
-        preparation: z.ZodOptional<z.ZodNever>;
-    }, z.core.$strict>;
-    agentMessageContext: z.ZodOptional<z.ZodObject<{
-        destinationBinding: z.ZodString;
-        freshnessCursor: z.ZodOptional<z.ZodString>;
-    }, z.core.$strict>>;
-}, z.core.$strict>;
-export type SealedAgentExecutionInput = z.infer<typeof SealedAgentExecutionInputSchema>;
-// ==== @byok-sdk/host dist/agent-home-projections.d.ts ====
-import { type AgentHomeProjectionPayload } from '@byok-sdk/wire';
-// support
-export interface AgentHomeProjectionReceiptInput {
-    readonly requestId: string;
-    readonly agentRef: AgentHomeProjectionPayload['agentRef'];
-    readonly projectionHash: AgentHomeProjectionPayload['projectionHash'];
+//   openEmbeddedHost -> dist/embedded.d.ts
+// ==== @byok-sdk/host dist/alarm.d.ts ====
+import type { Clock, News } from '@byok-sdk/store';
+export interface Waking {
+    nextWake(): Promise<bigint | null>;
+    advance(now: bigint): Promise<readonly {
+        readonly error: unknown;
+    }[]>;
 }
-// ==== @byok-sdk/host dist/agent-message-disposition.d.ts ====
-import { type AgentMessagePublishPlainPayload, type AgentMessagePublishSealedPayload, type AgentMessageServerContext } from '@byok-sdk/wire';
-import type { TenantId } from '@byok-sdk/kernel';
-// support
-export interface AgentMessageDecision {
-    readonly outcome: 'accepted' | 'held' | 'refused';
-    readonly reasonCode?: string;
+export declare class Alarm {
+    #private;
+    constructor(clock: Clock, onError: (error: unknown) => void, listen?: () => Promise<News>);
+    add(source: Waking): void;
+    close(): Promise<void>;
 }
-// support
-export interface AgentMessageConsumeInput<Payload> {
-    readonly tenant: TenantId;
+// ==== @byok-sdk/host dist/app/app.d.ts ====
+import type { AttemptId, InstallationId, RunId, TenantId } from '@byok-sdk/kernel';
+import { type ActivityBounds, type AgentMessageDraftCursor, type BoardItem, type BoardItemInput, type CoreStores, type Clock, type CloudCrypto, type CloudStores, type DeviceAssertionReplayAuthority, type DeviceRecord, type MaintenanceReport, type PairingCodeInfo, type PresenceHint, type ProofReceiptRetentionOptions, type Revocation, type TenantReadiness } from '@byok-sdk/store';
+import { BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type CapabilityDeclaration } from '@byok-sdk/wire';
+import type { TokenSigner } from '../auth/tokens.js';
+import type { ByokCloudObserver } from '../observer.js';
+import { type RouteDescriptor } from '../router/registry.js';
+import type { Runs } from '../runs/runs.js';
+import type { AuthenticatedTaskAssertion } from '../device-assertion-auth.js';
+import type { VerifyHostMcpTaskAssertionInput } from '../task-assertion.js';
+import { type AgentMessageDraftEvent, type Seen } from './live.js';
+import { type MachineInfo } from './machines.js';
+import { type MaintenanceInput } from './maintenance.js';
+import { Members } from './members.js';
+import { type AppResourceOptions } from './resources.js';
+import { type TaskAssertionContext } from './task-assertions.js';
+export type PublicRoute = {
+    readonly method: 'POST';
+    readonly path: typeof BYOK_PAIR_PATH | typeof BYOK_CHALLENGE_PATH | typeof BYOK_TOKEN_PATH;
+} | {
+    readonly method: 'GET';
+    readonly path: typeof BYOK_CAPABILITIES_PATH;
+};
+export interface AppOptions extends AppResourceOptions {
+    readonly runs: Runs;
+    readonly stores: CloudStores;
+    readonly core: CoreStores;
+    readonly crypto: CloudCrypto;
+    readonly tokenSigner: TokenSigner;
+    readonly clock: Clock;
+    readonly instanceProductId?: string;
+    readonly accessTokenTtlSeconds?: number;
+    readonly longPollHoldMs?: number;
+    readonly rereadMs?: number;
+    readonly eventsPageLimit?: number;
+    readonly activityBounds?: ActivityBounds;
+    readonly capabilities?: CapabilityDeclaration;
+    readonly publicRouteLimiter?: (route: PublicRoute, request: Request) => boolean | Promise<boolean>;
+    readonly onContact?: (tenant: TenantId, installation: InstallationId) => Promise<void>;
+    readonly liveKeepChars?: number;
+    readonly signal?: AbortSignal;
+    readonly proofReceiptRetention: ProofReceiptRetentionOptions;
+    readonly deviceAssertionReplay?: DeviceAssertionReplayAuthority;
+    readonly taskContext?: TaskAssertionContext;
+    readonly boardChannelMaxBytes?: number;
+    readonly boardTitleMaxBytes?: number;
+    readonly observer?: ByokCloudObserver;
+}
+export declare class App {
+    #private;
+    readonly fetch: (request: Request, ...rest: unknown[]) => Response | Promise<Response>;
+    readonly capabilities: CapabilityDeclaration;
+    readonly members: Members;
+    constructor(options: AppOptions);
+    get routes(): readonly RouteDescriptor[];
+    get mountedRoutes(): readonly {
+        readonly method: string;
+        readonly path: string;
+    }[];
+    listDevices(tenant: TenantId): Promise<readonly DeviceRecord[]>;
+    listMachines(tenant: TenantId): Promise<readonly MachineInfo[]>;
+    blobUrl(tenant: TenantId, blobId: string): Promise<string | null>;
+    listPresence(tenant: TenantId): Promise<readonly PresenceHint[]>;
+    readTenantReadiness(tenant: TenantId): Promise<TenantReadiness>;
+    createBoardItem(tenant: TenantId, input: BoardItemInput): Promise<BoardItem>;
+    watch(tenant: TenantId, run: RunId, options?: {
+        readonly signal?: AbortSignal;
+    }): Promise<AsyncIterableIterator<Seen> | null>;
+    messageDraft(tenant: TenantId, attempt: AttemptId, options?: {
+        readonly after?: AgentMessageDraftCursor;
+        readonly signal?: AbortSignal;
+    }): AsyncIterableIterator<AgentMessageDraftEvent>;
+    verifyTaskAssertion(input: VerifyHostMcpTaskAssertionInput): Promise<AuthenticatedTaskAssertion>;
+    createPairingCode(tenant: TenantId, input: {
+        readonly productId: string;
+        readonly ttlMs?: number;
+    }): Promise<PairingCodeInfo>;
+    revokeDevice(tenant: TenantId, device: string): Promise<void>;
+    finishRevocations(): Promise<readonly {
+        readonly revocation: Revocation;
+        readonly error: unknown;
+    }[]>;
+    runMaintenance(input: MaintenanceInput): Promise<MaintenanceReport>;
+}
+// ==== @byok-sdk/host dist/app/live.d.ts ====
+import { type Run } from '@byok-sdk/kernel';
+import type { Envelope } from '@byok-sdk/wire';
+import type { WaitingApproval } from '../runs/approvals.js';
+export type AgentMessageDraftEvent = {
+    readonly kind: 'append';
+    readonly revision: number;
+    readonly offset: number;
+    readonly text: string;
+} | {
+    readonly kind: 'overflow';
+    readonly revision: number;
+    readonly byteCount: number;
+} | {
+    readonly kind: 'gap';
+    readonly revision: number;
+} | {
+    readonly kind: 'ended';
+} | {
+    readonly kind: 'discarded';
+};
+export type LiveOutput = Extract<Envelope, {
+    type: 'task.progress' | 'task.artifact';
+}>;
+export type Seen =
+{
+    readonly kind: 'run';
+    readonly run: Run;
+} | {
+    readonly kind: 'output';
+    readonly output: LiveOutput;
+}
+ | {
+    readonly kind: 'approval';
+    readonly approval: WaitingApproval | null;
+}
+ | {
+    readonly kind: 'missed';
+    readonly count: number;
+};
+// ==== @byok-sdk/host dist/app/machines.d.ts ====
+import type { CapabilityFlag, HarnessInfo } from '@byok-sdk/wire';
+export interface MachineInfo {
     readonly deviceId: string;
-    readonly taskId: string;
-    readonly context: AgentMessageServerContext;
-    readonly payload: Payload;
+    readonly deviceName: string;
+    readonly connected: boolean;
+    readonly lastSeen?: string;
+    readonly clientVersion?: string;
+    readonly harnesses?: readonly HarnessInfo[];
+    readonly configuredToolsets?: readonly string[];
+    readonly capabilities?: readonly CapabilityFlag[];
 }
-export interface AgentMessageConsumers {
-    consume?(input: AgentMessageConsumeInput<AgentMessagePublishPlainPayload>): Promise<AgentMessageDecision>;
-    consumeSealed?(input: AgentMessageConsumeInput<AgentMessagePublishSealedPayload>): Promise<AgentMessageDecision>;
+// ==== @byok-sdk/host dist/app/maintenance.d.ts ====
+import { type TenantId } from '@byok-sdk/kernel';
+export interface MaintenanceInput {
+    readonly tenant: TenantId;
+    readonly now: string;
+    readonly limit?: number;
+    readonly objectOrphanGraceMs?: bigint;
+}
+// ==== @byok-sdk/host dist/app/members.d.ts ====
+import { type TenantId } from '@byok-sdk/kernel';
+import type { E2eeClientPairingMac, E2eeMemberChainEntry, E2eeScopeKeyPackage } from '@byok-sdk/wire';
+export declare class Members {
+    #private;
+    appendMemberChainEntries(tenant: TenantId, input: {
+        readonly entries: readonly E2eeMemberChainEntry[];
+    }): Promise<{
+        readonly appended: number;
+        readonly replayed: number;
+    }>;
+    readMemberChain(tenant: TenantId, query?: {
+        readonly afterSeq?: number;
+        readonly limit?: number;
+    }): Promise<{
+        readonly entries: readonly E2eeMemberChainEntry[];
+    }>;
+    putScopeKeyPackages(tenant: TenantId, input: {
+        readonly packages: readonly E2eeScopeKeyPackage[];
+    }): Promise<{
+        readonly stored: number;
+        readonly skippedDeviceIds: readonly string[];
+    }>;
+    readScopeKeyPackages(tenant: TenantId, query: {
+        readonly scopeId: string;
+        readonly epoch?: number;
+        readonly recipient?: string;
+    }): Promise<{
+        readonly packages: readonly E2eeScopeKeyPackage[];
+    }>;
+    readMemberKeyRegistration(tenant: TenantId, device: string): Promise<{
+        readonly member: import("@byok-sdk/wire").E2eeMemberKeyBundle;
+        readonly deviceMac?: string;
+    } | undefined>;
+    relayClientPairingMac(tenant: TenantId, device: string, mac: E2eeClientPairingMac): Promise<void>;
+}
+// ==== @byok-sdk/host dist/app/resources.d.ts ====
+import type { BlobContentProxy, TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
+export interface AppResourceOptions {
+    readonly blobContentProxy?: BlobContentProxy;
+    readonly truthCommitter?: TruthCommitter;
+    readonly truthObjectDownloads?: TruthObjectDownloads;
+    readonly maxBlobSizeBytes?: number;
+    readonly maxTruthRequestBytes?: number;
+    readonly maxE2eeRequestBytes?: number;
+    readonly boardPageLimit?: number;
+    readonly boardStreamQueryIntervalMs?: number;
+    readonly boardStreamHeartbeatIntervalMs?: number;
+    readonly boardStreamReconciliationIntervalMs?: number;
+    readonly presenceTtlMs?: number;
+    readonly presenceMinimumIntervalMs?: number;
+    readonly presenceDetailMaxBytes?: number;
+}
+// ==== @byok-sdk/host dist/app/task-assertions.d.ts ====
+import { type TenantId } from '@byok-sdk/kernel';
+export interface TaskAssertionContext {
+    readonly tenant: TenantId;
+    readonly issuedAfterMs?: number;
 }
 // ==== @byok-sdk/host dist/auth/device-assertion.d.ts ====
 import type { Clock, DeviceAssertionReplayAuthority, DeviceDirectory } from '@byok-sdk/store';
 import type { ExpectedBinding } from '@byok-sdk/wire';
 import { type AuthenticatedDeviceAssertion, type AuthenticatedTaskAssertion } from '../device-assertion-auth.js';
-// support
 export interface HostedDeviceAssertionAuthDeps {
     readonly devices: DeviceDirectory;
     readonly replay: DeviceAssertionReplayAuthority;
@@ -568,13 +361,11 @@ export type HostedTaskAssertionAuthDeps = HostedDeviceAssertionAuthDeps;
 export declare function authenticateHostedTaskAssertion(input: unknown, deps: HostedTaskAssertionAuthDeps): Promise<AuthenticatedTaskAssertion | undefined>;
 // ==== @byok-sdk/host dist/auth/tokens.d.ts ====
 import type { Clock } from '@byok-sdk/store';
-// support
 export interface AccessTokenClaims {
     readonly deviceId: string;
     readonly tenantId: string;
     readonly productId: string;
 }
-// support
 export interface TokenSigner {
     sign(claims: AccessTokenClaims, expiresInSeconds: number): Promise<string>;
     verify(token: string): Promise<AccessTokenClaims | undefined>;
@@ -584,7 +375,6 @@ export declare function createHmacTokenSigner(secret: Uint8Array, clock: Clock):
 import type { CloudCrypto } from '@byok-sdk/store';
 export declare function createWebCrypto(): CloudCrypto;
 // ==== @byok-sdk/host dist/capabilities.d.ts ====
-import { type CapabilityDeclaration } from '@byok-sdk/wire';
 export declare const CLOUD_CAPABILITIES: {
     readonly eventsLongPoll: 'events.longpoll';
     readonly messagesBatch: 'messages.batch';
@@ -600,440 +390,10 @@ export declare const CLOUD_CAPABILITIES: {
     readonly e2eeMember: 'e2ee.member';
     readonly e2eeMemberKemEpoch: 'e2ee.member.kem-epoch';
 };
-// support
-export interface FullCapabilityDeclarationOptions {
-    readonly includeTruthRecords?: boolean;
-    readonly includeHostMcpTaskContext?: boolean;
-    readonly includeE2eeMember?: boolean;
-}
-export declare function fullCapabilityDeclaration(version?: number, options?: FullCapabilityDeclarationOptions): CapabilityDeclaration;
-// ==== @byok-sdk/host dist/cloud.d.ts ====
-import type { HostOfferPlainPayload, InputImageBlobRef } from '@byok-sdk/wire';
-import { z } from 'zod';
-import type { AgentMessageDraftCursor, AgentMessageDraftReadback } from '@byok-sdk/store';
-import { type MaintenanceInput, type MaintenanceReport, type ProofReceiptRetentionOptions } from '@byok-sdk/store';
-import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import { type TaskAgentMessage } from './task-agent-message.js';
-import { type AgentExecutionInput, type SealedAgentExecutionInput } from './agent-execution.js';
-import { type TenantId } from '@byok-sdk/kernel';
-import type { BoardItem, BoardItemInput, Clock, CoreStores, PresenceHint, TenantReadiness } from '@byok-sdk/store';
-import { type CapabilityDeclaration, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
-import type { TaskApprovalRecord } from '@byok-sdk/store';
-import { type AgentContentReadPayload, type AgentEgressPolicy, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext, type AgentRef, type E2eeClientPairingMac, type E2eeKeyPackageAvailablePayload, type E2eeMemberChainEntry, type E2eeMemberKeyBundle, type E2eeScopeKeyPackage, type Envelope, type InputPreparationOfferBinding, type InputPreparationReadback, type SessionSelection, type TaskOfferPayload, type TaskSteerSealedPayload } from '@byok-sdk/wire';
-import type { TokenSigner } from './auth/tokens.js';
-import type { CloudCrypto } from '@byok-sdk/store';
-import { type RouteDescriptor } from './router/registry.js';
-import { type ByokCloudObserver } from './inbound.js';
-import type { AgentMessageConsumers } from './agent-message-disposition.js';
-import { type AgentHomeProjectionReceiptInput } from './agent-home-projections.js';
-import { type InputPreparationReceiptInput } from './input-preparations.js';
-import type { AgentEgressRecord, BlobContentProxy, CloudStores, DeviceRecord, PairingCodeInfo, RequestReceipt, SteerRefusalRecord, TaskAbandonCause, TaskAttempt, TaskAttemptListQuery, TaskAttemptPage } from '@byok-sdk/store';
-import { type DeviceTerminal, type TerminalResult } from './terminal-result.js';
-import type { MailboxWake } from '@byok-sdk/store';
-import type { TaskRedactionResult, TaskRedactionStore } from '@byok-sdk/store';
-import type { TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
-export declare const AGENT_HOME_CONTRACT_CAPABILITY = "agent-home-contract";
-export interface ByokCloudOptions {
-    readonly deviceAssertionReplay?: DeviceAssertionReplayAuthority;
-    readonly proofReceiptRetention: ProofReceiptRetentionOptions;
-    readonly mailboxWake: MailboxWake;
-    readonly core: CoreStores;
-    readonly cloud: CloudStores;
-    readonly blobContentProxy?: BlobContentProxy;
-    readonly truthCommitter?: TruthCommitter;
-    readonly truthObjectDownloads?: TruthObjectDownloads;
-    readonly crypto: CloudCrypto;
-    readonly tokenSigner: TokenSigner;
-    readonly clock: Clock;
-    readonly capabilities: CapabilityDeclaration;
-    readonly operatorId?: string;
-    readonly instanceProductId?: string;
-    readonly agentMessage?: AgentMessageConsumers;
-    readonly observer?: ByokCloudObserver;
-    readonly publicRouteLimiter?: PublicRouteLimiter;
-    readonly taskRedactionStore?: TaskRedactionStore;
-    readonly maxBlobSizeBytes?: number;
-    readonly longPollHoldMs?: number;
-    readonly eventsPageLimit?: number;
-    readonly accessTokenTtlSeconds?: number;
-    readonly boardPageLimit?: number;
-    readonly boardStreamQueryIntervalMs?: number;
-    readonly boardStreamHeartbeatIntervalMs?: number;
-    readonly boardStreamReconciliationIntervalMs?: number;
-    readonly boardChannelMaxBytes?: number;
-    readonly boardTitleMaxBytes?: number;
-    readonly presenceTtlMs?: number;
-    readonly presenceMinimumIntervalMs?: number;
-    readonly presenceDetailMaxBytes?: number;
-    readonly activityMaxEvents?: number;
-    readonly activityMaxBytes?: number;
-    readonly maxTruthRequestBytes?: number;
-    readonly maxE2eeRequestBytes?: number;
-}
-// support
-export type LimitedPublicRoute = {
-    readonly method: 'POST';
-    readonly path: typeof BYOK_PAIR_PATH;
-} | {
-    readonly method: 'POST';
-    readonly path: typeof BYOK_CHALLENGE_PATH;
-} | {
-    readonly method: 'POST';
-    readonly path: typeof BYOK_TOKEN_PATH;
-};
-// support
-export type PublicRouteLimiter = (route: LimitedPublicRoute, request: Request) => boolean | Promise<boolean>;
-// support
-type ResumeSession = Extract<SessionSelection, {
-    readonly mode: 'resume';
-}>;
-// support
-export interface AgentDispatchInput {
-    readonly taskId?: string;
-    readonly payload: HostOfferPlainPayload & {
-        readonly session: ResumeSession;
-        readonly egressPolicy?: never;
-        readonly messageEgress?: never;
-        readonly preparation?: never;
-    };
-}
-// support
-export interface PreparedDispatchInput {
-    readonly taskId?: string;
-    readonly payload: HostOfferPlainPayload & {
-        readonly preparation: InputPreparationOfferBinding;
-    };
-    readonly agentMessageContext?: AgentMessageServerContext;
-}
-// support
-export interface AgentEgressDispatchInput {
-    readonly taskId?: string;
-    readonly payload: HostOfferPlainPayload & {
-        readonly session: ResumeSession;
-        readonly egressPolicy: AgentEgressPolicy;
-        readonly preparation?: never;
-    };
-    readonly agentMessageContext?: AgentMessageServerContext;
-}
-// support
-export interface AgentContentReadInput {
-    readonly payload: AgentContentReadPayload;
-}
-// support
-export type AgentHomeProjectionInput = AgentHomeProjectionPayload;
-// support
-export type AgentHomeProjectionStatusInput = AgentHomeProjectionReceiptInput;
-// support
-export type InputPreparationInput = AgentInputPreparationPayload;
-// support
-export type InputPreparationStatusInput = InputPreparationReceiptInput;
-// support
-export interface ApproveTaskOptions {
-    readonly approvalId?: string;
-}
-// support
-export interface RejectTaskOptions extends ApproveTaskOptions {
-    readonly reason?: string;
-}
-// support
-export interface EnqueuedAgentControl {
-    readonly seq: number;
-    readonly envelope: Envelope;
-}
-// support
-export interface EnqueuedAgentHomeProjection extends EnqueuedAgentControl {
-    readonly status: AgentHomeProjectionReadback;
-}
-// support
-export interface EnqueuedInputPreparation extends EnqueuedAgentControl {
-    readonly status: InputPreparationReadback;
-}
-export interface TaskOfferReadback {
-    readonly taskId: string;
-    readonly deviceId: string;
-    readonly messageId: string;
-    readonly type: 'task.offer';
-    readonly payload: TaskOfferPayload;
-    readonly recordedAt: string;
-    readonly delivered: boolean;
-}
-// support
-export interface EnqueuedOffer {
-    readonly taskId: string;
-    readonly seq: number;
-    readonly envelope: Envelope;
-    readonly attempt: TaskAttempt;
-}
-export interface ByokCloud {
-    runMaintenance(input: MaintenanceInput): Promise<MaintenanceReport>;
-    readonly fetch: (request: Request, ...rest: unknown[]) => Response | Promise<Response>;
-    readonly routes: readonly RouteDescriptor[];
-    readonly mountedRoutes: readonly {
-        readonly method: string;
-        readonly path: string;
-    }[];
-    readonly capabilities: CapabilityDeclaration;
-    createPairingCode(tenant: TenantId, input: {
-        readonly productId: string;
-        readonly ttlMs?: number;
-    }): Promise<PairingCodeInfo>;
-    enqueueAgentOffer(tenant: TenantId, deviceId: string, input: AgentDispatchInput): Promise<EnqueuedOffer>;
-    enqueuePreparedOffer(tenant: TenantId, deviceId: string, input: PreparedDispatchInput): Promise<EnqueuedOffer>;
-    enqueueAgentEgressOffer(tenant: TenantId, deviceId: string, input: AgentEgressDispatchInput): Promise<EnqueuedOffer>;
-    submitAgentExecution(tenant: TenantId, input: AgentExecutionInput): Promise<EnqueuedOffer>;
-    submitSealedAgentExecution(tenant: TenantId, input: SealedAgentExecutionInput): Promise<EnqueuedOffer>;
-    enqueueAgentContentRead(tenant: TenantId, deviceId: string, input: AgentContentReadInput): Promise<EnqueuedAgentControl>;
-    enqueueAgentHomeProjection(tenant: TenantId, deviceId: string, input: AgentHomeProjectionInput): Promise<EnqueuedAgentHomeProjection>;
-    getAgentHomeProjectionStatus(tenant: TenantId, deviceId: string, input: AgentHomeProjectionStatusInput): Promise<AgentHomeProjectionReadback | undefined>;
-    enqueueInputPreparation(tenant: TenantId, deviceId: string, input: InputPreparationInput): Promise<EnqueuedInputPreparation>;
-    enqueueScopeKeyPackageNotice(tenant: TenantId, deviceId: string, input: E2eeKeyPackageAvailablePayload): Promise<EnqueuedAgentControl>;
-    getInputPreparationStatus(tenant: TenantId, deviceId: string, input: InputPreparationStatusInput): Promise<InputPreparationReadback | undefined>;
-    redactTasks(tenant: TenantId, input: {
-        readonly taskIds: readonly string[];
-    }): Promise<TaskRedactionResult>;
-    appendMemberChainEntries(tenant: TenantId, input: {
-        readonly entries: readonly E2eeMemberChainEntry[];
-    }): Promise<{
-        readonly appended: number;
-        readonly replayed: number;
-    }>;
-    readMemberChain(tenant: TenantId, input?: {
-        readonly afterSeq?: number;
-        readonly limit?: number;
-    }): Promise<{
-        readonly entries: readonly E2eeMemberChainEntry[];
-    }>;
-    putScopeKeyPackages(tenant: TenantId, input: {
-        readonly packages: readonly z.infer<typeof E2eeScopeKeyPackageSchema>[];
-    }): Promise<{
-        readonly stored: number;
-        readonly skippedDeviceIds: readonly string[];
-    }>;
-    readScopeKeyPackages(tenant: TenantId, input: {
-        readonly scopeId: string;
-        readonly epoch?: number;
-        readonly recipient?: string;
-    }): Promise<{
-        readonly packages: readonly E2eeScopeKeyPackage[];
-    }>;
-    readMemberKeyRegistration(tenant: TenantId, deviceId: string): Promise<{
-        readonly member: E2eeMemberKeyBundle;
-        readonly deviceMac?: string;
-    } | undefined>;
-    relayClientPairingMac(tenant: TenantId, deviceId: string, input: E2eeClientPairingMac): Promise<void>;
-    cancelTask(tenant: TenantId, taskId: string, reason?: string, options?: {
-        readonly ifUnclaimed?: true;
-    }): Promise<TaskAttempt>;
-    abandonTask(tenant: TenantId, taskId: string, cause: TaskAbandonCause): Promise<TaskAttempt>;
-    approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl | undefined>;
-    rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl | undefined>;
-    steerTask(tenant: TenantId, taskId: string, payload: {
-        readonly text: string;
-        readonly images?: readonly InputImageBlobRef[];
-    }): Promise<EnqueuedAgentControl>;
-    steerSealedTask(tenant: TenantId, taskId: string, payload: TaskSteerSealedPayload): Promise<EnqueuedAgentControl>;
-    readSteerRefusal(tenant: TenantId, taskId: string, steerMessageId: string): Promise<SteerRefusalRecord | undefined>;
-    listSteerRefusals(tenant: TenantId, query: {
-        readonly taskId: string;
-        readonly afterRevision: number;
-        readonly limit: number;
-    }): Promise<readonly SteerRefusalRecord[]>;
-    readTaskAttempt(tenant: TenantId, taskId: string): Promise<TaskAttempt | undefined>;
-    readTaskOffer(tenant: TenantId, taskId: string): Promise<TaskOfferReadback | undefined>;
-    listTaskAttempts(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
-    countTaskAttempts(tenant: TenantId): Promise<import('@byok-sdk/store').TaskAttemptCounts>;
-    readTerminalReceipt(tenant: TenantId, taskId: string): Promise<RequestReceipt | undefined>;
-    readDeviceTerminal(tenant: TenantId, taskId: string): Promise<DeviceTerminal | undefined>;
-    readTaskAgentMessageDraft(tenant: TenantId, deviceId: string, taskId: string, agentRef: AgentRef, cursor?: AgentMessageDraftCursor): Promise<AgentMessageDraftReadback | undefined>;
-    readTaskAgentMessage(tenant: TenantId, deviceId: string, taskId: string, agentRef: AgentRef): Promise<TaskAgentMessage | undefined>;
-    readAgentMessageDisposition(tenant: TenantId, deviceId: string, taskId: string, payload: AgentMessagePublishPayload): Promise<AgentMessageDispositionPayload | undefined>;
-    readAgentEgress(tenant: TenantId, deviceId: string, agentRef: AgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
-    readTaskResult(tenant: TenantId, taskId: string): Promise<TerminalResult | undefined>;
-    listDevices(tenant: TenantId): Promise<readonly DeviceRecord[]>;
-    revokeDevice(tenant: TenantId, deviceId: string): Promise<void>;
-    createBoardItem(tenant: TenantId, input: BoardItemInput): Promise<BoardItem>;
-    listPresence(tenant: TenantId): Promise<readonly PresenceHint[]>;
-    readTenantReadiness(tenant: TenantId): Promise<TenantReadiness>;
-    readApproval(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
-}
-export declare function createByokCloud(options: ByokCloudOptions): ByokCloud;
-// ==== @byok-sdk/host dist/composition/saas-host.d.ts ====
-import { type TenantId } from '@byok-sdk/kernel';
-import type { Clock, PresenceHint } from '@byok-sdk/store';
-import { type AgentRef } from '@byok-sdk/wire';
-import { type Operation, type OperationDependency } from '../extension-preview.js';
-import { type AgentExecutionInput } from '../agent-execution.js';
-import type { TaskApprovalRecord } from '@byok-sdk/store';
-import type { ApproveTaskOptions, ByokCloud, EnqueuedAgentControl, EnqueuedOffer, RejectTaskOptions, TaskOfferReadback } from '../cloud.js';
-import type { DeviceRecord, TaskAttempt } from '@byok-sdk/store';
-import type { TerminalResult } from '../terminal-result.js';
-import type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountPort, SaasHostStore, TenantCapabilityGrant, TenantExecutionReceipt } from '@byok-sdk/store';
-// support
-type ExecutionTarget = AgentExecutionInput['payload']['target'];
-// support
-type EgressPolicy = AgentExecutionInput['payload']['egressPolicy'];
-// support
-type TerminalProjection = AgentExecutionInput['payload']['terminalProjection'];
-export type EnvironmentDependency = OperationDependency;
-export interface HarnessCapabilityRequirements {
-    readonly mcpToolsets?: boolean;
-    readonly approvalInteractive?: boolean;
-}
-export interface SaasHostRequirements {
-    readonly account?: boolean;
-    readonly deviceCapabilities?: readonly string[];
-    readonly harnessCapabilities?: HarnessCapabilityRequirements;
-}
-export interface SaasHostCapability {
-    readonly operation: Operation;
-    readonly requirements?: SaasHostRequirements;
-}
-export interface RegisteredSaasCapability {
-    readonly id: string;
-    readonly operation: Operation;
-    readonly requirements: {
-        readonly account: boolean;
-        readonly deviceCapabilities: readonly string[];
-        readonly harnessCapabilities: HarnessCapabilityRequirements;
-    };
-}
-export declare function operationKey(operation: Pick<Operation, 'extensionId' | 'id'>): string;
-export declare function operationDigest(operation: Operation): Promise<string>;
-export type SaasHostRefusalCode = 'invalid_capability_declaration' | 'invalid_request' | 'write_operation_unsupported' | 'tenant_capability_not_granted' | 'tenant_capability_disabled' | 'tenant_account_missing' | 'tenant_account_unavailable' | 'tenant_account_unverified' | 'tenant_account_mismatch' | 'cross_tenant_access_denied' | 'task_not_found' | 'task_outcome_missing' | 'task_outcome_conflict' | 'device_not_found_in_tenant' | 'device_revoked' | 'device_capability_missing' | 'device_toolset_missing' | 'device_harness_missing' | 'environment_dependency_desktop_renderer_unsupported' | 'environment_dependency_local_cli_unsupported' | 'environment_dependency_filesystem_unsupported' | 'environment_dependency_device_custody_unsupported' | 'environment_dependency_runtime_missing';
-export interface SaasHostBlocker {
-    readonly code: SaasHostRefusalCode;
-    readonly dependency?: EnvironmentDependency;
-    readonly resolver: 'owner' | 'operator';
-    readonly message: string;
-}
-export declare class SaasHostRefusalError extends Error {
-    readonly code: SaasHostRefusalCode;
-    readonly details: Readonly<Record<string, unknown>>;
-    constructor(code: SaasHostRefusalCode, message: string, details?: Readonly<Record<string, unknown>>);
-}
-export interface SaasHostEnvironmentEvaluation {
-    readonly supported: boolean;
-    readonly blockers: readonly SaasHostBlocker[];
-}
-export declare function evaluateSaasHostEnvironment(operation: Operation): SaasHostEnvironmentEvaluation;
-export interface DesensitizedDeclarationInspection {
-    readonly dryRun: true;
-    readonly declaration: RegisteredSaasCapability;
-    readonly digest: string;
-    readonly environment: SaasHostEnvironmentEvaluation;
-    readonly tenant?: {
-        readonly tenantId: TenantId;
-        readonly granted: boolean;
-        readonly enabled: boolean;
-        readonly allowedActors: readonly CapabilityActor[];
-        readonly accounts: readonly DesensitizedTenantAccount[];
-    };
-}
-export interface SaasHostAdmissionRequest {
-    readonly tenant: TenantId;
-    readonly actor: CapabilityActor;
-    readonly declarationId: string;
-    readonly deviceId: string;
-    readonly accountId?: string;
-    readonly harnessId?: string;
-    readonly extraRequiredDeviceCapabilities?: readonly string[];
-    readonly extraRequiredToolsets?: readonly string[];
-    readonly terminalProjection?: TerminalProjection;
-}
-export interface SaasHostAdmissionRefusal {
-    readonly admitted: false;
-    readonly dryRun: true;
-    readonly tenant: TenantId;
-    readonly declarationId: string;
-    readonly code: SaasHostRefusalCode;
-    readonly reason: string;
-    readonly blockers: readonly SaasHostBlocker[];
-    readonly missingCapabilities?: readonly string[];
-    readonly missingToolsets?: readonly string[];
-    readonly missingDependencies?: readonly EnvironmentDependency[];
-}
-export interface SaasHostAdmissionAccepted {
-    readonly admitted: true;
-    readonly dryRun: true;
-    readonly tenant: TenantId;
-    readonly actor: CapabilityActor;
-    readonly declaration: RegisteredSaasCapability;
-    readonly digest: string;
-    readonly device: DeviceRecord;
-    readonly presence?: PresenceHint;
-    readonly account?: DesensitizedTenantAccount;
-    readonly target: ExecutionTarget;
-    readonly requiredToolsets: readonly string[];
-}
-export type SaasHostAdmissionResult = SaasHostAdmissionAccepted | SaasHostAdmissionRefusal;
-export interface SaasHostDispatchRequest extends SaasHostAdmissionRequest {
-    readonly taskId?: string;
-    readonly agentRef?: AgentRef;
-    readonly instruction: string;
-}
-export type SaasHostDispatchResult = {
-    readonly dispatched: true;
-    readonly tenant: TenantId;
-    readonly actor: CapabilityActor;
-    readonly taskId: string;
-    readonly offer: EnqueuedOffer;
-    readonly account?: DesensitizedTenantAccount;
-} | {
-    readonly dispatched: false;
-    readonly refusal: SaasHostAdmissionRefusal;
-};
-export interface SaasHostTaskState {
-    readonly attempt: TaskAttempt | undefined;
-    readonly offer: TaskOfferReadback | undefined;
-    readonly result: TerminalResult | undefined;
-    readonly approval: TaskApprovalRecord | undefined;
-}
-export interface ExperimentalSaasHostOptions {
-    readonly cloud: ByokCloud;
-    readonly store?: SaasHostStore;
-    readonly accounts?: SaasHostAccountPort;
-    readonly declarations?: readonly SaasHostCapability[];
-    readonly egressPolicy?: EgressPolicy;
-    readonly clock?: Clock;
-    readonly nextTaskId?: () => string;
-}
-export interface RevokeTenantCapabilityOptions {
-    readonly cancelInFlight?: boolean;
-    readonly reason?: string;
-}
-export interface RevokeTenantCapabilityResult {
-    readonly tenantId: TenantId;
-    readonly declarationId: string;
-    readonly revoked: boolean;
-    readonly cancelInFlight: boolean;
-    readonly cancelledTaskIds: readonly string[];
-    readonly alreadyTerminalTaskIds: readonly string[];
-    readonly pendingCancelTaskIds: readonly string[];
-}
-export interface ExperimentalSaasHost {
-    registerDeclaration(capability: SaasHostCapability): RegisteredSaasCapability;
-    getDeclaration(declarationId: string): RegisteredSaasCapability | undefined;
-    grantTenantCapability(tenant: TenantId, declarationId: string, options?: {
-        readonly enabled?: boolean;
-        readonly allowedActors?: readonly CapabilityActor[];
-    }): Promise<TenantCapabilityGrant>;
-    revokeTenantCapability(tenant: TenantId, declarationId: string, options?: RevokeTenantCapabilityOptions): Promise<RevokeTenantCapabilityResult>;
-    inspectDeclaration(declarationId: string, tenant?: TenantId): Promise<DesensitizedDeclarationInspection>;
-    dryRunOperation(request: SaasHostAdmissionRequest): Promise<SaasHostAdmissionResult>;
-    dispatchOperation(request: SaasHostDispatchRequest): Promise<SaasHostDispatchResult>;
-    approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl | undefined>;
-    rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl | undefined>;
-    cancelTask(tenant: TenantId, taskId: string, reason?: string): Promise<TaskAttempt>;
-    readTaskState(tenant: TenantId, taskId: string): Promise<SaasHostTaskState>;
-    syncTenantOutcome(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt>;
-    listTenantReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
-}
-export declare function createExperimentalSaasHost(options: ExperimentalSaasHostOptions): ExperimentalSaasHost;
 // ==== @byok-sdk/host dist/device-assertion-auth.d.ts ====
 import { type DeviceKeyRow, type ExpectedBinding, type TaskAssertionAgentRef } from '@byok-sdk/wire';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
 import { type DevicePrincipal } from '@byok-sdk/kernel';
-// support
 export interface AuthenticateDeviceAssertionDeps {
     readonly lookupDevice: (deviceId: string) => Promise<DeviceKeyRow | undefined> | DeviceKeyRow | undefined;
     readonly replay: DeviceAssertionReplayAuthority;
@@ -1041,8 +401,7 @@ export interface AuthenticateDeviceAssertionDeps {
     readonly now: Date;
     readonly maxLifetimeMs?: number;
 }
-// support
-interface AuthenticatedAssertionBase {
+export interface AuthenticatedAssertion {
     readonly device: DevicePrincipal;
     readonly issuer: string;
     readonly audience: string;
@@ -1050,695 +409,70 @@ interface AuthenticatedAssertionBase {
     readonly issuedAt: string;
     readonly expiresAt: string;
 }
-export interface AuthenticatedDeviceAssertion extends AuthenticatedAssertionBase {
+export interface AuthenticatedDeviceAssertion extends AuthenticatedAssertion {
     readonly lane: 'device';
 }
-export interface AuthenticatedTaskAssertion extends AuthenticatedAssertionBase {
+export interface AuthenticatedTaskAssertion extends AuthenticatedAssertion {
     readonly lane: 'task';
     readonly taskId: string;
     readonly agentRef: TaskAssertionAgentRef;
     readonly toolsetId: string;
 }
 export declare function authenticateDeviceAssertion(input: unknown, deps: AuthenticateDeviceAssertionDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
-// ==== @byok-sdk/host dist/envelope-seq.d.ts ====
-export declare function rebindEnvelopeSeq(body: string, seq: number): string;
-// ==== @byok-sdk/host dist/execution-core/core.d.ts ====
-import type { ByokServer } from '../server.js';
-import type { CreateByokServerOptions } from '../types.js';
-import type { DueWake } from '@byok-sdk/store';
-import { HostLedger, type ApplicationRows, type HostRowTransaction } from './ledger.js';
-import { type HostJobHandler, type HostOccurrenceRun, type Intent, type IntentInput, type Json, type LedgerState, type Routine, type RoutineDefinition, type Terminal } from './model.js';
-import { type NextOccurrence } from './schedule.js';
-import { type RoutineCommands } from './routines.js';
-import { type FrozenSubmitPort } from './submit.js';
-export type ExecutionServer = {
-    executions: Pick<ByokServer['executions'], 'submit'> & Pick<FrozenSubmitPort, 'submitSealed'>;
-    tasks: Pick<ByokServer['tasks'], 'offer' | 'deviceTerminal' | 'attempt' | 'cancel'>;
-    wakes: ByokServer['wakes'];
-    events?: ByokServer['events'];
-};
-export declare class WakeDispatchError extends AggregateError {
-    constructor(failures: unknown[]);
+// ==== @byok-sdk/host dist/embedded-input-images.d.ts ====
+import { type InputImageBlobRef } from '@byok-sdk/wire';
+export interface UploadInputImage {
+    readonly bytes: Uint8Array;
+    readonly contentType: InputImageBlobRef['mediaType'];
 }
-export interface OutcomeTransaction {
-    readonly intent: Readonly<Intent>;
-    readonly terminal: Terminal;
-    readonly ledgerState?: Readonly<LedgerState>;
-    readonly rowTx?: HostRowTransaction;
-    application: Record<string, Json>;
-    rows: ApplicationRows;
-    publish(id: string, value: Json): void;
-    routines: RoutineCommands;
+// ==== @byok-sdk/host dist/embedded.d.ts ====
+import type { TenantId } from '@byok-sdk/kernel';
+import type { MaintenanceReport, PairingCodeInfo, RateLimiterOptions, RunStore } from '@byok-sdk/store';
+import { type InputImageBlobRef } from '@byok-sdk/wire';
+import { type Waking } from './alarm.js';
+import { App, type AppOptions } from './app/app.js';
+import { type UploadInputImage } from './embedded-input-images.js';
+import { type InboundRefusalReason } from './refusals.js';
+import type { AgentMessageConsumers } from './runs/agent-messages.js';
+import { type Follower, Runs } from './runs/runs.js';
+import { type HostMcpTaskContextOptions } from './task-assertion.js';
+export interface EmbeddedHostOptions extends Omit<AppOptions, 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'tokenSigner' | 'instanceProductId' | 'blobContentProxy' | 'proofReceiptRetention' | 'onContact' | 'presenceMinimumIntervalMs' | 'signal' | 'taskContext'> {
+    readonly productId: string;
+    readonly path: string;
+    readonly keepMs: bigint;
+    readonly store?: (store: RunStore) => RunStore;
+    readonly tokenSigner?: AppOptions['tokenSigner'];
+    readonly follower?: Follower;
+    readonly agentMessage?: AgentMessageConsumers;
+    readonly rateLimit?: RateLimiterOptions;
+    readonly hostMcpTaskContext?: HostMcpTaskContextOptions;
+    readonly onRateLimited?: (installation: string, at: string) => void;
+    readonly onError?: (error: unknown) => void;
+    readonly maintenanceIntervalMs?: number;
+    readonly healthz?: boolean;
 }
-export interface OccurrenceTransaction {
-    application: Record<string, Json>;
-    rows: ApplicationRows;
-    publish(id: string, value: Json): void;
+export interface EmbeddedHostStats {
+    readonly presentDevices: number;
+    readonly envelopesIn: number;
+    readonly rateLimited: number;
+    readonly refused: Readonly<Record<InboundRefusalReason, number>>;
+    readonly uptimeMs: number;
 }
-export type OccurrenceHook = (run: HostOccurrenceRun, transaction: OccurrenceTransaction) => void;
-export type AgentMessageInput = Parameters<NonNullable<CreateByokServerOptions['agentMessage']>['consume']>[0];
-// support
-export type MessageDecision = {
-    outcome: 'accepted' | 'refused';
-    reasonCode?: string;
-};
-export interface MessageTransaction {
-    readonly intent: Readonly<Intent>;
-    readonly ledgerState?: Readonly<LedgerState>;
-    readonly rowTx?: HostRowTransaction;
-    application: Record<string, Json>;
-    rows: ApplicationRows;
-    publish(id: string, value: Json): void;
-}
-export interface HostOptions {
-    hostJobs?: Readonly<Record<string, HostJobHandler>>;
-    hostJobExecution?: 'promote' | 'fail';
-    executionRoutines?: 'allow' | 'refuse';
-    occurrenceHooks?: Readonly<Record<string, OccurrenceHook>>;
-    now?: () => number;
-    reconcileMs?: number;
-    nextOccurrence?: NextOccurrence;
-    onOutbox?: (signal: AbortSignal) => void | Promise<void>;
-    onSettled?: () => void;
-    applyMessage?: (input: AgentMessageInput, transaction: MessageTransaction) => MessageDecision;
-    applyOutcome?: (document: unknown, transaction: OutcomeTransaction) => void;
-    applyOutcomeUsesRowTx?: boolean;
-    applyMessageUsesRowTx?: boolean;
-    admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>, tx?: HostRowTransaction) => boolean;
-    yieldUnclaimed?: (state: Readonly<LedgerState>, intent: Readonly<Intent>) => string | undefined;
-}
-export declare class HostExecutionCore {
-    readonly server: ExecutionServer;
-    readonly ledger: HostLedger;
-    private readonly options;
-    private readonly now;
-    private readonly nextTime;
-    private readonly reconcileMs;
-    private draining?;
-    private again;
-    private stopped;
-    private eventIterator?;
-    private eventPump?;
-    private eventsActive;
-    private readonly liveTasks;
-    private liveScanTimer?;
-    private readonly cancelProbes;
-    private cancelProbeTimer?;
-    private cancelProbing?;
-    private stopOutboxUpdates?;
-    private outboxQueued;
-    private outboxNotifying?;
-    private readonly outboxAbort;
-    private readonly outboxContext;
-    private scheduleRetryTimer?;
-    private readonly wakeRetries;
-    private readonly hostJobs;
-    private readonly occurrenceHooks;
-    private readonly jobAbort;
-    constructor(server: ExecutionServer, ledger: HostLedger, options?: HostOptions);
-    intent(key: string): Intent | undefined;
-    readonly consumeMessage: (input: AgentMessageInput) => Promise<MessageDecision>;
-    enqueue(input: IntentInput): Promise<Intent>;
-    addRoutine(definition: RoutineDefinition): Promise<void>;
-    updateRoutine(definition: RoutineDefinition): Promise<void>;
-    private routineCommands;
-    lifecycle(id: string, lifecycle: Routine['lifecycle']): Promise<void>;
-    cancel(key: string): Promise<{
-        wakePending?: true;
-        drainError?: unknown;
-    }>;
-    readonly consume: (wake: DueWake, signal: AbortSignal) => Promise<void>;
-    private runOccurrenceHook;
-    recover(): Promise<void>;
-    drain(): Promise<void>;
-    close(): Promise<void>;
-    private noticeSettled;
-    private notifyOutbox;
-    private watchEvents;
-    private armLiveScan;
-    private armCancelProbe;
-    private cancelProbeDelay;
-    private probeCancelled;
-    private assertOpen;
-    private scan;
-    private runHostJobs;
-    private switchVersions;
-    private armWakeRetry;
-    private armScheduleRetry;
-    private error;
-    private flushWakes;
-    private armScan;
-    private verifyAttempt;
-    private frozenPort;
-    private delivered;
-    private admits;
-    private submit;
-    private resumeMemoryBlocked;
-    private begin;
-    private reconcile;
-    private finish;
-    flushProjections(deliver: (id: string, value: Json) => Promise<void>): Promise<void>;
-}
-// ==== @byok-sdk/host dist/execution-core/ledger.d.ts ====
-import type { DatabaseSync } from 'node:sqlite';
-import { type TenantId } from '@byok-sdk/kernel';
-import { type Commit, type Place, type RowChange, type RowCheck, type RowKey, type Versioned, type WakingRow } from '@byok-sdk/store';
-import { type ExtensionRowMetrics, SqliteExtensionRowStore } from '@byok-sdk/store/sqlite';
-import { SqliteRunStore } from '@byok-sdk/store/sqlite';
-import { CompactVetoError, RetiredIntentIdentityError, type ApplicationRowEntry, type Execution, type Intent, type Json, type LedgerDumpTombstone, type LedgerState, type Occurrence, type Outbox, type Routine, type TombstoneKind } from './model.js';
-export { CompactVetoError, RetiredIntentIdentityError };
-export type { ApplicationRowEntry, LedgerDumpTombstone };
-// support
-export interface ProjectionOutboxLimits {
-    maxCount?: number;
-    maxBytes?: number;
-}
-export type CompactVeto = (state: Readonly<LedgerState>, intentKey: string) => string | undefined;
-export interface ApplicationRowCodec {
-    readonly areaPrefix: string;
-    read(areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>): Record<string, Json>;
-    write(application: Record<string, Json>): {
-        readonly areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>;
-        readonly remaining: Record<string, Json>;
-    };
-    placesOf?(area: string, key: string, body: string): readonly Place[];
-    wakeOf?(area: string, key: string, body: string): bigint | null;
-}
-export interface HostLedgerOptions {
-    projectionOutboxLimits?: ProjectionOutboxLimits;
-    compactVeto?: CompactVeto;
-    expectedFormats?: Readonly<Record<string, number>>;
-    applicationCodec?: ApplicationRowCodec;
-    rowMetrics?: ExtensionRowMetrics;
-}
-export declare class HostStoreFormatError extends Error {
-    readonly code: 'host_store_format_unsupported';
-    constructor(message: string);
-}
-// support
-export interface ProjectionOutboxUsage {
-    count: number;
-    bytes: number;
-}
-export declare class OutboxFullError extends Error {
-    readonly code: 'outbox_full';
-    constructor();
-}
-export interface ApplicationRows {
-    get(namespace: string, id: string): Json | undefined;
-    put(namespace: string, id: string, value: Json, expiresAt?: number): void;
-    delete(namespace: string, id: string): boolean;
-    expire(namespace: string, now: number): number;
-    retire(namespace: string, id: string): void;
-    isRetired(namespace: string, id: string): boolean;
-}
-export interface HostRowTransaction {
-    readonly db: DatabaseSync;
+export interface EmbeddedHost {
     readonly tenant: TenantId;
-    loadRow(area: string, key: string): Versioned<string> | null;
-    loadRows(keys: readonly RowKey[]): Map<string, Versioned<string>>;
-    places(area: string, index: string, group: string, options?: {
-        readonly after?: {
-            readonly at: bigint;
-            readonly key: string;
-        };
-        readonly limit?: number;
-    }): {
-        readonly at: bigint;
-        readonly key: string;
-    }[];
-    countPlaces(area: string, index: string, group: string, options?: {
-        readonly upTo?: {
-            readonly at: bigint;
-            readonly key: string;
-        };
-    }): number;
-    wakingRows(area: string, until: bigint, options?: {
-        readonly after?: WakingRow;
-        readonly limit?: number;
-    }): WakingRow[];
-    checkRow(check: RowCheck): void;
-    putRow(row: RowChange): void;
-    deleteRow(area: string, key: string): boolean;
-    publishProjection(id: string, value: Json): void;
-    readonly rows: ApplicationRows;
+    readonly app: App;
+    readonly runs: Runs;
+    readonly fetch: (request: Request) => Promise<Response>;
+    wake(source: Waking): void;
+    createPairingCode(input?: {
+        readonly ttlMs?: number;
+    }): Promise<PairingCodeInfo>;
+    uploadInputImage(image: UploadInputImage): Promise<InputImageBlobRef>;
+    maintain(): Promise<MaintenanceReport>;
+    stats(): Promise<EmbeddedHostStats>;
+    close(): Promise<void>;
 }
-// support
-export interface CompactionOptions {
-    acknowledgedIntentKeys: readonly string[];
-    acknowledgedOccurrenceKeys?: readonly string[];
-    now: number;
-    tombstoneRetentionMs: number;
-}
-export interface CompactionResult {
-    compactedIntents: number;
-    alreadyCompactedIntents: number;
-    executions: number;
-    occurrences: number;
-    expiredTombstones: number;
-    beforeBytes: number;
-    afterBytes: number;
-}
-// support
-export interface LedgerDumpRow {
-    namespace: string;
-    id: string;
-    value: Json;
-    expiresAt: number | null;
-}
-// support
-export interface LedgerDumpMemoryTombstone {
-    intentId: string;
-    approval: string;
-    row: Json;
-    expiresAt: number;
-}
-export interface LedgerDump {
-    version: 2;
-    body: LedgerState;
-    tombstones: LedgerDumpTombstone[];
-    rows: LedgerDumpRow[];
-    memoryTombstones: LedgerDumpMemoryTombstone[];
-    extensionRows?: {
-        area: string;
-        key: string;
-        revision: number;
-        wake: string | null;
-        body: string;
-        places: {
-            index: string;
-            group: string;
-            at: string;
-        }[];
-    }[];
-    runs?: {
-        id: string;
-        installation: string;
-        agent: string;
-        lane: string;
-        queuedAt: string | null;
-        wake: string | null;
-        ended: string | null;
-        body: string;
-    }[];
-    requests?: {
-        run: string;
-        body: string;
-    }[];
-    queues?: {
-        installation: string;
-        agent: string;
-        lane: string;
-        revision: string;
-        last: string;
-        holder: string | null;
-    }[];
-    actions?: {
-        key: string;
-        revision: number;
-        wake: string | null;
-        body: string;
-    }[];
-}
-export declare class HostLedger {
-    #private;
-    readonly tenant: string;
-    private readonly db;
-    private readonly outboxListeners;
-    private readonly projectionLimits?;
-    private readonly applicationCodec?;
-    private readonly metrics?;
-    readonly compactVeto?: CompactVeto;
-    readonly formats: Readonly<Record<string, number>>;
-    readonly applicationAreaPrefix: string | undefined;
-    readonly extensionRows: SqliteExtensionRowStore;
-    readonly runs: SqliteRunStore;
-    onOutbox(listener: () => void): () => void;
-    constructor(filename: string, tenant: string, options?: HostLedgerOptions);
-    getIntent(id: string): Intent | undefined;
-    getExecution(id: string): Execution | undefined;
-    openIntents(): Intent[];
-    outboxRows(kind?: Outbox['kind']): [string, Outbox][];
-    routines(): Routine[];
-    openOccurrences(): Occurrence[];
-    readRows<T>(apply: (tx: Pick<HostRowTransaction, 'db' | 'tenant' | 'loadRow' | 'loadRows' | 'places' | 'countPlaces' | 'wakingRows' | 'rows'>) => T): T;
-    k4OpenSnapshot(): LedgerState;
-    k4OpenTransaction<T>(apply: (state: LedgerState, tx: HostRowTransaction) => T, options?: {
-        readonly extraIntentIds?: readonly string[];
-        readonly extraExecutionTaskIds?: readonly string[];
-    }): T;
-    projectionOutboxUsage(): ProjectionOutboxUsage;
-    snapshot(): LedgerState;
-    rowTransaction<T>(apply: (tx: HostRowTransaction) => T): T;
-    transaction<T>(apply: (state: LedgerState, rows: ApplicationRows) => T): T;
-    commitSync(commit: Commit): Promise<void>;
-    hasTombstone(kind: TombstoneKind, identity: string, now: number): boolean;
-    compact(options: CompactionOptions): CompactionResult;
-    dumpForSwitch(): LedgerDump;
-    loadForSwitch(dump: LedgerDump, verify: (readBack: LedgerDump) => void): void;
-    discard(): void;
-    close(): void;
-}
-// ==== @byok-sdk/host dist/execution-core/model.d.ts ====
-import type { AgentExecutionInput } from '../agent-execution.js';
-import type { DeviceTerminal } from '../terminal-result.js';
-import type { TaskAttempt, WakeScheduleInput } from '@byok-sdk/store';
-import { type AgentMessageServerContext, type HostOfferSealedPayload } from '@byok-sdk/wire';
-export type Json = null | boolean | number | string | Json[] | {
-    [key: string]: Json;
-};
-export type ExecutionTemplate = Omit<AgentExecutionInput, 'taskId'>;
-// support
-export interface SealedAgentExecutionInput {
-    taskId: string;
-    deviceId: string;
-    payload: HostOfferSealedPayload & {
-        terminalProjection: NonNullable<HostOfferSealedPayload['terminalProjection']>;
-    };
-    agentMessageContext?: AgentMessageServerContext;
-}
-export type SealedExecutionTemplate = Omit<SealedAgentExecutionInput, 'taskId'>;
-export type IntentExecution = ExecutionTemplate | SealedExecutionTemplate;
-export type FrozenExecutionInput = AgentExecutionInput | SealedAgentExecutionInput;
-export declare function isSealed<T extends {
-    payload: object;
-}>(execution: T): execution is Extract<T, {
-    payload: {
-        sealing: unknown;
-    };
-}>;
-// support
-export type Terminal = DeviceTerminal;
-// support
-export type Attempt = TaskAttempt;
-export type Conclusion = 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
-export interface RetryPolicy {
-    maxAttempts: number;
-    delaysMs: number[];
-    retryFailures: boolean;
-}
-export declare const DEFAULT_RETRY: RetryPolicy;
-export declare const MIN_TOMBSTONE_RETENTION_MS: number;
-export interface ApplicationRowEntry {
-    readonly key: string;
-    readonly body: string;
-}
-export type TombstoneKind = 'intent' | 'application' | 'slot';
-export interface LedgerDumpTombstone {
-    kind: TombstoneKind | 'row';
-    identity: string;
-    expiresAt: number | null;
-}
-export declare class CompactVetoError extends Error {
-    readonly intentKey: string;
-    readonly code: 'compact_vetoed';
-    constructor(intentKey: string, reason: string);
-}
-export declare class RetiredIntentIdentityError extends Error {
-    readonly code: 'retired_intent_identity';
-    constructor();
-}
-export interface IntentInput {
-    key: string;
-    source: 'user' | 'bot' | 'routine';
-    execution: ExecutionTemplate;
-    waitUntil: number;
-    retry?: RetryPolicy;
-}
-// support
-export type LedgerIntentInput = Omit<IntentInput, 'execution'> & {
-    execution: IntentExecution;
-};
-export interface Intent extends LedgerIntentInput {
-    id: string;
-    agent: string;
-    sequence: number;
-    retry: RetryPolicy;
-    phase: 'queued' | 'inflight' | 'backoff' | 'memory_blocked' | 'settled';
-    memoryBlocked?: {
-        resume: 'queued' | 'backoff';
-        reason: string;
-    };
-    preparationError?: string;
-    generation: number;
-    taskId: string;
-    notBefore: number;
-    attempts: number;
-    occurrence?: string;
-    retryUntil?: number;
-    cancelReason?: 'expired' | 'cancelled';
-    conclusion?: Conclusion;
-}
-// support
-export interface Execution {
-    input: FrozenExecutionInput;
-    submission: 'reserved' | 'uncertain' | 'delivered';
-    started: boolean;
-    messageReceipt?: {
-        messageId: string;
-        contentHash: string;
-    };
-    attempt?: Attempt;
-    terminal?: Terminal;
-}
-// support
-interface RoutineSchedule {
-    id: string;
-    version: number;
-    timeZone: string;
-    rule: Json;
-    waitMs: number;
-    lateAfterMs: number;
-    retry?: RetryPolicy;
-    endAt?: number;
-}
-// support
-export interface HostJobSpec {
-    type: string;
-    input: Json;
-}
-export type AgentRoutineDefinition = RoutineSchedule & {
-    execution: IntentExecution;
-    hostJob?: never;
-    hostOccurrence?: never;
-};
-export type HostJobRoutineDefinition = RoutineSchedule & {
-    hostJob: HostJobSpec;
-    execution?: never;
-    hostOccurrence?: never;
-};
-export type HostOccurrenceRoutineDefinition = RoutineSchedule & {
-    hostOccurrence: {
-        type: string;
-        input: Json;
-    };
-    execution?: never;
-    hostJob?: never;
-};
-export type RoutineDefinition = AgentRoutineDefinition | HostJobRoutineDefinition | HostOccurrenceRoutineDefinition;
-export interface HostJobRun {
-    type: string;
-    input: Json;
-    occurrenceKey: string;
-    routineId: string;
-    definitionVersion: number;
-    trigger: Occurrence['trigger'];
-    attempt: number;
-    signal: AbortSignal;
-}
-export interface HostJobResult {
-    summary: Json;
-    execution?: ExecutionTemplate;
-}
-export type HostJobHandler = (run: HostJobRun) => HostJobResult | Promise<HostJobResult>;
-export type HostOccurrenceRun = Omit<HostJobRun, 'attempt' | 'signal'>;
-export interface Routine {
-    definition: RoutineDefinition;
-    pending?: RoutineDefinition;
-    lifecycle: 'active' | 'paused' | 'completed';
-    status: 'ok' | 'schedule_retrying' | 'no_occurrence_within_horizon' | 'calendar_error';
-    next: WakeScheduleInput | null;
-    scheduleRetryAt?: number;
-    scheduleRetryCount?: number;
-    lastError?: {
-        code: string;
-        message: string;
-    };
-    calendarErrors?: Array<{
-        at: number;
-        wakeKey?: string;
-        message: string;
-    }>;
-}
-export interface Occurrence {
-    key: string;
-    routineId: string;
-    definitionVersion: number;
-    trigger: {
-        kind: 'scheduled' | 'catch_up';
-        plannedAt: number;
-    };
-    wakeKey: string;
-    recordedAt: number;
-    nextAt: number | null;
-    intentId?: string;
-    job?: {
-        attempts: number;
-        summary?: Json;
-        executionSuperseded?: true;
-    };
-    hook?: {
-        executionSuperseded?: true;
-    };
-    attempts: number;
-    conclusion?: Conclusion;
-    slotReplayCount?: number;
-}
-// support
-export type Outbox = {
-    kind: 'host-job';
-    occurrenceKey: string;
-    lastError?: string;
-} | {
-    kind: 'intent';
-    intentId: string;
-    lastError?: string;
-} | {
-    kind: 'schedule';
-    input: WakeScheduleInput;
-    lastError?: string;
-} | {
-    kind: 'cancel-wake';
-    key: string;
-    lastError?: string;
-} | {
-    kind: 'projection';
-    id: string;
-    value: Json;
-    lastError?: string;
-};
-// support
-export interface IgnoredWakeAudit {
-    at: number;
-    reason: 'unknown_key' | 'stale_scan' | 'missing_routine' | 'inactive_routine' | 'reservation_mismatch';
-    wakeKeyHash: string;
-}
-export interface LedgerState {
-    sequence: number;
-    scanSequence: number;
-    memory?: Record<string, Record<string, Json>>;
-    ignoredWakes?: IgnoredWakeAudit[];
-    intents: Record<string, Intent>;
-    executions: Record<string, Execution>;
-    routines: Record<string, Routine>;
-    occurrences: Record<string, Occurrence>;
-    slots: Record<string, string>;
-    outbox: Record<string, Outbox>;
-    applied: Record<string, true>;
-    application: Record<string, Json>;
-    scanWake: WakeScheduleInput | null;
-}
-export declare function taskId(key: string, generation: number): string;
-export declare function frozenInput(execution: IntentExecution, task: string): FrozenExecutionInput;
-export declare function occurrenceIntentKey(occurrenceKey: string): string;
-export declare function isOccurrenceIntentKey(key: string): boolean;
-export declare function occurrenceOfIntentKey(key: string): string | undefined;
-export declare function time(value: number): number;
-export declare function validateJson(value: unknown, ancestors?: Set<object>): asserts value is Json;
-export declare function validateRetry(retry: RetryPolicy): void;
-export declare function project(state: LedgerState, id: string, value: Json): void;
-// ==== @byok-sdk/host dist/execution-core/routines.d.ts ====
-import { type DueWake, type WakeScheduleInput } from '@byok-sdk/store';
-import { type Conclusion, type HostOccurrenceRun, type IntentExecution, type Intent, type LedgerState, type Occurrence, type Routine, type RoutineDefinition } from './model.js';
-import { type NextOccurrence } from './schedule.js';
-export declare const WAKE_HORIZON_MS: number;
-export declare const IGNORED_WAKE_AUDIT_LIMIT = 128;
-// support
-interface WakePlan {
-    next: WakeScheduleInput | null;
-    status: Routine['status'];
-    completed: boolean;
-}
-export declare function routineWakeKey(id: string, version: number, at: number): string;
-export declare function parseRoutineWakeKey(key: string): {
-    id: string;
-    version: number;
-    at: number;
-} | undefined;
-export declare function nextWake(definition: RoutineDefinition, after: number, nextTime: NextOccurrence, now: number): WakePlan;
-export declare function scheduleNext(state: LedgerState, routine: Routine, now: number): void;
-export declare function auditCalendarError(routine: Routine, now: number, error: unknown, wakeKey?: string): void;
-export declare function applyPlan(state: LedgerState, routine: Routine, plan: WakePlan, now: number): void;
-// support
-export interface RoutineValidation {
-    now: number;
-    hostJobs: ReadonlyMap<string, unknown>;
-    occurrenceHooks: ReadonlyMap<string, unknown>;
-    executionRoutines?: 'allow' | 'refuse';
-}
-export interface RoutineCommands {
-    create(definition: RoutineDefinition): void;
-    update(definition: RoutineDefinition): void;
-    lifecycle(id: string, lifecycle: Routine['lifecycle']): void;
-    list(): Routine[];
-}
-// support
-export interface RoutineCommandOptions extends Omit<RoutineValidation, 'now'> {
-    now: () => number;
-    nextTime: NextOccurrence;
-}
-export declare function routineCommands(state: LedgerState, options: RoutineCommandOptions): RoutineCommands;
-export declare function createRoutine(state: LedgerState, definition: RoutineDefinition, now: number, nextTime: NextOccurrence): void;
-export declare function versionSwitchDue(routine: Readonly<Routine>, occurrences: Iterable<Readonly<Occurrence>>, now: number): boolean;
-export declare function switchVersion(state: LedgerState, routine: Routine, now: number, nextTime: NextOccurrence): void;
-export declare function recordOccurrence(state: LedgerState, tenant: string, wake: DueWake, now: number, nextTime: NextOccurrence): Occurrence | undefined;
-export declare function occurrenceRun(routine: Readonly<Routine>, occurrence: Readonly<Occurrence>): HostOccurrenceRun;
-export declare function promoteOccurrence(state: LedgerState, tenant: string, occurrenceKey: string, execution: IntentExecution): Intent;
-export declare function concludeOccurrence(state: LedgerState, occurrenceKey: string, conclusion: Conclusion): void;
-export declare function setLifecycle(state: LedgerState, id: string, lifecycle: Routine['lifecycle'], now: number, nextTime: NextOccurrence): void;
-// ==== @byok-sdk/host dist/execution-core/schedule.d.ts ====
-import { type RoutineDefinition } from './model.js';
-export type NextOccurrence = (definition: Readonly<RoutineDefinition>, after: number) => number | null;
-export declare const nextIntervalOccurrence: NextOccurrence;
-// ==== @byok-sdk/host dist/execution-core/sealed-routine.d.ts ====
-import type { SealedBinding, SealedCategory } from '@byok-sdk/wire/sealed-payload';
-import type { AgentRef } from '@byok-sdk/wire';
-import type { SealedExecutionTemplate } from './model.js';
-export type RoutineRef = NonNullable<SealedExecutionTemplate['payload']['routineRef']>;
-export declare function routineTemplateBinding(tenantId: string, routineRef: RoutineRef, agentRef: AgentRef, categories: readonly SealedCategory[]): SealedBinding;
-// ==== @byok-sdk/host dist/execution-core/submit.d.ts ====
-import type { AgentExecutionInput } from '../agent-execution.js';
-import type { EnqueuedOffer, TaskOfferReadback } from '../cloud.js';
-import { type FrozenExecutionInput, type SealedAgentExecutionInput } from './model.js';
-export interface FrozenSubmitPort {
-    submit: (input: AgentExecutionInput) => Promise<EnqueuedOffer>;
-    submitSealed?: (input: SealedAgentExecutionInput) => Promise<EnqueuedOffer>;
-    offer: (taskId: string) => Promise<TaskOfferReadback | undefined>;
-}
-export type FrozenInput = AgentExecutionInput;
-export type FrozenOffer = NonNullable<Awaited<ReturnType<FrozenSubmitPort['offer']>>>;
-export declare function sameFrozenOffer(offer: FrozenOffer, input: FrozenExecutionInput): boolean;
-export declare class FrozenOfferMismatchError extends Error {
-    readonly code = "frozen_offer_mismatch";
-    constructor();
-}
-export declare class SealedDispatchUnavailableError extends Error {
-    readonly code = "sealed_dispatch_unavailable";
-    constructor();
-}
-export declare function submitFrozen(port: FrozenSubmitPort, input: FrozenExecutionInput, beforeSubmit: () => boolean | Promise<boolean>): Promise<'delivered' | 'stopped'>;
-// ==== @byok-sdk/host dist/execution-core/transitions.d.ts ====
-import { type Conclusion, type Intent, type IntentExecution, type IntentInput, type LedgerState } from './model.js';
-export declare function enqueue(state: LedgerState, tenant: string, input: IntentInput): Intent;
-export declare function agentKey(tenant: string, execution: Pick<IntentExecution, 'deviceId' | 'payload'>): string;
-export declare function fifoHeads<T extends Pick<Intent, 'agent' | 'sequence'>>(open: Iterable<T>): T[];
-export declare function queuedExpiry(intent: Pick<Intent, 'cancelReason' | 'waitUntil' | 'retryUntil'>, now: number): Conclusion | undefined;
-export declare function settle(state: LedgerState, intent: Intent, conclusion: Conclusion): void;
-// ==== @byok-sdk/host dist/experimental/saas-host.d.ts ====
-export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from '@byok-sdk/store';
-export { SaasHostRefusalError, createExperimentalSaasHost, evaluateSaasHostEnvironment, operationDigest, operationKey, } from '../composition/saas-host.js';
-export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from '@byok-sdk/store';
-export type { DesensitizedDeclarationInspection, EnvironmentDependency, ExperimentalSaasHost, ExperimentalSaasHostOptions, HarnessCapabilityRequirements, RegisteredSaasCapability, RevokeTenantCapabilityOptions, RevokeTenantCapabilityResult, SaasHostAdmissionAccepted, SaasHostAdmissionRefusal, SaasHostAdmissionRequest, SaasHostAdmissionResult, SaasHostBlocker, SaasHostCapability, SaasHostDispatchRequest, SaasHostDispatchResult, SaasHostEnvironmentEvaluation, SaasHostRefusalCode, SaasHostRequirements, SaasHostTaskState, } from '../composition/saas-host.js';
+export declare function openEmbeddedHost(options: EmbeddedHostOptions): Promise<EmbeddedHost>;
 // ==== @byok-sdk/host dist/extension-preview.d.ts ====
 // support
 declare const binding: {
@@ -1747,13 +481,9 @@ declare const binding: {
     readonly custody: readonly ['none', 'device', 'host', 'service'];
     readonly effect: readonly ['read', 'write'];
 };
-// support
 export type OperationLocation = (typeof binding.location)[number];
-// support
 export type OperationProtocol = (typeof binding.protocol)[number];
-// support
 export type OperationCustody = (typeof binding.custody)[number];
-// support
 export type OperationEffect = (typeof binding.effect)[number];
 // support
 declare const dependencies: readonly ['cli', 'renderer', 'filesystem', 'runtime'];
@@ -1761,14 +491,10 @@ declare const dependencies: readonly ['cli', 'renderer', 'filesystem', 'runtime'
 declare const recoveries: readonly ['retry', 'read-back', 'confirm'];
 // support
 declare const sources: readonly ['product', 'user', 'tenant'];
-// support
 export type OperationDependency = (typeof dependencies)[number];
-// support
 export type OperationRecovery = (typeof recoveries)[number];
 export type OperationSource = (typeof sources)[number];
-// support
 export type OperationEntry = 'person' | 'bot' | 'routine';
-// support
 export interface OperationBinding {
     readonly extensionId: string;
     readonly id: string;
@@ -1788,12 +514,10 @@ export interface HostEvidence extends OperationBinding {
     readonly environment: readonly OperationDependency[];
     readonly grants: Readonly<Partial<Record<OperationEntry, boolean>>>;
 }
-// support
 export interface OperationBlocker {
     readonly reason: 'disabled' | 'unavailable' | 'binding-mismatch' | `missing-${OperationDependency}`;
     readonly resolver: 'owner' | 'operator';
 }
-// support
 export interface OperationEntryPreview {
     readonly visible: boolean;
     readonly ready: boolean;
@@ -1823,94 +547,235 @@ export declare function declareReadToolset<const Names extends readonly string[]
     readonly mcpToolset: Names;
 }): ReadToolsetDeclaration<Names>;
 export declare function inspectOperation(operation: Operation, host: HostEvidence): OperationInspection;
-// ==== @byok-sdk/host dist/inbound.d.ts ====
-import { type AgentMessageConsumers } from './agent-message-disposition.js';
-import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type Envelope, type MessageType } from '@byok-sdk/wire';
+// ==== @byok-sdk/host dist/extensions/actions.d.ts ====
 import type { TenantId } from '@byok-sdk/kernel';
-import { type ActivityBounds } from '@byok-sdk/store';
-import type { TenantStores } from '@byok-sdk/store';
-// support
-export type InboundOutcome = 'accepted' | 'duplicate' | 'rejected';
-// support
-export declare const INBOUND_REFUSAL_REASONS: readonly ['protocol_version_unsupported', 'type_not_allowed', 'sealed_payload_unsupported', 'sealed_output_required', 'sealed_ciphertext_invalid', 'task_id_missing', 'device_not_eligible', 'hello_device_mismatch', 'hello_protocol_version_unsupported', 'hello_product_mismatch', 'hello_capabilities_not_recorded', 'agent_message_draft_invalid', 'agent_message_attempt_mismatch', 'agent_message_offer_binding_missing', 'agent_message_binding_corrupt', 'agent_message_binding_mismatch', 'agent_message_too_large', 'agent_message_already_deduplicated', 'agent_message_reservation_conflict', 'agent_message_admission_unconfirmed', 'egress_conflict', 'content_receipt_event_request_mismatch', 'content_receipt_request_unknown', 'content_receipt_request_mismatch', 'content_receipt_conflict', 'task_not_found_for_device', 'task_owned_by_other_device', 'task_not_claimed', 'task_not_running', 'agent_identity_mismatch', 'terminal_executor_mismatch', 'claim_device_mismatch', 'claim_executor_mismatch', 'claim_harness_unavailable', 'claim_offer_mismatch', 'claim_not_won', 'attempt_already_claimed', 'attempt_cancelled', 'attempt_already_settled', 'task_settled_by_cloud', 'approval_state_conflict', 'recovery_report_invalid', 'recovery_offer_mismatch', 'activity_batch_too_large', 'activity_batch_invalid', 'approval_event_invalid', 'terminal_receipt_not_canonical', 'steer_refusal_id_mismatch', 'steer_refusal_unknown_steer'];
-export type InboundRefusalReason = (typeof INBOUND_REFUSAL_REASONS)[number];
-// support
-interface Refused {
-    readonly outcome: 'rejected';
-    readonly reason: InboundRefusalReason;
+import { type Clock, type RowChange, type RowCheck, type RunStore, type WakingRow } from '@byok-sdk/store';
+import { type Connector, type Credential } from './connector.js';
+import { type Definition } from './definitions.js';
+import type { Registry } from './registry.js';
+export declare const GIVE_UP_MS: number;
+export interface ActionDefinition {
+    readonly about: Definition;
+    readonly connector: string | null;
+    readonly repeatable: boolean;
+    readonly limitMs: number;
 }
-// support
-export type InboundResult = Refused | {
-    readonly outcome: 'accepted' | 'duplicate';
+export interface Call {
+    readonly tenant: TenantId;
+    readonly id: string;
+    readonly key: string;
+    readonly input: string;
+    readonly credential: Credential | null;
+    readonly signal: AbortSignal;
+}
+export type Outcome =
+{
+    readonly kind: 'done';
+    readonly receipt: string;
+}
+ | {
+    readonly kind: 'not_done';
+    readonly why: string;
+}
+ | {
+    readonly kind: 'unknown';
+    readonly why: string;
 };
-// support
-export interface InboundCommitted {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly envelope: Envelope;
-    readonly outcome: Extract<InboundOutcome, 'accepted'>;
+export interface Action {
+    readonly definition: ActionDefinition;
+    check(input: string): string | null;
+    run(call: Call): Promise<Outcome>;
+    find(call: Call): Promise<Outcome>;
 }
-export interface ByokCloudObserver {
-    onAgentHomeProjectionCompleted?(readback: import('@byok-sdk/wire').AgentHomeProjectionReadback): void;
-    onMaintenance?(report: import('@byok-sdk/store').MaintenanceReport): void;
-    onInboundCommitted(input: InboundCommitted): void;
-    onInboundRefused?(input: InboundRefused): void;
+export declare class Offered {
+    #private;
+    readonly definition: ActionDefinition;
+    readonly contract: string;
+    constructor(action: Action, connector: Connector | null);
+    check(input: string): string | null;
+    run(call: Call): Promise<Outcome>;
+    find(call: Call): Promise<Outcome>;
+    credential(tenant: TenantId, connection: string | null): Promise<Credential | null>;
 }
-// support
-export interface InboundRefused {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly envelopeId: string;
-    readonly type: MessageType;
-    readonly reason: InboundRefusalReason;
+export interface Request {
+    readonly key: string;
+    readonly action: string;
+    readonly contract: string;
+    readonly input: string;
+    readonly connection: string | null;
 }
-// support
-export declare function handleAgentMessagePublish(stores: TenantStores, deviceId: string, taskId: string, payload: AgentMessagePublishPayload, consumers: AgentMessageConsumers | undefined, alreadyDeduplicated: boolean): Promise<Refused | {
-    readonly outcome: Exclude<InboundOutcome, 'rejected'>;
-    readonly disposition?: AgentMessageDispositionPayload;
-}>;
-export declare function handleInboundEnvelope(stores: TenantStores, deviceId: string, envelope: Envelope, activityBounds?: ActivityBounds, agentMessageConsume?: Parameters<typeof handleAgentMessagePublish>[4], observer?: ByokCloudObserver, now?: string): Promise<InboundResult>;
+export type Ending = {
+    readonly kind: 'done';
+    readonly receipt: string;
+} | {
+    readonly kind: 'not_done';
+    readonly why: string;
+}
+ | {
+    readonly kind: 'unknown';
+};
+export type Progress =
+{
+    readonly kind: 'open';
+}
+ | {
+    readonly kind: 'ended';
+    readonly ending: Ending;
+};
+export interface Asker {
+    ended(tenant: TenantId, request: Request, ending: Ending): Promise<readonly RowChange[]>;
+}
+export interface ActionsOptions {
+    readonly registry: Registry;
+    readonly store: RunStore;
+    readonly clock: Clock;
+    readonly asker?: Asker;
+    readonly signal?: AbortSignal;
+    readonly unclear?: (action: string, why: string) => void;
+}
+export declare class Actions {
+    #private;
+    constructor(options: ActionsOptions);
+    start(tenant: TenantId, request: Request, { rows, checks, signal }?: {
+        readonly rows?: readonly RowChange[];
+        readonly checks?: readonly RowCheck[];
+        readonly signal?: AbortSignal;
+    }): Promise<Progress>;
+    advance(): Promise<readonly {
+        readonly due: WakingRow;
+        readonly error: unknown;
+    }[]>;
+    nextWake(): Promise<bigint | null>;
+}
+// ==== @byok-sdk/host dist/extensions/connector.d.ts ====
+import type { TenantId } from '@byok-sdk/kernel';
+export interface Connector {
+    credential(tenant: TenantId, connection: string): Promise<Credential | null>;
+}
+export declare class Credential {
+    #private;
+    constructor(secrets: Readonly<Record<string, string>>);
+    expose(name: string): string | undefined;
+    hide(text: string): string;
+}
+// ==== @byok-sdk/host dist/extensions/definitions.d.ts ====
+export interface Definition {
+    readonly name: string;
+    readonly description: string;
+    readonly inputSchema: string;
+}
+// ==== @byok-sdk/host dist/extensions/errors.d.ts ====
+export type ExtensionErrorCode =
+'unfit'
+ | 'not_offered'
+ | 'needless_connection'
+ | 'two_connections'
+ | 'contract_changed'
+ | 'not_connected'
+ | 'unavailable'
+ | 'key_reused';
+export declare class ExtensionError extends Error {
+    readonly code: ExtensionErrorCode;
+    constructor(code: ExtensionErrorCode, message: string);
+}
+// ==== @byok-sdk/host dist/extensions/index.d.ts ====
+export { Actions, GIVE_UP_MS } from './actions.js';
+export type { Action, ActionDefinition, ActionsOptions, Asker, Call, Ending, Offered, Outcome, Progress, Request, } from './actions.js';
+export { Credential } from './connector.js';
+export type { Connector } from './connector.js';
+export type { Definition } from './definitions.js';
+export { ExtensionError } from './errors.js';
+export type { ExtensionErrorCode } from './errors.js';
+export { Registry } from './registry.js';
+export type { Selection } from './registry.js';
+export { ToolError } from './tools.js';
+export type { Caller, ListedToolset, Tool, Tools } from './tools.js';
+// ==== @byok-sdk/host dist/extensions/registry.d.ts ====
+import { type Action, Offered } from './actions.js';
+import type { Connector } from './connector.js';
+import { type Tool, Tools } from './tools.js';
+export interface Selection {
+    readonly toolset: string;
+    readonly connection?: string;
+}
+export declare class Registry {
+    #private;
+    addConnector(name: string, connector: Connector): void;
+    addToolset(name: string, connector: string | null, tools: readonly Tool[]): void;
+    tools(selections: readonly Selection[]): Tools;
+    addAction(action: Action): void;
+    action(name: string): Offered;
+}
+// ==== @byok-sdk/host dist/extensions/tools.d.ts ====
+import type { AgentId, AttemptId, RunId, TenantId } from '@byok-sdk/kernel';
+import { type Credential } from './connector.js';
+import { type Definition } from './definitions.js';
+export interface Caller {
+    readonly tenant: TenantId;
+    readonly agent: AgentId;
+    readonly run: RunId;
+    readonly attempt: AttemptId;
+}
+export interface Tool {
+    readonly definition: Definition;
+    call(caller: Caller, credential: Credential | null, input: string): Promise<string>;
+}
+export declare class ToolError extends Error {
+    readonly code: 'refused' | 'failed';
+    constructor(code: 'refused' | 'failed', message: string, options?: ErrorOptions);
+}
+export interface ListedToolset {
+    readonly name: string;
+    readonly tools: string;
+    readonly digest: string;
+}
+export declare class Tools {
+    #private;
+    readonly definitions: readonly ListedToolset[];
+    readonly digest: string;
+    call(caller: Caller, toolset: string, tool: string, input: string): Promise<string>;
+}
 // ==== @byok-sdk/host dist/index.d.ts ====
-export { AgentExecutionInputSchema } from './agent-execution.js';
-export type { AgentExecutionInput, SealedAgentExecutionInput } from './agent-execution.js';
-export type { AgentMessageConsumers } from './agent-message-disposition.js';
+export type { Waking } from './alarm.js';
+export { App } from './app/app.js';
+export type { AppOptions, PublicRoute } from './app/app.js';
+export type { AgentMessageDraftEvent, LiveOutput, Seen } from './app/live.js';
+export type { MachineInfo } from './app/machines.js';
+export type { MaintenanceInput } from './app/maintenance.js';
+export type { Members } from './app/members.js';
+export type { AppResourceOptions } from './app/resources.js';
+export type { TaskAssertionContext } from './app/task-assertions.js';
 export { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from './auth/device-assertion.js';
-export type { HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';
+export type { HostedDeviceAssertionAuthDeps, HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';
 export { createHmacTokenSigner } from './auth/tokens.js';
+export type { AccessTokenClaims, TokenSigner } from './auth/tokens.js';
 export { createWebCrypto } from './auth/web-crypto.js';
-export { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from './capabilities.js';
-export { AGENT_HOME_CONTRACT_CAPABILITY, createByokCloud } from './cloud.js';
-export type { ByokCloud, ByokCloudOptions, TaskOfferReadback } from './cloud.js';
+export { CLOUD_CAPABILITIES } from './capabilities.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';
-export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, } from './device-assertion-auth.js';
-export { rebindEnvelopeSeq } from './envelope-seq.js';
-export { CompactVetoError, DEFAULT_RETRY, MIN_TOMBSTONE_RETENTION_MS, RetiredIntentIdentityError, frozenInput, isOccurrenceIntentKey, isSealed, occurrenceIntentKey, occurrenceOfIntentKey, project, taskId, time, validateJson, validateRetry, } from './execution-core/model.js';
-export type { AgentRoutineDefinition, ApplicationRowEntry, Conclusion, ExecutionTemplate, FrozenExecutionInput, HostJobHandler, HostJobResult, HostJobRoutineDefinition, HostJobRun, HostOccurrenceRoutineDefinition, HostOccurrenceRun, Intent, IntentExecution, IntentInput, Json, LedgerDumpTombstone, LedgerState, Occurrence, RetryPolicy, Routine, RoutineDefinition, SealedExecutionTemplate, TombstoneKind, } from './execution-core/model.js';
-export { IGNORED_WAKE_AUDIT_LIMIT, WAKE_HORIZON_MS, applyPlan, auditCalendarError, concludeOccurrence, createRoutine, nextWake, occurrenceRun, parseRoutineWakeKey, promoteOccurrence, recordOccurrence, routineCommands, routineWakeKey, scheduleNext, setLifecycle, switchVersion, versionSwitchDue, } from './execution-core/routines.js';
-export type { RoutineCommands } from './execution-core/routines.js';
-export { nextIntervalOccurrence } from './execution-core/schedule.js';
-export type { NextOccurrence } from './execution-core/schedule.js';
-export { routineTemplateBinding } from './execution-core/sealed-routine.js';
-export type { RoutineRef } from './execution-core/sealed-routine.js';
-export { FrozenOfferMismatchError, SealedDispatchUnavailableError, sameFrozenOffer, submitFrozen, } from './execution-core/submit.js';
-export type { FrozenInput, FrozenOffer, FrozenSubmitPort } from './execution-core/submit.js';
-export { agentKey, enqueue, fifoHeads, queuedExpiry, settle, } from './execution-core/transitions.js';
+export type { AuthenticateDeviceAssertionDeps, AuthenticatedAssertion, AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, } from './device-assertion-auth.js';
 export { declareReadToolset, inspectOperation, logicalId } from './extension-preview.js';
-export type { HostEvidence, Operation, OperationInspection, OperationSource, ReadToolsetDeclaration } from './extension-preview.js';
-export { handleInboundEnvelope } from './inbound.js';
-export type { ByokCloudObserver, InboundRefusalReason } from './inbound.js';
-export { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from './task-assertion.js';
-export { parseCanonicalTerminalReceipt } from './terminal-result.js';
-export type { DeviceTerminal } from './terminal-result.js';
-export { TaskEventsUnavailableError } from './types.js';
-export type { AgentHomeProjectionRequest, CreateByokServerOptions, MachineInfo, ServerTaskEvent, TaskEventEntry, TaskSnapshot, } from './types.js';
-// ==== @byok-sdk/host dist/input-preparations.d.ts ====
-import { type AgentInputPreparationPayload } from '@byok-sdk/wire';
-// support
-export interface InputPreparationReceiptInput {
-    readonly requestId: string;
-    readonly agentRef: AgentInputPreparationPayload['agentRef'];
-}
+export type { HostEvidence, Operation, OperationBinding, OperationBlocker, OperationCustody, OperationDependency, OperationEffect, OperationEntry, OperationEntryPreview, OperationInspection, OperationLocation, OperationProtocol, OperationRecovery, OperationSource, ReadToolsetDeclaration, } from './extension-preview.js';
+export type { ByokCloudObserver, InboundCommitted, InboundRefused } from './observer.js';
+export type { InboundRefusalReason } from './refusals.js';
+export type { RouteClass, RouteDescriptor, RouteMethod } from './router/registry.js';
+export { AgentMessageRefusedError } from './runs/agent-messages.js';
+export type { AgentMessage, AgentMessageConsumers, AgentMessageDecision, AgentMessageInput } from './runs/agent-messages.js';
+export { ApprovalRefusedError } from './runs/approvals.js';
+export type { ApprovalRequest, WaitingApproval } from './runs/approvals.js';
+export type { EgressRecord } from './runs/egress.js';
+export type { AttemptFacts } from './runs/facts.js';
+export { Home } from './runs/homes.js';
+export type { GivenHome } from './runs/homes.js';
+export { Runs } from './runs/runs.js';
+export type { Added, Cleaned, Failure, Followed, Follower, Join, Step } from './runs/runs.js';
+export { SteerNotTakenError, SteerReusedError } from './runs/steers.js';
+export type { SteerPayload, SteerRefusal, SteerRejection } from './runs/steers.js';
+export type { DeviceTerminal } from './runs/terminal.js';
+export { readRequest } from './runs/work.js';
+export type { RunRequest, Work } from './runs/work.js';
+export { Schedule, ScheduleUnfitError } from './schedule.js';
+export { HostMcpTaskAssertionError } from './task-assertion.js';
+export type { HostMcpTaskAssertionErrorCode, VerifyHostMcpTaskAssertionInput } from './task-assertion.js';
 // ==== @byok-sdk/host dist/loopback.d.ts ====
 export interface LoopbackPortStore {
     read(): Promise<number | null>;
@@ -1939,149 +804,356 @@ export interface LoopbackListener {
 }
 export declare function listenLoopback(options: LoopbackListenerOptions): Promise<LoopbackListener>;
 // ==== @byok-sdk/host dist/node.d.ts ====
-export { HostExecutionCore, WakeDispatchError } from './execution-core/core.js';
-export type { AgentMessageInput, ExecutionServer, HostOptions, MessageTransaction, OccurrenceHook, OccurrenceTransaction, OutcomeTransaction, } from './execution-core/core.js';
-export { CompactVetoError, HostLedger, HostStoreFormatError, OutboxFullError, RetiredIntentIdentityError, } from './execution-core/ledger.js';
-export type { ApplicationRowCodec, ApplicationRowEntry, ApplicationRows, CompactVeto, CompactionResult, HostLedgerOptions, HostRowTransaction, LedgerDump, LedgerDumpTombstone, } from './execution-core/ledger.js';
+export { Alarm } from './alarm.js';
+export type { Waking } from './alarm.js';
+export { openEmbeddedHost } from './embedded.js';
+export type { EmbeddedHost, EmbeddedHostOptions, EmbeddedHostStats } from './embedded.js';
+export type { UploadInputImage } from './embedded-input-images.js';
 export { listenLoopback } from './loopback.js';
 export type { LoopbackHandler, LoopbackListener, LoopbackListenerOptions, LoopbackPortStore, } from './loopback.js';
-export { createByokServer } from './server.js';
-export type { ByokServer } from './server.js';
+export type { HostMcpTaskContextOptions } from './task-assertion.js';
+// ==== @byok-sdk/host dist/observer.d.ts ====
+import type { TenantId } from '@byok-sdk/kernel';
+import type { MaintenanceReport } from '@byok-sdk/store';
+import type { AgentHomeProjectionReadback, Envelope, MessageType } from '@byok-sdk/wire';
+import type { InboundRefusalReason } from './refusals.js';
+export interface InboundCommitted {
+    readonly tenantId: TenantId;
+    readonly deviceId: string;
+    readonly envelope: Envelope;
+}
+export interface InboundRefused {
+    readonly tenantId: TenantId;
+    readonly deviceId: string;
+    readonly envelopeId: string;
+    readonly type: MessageType;
+    readonly reason: InboundRefusalReason;
+}
+export interface ByokCloudObserver {
+    onInboundCommitted(input: InboundCommitted): void;
+    onInboundRefused?(input: InboundRefused): void;
+    onAgentHomeProjectionCompleted?(readback: AgentHomeProjectionReadback): void;
+    onMaintenance?(report: MaintenanceReport): void;
+}
+// ==== @byok-sdk/host dist/refusals.d.ts ====
+// support
+export declare const WIRE_REFUSAL_REASONS: {
+    readonly type_not_allowed: 'unsupported';
+    readonly sealed_payload_unsupported: 'unsupported';
+    readonly sealed_output_required: 'not_permitted';
+    readonly sealed_ciphertext_invalid: 'payload_invalid';
+    readonly task_id_missing: 'payload_invalid';
+    readonly device_not_eligible: 'not_permitted';
+    readonly hello_device_mismatch: 'not_permitted';
+    readonly hello_protocol_version_unsupported: 'unsupported';
+    readonly hello_product_mismatch: 'not_permitted';
+    readonly hello_capabilities_not_recorded: 'not_permitted';
+    readonly agent_message_draft_invalid: 'not_permitted';
+    readonly agent_message_attempt_mismatch: 'not_permitted';
+    readonly agent_message_offer_binding_missing: 'not_permitted';
+    readonly agent_message_binding_mismatch: 'not_permitted';
+    readonly agent_message_too_large: 'limit_exceeded';
+    readonly agent_message_reservation_conflict: 'state_conflict';
+    readonly egress_conflict: 'state_conflict';
+    readonly content_receipt_event_request_mismatch: 'payload_invalid';
+    readonly content_receipt_request_unknown: 'not_permitted';
+    readonly content_receipt_request_mismatch: 'not_permitted';
+    readonly content_receipt_conflict: 'state_conflict';
+    readonly task_not_found_for_device: 'not_permitted';
+    readonly task_not_claimed: 'not_permitted';
+    readonly task_not_running: 'state_conflict';
+    readonly agent_identity_mismatch: 'not_permitted';
+    readonly terminal_executor_mismatch: 'not_permitted';
+    readonly attempt_already_claimed: 'state_conflict';
+    readonly attempt_cancelled: 'state_conflict';
+    readonly attempt_already_settled: 'state_conflict';
+    readonly approval_state_conflict: 'state_conflict';
+    readonly claim_device_mismatch: 'not_permitted';
+    readonly claim_executor_mismatch: 'not_permitted';
+    readonly claim_harness_unavailable: 'not_permitted';
+    readonly claim_offer_mismatch: 'not_permitted';
+    readonly recovery_report_invalid: 'payload_invalid';
+    readonly recovery_offer_mismatch: 'not_permitted';
+    readonly activity_batch_too_large: 'limit_exceeded';
+    readonly activity_batch_invalid: 'payload_invalid';
+    readonly approval_event_invalid: 'payload_invalid';
+    readonly steer_refusal_id_mismatch: 'payload_invalid';
+    readonly steer_refusal_unknown_steer: 'not_permitted';
+};
+export type InboundRefusalReason = keyof typeof WIRE_REFUSAL_REASONS;
 // ==== @byok-sdk/host dist/router/registry.d.ts ====
 // support
 export declare const ROUTE_CLASSES: readonly ['device', 'proof', 'presigned', 'public'];
-// support
 export type RouteClass = (typeof ROUTE_CLASSES)[number];
 // support
 export declare const ROUTE_METHODS: readonly ['GET', 'POST', 'PUT'];
-// support
 export type RouteMethod = (typeof ROUTE_METHODS)[number];
-// support
 export interface RouteDescriptor {
     readonly method: RouteMethod;
     readonly path: string;
     readonly class: RouteClass;
 }
-// ==== @byok-sdk/host dist/server.d.ts ====
-import type { AgentMessageDraftEvent } from './types.js';
-import type { WakeRecord, WakeScheduleInput, WakeScheduleResult } from '@byok-sdk/store';
-import { type MaintenanceReport } from '@byok-sdk/store';
-import { Hono } from 'hono';
-import { type PairingCodeInfo, type TaskApprovalRecord, type TaskAttempt } from '@byok-sdk/store';
-import type { AgentExecutionInput } from './agent-execution.js';
-import { type EnqueuedOffer } from './cloud.js';
-import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentRef, type InputImageBlobRef } from '@byok-sdk/wire';
-import type { ByokServerEvent, AgentContentReadRequest, AgentHomeProjectionRequest, AgentHomeProjectionStatusReadback, AgentEgressReceipt, CreateByokServerOptions, DispatchInput, HubStats, MachineInfo, SteerRefusal, TaskEventEntry, TaskHandle, TaskSnapshot, UploadInputImage } from './types.js';
-// support
-export interface CreatePairingCodeInput {
-    readonly productId: string;
-    readonly ttlMs?: number;
+// ==== @byok-sdk/host dist/runs/agent-messages.d.ts ====
+import type { TenantId } from '@byok-sdk/kernel';
+import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessagePublishPlainPayload, type AgentMessagePublishSealedPayload, type AgentMessageServerContext } from '@byok-sdk/wire';
+import type { InboundRefusalReason } from '../refusals.js';
+export interface AgentMessageDecision {
+    readonly outcome: 'accepted' | 'held' | 'refused';
+    readonly reasonCode?: string;
 }
-// support
-export interface TaskPage {
-    readonly tasks: readonly TaskSnapshot[];
-    readonly nextCursor?: string;
-}
-// support
-export interface TaskListQuery {
-    readonly limit?: number;
-    readonly cursor?: string;
-}
-export interface ByokServer {
-    readonly wakes: {
-        schedule(input: WakeScheduleInput): Promise<WakeScheduleResult>;
-        cancel(dedupKey: string): Promise<boolean>;
-        pending(): Promise<readonly WakeRecord[]>;
-    };
-    hono: Hono;
-    pairing: {
-        createPairingCode(input: CreatePairingCodeInput): Promise<PairingCodeInfo>;
-    };
-    readonly executions: {
-        submit(input: AgentExecutionInput): Promise<EnqueuedOffer>;
-    };
-    dispatch(input: DispatchInput): Promise<TaskHandle>;
-    requestAgentContentRead(input: AgentContentReadRequest): Promise<void>;
-    enqueueAgentHomeProjection(input: AgentHomeProjectionRequest): Promise<AgentHomeProjectionStatusReadback>;
-    readAgentHomeProjection(deviceId: string, agentRef: AgentRef, requestId: string): Promise<AgentHomeProjectionStatusReadback | undefined>;
-    awaitAgentHomeProjection(deviceId: string, agentRef: AgentRef, requestId: string, options?: {
-        signal?: AbortSignal;
-    }): Promise<AgentHomeProjectionStatusReadback | undefined>;
-    tasks: {
-        attempt(taskId: string): Promise<TaskAttempt | undefined>;
-        approval(taskId: string): Promise<TaskApprovalRecord | undefined>;
-        get(taskId: string): Promise<TaskSnapshot | undefined>;
-        deviceTerminal(taskId: string): Promise<import('./terminal-result.js').DeviceTerminal | undefined>;
-        offer(taskId: string): Promise<import('./cloud.js').TaskOfferReadback | undefined>;
-        messageDraft(taskId: string, deviceId: string, agentRef: AgentRef, options?: {
-            after?: import('@byok-sdk/store').AgentMessageDraftCursor;
-            signal?: AbortSignal;
-        }): AsyncIterable<AgentMessageDraftEvent>;
-        agentMessage(taskId: string, deviceId: string, agentRef: AgentRef): Promise<import('./task-agent-message.js').TaskAgentMessage | undefined>;
-        messageDisposition(taskId: string, deviceId: string, payload: AgentMessagePublishPayload): Promise<AgentMessageDispositionPayload | undefined>;
-        cancel(taskId: string, reason?: string, options?: {
-            readonly ifUnclaimed?: true;
-        }): Promise<void>;
-        abandon(taskId: string, cause: import('@byok-sdk/store').TaskAbandonCause): Promise<void>;
-        approve(taskId: string, opts?: {
-            approvalId?: string;
-        }): Promise<void>;
-        reject(taskId: string, reason?: string, opts?: {
-            approvalId?: string;
-        }): Promise<void>;
-        events(taskId: string, options?: {
-            after?: string;
-            from?: 'state';
-            signal?: AbortSignal;
-        }): AsyncIterable<TaskEventEntry>;
-        readSteerRefusal(taskId: string, messageId: string): Promise<SteerRefusal | undefined>;
-        listSteerRefusals(taskId: string, options?: {
-            afterRevision?: number;
-            limit?: number;
-        }): Promise<readonly SteerRefusal[]>;
-        list(query?: TaskListQuery): Promise<TaskPage>;
-    };
-    blobs: {
-        uploadInputImage(input: UploadInputImage): Promise<InputImageBlobRef>;
-        getDownloadUrl(blobId: string): Promise<string | undefined>;
-    };
-    egress: {
-        get(deviceId: string, agentRef: AgentRef, eventId: string): Promise<AgentEgressReceipt | undefined>;
-    };
-    machines: {
-        list(): Promise<MachineInfo[]>;
-    };
-    events: {
-        subscribe(): AsyncIterable<ByokServerEvent>;
-    };
-    devices: {
-        revoke(deviceId: string): Promise<void>;
-    };
-    maintenance: {
-        runNow(): Promise<MaintenanceReport>;
-    };
-    close(): Promise<void>;
-    stats(): Promise<HubStats>;
-}
-export declare function createByokServer(opts: CreateByokServerOptions): ByokServer;
-// ==== @byok-sdk/host dist/task-agent-message.d.ts ====
-import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext } from '@byok-sdk/wire';
-// support
-export interface TaskAgentMessage {
-    readonly payload: AgentMessagePublishPayload;
+export interface AgentMessageInput<Payload> {
+    readonly tenant: TenantId;
+    readonly deviceId: string;
+    readonly taskId: string;
     readonly context: AgentMessageServerContext;
+    readonly payload: Payload;
+}
+export interface AgentMessageConsumers {
+    consume?(input: AgentMessageInput<AgentMessagePublishPlainPayload>): Promise<AgentMessageDecision>;
+    consumeSealed?(input: AgentMessageInput<AgentMessagePublishSealedPayload>): Promise<AgentMessageDecision>;
+}
+export interface AgentMessage {
+    readonly payload: AgentMessagePublishPayload;
     readonly disposition?: AgentMessageDispositionPayload;
+    readonly decidedAt?: string;
+}
+export declare class AgentMessageRefusedError extends Error {
+    readonly reason: InboundRefusalReason;
+    constructor(reason: InboundRefusalReason);
+}
+// ==== @byok-sdk/host dist/runs/approvals.d.ts ====
+import type { AttemptId } from '@byok-sdk/kernel';
+import { type Refusal } from '@byok-sdk/kernel/approval';
+import { type PayloadOf } from './rows.js';
+export type ApprovalRequest = PayloadOf<'task.await_approval'>;
+export interface WaitingApproval {
+    readonly attempt: AttemptId;
+    readonly request: ApprovalRequest;
+    readonly askedAt: string;
+}
+export declare class ApprovalRefusedError extends Error {
+    readonly refusal: Refusal;
+    constructor(refusal: Refusal);
+}
+// ==== @byok-sdk/host dist/runs/egress.d.ts ====
+import type { AgentEgressReliablePayload } from '@byok-sdk/wire';
+export interface EgressRecord {
+    readonly payload: AgentEgressReliablePayload;
+    readonly receiptId: string;
+    readonly recordedAt: string;
+}
+// ==== @byok-sdk/host dist/runs/facts.d.ts ====
+import type { RuntimeCapabilities } from '@byok-sdk/wire';
+export interface AttemptFacts {
+    readonly offeredAt: string;
+    readonly claimedAt?: string;
+    readonly firstOutputAt?: string;
+    readonly terminalAt?: string;
+    readonly capabilities?: RuntimeCapabilities;
+    readonly steerRefusals?: number;
+}
+// ==== @byok-sdk/host dist/runs/homes.d.ts ====
+import { type AgentId, type InstallationId, type TenantId } from '@byok-sdk/kernel';
+import { type ExtensionRowStore, type RowChange, type RowCheck } from '@byok-sdk/store';
+import { type AgentRef, type TerminalAgentHomeProjection } from '@byok-sdk/wire';
+export interface GivenHome {
+    readonly home: Home;
+    readonly check: RowCheck;
+}
+export declare class Home {
+    #private;
+    readonly installation: InstallationId;
+    private constructor();
+    static load(store: ExtensionRowStore, tenant: TenantId, installation: InstallationId, agent: AgentId): Promise<GivenHome | null>;
+    static fits(text: string): boolean;
+    get agent(): AgentId;
+    get text(): string;
+    get revision(): bigint;
+    get isThere(): boolean;
+    get refusedAt(): bigint | null;
+    get waitsSince(): bigint | null;
+    afterRun(check: RowCheck, offered: AgentRef, had: TerminalAgentHomeProjection | undefined, now: bigint): RowChange | null;
+}
+// ==== @byok-sdk/host dist/runs/rows.d.ts ====
+import type { Envelope } from '@byok-sdk/wire';
+// support
+export type PayloadOf<T extends Envelope['type']> = Extract<Envelope, {
+    type: T;
+}>['payload'];
+// ==== @byok-sdk/host dist/runs/runs.d.ts ====
+import { type AgentId, type AttemptId, type Change, type InstallationId, type Run, type RunId, type TenantId } from '@byok-sdk/kernel';
+import type { Verdict } from '@byok-sdk/kernel/approval';
+import { type Attempt, type Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
+import { type Command } from '@byok-sdk/kernel/run';
+import { type AgentMessageDraftStore, type Applied, type CoreStores, type DeviceDirectory, type Due, type RowChange, type RowCheck, type RunStore, type Step as StoredStep } from '@byok-sdk/store';
+import { type AgentContentReadPayload, type AgentContentReceiptPayload, type AgentEgressReliablePayload, type AgentHomeProjectionCompletionRequest, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentRef, type BlobRef, type E2eeKeyPackageAvailablePayload, type Envelope, type InputPreparationCompletionRequest, type InputPreparationReadback, type TaskOfferPayload } from '@byok-sdk/wire';
+import { type AgentMessage, type AgentMessageConsumers } from './agent-messages.js';
+import { type ApprovalRequest, type WaitingApproval } from './approvals.js';
+import { type EgressRecord } from './egress.js';
+import { type AttemptFacts } from './facts.js';
+import { type GivenHome, type Home } from './homes.js';
+import { type SteerPayload, type SteerRefusal } from './steers.js';
+import { type DeviceTerminal } from './terminal.js';
+import { type Work } from './work.js';
+export interface Added {
+    readonly checks?: readonly RowCheck[];
+    readonly rows?: readonly RowChange[];
+    readonly work?: readonly Work[];
+}
+export type Join = (change: Change) => Added | Promise<Added>;
+export interface Followed {
+    readonly store: RunStore;
+    readonly tenant: TenantId;
+    readonly step: StoredStep;
+    readonly said?: Envelope;
+    readonly change: Change;
+    readonly added: Added;
+    readonly now: bigint;
+}
+export interface Follower {
+    follow(step: Followed): Added | Promise<Added>;
+    home?(store: RunStore, tenant: TenantId, home: Home, now: bigint): readonly RowChange[] | Promise<readonly RowChange[]>;
+}
+export type Step = {
+    readonly kind: 'submit';
+    readonly work: Work;
+} | {
+    readonly kind: 'execute';
+    readonly run: RunId;
+    readonly command: Command;
+};
+export interface Cleaned {
+    readonly next: Due | null;
+    readonly failed: readonly Failure[];
+}
+export interface Failure {
+    readonly due: Due;
+    readonly error: unknown;
+}
+export declare class Runs {
+    #private;
+    readonly store: RunStore;
+    readonly follower: Follower | undefined;
+    constructor(
+    store: RunStore, options: {
+        readonly devices: Pick<DeviceDirectory, 'get'>;
+        readonly drafts: Pick<AgentMessageDraftStore, 'delete'>;
+        readonly board: Pick<CoreStores['board'], 'remove'>;
+        readonly follower?: Follower;
+        readonly agentMessage?: AgentMessageConsumers;
+    });
+    submit(tenant: TenantId, work: Work, now: bigint): Promise<Applied>;
+    apply(tenant: TenantId, step: Step, now: bigint, join?: Join): Promise<Applied>;
+    report(tenant: TenantId, attempt: AttemptId, command: AttemptCommand, now: bigint, said?: Envelope): Promise<Applied>;
+    cancel(tenant: TenantId, run: RunId, reason: string, now: bigint): Promise<Applied>;
+    retire(tenant: TenantId, installation: InstallationId, cause: string, now: bigint): Promise<void>;
+    get(tenant: TenantId, run: RunId): Promise<Run | null>;
+    attempt(tenant: TenantId, attempt: AttemptId): Promise<Attempt | null>;
+    facts(tenant: TenantId, attempt: AttemptId): Promise<AttemptFacts | null>;
+    offer(tenant: TenantId, attempt: AttemptId): Promise<TaskOfferPayload | null>;
+    terminal(tenant: TenantId, attempt: AttemptId): Promise<DeviceTerminal | null>;
+    approval(tenant: TenantId, attempt: AttemptId): Promise<WaitingApproval | null>;
+    awaitApproval(tenant: TenantId, attempt: AttemptId, request: ApprovalRequest, now: bigint): Promise<Applied>;
+    resolveApproval(tenant: TenantId, attempt: AttemptId, approvalId: string, verdict: Verdict): Promise<Applied>;
+    decideApproval(tenant: TenantId, attempt: AttemptId, approvalId: string, verdict: Verdict, now: bigint): Promise<Applied>;
+    steer(tenant: TenantId, attempt: AttemptId, steer: SteerPayload, now: bigint): Promise<string>;
+    refuseSteer(tenant: TenantId, attempt: AttemptId, message: string, reason: string, now: bigint): Promise<Applied | 'unknown'>;
+    steerRefusals(tenant: TenantId, attempt: AttemptId, after: number, limit: number): Promise<readonly SteerRefusal[]>;
+    publish(tenant: TenantId, attempt: Attempt, payload: AgentMessagePublishPayload, now: bigint): Promise<{
+        readonly applied: Applied;
+        readonly outcome: AgentMessageDispositionPayload['outcome'];
+    }>;
+    agentMessage(tenant: TenantId, attempt: AttemptId): Promise<AgentMessage | null>;
+    hold(tenant: TenantId, id: AttemptId, blob: BlobRef): Promise<void>;
+    firstOutput(tenant: TenantId, attempt: AttemptId, now: bigint): Promise<void>;
+    giveHome(tenant: TenantId, installation: InstallationId, agent: AgentId, text: string, now: bigint): Promise<GivenHome>;
+    completeHomeProjection(tenant: TenantId, installation: InstallationId, receipt: AgentHomeProjectionCompletionRequest, now: bigint): Promise<AgentHomeProjectionReadback>;
+    prepareInput(tenant: TenantId, installation: InstallationId, preparation: AgentInputPreparationPayload, now: bigint): Promise<InputPreparationReadback>;
+    inputPreparation(tenant: TenantId, installation: InstallationId, agent: AgentRef, requestId: string): Promise<InputPreparationReadback | undefined>;
+    completeInputPreparation(tenant: TenantId, installation: InstallationId, receipt: InputPreparationCompletionRequest, now: bigint): Promise<InputPreparationReadback>;
+    prunePreparations(keepMs: bigint, now: bigint): Promise<void>;
+    readContent(tenant: TenantId, installation: InstallationId, read: AgentContentReadPayload, now: bigint): Promise<Applied>;
+    completeContentRead(tenant: TenantId, installation: InstallationId, receipt: AgentContentReceiptPayload, now: bigint): Promise<Applied | 'unknown' | 'mismatch' | 'conflict'>;
+    contentReceipt(tenant: TenantId, installation: InstallationId, agent: AgentRef, requestId: string): Promise<AgentContentReceiptPayload | null>;
+    recordEgress(tenant: TenantId, installation: InstallationId, event: AgentEgressReliablePayload, now: bigint): Promise<Applied | 'conflict'>;
+    egress(tenant: TenantId, installation: InstallationId, agent: AgentRef, eventId: string): Promise<EgressRecord | null>;
+    notifyKeyPackage(tenant: TenantId, installation: InstallationId, notice: E2eeKeyPackageAvailablePayload, now: bigint): Promise<Applied>;
+    forgetDevice(tenant: TenantId, installation: InstallationId): Promise<void>;
+    assertCapable(tenant: TenantId, installation: InstallationId, required: readonly string[]): Promise<void>;
+    advance(now: bigint): Promise<readonly Failure[]>;
+    nextWake(): Promise<bigint | null>;
+    clean(keepMs: bigint, now: bigint, options?: {
+        readonly after?: Due;
+        readonly limit?: number;
+    }): Promise<Cleaned>;
+    redact(tenant: TenantId, id: RunId): Promise<boolean>;
+}
+// ==== @byok-sdk/host dist/runs/steers.d.ts ====
+import { type AttemptId } from '@byok-sdk/kernel';
+import { type PayloadOf } from './rows.js';
+export type SteerPayload = PayloadOf<'task.steer'>;
+export interface SteerRefusal {
+    readonly message: string;
+    readonly reason: string;
+    readonly recordedAt: string;
+    readonly revision: number;
+}
+export type SteerRejection = 'task_terminal' | 'task_not_running' | 'steer_unsupported_runtime';
+export declare class SteerNotTakenError extends Error {
+    readonly attempt: AttemptId;
+    readonly code: SteerRejection;
+    constructor(attempt: AttemptId, code: SteerRejection);
+}
+export declare class SteerReusedError extends Error {
+    readonly steer: string;
+    constructor(steer: string);
+}
+// ==== @byok-sdk/host dist/runs/terminal.d.ts ====
+import { type Envelope } from '@byok-sdk/wire';
+export interface DeviceTerminal {
+    readonly envelope: Extract<Envelope, {
+        type: 'task.complete' | 'task.fail' | 'task.decline' | 'task.cancelled';
+    }>;
+    readonly recordedAt: string;
+}
+// ==== @byok-sdk/host dist/runs/work.d.ts ====
+import { type Home, type InstallationId, type Retry, type RunId } from '@byok-sdk/kernel';
+import { type AgentMessageServerContext, type HostOfferPlainPayload, type HostOfferSealedPayload, type TaskOfferPayload } from '@byok-sdk/wire';
+export interface Work {
+    readonly run: RunId;
+    readonly installation: InstallationId;
+    readonly offer: HostOfferPlainPayload | HostOfferSealedPayload;
+    readonly messageContext?: AgentMessageServerContext;
+    readonly home: Home;
+    readonly wait: bigint;
+    readonly retry: Retry;
+}
+export interface RunRequest {
+    readonly offer: TaskOfferPayload;
+    readonly messageContext?: AgentMessageServerContext;
+}
+export declare function readRequest(request: string): RunRequest;
+// ==== @byok-sdk/host dist/schedule.d.ts ====
+import { type RoutineScheduleFields } from '@byok-sdk/wire';
+export declare class ScheduleUnfitError extends Error {
+    constructor(message: string);
+}
+export declare class Schedule {
+    #private;
+    readonly fields: RoutineScheduleFields;
+    private constructor();
+    static of(fields: RoutineScheduleFields): Schedule;
+    next(now: bigint): bigint;
+    local(at: bigint): string;
+    toJSON(): RoutineScheduleFields;
 }
 // ==== @byok-sdk/host dist/task-assertion.d.ts ====
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
 import { type ToolsetId } from '@byok-sdk/wire';
-import { type AuthenticatedTaskAssertion } from './device-assertion-auth.js';
-// support
 export interface HostMcpTaskContextOptions {
     readonly enabled: true;
     readonly replay?: DeviceAssertionReplayAuthority;
 }
-// support
 export interface VerifyHostMcpTaskAssertionInput {
     readonly assertion: unknown;
     readonly issuer: string;
@@ -2089,7 +1161,6 @@ export interface VerifyHostMcpTaskAssertionInput {
     readonly toolset: ToolsetId;
     readonly readerDefaultToolset?: true;
 }
-// support
 export type HostMcpTaskAssertionErrorCode = 'task_context_disabled' | 'assertion_missing' | 'assertion_invalid' | 'assertion_audience_mismatch' | 'assertion_predates_server' | 'assertion_replayed' | 'replay_store_unavailable' | 'task_inactive' | 'toolset_not_offered';
 export declare class HostMcpTaskAssertionError extends Error {
     readonly code: HostMcpTaskAssertionErrorCode;
@@ -2097,292 +1168,3 @@ export declare class HostMcpTaskAssertionError extends Error {
         readonly cause?: unknown;
     });
 }
-export declare function verifyHostMcpTaskAssertion(server: object, input: VerifyHostMcpTaskAssertionInput): Promise<AuthenticatedTaskAssertion>;
-// ==== @byok-sdk/host dist/terminal-result.d.ts ====
-import { type AgentRef, type BlobRef, type ClaimedExecutor, type Envelope, type TaskDeclineCodeReading, type TaskFailPayload, type TaskFailureReading, type TerminalAgentHomeMemoryChange, type TerminalAgentHomeProjection, type TerminalInferenceUsage, type TerminalPreparedObservation, type TerminalResidentMemoryOverLimit } from '@byok-sdk/wire';
-import { type ParsedTerminalReceipt } from '@byok-sdk/store';
-// support
-declare const DEVICE_TERMINAL_TYPES: readonly ['task.complete', 'task.fail', 'task.decline', 'task.cancelled'];
-export interface DeviceTerminal {
-    readonly envelope: Extract<Envelope, {
-        type: (typeof DEVICE_TERMINAL_TYPES)[number];
-    }>;
-    readonly recordedAt: string;
-}
-export declare function parseCanonicalTerminalReceipt(taskId: string, body: string): ParsedTerminalReceipt | undefined;
-// support
-export interface TerminalResult {
-    readonly taskId: string;
-    readonly executor?: ClaimedExecutor;
-    readonly recovery?: TaskFailPayload['recovery'];
-    readonly state: 'complete' | 'failed' | 'cancelled';
-    readonly agentRef?: AgentRef;
-    readonly agentHomeProjection?: TerminalAgentHomeProjection;
-    readonly agentHomeMemoryChange?: TerminalAgentHomeMemoryChange;
-    readonly residentMemoryOverLimit?: TerminalResidentMemoryOverLimit;
-    readonly summary?: string;
-    readonly finalMessage?: string;
-    readonly sessionRef?: string;
-    readonly artifactRefs?: readonly BlobRef[];
-    readonly document?: unknown;
-    readonly usage?: TerminalInferenceUsage;
-    readonly preparedObservation?: TerminalPreparedObservation;
-    readonly reason?: string;
-    readonly code?: TaskDeclineCodeReading['code'];
-    readonly reportedCode?: string;
-    readonly terminalCause?: string;
-    readonly retryable?: boolean;
-    readonly failure?: TaskFailureReading;
-    readonly recordedAt: string;
-}
-// ==== @byok-sdk/host dist/types.d.ts ====
-import type { CapabilityFlag, HarnessInfo, BYOK_CAPABILITIES_PATH } from '@byok-sdk/wire';
-import type { TaskState } from '@byok-sdk/kernel';
-import type { AgentContentReadPayload, AgentEgressPolicy, AgentEgressReliablePayload, AgentEventOrUnknown, AgentHomeAccess, AgentHomeProjectionPayload, AgentHomeProjectionReadback, AgentMemorySelection, AgentMessageEgressRequirement, AgentMessagePublishPlainPayload, AgentMessageServerContext, AgentRef, BlobRef, ClaimedExecutor, ExecutionTarget, InputImageBlobRef, RuntimeCapabilities, SkillId, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskDeclineCodeReading, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalProjectionSelection, ToolsetId } from '@byok-sdk/wire';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { MaintenanceReport, RetentionPolicy, TaskAbandonCause } from '@byok-sdk/store';
-import type { TokenSigner } from './auth/tokens.js';
-import type { InboundRefusalReason } from './inbound.js';
-import type { WakeConsumer } from '@byok-sdk/store';
-import type { RateLimiterOptions } from '@byok-sdk/store';
-import type { ByokServerStorage } from '@byok-sdk/store';
-import type { HostMcpTaskContextOptions } from './task-assertion.js';
-// support
-export interface UploadInputImage {
-    readonly bytes: Uint8Array;
-    readonly contentType: InputImageBlobRef['mediaType'];
-}
-export interface CreateByokServerOptions {
-    maintenance?: {
-        readonly policy?: Partial<RetentionPolicy>;
-        readonly intervalMs?: number;
-        readonly limit?: number;
-    };
-    productId: string;
-    storage: ByokServerStorage;
-    wake?: WakeConsumer;
-    longPollHoldMs?: number;
-    presenceTtlMs?: number;
-    maxBlobSizeBytes?: number;
-    tokenSigner?: TokenSigner;
-    rateLimit?: RateLimiterOptions;
-    readonly publicRouteLimiter?: (route: import('./cloud.js').LimitedPublicRoute | {
-        readonly method: 'GET';
-        readonly path: typeof BYOK_CAPABILITIES_PATH;
-    }, request: Request) => boolean | Promise<boolean>;
-    healthzRoute?: boolean;
-    agentMessage?: {
-        consume(input: {
-            readonly tenant: TenantId;
-            readonly deviceId: string;
-            readonly taskId: string;
-            readonly context: AgentMessageServerContext;
-            readonly payload: AgentMessagePublishPlainPayload;
-        }): Promise<{
-            readonly outcome: 'accepted' | 'held' | 'refused';
-            readonly reasonCode?: string;
-        }>;
-    };
-    hostMcpTaskContext?: HostMcpTaskContextOptions;
-}
-// support
-interface DispatchInputBase {
-    taskId?: string;
-    instruction: string;
-    target: ExecutionTarget;
-    images?: InputImageBlobRef[];
-    deviceId: string;
-    requiredToolsets?: ToolsetId[];
-    requiredSkills?: SkillId[];
-    egressPolicy?: AgentEgressPolicy;
-    messageEgress?: AgentMessageEgressRequirement;
-    terminalProjection?: TerminalProjectionSelection;
-    homeAccess?: AgentHomeAccess;
-    agentMemory?: AgentMemorySelection;
-    agentMessageContext?: AgentMessageServerContext;
-}
-// support
-export interface AgentResumeDispatchInput extends DispatchInputBase {
-    agentRef: AgentRef;
-    sessionRef: string;
-}
-// support
-export type DispatchInput = AgentResumeDispatchInput;
-// support
-export interface AgentContentReadRequest {
-    readonly deviceId: string;
-    readonly payload: AgentContentReadPayload;
-}
-export interface AgentHomeProjectionRequest {
-    readonly deviceId: string;
-    readonly payload: AgentHomeProjectionPayload;
-}
-// support
-export type AgentHomeProjectionStatusReadback = AgentHomeProjectionReadback;
-// support
-export interface AgentEgressReceipt {
-    readonly deviceId: string;
-    readonly payload: AgentEgressReliablePayload;
-    readonly receiptId: string;
-    readonly recordedAt: string;
-}
-// support
-export interface TaskResult {
-    state: Extract<TaskState, 'Complete' | 'Failed' | 'Cancelled'>;
-    summary?: string;
-    finalMessage?: string;
-    sessionRef?: string;
-    artifactRefs?: BlobRef[];
-    agentHomeMemoryChange?: TerminalAgentHomeMemoryChange;
-    reason?: string;
-    code?: TaskDeclineCodeReading['code'];
-    reportedCode?: string;
-    retryable?: boolean;
-    failure?: TaskFailureReading;
-    document?: unknown;
-}
-export type ServerTaskEvent = {
-    kind: 'state';
-    state: TaskState;
-    at: string;
-} | {
-    kind: 'agent';
-    event: AgentEventOrUnknown;
-} | {
-    kind: 'artifact';
-    artifact: Extract<TaskArtifactPayload, {
-        sealed?: undefined;
-    }>;
-} | {
-    kind: 'await_approval';
-    summary: string;
-    approvalId: string;
-}
- | {
-    kind: 'steer_refused';
-    messageId: string;
-    reason: SteerRefusalReasonReading;
-    at: string;
-} | {
-    kind: 'error';
-    reason: string;
-    retryable?: boolean;
-};
-export interface TaskEventEntry {
-    readonly cursor: string;
-    readonly event: ServerTaskEvent;
-}
-export declare class TaskEventsUnavailableError extends Error {
-    readonly taskId: string;
-    readonly reason: 'cursor_unknown';
-    constructor(taskId: string, reason: 'cursor_unknown');
-}
-// support
-export interface SteerRefusal {
-    readonly messageId: string;
-    readonly reason: SteerRefusalReasonReading;
-    readonly at: string;
-    readonly revision: number;
-}
-// support
-export interface TaskHandle {
-    readonly taskId: string;
-    events(): AsyncIterable<ServerTaskEvent>;
-    cancel(reason?: string): Promise<void>;
-    abandon(cause: TaskAbandonCause): Promise<void>;
-    approve(opts?: {
-        approvalId?: string;
-    }): Promise<void>;
-    reject(reason?: string, opts?: {
-        approvalId?: string;
-    }): Promise<void>;
-    steer(text: string, options?: {
-        readonly images?: readonly InputImageBlobRef[];
-    }): Promise<{
-        readonly messageId: string;
-    }>;
-    result(): Promise<TaskResult>;
-}
-export interface MachineInfo {
-    deviceId: string;
-    deviceName: string;
-    connected: boolean;
-    lastSeen?: string;
-    clientVersion?: string;
-    harnesses?: readonly HarnessInfo[];
-    configuredToolsets?: readonly string[];
-    readonly capabilities?: readonly CapabilityFlag[];
-}
-export interface TaskSnapshot {
-    taskId: string;
-    state: TaskState;
-    deviceId?: string;
-    sessionRef?: string;
-    agentRef: AgentRef;
-    createdAt: string;
-    updatedAt: string;
-    terminalAt?: string;
-    result?: TaskResult;
-    pendingApprovalId?: string;
-    claimedExecutor?: ClaimedExecutor;
-    claimedRuntimeCapabilities?: RuntimeCapabilities;
-}
-// support
-export type ByokServerEvent = {
-    readonly kind: 'maintenance.completed';
-    readonly report: MaintenanceReport;
-} | {
-    readonly kind: 'maintenance.failed';
-    readonly report: MaintenanceReport;
-} | {
-    readonly kind: 'maintenance.failed';
-    readonly errorCode: string;
-} | {
-    kind: 'task.created';
-    taskId: string;
-    at: string;
-} | {
-    kind: 'task.state';
-    taskId: string;
-    state: TaskState;
-    at: string;
-    claimedExecutor?: ClaimedExecutor;
-}
- | ({
-    kind: 'task.approval_resolved';
-    taskId: string;
-    at: string;
-} & Pick<TaskApprovalResolvedPayload, 'approvalId' | 'decision' | 'resolvedBy'>)
- | {
-    kind: 'device.rate_limited';
-    deviceId: string;
-    at: string;
-};
-// support
-export interface HubStats {
-    connectedDeviceCount: number;
-    taskCountsByState: Record<TaskState, number>;
-    envelopesIn: number;
-    dedupDrops: number;
-    rateLimitEvents: number;
-    inboundRefusals: Record<InboundRefusalReason, number>;
-    uptimeMs: number;
-}
-// support
-export type AgentMessageDraftEvent = {
-    readonly kind: 'append';
-    readonly revision: number;
-    readonly offset: number;
-    readonly text: string;
-} | {
-    readonly kind: 'overflow';
-    readonly revision: number;
-    readonly byteCount: number;
-} | {
-    readonly kind: 'gap';
-    readonly revision: number;
-} | {
-    readonly kind: 'ended';
-} | {
-    readonly kind: 'discarded';
-};

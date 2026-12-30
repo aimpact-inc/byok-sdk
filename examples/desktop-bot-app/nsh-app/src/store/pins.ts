@@ -6,7 +6,8 @@ import { signal, Storage, untracked } from "nsh";
  * in the conversation. Pins are kept on this device (`Storage`), by Bot; a pin is the owner's way to look, not the Bot's
  * data, so it never reaches the Host.
  */
-const STORAGE_KEY = "board-pins";
+// 0.57 has its pins under "board-pins". They name its threads, and it needs them again when the user goes back.
+const STORAGE_KEY = "board-pins-v2";
 /** At most this many reports per Bot: the strip keeps room for the documents opened beside them. */
 export const BOARD_MAX = 3;
 

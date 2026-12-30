@@ -3,20 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../../clock.js';
-import { createByokCloud, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
-import { capabilityDeclarationForPorts } from '../../../../../host/src/capabilities.js';
-import { createInProcessMailboxWake } from '../../in-process-wake.js';
+import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import type { CloudStores } from '../../ports.js';
 import {
-  ackAndCollectMailbox,
-  conformanceMailbox,
   runAgentMessageDraftConformance,
   runCloudConformance,
   runCoreConformance,
   runDeviceAssertionReplayConformance,
   runPairingSimulatorConformance,
   type CloudCompositionFactory,
-  type ConformanceHostOptions,
   type CoreCompositionFactory,
   type PairingSimulatorCompositionFactory,
 } from '@byok-sdk/conformance';
@@ -38,17 +33,12 @@ function openComposition() {
   const clock = createMutableClock();
   const crypto = createWebCrypto();
   const composition = createSqliteEmbeddedStores({ path: database.path }, { clock, crypto });
-  const { core, blobContentProxy, proofReceiptAuthority } = composition;
   // A Host composes its own limiter; the suites need one that admits everything.
   const cloud: CloudStores = { ...composition.cloud, rateLimiter: { consume: async () => ({ allowed: true }) } };
   return {
     composition: { ...composition, cloud },
     clock,
-    host: (): ConformanceHostOptions => ({
-      core, cloud, blobContentProxy, clock, crypto,
-      proofReceiptRetention: { authority: proofReceiptAuthority },
-      capabilities: capabilityDeclarationForPorts({ blobContentProxy }),
-    }),
+    crypto,
     now: () => clock.now().toISOString(),
     advanceTime: (ms: number) => clock.advance(ms),
     dispose: async () => {
@@ -67,31 +57,22 @@ const coreFactory: CoreCompositionFactory = {
 
 const cloudFactory: CloudCompositionFactory = {
   create() {
-    const { composition, host, now, advanceTime, dispose } = openComposition();
+    const { composition, now, advanceTime, dispose } = openComposition();
     const stores = composition.cloud;
     return {
       presence: composition.core.presence,
       // The embedded server composes no durable replay ledger; its Host keeps one in the process.
       replay: new ProcessLocalDeviceAssertionReplayAuthority(),
       stores: {
-        approvals: stores.approvals,
         agentMessageDraft: stores.agentMessageDraft,
         devices: stores.devices,
         pairingCodes: stores.pairingCodes,
         pairing: stores.pairing,
         nonces: stores.nonces,
-        dedup: stores.dedup,
-        tasks: stores.tasks,
-        steerRefusals: stores.steerRefusals,
-        cancellations: stores.cancellations,
-        receipts: stores.receipts,
-        egress: stores.egress,
         proofReceipts: stores.proofReceipts,
         blobs: stores.blobs,
         rateLimiter: stores.rateLimiter,
-        taskArchive: stores.taskArchive,
       },
-      host,
       now,
       advanceTime,
       landBlobBytes: async ({ grant, bytes }) => {
@@ -104,46 +85,39 @@ const cloudFactory: CloudCompositionFactory = {
           ...observation,
         });
       },
-      retireCancellationDelivery: (tenant, deviceId) =>
-        ackAndCollectMailbox(composition.core.mailbox, tenant, deviceId),
-      mailbox: conformanceMailbox(composition.core),
-      // No failMailboxExpiry: this composition holds its file EXCLUSIVE, and its
-      // retirement is one coordinator transaction that any throw rolls back.
-      // Every SQLite write is one serialized transaction: nothing interleaves with a retirement.
-      holdMailboxExpiry: async () => async () => undefined,
       dispose,
     };
   },
 };
 
-/** A durable store from a fresh embedded composition, one temp file per case. */
-function sqliteStore<T>(pick: (stores: ReturnType<typeof openComposition>['composition']) => T) {
-  const { composition, clock, host, advanceTime, dispose } = openComposition();
-  return { store: pick(composition), clock, host, advanceTime, dispose };
-}
-
 /**
  * The SDK mounts no admin route, so pairing codes, presence and revocation come
- * from the cloud's in-process control plane. Presence throttling is off: the
+ * from the `App` in this process. Presence throttling is off: the
  * suite asserts what the surface accepts, and a 429 would be timing.
  */
 const simulatorFactory: PairingSimulatorCompositionFactory = {
   create() {
-    const { host, clock, dispose } = openComposition();
+    const { composition, clock, crypto, dispose } = openComposition();
+    const { core, cloud: stores, blobContentProxy, proofReceiptAuthority } = composition;
     const tenant = tenantId('pairing-simulator');
-    const cloud = createByokCloud({
-      ...host(),
-      mailboxWake: createInProcessMailboxWake(),
+    const app = new App({
+      runs: new Runs(composition.runs, { devices: stores.devices, drafts: stores.agentMessageDraft, board: composition.core.board }),
+      core,
+      stores,
+      blobContentProxy,
+      proofReceiptRetention: { authority: proofReceiptAuthority },
+      clock,
+      crypto,
       tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
       presenceMinimumIntervalMs: 0,
     });
     return {
-      baseUrl: 'http://cloud.test',
-      fetch: async (input, init) => cloud.fetch(new Request(input, init)),
-      createPairingCode: async () => (await cloud.createPairingCode(tenant, { productId: 'conformance-product' })).code,
+      baseUrl: 'http://host.test',
+      fetch: async (input, init) => app.fetch(new Request(input, init)),
+      createPairingCode: async () => (await app.createPairingCode(tenant, { productId: 'conformance-product' })).code,
       host: {
-        listPresence: () => cloud.listPresence(tenant),
-        revokeDevice: (deviceId) => cloud.revokeDevice(tenant, deviceId),
+        listPresence: () => app.listPresence(tenant),
+        revokeDevice: (deviceId) => app.revokeDevice(tenant, deviceId),
       },
       dispose,
     };
@@ -155,5 +129,11 @@ if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
   runCloudConformance('server SQLite embedded', cloudFactory);
   runDeviceAssertionReplayConformance('server process-local', { create: () => ({ replay: new ProcessLocalDeviceAssertionReplayAuthority() }) });
   runPairingSimulatorConformance('server SQLite embedded', simulatorFactory);
-  runAgentMessageDraftConformance('server SQLite embedded', { create: () => sqliteStore((stores) => stores.cloud.agentMessageDraft) });
+  runAgentMessageDraftConformance('server SQLite embedded', {
+    create: () => {
+      const { composition, clock, advanceTime, dispose } = openComposition();
+      const { runs: store, core, cloud, proofReceiptAuthority } = composition;
+      return { store: cloud.agentMessageDraft, process: { store, core, cloud, proofReceiptAuthority }, clock, advanceTime, dispose };
+    },
+  });
 }

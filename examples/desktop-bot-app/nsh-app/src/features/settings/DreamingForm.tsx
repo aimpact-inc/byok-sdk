@@ -6,16 +6,16 @@ import type { DreamingSetting, HostSettings } from "../../../../src/host/setting
 import { toBridgeCallError } from "../../bridge.ts";
 import { groupByAgent, modelName } from "./modelGroups.ts";
 import { Row } from "./SettingsLayout.tsx";
-import { Select, Switch } from "../../ui/index.ts";
+import { Select } from "../../ui/index.ts";
 
 /** The Select value for "each Bot's own AI": an empty `models` list, so a dream takes the Bot's own template. */
 const EACH_BOT = "";
 
 /**
- * The rows of Settings › General's overnight memory section (settings review 2026-12-10): the switch and which AI
- * tidies, each saved the moment it changes; K8 reads them when the app next starts, which the last row says. The
- * value starts from `saved` when the form mounts (each settings load mounts a new form); a save keeps it. While
- * `reading`, the controls wait: the read in flight mounts a new form from a value that may predate a save.
+ * The row of Settings › General's overnight memory section: which AI tidies, for all Bots, saved the moment it changes.
+ * Whether a Bot tidies its memory, and when, is in the settings of the Bot (`BotMemoryPanel`). The value starts from
+ * `saved` when the form mounts (each settings load mounts a new form); a save keeps it. While `reading`, the control
+ * waits: the read in flight mounts a new form from a value that may predate a save.
  */
 export function DreamingForm(props: {
   saved: () => DreamingSetting;
@@ -73,33 +73,21 @@ export function DreamingForm(props: {
       ...departed,
     ];
   };
-  const locked = () => busy() || props.reading;
 
   return (
     <View testID="settings-dreaming-form">
-      <Row label={t("dreaming.enabled")}>
-        <Switch
-          testID="settings-dreaming-switch"
-          accessibilityLabel={t("dreaming.enabled")}
-          checked={value().enabled}
-          disabled={locked()}
-          onChange={(enabled) => void save({ ...value(), enabled })}
+      <Row label={t("dreaming.models")}>
+        <Select
+          testID="settings-dreaming-model"
+          accessibilityLabel={t("dreaming.models")}
+          items={items()}
+          value={chosen()}
+          disabled={busy() || props.reading}
+          onValueChange={(model) => {
+            if (model !== null && model !== chosen()) void save({ models: model === EACH_BOT ? [] : [model] });
+          }}
         />
       </Row>
-      <If when={value().enabled}>
-        <Row label={t("dreaming.models")}>
-          <Select
-            testID="settings-dreaming-model"
-            accessibilityLabel={t("dreaming.models")}
-            items={items()}
-            value={chosen()}
-            disabled={locked()}
-            onValueChange={(model) => {
-              if (model !== null && model !== chosen()) void save({ ...value(), models: model === EACH_BOT ? [] : [model] });
-            }}
-          />
-        </Row>
-      </If>
       <View testID="settings-dreaming-status" role="region" accessibilityLiveRegion="polite" class="py-3">
         <If
           when={saveError()}

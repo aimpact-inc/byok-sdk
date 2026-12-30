@@ -1279,7 +1279,7 @@ import type { OutboundStatus } from './outbound-settlement.js';
 import { type DaemonTaskSettlement } from './task-settlement.js';
 import type { RuntimeObservation } from '@byok-sdk/runtime';
 import { type ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { AgentEgressPolicy, RuntimeId } from '@byok-sdk/wire';
+import type { AgentEgressPolicy, AgentHomeAccess, RuntimeId } from '@byok-sdk/wire';
 import type { HostReservedToolsetConfig, McpToolsetConfig, McpToolsetConnectionResolver, McpToolsetObservation, McpToolsetRegistryStatus, McpToolsetReloadReceipt, RuntimeAdapter, SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '@byok-sdk/runtime';
 import { type AgentHomeExecutionStatus, type AgentHomeProjection } from '../agent-home.js';
 import type { AgentRef } from '../agent-home.js';
@@ -1339,6 +1339,7 @@ export interface DaemonConfig {
     resolveOfferOptions?: (offer: {
         readonly taskId: string;
         readonly agentRef: AgentRef;
+        readonly homeAccess?: AgentHomeAccess;
     }) => DaemonOfferOptions | undefined;
     nativeSessions?: boolean;
     nativeAssetRoot?: string;

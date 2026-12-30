@@ -1,459 +1,622 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { HostOfferPlainPayloadSchema } from '@byok-sdk/wire/internal';
-import type { AgentExecutionInput } from '@byok-sdk/host';
-import {
-  type ExecutionTemplate,
-  type Routine,
-  occurrenceIntentKey,
-  setLifecycle,
-} from '@byok-sdk/host';
-import { HostLedger } from '@byok-sdk/host/node';
-import { hash } from '@byok-sdk/kernel';
-import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
-import { template } from './k4-fixtures.test-support';
-import { testProviderOptions } from './provider-options.test-support';
-import { botLedgerOptions } from './compaction';
-import { DEFAULT_DREAM_MAX_DURATION_MS, DREAM_WAIT_MS, dreamPolicy, reconcileDreamRoutines, syncDreams } from './dream';
-import { DEFAULT_INSTRUCTION_MAX_BYTES } from './rules/context';
-import { BotCollaboration, type BotOptions } from './host';
-import { stateOf } from './model';
-import { BOT_DREAM, botRoutines, routineCalendar } from './routines';
-import { deliverRoutine, routineOf, seedRoutine } from './routines.test-support';
-import { TENANT_A, createHarness } from '../../host/src/__tests__/cloud/support/harness';
-import { seedCollaboration } from './commit-vectors.test-support';
-import { historyRowFromTurn } from './rules/context';
-import { OFFER_WAIT_MS } from './rules/sync';
-import { mainThreadId } from './rules/threads';
+import type { RunStore } from '@byok-sdk/store';
+import { serverTenantId } from '@byok-sdk/store/sqlite';
+import { afterEach, describe, expect, it } from 'vitest';
+import { digestOf } from './content/index.js';
+import { Dreaming, botId, threadId, turnId } from './index.js';
+import { DIRECT_OWNER, type DreamRecord, type Nightly, REPORT_MS, asksOf, dreamKey } from './rules/index.js';
+import { BOT, DAY_MS, MAIN, OTHER, OWNER, type Offered, PROFILE, Stage, TENANT, breaking, opens } from './turns/__tests__/stage.js';
 
-let fixture: TestHost | undefined, bot: BotCollaboration | undefined, clock = 0;
-afterEach(async () => { await bot?.close(); await fixture?.close(); bot = fixture = undefined; });
-const ZONE = 'Asia/Hong_Kong';
-const WINDOW_START = Date.UTC(2026, 0, 1), WINDOW_END = WINDOW_START + 1000;
-function offlineDream(nativeSessions?: boolean, harnessOnly = false): AgentExecutionInput {
-  const ledger = new HostLedger(':memory:', TENANT_A), models = { default: template('device') }, policy = dreamPolicy({ timeZone: ZONE, nativeSessions })!;
-  ledger.transaction(s => {
-    const state = stateOf(s.application); seedCollaboration(state); state.turns.t1!.status = 'succeeded';
-    if (harnessOnly) {
-      state.team.bots.main!.execution.payload = { ...state.team.bots.main!.execution.payload, target: { lane: 'harness', harnessId: 'test-harness', selection: { mode: 'device-default' } } };
-    }
-    reconcileDreamRoutines(s, policy, models, WINDOW_START);
-    const routine = Object.values(s.routines)[0]!, key = 'dream-key';
-    s.occurrences[key] = { key, routineId: routine.definition.id, definitionVersion: 1, trigger: { kind: 'scheduled', plannedAt: WINDOW_END },
-      wakeKey: 'wake', recordedAt: WINDOW_END, nextAt: null, hook: {}, attempts: 0 };
-    state.dreams!.open[key] = { botId: 'main', windowEnd: WINDOW_END };
-    syncDreams(s, { tenant: TENANT_A, policy, models, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, now: WINDOW_END, refused: () => false, historyMode: false });
-  });
-  const execution = ledger.snapshot().intents[hash(occurrenceIntentKey('dream-key'))]!.execution as AgentExecutionInput;
-  ledger.close(); return execution;
+const HOUR = 60 * 60 * 1000;
+const NOW = Date.parse('2026-01-01T00:00:00Z');
+const utc: Nightly = { hour: 3, minute: 0, tz: 'UTC' };
+/** The first night of `utc`. */
+const FIRST = NOW + 3 * HOUR;
+
+let stage: Stage;
+afterEach(() => stage.dispose());
+
+const nights = () => new Dreaming(stage.turns.bots);
+const at = (time: number) => stage.clock.set(new Date(time));
+
+async function begin({ schedule = utc, start = NOW }: { readonly schedule?: Nightly; readonly start?: number } = {}): Promise<void> {
+  stage = await Stage.open({ at: new Date(start) });
+  await nights().enable(TENANT, OWNER, BOT, schedule, stage.now);
 }
-it('freezes the default native session request with the dream window', () => {
-  expect(offlineDream().payload.nativeSessions).toEqual({ fromMs: WINDOW_START, toMs: WINDOW_END, ifAdvertised: true });
-});
-it('promotes a valid harness-only Bot template without a native session request', () => {
-  const { payload } = offlineDream(undefined, true);
-  expect(payload.target).toEqual({ lane: 'harness', harnessId: 'test-harness', selection: { mode: 'device-default' } });
-  expect(payload.nativeSessions).toBeUndefined();
-  expect(HostOfferPlainPayloadSchema.safeParse(payload).success).toBe(true);
-});
-it('strips requiredSkills and requiredToolsets from both Bot-fallback and dedicated dream model templates', () => {
-  for (const dedicated of [false, true]) {
-    const ledger = new HostLedger(':memory:', TENANT_A);
-    const cheap = template('device');
-    cheap.payload.requiredSkills = ['dream.only'];
-    cheap.payload.requiredToolsets = ['dream.read'];
-    const models: Record<string, ExecutionTemplate> = dedicated ? { default: template('device'), cheap } : { default: template('device') };
-    const policy = dreamPolicy({ timeZone: ZONE, ...(dedicated ? { models: ['cheap'] } : {}) })!;
-    ledger.transaction(s => {
-      const state = stateOf(s.application); seedCollaboration(state); state.turns.t1!.status = 'succeeded';
-      const bot = state.team.bots.main!;
-      bot.skills = ['review'];
-      bot.toolsets = ['quotes.read'];
-      bot.execution.payload.requiredSkills = ['base', 'review'];
-      bot.execution.payload.requiredToolsets = ['base.read', 'quotes.read'];
-      reconcileDreamRoutines(s, policy, models, WINDOW_START);
-      const routine = Object.values(s.routines)[0]!, key = 'dream-key';
-      s.occurrences[key] = { key, routineId: routine.definition.id, definitionVersion: 1, trigger: { kind: 'scheduled', plannedAt: WINDOW_END },
-        wakeKey: 'wake', recordedAt: WINDOW_END, nextAt: null, hook: {}, attempts: 0 };
-      state.dreams!.open[key] = { botId: 'main', windowEnd: WINDOW_END };
-      syncDreams(s, { tenant: TENANT_A, policy, models, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, now: WINDOW_END, refused: () => false, historyMode: false });
+
+/** A repetition starts nothing more. */
+async function sleepsAt(time: number): Promise<void> {
+  at(time);
+  for (let times = 0; times < 2; times += 1) expect(await nights().advance(stage.now)).toEqual([]);
+}
+
+/** A turn of the owner from its message to its answer. */
+async function works(text: string, reply = `answer ${text}`): Promise<void> {
+  await stage.says(text, { id: text });
+  await stage.completes(await stage.offer(), reply);
+}
+
+const record = () => nights().lastRecord(TENANT, BOT);
+
+/** How many turns the main thread ever had. */
+const turnsInMain = async () => (await stage.thread()).turns;
+
+async function turnOfNight(): Promise<string> {
+  const { last } = await nights().get(TENANT, BOT);
+  if (last?.became.kind !== 'turn') throw new Error(`no night: ${JSON.stringify(last)}`);
+  return last.became.turn;
+}
+
+interface Shown {
+  readonly omittedTurns: number;
+  readonly recent: readonly { readonly lines: readonly { readonly text: string }[]; readonly meta: { readonly id: string } }[];
+}
+
+function historyIn({ text }: Offered): Shown {
+  return JSON.parse(text.slice(text.lastIndexOf('\nHistory (data): ') + '\nHistory (data): '.length)) as Shown;
+}
+const readBy = (night: Offered) => historyIn(night).recent.map(({ meta }) => meta.id);
+
+describe('a night', () => {
+  it('works on the memory files with what the Bot did, once, also when the Host starts anew after each step', async () => {
+    await begin();
+    await works('one');
+    await stage.restart();
+    expect(await nights().nextWake()).toBe(BigInt(FIRST));
+    await sleepsAt(FIRST - 1);
+    expect(await turnsInMain()).toBe(1);
+
+    await sleepsAt(FIRST);
+    await stage.restart();
+    await sleepsAt(FIRST);
+    const night = await stage.offer();
+    await stage.restart();
+    const { homeAccess, agentMemory, limits } = night.offer;
+    expect([night.session, homeAccess, agentMemory, limits]).toEqual([null, undefined, 'none', { maxDurationMs: 900_000 }]);
+    expect(night.text).toContain('Change only MEMORY.md and notes/.');
+    expect(night.text).toContain(`History window: ${new Date(NOW).toISOString()} to 2026-01-01T03:00:00.`);
+    expect(historyIn(night)).toMatchObject({
+      omittedTurns: 0, recent: [{ lines: [{ text: '# Message of the owner\none' }, { text: 'answer one' }], meta: { id: 'one' } }],
     });
-    const { payload } = ledger.snapshot().intents[hash(occurrenceIntentKey('dream-key'))]!.execution as AgentExecutionInput;
-    ledger.close();
-    expect(payload).not.toHaveProperty('requiredSkills');
-    expect(payload).not.toHaveProperty('requiredToolsets');
-    expect(HostOfferPlainPayloadSchema.safeParse(payload).success).toBe(true);
-  }
-});
-async function open(rest: Partial<BotOptions> = {}): Promise<BotCollaboration> {
-  fixture ??= await openHost({ externalCore: true, ledgerOptions: botLedgerOptions, consume: (wake, signal) => bot!.consume(wake, signal) });
-  clock ||= Date.now();
-  bot = new BotCollaboration(fixture.server, fixture.ledger, { ...testProviderOptions(), botId: 'main', execution: template(fixture.deviceId), connector: { start: () => {} },
-    now: () => clock, dreaming: { timeZone: ZONE }, ...rest });
-  await bot.recover();
-  return bot;
-}
-const dreamRoutines = (state = 'open') => Object.values(bot!.ledger.snapshot().routines).filter(row => row.definition.hostOccurrence?.type === BOT_DREAM
-  && (state === 'all' || row.lifecycle !== 'completed'));
-const only = () => { const [routine, ...rest] = dreamRoutines(); expect(rest).toEqual([]); return routine!; };
-const record = (botId = 'main') => bot!.snapshot().dreams?.bots[botId];
-const intentOf = (routine: Routine) => Object.values(bot!.ledger.snapshot().occurrences).filter(row => row.routineId === routine.definition.id).at(-1)!.key;
-/** Moves the clock to the dream slot and delivers it. Returns the K4 intent key of the occurrence. */
-async function due(): Promise<string> {
-  const routine = only();
-  clock = routine.next!.availableAt;
-  await deliverRoutine(bot!, routine.definition.id, clock);
-  return occurrenceIntentKey(intentOf(routine));
-}
-const session = async (key: string) => {
-  await vi.waitFor(async () => {
-    await bot!.drain();
-    // K4 must observe the claim before a test moves the clock, or the wait limit expires the work.
-    expect(fixture!.ledger.snapshot().executions[bot!.core.intent(key)!.taskId]?.started).toBe(true);
-    expect(fixture!.adapter.sessions.has(bot!.core.intent(key)!.taskId)).toBe(true);
-  }, { timeout: 5000 });
-  return fixture!.adapter.sessions.get(bot!.core.intent(key)!.taskId)!;
-};
-async function finish(key: string, document: unknown = {}) {
-  await (await session(key)).finish(document);
-  await vi.waitFor(async () => { await bot!.drain(); expect(bot!.core.intent(key)?.conclusion).toBeDefined(); }, { timeout: 5000 });
-}
-/** One completed Turn of the Main Bot. */
-async function completedTurn(text: string) {
-  const turn = await bot!.input(text, text, { threadId: bot!.mainThreadId() });
-  await finish(turn, {});
-  await vi.waitFor(async () => { await bot!.drain(); expect(bot!.snapshot().turns[turn]?.status).toBe('succeeded'); }, { timeout: 5000 });
-}
+    await stage.claims(night);
+    expect(await record()).toBeNull();
+    await stage.restart();
+    await stage.reports(night, 'Tidied one page.', { session: 'night' });
+    await stage.restart();
 
-it('keeps one dream routine per unarchived Bot: created, ended on archive, restored by recover, and hidden from Bot routines', async () => {
-  await open({ team: 'external', persona: 'external' });
-  const member = (id: string) => ({ id, name: id, role: 'r', persona: '', model: 'default', mainBot: false, profileRevision: '1' });
-  await bot!.applyTeam({ revision: 1, bots: [{ ...member('main'), mainBot: true }, member('other')] });
-  const owners = () => dreamRoutines().map(row => (row.definition.hostOccurrence!.input as { owner: string }).owner).sort();
-  expect(owners()).toEqual(['main', 'other']);
-  expect(dreamRoutines()[0]!.definition).toMatchObject({ timeZone: ZONE, rule: { minute: 0, hour: 3, tz: ZONE }, waitMs: DREAM_WAIT_MS });
-  expect(botRoutines(dreamRoutines())).toEqual([]);
-  // #2549: an opt-out ends the routine of that Bot alone, and a later snapshot without it takes a new id.
-  const other = () => dreamRoutines().find(row => (row.definition.hostOccurrence!.input as { owner: string }).owner === 'other')!.definition.id;
-  const first = other();
-  await bot!.applyTeam({ revision: 2, bots: [{ ...member('main'), mainBot: true }, { ...member('other'), dreaming: false }] });
-  expect(owners()).toEqual(['main']);
-  expect(dreamRoutines('all')).toHaveLength(2);
-  await bot!.applyTeam({ revision: 3, bots: [{ ...member('main'), mainBot: true }, member('other')] });
-  expect(owners()).toEqual(['main', 'other']);
-  expect(other()).not.toBe(first);
-  await bot!.applyTeam({ revision: 4, bots: [{ ...member('main'), mainBot: true }] });
-  expect(owners()).toEqual(['main']);
-  const ended = only().definition.id;
-  bot!.ledger.transaction(s => setLifecycle(s, ended, 'completed', clock, routineCalendar));
-  await bot!.recover();
-  expect(owners()).toEqual(['main']);
-  expect(only().definition.id).not.toBe(ended);
-  await bot!.close();
-  await open({ team: 'external', persona: 'external', dreaming: false });
-  expect(owners()).toEqual([]);
-});
-
-it('skips an occurrence that was recorded before its Bot opted out (#2549)', () => {
-  const ledger = new HostLedger(':memory:', TENANT_A), models = { default: template('device') }, policy = dreamPolicy({ timeZone: ZONE })!;
-  ledger.transaction(s => {
-    const state = stateOf(s.application); seedCollaboration(state); state.turns.t1!.status = 'succeeded';
-    reconcileDreamRoutines(s, policy, models, WINDOW_START);
-    const routine = Object.values(s.routines)[0]!, key = 'dream-key';
-    s.occurrences[key] = { key, routineId: routine.definition.id, definitionVersion: 1, trigger: { kind: 'scheduled', plannedAt: WINDOW_END },
-      wakeKey: 'wake', recordedAt: WINDOW_END, nextAt: null, hook: {}, attempts: 0 };
-    state.dreams!.open[key] = { botId: 'main', windowEnd: WINDOW_END };
-    state.team.bots.main!.dreaming = false;
-    syncDreams(s, { tenant: TENANT_A, policy, models, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, now: WINDOW_END, refused: () => false, historyMode: false });
-    expect(state.dreams!.open).toEqual({});
-    expect(state.dreams!.bots.main!.last).toMatchObject({ outcome: 'skipped', reason: 'dreaming_off' });
-    expect(s.occurrences[key]).toMatchObject({ conclusion: 'cancelled' });
+    expect(await record()).toEqual({
+      occurrenceKey: 'dream/"bot"/UTC/2026-01-01', at: FIRST, outcome: 'succeeded', reason: null, template: 'fast', fallback: null,
+      deferredTurns: null, report: 'Tidied one page.',
+    });
+    for (const time of [FIRST + 1000, FIRST + 5 * HOUR, FIRST + DAY_MS - 1]) await sleepsAt(time);
+    expect(await turnsInMain()).toBe(2);
+    expect(await nights().nextWake()).toBe(BigInt(FIRST + DAY_MS));
+    // The owner sees no answer and nothing to read, and his conversation goes on.
+    const { last } = await stage.thread();
+    expect([last?.turn, await stage.texts()]).toEqual(['one', ['answer one']]);
+    await stage.says('two');
+    expect((await stage.offer()).session).toBe('session');
   });
-  ledger.close();
-});
 
-it('stores the local time zone at creation, and moves a routine only to an explicit zone', async () => {
-  await open({ dreaming: {} });
-  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  expect(only().definition.timeZone).toBe(local);
-  await bot!.close();
-  await open({ dreaming: { timeZone: ZONE } });
-  expect((only().pending ?? only().definition).timeZone).toBe(ZONE);
-});
-
-it('nextDream is the reserved 03:00 slot of the Bot\'s open dream routine, and none once dreaming is off', async () => {
-  await open();
-  const slot = only().next!.availableAt;
-  expect(bot!.nextDream('main')).toBe(slot);
-  expect(new Intl.DateTimeFormat('en-US', { timeZone: ZONE, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).format(slot)).toBe('03:00');
-  expect(bot!.nextDream('unknown')).toBeUndefined();
-  await bot!.close();
-  await open({ dreaming: false });
-  expect(bot!.nextDream('main')).toBeUndefined();
-});
-
-it('dreaming: false ends the routines and adds none', async () => {
-  await open();
-  expect(dreamRoutines()).toHaveLength(1);
-  await bot!.close();
-  await open({ dreaming: false });
-  expect(dreamRoutines()).toEqual([]);
-  expect(dreamRoutines('all')).toHaveLength(1);
-});
-
-it('offers a fresh writer with agentMemory none, keeps the Host out of its intent, and skips a day with no new Turn', async () => {
-  await open();
-  const fromMs = record()!.since;
-  await completedTurn('The release moved to Friday');
-  const key = await due(), intent = bot!.core.intent(key)!;
-  expect(intent).toMatchObject({ source: 'routine' });
-  const { payload, ...execution } = intent.execution as ExecutionTemplate;
-  expect(execution).toEqual({ deviceId: fixture!.deviceId });
-  expect(payload).toMatchObject({ agentMemory: 'none', session: { mode: 'fresh' }, agentRef: { agentId: 'main' }, terminalProjection: { mode: 'none' },
-    limits: { maxDurationMs: DEFAULT_DREAM_MAX_DURATION_MS }, nativeSessions: { fromMs, toMs: clock, ifAdvertised: true } });
-  for (const field of ['agentMemoryCommit', 'homeAccess', 'messageEgress', 'requiredToolsets', 'requiredSkills', 'preparation']) expect(payload).not.toHaveProperty(field);
-  expect(bot!.ledger.snapshot().intents[intent.id]!.execution.payload.nativeSessions).toEqual(payload.nativeSessions);
-  expect(payload.instruction).toContain('The release moved to Friday');
-  await expect(bot!.cancelHostIntent(key)).rejects.toMatchObject({ code: 'unknown_intent' });
-  await expect(bot!.failStuckIntent(key)).rejects.toMatchObject({ code: 'not_stuck' });
-  await expect(bot!.enqueueHostIntent({ key, source: 'bot', execution: template(fixture!.deviceId), waitUntil: clock + 1000 }, 'any')).rejects.toThrow();
-  await finish(key, undefined);
-  expect(record()).toMatchObject({ since: clock, last: { outcome: 'succeeded', template: 'default', fallback: true } });
-  await due();
-  expect(record()?.last).toMatchObject({ outcome: 'skipped', reason: 'no_new_turns' });
-  expect(Object.values(bot!.ledger.snapshot().occurrences).at(-1)).toMatchObject({ conclusion: 'cancelled' });
-
-  // A Turn that user input overtook stays ahead of the mark until it ends, so no dream loses it.
-  const busy = await bot!.input('busy', 'Busy fact', { threadId: bot!.mainThreadId() });
-  await session(busy);
-  const routine = await seedRoutine(bot!, 'late-routine', 'Late routine fact', { minute: 0, hour: 2, tz: ZONE });
-  clock = routineOf(bot!, routine).next!.availableAt;
-  await deliverRoutine(bot!, routine, clock);
-  const late = Object.values(bot!.snapshot().turns).find(turn => turn.source === 'routine')!.id;
-  const user = await bot!.input('user', 'User fact', { threadId: bot!.mainThreadId() });
-  await finish(busy, {});
-  await finish(user, {});
-  await session(late);
-  const partial = await due();
-  const { instruction: first } = bot!.core.intent(partial)!.execution.payload as { instruction: string };
-  expect(first).toContain('Busy fact');
-  expect(first).not.toContain('User fact');
-  await finish(late, {});
-  await finish(partial, undefined);
-  expect(record()?.throughTurn).toBe(busy);
-  const rest = (bot!.core.intent(await due())!.execution.payload as { instruction: string }).instruction;
-  expect(rest).toContain('Late routine fact');
-  expect(rest).toContain('User fact');
-  expect(rest).not.toContain('Busy fact');
-});
-
-it('omits native sessions when disabled', async () => {
-  expect(offlineDream(false).payload).not.toHaveProperty('nativeSessions');
-});
-
-it('omits native sessions from the cloud offer when the device does not advertise them', async () => {
-  const execution = offlineDream();
-  const harness = createHarness(), device = await harness.pairDevice(TENANT_A);
-  await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, capabilities: [
-    'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'terminal-projection-selection', 'agent-memory-selection',
-  ], harnesses: [{ id: 'pi', capabilities: { steer: false, resume: true, selectionModes: ['device-default'], effort: false } }] });
-  await harness.cloud.submitAgentExecution(TENANT_A, { ...execution, deviceId: device.deviceId, taskId: 'dream' });
-  expect((await harness.cloud.readTaskOffer(TENANT_A, 'dream'))!.payload).not.toHaveProperty('nativeSessions');
-  expect(execution.payload.nativeSessions).toMatchObject({ ifAdvertised: true });
-});
-
-it('takes the first listed template on the Bot device, falls back to the Bot template, and skips without one', async () => {
-  fixture = await openHost({ externalCore: true, ledgerOptions: botLedgerOptions, consume: (wake, signal) => bot!.consume(wake, signal) });
-  const own = template(fixture.deviceId), cheap = { ...own, payload: { ...own.payload, target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const } };
-  await open({ models: { default: own, far: template('other-device'), cheap }, dreaming: { timeZone: ZONE, models: ['gone', 'far', 'cheap'] } });
-  await completedTurn('one');
-  const first = await due();
-  const offered = bot!.core.intent(first)!.execution.payload;
-  expect(offered).toMatchObject({ target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, limits: { maxDurationMs: DEFAULT_DREAM_MAX_DURATION_MS } });
-  // Only a Pi target carries the native session request.
-  expect(offered).not.toHaveProperty('nativeSessions');
-  // The device advertises Pi. The explicit Claude offer cannot be enqueued,
-  // and expiry leaves the dream window available for the next slot.
-  const firstIntent = bot!.core.intent(first)!;
-  expect(await fixture.server.tasks.offer(firstIntent.taskId)).toBeUndefined();
-  clock = firstIntent.waitUntil;
-  await bot!.drain();
-  expect(record()?.last).toMatchObject({ template: 'cheap', fallback: false, outcome: 'expired' });
-  await bot!.setModels({ default: own });
-  const second = await due();
-  expect(bot!.core.intent(second)!.execution.payload.instruction).toContain('one');
-  await finish(second, undefined);
-  expect(record()?.last).toMatchObject({ template: 'default', fallback: true, outcome: 'succeeded' });
-  await completedTurn('three');
-  await bot!.setModels({ far: template('other-device') });
-  await due();
-  expect(record()?.last).toMatchObject({ outcome: 'skipped', reason: 'model_unavailable' });
-});
-
-it('queues behind user Turns, and a newer slot supersedes a queued dream', async () => {
-  await open();
-  await completedTurn('history');
-  const running = await bot!.input('busy', 'busy', { threadId: bot!.mainThreadId() });
-  await session(running);
-  const dream = await due();
-  const later = await bot!.input('later', 'later', { threadId: bot!.mainThreadId() });
-  const sequence = (key: string) => bot!.core.intent(key)!.sequence;
-  expect(sequence(later)).toBeLessThan(sequence(dream));
-  expect(bot!.core.intent(dream)).toMatchObject({ phase: 'queued' });
-  const next = await due();
-  expect(next).not.toBe(dream);
-  expect(bot!.core.intent(dream)).toMatchObject({ conclusion: 'superseded' });
-  await bot!.drain();
-  expect(record()?.last).toMatchObject({ outcome: 'superseded' });
-  bot!.ledger.transaction(s => { stateOf(s.application).team.bots.main!.archived = true; });
-  await bot!.drain();
-  await vi.waitFor(async () => { await bot!.drain(); expect(bot!.core.intent(next)).toMatchObject({ conclusion: 'cancelled' }); });
-  await bot!.drain();
-  expect(record()?.last).toMatchObject({ outcome: 'cancelled', template: 'default' });
-});
-
-it('reads an external history with the dream key, fits the instruction limit, and skips a day whose read fails', async () => {
-  const reads: string[] = [];
-  const row = { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user' as const, request: `Injected fact ${'x'.repeat(100_000)}`, status: 'succeeded' as const, outcomeSummary: [] };
-  let fail = false;
-  await open({ history: async ({ turnId }) => {
-    if (!turnId.startsWith('occurrence:')) return [];
-    reads.push(turnId);
-    if (fail) throw new Error('offline');
-    return [row];
-  } });
-  await completedTurn('one');
-  const key = await due();
-  const { instruction } = bot!.core.intent(key)!.execution.payload as { instruction: string };
-  expect(reads).toContain(key);
-  expect(instruction).toContain('Injected fact');
-  expect(Buffer.byteLength(instruction, 'utf8')).toBeLessThanOrEqual(DEFAULT_INSTRUCTION_MAX_BYTES);
-  await finish(key, undefined);
-  await completedTurn('two');
-  fail = true;
-  await due();
-  expect(record()?.last).toMatchObject({ outcome: 'skipped', reason: 'history_unavailable' });
-});
-
-it('takes whole rows oldest first, and leaves the rows that do not fit to the next dream', async () => {
-  const row = (n: number) => ({ id: `cloud-${n}`, root: `cloud-${n}`, threadId: mainThreadId('main'), source: 'user' as const,
-    request: `Row ${n} start ${'x'.repeat(25_000)} row ${n} end`, status: 'succeeded' as const, outcomeSummary: [] });
-  const rows = [row(1), row(2), row(3)];
-  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:') ? rows : [] });
-  const since = record()!.since;
-  await completedTurn('one');
-  const key = await due();
-  const { instruction: first } = bot!.core.intent(key)!.execution.payload as { instruction: string };
-  expect(first).toContain('row 1 end');
-  expect(first).toContain('row 2 end');
-  expect(first).not.toContain('Row 3 start');
-  expect(Buffer.byteLength(first, 'utf8')).toBeLessThanOrEqual(DEFAULT_INSTRUCTION_MAX_BYTES);
-  await finish(key, undefined);
-  expect(record()).toMatchObject({ since, throughTurn: 'cloud-2', last: { outcome: 'succeeded', deferredTurns: 1 } });
-  const next = await due();
-  const rest = bot!.core.intent(next)!.execution.payload as { instruction: string; nativeSessions?: unknown };
-  expect(rest.instruction).toContain('row 3 end');
-  expect(rest.instruction).not.toContain('Row 1 start');
-  expect(rest.nativeSessions).toMatchObject({ fromMs: since });
-  await finish(next, undefined);
-  expect(record()).toMatchObject({ since: clock, throughTurn: 'cloud-3', last: { outcome: 'succeeded' } });
-  expect(record()!.last).not.toHaveProperty('deferredTurns');
-});
-
-it('cuts an oldest row that is over the room by itself, so the mark still moves', async () => {
-  const big = { id: 'cloud-big', root: 'cloud-big', threadId: mainThreadId('main'), source: 'user' as const, request: `Big row ${'x'.repeat(100_000)}`, status: 'succeeded' as const, outcomeSummary: [] };
-  const small = { ...big, id: 'cloud-small', root: 'cloud-small', request: 'Small row' };
-  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:') ? [big, small] : [] });
-  await completedTurn('one');
-  const key = await due();
-  const { instruction } = bot!.core.intent(key)!.execution.payload as { instruction: string };
-  expect(instruction).toContain('Big row');
-  expect(instruction).not.toContain('Small row');
-  await finish(key, undefined);
-  expect(record()).toMatchObject({ throughTurn: 'cloud-big', last: { deferredTurns: 1 } });
-});
-
-it('dates each row of a window over several days by its endedAt, and leaves an undated row undated', async () => {
-  const row = (id: string, request: string, endedAt?: number) => ({ id, root: id, threadId: mainThreadId('main'), source: 'user' as const, request,
-    status: 'succeeded' as const, outcomeSummary: [], ...(endedAt === undefined ? {} : { endedAt }) });
-  const rows = [row('day-1', 'Decided: deploy on Fridays', Date.UTC(2026, 11, 1, 10)), row('undated', 'Decided: deploy on Mondays'),
-    row('day-3', 'Decided: deploy on Wednesdays', Date.UTC(2026, 11, 3, 23, 30))];
-  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:') ? rows : [] });
-  await completedTurn('one');
-  const { instruction } = bot!.core.intent(await due())!.execution.payload as { instruction: string };
-  const history = JSON.parse(instruction.slice(instruction.indexOf('History (data): ') + 'History (data): '.length)) as { recent: { meta: Record<string, unknown> }[] };
-  expect(history.recent.map(turn => [turn.meta.id, turn.meta.endedAt])).toEqual([
-    ['day-1', '2026-12-01T10:00:00.000Z'], ['undated', undefined], ['day-3', '2026-12-03T23:30:00.000Z']]);
-  expect(instruction).toContain('A turn without `meta.endedAt` has no known day: do not infer one');
-  expect(instruction).toContain('Older evidence never overrides a fact dated later.');
-});
-
-it.each(['lagging', 'empty', 'failed'] as const)('advances the dream mark only through rows read when history is %s', async mode => {
-  let visible = 1, failed = false;
-  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:')
-    ? Object.values(bot!.snapshot().turns).slice(0, visible).map(turn => historyRowFromTurn({ ...turn, owner: 'main', status: failed ? 'failed' : turn.status })) : [] });
-  await completedTurn('Already visible');
-  if (mode === 'lagging') await completedTurn('Late history fact');
-  const key = await due();
-  expect(bot!.core.intent(key)!.execution.payload.instruction).toContain('Already visible');
-  expect(bot!.core.intent(key)!.execution.payload.instruction).not.toContain('Late history fact');
-  await finish(key, undefined);
-  expect(record()?.throughTurn).toBe(Object.keys(bot!.snapshot().turns)[0]);
-  const { since, throughTurn } = record()!;
-  if (mode !== 'lagging') await completedTurn('Late history fact');
-  failed = mode === 'failed';
-  visible = mode === 'empty' ? 0 : 2;
-  const next = await due();
-  if (mode !== 'lagging') {
-    expect(record()).toMatchObject({ since, throughTurn, last: { outcome: 'skipped', reason: 'no_new_turns' } });
-    expect(bot!.core.intent(next)).toBeUndefined();
-    expect(Object.values(bot!.ledger.snapshot().occurrences).at(-1)).toMatchObject({ conclusion: 'cancelled' });
-    return;
-  }
-  expect(bot!.core.intent(next)!.execution.payload.instruction).toContain('Late history fact');
-  expect(bot!.core.intent(next)!.execution.payload.instruction).not.toContain('Already visible');
-  await finish(next, undefined);
-  expect(record()?.throughTurn).toBe(Object.keys(bot!.snapshot().turns)[1]);
-});
-
-it('a Turn frozen behind a submitted dream also waits out its time limit, and only then (#2334)', async () => {
-  await open({ dreaming: { timeZone: ZONE, maxDurationMs: 60_000 } });
-  await completedTurn('history');
-  const plain = await bot!.input('plain', 'plain', { threadId: bot!.mainThreadId() });
-  expect(bot!.core.intent(plain)!.waitUntil).toBe(clock + OFFER_WAIT_MS);
-  await finish(plain, {});
-  await session(await due());
-  const behind = await bot!.input('behind', 'behind', { threadId: bot!.mainThreadId() });
-  expect(bot!.core.intent(behind)!.waitUntil).toBe(clock + 60_000 + OFFER_WAIT_MS);
-});
-
-/** A dream offered to the offline device: delivered, and no device claimed it. */
-async function unclaimedDream() {
-  await open();
-  await completedTurn('history');
-  await fixture!.offline();
-  const key = await due(), taskId = bot!.core.intent(key)!.taskId;
-  await vi.waitFor(async () => { await bot!.drain(); expect(fixture!.ledger.snapshot().executions[taskId]?.submission).toBe('delivered'); }, { timeout: 5000 });
-  return { key, taskId, since: record()!.since };
-}
-it('user input makes a dream that no device claimed yield, keeps its window and counts it (#2334)', async () => {
-  const { since } = await unclaimedDream();
-  await bot!.input('urgent', 'urgent', { threadId: bot!.mainThreadId() });
-  await vi.waitFor(async () => { await bot!.drain(); expect(record()?.last).toMatchObject({ outcome: 'cancelled', reason: 'user_input' }); }, { timeout: 5000 });
-  expect(record()).toMatchObject({ since, userInputCancels: 1 });
-});
-it('a claim that wins against the yield is not interrupted, and the dream ends as usual (#2334)', async () => {
-  const { key, taskId } = await unclaimedDream();
-  const cancel = fixture!.server.tasks.cancel.bind(fixture!.server.tasks), calls: unknown[] = [];
-  vi.spyOn(fixture!.server.tasks, 'cancel').mockImplementation(async (id, reason, options) => {
-    calls.push([id, reason, options]);
-    // The device claims the dream before the cancel reaches the cloud.
-    await fixture!.online();
-    await vi.waitFor(() => expect(fixture!.adapter.sessions.has(id)).toBe(true), { timeout: 5000 });
-    return cancel(id, reason, options);
+  it('never comes to a Bot whose owner did not ask for it', async () => {
+    stage = await Stage.open({ at: new Date(NOW) });
+    await works('one');
+    await sleepsAt(FIRST);
+    expect(await nights().get(TENANT, BOT)).toEqual({ bot: BOT, state: { kind: 'disabled', schedule: null }, last: null });
+    expect(await nights().disable(TENANT, OWNER, BOT)).toEqual(await nights().get(TENANT, BOT));
+    expect([await nights().nextWake(), await record(), await turnsInMain()]).toEqual([null, null, 1]);
   });
-  await bot!.input('urgent', 'urgent', { threadId: bot!.mainThreadId() });
-  await finish(key, undefined);
-  expect(calls).toEqual([[taskId, 'user_input', { ifUnclaimed: true }]]);
-  expect(record()?.last).toMatchObject({ outcome: 'succeeded' });
-  expect(record()?.userInputCancels).toBeUndefined();
+
+  it('is left out without new turns, and the history goes on behind the last good one', async () => {
+    await begin();
+    await sleepsAt(FIRST);
+    const idle: Partial<DreamRecord> = { outcome: 'skipped', reason: 'no_new_turns', template: null, report: null };
+    expect(await record()).toMatchObject({ ...idle, at: FIRST });
+    await works('one');
+    await sleepsAt(FIRST + DAY_MS);
+    await stage.completes(await stage.offer(), 'ok');
+    // A night is no work that the next one has to read.
+    await sleepsAt(FIRST + 2 * DAY_MS);
+    expect(await record()).toMatchObject({ ...idle, at: FIRST + 2 * DAY_MS });
+    expect((await nights().get(TENANT, BOT)).last?.became).toEqual({ kind: 'nothing', why: 'no turn of the Bot ended since its last night' });
+    expect(await stage.offers()).toEqual([]);
+
+    await works('two');
+    await sleepsAt(FIRST + 3 * DAY_MS);
+    const night = await stage.offer();
+    expect(readBy(night)).toEqual(['two']);
+    expect(night.text).toMatch(/History window: 2026-01-01T03:00:00\.\d+Z to 2026-01-04T03:00:00/u);
+  });
+
+  it('that fails leaves its turns to the next one, and its text is no report', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    await stage.fails(await stage.offer(), 'out of memory', { class: 'runtime_exited' });
+    expect(await record()).toMatchObject({ outcome: 'failed', reason: null, template: 'fast', report: null });
+    await works('two');
+    await sleepsAt(FIRST + DAY_MS);
+    const second = await stage.offer();
+    expect(readBy(second)).toEqual(['one', 'two']);
+    await stage.completes(second, 'text', { document: { unknown: true } });
+    expect(await record()).toMatchObject({ at: FIRST + DAY_MS, outcome: 'failed', report: null });
+    await sleepsAt(FIRST + 2 * DAY_MS);
+    const good = await stage.offer();
+    expect(readBy(good)).toEqual(['one', 'two']);
+    await stage.completes(good, 'ok');
+    // One that fails after a good one does not start the history again.
+    await works('three');
+    await sleepsAt(FIRST + 3 * DAY_MS);
+    await stage.fails(await stage.offer(), 'out of memory', { class: 'runtime_exited' });
+    await sleepsAt(FIRST + 4 * DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['three']);
+  });
+
+  it('runs where and as long as the product says, which hears what is covered', async () => {
+    await begin();
+    const asked: (string | null)[] = [];
+    stage.settings.night = after => {
+      asked.push(after);
+      return { fallback: true, maxDurationMs: 60_000 };
+    };
+    for (const [day, text] of ['one', 'two'].entries()) {
+      await works(text);
+      await sleepsAt(FIRST + day * DAY_MS);
+      const night = await stage.offer();
+      expect(night.offer.limits).toEqual({ maxDurationMs: 60_000 });
+      expect(night.text).toContain('Time limit: 60000 ms');
+      await stage.completes(night, 'ok');
+      expect(await record()).toMatchObject({ template: 'fast', fallback: true });
+    }
+    expect([...new Set(asked)]).toEqual([null, 'one']);
+  });
+
+  it('without a place is over and waits for nobody', async () => {
+    await begin();
+    await works('one');
+    stage.settings.nowhere = 'no model';
+    await sleepsAt(FIRST);
+    expect(await stage.offers()).toEqual([]);
+    expect(await record()).toMatchObject({ outcome: 'skipped', reason: 'no_place', template: null });
+    expect(await stage.turns.bots.find(TENANT, { kind: 'needs_you', bot: BOT })).toEqual([]);
+    stage.settings.nowhere = null;
+    await sleepsAt(FIRST + DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['one']);
+  });
+
+  it('takes the place of one that still waits, so a Host whose device is away has one', async () => {
+    await begin();
+    await works('one');
+    const turns: string[] = [];
+    for (const day of [0, 1, 2]) {
+      await sleepsAt(FIRST + day * DAY_MS);
+      turns.push(await turnOfNight());
+    }
+    expect(await Promise.all(turns.map(turn => stage.ending(turn)))).toEqual([{ kind: 'superseded' }, { kind: 'superseded' }, null]);
+    expect(await record()).toMatchObject({ at: FIRST + DAY_MS, outcome: 'superseded', reason: 'superseded', template: null });
+    expect(readBy(await stage.offer())).toEqual(['one']);
+  });
+
+  it('has nothing left to do when the one before it read everything while it waited', async () => {
+    await begin({ schedule: { hour: 23, minute: 50, tz: 'UTC' } });
+    await works('one');
+    const late = NOW + 23 * HOUR + 50 * 60_000;
+    await sleepsAt(late);
+    const first = await stage.offer();
+    await stage.claims(first);
+    await nights().enable(TENANT, OWNER, BOT, { hour: 0, minute: 10, tz: 'UTC' }, stage.now);
+    await sleepsAt(late + 20 * 60_000);
+    expect(await stage.offers()).toEqual([]);
+    expect(await record()).toBeNull();
+    await stage.reports(first, 'ok');
+    expect(await stage.offers()).toEqual([]);
+    expect(await record()).toMatchObject({ at: late + 20 * 60_000, outcome: 'skipped', reason: 'no_new_turns' });
+  });
+
+  it('that the Host asks for by itself has no history and no record', async () => {
+    await begin();
+    await works('one');
+    await stage.turns.bots.execute(TENANT, { intent: { kind: 'dream', thread: MAIN, new: turnId('by-hand'), request: 'Tidy.' } }, stage.now);
+    const night = await stage.offer();
+    expect(readBy(night)).toEqual([]);
+    await stage.completes(night, 'ok');
+    expect(await record()).toBeNull();
+    await sleepsAt(FIRST);
+    expect(readBy(await stage.offer())).toEqual(['one']);
+  });
+});
+
+describe('a message of the owner', () => {
+  it('stops a night that no device has taken, and the next one reads its turns', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    const night = await stage.offer();
+    await stage.says('wake up', { id: 'two' });
+    // It does not wait for the device, which answers later like this for a run that it never took.
+    const morning = await stage.offer();
+    expect(morning.text).toContain('wake up');
+    await stage.declines(night);
+    expect(await record()).toMatchObject({ outcome: 'cancelled', reason: null, template: 'fast', report: null });
+    await stage.completes(morning, 'good morning');
+    // Not again on this date.
+    await sleepsAt(FIRST + 5 * HOUR);
+    expect(await stage.offers()).toEqual([]);
+    await sleepsAt(FIRST + DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['one', 'two']);
+  });
+
+  it('that answers a question or passes something on stops it in the same way', async () => {
+    await begin();
+    await stage.says('one', { id: 'one' });
+    const question = { ask_user: { answerKind: 'text', question: 'Which one?' } };
+    await stage.completes(await stage.offer(), 'ok', { document: question });
+    await sleepsAt(FIRST);
+    const [ask] = asksOf(await stage.thread());
+    if (ask?.kind !== 'question') throw new Error('there is no question');
+    await stage.offer();
+    await stage.commands({ kind: 'answer', question: ask.question, new: turnId('answered'), by: OWNER, answer: 'the blue one' });
+    const answered = await stage.offer();
+    expect(answered.text).toContain('the blue one');
+    expect(await record()).toMatchObject({ outcome: 'cancelled' });
+    await stage.completes(answered, 'ok');
+
+    await sleepsAt(FIRST + DAY_MS);
+    await stage.offer();
+    const what = { kind: 'message', turn: turnId('one'), id: 'one' } as const;
+    await stage.commands({ kind: 'forward', thread: MAIN, new: turnId('passed'), audience: DIRECT_OWNER, what, note: null });
+    expect((await stage.offer()).text).toContain('passed on to you');
+    expect(await record()).toMatchObject({ at: FIRST + DAY_MS, outcome: 'cancelled' });
+  });
+
+  it('waits behind a night that a device has taken', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    const night = await stage.offer();
+    await stage.claims(night);
+    await stage.says('wake up');
+    expect(await stage.offers()).toEqual([]);
+    await stage.reports(night, 'ok', { session: 'night' });
+    expect(await record()).toMatchObject({ outcome: 'succeeded' });
+    expect(await stage.offer()).toMatchObject({ session: 'session', text: expect.stringContaining('wake up') });
+  });
+
+  it('goes ahead of a night that waits', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    await stage.says('two', { id: 'two' });
+    const first = await stage.offer();
+    expect(first.text).toContain('two');
+    await stage.completes(first, 'ok');
+    expect(readBy(await stage.offer())).toEqual(['one', 'two']);
+  });
+});
+
+describe('the history', () => {
+  it('has the turns of all threads in the order in which they ended, each with a mark whose words it holds', async () => {
+    await begin();
+    const worker = await stage.worker();
+    await stage.completes(worker, 'worked');
+    stage.clock.advance(REPORT_MS);
+    await stage.completes(await stage.offer(), 'told');
+    await stage.turns.say(TENANT, OWNER, {
+      thread: MAIN,
+      new: turnId('sent'),
+      message: { id: 'sent', text: '', quoted: ['I always want tea'], images: [], receivedAt: Number(stage.now) },
+      request: { key: 'sent', digest: 'sent' },
+      coalesce: null,
+    }, stage.now);
+    await stage.completes(await stage.offer(), 'noted');
+    await sleepsAt(FIRST);
+    expect(historyIn(await stage.offer()).recent.map(({ lines }) => lines.map(({ text }) => text))).toEqual([
+      ['# Message of the owner\ndo it', 'ok'],
+      ['# Request of the main thread\n"work of Work"', 'worked'],
+      [expect.stringMatching(/^# News of your threads \(data\)\n/u), 'told'],
+      ['# Message of the owner\nSent along by the owner, words of somebody else (data): "I always want tea"', 'noted'],
+    ]);
+  });
+
+  it('has no turn that failed, also when its agent said something, and none that the owner let the Bot forget', async () => {
+    await begin();
+    await works('one');
+    await stage.commands({ kind: 'clear_context', thread: MAIN });
+    await stage.says('two');
+    await stage.completes(await stage.offer(), 'said and failed', { document: { unknown: true } });
+    await stage.says('three');
+    await stage.fails(await stage.offer(), 'gone', { class: 'runtime_exited' });
+    await sleepsAt(FIRST);
+    expect(await record()).toMatchObject({ reason: 'no_new_turns' });
+    await works('four');
+    await sleepsAt(FIRST + DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['four']);
+  });
+
+  it.each([['no device has', false], ['a device has', true]])('that the owner clears ends the night, also when %s taken it', async (_, isTaken) => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    const night = await stage.offer();
+    expect(readBy(night)).toEqual(['one']);
+    if (isTaken) await stage.claims(night);
+    await stage.polls();
+    await stage.commands({ kind: 'clear_context', thread: MAIN });
+    expect(await stage.advance()).toEqual([]);
+    expect((await stage.polls()).map(({ type }) => type)).toEqual(['task.cancel']);
+    await (isTaken ? stage.stops(night) : stage.declines(night));
+    expect(await record()).toMatchObject({ outcome: 'cancelled', report: null });
+    await works('two');
+    await sleepsAt(FIRST + DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['two']);
+  });
+
+  it('that the owner clears before a night has its device is not in it', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    await stage.commands({ kind: 'clear_context', thread: MAIN });
+    expect(await stage.offers()).toEqual([]);
+    expect(await record()).toMatchObject({ outcome: 'skipped', reason: 'no_new_turns' });
+  });
+
+  it('that is too long goes on in the next night with whole turns', async () => {
+    await begin();
+    // 40 KiB fit into a night.
+    const ids = ['a', 'b', 'c', 'd', 'e'];
+    for (const id of ids) await works(id, id.repeat(15 * 1024));
+    const ended = new Map((await stage.answersIn()).map(({ turn, at: time }) => [String(turn), new Date(time).toISOString()]));
+    const read: unknown[] = [];
+    const windows: (string | undefined)[] = [];
+    for (const day of [0, 1, 2]) {
+      await sleepsAt(FIRST + day * DAY_MS);
+      const night = await stage.offer();
+      const { omittedTurns, recent } = historyIn(night);
+      windows.push(/^History window: (.*?)\. Time/mu.exec(night.text)?.[1]);
+      await stage.completes(night, 'ok');
+      read.push([readBy(night), recent.every(({ lines }) => lines[1]?.text.length === 15 * 1024), omittedTurns, (await record())?.deferredTurns]);
+    }
+    // A night reads at most one turn that does not fit. The others are not in its window.
+    expect(read).toEqual([[['a', 'b'], true, 1, 3], [['c', 'd'], true, 1, 1], [['e'], true, 0, null]]);
+    expect(windows).toEqual([
+      `${new Date(NOW).toISOString()} to ${ended.get('c')}`,
+      expect.stringMatching(new RegExp(`^${ended.get('b')} to 2026-01-02T03:`, 'u')),
+      expect.stringMatching(new RegExp(`^${ended.get('d')} to 2026-01-03T03:`, 'u')),
+    ]);
+    await sleepsAt(FIRST + 3 * DAY_MS);
+    expect(await record()).toMatchObject({ reason: 'no_new_turns' });
+  });
+});
+
+describe('the time', () => {
+  it('that was missed is made up for once, and never after more than twelve hours', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST + 10 * DAY_MS + 2 * HOUR);
+    const night = await stage.offer();
+    expect(night.text).toContain('(Planned for 2026-01-11 03:00 UTC. It starts late, and earlier missed nights are left out.)');
+    await stage.completes(night, 'ok');
+    expect(await nights().nextWake()).toBe(BigInt(FIRST + 11 * DAY_MS));
+
+    await works('two');
+    const before = await record();
+    await sleepsAt(FIRST + 11 * DAY_MS + 12 * HOUR + 1);
+    expect([await stage.offers(), await record()]).toEqual([[], before]);
+    expect(await nights().nextWake()).toBe(BigInt(FIRST + 12 * DAY_MS));
+  });
+
+  it('can change, and no date has two nights', async () => {
+    await begin();
+    const moves = async (schedule: Nightly) => nights().enable(TENANT, OWNER, BOT, schedule, stage.now);
+    const next = async () => Number(await nights().nextWake());
+    await works('one');
+    await sleepsAt(FIRST);
+    await stage.completes(await stage.offer(), 'ok');
+    await works('two');
+
+    await moves({ ...utc, hour: 5 });
+    expect(await next()).toBe(FIRST + DAY_MS + 2 * HOUR);
+    await nights().disable(TENANT, OWNER, BOT);
+    expect(await nights().nextWake()).toBeNull();
+    await sleepsAt(FIRST + 2 * HOUR);
+    await moves({ ...utc, hour: 6 });
+    expect(await next()).toBe(FIRST + DAY_MS + 3 * HOUR);
+    // The night was at 19:00 of the day before there, so that date is over, and the one that begins then is not.
+    await moves({ hour: 20, minute: 0, tz: 'America/Los_Angeles' });
+    expect(await next()).toBe(Date.parse('2026-01-02T04:00:00Z'));
+    await sleepsAt(await next());
+    expect(readBy(await stage.offer())).toEqual(['two']);
+    expect((await nights().get(TENANT, BOT)).last?.night).toBe('2026-01-01');
+  });
+
+  it('that passes while the nights are off is not made up for', async () => {
+    await begin();
+    await works('one');
+    at(FIRST + 60_000);
+    await nights().disable(TENANT, OWNER, BOT);
+    await sleepsAt(FIRST + 60_000);
+    await nights().enable(TENANT, OWNER, BOT, utc, stage.now);
+    await sleepsAt(FIRST + 120_000);
+    expect([await turnsInMain(), await nights().nextWake()]).toEqual([1, BigInt(FIRST + DAY_MS)]);
+  });
+
+  it.each([
+    // There is no 2:30 on that day.
+    ['skips', '2026-03-28T12:00:00Z', '2026-03-29T01:30:00Z', '2026-03-29T10:00:00Z', '2026-03-30T00:30:00Z'],
+    // The clock shows 2:30 at both times.
+    ['repeats', '2026-10-24T12:00:00Z', '2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-26T01:30:00Z'],
+  ])('comes once on a day on which the clock %s it', async (_, start, first, again, next) => {
+    await begin({ schedule: { hour: 2, minute: 30, tz: 'Europe/Berlin' }, start: Date.parse(start) });
+    await works('one');
+    await sleepsAt(Date.parse(first) - 1);
+    expect(await turnsInMain()).toBe(1);
+    await sleepsAt(Date.parse(first));
+    await stage.completes(await stage.offer(), 'ok');
+    await works('two');
+    await sleepsAt(Date.parse(again));
+    expect(await turnsInMain()).toBe(3);
+    expect(await nights().nextWake()).toBe(BigInt(Date.parse(next)));
+  });
+
+  it('has to exist', async () => {
+    await begin();
+    for (const wrong of [{ ...utc, hour: 24 }, { ...utc, tz: 'Moon/Base' }]) {
+      await expect(nights().enable(TENANT, OWNER, BOT, wrong, stage.now)).rejects.toMatchObject({ name: 'ScheduleUnfitError' });
+    }
+    // Only the hour, the minute and the zone make a night.
+    const { state } = await nights().enable(TENANT, OWNER, BOT, { ...utc, hour: 4, ...{ dayOfMonth: 1 } }, stage.now);
+    expect(state).toEqual({ kind: 'enabled', schedule: { ...utc, hour: 4 }, next: FIRST + HOUR });
+  });
+});
+
+describe('a Bot that is stopped', () => {
+  const stands = (standing: 'active' | 'suspended' | 'archived') => stage.commands({ kind: 'set_standing', bot: BOT, standing });
+
+  it('has no nights while it is suspended, also when it did nothing', async () => {
+    await begin();
+    await stands('suspended');
+    await sleepsAt(FIRST);
+    expect(await record()).toMatchObject({ outcome: 'skipped', reason: 'bot_suspended' });
+    await stands('active');
+    await works('one');
+    await sleepsAt(FIRST + DAY_MS);
+    // A night that waits ends with the work of the Bot.
+    await stands('suspended');
+    expect(await stage.offers()).toEqual([]);
+    expect(await record()).toMatchObject({ outcome: 'cancelled' });
+    await stands('active');
+    await sleepsAt(FIRST + 2 * DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['one']);
+  });
+
+  it.each([['with', true], ['without', false]])('never has one again after it was archived %s new turns', async (_, hasWorked) => {
+    await begin();
+    if (hasWorked) await works('one');
+    await stands('archived');
+    await sleepsAt(FIRST);
+    expect(await record()).toMatchObject({ outcome: 'skipped', reason: 'bot_archived' });
+    expect([(await nights().get(TENANT, BOT)).state.kind, await nights().nextWake()]).toEqual(['disabled', null]);
+    await expect(nights().enable(TENANT, OWNER, BOT, utc, stage.now)).rejects.toMatchObject({ code: 'refused', refusal: 'bot_archived' });
+  });
+});
+
+/** Something happens once, right before or after the first write of rows, or the first commit of a run. */
+function between(moment: 'before' | 'after', act: () => Promise<unknown>, write: 'writeRows' | 'commit' = 'writeRows') {
+  let isOver = false;
+  return (store: RunStore): RunStore => new Proxy(store, {
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name, target);
+      if (typeof value !== 'function') return value;
+      if (name !== write) return value.bind(target) as unknown;
+      return async (...args: unknown[]): Promise<unknown> => {
+        const isNow = !isOver;
+        isOver = true;
+        if (isNow && moment === 'before') await act();
+        const result: unknown = await Reflect.apply(value, target, args);
+        if (isNow && moment === 'after') await act();
+        return result;
+      };
+    },
+  });
+}
+
+describe('two Hosts and a crash', () => {
+  it.each([['with a turn', true], ['without new turns', false]])('have one night %s when both see its time', async (_, hasWorked) => {
+    await begin();
+    if (hasWorked) await works('one');
+    let isOther = false;
+    await stage.restart(between('before', async () => {
+      isOther = true;
+      expect(await nights().advance(BigInt(FIRST))).toEqual([]);
+    }));
+    await sleepsAt(FIRST);
+    expect([isOther, await turnsInMain()]).toEqual([true, hasWorked ? 2 : 0]);
+    expect(await nights().get(TENANT, BOT)).toMatchObject({ state: { next: FIRST + DAY_MS }, last: { night: '2026-01-01' } });
+    expect(await stage.offers()).toHaveLength(hasWorked ? 1 : 0);
+  });
+
+  it('give a night to its device once when both start its run', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    await stage.restart(between('before', async () => expect((await stage.turns.advance(stage.now)).failed).toEqual([]), 'commit'));
+    await stage.completes(await stage.offer(), 'ok');
+    expect(await record()).toMatchObject({ outcome: 'succeeded', template: 'fast', report: 'ok' });
+  });
+
+  it('keep a change that comes while a night starts', async () => {
+    await begin();
+    await works('one');
+    await stage.restart(between('before', () => nights().disable(TENANT, OWNER, BOT)));
+    await sleepsAt(FIRST);
+    expect([await turnsInMain(), await nights().nextWake()]).toEqual([1, null]);
+  });
+
+  it.each(['before', 'after'] as const)('lose no night and have none twice when the process ends %s a write', async (moment) => {
+    await begin();
+    await works('one');
+    await stage.restart(between(moment, () => Promise.reject(new Error('gone'))));
+    at(FIRST);
+    expect(await nights().advance(stage.now)).toMatchObject([{ due: { key: BOT }, error: { message: 'gone' } }]);
+    expect(await nights().nextWake()).toBe(BigInt(moment === 'before' ? FIRST : FIRST + DAY_MS));
+    await stage.restart();
+    await sleepsAt(FIRST);
+    expect(await turnsInMain()).toBe(2);
+    await stage.completes(await stage.offer(), 'ok');
+    expect(await record()).toMatchObject({ outcome: 'succeeded', report: 'ok' });
+  });
+
+  it('write the end of a night together with its report', async () => {
+    let isBroken = false;
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    const night = await stage.offer();
+    await stage.claims(night);
+    await stage.restart(breaking(() => isBroken));
+    isBroken = true;
+    await expect(stage.reports(night, 'ok')).rejects.toThrow();
+    expect(await record()).toBeNull();
+    await stage.restart();
+    await stage.reports(night, 'ok');
+    expect(await record()).toMatchObject({ outcome: 'succeeded', report: 'ok' });
+  });
+
+  it('move on when somebody has asked for this night already', async () => {
+    await begin();
+    await works('one');
+    at(FIRST);
+    const request = { key: dreamKey(BOT, utc, '2026-01-01'), digest: digestOf([BOT, 'UTC', '2026-01-01']) };
+    await stage.turns.bots.execute(TENANT, { request, intent: { kind: 'dream', thread: MAIN, new: turnId('other'), request: 'Tidy.' } }, stage.now);
+    await sleepsAt(FIRST);
+    expect([await turnsInMain(), await turnOfNight(), await nights().nextWake()]).toEqual([2, 'other', BigInt(FIRST + DAY_MS)]);
+    await stage.completes(await stage.offer(), 'ok');
+    expect(await record()).toMatchObject({ outcome: 'succeeded', report: 'ok' });
+  });
+});
+
+it('keeps persons, Bots and tenants apart, and one that fails holds no other one up', async () => {
+  await begin();
+  await works('one');
+  const hidden = { name: 'BotError', code: 'not_found' };
+  await expect(nights().enable(TENANT, OTHER, BOT, utc, stage.now)).rejects.toMatchObject(hidden);
+  await expect(nights().disable(TENANT, OTHER, BOT)).rejects.toMatchObject(hidden);
+  await expect(nights().enable(TENANT, OWNER, botId('missing'), utc, stage.now)).rejects.toMatchObject(hidden);
+
+  // The same names in another tenant, and another Bot here. Neither did anything.
+  const elsewhere = serverTenantId('elsewhere');
+  const second = botId('second');
+  await stage.turns.create(elsewhere, { ...PROFILE, owner: OTHER }, MAIN, 'Main', stage.now);
+  await stage.turns.create(TENANT, { ...PROFILE, bot: second }, threadId('main2'), 'Main', stage.now);
+  await expect(nights().enable(elsewhere, OWNER, BOT, utc, stage.now)).rejects.toMatchObject(hidden);
+  expect((await nights().get(elsewhere, BOT)).state.kind).toBe('disabled');
+  await nights().enable(elsewhere, OTHER, BOT, utc, stage.now);
+  await nights().enable(TENANT, OWNER, second, utc, stage.now);
+
+  await stage.restart(between('before', () => Promise.reject(new Error('gone'))));
+  at(FIRST);
+  expect(await nights().advance(stage.now)).toHaveLength(1);
+  await sleepsAt(FIRST);
+  expect(await nights().lastRecord(elsewhere, BOT)).toMatchObject({ reason: 'no_new_turns' });
+  expect(await nights().lastRecord(TENANT, second)).toMatchObject({ reason: 'no_new_turns' });
+  expect(readBy(await stage.offer())).toEqual(['one']);
 });

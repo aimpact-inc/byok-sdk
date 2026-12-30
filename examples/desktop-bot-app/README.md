@@ -73,10 +73,10 @@ first, so the SDK can re-enter the same executable for its helpers, then serves 
 bridge and composes the Host after the shell's hello (`src/host/compose.ts`):
 
 - Before any store opens, `src/host/precheck.ts` runs `inspectDaemonStores`,
-  `inspectSqliteStore`, `inspectProviderProfileStore`, `inspectHostStore` and
-  `inspectLedger`. A verdict other than `accepted` or `absent` stops the Host
+  `inspectSqliteStore`, `inspectProviderProfileStore` and `inspectHostStore`.
+  A verdict other than `accepted` or `absent` stops the Host
   with the store and its reason. Nothing is repaired automatically.
-- The embedded server runs on SQLite (`<hostStorageRoot>/host/server.sqlite`) behind
+- The embedded Host with the Bots runs on SQLite (`<hostStorageRoot>/host/host.sqlite`) behind
   `listenLoopback`; its port is claimed once in `<hostStorageRoot>/host/loopback-port`.
 - The daemon comes from `createDaemonWithAdapters` with `createRuntimeAdapters`. Each
   runtime takes `runtimes.<id>.runtimeEnvironment` from the login shell, because a
@@ -85,16 +85,14 @@ bridge and composes the Host after the shell's hello (`src/host/compose.ts`):
   assets) come from `resolveSdkHosting` on the directory of the Host executable, where
   `scripts/package/bundle-host.mjs` writes the SDK assets in dev and in a package. A
   missing asset stops the Host with the missing paths.
-- Pairing is `daemon.pairEmbedded(server)` before every start: a fresh store pairs
-  against an empty server, a paired store whose device the server lists goes on, and any
+- Pairing is `daemon.pairEmbedded` before every start: a fresh store pairs
+  against an empty Host, a paired store whose device the Host lists goes on, and any
   other state stops the Host with the refusal reason, as does a halt at start.
-- Wakes and Agent messages the server delivers before the conversation opens wait for
-  it; one still waiting when the Host closes is refused and retried on the next run.
-- K8's model catalog is one entry per runtime adapter the Host composed whose descriptor
+- The Bots wake only after every other domain is open. Until the Host is open, its port answers 503.
+- The model catalog is one entry per runtime adapter the Host composed whose descriptor
   takes a `device-default` selection (id = adapter id, in `brand.config.ts` `models` order,
   unlisted ones last), then one Pi entry `pi:<profile_ref>` per keys profile that has
-  `pi_model`, pinned to that profile (`catalogEntryFor`, lane
-  `byok-profile`). The enabled profile is not read as a default. The catalog is built from
+  `pi_model`, pinned to that profile (`modelCatalog` in `src/host/conversation/catalog.ts`). The enabled profile is not read as a default. The catalog is built from
   the keys store at Host start and rebuilt after each custody receipt and provider-list
   Reload. Reconciliation reads persisted profiles without repeating a key write; while
   no Host is running, a key change returns its receipt, Reload only lists them, and the
@@ -141,8 +139,8 @@ this app; macOS uses the `Template` images.
 
 The Settings page (`nsh-app/src/features/`) shows the device, runtimes, clock skew
 and the SDK doctor as the Host projects them, and runs the doctor on open and on
-Refresh only. It edits the dreaming switch and model order (applied when the Host next
-starts), the login item, and exports the diagnostics bundle to a file the Host names.
+Refresh only. It edits which AI tidies the memory of the Bots (each Bot's own
+settings say whether and when), the login item, and exports the diagnostics bundle to a file the Host names.
 
 ## Security baseline
 
