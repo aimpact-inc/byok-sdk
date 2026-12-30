@@ -3,6 +3,7 @@ import { EnvelopeSchema, type Envelope } from './envelope.js';
 import { MESSAGE_TYPES, MESSAGE_PAYLOAD_SCHEMAS, type MessageType } from './messages.js';
 import { VERSION } from './version.js';
 import { type DecodeCause, DecodeError, PayloadError } from './errors.js';
+import { isSealedPayload } from './sealed-split-table.js';
 
 const MESSAGE_TYPE_SET = new Set<string>(MESSAGE_TYPES);
 
@@ -10,18 +11,14 @@ function decodeText(input: string | Uint8Array): string {
   return typeof input === 'string' ? input : new TextDecoder('utf-8').decode(input);
 }
 
-/** The members that only the sealed form of a payload has. */
-const SEALED_FORM_MEMBERS: readonly PropertyKey[] = ['sealing', 'sealed', 'contentMac'];
-
 /** The first broken rule of a payload. Of a payload with a clear and a sealed form, it is one of the form that the sender used. */
-function brokenRule(payload: unknown, issue: core.$ZodIssue): core.$ZodIssue {
+function brokenRule(type: string, payload: unknown, issue: core.$ZodIssue): core.$ZodIssue {
   if (issue.code !== 'invalid_union' || issue.path.length > 1) return issue;
-  const given = (typeof payload === 'object' && payload !== null ? payload : {}) as Readonly<Record<PropertyKey, unknown>>;
-  const isSealed = SEALED_FORM_MEMBERS.some((member) => given[member] !== undefined);
-  // The clear form refuses a member of the sealed one with `never`, and the sealed form misses its own.
-  const isOtherForm = ({ path, ...rule }: core.$ZodIssue) => path.length === 1 && SEALED_FORM_MEMBERS.includes(path[0]!)
-    && (!isSealed || (rule.code === 'invalid_type' && rule.expected === 'never'));
-  const [first] = issue.errors.find((issues) => !issues.some(isOtherForm)) ?? [];
+  // A disposition is of a sealed message when it names the message by its `contentMac`.
+  const isSealed = isSealedPayload(type, payload)
+    || (type === 'agent.message.disposition' && (payload as { readonly contentMac?: unknown } | null)?.contentMac !== undefined);
+  // Each union of a clear and a sealed form has the clear one first.
+  const first = issue.errors[isSealed ? 1 : 0]?.[0];
   return first ? { ...first, path: [...issue.path, ...first.path] } : issue;
 }
 
@@ -54,7 +51,7 @@ function refusalOf(data: unknown, cause: ZodError): DecodeError | PayloadError {
   if (taskIdIssue) return refuse('task_id_missing', `\`${type}\` requires \`task_id\``);
   if (issueOf('seq')) return seq === undefined ? refuse('seq_missing', `\`${type}\` requires \`seq\``) : refuse('seq_range', '`seq` is not a safe integer');
 
-  const broken = brokenRule(payload, issueOf('payload')!);
+  const broken = brokenRule(type, payload, issueOf('payload')!);
   return new PayloadError(`The payload of \`${type}\` breaks a rule (${broken.code})`, { cause, path: broken.path.slice(1).map(String).join('.') });
 }
 
