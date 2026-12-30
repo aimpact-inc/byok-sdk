@@ -65,12 +65,12 @@ export const REVIEWED_EMBEDDED_PACKAGES = new Map([
     ...under('Apache-2.0', ['typescript'], 'typescript'),
     ...under('MIT', ['unjs'], 'mlly@1.8.2', 'std-env@4.1.0', 'ufo@1.6.4'),
   ] }],
-  // lib/llhttp and lib/milo are built from deps/ of the v8.12.4 tag. Its llhttp.h states 9.3.1. Its files disagree on
-  // the version of milo, and no lockfile there states that of memchr, a dependency of milo. Comments in lib/web name
+  // lib/llhttp and lib/milo are built from deps/ of the v8.12.4 tag. Its llhttp.h states 9.3.1, and lib/milo/simd.js
+  // states 0.9.0. No lockfile there states the version of memchr, a dependency of milo. Comments in lib/web name
   // formdata-polyfill and ws as origins, without a version.
   ['undici', { version: '8.12.4', packages: [
     ...under('MIT', ['llhttp'], 'llhttp@9.3.1'),
-    ...shipped('ISC', 'milo', 'lib/milo/LICENSE.md'),
+    ...shipped('ISC', 'milo@0.9.0', 'lib/milo/LICENSE.md'),
     ...under('Unlicense OR MIT', ['memchr-mit', 'memchr-unlicense'], 'memchr'),
     ...shipped('MIT', 'undici-fetch', 'lib/web/fetch/LICENSE'),
     ...under('MIT', ['formdata-polyfill'], 'formdata-polyfill'),

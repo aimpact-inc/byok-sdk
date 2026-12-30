@@ -914,7 +914,7 @@ it('stages gen-ui-host WASM beside the bundled Host, passes the license gate, an
     ['@babel/core@7.29.0', 'jiti', 'MIT', 'Copyright \\(c\\) 2014-present Sebastian McKenzie'],
     ['get-tsconfig@4.14.0', 'jiti', 'MIT', 'Copyright \\(c\\) Hiroki Osame'],
     ['llhttp@9.3.1', 'undici', 'MIT', 'Copyright Fedor Indutny, 2018'],
-    ['milo', 'undici', 'ISC', 'Copyright \\(c\\) 2023, and above Paolo Insogna'],
+    ['milo@0.9.0', 'undici', 'ISC', 'Copyright \\(c\\) 2023, and above Paolo Insogna'],
     ['highlight.js@11.9.0', '@earendil-works/pi-coding-agent', 'BSD-3-Clause', 'Copyright \\(c\\) 2006, Ivan Sagalaev'],
     ['@juicesharp/rpiv-todo@2.15.0', '@byok-sdk/worker', 'MIT', 'Copyright \\(c\\) 2026 juicesharp'],
     ['@earendil-works/pi-tui@0.85.1', '@byok-sdk/worker', 'MIT', 'Copyright \\(c\\) 2025 Mario Zechner'],

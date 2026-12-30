@@ -267,14 +267,19 @@ function embeddedPackages(file, owner) {
   return [...new Set(names)].filter(name => name !== owner);
 }
 
-/** The entries of embedded-packages.mjs for a shipped package. A version without a review fails the gate. */
-function reviewedEmbeddedPackages({ name, version }, where) {
+/**
+ * The entries of embedded-packages.mjs for a shipped package. A version without a review fails the gate, and so does
+ * a package that only the source map `map` names, because its version is unknown, unless its review holds for every version.
+ */
+function reviewedEmbeddedPackages({ name, version, embeddedIn = `${name}@${version}`, where }, map) {
   const review = REVIEWED_EMBEDDED_PACKAGES.get(name);
   if (!review) return [];
   if (review.version !== undefined && review.version !== version) {
-    throw new Error(`License gate: what ${name}@${version} embeds is not reviewed (embedded-packages.mjs has ${name}@${review.version})`);
+    throw new Error(map
+      ? `License gate: ${map} names ${name} without its version, and embedded-packages.mjs has a review of ${name}@${review.version} only`
+      : `License gate: what ${name}@${version} embeds is not reviewed (embedded-packages.mjs has ${name}@${review.version})`);
   }
-  return review.packages.map(entry => ({ ...entry, embeddedIn: `${name}@${version}`, where }));
+  return review.packages.map(entry => ({ ...entry, embeddedIn, where }));
 }
 
 function files(dir) {
@@ -321,10 +326,11 @@ export function licenseInventory({ root, metafiles, manifests, copiedRoots, unpa
   const firstParty = new Map();
   const wasmNotices = new Map();
   const inventory = new Map();
-  const add = (pkg, where) => {
-    inventory.set(`${pkg.name}@${pkg.version}`, { name: pkg.name, version: pkg.version, license: pkg.license, where });
-    for (const entry of reviewedEmbeddedPackages(pkg, where)) inventory.set(`${entry.name}@${entry.version} in ${entry.embeddedIn}`, entry);
+  const addEntry = (key, shipped, map) => {
+    inventory.set(key, shipped);
+    for (const entry of reviewedEmbeddedPackages(shipped, map)) inventory.set(`${entry.name}@${entry.version} in ${entry.embeddedIn}`, entry);
   };
+  const add = (pkg, where) => addEntry(`${pkg.name}@${pkg.version}`, { name: pkg.name, version: pkg.version, license: pkg.license, where });
   for (const input of metafiles.flatMap(metafile => Object.keys(metafile.inputs))) {
     // esbuild lists a module that a package's `browser` field maps to false as `(disabled):<path>`; nothing of it ships.
     if (input.startsWith('(disabled):')) continue;
@@ -334,7 +340,8 @@ export function licenseInventory({ root, metafiles, manifests, copiedRoots, unpa
     for (const name of embeddedPackages(file, pkg.name)) {
       const manifest = manifestOf(file, name);
       const embeddedIn = `${pkg.name}@${pkg.version}`;
-      inventory.set(`${name} in ${embeddedIn}`, { name, embeddedIn, license: readJson(manifest).license, where: slashed(path.relative(root, path.dirname(manifest))) });
+      addEntry(`${name} in ${embeddedIn}`,
+        { name, embeddedIn, license: readJson(manifest).license, where: slashed(path.relative(root, path.dirname(manifest))) }, `${file}.map`);
     }
     if (file.endsWith('.wasm')) wasmNotices.set(file, rustWasmNotice(pkg.name, file));
     // Match both the name and exact directory. A first-party package's dependencies still pass the gate.

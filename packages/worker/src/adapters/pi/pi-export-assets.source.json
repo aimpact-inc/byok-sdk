@@ -40,7 +40,7 @@
     "template.html": "native package LICENSE (MIT)",
     "template.css": "native package LICENSE (MIT)",
     "template.js": "native package LICENSE (MIT)",
-    "vendor/marked.min.js": "embedded header: marked 18.0.5, MIT; original bytes remain in native package",
+    "vendor/marked.min.js": "embedded header: marked 18.0.11, MIT; original bytes remain in native package",
     "vendor/highlight.min.js": "embedded header: Highlight.js 11.9.0, BSD-3-Clause; original bytes remain in native package"
   }
 }

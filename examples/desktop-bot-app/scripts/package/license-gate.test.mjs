@@ -139,11 +139,29 @@ describe('license gate', () => {
     const notices = () => noticesText({ root, packages, node, firstParty: [], nsh: { crates: [], systemLibraries: [], embedded: [] } });
     const text = notices();
     assert.ok(text.includes(`\nllhttp@9.3.1 (embedded in undici@${version})\nLicense: MIT\n${'='.repeat(80)}\n--- llhttp ---\nThis software is licensed under the MIT License.\n\nCopyright Fedor Indutny, 2018.\n`));
-    assert.ok(text.includes(`\nmilo (embedded in undici@${version})\nLicense: ISC\n${'='.repeat(80)}\n--- LICENSE.md ---\nMilo license\n`));
+    assert.ok(text.includes(`\nmilo@0.9.0 (embedded in undici@${version})\nLicense: ISC\n${'='.repeat(80)}\n--- LICENSE.md ---\nMilo license\n`));
     rmSync(path.join(root, 'stage/host/undici/lib/milo/LICENSE.md'));
     assert.throws(notices, /ENOENT.*milo/);
     undici(`${version}-changed`);
     assert.throws(inventory, /what undici@\S+-changed embeds is not reviewed/);
+  });
+
+  it('applies the review to a package that only a source map names, and fails when the review holds for one version', () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-reviewed-map-')));
+    roots.push(root);
+    write(root, 'node_modules/glob/package.json', { name: 'glob', version: '3.0.0', license: 'ISC' });
+    write(root, 'node_modules/glob/index.min.js', '');
+    const { version } = REVIEWED_EMBEDDED_PACKAGES.get('unpdf');
+    write(root, 'node_modules/unpdf/package.json', { name: 'unpdf', version, license: 'MIT' });
+    write(root, 'node_modules/@byok-sdk/worker/package.json', { name: '@byok-sdk/worker', version: '9.9.9', license: 'MIT' });
+    const inventory = name => {
+      write(root, 'node_modules/glob/index.min.js.map', { sources: [`../node_modules/${name}/dist/index.js`] });
+      return licenseInventory({ root, metafiles: [{ inputs: { 'node_modules/glob/index.min.js': {} } }], manifests: [], copiedRoots: [], unpackaged: {} });
+    };
+    // The installed version is the reviewed one, but the embedded one is unknown.
+    assert.throws(() => inventory('unpdf'), /License gate: .*index\.min\.js\.map names unpdf without its version, and embedded-packages\.mjs has a review of unpdf@\S+ only/);
+    const todo = inventory('@byok-sdk/worker').packages.find(entry => entry.name === '@juicesharp/rpiv-todo');
+    assert.deepEqual([todo.version, todo.embeddedIn, todo.where], ['2.15.0', 'glob@3.0.0', 'node_modules/@byok-sdk/worker']);
   });
 
   it('accepts only named, private workspace directories and checks their dependencies', () => {
