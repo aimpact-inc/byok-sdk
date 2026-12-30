@@ -54,7 +54,8 @@ declare const decoded: unique symbol;
 /**
  * A claim set with its signature, from `decode` or `sign`. The mark is only in
  * the type, so its JSON is the wire form. The claims are unverified until
- * `verify` succeeds; their ids are what the caller looks the row up by.
+ * `verify` succeeds; their ids are what the caller looks the row up by. It is
+ * frozen, and `verify` takes no copy of it.
  */
 export interface ProofEnvelope<C> {
   readonly [decoded]: true;
@@ -193,9 +194,11 @@ function kindOf<S extends z.ZodType<object>>(rules: KindRules<S>): ProofKind<z.o
     return envelope(claims(members.protected), signature);
   };
 
-  // Frozen: the claims that a caller reads after `verify` are the ones that were signed.
-  const envelope = (checked: C, signature: string) =>
-    frozen({ schema: rules.schema, algorithm: ALGORITHM, protected: checked, signature }) as ProofEnvelope<C>;
+  const envelope = (checked: C, signature: string) => {
+    const made = frozen({ schema: rules.schema, algorithm: ALGORITHM, protected: checked, signature }) as ProofEnvelope<C>;
+    MADE.set(made, rules.schema);
+    return made;
+  };
 
   return {
     schema: rules.schema,
@@ -208,6 +211,19 @@ function kindOf<S extends z.ZodType<object>>(rules: KindRules<S>): ProofKind<z.o
       return envelope(checked, encodeBase64Url(await signEd25519(privateKey, signingInput(checked))));
     },
   };
+}
+
+/** The envelopes that `decode` and `sign` made, each with its schema id. */
+const MADE = new WeakMap<object, string>();
+
+/**
+ * A copy has the type of the original, but it is not frozen: its claims could
+ * change after the check. So only the checked and frozen object verifies.
+ */
+function ensureMade(kind: { readonly schema: string }, envelope: object, code: KindRules<z.ZodType>['errorCode']): void {
+  if (MADE.get(envelope) !== kind.schema) {
+    throw new ByokCoreError(code, `Not an envelope that decode or sign of ${kind.schema} gave`);
+  }
 }
 
 const MEMBERS = ['algorithm', 'protected', 'schema', 'signature'];
@@ -254,7 +270,10 @@ const proofKind = kindOf({
 });
 
 export interface DeviceProofKind extends ProofKind<DeviceProofClaims> {
-  /** Throws a `ProofVerifyError`. The caller's ledger makes `requestId` single-use. */
+  /**
+   * Throws a `ProofVerifyError`, or `proof_envelope_invalid` for an envelope that `decode` or `sign` did not make.
+   * The caller's ledger makes `requestId` single-use.
+   */
   verify(
     envelope: ProofEnvelope<DeviceProofClaims>,
     request: ProofRequest,
@@ -272,6 +291,7 @@ export const deviceProof: DeviceProofKind = Object.freeze({
   ...proofKind,
 
   async verify(envelope, request, row, now, limits = {}) {
+    ensureMade(proofKind, envelope, 'proof_envelope_invalid');
     const { clockSkewMs = 60_000, maxLifetimeMs = 5 * 60_000 } = limits;
     const nowMs = now.getTime();
     ensure(
@@ -341,7 +361,10 @@ async function contentHashOf(body: Uint8Array): Promise<string> {
 
 export interface AssertionKind<C> extends ProofKind<C> {
   readonly schema: typeof DEVICE_ASSERTION_SCHEMA_ID | typeof TASK_ASSERTION_SCHEMA_ID;
-  /** Throws a `ProofVerifyError`. The caller burns `jti`, keyed by `schema` as well. */
+  /**
+   * Throws a `ProofVerifyError`, or `assertion_envelope_invalid` for an envelope that `decode` or `sign` did not make.
+   * The caller burns `jti`, keyed by `schema` as well.
+   */
   verify(
     envelope: ProofEnvelope<C>,
     expected: ExpectedBinding,
@@ -368,6 +391,7 @@ function assertionKind<S extends z.ZodType<DeviceAssertionClaims>>(
     ...kind,
     schema,
     async verify(envelope, expected, row, now, maxLifetimeMs = DEVICE_ASSERTION_MAX_TTL_MS) {
+      ensureMade(kind, envelope, 'assertion_envelope_invalid');
       ensure(isExact(expected.issuer) && isExact(expected.productId) && isAudience(expected.audience), 'expected');
       const nowMs = now.getTime();
       ensure(Number.isFinite(nowMs) && isBound(maxLifetimeMs, DEVICE_ASSERTION_MAX_TTL_MS) && maxLifetimeMs > 0, 'limits');
