@@ -12,7 +12,6 @@
 // some package-manager builds omit the SEA fuse or LIEF.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, closeSync, constants, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -25,7 +24,7 @@ import {
   sdkBundleImportMetaExemptions,
 } from '@byok-sdk/cli/packaging';
 import packaging from '../../extensions/packaging.mjs';
-import { licenseInventory } from './license-gate.mjs';
+import { licenseInventory, manifestOf } from './license-gate.mjs';
 import { rewriteMachoLcUuidFile } from './macho-uuid.mjs';
 import { movePackageDirectory } from './nsh-package.mjs';
 import { watchTemplateDefine } from './watch-template.mjs';
@@ -64,13 +63,6 @@ export async function bundleHost({ format, outDir }) {
   });
   copyGenUiHostWasm(outDir);
   return buildHostExecutable({ entry: path.join(root, 'src', 'host', 'supervise.ts'), format, executable: path.join(outDir, hostFile(format)) });
-}
-
-// Resolve the source packages as the SDK does, including packages that do not export package.json.
-function manifestOf(from, name) {
-  const found = createRequire(from).resolve.paths(name).map(dir => path.join(dir, name, 'package.json')).find(file => existsSync(file));
-  if (!found) throw new Error(`License gate: ${name} is not resolvable from ${from}`);
-  return realpathSync(found);
 }
 
 /** Inventory the Host and any additional npm code shipped by its shell. */
