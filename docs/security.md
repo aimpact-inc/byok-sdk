@@ -922,10 +922,11 @@ object that `decode` gave and refuses a copy, because the claims of a copy could
 change after the check.
 
 **Public keys of small order.** byok-rust verifies with `verify_strict`, which
-refuses them. WebCrypto has no such check, so a Host of this SDK would accept
-one that its own directory holds. The key comes from the enrollment of the
-device and never from the envelope: a device can only weaken its own identity
-this way, not take the place of another one.
+refuses them. The WebCrypto specification asks for this check too, but not every
+implementation makes it: Node 22 accepts such a key. So a Host may accept one
+that its own directory holds. The key comes from the enrollment of the device
+and never from the envelope: a device can only weaken its own identity this way,
+not take the place of another one.
 
 **Audit boundary.** One `device-assertion` `DaemonEvent` kind covers both
 outcomes. The signature and the envelope bytes are not fields of that event

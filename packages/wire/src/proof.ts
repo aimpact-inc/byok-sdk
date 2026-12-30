@@ -9,9 +9,10 @@
  *
  * `decode` checks the shape only. `verify` checks the authority: it takes the
  * verifier's own current device row, never a key or a revocation state from the
- * envelope, and throws a `ProofVerifyError` for every refusal. This module reads
- * no clock and no store. Success does not consume `requestId` or `jti`: single
- * use is the caller's.
+ * envelope, and throws a `ProofVerifyError` for every refusal. An object that
+ * `decode` or `sign` did not make is a mistake of the caller, a `ByokCoreError`.
+ * This module reads no clock and no store. Success does not consume `requestId`
+ * or `jti`: single use is the caller's.
  */
 import type { z } from 'zod';
 import { ByokCoreError, isTenantId } from '@byok-sdk/kernel';
