@@ -127,7 +127,7 @@ export function parseSources(root, files) {
  */
 export const rustArchitecture = {
   file: 'scripts/architecture/byok-rust-architecture.toml',
-  commit: '7b8d53736a5bdd725ce811db6bd07d11d9ae24d6',
+  commit: '6359764729e6a04e3ac933ac3ca09e7027d13fa5',
   sha256: 'e5a50923d1aae0524ed9a55b5d775f4e381ad46aab927c6a1ca61716917e7c61',
 };
 
