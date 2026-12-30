@@ -27,7 +27,7 @@ import {
   type ProofRefusal,
   type ProofRequest,
 } from '../proof';
-import { importEd25519PrivateKeyPkcs8, sha256 } from '../webcrypto';
+import { importEd25519PrivateKeyPkcs8, sha256, signEd25519 } from '../webcrypto';
 
 const PUBLIC_KEY = '6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw';
 /** RFC 8410 PKCS8 of the 32-byte secret. */
@@ -118,6 +118,19 @@ function errorOf(run: () => unknown): unknown {
   }
 }
 
+/** Other domains than its own that the same key signs, or could sign, the same claims under. */
+async function foreignSignatures(kind: ProofKind<unknown>, claims: object): Promise<string[]> {
+  const domains = ['', 'byok-nonce-v1\n', ...KINDS.map((other) => other.kind.domainPrefix)].filter((domain) => domain !== kind.domainPrefix);
+  return Promise.all(domains.map(async (domain) =>
+    Buffer.from(await signEd25519(KEY, new TextEncoder().encode(domain + canonicalizeJson(claims as JsonObject)))).toString('base64url')));
+}
+
+/** The members in reverse order, in depth. */
+function reversed(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).reverse().map(([name, member]) => [name, reversed(member)]));
+}
+
 /** The code of a refused verification, or `verified`. */
 async function outcome(verification: Promise<void>): Promise<ProofRefusal | 'verified'> {
   try {
@@ -139,8 +152,7 @@ describe('signed bytes', () => {
         expect(signingInputUtf8).toBe(`${schema}\n${canonicalJson}`);
         expect(canonicalJson).toBe(canonicalizeJson(claims));
         // The order of the members of the input is not signed.
-        const reversed = Object.fromEntries(Object.entries(claims).reverse());
-        for (const input of [claims, reversed]) {
+        for (const input of [claims, reversed(claims)]) {
           expect(Buffer.from(kind.signingInput(kind.claims(input))).toString('hex')).toBe(signingInputHex);
         }
         const envelope = await kind.sign(kind.claims(claims), KEY);
@@ -200,6 +212,8 @@ describe('decode', () => {
         ['an extra claim', { ...valid, protected: { ...valid.protected, callerPid: 1 } }],
         ['a missing claim', { ...valid, protected: { ...valid.protected, productId: undefined } }],
         ['a padded signature', { ...valid, signature: `${valid.signature.slice(0, 84)}==` }],
+        // `verify` refuses a proof signature of the wrong length.
+        ...(kind === deviceProof ? [] : [['a truncated signature', { ...valid, signature: valid.signature.slice(0, 80) }] as const]),
         ['another schema version', { ...valid, schema: schema.replace('v1', 'v2') }],
         ['a throwing getter', hostile],
         ...[undefined, null, 42, 'text', [], {}].map((value) => [`the value ${JSON.stringify(value)}`, value] as const),
@@ -335,6 +349,10 @@ describe('verifying an assertion', () => {
         expect(() => { Object.assign(envelope.protected, { deviceId: 'device-2' }); }).toThrow(TypeError);
         expect(() => { Object.assign(envelope, { protected: { ...claims, deviceId: 'device-2' } }); }).toThrow(TypeError);
       }
+      // A copy has the same type and can change, so it does not verify.
+      for (const copy of [structuredClone(signed), { ...signed }]) {
+        await expect(kind.verify(copy, EXPECTED, ROW, at(1_000))).rejects.toSatisfy((error) => isCoreError(error, 'assertion_envelope_invalid'));
+      }
     });
 
     it(`${kind.schema} refuses a signature of another key, or claims changed after it`, async () => {
@@ -358,11 +376,13 @@ describe('verifying an assertion', () => {
   suite<DeviceAssertionClaims>(deviceAssertion, common);
   suite<TaskAssertionClaims>(taskAssertion, task);
 
-  it('refuses a signature made in the domain of the other kind', async () => {
-    // The strict claims already keep the two apart; this is the signature alone.
-    const { signature } = await taskAssertion.sign(task, KEY);
-    const envelope = deviceAssertion.decode({ schema: deviceAssertion.schema, algorithm: 'ed25519', protected: common, signature });
-    expect(await outcome(deviceAssertion.verify(envelope, EXPECTED, ROW, at(1_000)))).toBe('signature');
+  it('refuses a signature over the same claims in every other domain', async () => {
+    for (const [kind, claims] of [[deviceAssertion, common], [taskAssertion, task]] as const) {
+      for (const signature of await foreignSignatures(kind, claims)) {
+        const envelope = kind.decode({ schema: kind.schema, algorithm: 'ed25519', protected: claims, signature });
+        expect(await outcome(kind.verify(envelope as never, EXPECTED, ROW, at(1_000)))).toBe('signature');
+      }
+    }
   });
 });
 
@@ -423,11 +443,15 @@ describe('verifying a device proof', async () => {
     expect(await verified({ row: { proofKeyEpoch: 1 } })).toBe('key_epoch');
   });
 
-  it('refuses a signature of another length and claims changed after it', async () => {
+  it('refuses a signature of another length or domain, claims changed after it, and a copy', async () => {
     const envelope = await deviceProof.sign(CLAIMS, KEY);
     const verify = (change: object) => outcome(deviceProof.verify(deviceProof.decode({ ...envelope, ...change }), REQUEST, ROW, at(1_000)));
     expect(await verify({})).toBe('verified');
     for (const signature of ['A', 'AAAA', 'A'.repeat(86), 'A'.repeat(200)]) expect(await verify({ signature }), signature).toBe('signature');
+    for (const signature of await foreignSignatures(deviceProof, CLAIMS)) expect(await verify({ signature })).toBe('signature');
+    for (const copy of [structuredClone(envelope), { ...envelope }]) {
+      await expect(deviceProof.verify(copy, REQUEST, ROW, at(1_000))).rejects.toSatisfy((error) => isCoreError(error, 'proof_envelope_invalid'));
+    }
     for (const requestId of ['request-2', '\ud800']) expect(await verify({ protected: { ...CLAIMS, requestId } })).toBe('signature');
   });
 

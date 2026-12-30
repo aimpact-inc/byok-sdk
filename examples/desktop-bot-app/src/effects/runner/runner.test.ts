@@ -88,7 +88,7 @@ it('sends a fresh task assertion with each effects MCP call', async () => {
     },
     signature: 'A'.repeat(86),
   });
-  const nextAssertion = { ...assertion, protected: { ...assertion.protected, jti: 'second-assertion-aaaaa' } };
+  const nextAssertion = taskAssertion.decode({ ...assertion, protected: { ...assertion.protected, jti: 'second-assertion-aaaaa' } });
   const issue = vi.mocked(requestTaskAssertion)
     .mockResolvedValueOnce({ ok: true, assertion, expiresAt })
     .mockResolvedValueOnce({ ok: true, assertion: nextAssertion, expiresAt });
