@@ -237,21 +237,30 @@ function owningPackage(file) {
 
 // Resolve the source packages as the SDK does, including packages that do not export package.json.
 export function manifestOf(from, name) {
-  const found = createRequire(from).resolve.paths(name).map(dir => path.join(dir, name, 'package.json')).find(file => existsSync(file));
+  // Node gives no paths for the bare name of a builtin (`events`), which a package can have too.
+  const found = createRequire(from).resolve.paths(`${name}/package.json`).map(dir => path.join(dir, name, 'package.json')).find(file => existsSync(file));
   if (!found) throw new Error(`License gate: ${name} is not resolvable from ${from}`);
   return realpathSync(found);
 }
 
 /**
- * The other packages built into a bundled file, by the `node_modules/` sources of the source map beside it.
+ * The other packages built into a bundled file, by the `node_modules` sources of the source map beside it.
  * A file that ships no source map is taken as its package's own code: nothing else records what it embeds.
  */
 function embeddedPackages(file, owner) {
   const map = `${file}.map`;
   if (!existsSync(map)) return [];
-  const names = readJson(map).sources.filter(source => source?.includes('node_modules/'))
-    .map(source => source.slice(source.lastIndexOf('node_modules/')).split('/'))
-    .map(([, scope, name]) => scope.startsWith('@') ? `${scope}/${name}` : scope);
+  // An indexed map holds one map in each of its sections.
+  const { sources, sections } = readJson(map);
+  const listed = sources ?? sections?.flatMap(section => section.map?.sources);
+  assert.ok(listed?.every(source => source === null || typeof source === 'string'), `License gate: ${map} lists no sources`);
+  const names = listed.flatMap(source => {
+    const parts = source?.split(/[\\/]/) ?? [];
+    const at = parts.lastIndexOf('node_modules');
+    if (at < 0) return [];
+    const [scope, name] = parts.slice(at + 1);
+    return [scope.startsWith('@') ? `${scope}/${name}` : scope];
+  });
   return [...new Set(names)].filter(name => name !== owner);
 }
 

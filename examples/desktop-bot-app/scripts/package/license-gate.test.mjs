@@ -84,8 +84,11 @@ describe('license gate', () => {
     write(root, 'node_modules/glob/package.json', { name: 'glob', version: '3.0.0', license: 'ISC' });
     write(root, 'node_modules/glob/LICENSE', 'Glob license');
     write(root, 'node_modules/glob/index.min.js', '');
-    write(root, 'node_modules/glob/index.min.js.map', { sources: ['../src/index.ts', '../node_modules/braces/src/index.ts',
-      '../node_modules/.store/@scope+match@1.0.0/node_modules/@scope/match/a.js', '../node_modules/.store/@scope+match@1.0.0/node_modules/@scope/match/b.js'] });
+    // A Windows build writes backslashes, and only a folder with exactly the name node_modules holds packages.
+    const sources = ['../src/index.ts', null, '../src/not_node_modules/own/index.ts', '../node_modules/braces/src/index.ts',
+      '..\\node_modules\\.store\\@scope+match@1.0.0\\node_modules\\@scope\\match\\a.js', '../node_modules/.store/@scope+match@1.0.0/node_modules/@scope/match/b.js'];
+    const map = content => write(root, 'node_modules/glob/index.min.js.map', content);
+    map({ sources });
     // The installed version is not the embedded one, so neither the inventory nor the notices may name it.
     write(root, 'node_modules/braces/package.json', { name: 'braces', version: '9.9.9', license: 'MIT' });
     write(root, 'node_modules/braces/LICENSE', 'Braces license');
@@ -101,6 +104,18 @@ describe('license gate', () => {
     const text = noticesText({ root, packages, node, firstParty: [], nsh: { crates: [], systemLibraries: [], embedded: [] } });
     assert.match(text, /\nbraces \(embedded in glob@3\.0\.0\)\nLicense: MIT\n[^=]*=+\n--- LICENSE ---\nBraces license\n/);
     assert.ok(!text.includes('9.9.9'));
+    map({ sections: sources.map((source, line) => ({ offset: { line, column: 0 }, map: { sources: [source] } })) });
+    assert.deepEqual(inventory().packages, packages);
+    map({ sections: [{ offset: { line: 0, column: 0 }, url: 'other.map' }] });
+    assert.throws(inventory, /License gate: .*index\.min\.js\.map lists no sources/);
+    // Node has a module of this name too, which is not the package.
+    map({ sources: ['../node_modules/events/events.js'] });
+    assert.throws(inventory, /License gate: events is not resolvable from .*index\.min\.js/);
+    map({ sources });
+    // Without a license file the text is the held one, not that of the installed package.
+    rmSync(path.join(root, 'node_modules/braces/LICENSE'));
+    const [, held] = noticesText({ root, packages, node, firstParty: [], nsh: { crates: [], systemLibraries: [], embedded: [] } }).split('\nbraces (embedded in glob@3.0.0)\n');
+    assert.match(held, /^License: MIT\nThe declared license is that of the installed package; [^=]*=+\n--- MIT \(the package publishes no license file; standard text\) ---/);
     rmSync(path.join(root, 'node_modules/braces'), { recursive: true });
     assert.throws(inventory, /braces is not resolvable from .*index\.min\.js/);
   });
