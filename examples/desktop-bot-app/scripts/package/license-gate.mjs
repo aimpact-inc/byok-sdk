@@ -13,6 +13,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { REVIEWED_EMBEDDED_PACKAGES } from './embedded-packages.mjs';
 
 // #1499 3.1's list, plus BlueOak-1.0.0 and Unlicense for the packages Pi ships (joint decision on #1916).
 // A further permissive OSI-approved id enters by joint decision on the PR that needs it; anything else goes to the owner.
@@ -244,7 +245,7 @@ export function manifestOf(from, name) {
 
 /**
  * The other packages built into a bundled file, by the `node_modules/` sources of the source map beside it.
- * A file that ships no source map is taken as its package's own code: nothing else records what it embeds.
+ * What a file without a source map embeds is known only from the review of its package (`reviewedEmbeddedPackages`).
  */
 function embeddedPackages(file, owner) {
   const map = `${file}.map`;
@@ -253,6 +254,16 @@ function embeddedPackages(file, owner) {
     .map(source => source.slice(source.lastIndexOf('node_modules/')).split('/'))
     .map(([, scope, name]) => scope.startsWith('@') ? `${scope}/${name}` : scope);
   return [...new Set(names)].filter(name => name !== owner);
+}
+
+/** The entries of embedded-packages.mjs for a shipped package. A version without a review fails the gate. */
+function reviewedEmbeddedPackages({ name, version }, where) {
+  const review = REVIEWED_EMBEDDED_PACKAGES.get(name);
+  if (!review) return [];
+  if (review.version !== undefined && review.version !== version) {
+    throw new Error(`License gate: what ${name}@${version} embeds is not reviewed (embedded-packages.mjs has ${name}@${review.version})`);
+  }
+  return review.packages.map(entry => ({ ...entry, embeddedIn: `${name}@${version}`, where }));
 }
 
 function files(dir) {
@@ -284,19 +295,25 @@ function rustWasmNotice(owner, file) {
 /**
  * The shipped packages, by `name@version`: the owner of each input of the esbuild
  * metafiles (paths relative to `root`, the builds' working directory), each package
- * such an input embeds, each of `manifests`, and each named package.json under `copiedRoots`. Every other file
+ * such an input embeds, each of `manifests`, each named package.json under `copiedRoots`, and
+ * what embedded-packages.mjs lists for any of them. Every other file
  * under `copiedRoots` must lie in one of those copied packages or be a key of
  * `unpackaged` (`/`-separated, relative to `root`, mapped to `{ provenance, source? }`);
  * an `unpackaged` key wins over the package around it. `source`, the package.json
  * of the package a reviewed file comes from, adds that package to the inventory.
- * An embedded package has `embeddedIn` (the package that ships it) and no `version`: its embedder chose the version.
- * Its license and `where` are those of the installed package of that name; without one the gate fails.
+ * An embedded package has `embeddedIn` (the package that ships it). One that a source map names has no `version`: its
+ * embedder chose the version. Its license and `where` are those of the installed package of that name; without one the
+ * gate fails. A reviewed one has the version that its review established, if any, `where` is the folder of its
+ * embedder, and `texts` and `licenseFiles` name its license texts.
  */
 export function licenseInventory({ root, metafiles, manifests, copiedRoots, unpackaged, firstPartyPackages = {} }) {
   const firstParty = new Map();
   const wasmNotices = new Map();
   const inventory = new Map();
-  const add = (pkg, where) => inventory.set(`${pkg.name}@${pkg.version}`, { name: pkg.name, version: pkg.version, license: pkg.license, where });
+  const add = (pkg, where) => {
+    inventory.set(`${pkg.name}@${pkg.version}`, { name: pkg.name, version: pkg.version, license: pkg.license, where });
+    for (const entry of reviewedEmbeddedPackages(pkg, where)) inventory.set(`${entry.name}@${entry.version} in ${entry.embeddedIn}`, entry);
+  };
   for (const input of metafiles.flatMap(metafile => Object.keys(metafile.inputs))) {
     // esbuild lists a module that a package's `browser` field maps to false as `(disabled):<path>`; nothing of it ships.
     if (input.startsWith('(disabled):')) continue;

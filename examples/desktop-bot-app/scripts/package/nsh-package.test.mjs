@@ -903,12 +903,24 @@ it('stages gen-ui-host WASM beside the bundled Host, passes the license gate, an
     localLicenses: new Map([['.', path.resolve(desktopRoot, '../../LICENSE')]]),
   });
   assert.ok(notices.includes(`${genUiEntry.name}@${genUiEntry.version}\nLicense: Apache-2.0`));
-  // The minified entry of minimatch holds these packages, which are no inputs of the bundle.
-  for (const [name, license, text] of [['balanced-match', 'MIT', 'Permission is hereby granted, free of charge'],
-    ['brace-expansion', 'MIT', 'Permission is hereby granted, free of charge'],
-    ['@isaacs/nonrecursive-glob-match', 'BlueOak-1.0.0', 'Blue Oak Model License']]) {
-    const [, section] = notices.split(`\n${name} (embedded in minimatch@`);
-    assert.ok(section?.split(`\n${'='.repeat(80)}\n`, 2).join('\n').match(new RegExp(`License: ${license}\\n[\\s\\S]*${text}`)), name);
+  // Published files hold these packages, which are no inputs of the bundle: a source map names those of minimatch, a
+  // review the others. The version is there only when a source states it.
+  for (const [name, embedder, license, text] of [
+    ['balanced-match', 'minimatch', 'MIT', 'Permission is hereby granted, free of charge'],
+    ['brace-expansion', 'minimatch', 'MIT', 'Permission is hereby granted, free of charge'],
+    ['@isaacs/nonrecursive-glob-match', 'minimatch', 'BlueOak-1.0.0', 'Blue Oak Model License'],
+    ['pdfjs-dist@6.4.299', 'unpdf', 'Apache-2.0', 'Copyright 2024 Mozilla Foundation[^]*TERMS AND CONDITIONS FOR USE'],
+    ['brotli', 'unpdf', 'MIT', 'by the Brotli Authors'],
+    ['@babel/core@7.29.0', 'jiti', 'MIT', 'Copyright \\(c\\) 2014-present Sebastian McKenzie'],
+    ['get-tsconfig@4.14.0', 'jiti', 'MIT', 'Copyright \\(c\\) Hiroki Osame'],
+    ['llhttp@9.3.1', 'undici', 'MIT', 'Copyright Fedor Indutny, 2018'],
+    ['milo', 'undici', 'ISC', 'Copyright \\(c\\) 2023, and above Paolo Insogna'],
+    ['highlight.js@11.9.0', '@earendil-works/pi-coding-agent', 'BSD-3-Clause', 'Copyright \\(c\\) 2006, Ivan Sagalaev'],
+    ['@juicesharp/rpiv-todo@2.15.0', '@byok-sdk/worker', 'MIT', 'Copyright \\(c\\) 2026 juicesharp'],
+    ['@earendil-works/pi-tui@0.85.1', '@byok-sdk/worker', 'MIT', 'Copyright \\(c\\) 2025 Mario Zechner'],
+  ]) {
+    const [, section] = notices.split(`\n${name} (embedded in ${embedder}@`);
+    assert.ok(section?.split(`\n${'='.repeat(80)}\n`, 2).join('\n').match(new RegExp(`License: ${license}\\n[^]*${text}`)), name);
   }
 
   // Bundled CJS Host loads WASM cleanly and lists all 4 model tools; removing the WASM fails closed.

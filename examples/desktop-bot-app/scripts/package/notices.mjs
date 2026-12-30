@@ -5,6 +5,7 @@
 // license path or a declared license whose standard text this script holds.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { EMBEDDED_LICENSE_TEXTS } from './embedded-license-texts.mjs';
 import { RUST_LICENSE_TEXTS } from './rust-license-texts.mjs';
 
 /** The file name in the app's resources directory. */
@@ -30,7 +31,7 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 };
 
 /** The heading line of a package's section; package-smoke.mjs looks for it. */
-export const noticeHeading = entry => entry.embeddedIn ? `${entry.name} (embedded in ${entry.embeddedIn})` : `${entry.name}@${entry.version}`;
+export const noticeHeading = entry => `${entry.name}${entry.version === undefined ? '' : `@${entry.version}`}${entry.embeddedIn ? ` (embedded in ${entry.embeddedIn})` : ''}`;
 
 /** The heading line of the Host SEA's Node runtime section; package-smoke.mjs looks for it. */
 export const nodeHeading = version => `Node.js ${version}`;
@@ -130,6 +131,17 @@ function nshPackageNotices(pkg, embeddedPaths) {
     ...attributions.map(name => licenseText(path.join(dir, name))), ''].join('\n');
 }
 
+/** The section of a package from embedded-packages.mjs. Its folder is that of its embedder, whose own license is not its license. */
+function reviewedNotices(entry, dir) {
+  const held = entry.texts.map(name => {
+    const text = EMBEDDED_LICENSE_TEXTS[name];
+    if (!text) throw new Error(`Third-party notices: no held license text ${name} for ${noticeHeading(entry)}`);
+    return `--- ${name} ---\n${text}`;
+  });
+  const shipped = (entry.licenseFiles ?? []).map(file => licenseText(path.join(dir, file)));
+  return [RULE, noticeHeading(entry), `License: ${entry.license}`, RULE, ...held, ...shipped, ''].join('\n');
+}
+
 function authorOf(pkg) {
   const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
   return typeof author === 'string' ? author : undefined;
@@ -144,6 +156,7 @@ export function noticesText({ root, packages, node, firstParty, nsh, localLicens
   const missing = [];
   const sections = packages.map(entry => {
     const dir = path.join(root, entry.where);
+    if (entry.texts) return reviewedNotices(entry, dir);
     const names = readdirSync(dir).sort();
     const read = name => `--- ${name} ---\n${readFileSync(path.join(dir, name), 'utf8').trimEnd()}`;
     const licenses = names.filter(name => LICENSE_FILE.test(name)).map(read);

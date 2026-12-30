@@ -7,6 +7,7 @@ import { deflateSync } from 'node:zlib';
 import { appImageRuntimeNotice, checkAppImageRuntimeNotice, checkNshTsxLicenses, checkRustLicenses, licenseInventory, licenseReport,
   nshTsxPackageInventory, permissive, rustLicenseInventory, rustPermissive } from './license-gate.mjs';
 import { buildHostExecutable, nodeLicenseFile } from './bundle-host.mjs';
+import { REVIEWED_EMBEDDED_PACKAGES } from './embedded-packages.mjs';
 import { noticesText } from './notices.mjs';
 import { embeddedNshPackageNotices, embeddedRustNotices } from './rust-embedded-notices.mjs';
 
@@ -103,6 +104,29 @@ describe('license gate', () => {
     assert.ok(!text.includes('9.9.9'));
     rmSync(path.join(root, 'node_modules/braces'), { recursive: true });
     assert.throws(inventory, /braces is not resolvable from .*index\.min\.js/);
+  });
+
+  it('lists what a review found in a package without a source map, and fails when the version of that package changes', () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-reviewed-')));
+    roots.push(root);
+    const { version } = REVIEWED_EMBEDDED_PACKAGES.get('undici');
+    const undici = changed => write(root, 'stage/host/undici/package.json', { name: 'undici', version: changed, license: 'MIT' });
+    undici(version);
+    write(root, 'stage/host/undici/LICENSE', 'Undici license');
+    write(root, 'stage/host/undici/lib/milo/LICENSE.md', 'Milo license');
+    write(root, 'stage/host/undici/lib/web/fetch/LICENSE', 'Fetch license');
+    const inventory = () => licenseInventory({ root, metafiles: [], manifests: [], copiedRoots: [path.join(root, 'stage/host')], unpackaged: {} });
+    const { packages, reviewed } = inventory();
+    assert.deepEqual(licenseReport({ packages, reviewed }).refused, []);
+    const node = { version: 'v24.0.0', licenseFile: write(root, 'node/LICENSE', 'Node license') };
+    const notices = () => noticesText({ root, packages, node, firstParty: [], nsh: { crates: [], systemLibraries: [], embedded: [] } });
+    const text = notices();
+    assert.ok(text.includes(`\nllhttp@9.3.1 (embedded in undici@${version})\nLicense: MIT\n${'='.repeat(80)}\n--- llhttp ---\nThis software is licensed under the MIT License.\n\nCopyright Fedor Indutny, 2018.\n`));
+    assert.ok(text.includes(`\nmilo (embedded in undici@${version})\nLicense: ISC\n${'='.repeat(80)}\n--- LICENSE.md ---\nMilo license\n`));
+    rmSync(path.join(root, 'stage/host/undici/lib/milo/LICENSE.md'));
+    assert.throws(notices, /ENOENT.*milo/);
+    undici(`${version}-changed`);
+    assert.throws(inventory, /what undici@\S+-changed embeds is not reviewed/);
   });
 
   it('accepts only named, private workspace directories and checks their dependencies', () => {
