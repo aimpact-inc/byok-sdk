@@ -46,19 +46,26 @@ describe('malformed payload rejection', () => {
   /** The cases of `golden_v9.rs`, and the ones for a type that only this decoder names. */
   it.each([
     ['json', []],
+    ['json', Object.values(approve)],
     ['json', without('v')],
     ['json', without('payload')],
     ['json', { ...approve, id: 7 }],
     ['json', { ...approve, session_ref: null }],
     ['json', { ...approve, seq: 1.5 }],
+    ['json', { ...approve, seq: null }],
+    ['json', without('type')],
+    ['json', { ...approve, type: { 'task.approve': null } }],
     ['id', { ...approve, id: 'not-a-uuid' }],
     ['timestamp', { ...approve, ts: 'yesterday' }],
     ['timestamp', { ...approve, ts: '2026-01-01T00:00:00' }],
+    ['timestamp', { ...approve, ts: '2026-02-30T00:00:00.000Z' }],
+    ['timestamp', { ...approve, ts: '2026-01-01T00:00Z' }],
     ['task_id_missing', without('task_id')],
     ['task_id_missing', { ...approve, task_id: '' }],
     ['task_id_forbidden', { ...approve, type: 'provider.provisioning.available', payload: { requestId: approve.id } }],
     ['seq_missing', without('seq')],
     ['seq_range', { ...approve, seq: 2 ** 53 }],
+    ['seq_range', { ...approve, seq: -(2 ** 53) }],
     // The version comes first, then the type, then the frame, and the payload is last.
     ['version', { ...approve, v: 10, type: 'task.teleport', id: 'not-a-uuid' }],
     ['type', { ...approve, type: 'task.teleport', id: 'not-a-uuid' }],
@@ -128,13 +135,13 @@ describe('unknown message type handling', () => {
     expect(tryDecode(futureLine)).toBe('skip');
   });
 
-  it('missing/non-string type is also treated as unknown, not a hard parse error', () => {
+  it('a missing type or one that is no text is no frame, not an unknown type', () => {
     expect(() => parseMessage({ v: VERSION, id: '11111111-1111-4111-8111-111111111111', ts: new Date().toISOString() })).toThrow(
-      expect.objectContaining({ code: 'type' }),
+      expect.objectContaining({ code: 'json' }),
     );
     expect(() =>
       parseMessage({ v: VERSION, id: '11111111-1111-4111-8111-111111111111', ts: new Date().toISOString(), type: 42 }),
-    ).toThrow(expect.objectContaining({ code: 'type' }));
+    ).toThrow(expect.objectContaining({ code: 'json' }));
   });
 });
 

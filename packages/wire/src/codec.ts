@@ -17,7 +17,8 @@ function refusalOf(data: unknown, cause: ZodError): DecodeError | PayloadError {
   const { v, type, id, ts, task_id: taskId, seq } = frame;
   if (typeof v !== 'number') return refuse('json', 'The value is not a frame of the wire protocol');
   if (v !== VERSION) return refuse('version', `Unsupported protocol version ${v}`);
-  if (typeof type !== 'string' || !MESSAGE_TYPE_SET.has(type)) return refuse('type', `Unknown message type: ${String(type)}`);
+  if (typeof type !== 'string') return refuse('json', '`type` is not a text');
+  if (!MESSAGE_TYPE_SET.has(type)) return refuse('type', `Unknown message type: ${type}`);
 
   const issueOf = (field: string) => cause.issues.find(({ path }) => path[0] === field);
   if (issueOf('id') && typeof id === 'string') return refuse('id', '`id` is not a UUID');

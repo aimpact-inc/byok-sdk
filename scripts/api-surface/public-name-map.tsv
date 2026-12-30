@@ -1311,7 +1311,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	TOOL_AUTHORIZATION_GATE_ENV	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	TaskDeclineCode	type	wire	byok_wire::v9::lifecycle::DeclineCode	all	-	new shape	open	-	-	known codes only; the Unrecognized token is in a separate TaskDeclineCodeReading
 @byok-sdk/runtime	TaskFailure	type	wire	byok_wire::v9::terminal::TaskFailure	all	-	new shape	open	-	-	no MemoryStart refusals and no Unrecognized failure
-@byok-sdk/runtime	TerminalProjectionSelection	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/runtime	TerminalProjectionSelection	type	wire	byok_wire::v9::offer::TerminalProjection	all	-	rename	-	-	-	proof: same 2 variants and members
 @byok-sdk/runtime	ToolAuthorizationDecision	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolAuthorizationGate	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolAuthorizationHomeAccess	type	runtime	-	-	-	internal	-	-	-	-
@@ -1883,7 +1883,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	AgentEventSpill	type	wire	byok_wire::v9::event::Spill	all	-	new shape	done	packages/wire/src/agent-event.ts#AgentEventSpill	aiphabee	the same members, with exactly one of blob and unstoredReason; plain string for ContentHash, UnstoredReason
 @byok-sdk/wire	AgentHomeAccess	type	wire	byok_wire::v9::offer::HomeAccess	all	-	new shape	done	packages/wire/src/messages-task-offer.ts#AgentHomeAccess	-	one value, memory-reader; absent means writer
 @byok-sdk/wire	AgentHomeProjectionCompletionRequest	type	wire	byok_wire::v9::http::HomeProjectionCompletion	all	-	new shape	done	packages/wire/src/http-api.ts#AgentHomeProjectionCompletionRequest	-	the same body; the path is a function and the 16 KiB limit is a constant in the host; plain string for Uuid, ContentHash
-@byok-sdk/wire	AgentHomeProjectionOutcome	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	AgentHomeProjectionOutcome	type	wire	byok_wire::v9::http::HomeProjectionOutcome	all	-	rename	-	-	-	proof: same 4 values
 @byok-sdk/wire	AgentHomeProjectionPayload	type	wire	byok_wire::v9::agent::HomeProjectionPush	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentHomeProjectionPayload	-	the same members, optional hostRevision, projection up to 64 KiB; plain string for Uuid, ContentHash
 @byok-sdk/wire	AgentHomeProjectionPayloadSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AgentHomeProjectionReadback	type	wire	byok_wire::v9::http::HomeProjectionReadback	all	-	new shape	done	packages/wire/src/http-api.ts#AgentHomeProjectionReadback	salesko	the same 7 members and 5 statuses; plain string for Uuid, ContentHash, Timestamp
@@ -1894,8 +1894,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	AgentMemoryCommit	type	wire	byok_wire::v9::offer::AgentMemoryCommit	all	-	rename	-	-	-	proof: same wire enum (on_success)
 @byok-sdk/wire	AgentMemoryIntentAvailablePayload	type	wire	byok_wire::v9::notice::MemoryIntentAvailable	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentMemoryIntentAvailablePayload	-	intentId and agentRef; plain string for Uuid
 @byok-sdk/wire	AgentMemorySelection	type	wire	byok_wire::v9::offer::AgentMemory	all	-	new shape	done	packages/wire/src/messages-task-offer.ts#AgentMemorySelection	-	the same 5 modes with the same members
-@byok-sdk/wire	AgentMemoryStartRefusal	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AgentMessageContentType	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	AgentMemoryStartRefusal	type	wire	byok_wire::v9::terminal::MemoryStartRefusal	all	-	rename	-	-	-	proof: same 7 values
+@byok-sdk/wire	AgentMessageContentType	type	wire	byok_wire::v9::common::MessageContentType	all	-	rename	-	-	-	proof: same 2 values
 @byok-sdk/wire	AgentMessageDispositionPayload	type	wire	byok_wire::v9::agent::MessageDisposition	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentMessageDispositionPayload	-	the same members, with exactly one of contentHash and contentMac; plain string for Uuid, ContentHash, ContentMac, ReasonCode
 @byok-sdk/wire	AgentMessageDispositionPayloadSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AgentMessageEgressRequirement	type	wire	byok_wire::v9::offer::MessageEgress	all	-	rename	-	-	-	proof: same 4 fields (mode, contract, contentType, maxBytes)
@@ -1943,7 +1943,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	DeviceProofClaims	type	wire	byok_wire::proof::DeviceProofClaims	all	-	rename	-	-	-	proof: the same 17 claims and one request binding
 @byok-sdk/wire	DeviceProofKind	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	done	packages/wire/src/proof.ts#DeviceProofKind	-	verify against request, row, time and limits; encodeHeader and decodeHeader
 @byok-sdk/wire	E2eeClientPairingMac	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2eeKeyPackageAvailablePayload	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	E2eeKeyPackageAvailablePayload	type	wire	byok_wire::v9::notice::KeyPackageAvailable	all	-	rename	-	-	-	proof: same 2 fields
 @byok-sdk/wire	E2eeMemberChainEntry	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeMemberKeyBundle	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeScopeKeyPackage	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -2064,7 +2064,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	TerminalInferenceUsage	type	wire	byok_wire::v9::terminal::InferenceUsage	all	-	new shape	done	packages/wire/src/__tests__/terminal-inference-usage.test.ts#tokensOfTerminalUsage	aiphabee	Same 13 members. tokens() is tokensOfTerminalUsage(usage)
 @byok-sdk/wire	TerminalInferenceUsageStep	type	wire	byok_wire::v9::terminal::UsageStep	all	-	new shape	done	packages/wire/src/messages-task-terminal.ts#TerminalInferenceUsageStep	-	Same 8 members and limits
 @byok-sdk/wire	TerminalPreparedObservation	type	wire	byok_wire::v9::terminal::PreparedObservation	all	-	new shape	done	packages/wire/src/messages-task-terminal.ts#TerminalPreparedObservation	-	Same 3 members; both check that the maximum is not below the initial value
-@byok-sdk/wire	TerminalProjectionSelection	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	TerminalProjectionSelection	type	wire	byok_wire::v9::offer::TerminalProjection	all	-	rename	-	-	-	proof: same 2 variants and members
 @byok-sdk/wire	TerminalProjectionSelectionSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TerminalResidentMemoryOverLimit	type	wire	byok_wire::v9::terminal::ResidentMemoryOverLimit	all	-	new shape	done	packages/wire/src/messages-task-terminal.ts#TerminalResidentMemoryOverLimit	-	Same member: byteCount
 @byok-sdk/wire	TokenResponse	type	wire	byok_wire::v9::http::TokenResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields (access_token, expires_in)
@@ -2102,7 +2102,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/constants	AGENT_EGRESS_RELIABLE_ACK_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	AGENT_INPUT_PREPARATION_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	AGENT_MESSAGE_EGRESS_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
-@byok-sdk/wire/constants	AgentMemoryStartRefusal	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire/constants	AgentMemoryStartRefusal	type	wire	byok_wire::v9::terminal::MemoryStartRefusal	all	-	rename	-	-	-	proof: same 7 values
 @byok-sdk/wire/constants	CapabilityFlag	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	DEVICE_PROOF_KEY	const	wire	byok_wire::proof::DEVICE_PROOF_KEY	all	-	new shape	done	packages/wire/src/protocol-values.ts#DEVICE_PROOF_KEY	-	{ id, epoch }; Rust has the tuple ("identity", 0)
 @byok-sdk/wire/constants	INPUT_PREPARATION_WIRE_VERSION	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
@@ -3053,7 +3053,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	wire	byok_wire::hpke::HpkeError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::hpke::P256PrivateKey	all	-	Rust only	-	-	-	A CryptoKey of WebCrypto that cannot be exported.
 -	-	struct	wire	byok_wire::hpke::P256PublicKey	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::hpke::Sealed	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::hpke::Sealed	all	-	Rust only	-	-	-	hpkeSealBase gives enc and ciphertext as a plain object.
 -	-	enum	wire	byok_wire::member::AnchorError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::member::Anchored	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::member::ChainError	all	-	Rust only	-	-	-	language
@@ -3061,12 +3061,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	wire	byok_wire::member::Effect	all	-	Rust only	-	-	-	The device keyring reads the op and the subject of an entry, which MemberChain verified
 -	-	constant	wire	byok_wire::member::MAX_CHAIN_ENTRIES	all	-	Rust only	-	-	-	The device has the same limit (MEMBER_CHAIN_MAX_ENTRIES, 16384 entries).
 -	-	enum	wire	byok_wire::member::MemberError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::member::http::ClientRelay	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::member::http::ClientRelay	all	-	Rust only	-	-	-	E2eeClientPairingMac has these members.
 -	-	constant	wire	byok_wire::member::http::MAX_PUT_PACKAGES	all	-	Rust only	-	-	-	E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, internal: host and device use it.
 -	-	constant	wire	byok_wire::member::http::MAX_READ_ENTRIES	all	-	Rust only	-	-	-	E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, internal: host and device use it.
 -	-	constant	wire	byok_wire::member::http::MAX_READ_PACKAGES	all	-	Rust only	-	-	-	E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, internal: host and device use it.
 -	-	constant	wire	byok_wire::member::http::PAIRING_MS	all	-	Rust only	-	-	-	PAIRING_CODE_TTL_MS of host and PAIRING_VERIFICATION_TTL_MS of device, both ten minutes and not public.
--	-	struct	wire	byok_wire::member::http::Registration	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::member::http::Registration	all	-	Rust only	-	-	-	TypeScript reads it with E2eeMemberKeyRegisterRequestSchema, which is internal, and exports no type for it.
 -	-	function	wire	byok_wire::member::http::is_scope_id	all	-	Rust only	-	-	-	language
 -	-	function	wire	byok_wire::member::http::read_list	all	-	Rust only	-	-	-	language
 -	-	function	wire	byok_wire::member::http::write_list	all	-	Rust only	-	-	-	language
@@ -3099,62 +3099,61 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	trait	wire	byok_wire::v9::Check	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::Checked	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::Count	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::Direction	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::Direction	all	-	Rust only	-	-	-	SERVER_TO_DAEMON_TYPES and DAEMON_TO_SERVER_TYPES, internal, are the two lists.
 -	-	struct	wire	byok_wire::v9::FailureReason	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::FreeJson	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::Header	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::Header	all	-	Rust only	-	-	-	The fields beside payload in Envelope. An envelope is one object in TypeScript.
 -	-	struct	wire	byok_wire::v9::Int	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::List	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::Nullable	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::Payload	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::Payload	all	-	Rust only	-	-	-	The payload member of Envelope, which the type of the message selects.
 -	-	type_alias	wire	byok_wire::v9::Positive	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::Rule	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::SafeInteger	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::True	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::UniqueList	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::agent::AbsoluteCwd	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::agent::Actor	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::agent::Actor	all	-	Rust only	-	-	-	TypeScript reads it with AgentContentActorSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::agent::ActorId	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::agent::ActorKind	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::agent::ContentDecision	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::agent::ActorKind	all	-	Rust only	-	-	-	TypeScript reads it with AgentContentActorKindSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::agent::ContentDecision	all	-	Rust only	-	-	-	The two members of AgentContentReceiptPayload, by decision.
 -	-	struct	wire	byok_wire::v9::agent::ContentRequest	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::agent::ContentSurface	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::agent::ContentSurface	all	-	Rust only	-	-	-	TypeScript reads it with AgentContentReadSurfaceSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::agent::ContentTarget	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::agent::DecodeAs	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::agent::DenialReason	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::agent::DecodeAs	all	-	Rust only	-	-	-	TypeScript reads it with AgentContentDecodeAsSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::agent::DenialReason	all	-	Rust only	-	-	-	TypeScript reads it with AgentContentReadDenialReasonSchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::agent::Disposition	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::agent::DraftText	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::agent::EgressByteCount	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::agent::MessageBody	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::agent::MessageDigest	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::agent::MessageDraft	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::agent::MessageDraft	all	-	Rust only	-	-	-	TypeScript reads it with AgentMessageDraftPayloadSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::agent::MessageIdentity	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::agent::OpaqueJson	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::agent::ReasonCode	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::AgentId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::AgentProfileRevision	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::ClientVersion	all	-	Rust only	-	-	-	language
--	-	type_alias	wire	byok_wire::v9::common::ConfiguredToolsets	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::HarnessId	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::HomeAgentRef	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::HomeProfileRevision	all	-	Rust only	-	-	-	language
+-	-	type_alias	wire	byok_wire::v9::common::ConfiguredToolsets	all	-	Rust only	-	-	-	TypeScript reads it with ConfiguredToolsetsSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::common::HarnessId	all	-	Rust only	-	-	-	TypeScript reads it with HarnessIdSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::common::HomeAgentRef	all	-	Rust only	-	-	-	A plain AgentRef whose revision the schema of the projection checks.
+-	-	struct	wire	byok_wire::v9::common::HomeProfileRevision	all	-	Rust only	-	-	-	A plain string that the schema of the projection checks.
 -	-	enum	wire	byok_wire::v9::common::ImageMediaType	all	-	Rust only	-	-	-	language
--	-	type_alias	wire	byok_wire::v9::common::InputImages	all	-	Rust only	-	-	-	language
+-	-	type_alias	wire	byok_wire::v9::common::InputImages	all	-	Rust only	-	-	-	TypeScript reads it with InputImagesSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::common::Isolation	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::common::Limit	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::common::MessageContentType	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::MessageContract	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::MimeType	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::common::MessageContract	all	-	Rust only	-	-	-	TypeScript reads it with AgentMessageContractSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::common::MimeType	all	-	Rust only	-	-	-	TypeScript reads it with AgentContentMimeTypeSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::common::ModelName	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::NonEmpty	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::OpaqueId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::OpenToken	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::PolicyRevision	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::ProviderProfileRevision	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::RuntimeUnavailable	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::ServiceTier	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::common::PolicyRevision	all	-	Rust only	-	-	-	TypeScript reads it with AgentEgressPolicyRevisionSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::common::ProviderProfileRevision	all	-	Rust only	-	-	-	TypeScript reads it with ProviderProfileRevisionSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::common::RuntimeUnavailable	all	-	Rust only	-	-	-	A list of RuntimeUnavailableEntry. TypeScript reads it with RuntimeUnavailableListSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::common::ServiceTier	all	-	Rust only	-	-	-	TypeScript reads it with ServiceTierSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::common::SessionRef	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::common::TerminalContract	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::common::TerminalContract	all	-	Rust only	-	-	-	TypeScript reads it with TerminalProjectionContractSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::common::Timestamp	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::ToolCallId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::common::UtcMilliseconds	all	-	Rust only	-	-	-	language
@@ -3165,7 +3164,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	wire	byok_wire::v9::conn::HarnessVersion	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::conn::Inventory	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::conn::MinimumVersion	all	-	Rust only	-	-	-	language
--	-	type_alias	wire	byok_wire::v9::conn::ProtocolVersion	all	-	Rust only	-	-	-	language
+-	-	type_alias	wire	byok_wire::v9::conn::ProtocolVersion	all	-	Rust only	-	-	-	TypeScript reads it with ProtocolVersionNumberSchema, which is internal, and exports no type for it.
 -	-	type_alias	wire	byok_wire::v9::conn::ProtocolVersions	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::conn::SelectionCapabilities	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::conn::VersionState	all	-	Rust only	-	-	-	language
@@ -3175,7 +3174,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	wire	byok_wire::v9::event::ContextSource	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::event::McpTool	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::event::OpenObject	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::event::ReceivedEvent	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::event::ReceivedEvent	all	-	Rust only	-	-	-	AgentEventOrUnknownSchema, internal, reads a known event or keeps an unknown one.
 -	-	enum	wire	byok_wire::v9::event::SpilledBytes	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::event::SpilledContentType	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::event::SpilledField	all	-	Rust only	-	-	-	language
@@ -3186,69 +3185,68 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	wire	byok_wire::v9::event::received_todo_progress	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	wire	byok_wire::v9::event::todo_progress	all	-	Rust only	-	-	-	not in TypeScript
 -	-	trait	wire	byok_wire::v9::http::Body	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::http::CreateBlobRequest	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::http::DeviceDigest	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::http::CreateBlobRequest	all	-	Rust only	-	-	-	TypeScript reads it with CreateBlobRequestSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::http::DeviceDigest	all	-	Rust only	-	-	-	TypeScript reads it with PairDeviceDigestSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::http::DeviceId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::http::DeviceName	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::http::DeviceNotRegisteredCode	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::http::Entry	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::http::HomeProjectionOutcome	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::http::HomeProjectionStatus	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::http::InputPreparationReadbackState	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::http::HomeProjectionStatus	all	-	Rust only	-	-	-	TypeScript reads it with AgentHomeProjectionStatusSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::http::InputPreparationReadbackState	all	-	Rust only	-	-	-	The status, receipt and rejection members of InputPreparationReadback.
 -	-	enum	wire	byok_wire::v9::http::InvalidCodeCode	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::http::InvalidCodeError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::http::MachineId	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::http::MessageOutcome	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::http::MessageOutcome	all	-	Rust only	-	-	-	TypeScript reads it with MessageSendOutcomeSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::http::PollTail	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::http::PresencePublishRequest	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::http::PresencePublishRequest	all	-	Rust only	-	-	-	TypeScript reads it with PresencePublishRequestSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::http::SecretText	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::http::SendOutcome	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::http::SupersededCode	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::http::SupersededError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::http::TenantId	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::http::TokenRequest	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::AccountingPolicy	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::ArtifactSummary	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::BlobContextDocument	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::http::TenantId	all	-	Rust only	-	-	-	TenantId of kernel. TypeScript reads it with PairResponseTenantIdSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::http::TokenRequest	all	-	Rust only	-	-	-	TypeScript reads it with TokenRequestSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::AccountingPolicy	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationAccountingPolicyRefSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::ArtifactSummary	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationArtifactSummarySchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::BlobContextDocument	all	-	Rust only	-	-	-	The blobRef form of context in AgentInputPreparationPayload.
 -	-	enum	wire	byok_wire::v9::input_preparation::CacheRetention	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::input_preparation::ContextDocument	all	-	Rust only	-	-	-	The two members of context in AgentInputPreparationPayload, inline or blobRef.
 -	-	enum	wire	byok_wire::v9::input_preparation::CounterAuthority	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::CounterCoverage	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::CounterEvidence	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::input_preparation::CounterEvidence	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationCounterEvidenceSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::CounterProviderAssertion	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::CounterProviderEvidence	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::CounterTarget	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::input_preparation::CounterProviderEvidence	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationCounterProviderEvidenceSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::CounterTarget	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationCounterTargetSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::CoverageReason	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::EffortToken	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::GitCommit	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::HexDigest	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::InlineContext	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::InlineContextDocument	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::input_preparation::InlineContextDocument	all	-	Rust only	-	-	-	The inline form of context in AgentInputPreparationPayload.
 -	-	enum	wire	byok_wire::v9::input_preparation::MaxTokensField	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::input_preparation::ModelApi	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::ModelCompat	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::ModelCost	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::input_preparation::ModelCompat	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationModelCompatSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::ModelCost	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationModelCostSchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::input_preparation::ModelInput	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::OpaqueText	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::PackageRuntimeIdentity	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationModel	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationOptions	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationProjection	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationReceipt	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationSelection	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationSource	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::input_preparation::PreparationState	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::input_preparation::PreparedMemory	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::ProgramRuntimeIdentity	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::input_preparation::PackageRuntimeIdentity	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationPackageIdentitySchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationModel	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationModelSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationOptions	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationOptionsSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationProjection	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationProjectionSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationReceipt	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationReceiptSummarySchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationSelection	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationSelectionSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationSource	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationSourceSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::input_preparation::PreparationState	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationStateSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::input_preparation::PreparedMemory	all	-	Rust only	-	-	-	TypeScript reads it with PreparedAgentMemoryModeSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::ProgramRuntimeIdentity	all	-	Rust only	-	-	-	A member of the union that InputPreparationRuntimeIdentitySchema reads.
 -	-	enum	wire	byok_wire::v9::input_preparation::ProjectionKind	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::input_preparation::ReadinessReason	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::ReceiptBinding	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::ResidualKey	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::input_preparation::ResidualValueClass	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::input_preparation::RuntimeIdentity	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::input_preparation::ReadinessReason	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationReadinessReasonSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::ReceiptBinding	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationBindingSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::ResidualKey	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationResidualKeySchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::input_preparation::ResidualValueClass	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationResidualValueClassSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::input_preparation::RuntimeIdentity	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationRuntimeIdentitySchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::TarballIntegrity	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::input_preparation::ThinkingFormat	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::input_preparation::ThinkingLevelMap	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::input_preparation::ThinkingLevelMap	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationThinkingLevelMapSchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::input_preparation::ToolChoice	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::UsageFields	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::json::Json	all	-	Rust only	-	-	-	JsonValue is the type. JSON.parse and canonicalizeJson read and write it.
@@ -3257,80 +3255,77 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	type_alias	wire	byok_wire::v9::lifecycle::AdmissionMillis	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::lifecycle::ApprovalDecision	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::lifecycle::ApprovalResolver	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::Approve	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::lifecycle::AwaitApproval	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::Cancel	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::lifecycle::Approve	all	-	Rust only	-	-	-	TypeScript reads it with TaskApprovePayloadSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::lifecycle::AwaitApproval	all	-	Rust only	-	-	-	TypeScript reads it with TaskAwaitApprovalPayloadSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::lifecycle::Cancel	all	-	Rust only	-	-	-	TypeScript reads it with TaskCancelPayloadSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::lifecycle::DeclineDetails	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::lifecycle::InlineArtifact	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::PlainArtifact	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::PlainAwaitApproval	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::PlainDecline	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::PlainProgress	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::PlainSteer	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::lifecycle::Progress	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::Reject	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::SealedArtifact	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::SealedAwaitApproval	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::SealedDecline	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::SealedProgress	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::lifecycle::Started	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::lifecycle::Steer	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::lifecycle::PlainArtifact	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (Artifact).
+-	-	struct	wire	byok_wire::v9::lifecycle::PlainAwaitApproval	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (AwaitApproval).
+-	-	struct	wire	byok_wire::v9::lifecycle::PlainDecline	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (Decline).
+-	-	struct	wire	byok_wire::v9::lifecycle::PlainProgress	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (Progress).
+-	-	struct	wire	byok_wire::v9::lifecycle::PlainSteer	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (Steer).
+-	-	enum	wire	byok_wire::v9::lifecycle::Progress	all	-	Rust only	-	-	-	TypeScript reads it with TaskProgressPayloadSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::lifecycle::Reject	all	-	Rust only	-	-	-	TypeScript reads it with TaskRejectPayloadSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::lifecycle::SealedArtifact	all	-	Rust only	-	-	-	The sealed form of the payload of a task message (Artifact).
+-	-	struct	wire	byok_wire::v9::lifecycle::SealedAwaitApproval	all	-	Rust only	-	-	-	The sealed form of the payload of a task message (AwaitApproval).
+-	-	struct	wire	byok_wire::v9::lifecycle::SealedDecline	all	-	Rust only	-	-	-	The sealed form of the payload of a task message (Decline).
+-	-	struct	wire	byok_wire::v9::lifecycle::SealedProgress	all	-	Rust only	-	-	-	The sealed form of the payload of a task message (Progress).
+-	-	struct	wire	byok_wire::v9::lifecycle::Started	all	-	Rust only	-	-	-	TypeScript reads it with TaskStartedPayloadSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::lifecycle::Steer	all	-	Rust only	-	-	-	TypeScript reads it with TaskSteerPayloadSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::lifecycle::SteerText	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::notice::KeyPackageAvailable	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::notice::ScopeId	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::offer::ActivityDelivery	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::offer::ActivityPolicy	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::offer::ActivityPolicy	all	-	Rust only	-	-	-	TypeScript reads it with AgentEgressActivityPolicySchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::offer::ContentRead	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::ContentTransfers	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::HarnessTarget	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::offer::Instruction	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::offer::InstructionBlob	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::offer::InstructionBlob	all	-	Rust only	-	-	-	The blobRef form of instruction in the offer, written in place there.
 -	-	enum	wire	byok_wire::v9::offer::MessageEgressMode	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::ModelId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::NativeSessionWindow	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::OfferTerms	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::offer::PreparationBinding	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::offer::ReliableQuota	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::offer::PreparationBinding	all	-	Rust only	-	-	-	TypeScript reads it with the schema of the offer, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::offer::ReliableQuota	all	-	Rust only	-	-	-	TypeScript reads it with AgentReliableQuotaPolicySchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::offer::ServiceTierFallback	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::TaskLimits	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::offer::TerminalProjection	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::sealed::Ciphertext	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::CiphertextRef	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::ContentMac	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::PaddedLength	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::RoutineRef	all	-	Rust only	-	-	-	A member of the sealed offer (routineRef). TypeScript exports no type of its own for it.
--	-	struct	wire	byok_wire::v9::sealed::SealedAgentMessage	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::sealed::SealedAgentMessage	all	-	Rust only	-	-	-	TypeScript reads it with SealedAgentMessageSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::sealed::SealedCategories	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::sealed::SealedFields	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::sealed::SealedInput	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::sealed::SealedFields	all	-	Rust only	-	-	-	The members that every sealed content has. A plain object in TypeScript.
+-	-	struct	wire	byok_wire::v9::sealed::SealedInput	all	-	Rust only	-	-	-	The sealed member of an input. The schema of each message has it.
 -	-	struct	wire	byok_wire::v9::sealed::SealedKeyId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::SealedNonce	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::sealed::SealedOutput	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::sealed::SealedOutput	all	-	Rust only	-	-	-	The sealed member of an output. The schema of each message has it.
 -	-	struct	wire	byok_wire::v9::sealed::SealedSalt	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::SealedScope	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::SealedSender	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::SealedSignature	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::sealed::SealedSuite	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::split::Output	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::split::Split	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::split::Output	all	-	Rust only	-	-	-	What the device says in the clear is a payload, and the split table tells which fields move.
+-	-	struct	wire	byok_wire::v9::split::Split	all	-	Rust only	-	-	-	SEALED_SPLIT_TABLE, internal, has the fields of each message that move into the sealed content.
 -	-	struct	wire	byok_wire::v9::terminal::AgentEvidence	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::terminal::Cancelled	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::terminal::Cancelled	all	-	Rust only	-	-	-	TypeScript reads it with TaskCancelledPayloadSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::terminal::ChangedPath	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::terminal::ChangedPaths	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::terminal::Complete	all	-	Rust only	-	-	-	language
+-	-	enum	wire	byok_wire::v9::terminal::Complete	all	-	Rust only	-	-	-	TypeScript reads it with TaskCompletePayloadSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::terminal::FailureClass	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::terminal::MemoryStartRefusal	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::terminal::PlainCancelled	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::terminal::PlainComplete	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::terminal::PlainFail	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::terminal::PlainCancelled	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (Cancelled).
+-	-	struct	wire	byok_wire::v9::terminal::PlainComplete	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (Complete).
+-	-	struct	wire	byok_wire::v9::terminal::PlainFail	all	-	Rust only	-	-	-	The form in the clear of the payload of a task message (Fail).
 -	-	struct	wire	byok_wire::v9::terminal::ProviderName	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::terminal::Quota	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::terminal::Recovery	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::v9::terminal::RecoveryKind	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::terminal::ResultDocument	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::terminal::SealedCancelled	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::terminal::SealedComplete	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::terminal::SealedFail	all	-	Rust only	-	-	-	language
+-	-	struct	wire	byok_wire::v9::terminal::SealedCancelled	all	-	Rust only	-	-	-	The sealed form of the payload of a task message (Cancelled).
+-	-	struct	wire	byok_wire::v9::terminal::SealedComplete	all	-	Rust only	-	-	-	The sealed form of the payload of a task message (Complete).
+-	-	struct	wire	byok_wire::v9::terminal::SealedFail	all	-	Rust only	-	-	-	The sealed form of the payload of a task message (Fail).
 -	-	enum	wire	byok_wire::v9::terminal::StepGranularity	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::terminal::TokenCount	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::terminal::UnrecognizedFailure	all	-	Rust only	-	-	-	language
