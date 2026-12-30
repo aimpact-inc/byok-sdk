@@ -1967,7 +1967,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	InputPreparationContextDocumentSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	InputPreparationMessage	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	InputPreparationModelSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/wire	InputPreparationOfferBinding	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	InputPreparationOfferBinding	type	wire	byok_wire::v9::offer::PreparationBinding	all	-	rename	-	-	-	proof: same 3 fields (reference, requestDigest, artifactDigest)
 @byok-sdk/wire	InputPreparationOfferBindingSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	InputPreparationReadback	type	wire	byok_wire::v9::http::InputPreparationReadback	all	-	rename	-	-	salesko	proof: same 7 wire HTTP readback fields
 @byok-sdk/wire	InputPreparationReadbackSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
@@ -3059,7 +3059,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	constant	wire	byok_wire::member::http::MAX_PUT_PACKAGES	all	-	Rust only	-	-	-	E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, internal: host and device use it.
 -	-	constant	wire	byok_wire::member::http::MAX_READ_ENTRIES	all	-	Rust only	-	-	-	E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, internal: host and device use it.
 -	-	constant	wire	byok_wire::member::http::MAX_READ_PACKAGES	all	-	Rust only	-	-	-	E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, internal: host and device use it.
--	-	constant	wire	byok_wire::member::http::PAIRING_MS	all	-	Rust only	-	-	-	PAIRING_CODE_TTL_MS of host and PAIRING_VERIFICATION_TTL_MS of device, both ten minutes and not public.
+-	-	constant	wire	byok_wire::member::http::PAIRING_MS	all	-	Rust only	-	-	-	PAIRING_VERIFICATION_TTL_MS of device, and PAIRING_CODE_TTL_MS of host, which is not public. Both are ten minutes.
 -	-	struct	wire	byok_wire::member::http::Registration	all	-	Rust only	-	-	-	TypeScript reads it with E2eeMemberKeyRegisterRequestSchema, which is internal, and exports no type for it.
 -	-	function	wire	byok_wire::member::http::is_scope_id	all	-	Rust only	-	-	-	language
 -	-	function	wire	byok_wire::member::http::read_list	all	-	Rust only	-	-	-	language
@@ -3093,7 +3093,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	trait	wire	byok_wire::v9::Check	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::Checked	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::Count	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::Direction	all	-	Rust only	-	-	-	SERVER_TO_DAEMON_TYPES and DAEMON_TO_SERVER_TYPES, internal, are the two lists.
+-	-	enum	wire	byok_wire::v9::Direction	all	-	Rust only	-	-	-	SERVER_TO_DAEMON_TYPES (ToInstallation) and DAEMON_TO_SERVER_TYPES (FromInstallation), internal, are lists. conn.hello, which is Connection, is in neither.
 -	-	struct	wire	byok_wire::v9::FailureReason	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::FreeJson	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::Header	all	-	Rust only	-	-	-	The fields beside payload in Envelope. An envelope is one object in TypeScript.
@@ -3224,18 +3224,18 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	wire	byok_wire::v9::input_preparation::ModelInput	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::OpaqueText	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::input_preparation::PackageRuntimeIdentity	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationPackageIdentitySchema, which is internal, and exports no type for it.
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationModel	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationModelSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationModel	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationModelSchema, which is public, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::PreparationOptions	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationOptionsSchema, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::PreparationProjection	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationProjectionSchema, which is internal, and exports no type for it.
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationReceipt	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationReceiptSummarySchema, which is internal, and exports no type for it.
--	-	struct	wire	byok_wire::v9::input_preparation::PreparationSelection	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationSelectionSchema, which is internal, and exports no type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationReceipt	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationReceiptSummarySchema, which is internal, and has no public type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::PreparationSelection	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationSelectionSchema, which is public, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::PreparationSource	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationSourceSchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::input_preparation::PreparationState	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationStateSchema, which is internal, and exports no type for it.
--	-	enum	wire	byok_wire::v9::input_preparation::PreparedMemory	all	-	Rust only	-	-	-	TypeScript reads it with PreparedAgentMemoryModeSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::input_preparation::PreparedMemory	all	-	Rust only	-	-	-	TypeScript reads it with PreparedAgentMemoryModeSchema, which is internal, and has no public type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::ProgramRuntimeIdentity	all	-	Rust only	-	-	-	A member of the union that InputPreparationRuntimeIdentitySchema reads.
 -	-	enum	wire	byok_wire::v9::input_preparation::ProjectionKind	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::v9::input_preparation::ReadinessReason	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationReadinessReasonSchema, which is internal, and exports no type for it.
--	-	struct	wire	byok_wire::v9::input_preparation::ReceiptBinding	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationBindingSchema, which is internal, and exports no type for it.
+-	-	enum	wire	byok_wire::v9::input_preparation::ReadinessReason	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationReadinessReasonSchema, which is internal, and has no public type for it.
+-	-	struct	wire	byok_wire::v9::input_preparation::ReceiptBinding	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationBindingSchema, which is public, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::input_preparation::ResidualKey	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationResidualKeySchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::input_preparation::ResidualValueClass	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationResidualValueClassSchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::input_preparation::RuntimeIdentity	all	-	Rust only	-	-	-	TypeScript reads it with InputPreparationRuntimeIdentitySchema, which is internal, and exports no type for it.
@@ -3281,7 +3281,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	wire	byok_wire::v9::offer::ModelId	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::NativeSessionWindow	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::OfferTerms	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::offer::PreparationBinding	all	-	Rust only	-	-	-	TypeScript reads it with the schema of the offer, which is internal, and exports no type for it.
 -	-	struct	wire	byok_wire::v9::offer::ReliableQuota	all	-	Rust only	-	-	-	TypeScript reads it with AgentReliableQuotaPolicySchema, which is internal, and exports no type for it.
 -	-	enum	wire	byok_wire::v9::offer::ServiceTierFallback	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::offer::TaskLimits	all	-	Rust only	-	-	-	language

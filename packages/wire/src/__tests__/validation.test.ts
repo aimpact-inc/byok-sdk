@@ -19,8 +19,10 @@ describe('malformed payload rejection', () => {
       reason: 'same task contract',
     }, { taskId: 'version-gate', seq: 1 });
     const unsupported = { ...supported, v };
-    expect(() => parseMessage(unsupported)).toThrow(expect.objectContaining({ code: 'version' }));
-    expect(() => decodeEnvelope(JSON.stringify(unsupported))).toThrow(expect.objectContaining({ code: 'version' }));
+    // A version is not negative, as the `u64` of byok-rust.
+    const code = v < 0 ? 'json' : 'version';
+    expect(() => parseMessage(unsupported)).toThrow(expect.objectContaining({ code }));
+    expect(() => decodeEnvelope(JSON.stringify(unsupported))).toThrow(expect.objectContaining({ code }));
     expect(EnvelopeSchema.safeParse(unsupported).success).toBe(false);
     // Wire v7: the frame carries an entry of another positive major, answered protocol_version_unsupported on its own.
     expect(MessagesSendRequestSchema.safeParse({ messages: [unsupported] }).success).toBe(v > 0);
@@ -53,6 +55,10 @@ describe('malformed payload rejection', () => {
     ['json', { ...approve, session_ref: null }],
     ['json', { ...approve, seq: 1.5 }],
     ['json', { ...approve, seq: null }],
+    ['json', without('id')],
+    ['json', { ...approve, ts: 7 }],
+    ['json', { ...approve, v: 9.5 }],
+    ['json', { ...approve, v: -1 }],
     ['json', without('type')],
     ['json', { ...approve, type: { 'task.approve': null } }],
     ['id', { ...approve, id: 'not-a-uuid' }],
@@ -70,8 +76,14 @@ describe('malformed payload rejection', () => {
     ['version', { ...approve, v: 10, type: 'task.teleport', id: 'not-a-uuid' }],
     ['type', { ...approve, type: 'task.teleport', id: 'not-a-uuid' }],
     ['id', { ...approve, id: 'not-a-uuid', payload: {} }],
+    // The shape of the whole frame comes before the rules of its members.
+    ['json', { ...approve, id: 'not-a-uuid', session_ref: null }],
+    ['json', { ...approve, id: 7, seq: undefined }],
+    ['json', { v: VERSION, type: 'task.approve', payload: { approvalId: 'approval-1' } }],
+    ['json', { ...approve, type: 'provider.provisioning.available', payload: { requestId: approve.id }, task_id: null }],
   ] as const)('refuses a frame with the cause %s (case %#)', (code, raw) => {
-    expect(() => parseMessage(raw)).toThrow(expect.objectContaining({ name: 'DecodeError', code }));
+    expect(() => parseMessage(raw)).toThrow(DecodeError);
+    expect(() => parseMessage(raw)).toThrow(expect.objectContaining({ code, cause: expect.objectContaining({ issues: expect.arrayContaining([expect.anything()]) }) }));
     expect(() => decodeEnvelope(JSON.stringify(raw))).toThrow(expect.objectContaining({ code }));
   });
 
@@ -81,6 +93,24 @@ describe('malformed payload rejection', () => {
     const claim = createEnvelope('task.claim', { deviceId: 'device-1', agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' }, executor: { id: 'pi' } }, { taskId: 'task-1' });
     const broken = { ...claim, payload: { ...claim.payload, agentRef: { agentId: 'agent-1' } } };
     expect(() => parseMessage(broken)).toThrow(expect.objectContaining({ name: 'PayloadError', path: 'agentRef.profileRevision' }));
+  });
+
+  const disposition = { contract: 'explicit', messageId: approve.id, outcome: 'accepted', receiptId: approve.id, agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' }, sessionRef: 'session-1', cursor: 1 };
+  it.each([
+    ['sealing', 'task.offer', { sealed: {} }],
+    ['agentRef', 'task.offer', { sealing: { scopeId: 'scope-1', epoch: 1, categories: ['task-output'] }, agentRef: [7] }],
+    ['sealed', 'task.steer', { steerId: approve.id, sealed: 7 }],
+    ['text', 'task.steer', {}],
+    ['contentMac', 'agent.message.disposition', { ...disposition, contentMac: 7 }],
+    ['contentHash', 'agent.message.disposition', { ...disposition, contentHash: 7 }],
+  ])('names %s in the form of %s that the sender used', (path, type, payload) => {
+    expect(() => parseMessage({ ...approve, type, payload })).toThrow(expect.objectContaining({ name: 'PayloadError', path }));
+  });
+
+  it('keeps the text of a payload out of the message', () => {
+    const refusal = () => parseMessage({ ...approve, type: 'agent.egress.ack', payload: { 'sk-secret\nline': true } });
+    expect(refusal).toThrow(PayloadError);
+    expect(refusal).not.toThrow(/sk-secret/);
   });
 });
 
