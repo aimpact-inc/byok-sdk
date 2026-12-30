@@ -13,20 +13,19 @@ import {
   InputPreparationStore,
   type InputPreparationArtifact,
 } from '../../daemon/input-preparation-store';
-import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime';
+import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime/internal';
 import { fingerprintPreparedToolSurface } from '../../daemon/prepared-tool-surface';
+import { type InputPreparationModelV1, type InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationAccountingPolicyRefV1,
   type InputPreparationBindingV1,
   type InputPreparationCounterEvidenceV1,
-  type InputPreparationModelV1,
   type InputPreparationPinV1,
-  type InputPreparationRuntimeIdentityV1,
   inputPreparationRuntimeIdentityString,
   preparedToolBindingDigest,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { McpToolsetConfig, RuntimeCapabilities } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
 import { observationOf } from '../../../../runtime/src/__tests__/fixtures/mcp-observation';

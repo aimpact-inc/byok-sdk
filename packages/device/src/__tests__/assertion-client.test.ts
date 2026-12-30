@@ -128,7 +128,7 @@ describe('client public surface', () => {
     // has no override to expose. The invariant outlives the seam, so the names
     // stay listed here and any reintroduction turns this red.)
     const exported = Object.keys(publicApi);
-    expect(exported).toContain('localStateRelocation');
+    expect(exported).toContain('createDaemonWithAdapters');
     for (const forbidden of [
       '__setStoreMutexPortProviderForTests',
       'AcquireDaemonOwnerOptions',

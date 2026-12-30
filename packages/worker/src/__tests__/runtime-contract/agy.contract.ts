@@ -10,7 +10,7 @@ import { MINIMUM_AGY_VERSION } from '../../adapters/antigravity/agy-version';
 import { AGY_ABSENT_ISOLATION_SOURCES } from '../../adapters/antigravity/agy-capabilities';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
 import { createDaemonWithAdapters } from '@byok-sdk/device';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { Session } from '@byok-sdk/runtime';
 import { testExecutionScratch, testScratchRoot } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startPreparedOperation } from '../fixtures/prepared-operation';

@@ -16,7 +16,7 @@ import { MODEL_PROVIDER_VENDORS } from '../../../examples/desktop-bot-app/src/ke
 import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
 import { MacOsKeychainSecretStore } from '@byok-sdk/platform/internal';
 import { LinuxSecretServiceSecretStore } from '@byok-sdk/platform/internal';
-import { PI_PROJECTED_KEY_ENV } from '@byok-sdk/worker';
+import { PI_PROJECTED_KEY_ENV } from '@byok-sdk/worker/internal';
 import { PI_AUTH_NONE_API_KEY } from '../../worker/src/pi-provider-projection.js';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from './pi-provider-launcher-core';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';

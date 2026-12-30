@@ -237,6 +237,7 @@
         "#byok-mcp-server-http",
         "@byok-sdk/device",
         "@byok-sdk/device/agent-memory",
+        "@byok-sdk/device/internal",
         "@byok-sdk/device/internal/cli-control",
         "@byok-sdk/device/mcp-server",
         "@byok-sdk/host/node",
@@ -247,6 +248,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/store/sqlite",
@@ -257,6 +259,7 @@
         "@byok-sdk/wire/internal",
         "@byok-sdk/wire/sealed-payload",
         "@byok-sdk/worker",
+        "@byok-sdk/worker/internal",
         "@cfworker/json-schema",
         "@hono/node-server",
         "@modelcontextprotocol/client",
@@ -368,6 +371,39 @@
       ]
     }
   },
+  "@byok-sdk/cli/internal": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Names that only the other SDK packages use",
+      "budgetBytes": 74,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/cli/dist/internal.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/cli/dist/internal.d.ts"
+      ],
+      "bareImports": [],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/cli/package.json": {
     "kind": "exports",
     "policy": {
@@ -430,7 +466,9 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@byok-sdk/worker",
+        "@byok-sdk/worker/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -567,6 +605,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@byok-sdk/store/sqlite",
         "@byok-sdk/wire",
         "@byok-sdk/wire/agent-memory",
@@ -690,6 +729,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@byok-sdk/wire",
         "@byok-sdk/wire/agent-memory",
         "@byok-sdk/wire/internal",
@@ -800,7 +840,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@byok-sdk/wire",
         "@cfworker/json-schema",
         "@modelcontextprotocol/client",
@@ -940,6 +980,134 @@
       "codegen": []
     }
   },
+  "@byok-sdk/device/internal": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Names that only the other SDK packages use",
+      "budgetBytes": 2098899,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/device/dist/internal.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/device/dist/internal.d.ts"
+      ],
+      "bareImports": [
+        "#byok-device-cli-control",
+        "#byok-mcp-server",
+        "#byok-mcp-server-http",
+        "@byok-sdk/kernel",
+        "@byok-sdk/kernel/internal",
+        "@byok-sdk/platform",
+        "@byok-sdk/platform/internal",
+        "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
+        "@byok-sdk/store/sqlite",
+        "@byok-sdk/wire",
+        "@byok-sdk/wire/agent-memory",
+        "@byok-sdk/wire/constants",
+        "@byok-sdk/wire/crypto",
+        "@byok-sdk/wire/internal",
+        "@byok-sdk/wire/sealed-payload",
+        "@cfworker/json-schema",
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/client/validators/cf-worker",
+        "node:child_process",
+        "node:crypto",
+        "node:events",
+        "node:fs",
+        "node:fs/promises",
+        "node:http",
+        "node:module",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:stream",
+        "node:string_decoder",
+        "node:util",
+        "node:worker_threads",
+        "zod"
+      ],
+      "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
+        "@earendil-works/pi-coding-agent",
+        "koffi"
+      ],
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:child_process",
+          "node:crypto",
+          "node:events",
+          "node:fs",
+          "node:fs/promises",
+          "node:http",
+          "node:module",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:util",
+          "node:worker_threads"
+        ],
+        "thirdParty": [
+          "node:crypto"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
+          "line": 2594,
+          "rule": "Function constructor"
+        },
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
   "@byok-sdk/device/internal/cli-control": {
     "kind": "exports",
     "policy": {
@@ -972,6 +1140,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1075,6 +1244,7 @@
       ],
       "bareImports": [
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1163,6 +1333,7 @@
       ],
       "bareImports": [
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1284,6 +1455,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1387,6 +1559,7 @@
       ],
       "bareImports": [
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1475,6 +1648,7 @@
       ],
       "bareImports": [
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -2293,6 +2467,73 @@
       ],
       "types": [
         "packages/runtime/dist/index.d.ts"
+      ],
+      "bareImports": [
+        "node:crypto",
+        "node:path",
+        "node:util",
+        "zod"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:crypto",
+          "node:path",
+          "node:util"
+        ],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/runtime/internal": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Names that only the other SDK packages use",
+      "budgetBytes": 166225,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/runtime/dist/internal.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/runtime/dist/internal.d.ts"
       ],
       "bareImports": [
         "@modelcontextprotocol/client",
@@ -3390,6 +3631,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3417,17 +3659,12 @@
         "#byok-npm-codex",
         "#byok-npm-dsh",
         "#byok-npm-opencode",
-        "#byok-pi-runtime-host",
         "./platform/win32-job-object.js",
         "./util/path-mutation-gate.js",
         "./util/secure-dir.js",
-        "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/providers/model-schema",
-        "@earendil-works/pi-coding-agent",
-        "@earendil-works/pi-durable/storage/sqlite",
-        "@earendil-works/pi-durable/storage/sqlite/node",
         "koffi",
         "node:http"
       ],
@@ -3520,6 +3757,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3632,6 +3870,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3740,6 +3979,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3846,6 +4086,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3954,6 +4195,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4028,6 +4270,138 @@
       ]
     }
   },
+  "@byok-sdk/worker/internal": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Names that only the other SDK packages use",
+      "budgetBytes": 1073097,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/worker/dist/internal.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/worker/dist/internal.d.ts"
+      ],
+      "bareImports": [
+        "@byok-sdk/kernel/internal",
+        "@byok-sdk/platform",
+        "@byok-sdk/platform/internal",
+        "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/client/validators/cf-worker",
+        "node:child_process",
+        "node:crypto",
+        "node:events",
+        "node:fs",
+        "node:fs/promises",
+        "node:http",
+        "node:https",
+        "node:module",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:stream",
+        "node:string_decoder",
+        "node:url",
+        "node:util",
+        "node:zlib",
+        "zod"
+      ],
+      "lazyImports": [
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
+        "#byok-npm-opencode",
+        "#byok-pi-runtime-host",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
+        "@earendil-works/chord/context",
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-ai/api/openai-completions",
+        "@earendil-works/pi-ai/providers/model-schema",
+        "@earendil-works/pi-coding-agent",
+        "@earendil-works/pi-durable/storage/sqlite",
+        "@earendil-works/pi-durable/storage/sqlite/node",
+        "koffi",
+        "node:http"
+      ],
+      "thirdParty": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:child_process",
+          "node:crypto",
+          "node:events",
+          "node:fs",
+          "node:fs/promises",
+          "node:http",
+          "node:https",
+          "node:module",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:url",
+          "node:util",
+          "node:zlib"
+        ],
+        "thirdParty": [
+          "node:crypto"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
+          "line": 2594,
+          "rule": "Function constructor"
+        },
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
   "@byok-sdk/worker/opencode": {
     "kind": "exports",
     "policy": {
@@ -4060,6 +4434,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4196,6 +4571,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4351,6 +4727,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/models",
@@ -4561,22 +4938,22 @@
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
@@ -4651,6 +5028,7 @@
         "@byok-sdk/platform/internal",
         "@byok-sdk/platform/testing",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@byok-sdk/runtime/testing",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
@@ -5187,7 +5565,7 @@
         "@botiverse/oar/runtimes/opencode",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -5357,6 +5735,7 @@
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/models",
@@ -5567,22 +5946,22 @@
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
           "file": "packages/worker/dist/bin/pi-runtime-host.js",
-          "line": 34,
+          "line": 35,
           "rule": "opaque import()"
         },
         {
@@ -5696,12 +6075,14 @@
         "#byok-mcp-server",
         "#byok-mcp-server-http",
         "@byok-sdk/device",
+        "@byok-sdk/device/internal",
         "@byok-sdk/device/internal/cli-control",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
+        "@byok-sdk/runtime/internal",
         "@byok-sdk/store/sqlite",
         "@byok-sdk/wire",
         "@byok-sdk/wire/agent-memory",
@@ -5709,7 +6090,7 @@
         "@byok-sdk/wire/crypto",
         "@byok-sdk/wire/internal",
         "@byok-sdk/wire/sealed-payload",
-        "@byok-sdk/worker",
+        "@byok-sdk/worker/internal",
         "@cfworker/json-schema",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",

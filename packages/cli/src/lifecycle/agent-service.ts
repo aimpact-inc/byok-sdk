@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { DaemonConfig } from '@byok-sdk/device';
-import { serviceLogDir } from '@byok-sdk/device';
+import { serviceLogDir } from '@byok-sdk/device/internal';
 import { DeviceStore } from '@byok-sdk/device';
 import { releaseStoreAgentHomeLeases } from '../diagnostics/operator-actions.js';
 import type { ServiceInstallationOptions } from './service-installation.js';

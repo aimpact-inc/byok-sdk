@@ -1,29 +1,24 @@
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
-import { preparedResultProjection } from '@byok-sdk/runtime';
+import { preparedResultProjection } from '@byok-sdk/runtime/internal';
 import type { PreparedAgentMemoryMode } from '@byok-sdk/wire/internal';
 import { collidingMcpToolsetServerName } from '@byok-sdk/wire';
-import {
-  type PreparedAgentMemoryHelper,
-  type PreparedAgentMemoryState,
-  preparedMemoryProjection,
-} from '@byok-sdk/runtime';
+import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import { type PreparedAgentMemoryHelper, preparedMemoryProjection } from '@byok-sdk/runtime/internal';
 import { observePreparedMemory } from './observe-prepared-memory.js';
-import {
-  type InputPreparationToolV1,
-  preparedToolBindingDigest,
-  preparedToolSurfaceObservationDigest,
-} from '@byok-sdk/runtime';
-import { type McpStdioServerConfig, isMcpHttpServerConfig } from '@byok-sdk/runtime';
+import { type InputPreparationToolV1 } from '@byok-sdk/runtime';
+import { preparedToolBindingDigest, preparedToolSurfaceObservationDigest } from '@byok-sdk/runtime/internal';
+import { type McpStdioServerConfig } from '@byok-sdk/runtime';
+import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
 import {
   type McpToolProjection,
   buildToolExecutorsFromObservation,
   projectMcpTools,
   qualifiedMcpToolName,
-} from '@byok-sdk/runtime';
-import { InputPreparationCompileError } from '@byok-sdk/runtime';
-import { McpAuthorityError } from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { InputPreparationCompileError } from '@byok-sdk/runtime/internal';
+import { McpAuthorityError } from '@byok-sdk/runtime/internal';
 import { MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, probeMcpServer } from './mcp-tools-probe.js';
 import { recordProbedToolsets, type McpToolsetRegistry } from './toolset-registry.js';
 

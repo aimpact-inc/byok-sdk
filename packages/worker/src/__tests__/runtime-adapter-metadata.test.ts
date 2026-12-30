@@ -14,7 +14,7 @@ import {
 import { fakeRuntimeAdapter, type FakeRuntimeAdapterId } from '../testing/index';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import type { DaemonEvent } from '@byok-sdk/device';
-import { parseRuntimeObservations } from '@byok-sdk/runtime';
+import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
 import {
   type RuntimeAdapter,
   type RuntimeAdapterDescriptor,

@@ -5,15 +5,12 @@ import type {
   DaemonTaskInfo,
   LocalAgentReleaseIdentity,
 } from '@byok-sdk/device';
-import {
-  type DaemonHaltReason,
-  type DaemonLifecycle,
-  parseDaemonLifecycle,
-} from '@byok-sdk/device';
+import { type DaemonHaltReason, type DaemonLifecycle } from '@byok-sdk/device';
+import { parseDaemonLifecycle } from '@byok-sdk/device/internal';
 import type { PendingApproval } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { DoctorRuntimeEnvironment } from './diagnostics.js';
-import type { AgentHomeLeaseScan } from '@byok-sdk/device';
+import type { AgentHomeLeaseScan } from '@byok-sdk/device/internal';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import type { McpToolsetReloadReceipt, McpToolsetStatus } from '@byok-sdk/runtime';
 import type { RuntimeObservation } from '@byok-sdk/runtime';

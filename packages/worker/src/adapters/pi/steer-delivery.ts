@@ -1,4 +1,4 @@
-import { SteerNotDeliveredError } from '@byok-sdk/runtime';
+import { SteerNotDeliveredError } from '@byok-sdk/runtime/internal';
 import type { PiRpcClient, PiRpcMessage } from './rpc-client.js';
 
 /**

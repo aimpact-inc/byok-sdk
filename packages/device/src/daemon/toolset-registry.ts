@@ -14,15 +14,15 @@ import {
   type McpToolsetRegistryStatus,
   type McpToolsetReloadReceipt,
   type McpToolsetStatus,
-  isMcpHttpServerConfig,
 } from '@byok-sdk/runtime';
+import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import {
   GRANTABLE_MCP_SERVER_NAME,
   GRANTABLE_TOOL_NAME,
   type McpToolsetServerObservation,
 } from '@byok-sdk/runtime';
 import { isReservedMcpServerName } from '@byok-sdk/runtime';
-import { compareCodeUnits } from '@byok-sdk/runtime';
+import { compareCodeUnits } from '@byok-sdk/runtime/internal';
 
 const MAX_LOCAL_MCP_SERVERS_PER_TOOLSET = 16;
 const MAX_LOCAL_MCP_ARGS = 64;

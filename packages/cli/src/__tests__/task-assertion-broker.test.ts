@@ -19,7 +19,7 @@ import {
   type TaskAssertionIssueResult,
 } from '../../../device/src/daemon/control-protocol.js';
 import { type ControlClient, connectControlClient } from '@byok-sdk/device/internal/cli-control';
-import { auditLogPath, createAuditAppender } from '@byok-sdk/device';
+import { auditLogPath, createAuditAppender } from '@byok-sdk/device/internal';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { formatDaemonEventLine } from '../diagnostics/format';
 import type { DaemonEvent } from '@byok-sdk/device';

@@ -4,12 +4,12 @@ import {
   type TerminalProjectionSelection,
 } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
 import { createPreparedToolSurfaceAssembler, fingerprintPreparedToolSurface } from '../daemon/prepared-tool-surface';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime';
+import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
 import { buildPreparedTranscriptMessages } from '../../../worker/src/__tests__/fixtures/prepared-input';
-import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
+import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
 
 function selection(required: readonly string[]): TerminalProjectionSelection {
   return {

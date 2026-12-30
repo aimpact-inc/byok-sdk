@@ -1,5 +1,5 @@
 import type { RuntimeModelCatalog } from '@byok-sdk/runtime';
-export { RUNTIME_READ_TIMEOUT_MS } from '@byok-sdk/runtime';
+export { RUNTIME_READ_TIMEOUT_MS } from '@byok-sdk/runtime/internal';
 
 export const MAX_READER_BYTES = 4 * 1024 * 1024;
 

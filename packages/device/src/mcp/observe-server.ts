@@ -1,12 +1,13 @@
+import { type McpServerSpec } from '@byok-sdk/runtime';
 import {
   MCP_DEFAULT_REQUEST_TIMEOUT_MS,
   MCP_OBSERVATION_MAX_STDOUT_BYTES,
-  type McpServerSpec,
   McpStdioClient,
   type McpStdioClientOptions,
   McpTransportError,
-} from '@byok-sdk/runtime';
-import { type McpServerObservation, parseMcpToolDescriptors } from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { type McpServerObservation } from '@byok-sdk/runtime';
+import { parseMcpToolDescriptors } from '@byok-sdk/runtime/internal';
 
 export interface ObserveMcpServerOptions extends Omit<McpStdioClientOptions, 'maxStdoutBytes'> {
   /** Total initialize + tools/list budget, including every page; cleanup is awaited separately. */

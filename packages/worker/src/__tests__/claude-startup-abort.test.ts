@@ -6,7 +6,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter, type SpawnFn } from '../adapters/claude/claude-adapter';
 import { startOwnedRuntime } from '../../../device/src/daemon/runtime-start.js';
-import { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { type RuntimeOperationStartInput, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 
 const tree = vi.hoisted(() => ({

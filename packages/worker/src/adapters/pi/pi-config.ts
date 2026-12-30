@@ -3,25 +3,19 @@ import { promises as fs } from 'node:fs';
 import { promisify } from 'node:util';
 import type { HarnessSelection, ProviderProfileBinding } from '@byok-sdk/runtime';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import { McpAuthorityError } from '@byok-sdk/runtime';
-import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime';
+import { McpAuthorityError } from '@byok-sdk/runtime/internal';
+import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
 import type { RuntimeEnvironment } from '../../runtime/environment.js';
-import {
-  RuntimeExecutionFailure,
-  RuntimeStartupDisposalFailure,
-  isRuntimeStartupDisposalFailure,
-} from '@byok-sdk/runtime';
+import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { isReservedMcpServerName } from '@byok-sdk/runtime';
 import type {
   McpServerConfig,
   McpToolsetToolObservation,
   RuntimeInputImage,
 } from '@byok-sdk/runtime';
-import {
-  PI_PACKAGE_DIR_ENV,
-  type PiByokLauncherConfig,
-  validatePiByokLauncherConfig,
-} from '@byok-sdk/runtime';
+import { type PiByokLauncherConfig } from '@byok-sdk/runtime';
+import { PI_PACKAGE_DIR_ENV, validatePiByokLauncherConfig } from '@byok-sdk/runtime/internal';
 import type { ResolvedBin } from './resolve-bin.js';
 import type { PiRpcClient, PiRpcMessage } from './rpc-client.js';
 

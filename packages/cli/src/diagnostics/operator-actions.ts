@@ -3,28 +3,30 @@ import path from 'node:path';
 import { isTenantId } from '@byok-sdk/kernel';
 import { type AgentRef, AgentRefSchema } from '@byok-sdk/wire';
 import {
-  AGENT_HOME_INTERNAL_DIRECTORY,
   AgentHomeBusyError,
   type AgentHomeLeaseBlock,
-  AgentHomeLeaseHeldError,
   AgentHomeLeaseManager,
+  AgentHomeManager,
+} from '@byok-sdk/device';
+import {
+  AGENT_HOME_INTERNAL_DIRECTORY,
+  AgentHomeLeaseHeldError,
   AgentHomeLeaseMarkerMismatchError,
   type AgentHomeLeaseMarkerName,
-  AgentHomeManager,
   stableAgentHomeOwnerId,
-} from '@byok-sdk/device';
-import { agentHomeLeaseGuidance } from '@byok-sdk/device';
-import { releaseAgentHomeLeaseMarkers } from '@byok-sdk/device';
+} from '@byok-sdk/device/internal';
+import { agentHomeLeaseGuidance } from '@byok-sdk/device/internal';
+import { releaseAgentHomeLeaseMarkers } from '@byok-sdk/device/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
-import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device/internal';
 import {
   AGENT_MESSAGE_DIRECTORY,
   AGENT_MESSAGE_OUTBOX_FILENAME,
   AgentMessageOutbox,
-} from '@byok-sdk/device';
+} from '@byok-sdk/device/internal';
 import { DeviceStore } from '@byok-sdk/device';
-import { createDeviceCredentialStore } from '@byok-sdk/device';
+import { createDeviceCredentialStore } from '@byok-sdk/device/internal';
 import type { DaemonConfig } from '@byok-sdk/device';
 import { quarantineCorruptOperationalHealth } from './diagnostics.js';
 import type { OperationalHealthFixResult } from './types.js';

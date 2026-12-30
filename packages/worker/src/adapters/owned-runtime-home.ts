@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { DirectoryNoSymlinkError } from '@byok-sdk/platform';
 import { ensureDirectoryNoSymlink } from '@byok-sdk/platform/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
-import { AGENT_USER_CONTEXT_WINDOWS_REMEDY } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { AGENT_USER_CONTEXT_WINDOWS_REMEDY } from '@byok-sdk/runtime/internal';
 
 /** One runtime's SDK-owned home for an Agent task: which user entries it links and where the Agent's own store lives. */
 export interface OwnedRuntimeHomeSpec {

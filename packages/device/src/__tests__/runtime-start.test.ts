@@ -1,7 +1,8 @@
 import { testExecutionScratch } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { expect, it, vi } from 'vitest';
 import { startOwnedRuntime } from '../daemon/runtime-start';
-import { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import {
   type RuntimeAdapterDescriptor,
   type RuntimeOperationStartInput,

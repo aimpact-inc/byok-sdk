@@ -3,12 +3,12 @@ import {
   RuntimeExecutionFailure,
   isRuntimeExecutionFailure,
   projectRuntimeBoundaryFailure,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import {
   RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
   projectRuntimeExecutionFailure,
 } from '../../../runtime/src/runtime-failure.js';
-import type { RuntimeFailurePhase } from '@byok-sdk/runtime';
+import type { RuntimeFailurePhase } from '@byok-sdk/runtime/internal';
 import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { oarStartClassifier, runtimeStartFailure } from '../adapters/runtime-start-failure';

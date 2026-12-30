@@ -1,20 +1,21 @@
 import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/runtime';
 import type { CallToolResult } from '@modelcontextprotocol/client';
+import { type InputPreparationToolV1 } from '@byok-sdk/runtime';
 import {
-  type InputPreparationToolV1,
   type PreparedToolBindingServerDigestInputV1,
   preparedToolBindingDigest,
   preparedToolSurfaceObservationDigest,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { McpAuthorityError } from '@byok-sdk/runtime';
-import { type McpToolProjection, projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime';
+import { McpAuthorityError } from '@byok-sdk/runtime/internal';
+import { type McpToolProjection, projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
 import { buildToolExecutorsFromObservation, InputPreparationCompileError } from './input-preparation.js';
 import { createPiMcpTools, type McpToolCallHost, type PiMcpToolDefinition } from './mcp-tools.js';
-import { type PreparedAgentMemoryState, preparedMemoryProjection } from '@byok-sdk/runtime';
-import { preparedResultProjection } from '@byok-sdk/runtime';
-import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
-import { preparedAgentMemoryTools } from '@byok-sdk/runtime';
+import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import { preparedMemoryProjection } from '@byok-sdk/runtime/internal';
+import { preparedResultProjection } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { preparedAgentMemoryTools } from '@byok-sdk/runtime/internal';
 
 /**
  * The ONE place a prepared Pi session's authorized tool closure is assembled.

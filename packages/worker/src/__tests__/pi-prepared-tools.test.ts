@@ -1,10 +1,10 @@
 import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { preparedToolBindingDigest, preparedToolSurfaceObservationDigest } from '@byok-sdk/runtime';
+import { preparedToolBindingDigest, preparedToolSurfaceObservationDigest } from '@byok-sdk/runtime/internal';
 import { projectedServerBindings } from '../bin/pi-prepared-host';
 import { parseTaskScopedMcpConfig } from '../adapters/pi/mcp-server-pool';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
 import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
 import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
 import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
@@ -18,9 +18,10 @@ import {
   type PreparedPiToolSurfaceInput,
 } from '../adapters/pi/prepared-tools';
 import type { McpToolCallHost } from '../adapters/pi/mcp-tools';
-import { type PreparedAgentMemoryState, preparedMemoryProjection } from '@byok-sdk/runtime';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';
-import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/runtime';
+import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import { preparedMemoryProjection } from '@byok-sdk/runtime/internal';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
+import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/runtime/internal';
 
 /**
  * The launch half of a prepared tool surface

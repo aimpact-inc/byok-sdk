@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { acquirePiSessionDiscovery, acquirePiSessionRebinding, acquirePiSessionWriter } from '../util/pi-session-retention';
 import { PathMutationGateBusyError } from '@byok-sdk/platform';
 import { ScratchRoot } from '@byok-sdk/platform/internal';
-import { resolveStorageConfig } from '@byok-sdk/device';
+import { resolveStorageConfig } from '@byok-sdk/device/internal';
 import { createRetentionRegistry } from '../../../device/src/daemon/retention/producers.js';
 import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
 import { StoragePressure } from '../../../device/src/daemon/retention/pressure.js';

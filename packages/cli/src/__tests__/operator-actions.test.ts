@@ -4,7 +4,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgentHomeManager, type DaemonConfig, stableAgentHomeOwnerId } from '@byok-sdk/device';
+import { AgentHomeManager, type DaemonConfig } from '@byok-sdk/device';
+import { stableAgentHomeOwnerId } from '@byok-sdk/device/internal';
 import {
   DeviceOperatorError,
   archiveAgentTerminalMessages,
@@ -16,11 +17,11 @@ import { currentAgentHomeLeaseWriter } from '../../../device/src/agent-home-writ
 import { DeviceStore } from '@byok-sdk/device';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
-import { AgentMessageOutbox } from '@byok-sdk/device';
-import { OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device';
+import { AgentMessageOutbox } from '@byok-sdk/device/internal';
+import { OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device/internal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { currentBootId } from '../../../platform/src/platform/process-tree.js';
-import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device/internal';
 import { OWNED_PROCESSES_DIRECTORY } from '../../../device/src/daemon/owned-process-ledger.js';
 import { readProcessTable } from '../../../platform/src/platform/process-table.js';
 

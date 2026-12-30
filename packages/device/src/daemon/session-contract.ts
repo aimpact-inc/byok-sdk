@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@byok-sdk/wire';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { RuntimeAdapterDescriptor, Session, SessionEvidence } from '@byok-sdk/runtime';
 
 /**

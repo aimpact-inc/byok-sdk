@@ -155,10 +155,12 @@ describe('public API surface', () => {
     expect(Object.keys(publicApi)).not.toContain('runCoreConformance');
   });
 
-  it('keeps provider model checks exported from @byok-sdk/runtime', async () => {
-    const subpath = await import('@byok-sdk/runtime');
-    for (const name of ['PI_PROVIDER_MODEL_UNAVAILABLE_EXIT', 'classifyModelProviderHttpError', 'parseModelProviderProfile']) {
-      expect(subpath).toHaveProperty(name);
+  it('keeps provider model checks exported from @byok-sdk/runtime and @byok-sdk/runtime/internal', async () => {
+    const root = await import('@byok-sdk/runtime');
+    const internal = await import('@byok-sdk/runtime/internal');
+    expect(root).toHaveProperty('parseModelProviderProfile');
+    for (const name of ['PI_PROVIDER_MODEL_UNAVAILABLE_EXIT', 'classifyModelProviderHttpError']) {
+      expect(internal).toHaveProperty(name);
     }
   });
 

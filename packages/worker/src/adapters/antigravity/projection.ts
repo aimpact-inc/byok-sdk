@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@byok-sdk/runtime';
-import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/runtime';
+import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/runtime/internal';
 import type { McpToolsetToolObservation, MessageDraftDelta } from '@byok-sdk/runtime';
 import { AcpProjection, type AcpTurnOutcome } from '../acp-dialect.js';
 

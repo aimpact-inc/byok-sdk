@@ -1,10 +1,6 @@
-import {
-  type HostMcpToolRule,
-  type ToolAuthorizationVerdict,
-  classifyToolCall,
-  describeHighRiskToolCall,
-} from '@byok-sdk/runtime';
-import { qualifiedMcpToolName } from '@byok-sdk/runtime';
+import { type HostMcpToolRule, type ToolAuthorizationVerdict } from '@byok-sdk/runtime';
+import { classifyToolCall, describeHighRiskToolCall } from '@byok-sdk/runtime/internal';
+import { qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
 
 /** Approval summary emitted by the Host MCP gateway for a normal-risk tool call; single source of truth shared with Hosts. */
 export function mcpToolApprovalSummary(server: string, tool: string): string {

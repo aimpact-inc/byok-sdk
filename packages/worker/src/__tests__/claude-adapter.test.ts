@@ -8,9 +8,10 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { ClaudeAdapter, claudeProbeTimeouts, type SpawnFn } from '../adapters/claude/claude-adapter';
-import { type MessageDraftDelta, type Session, SteerUnsupportedError } from '@byok-sdk/runtime';
+import { type MessageDraftDelta, type Session } from '@byok-sdk/runtime';
+import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
 import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
@@ -21,7 +22,7 @@ import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import type { RawEvent } from '@botiverse/oar/browser';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { observeAdmissionDetection } from '@byok-sdk/runtime';
+import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 

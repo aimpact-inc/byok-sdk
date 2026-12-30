@@ -1,5 +1,5 @@
 import type { VersionRefusal } from '../../runtime/oar-reader-contract.js';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
 import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
 
 /**
@@ -14,7 +14,7 @@ export const DSH_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_DSH_VERSION,
 });
 
-export { dshVersionToken } from '@byok-sdk/runtime';
+export { dshVersionToken } from '@byok-sdk/runtime/internal';
 
 /** Structured refusal against npm OAR's `dshRuntime.minVersion`, never echoing untrusted native version text. */
 export function dshVersionRefusalForFloor(version: string | undefined, requiredVersion: string): VersionRefusal | null {

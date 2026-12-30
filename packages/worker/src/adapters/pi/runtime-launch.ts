@@ -6,7 +6,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { ensureSecureDir } from '@byok-sdk/platform';
 import { createPrivateTempDir, ensurePiProjectionDir } from '@byok-sdk/platform/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { CONTROLLED_PI_DIRECTORY_ENV_NAMES } from './mcp-environment.js';
 
 /** The SDK-owned Pi entry a launch starts. */

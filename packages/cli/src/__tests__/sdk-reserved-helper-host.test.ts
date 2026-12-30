@@ -10,7 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BYOK_SDK_HELPER_SUBCOMMAND, resolveSdkReservedHelperBin } from '@byok-sdk/platform';
-import { sdkReservedHelperArgumentCount } from '@byok-sdk/device';
+import { sdkReservedHelperArgumentCount } from '@byok-sdk/device/internal';
 import { runSdkReservedHelperCommand } from '../lifecycle/sdk-reserved-helper-command';
 import { pinBunSubagentAssets } from '../../../worker/src/adapters/pi/bundled-subagent-runtime.js';
 import {

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { mapPiMessageToAgentEvent } from '../adapters/pi/events';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import type { Session } from '@byok-sdk/runtime';
 

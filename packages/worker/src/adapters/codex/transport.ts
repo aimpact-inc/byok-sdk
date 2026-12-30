@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
 import { asRecord, type JsonRecord } from '../../runtime/json-record.js';
 import type { spawnOwnedLineProcess } from '@byok-sdk/platform/internal';

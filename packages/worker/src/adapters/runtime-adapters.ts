@@ -6,25 +6,27 @@ import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import { foldNameAliases } from '@byok-sdk/platform/internal';
 import {
   type CodexSandboxSetting,
-  DEFAULT_RUNTIME_IDS,
   DaemonConfigInvalidError,
   type DaemonConfigIssue,
   type DaemonPiRuntimeConfig,
   type DaemonRuntimesConfig,
-  PI_PACKAGE_DIR_ENV,
   type PiByokLauncherConfig,
   type PiRuntimeConfig,
   type RuntimeAdaptersRuntimes,
+  assertCodexSandboxSetting,
+} from '@byok-sdk/runtime';
+import {
+  DEFAULT_RUNTIME_IDS,
+  PI_PACKAGE_DIR_ENV,
   SDK_BUILT_RUNTIME_IDS,
   type SdkBuiltRuntimeId,
-  assertCodexSandboxSetting,
   assertRuntimeEnvironmentPolicies,
   resolvePiByokLauncherWith,
   runtimeEnvironmentFor,
   runtimeEnvironmentPolicyIssues,
   sandboxHint,
   versionPolicyConfigIssuesFor,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { PiAdapter } from './pi/pi-adapter.js';
 import { ClaudeAdapter } from './claude/claude-adapter.js';
 import { CodexAdapter } from './codex/codex-adapter.js';
@@ -33,15 +35,17 @@ import { DshAdapter, type DshAdapterOptions } from './dsh/dsh-adapter.js';
 import { AgyAdapter, type AgyAdapterOptions } from './antigravity/agy-adapter.js';
 
 export {
-  DEFAULT_RUNTIME_IDS,
   type DaemonPiRuntimeConfig,
   type DaemonRuntimesConfig,
   type PiRuntimeConfig,
   type RuntimeAdaptersRuntimes,
+} from '@byok-sdk/runtime';
+export {
+  DEFAULT_RUNTIME_IDS,
   assertRuntimeEnvironmentPolicies,
   runtimeEnvironmentFor,
   runtimeEnvironmentPolicyIssues,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 /**
  * The input of {@link createRuntimeAdapters}: the `DaemonConfig` keys that

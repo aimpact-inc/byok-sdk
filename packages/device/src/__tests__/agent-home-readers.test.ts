@@ -20,7 +20,7 @@ import {
   digestAgentHomeMemory,
   isReaderRunName,
 } from '../agent-home-readers';
-import { McpStdioClient } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { resolveFileScopeTarget } from '../../../worker/src/file-scope-guard.js';

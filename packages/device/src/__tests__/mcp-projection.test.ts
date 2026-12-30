@@ -3,14 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { canonicalPreparedValue } from '@byok-sdk/runtime';
+import { canonicalPreparedValue } from '@byok-sdk/runtime/internal';
 import type { McpToolDescriptor, McpToolsetServerObservation } from '@byok-sdk/runtime';
 import { observeMcpServer } from '../mcp/observe-server';
-import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime';
+import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
 import { createPiMcpTools } from '../../../worker/src/adapters/pi/mcp-tools.js';
-import { buildToolExecutorsFromObservation } from '@byok-sdk/runtime';
+import { buildToolExecutorsFromObservation } from '@byok-sdk/runtime/internal';
 import { BYOK_PI_MCP_CONFIG_PATH } from '../../../worker/src/adapters/pi/mcp-config.js';
-import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime';
+import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 
 
 /**

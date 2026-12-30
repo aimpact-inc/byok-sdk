@@ -11,14 +11,14 @@ import {
   runtimeNativeVersionRefusal,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import {
   InvalidRuntimeVersionPolicyError,
   runtimeVersionPolicyIssues,
   runtimeVersionVerdict,
 } from '../../../runtime/src/runtime-version-policy.js';
 import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
 
 const policy = (overrides: Partial<RuntimeVersionPolicy> = {}): RuntimeVersionPolicy => ({
   minimumVersion: '1.0.0',

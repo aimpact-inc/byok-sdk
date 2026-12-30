@@ -49,7 +49,7 @@ import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME, SqliteLocalTaskJo
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { DeviceMemberKeyStore } from '../daemon/device-member-custody';
 import { DeviceMemberKeyring } from '../daemon/e2ee-keyring';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';

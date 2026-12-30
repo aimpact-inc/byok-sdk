@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_INPUT_PREPARATION_CAPABILITY, createEnvelope } from '@byok-sdk/wire';
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import {
   ControlError,
@@ -23,17 +23,19 @@ import {
 } from '../daemon/control-protocol';
 import { connectControlClient, type ControlClient } from '../daemon/control-client';
 import {
-  INPUT_PREPARATION_REQUEST_FORMAT,
-  INPUT_PREPARATION_VERSION,
   type InputPreparationAuthorityResolver,
-  type InputPreparationCancelParamsV1,
   type InputPreparationCounterAdapter,
   type InputPreparationCounterResultV1,
+  validateInputPreparationLimits,
+} from '@byok-sdk/runtime';
+import {
+  INPUT_PREPARATION_REQUEST_FORMAT,
+  INPUT_PREPARATION_VERSION,
+  type InputPreparationCancelParamsV1,
   type InputPreparationLookupParamsV1,
   type InputPreparationReceiptV1,
   type InputPreparationRequestV1,
-  validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testRuntimeEnvironment } from './fixtures/runtime-env';

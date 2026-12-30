@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { DaemonConfig } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
-import { validateDaemonConfig } from '@byok-sdk/device';
+import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from './official-release.js';
 
 /**

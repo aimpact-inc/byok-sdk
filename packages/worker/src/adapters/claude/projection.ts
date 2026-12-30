@@ -1,10 +1,10 @@
 import { BASE_CONTENT_TYPES, mcpCallToolResultOutput, objectRecord as object, projectProviderContext, projectedServiceTier } from '../shared-rules.js';
-import type { McpEventIdentities } from '@byok-sdk/runtime';
+import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/runtime';
 import type { MessageDraftDelta } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 /** Structural SPI: one complete kernel record of a Claude stream-json session. */
 export interface ClaudeRecord {

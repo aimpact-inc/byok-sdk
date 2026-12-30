@@ -5,19 +5,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
+import { projectRuntimeObservation } from '@byok-sdk/runtime';
 import {
   parseControlStatusRuntimes,
   parseRuntimeObservations,
-  projectRuntimeObservation,
   validateRuntimeDetectResult,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { ControlStatusShapeUnsupportedError } from '../../../runtime/src/runtime-detection.js';
 import { runStatusCommand } from '../bin/commands/status';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { formatRuntimeLines } from '../diagnostics/format';
 import { collectDiagnostics } from '../diagnostics/diagnostics';
 import { createSupportBundle } from '../diagnostics/support-bundle';
-import { createAuditAppender, readAuditRecords } from '@byok-sdk/device';
+import { createAuditAppender, readAuditRecords } from '@byok-sdk/device/internal';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import type { DaemonEvent } from '@byok-sdk/device';
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';

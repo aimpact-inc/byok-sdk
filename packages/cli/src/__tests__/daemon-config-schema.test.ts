@@ -7,11 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigError, loadConfig } from '../bin/config';
 import { runConfigCheckCommand } from '../bin/commands/config-check';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
-import {
-  type DaemonConfig,
-  createDaemonWithAdapters,
-  validateDaemonConfig,
-} from '@byok-sdk/device';
+import { type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import {
   DAEMON_CONFIG_SCHEMA_VERSION,
 } from '../../../device/src/daemon/config-schema/schema.generated.js';
@@ -19,9 +16,9 @@ import { DaemonConfigInvalidError, type DaemonConfigIssue } from '@byok-sdk/runt
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { checkDaemonConfig } from '../daemon/config-schema/check';
 import { createDaemon } from '../lifecycle/create-daemon';
-import { parseToolAuthorizationPolicy, toolAuthorizationResolver } from '@byok-sdk/runtime';
-import { describeEffectiveDaemonConfig } from '@byok-sdk/device';
-import { AgentEgressPolicyError } from '@byok-sdk/device';
+import { parseToolAuthorizationPolicy, toolAuthorizationResolver } from '@byok-sdk/runtime/internal';
+import { describeEffectiveDaemonConfig } from '@byok-sdk/device/internal';
+import { AgentEgressPolicyError } from '@byok-sdk/device/internal';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';

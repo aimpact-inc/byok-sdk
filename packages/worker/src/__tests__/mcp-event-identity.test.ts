@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { AgentEventSchema } from '../../../wire/src/agent-event.js';
-import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
+import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
 import type { MessageDraftDelta } from '@byok-sdk/runtime';
-import { mcpEventIdentities } from '@byok-sdk/runtime';
+import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
 import { AcpTurnBuffer } from '../adapters/acp-turn-buffer';
 import { mapClaudeMessageToAgentEvents, type ToolUseCorrelation } from '../adapters/claude/projection';
 import { mapPiMessageToAgentEvent } from '../adapters/pi/events';
@@ -15,7 +15,7 @@ import { DshProjection } from '../adapters/dsh/projection';
 import { GrokProjection } from '../adapters/grok/projection';
 import { AcpProjection } from '../adapters/acp-dialect';
 import { createSessionKernel } from '@botiverse/oar/kernel';
-import { projectMcpTools } from '@byok-sdk/runtime';
+import { projectMcpTools } from '@byok-sdk/runtime/internal';
 
 const identities = mcpEventIdentities({ market__feed: { toolsetId: 'market', serverName: 'market__feed', serverInfo: { name: 'market', version: '1' }, protocolVersion: '2025-03-26', tools: [
   { name: 'get__quote', description: 'quote', inputSchema: { type: 'object' } },

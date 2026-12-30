@@ -13,7 +13,7 @@ import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { hostFor, forgetHost } from '../daemon/task-runner/host';
 import { executionReport } from '@byok-sdk/kernel';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { BlobResolver } from '../daemon/blob-client';
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';

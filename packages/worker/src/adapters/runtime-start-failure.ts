@@ -3,7 +3,7 @@ import {
   type RuntimeExecutionFailureInput,
   isRuntimeExecutionFailure,
   runtimeFailureClassOf,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 /** A resume of a missing native session: OAR's typed error, never matched by name or message. */
 export interface OarSessionNotFoundError extends Error {

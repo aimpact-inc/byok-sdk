@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { OwnedReaderOptions, ReaderInstallation, VersionRefusal } from '../../runtime/oar-reader-contract.js';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
 import { agyMinimumVersion, openCommandPipe } from '../npm-acp/transport.js';
 import { readNpmRuntime, type ReaderResults } from '../npm-reader.js';
 import { runDetectCommand } from '../detect-outcome.js';

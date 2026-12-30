@@ -23,7 +23,7 @@ import {
 import { formatStartErrorReason, runStartCommand, type StartOutcome } from './commands/start.js';
 import { daemonExitCode, EXIT_FAILURE } from '../lifecycle/exit-codes.js';
 import { boundServiceRedirectLogs, routeProcessOutputToDaemonLog } from '@byok-sdk/platform/internal';
-import { serviceLogDir } from '@byok-sdk/device';
+import { serviceLogDir } from '@byok-sdk/device/internal';
 import { runStatusCommand } from './commands/status.js';
 import { runSupportBundleCommand } from './commands/support-bundle.js';
 import { runTasksFollowCommand, runTasksListCommand } from './commands/tasks.js';

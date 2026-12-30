@@ -15,7 +15,7 @@ import {
   createAuditAppender,
   readAuditRecords,
   readLastEnvironmentRecord,
-} from '@byok-sdk/device';
+} from '@byok-sdk/device/internal';
 import {
   AUDIT_LOG_TRIM_TARGET_LINES,
   MAX_AUDIT_LOG_BYTES,

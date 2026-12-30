@@ -16,7 +16,7 @@ import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import type { DaemonScope } from './scope.js';
 import { RUNTIMES_ENVIRONMENT_METHOD, type ControlRuntimeEnvironment, type ControlRuntimesEnvironmentResult } from '../control-protocol.js';
 import { RUNTIMES_MODELS_METHOD, RUNTIMES_USAGE_METHOD, parseRuntimeReadParams } from '../control-protocol.js';
-import { boundRuntimeRead } from '@byok-sdk/runtime';
+import { boundRuntimeRead } from '@byok-sdk/runtime/internal';
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';

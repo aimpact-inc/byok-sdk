@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { probeRuntimeVersion } from '@byok-sdk/worker';
+import { probeRuntimeVersion } from '@byok-sdk/worker/internal';
 import {
   classifyDetectError,
   runDetectCommand,
@@ -20,12 +20,8 @@ import { runDoctorCommand } from '../bin/commands/doctor';
 import { collectDiagnostics } from '../diagnostics/diagnostics';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
-import {
-  delegateAdmissionDetection,
-  observeAdmissionDetection,
-  projectRuntimeObservation,
-  validateRuntimeDetectResult,
-} from '@byok-sdk/runtime';
+import { delegateAdmissionDetection, projectRuntimeObservation } from '@byok-sdk/runtime';
+import { observeAdmissionDetection, validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import type {
   RuntimeAdapter,
   RuntimeAdapterDescriptor,

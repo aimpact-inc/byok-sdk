@@ -6,8 +6,8 @@ import {
   copySdkNativeAssets,
   sdkPackagingAssetLayout,
   sdkPackagingFormats,
-  sdkPackagingTarget,
 } from '@byok-sdk/worker';
+import { sdkPackagingTarget } from '@byok-sdk/worker/internal';
 
 export type { SdkPackagingFormat } from '@byok-sdk/worker';
 export { loadSdkKoffiAsset } from '@byok-sdk/platform';

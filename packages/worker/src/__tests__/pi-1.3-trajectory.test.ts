@@ -10,7 +10,7 @@ import type { AgentEvent } from '@byok-sdk/wire';
 import { mapPiMessageToAgentEvent } from '../adapters/pi/events';
 import { OFFICIAL_PI_PROVENANCE } from '../adapters/pi/official-pi-installation.mjs';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 const clients: PiRpcClient[] = [];
 afterEach(async () => {

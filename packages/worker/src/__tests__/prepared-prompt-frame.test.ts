@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime';
+import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime/internal';
 import {
   buildPreparedPromptCommand,
   PREPARED_PROMPT_COMMAND_ID,

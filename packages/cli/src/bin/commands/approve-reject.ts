@@ -1,4 +1,4 @@
-import { APPROVAL_REQUIRES_HOST } from '@byok-sdk/device';
+import { APPROVAL_REQUIRES_HOST } from '@byok-sdk/device/internal';
 import { ControlError } from '@byok-sdk/device/internal/cli-control';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 

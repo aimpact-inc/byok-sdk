@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, createEnvelope } from '@byok-sdk/wire';
-import { auditLogPath, readAuditRecords } from '@byok-sdk/device';
+import { auditLogPath, readAuditRecords } from '@byok-sdk/device/internal';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { formatDaemonEventLine } from '../diagnostics/format';
 import {

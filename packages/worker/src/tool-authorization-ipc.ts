@@ -1,13 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
-import type {
-  CancellableToolAuthorizationGate,
-  ToolAuthorizationVerdict,
-  ToolCall,
-} from '@byok-sdk/runtime';
-import type { FileScopeGrant, ScopedFileDenial } from '@byok-sdk/runtime';
-import { fileScopeGateBinding } from '@byok-sdk/runtime';
+import type { ToolAuthorizationVerdict, ToolCall } from '@byok-sdk/runtime';
+import type { CancellableToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import type { FileScopeGrant } from '@byok-sdk/runtime';
+import type { ScopedFileDenial } from '@byok-sdk/runtime/internal';
+import { fileScopeGateBinding } from '@byok-sdk/runtime/internal';
 import {
   TOOL_AUTHORIZATION_GATE_ENV,
   type ToolAuthorizationIpcConfig,
@@ -16,13 +14,13 @@ import {
   parseToolAuthorizationIpcConfig,
   parseToolAuthorizationVerdict,
   toolAuthorizationUnavailableVerdict,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 export {
   TOOL_AUTHORIZATION_GATE_ENV,
   type ToolAuthorizationIpcConfig,
   parseToolAuthorizationIpcConfig,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 export function setToolAuthorizationGateEnv(config: ToolAuthorizationIpcConfig | null, filePath: string): void {
   if (config === null) delete process.env[TOOL_AUTHORIZATION_GATE_ENV];

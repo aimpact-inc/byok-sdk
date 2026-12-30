@@ -1,5 +1,5 @@
-import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
-import { classifyToolCall } from '@byok-sdk/runtime';
+import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { classifyToolCall } from '@byok-sdk/runtime/internal';
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { AgentEventSchema } from '../../../wire/src/agent-event.js';
@@ -7,7 +7,7 @@ import { AgentEgressController } from '../../../device/src/daemon/agent-egress-c
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import type { MessageDraftDelta } from '@byok-sdk/runtime';
 import { CodexProjection, type CodexRecord } from '../adapters/codex/projection';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 function createTestStream(rootSessionId: string) {
   let seq = 0;

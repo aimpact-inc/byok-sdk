@@ -11,4 +11,4 @@ export const CLAUDE_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_CLAUDE_VERSION,
 });
 
-export { claudeVersionToken } from '@byok-sdk/runtime';
+export { claudeVersionToken } from '@byok-sdk/runtime/internal';

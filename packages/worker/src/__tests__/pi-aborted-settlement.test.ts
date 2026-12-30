@@ -67,7 +67,7 @@ vi.mock('../adapters/pi/resolve-bin', () => ({
 }));
 // Keep projection's pure validation, but do not evaluate the MCP transport SDK.
 vi.mock('../../../runtime/src/mcp/client', async () => ({
-  McpAuthorityError: (await import('@byok-sdk/runtime')).McpAuthorityError,
+  McpAuthorityError: (await import('@byok-sdk/runtime/internal')).McpAuthorityError,
   McpStdioClient: class { constructor() { sandbox.deny('MCP client'); } },
   McpTransportError: class extends Error {},
   MCP_DEFAULT_REQUEST_TIMEOUT_MS: 10_000,
@@ -112,7 +112,7 @@ vi.mock('../adapters/pi/rpc-client', () => ({
 // These are the actual production adapter/event/failure implementations.
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 let session: Session | undefined;
 beforeEach(() => {

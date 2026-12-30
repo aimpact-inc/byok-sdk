@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost } from '../adapters/runtime-invocation.js';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { isRuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { sessionCredentialRedactor } from './credential-redactor.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import {
@@ -9,7 +9,7 @@ import {
   accountEnvironment,
   boundRuntimeRead,
   withQueryDeadline,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, ReaderInstallation, VersionRefusal } from './oar-reader-contract.js';
 import type {
   RuntimeAccountUsage,

@@ -1,6 +1,7 @@
-import { SDK_RESERVED_MCP_TOOL_NAMES, isReservedMcpServerName } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
+import { isReservedMcpServerName } from '@byok-sdk/runtime';
+import { SDK_RESERVED_MCP_TOOL_NAMES } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
 import { codexVersionToken } from './codex-version.js';
 
 type JsonRecord = Record<string, unknown>;

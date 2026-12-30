@@ -1,11 +1,11 @@
 import type { AgentRef, InputPreparationOfferBinding, TerminalProjectionSelection } from '@byok-sdk/wire';
 import type { PreparedAgentMemoryMode, PreparedOfferDeclineCode } from '@byok-sdk/wire/internal';
+import { type InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
 import {
-  type InputPreparationRuntimeIdentityV1,
   inputPreparationDigest,
   inputPreparationRuntimeIdentityString,
   preparedToolBindingDigest,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { RuntimePreparedLaunchV1 } from '@byok-sdk/runtime';
 import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
 import { fingerprintPreparedToolSurface } from './prepared-tool-surface.js';

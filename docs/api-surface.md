@@ -19,12 +19,14 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/bot-collaboration/rules` | The pure rules of the Bots; Worker-safe, zero Node builtins | `@cfworker/json-schema`, `zod` | allowed | 306371 B |
 | `@byok-sdk/bot-collaboration/testing` | Test support for a product with Bots; Worker-loadable, zero Node builtins | — | allowed | 52631 B |
 | `@byok-sdk/cli` | CLI executable composition: daemon lifecycle, default drivers, diagnostics, and host wiring | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 3603732 B |
+| `@byok-sdk/cli/internal` | Names that only the other SDK packages use | — | forbidden | 74 B |
 | `@byok-sdk/cli/package.json` | Package metadata | — | forbidden | 2559 B |
 | `@byok-sdk/cli/packaging` | Bundler packaging plugin and import.meta exemptions for compiled Hosts | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1189741 B |
 | `@byok-sdk/device` | Local device daemon: identity, journal, admission, agent homes, plugins, and delivery | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 2399201 B |
 | `@byok-sdk/device/agent-memory` | Embedded-host composition surface for Agent memory and stdio MCP server | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 711826 B |
 | `@byok-sdk/device/assertion-client` | Daemon-side device and task assertion request client | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 643076 B |
 | `@byok-sdk/device/host-layout` | Canonical per-host local storage layout helper (resolveHostLayout) | — | forbidden | 238578 B |
+| `@byok-sdk/device/internal` | Names that only the other SDK packages use | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 2098899 B |
 | `@byok-sdk/device/internal/cli-control` | CLI-only daemon control client, protocol, store lock, and reserved MCP stdio runners | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 459380 B |
 | `@byok-sdk/device/mcp-server` | Device-side MCP server stdio and protocol surface | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 194863 B |
 | `@byok-sdk/device/mcp-server/http` | Device-side MCP server HTTP transport | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 211753 B |
@@ -48,7 +50,8 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/platform/internal` | Names that only the other SDK packages use | — | forbidden | 213706 B |
 | `@byok-sdk/platform/package.json` | Package metadata | — | forbidden | 1904 B |
 | `@byok-sdk/platform/testing` | In-memory device credential backend for tests | — | forbidden | 829 B |
-| `@byok-sdk/runtime` | Runtime adapter contract, capability descriptors, MCP client bridge, and conformance types | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 179562 B |
+| `@byok-sdk/runtime` | Runtime adapter contract, capability descriptors, MCP client bridge, and conformance types | `zod` | allowed | 179562 B |
+| `@byok-sdk/runtime/internal` | Names that only the other SDK packages use | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 166225 B |
 | `@byok-sdk/runtime/package.json` | Package metadata | — | forbidden | 2271 B |
 | `@byok-sdk/runtime/provider-profile` | Workers- and QuickJS-portable provider profile schemas, Pi model config, URL normalization, and secret rules | `zod` | allowed | 13720 B |
 | `@byok-sdk/runtime/testing` | Stub runtime descriptor helper for tests | — | forbidden | 422 B |
@@ -78,6 +81,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/worker/codex` | Codex runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 566723 B |
 | `@byok-sdk/worker/dsh` | DSH runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 525753 B |
 | `@byok-sdk/worker/grok` | Grok runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 513933 B |
+| `@byok-sdk/worker/internal` | Names that only the other SDK packages use | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1073097 B |
 | `@byok-sdk/worker/opencode` | OpenCode runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 480843 B |
 | `@byok-sdk/worker/package.json` | Package metadata | — | forbidden | 5837 B |
 | `@byok-sdk/worker/pi` | Pi runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 678254 B |

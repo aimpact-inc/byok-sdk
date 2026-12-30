@@ -13,7 +13,7 @@ import {
   preparedAgentMemoryModeWithinCeiling,
   preparedAgentMemoryTools,
   validatePreparedAgentMemoryObservation,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import {
   preparedAgentMemoryDescriptorDigest,
   preparedAgentMemoryExecutorFingerprints,

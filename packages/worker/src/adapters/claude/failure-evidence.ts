@@ -1,5 +1,5 @@
 import type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { ClaudeStreamMessage } from './projection.js';
 
 function failureFromHttpStatus(status: number): RuntimeFailureClass {

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { connectMcpHttp } from '../daemon/remote-mcp-oauth';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import { McpStdioClient } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
 import { startMcpLoopbackFrontHost, type McpLoopbackFrontHost } from '../mcp/loopback-fronts';
 import { startMcpLoopbackGateway, type McpLoopbackGateway } from '../mcp/loopback-gateway';
 import { MCP_SCHEMA_NORMALIZE_MAX_BYTES, normalizeMcpToolSchemaForGemini } from '../mcp/schema-normalizer';

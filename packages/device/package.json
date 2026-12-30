@@ -25,6 +25,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
+    },
     "./host-layout": {
       "types": "./dist/host-layout.d.ts",
       "import": "./dist/host-layout.js"

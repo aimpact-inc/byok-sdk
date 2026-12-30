@@ -35,11 +35,11 @@ import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 import * as secureDir from '../../../platform/src/util/secure-dir';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { PathMutationGateBusyError, acquirePathMutationGate } from '@byok-sdk/platform';
-import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device/internal';
 import type {
   OwnedProcessReconciliation,
 } from '../../../device/src/daemon/owned-process-ledger.js';
-import { AgentHomeLeaseHeldError } from '@byok-sdk/device';
+import { AgentHomeLeaseHeldError } from '@byok-sdk/device/internal';
 import { useInProcessServiceLifecycleGate } from '../../../platform/src/__tests__/support/service-lifecycle-gate';
 
 useInProcessServiceLifecycleGate();

@@ -1,6 +1,6 @@
 import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
-import { codexVersionToken } from '@byok-sdk/runtime';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
+import { codexVersionToken } from '@byok-sdk/runtime/internal';
 
 export { codexVersionToken };
 

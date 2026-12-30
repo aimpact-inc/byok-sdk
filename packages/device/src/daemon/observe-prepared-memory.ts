@@ -1,6 +1,7 @@
-import { MCP_OBSERVATION_MAX_STDOUT_BYTES, McpStdioClient } from '@byok-sdk/runtime';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';
-import type { PreparedAgentMemoryHelper, PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import { MCP_OBSERVATION_MAX_STDOUT_BYTES, McpStdioClient } from '@byok-sdk/runtime/internal';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
+import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import type { PreparedAgentMemoryHelper } from '@byok-sdk/runtime/internal';
 
 /** Spawn the task-free descriptor helper and read its tools/list answer. */
 export async function observePreparedMemory(

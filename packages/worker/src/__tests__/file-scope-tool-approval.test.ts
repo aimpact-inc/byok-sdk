@@ -6,12 +6,8 @@ import path from 'node:path';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
-import {
-  type ToolAuthorizationGate,
-  type ToolCall,
-  classifyToolCall,
-  createAutoToolAuthorizationGate,
-} from '@byok-sdk/runtime';
+import { type ToolAuthorizationGate, type ToolCall } from '@byok-sdk/runtime';
+import { classifyToolCall, createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant, type FileScopeIdentity } from '../file-scope-guard';

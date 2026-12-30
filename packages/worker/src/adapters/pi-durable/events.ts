@@ -1,6 +1,6 @@
 import type { AgentEvent } from '@byok-sdk/runtime';
 import type { ConversationView, EntryRecord, LiveState, ToolSlot } from '@earendil-works/pi-durable';
-import type { McpEventIdentities } from '@byok-sdk/runtime';
+import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
 import { servedModelName } from '../served-model.js';
 import { mcpCallToolResultOutput } from '../shared-rules.js';
 

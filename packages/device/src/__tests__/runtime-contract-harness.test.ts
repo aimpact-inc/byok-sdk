@@ -47,7 +47,7 @@ import {
 import { boundFailureReason } from '../../../wire/src/failure-reason.js';
 import { runtimeTaskInput } from '../daemon/task-runner/support';
 import type { AcceptedOfferPayload } from '../daemon/task-runner/deps';
-import type { FileScopeGuardCode, FileScopeGuardReason } from '@byok-sdk/runtime';
+import type { FileScopeGuardCode, FileScopeGuardReason } from '@byok-sdk/runtime/internal';
 import type { LoginShellUnavailableCode } from '../../../platform/src/login-shell-environment.js';
 import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
 import type {
@@ -56,26 +56,23 @@ import type {
   SafeFileGuardReason,
 } from '../../../platform/src/platform/safe-file.js';
 import type { ExecutionScratch as PlatformExecutionScratch } from '@byok-sdk/platform';
-import { boundRuntimeFailureReason } from '@byok-sdk/runtime';
-import { parseTerminalProjectionSelection } from '@byok-sdk/runtime';
+import { boundRuntimeFailureReason } from '@byok-sdk/runtime/internal';
+import { parseTerminalProjectionSelection } from '@byok-sdk/runtime/internal';
 import {
   parseFileScopeDenial,
   parseToolAuthorizationCall,
   parseToolAuthorizationIpcConfig,
   parseToolAuthorizationVerdict,
   toolAuthorizationUnavailableVerdict,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { ExecutionScratch as RuntimeExecutionScratch } from '@byok-sdk/runtime';
 import {
   type AgentEvent,
   type AgentRef,
   type DefaultModelSelectionMode,
   type ExecutionTarget,
-  HARNESS_SERVICE_TIER_MAX_LENGTH,
-  HARNESS_SERVICE_TIER_TOKEN,
   HARNESS_TODO_TOOLS,
   type HarnessSelection,
-  type HarnessTodoTool,
   PREPARED_AGENT_MEMORY_MODES,
   PROVIDER_MODEL_CAPABILITIES,
   type PreparedAgentMemoryMode,
@@ -91,11 +88,16 @@ import {
   type RuntimeVersionPolicyProjection,
   type SelectionMode,
   type SkillId,
-  TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
   type TaskDeclineCode,
   type TaskFailure,
   type TerminalProjectionSelection,
 } from '@byok-sdk/runtime';
+import {
+  HARNESS_SERVICE_TIER_MAX_LENGTH,
+  HARNESS_SERVICE_TIER_TOKEN,
+  type HarnessTodoTool,
+  TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
+} from '@byok-sdk/runtime/internal';
 import {
   INPUT_PREPARATION_CONTRACT_VERSION,
   TASK_DECLINE_CODES,

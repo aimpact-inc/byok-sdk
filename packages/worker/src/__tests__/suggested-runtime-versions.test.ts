@@ -3,7 +3,7 @@ import { antigravityRuntime } from '@botiverse/oar/runtimes/antigravity';
 import { dshRuntime } from '@botiverse/oar/runtimes/dsh';
 import { MINIMUM_AGY_VERSION } from '../adapters/antigravity/agy-version.js';
 import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version.js';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
 import {
   SUGGESTED_RUNTIME_VERSIONS_URL,
   type SuggestedRuntimeVersionsManifest,

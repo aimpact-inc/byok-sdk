@@ -1,4 +1,5 @@
-import { type DaemonConfigIssue, type DaemonConfigIssueCode, sandboxHint } from '@byok-sdk/runtime';
+import { type DaemonConfigIssue, type DaemonConfigIssueCode } from '@byok-sdk/runtime';
+import { sandboxHint } from '@byok-sdk/runtime/internal';
 import { DAEMON_CONFIG_SCHEMA } from './schema.generated.js';
 import type { DaemonConfigJsonSchema } from './schema-types.js';
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createAgentSession, createAgentSessionRuntime, createAgentSessionServices, SessionManager, SettingsManager, type ExtensionAPI, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { resolveFileScopeGrant, nodeFileScopeIo } from '../file-scope-guard';
-import { SCOPED_FILE_TOOL_NAMES } from '@byok-sdk/runtime';
+import { SCOPED_FILE_TOOL_NAMES } from '@byok-sdk/runtime/internal';
 import { createPiMemoryLane, assertPiMemoryToolLoadout, PiMemoryLaneError, PI_MEMORY_LANE } from '../bin/pi-memory-lane';
 
 const roots: string[] = [];

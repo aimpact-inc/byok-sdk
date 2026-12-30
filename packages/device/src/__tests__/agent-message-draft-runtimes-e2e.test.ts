@@ -8,7 +8,7 @@ import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { taskRuntimeTarget } from '@byok-sdk/runtime';
+import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
 import { type Daemon, createDaemonWithAdapters } from '../daemon/create-daemon.js';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';

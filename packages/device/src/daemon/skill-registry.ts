@@ -30,7 +30,7 @@ import type {
   SkillReloadReceipt,
   SkillSource,
 } from '@byok-sdk/runtime';
-import { compareCodeUnits } from '@byok-sdk/runtime';
+import { compareCodeUnits } from '@byok-sdk/runtime/internal';
 import { sameContent } from '@byok-sdk/platform/internal';
 
 const MAX_SKILL_PATH_BYTES = 4096;

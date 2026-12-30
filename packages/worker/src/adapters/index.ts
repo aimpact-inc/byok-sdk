@@ -25,23 +25,21 @@ export type {
   RuntimeReadOptions,
   RuntimeUnsupportedVersion,
 } from '@byok-sdk/runtime';
+export { delegateAdmissionDetection, observeRuntimeDetection } from '@byok-sdk/runtime';
 export {
-  delegateAdmissionDetection,
   isWireRuntimeId,
-  observeRuntimeDetection,
   taskRuntimeTarget,
   validateRuntimeDetectResult,
-} from '@byok-sdk/runtime';
-export {
-  projectRuntimeObservationWithUpgrade as projectRuntimeObservation,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '@byok-sdk/runtime/internal';
 export type { RuntimeObservation } from '@byok-sdk/runtime';
-export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+export { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+export { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 export type {
   RuntimeExecutionFailureInput,
   RuntimeFailurePhase,
   RuntimeRetryDisposition,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 export { RuntimeDisposalFailure } from '@byok-sdk/platform';
 export type { RuntimeDisposalFailureInput, RuntimeDisposalStage } from '@byok-sdk/platform';
 
@@ -65,7 +63,8 @@ export type { AgyAdapterOptions } from './antigravity/agy-adapter.js';
 export { DshAdapter } from './dsh/dsh-adapter.js';
 export type { DshAdapterOptions, DshModelSelection, DshSandboxMode } from './dsh/dsh-adapter.js';
 
-export { NativeInteractionController, NativeInteractionError } from '@byok-sdk/runtime';
+export { NativeInteractionError } from '@byok-sdk/runtime';
+export { NativeInteractionController } from '@byok-sdk/runtime/internal';
 export type {
   NativeApprovalDecision,
   NativeInteractionCapabilities,
@@ -79,10 +78,10 @@ export type {
   NativeInteractionReceipt,
   NativeInteractionRequest,
   NativeInteractionResponse,
-  NativeInteractionTransport,
   NativeQuestion,
   NativeQuestionAnswer,
 } from '@byok-sdk/runtime';
+export type { NativeInteractionTransport } from '@byok-sdk/runtime/internal';
 
 export { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
 export { buildRuntimeEnvironment } from '../runtime/environment.js';

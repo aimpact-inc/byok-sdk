@@ -1,12 +1,12 @@
 import { inspectServiceLogs } from '@byok-sdk/platform/internal';
-import { serviceLogDir } from '@byok-sdk/device';
+import { serviceLogDir } from '@byok-sdk/device/internal';
 import { createDaemonScratch } from '@byok-sdk/platform/internal';
 import {
   AgentHomeResolutionError,
   ensureDirectoryNoSymlink,
   stableAgentHomeOwnerId,
-} from '@byok-sdk/device';
-import { type AgentHomeLeaseScan, scanAgentHomeLeaseMarkers } from '@byok-sdk/device';
+} from '@byok-sdk/device/internal';
+import { type AgentHomeLeaseScan, scanAgentHomeLeaseMarkers } from '@byok-sdk/device/internal';
 import type { DiagnosticCheck, DiagnosticsSnapshot } from './types.js';
 import { RUNTIME_DETECTION_FAILURE_KINDS, type RuntimeDetectResult } from '@byok-sdk/runtime';
 import { createHash, randomUUID } from 'node:crypto';
@@ -32,13 +32,14 @@ import {
   parseEnvironmentRecord,
   readLastEnvironmentRecord,
   readLastLifecycleRecord,
-} from '@byok-sdk/device';
-import { type RuntimeObservation, parseControlStatusRuntimes } from '@byok-sdk/runtime';
+} from '@byok-sdk/device/internal';
+import { type RuntimeObservation } from '@byok-sdk/runtime';
+import { parseControlStatusRuntimes } from '@byok-sdk/runtime/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatLifecycle, formatLifecycleRemedy } from './format.js';
-import { parseDaemonLifecycle } from '@byok-sdk/device';
+import { parseDaemonLifecycle } from '@byok-sdk/device/internal';
 import { probeRuntimes } from './runtime-probe.js';
-import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker';
+import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import {
   type ControlRuntimeEnvironment,
   type ControlRuntimesEnvironmentResult,
@@ -55,17 +56,17 @@ import type {
   RuntimeEnvironmentRemovalRule,
   RuntimeEnvironmentSource,
 } from '@byok-sdk/runtime';
-import { JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME } from '@byok-sdk/device';
+import { JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME } from '@byok-sdk/device/internal';
 import { isSqliteAvailable, openSqliteCopyReadOnly } from '@byok-sdk/store/sqlite';
 import type { DatabaseSync } from 'node:sqlite';
+import { type OperationalHealthFileInspection } from '@byok-sdk/device';
 import {
   MAX_OPERATIONAL_HEALTH_FILE_BYTES,
   OPERATIONAL_HEALTH_FILENAME,
-  type OperationalHealthFileInspection,
   inspectOperationalHealthFile,
   inspectOperationalHealthHandle,
   openOperationalHealthFile,
-} from '@byok-sdk/device';
+} from '@byok-sdk/device/internal';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { ensureSecureDir } from '@byok-sdk/platform';
 import { isModeNot0700 } from '@byok-sdk/platform/internal';

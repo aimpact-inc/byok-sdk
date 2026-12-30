@@ -8,7 +8,7 @@ import {
   McpAuthorityError,
   McpStdioClient,
   McpTransportError,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
 import type { McpServerObservation } from '@byok-sdk/runtime';
 import { diffMcpObservation, jsonEquals } from '../../../runtime/src/mcp/observation.js';

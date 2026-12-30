@@ -1,4 +1,4 @@
-import { AGENT_MESSAGE_TOOL_NAME } from '@byok-sdk/runtime';
+import { AGENT_MESSAGE_TOOL_NAME } from '@byok-sdk/runtime/internal';
 import {
   type McpServerToolCall,
   type McpServerToolDefinition,

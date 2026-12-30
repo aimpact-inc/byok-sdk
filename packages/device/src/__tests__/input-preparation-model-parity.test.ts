@@ -1,4 +1,4 @@
-import { InputPreparationCompileError } from '@byok-sdk/runtime';
+import { InputPreparationCompileError } from '@byok-sdk/runtime/internal';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -9,14 +9,15 @@ import { InputPreparationOptionsSchema } from '../../../wire/src/input-preparati
 import { parseInputPreparationRequestParams } from '../daemon/control-protocol';
 import { parsePreparedExpectedModel } from '../../../worker/src/bin/pi-prepared-host.js';
 import { InputPreparationStore, type ReserveInput } from '../daemon/input-preparation-store';
+import { type InputPreparationModelV1 } from '@byok-sdk/runtime';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationBindingV1,
-  type InputPreparationModelV1,
-} from '@byok-sdk/runtime';
-import { type CompilePreparedInputRequest, canonicalPreparedValue } from '@byok-sdk/runtime';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+} from '@byok-sdk/runtime/internal';
+import { type CompilePreparedInputRequest } from '@byok-sdk/runtime';
+import { canonicalPreparedValue } from '@byok-sdk/runtime/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
 import { verifyPreparedPiInput } from '../../../worker/src/adapters/pi/input-preparation.js';
 import { createPreparedGate, PreparedSessionError, registerPreparedProvider } from '../../../worker/src/__tests__/fixtures/prepared-input';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
@@ -27,9 +28,11 @@ import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-sch
 // wire restates the two model declarations instead of importing them. A test is
 // the one place both authorities can be looked at together, and it is the only
 // thing that stops the restatement from drifting.
-import { buildPiProviderProjection, piProjectionProviderId } from '@byok-sdk/worker';
+import { buildPiProviderProjection } from '@byok-sdk/worker';
+import { piProjectionProviderId } from '@byok-sdk/worker/internal';
 import { ModelProviderProfileSchema } from '@byok-sdk/runtime';
-import { PI_PREPARED_COMPAT_KEYS, PiModelConfigSchema } from '@byok-sdk/runtime';
+import { PiModelConfigSchema } from '@byok-sdk/runtime';
+import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/runtime/internal';
 
 /**
  * The model that travels the prepared lane is read by FOUR independent

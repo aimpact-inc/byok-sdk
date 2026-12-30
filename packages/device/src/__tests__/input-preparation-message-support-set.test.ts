@@ -7,11 +7,8 @@ import {
   PreparedRequestError,
   buildPreparedTranscriptMessages,
 } from '../../../worker/src/__tests__/fixtures/prepared-input';
-import {
-  INPUT_PREPARATION_REQUEST_FORMAT,
-  INPUT_PREPARATION_VERSION,
-  type InputPreparationMessageV1,
-} from '@byok-sdk/runtime';
+import { type InputPreparationMessageV1 } from '@byok-sdk/runtime';
+import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
 import type {
   InputPreparationHostCanonicalAssistantMessageV1,
 } from '../../../runtime/src/input-preparation.js';

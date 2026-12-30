@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
 import { startToolAuthorizationIpc } from '../tool-authorization-ipc';
 // Relative and test-only: the release graph keeps `@byok-sdk/keys` and the dispatch packages disjoint.
 import { PI_THINKING_LEVELS } from '@byok-sdk/runtime';

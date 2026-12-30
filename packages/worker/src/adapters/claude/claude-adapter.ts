@@ -9,7 +9,8 @@ import type {
   RuntimeModelCatalog,
   RuntimeReadOptions,
 } from '@byok-sdk/runtime';
-import { type RuntimeTaskInput, offerSelection } from '@byok-sdk/runtime';
+import { type RuntimeTaskInput } from '@byok-sdk/runtime';
+import { offerSelection } from '@byok-sdk/runtime/internal';
 import { createClaudeMcpIdentityResolver } from './mcp-identity.js';
 import { CLAUDE_RUNTIME_CAPABILITIES } from './claude-capabilities.js';
 import { claudeAgentUserContextSettings } from './agent-user-context.js';
@@ -21,14 +22,13 @@ import {
   bindVerifiedDetection,
   registerAdmissionDetect,
   takeVerifiedDetection,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentEvent, HarnessSelection } from '@byok-sdk/runtime';
 import {
   type MessageDraftDelta,
-  PolicyUnsupportedError,
   type PreparedRuntimeOperation,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
@@ -39,16 +39,15 @@ import {
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
-  SteerUnsupportedError,
   freezeRuntimeAdapterDescriptor,
-  isMcpHttpServerConfig,
 } from '@byok-sdk/runtime';
 import {
-  RuntimeExecutionFailure,
-  RuntimeStartupDisposalFailure,
-  isRuntimeExecutionFailure,
-  isRuntimeStartupDisposalFailure,
-} from '@byok-sdk/runtime';
+  PolicyUnsupportedError,
+  SteerUnsupportedError,
+  isMcpHttpServerConfig,
+} from '@byok-sdk/runtime/internal';
+import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
@@ -58,11 +57,8 @@ import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-execu
 import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import { ClaudeToolAuthorizationBridge } from './tool-authorization.js';
 import { ClaudeNativeInteractionBridge, CLAUDE_NATIVE_INTERACTION_CAPABILITIES } from './native-interactions.js';
-import {
-  type NativeInteractionChannel,
-  type NativeInteractionHostOptions,
-  snapshotNativeInteractionHostOptions,
-} from '@byok-sdk/runtime';
+import { type NativeInteractionChannel, type NativeInteractionHostOptions } from '@byok-sdk/runtime';
+import { snapshotNativeInteractionHostOptions } from '@byok-sdk/runtime/internal';
 import {
   CLAUDE_ARTIFACT_ENV, CLAUDE_ARTIFACT_TOOL, ClaudeNativeArtifacts, deniedArtifactTools,
 } from './native-artifacts.js';
@@ -84,7 +80,7 @@ import {
   resolveRuntimeVersionPolicy,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 
 /** Bounds a hung `claude --version` so it cannot block daemon startup or a task offer. */

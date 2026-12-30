@@ -2,9 +2,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ensureSecureDir } from '@byok-sdk/platform';
-import type { SqliteFileProbe } from '@byok-sdk/runtime';
-export { DURABLE_REPLICA_DIRNAME, acquireReplicaLock, replicaLockPath, resetReplica } from '@byok-sdk/runtime';
-export type { SqliteFileProbe } from '@byok-sdk/runtime';
+import type { SqliteFileProbe } from '@byok-sdk/runtime/internal';
+export { DURABLE_REPLICA_DIRNAME, acquireReplicaLock, replicaLockPath, resetReplica } from '@byok-sdk/runtime/internal';
+export type { SqliteFileProbe } from '@byok-sdk/runtime/internal';
 
 const REPLICA_FILE_PREFIX = 'durable-';
 const REPLICA_FILE_SUFFIX = '.sqlite';

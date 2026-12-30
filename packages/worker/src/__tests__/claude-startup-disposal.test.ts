@@ -6,7 +6,8 @@ import { PassThrough } from 'node:stream';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter, type SpawnFn } from '../adapters/claude/claude-adapter';
-import { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;

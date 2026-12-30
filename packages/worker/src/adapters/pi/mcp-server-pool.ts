@@ -1,14 +1,14 @@
 import { parsePiMcpEnvironment } from './mcp-environment.js';
 import { isAbsolute } from 'node:path';
-import { McpAuthorityError } from '@byok-sdk/runtime';
+import { McpAuthorityError } from '@byok-sdk/runtime/internal';
 import type { McpServerSpec } from '@byok-sdk/runtime';
 import {
   GRANTABLE_TOOL_NAME,
   type McpToolDescriptor,
   type McpToolsetServerObservation,
 } from '@byok-sdk/runtime';
-import { McpServerPool as SharedMcpServerPool } from '@byok-sdk/runtime';
-import type { McpToolProjection } from '@byok-sdk/runtime';
+import { McpServerPool as SharedMcpServerPool } from '@byok-sdk/runtime/internal';
+import type { McpToolProjection } from '@byok-sdk/runtime/internal';
 import type { McpToolCallHost } from './mcp-tools.js';
 import { isReservedMcpServerName } from '@byok-sdk/runtime';
 

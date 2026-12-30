@@ -3,11 +3,8 @@ import type {
   RuntimeOperationStartInput,
   Session,
 } from '@byok-sdk/runtime';
-import {
-  RuntimeStartupDisposalFailure,
-  isRuntimeExecutionFailure,
-  isRuntimeStartupDisposalFailure,
-} from '@byok-sdk/runtime';
+import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { bindDeclaredSessionMembers, type DeclaredSessionMembers } from './session-contract.js';
 

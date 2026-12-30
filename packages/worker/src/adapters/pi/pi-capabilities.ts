@@ -1,4 +1,5 @@
-import type { RuntimeCapabilities, RuntimeIsolationAbsentSources } from '@byok-sdk/runtime';
+import type { RuntimeCapabilities } from '@byok-sdk/runtime';
+import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
 
 /**
  * Best-case Pi capabilities on its ordinary RPC lane under its adapter options.

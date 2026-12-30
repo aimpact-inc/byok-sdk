@@ -1,5 +1,6 @@
 import { DAEMON_CONFIG_RUNTIME_IDS } from './daemon-config-runtime-ids.generated.js';
-import { type DaemonConfigIssue, versionPolicyConfigIssuesFor } from '@byok-sdk/runtime';
+import { type DaemonConfigIssue } from '@byok-sdk/runtime';
+import { versionPolicyConfigIssuesFor } from '@byok-sdk/runtime/internal';
 
 /**
  * Semantic checks the generated JSON schema cannot express (#1103): a

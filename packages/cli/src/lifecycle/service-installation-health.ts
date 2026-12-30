@@ -7,8 +7,9 @@ import {
   controlEndpointPath,
   controlTokenPath,
 } from '@byok-sdk/device/internal/cli-control';
-import { type DaemonLifecycle, daemonLifecycleHealth } from '@byok-sdk/device';
-import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import { type DaemonLifecycle } from '@byok-sdk/device';
+import { daemonLifecycleHealth } from '@byok-sdk/device/internal';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device/internal';
 import {
   DaemonOwnerActiveError,
   type DaemonOwnerLease,

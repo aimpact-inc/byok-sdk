@@ -2,10 +2,10 @@ import { isTenantId } from '@byok-sdk/kernel';
 import type { DaemonConfig } from '@byok-sdk/device';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { DeviceStore } from '@byok-sdk/device';
-import { createDeviceCredentialStore } from '@byok-sdk/device';
+import { createDeviceCredentialStore } from '@byok-sdk/device/internal';
 import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
-import { CursorStore } from '@byok-sdk/device';
+import { CursorStore } from '@byok-sdk/device/internal';
 import { collectDiagnostics } from './diagnostics.js';
 import type { DiagnosticsSnapshot } from './types.js';
 

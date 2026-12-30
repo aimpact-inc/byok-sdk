@@ -5,8 +5,8 @@ import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
   type ToolCall,
-  formatToolAuthorizationDenial,
 } from '@byok-sdk/runtime';
+import { formatToolAuthorizationDenial } from '@byok-sdk/runtime/internal';
 import type { ClaudeStreamMessage } from './projection.js';
 
 function text(value: unknown): value is string { return typeof value === 'string' && value.length > 0; }

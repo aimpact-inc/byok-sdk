@@ -1,5 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/client';
-import { type McpToolProjection, qualifiedMcpToolName } from '@byok-sdk/runtime';
+import { type McpToolProjection, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
 
 /**
  * Turn the runtime-agnostic MCP projection into Pi tool definitions.

@@ -11,7 +11,8 @@ import { spawn, type spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { requireImageInput } from '../input-images.js';
 import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
-import { type RuntimeTaskInput, offerSelection } from '@byok-sdk/runtime';
+import { type RuntimeTaskInput } from '@byok-sdk/runtime';
+import { offerSelection } from '@byok-sdk/runtime/internal';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -21,7 +22,6 @@ import type { ExecutionScratch } from '@byok-sdk/platform';
 import { HELD_LOGIN_RESOLUTION, heldLogins } from './held-login.js';
 import {
   type MessageDraftDelta,
-  PolicyUnsupportedError,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -29,13 +29,13 @@ import {
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
-  SteerUnsupportedError,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
-import { bindVerifiedDetection } from '@byok-sdk/runtime';
+import { bindVerifiedDetection } from '@byok-sdk/runtime/internal';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { GrokRequests } from './requests.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
@@ -59,7 +59,7 @@ import {
   resolveRuntimeVersionPolicy,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 const DETECT_TIMEOUT_MS = 5000;
 const PERMISSION_STOP_REASON = 'grok ended the turn as cancelled without an SDK cancel (a permission request answered cancelled)';

@@ -2,7 +2,7 @@
 // modules in this directory. Each member function accepts the explicit typed
 // `TaskRunnerContext` (`./context.ts`) instead of binding `this: TaskRunner`.
 import type { ToolAuthorizationPolicy } from '@byok-sdk/runtime';
-import { servedModelName } from '@byok-sdk/runtime';
+import { servedModelName } from '@byok-sdk/runtime/internal';
 import type { RuntimeTaskInput } from '@byok-sdk/runtime';
 import { outboundErrorMessage } from '../outbound-error.js';
 import type { ResultReplyFailure } from '../result-reply-failure.js';
@@ -44,7 +44,7 @@ import type {
   RuntimeDetectResult,
   Session,
 } from '@byok-sdk/runtime';
-import type { RuntimeUnavailableAdmission } from '@byok-sdk/runtime';
+import type { RuntimeUnavailableAdmission } from '@byok-sdk/runtime/internal';
 import { type AgentHomeExecutionBinding, type AgentRef, validateAgentRef } from '../../agent-home.js';
 import type { AgentHomeAccessMode, AgentHomeMemoryDigest } from '../../agent-home-readers.js';
 import type { BlobResolver } from '../blob-client.js';

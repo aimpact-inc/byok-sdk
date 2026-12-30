@@ -7,7 +7,7 @@ if (typeof manifest.version !== 'string') throw new Error('packages/cli/package.
 
 export default defineConfig([
   {
-    entry: ["src/index.ts","src/adapters/packaging.ts","src/bin/byok-agent.ts","src/bin/byok-pi-durable.ts","src/bin/byok-pi-prepared.ts","src/bin/byok-pi-rpc.ts"],
+    entry: ["src/index.ts","src/internal.ts","src/adapters/packaging.ts","src/bin/byok-agent.ts","src/bin/byok-pi-durable.ts","src/bin/byok-pi-prepared.ts","src/bin/byok-pi-rpc.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'node',

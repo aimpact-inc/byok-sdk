@@ -8,36 +8,33 @@ import {
   createEnvelope,
 } from '@byok-sdk/wire';
 import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import type { FileScopeAudit, FileScopeGrant } from '@byok-sdk/runtime';
-import { inputPreparationDigest } from '@byok-sdk/runtime';
-import { mcpEventIdentities } from '@byok-sdk/runtime';
+import type { FileScopeGrant } from '@byok-sdk/runtime';
+import type { FileScopeAudit } from '@byok-sdk/runtime/internal';
+import { inputPreparationDigest } from '@byok-sdk/runtime/internal';
+import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
 import { FileScopeGuardError } from '@byok-sdk/platform';
 import { resolveFileScopeGrant } from '@byok-sdk/platform/internal';
 import { readResidentMemory } from '../../resident-memory.js';
-import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime';
-import { bindFileScopeGate } from '@byok-sdk/runtime';
-import {
-  isRuntimeExecutionFailure,
-  isRuntimeStartupDisposalFailure,
-  projectRuntimeBoundaryFailure,
-} from '@byok-sdk/runtime';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime/internal';
+import { bindFileScopeGate } from '@byok-sdk/runtime/internal';
+import { isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { isRuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
+import { type ToolAuthorizationPolicy } from '@byok-sdk/runtime';
 import {
   type ToolAuthorizationHomeAccess,
   type ToolAuthorizationLane,
-  type ToolAuthorizationPolicy,
   createAutoToolAuthorizationGate,
   toolAuthorizationMode,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import {
   type NativeArtifactHost,
   type RuntimeLaunchResources,
   type RuntimeOperationStartInput,
   type RuntimePreparedLaunchV1,
   type Session,
-  isMcpHttpServerConfig,
-  offerSelection,
   sealRuntimeOperationManifest,
 } from '@byok-sdk/runtime';
+import { isMcpHttpServerConfig, offerSelection } from '@byok-sdk/runtime/internal';
 import { agentMemoryCommitFailureRetryable, agentMemoryCommitUnavailableReason, copyStartFailure, residentMemoryStartFailure } from '../agent-memory-start-record.js';
 import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
 import type { ApprovalKind } from '../approvals.js';

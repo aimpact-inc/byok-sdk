@@ -4,31 +4,14 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/runtime
-//   AGENT_MEMORY_MCP_SERVER_INFO -> dist/runtime-contract/agent-memory-manifest.d.ts
-//   AGENT_MEMORY_MCP_SERVER_NAME -> dist/sdk-reserved-mcp.d.ts
 //   AGENT_MEMORY_RECALL_TOOL_NAME -> dist/runtime-contract/agent-memory-manifest.d.ts
 //   AGENT_MEMORY_SAVE_TOOL_NAME -> dist/runtime-contract/agent-memory-manifest.d.ts
-//   AGENT_MEMORY_TOOLS -> dist/runtime-contract/agent-memory-manifest.d.ts
-//   AGENT_MESSAGE_MCP_SERVER_NAME -> dist/sdk-reserved-mcp.d.ts
-//   AGENT_MESSAGE_TOOL_NAME -> dist/sdk-reserved-mcp.d.ts
-//   AGENT_RESULT_MCP_SERVER_NAME -> dist/sdk-reserved-mcp.d.ts
-//   AGENT_RESULT_TOOL_DESCRIPTION -> dist/sdk-reserved-mcp.d.ts
-//   AGENT_RESULT_TOOL_NAME -> dist/sdk-reserved-mcp.d.ts
-//   AGENT_USER_CONTEXT_WINDOWS_REMEDY -> dist/runtime-unavailable.d.ts
 //   AgentEvent -> dist/runtime-contract/types.d.ts
 //   AgentMemoryOperation -> dist/runtime-contract/agent-memory-manifest.d.ts
-//   AgentMemoryToolDefinition -> dist/runtime-contract/agent-memory-manifest.d.ts
 //   AgentRef -> dist/runtime-contract/types.d.ts
-//   CODEX_SANDBOX_WITHOUT_ASKING -> dist/runtime-contract/runtime-config.d.ts
-//   CancellableToolAuthorizationGate -> dist/tool-authorization.d.ts
 //   CodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
 //   CompilePreparedInputRequest -> dist/runtime-contract/prepared-input.d.ts
 //   CompiledPreparedInput -> dist/runtime-contract/prepared-input.d.ts
-//   ControlSkillEntryStatus -> dist/types.d.ts
-//   ControlSkillRegistryStatus -> dist/types.d.ts
-//   ControlSkillReloadReceipt -> dist/types.d.ts
-//   DEFAULT_RUNTIME_IDS -> dist/runtime-contract/runtime-config.d.ts
-//   DURABLE_REPLICA_DIRNAME -> dist/runtime-contract/durable-replica.d.ts
 //   DaemonConfigInvalidError -> dist/runtime-contract/runtime-config.d.ts
 //   DaemonConfigIssue -> dist/runtime-contract/runtime-config.d.ts
 //   DaemonConfigIssueCode -> dist/runtime-contract/runtime-config.d.ts
@@ -41,90 +24,51 @@
 //   ExactProviderProfileBinding -> dist/provider-profile-binding.d.ts
 //   ExecutionScratch -> dist/runtime-contract/types.d.ts
 //   ExecutionTarget -> dist/runtime-contract/types.d.ts
-//   FILE_SCOPE_GUARD_CODES -> dist/file-scope-types.d.ts
-//   FILE_SCOPE_GUARD_REASONS -> dist/file-scope-types.d.ts
-//   FileScopeAttempt -> dist/file-scope-types.d.ts
-//   FileScopeAudit -> dist/file-scope-types.d.ts
-//   FileScopeGateBinding -> dist/runtime-contract/file-scope-gate-binding.d.ts
 //   FileScopeGrant -> dist/file-scope-types.d.ts
-//   FileScopeGuardCode -> dist/file-scope-types.d.ts
-//   FileScopeGuardReason -> dist/file-scope-types.d.ts
 //   FileScopeIdentity -> dist/file-scope-types.d.ts
 //   FileScopeRootGrant -> dist/file-scope-types.d.ts
 //   GRANTABLE_MCP_SERVER_NAME -> dist/mcp/observation.d.ts
 //   GRANTABLE_TOOL_NAME -> dist/mcp/observation.d.ts
-//   HARNESS_SERVICE_TIER_MAX_LENGTH -> dist/runtime-contract/types.d.ts
-//   HARNESS_SERVICE_TIER_TOKEN -> dist/runtime-contract/types.d.ts
 //   HARNESS_TODO_TOOLS -> dist/runtime-contract/types.d.ts
 //   HarnessSelection -> dist/runtime-contract/types.d.ts
-//   HarnessTodoTool -> dist/runtime-contract/types.d.ts
 //   HostMcpToolRule -> dist/tool-authorization.d.ts
 //   HostReservedToolsetConfig -> dist/types.d.ts
 //   HostReservedToolsetServerConfig -> dist/types.d.ts
-//   INPUT_PREPARATION_ARTIFACT_FORMAT -> dist/input-preparation.d.ts
-//   INPUT_PREPARATION_RECEIPT_FORMAT -> dist/input-preparation.d.ts
-//   INPUT_PREPARATION_RECORD_FORMAT -> dist/input-preparation.d.ts
-//   INPUT_PREPARATION_REQUEST_FORMAT -> dist/input-preparation.d.ts
-//   INPUT_PREPARATION_VERSION -> dist/input-preparation.d.ts
-//   InputPreparationAccountingPolicyRefV1 -> dist/input-preparation.d.ts
-//   InputPreparationArtifactSummaryV1 -> dist/input-preparation.d.ts
 //   InputPreparationAuthorityGrantV1 -> dist/input-preparation.d.ts
 //   InputPreparationAuthorityOutcomeV1 -> dist/input-preparation.d.ts
 //   InputPreparationAuthorityResolver -> dist/input-preparation.d.ts
-//   InputPreparationBindingV1 -> dist/input-preparation.d.ts
-//   InputPreparationCancelParamsV1 -> dist/input-preparation.d.ts
-//   InputPreparationCompileError -> dist/runtime-contract/prepared-input.d.ts
 //   InputPreparationCompiledPromptSnapshotV1 -> dist/input-preparation.d.ts
 //   InputPreparationCompiler -> dist/runtime-contract/prepared-input.d.ts
 //   InputPreparationCounterAdapter -> dist/input-preparation.d.ts
-//   InputPreparationCounterEvidenceV1 -> dist/input-preparation.d.ts
 //   InputPreparationCounterProviderEvidenceV1 -> dist/input-preparation.d.ts
 //   InputPreparationCounterResultV1 -> dist/input-preparation.d.ts
 //   InputPreparationCounterTargetV1 -> dist/input-preparation.d.ts
 //   InputPreparationDenialReasonV1 -> dist/input-preparation.d.ts
-//   InputPreparationErrorCodeV1 -> dist/input-preparation.d.ts
 //   InputPreparationLimitsPolicyV1 -> dist/input-preparation.d.ts
-//   InputPreparationLookupParamsV1 -> dist/input-preparation.d.ts
 //   InputPreparationMessageV1 -> dist/input-preparation.d.ts
 //   InputPreparationModelV1 -> dist/input-preparation.d.ts
 //   InputPreparationOptionsV1 -> dist/input-preparation.d.ts
-//   InputPreparationPinV1 -> dist/input-preparation.d.ts
 //   InputPreparationProjectionV1 -> dist/input-preparation.d.ts
 //   InputPreparationPromptSnapshotV1 -> dist/input-preparation.d.ts
-//   InputPreparationReadinessReasonV1 -> dist/input-preparation.d.ts
-//   InputPreparationReceiptV1 -> dist/input-preparation.d.ts
-//   InputPreparationRequestV1 -> dist/input-preparation.d.ts
 //   InputPreparationResidualKeyV1 -> dist/input-preparation.d.ts
-//   InputPreparationRuntimeIdentityError -> dist/runtime-contract/prepared-input.d.ts
 //   InputPreparationRuntimeIdentityV1 -> dist/input-preparation.d.ts
 //   InputPreparationScopeClaimV1 -> dist/input-preparation.d.ts
 //   InputPreparationSnapshotV1 -> dist/input-preparation.d.ts
 //   InputPreparationSourceAuthorityOutcomeV1 -> dist/input-preparation.d.ts
 //   InputPreparationSourceAuthorityRequestV1 -> dist/input-preparation.d.ts
-//   InputPreparationStateV1 -> dist/input-preparation.d.ts
 //   InputPreparationToolV1 -> dist/input-preparation.d.ts
-//   MCP_DEFAULT_REQUEST_TIMEOUT_MS -> dist/runtime-contract/mcp-types.d.ts
 //   MCP_MAX_FRAME_BYTES -> dist/mcp/frame-limit.d.ts
-//   MCP_OBSERVATION_MAX_STDOUT_BYTES -> dist/runtime-contract/mcp-types.d.ts
 //   MODEL_PROVIDER_ADAPTERS -> dist/provider-profile.d.ts
 //   MODEL_PROVIDER_KINDS -> dist/provider-profile.d.ts
 //   MODEL_PROVIDER_VENDOR_IDS -> dist/provider-profile.d.ts
-//   McpAuthorityError -> dist/mcp/authority-error.d.ts
-//   McpEventIdentities -> dist/mcp/event-identity.d.ts
-//   McpEventIdentity -> dist/mcp/event-identity.d.ts
 //   McpHttpServerConfig -> dist/types.d.ts
 //   McpRemoteClient -> dist/types.d.ts
 //   McpServerConfig -> dist/types.d.ts
 //   McpServerObservation -> dist/mcp/observation.d.ts
-//   McpServerPool -> dist/mcp/server-pool.d.ts
 //   McpServerSpec -> dist/runtime-contract/mcp-types.d.ts
-//   McpStdioClient -> dist/mcp/client.d.ts
-//   McpStdioClientOptions -> dist/mcp/client.d.ts
 //   McpStdioServerConfig -> dist/types.d.ts
 //   McpStdioServerSpec -> dist/runtime-contract/mcp-types.d.ts
 //   McpToolDescriptor -> dist/mcp/observation.d.ts
-//   McpToolFingerprintInput -> dist/runtime-contract/prepared-input.d.ts
-//   McpToolProjection -> dist/mcp/projection.d.ts
 //   McpToolsetConfig -> dist/types.d.ts
 //   McpToolsetConnection -> dist/types.d.ts
 //   McpToolsetConnectionRef -> dist/types.d.ts
@@ -137,20 +81,16 @@
 //   McpToolsetServerObservation -> dist/mcp/observation.d.ts
 //   McpToolsetStatus -> dist/types.d.ts
 //   McpToolsetToolObservation -> dist/types.d.ts
-//   McpTransportError -> dist/mcp/client.d.ts
-//   MemoryFileScope -> dist/file-scope-types.d.ts
 //   MessageDraftDelta -> dist/types.d.ts
 //   ModelProviderAdapter -> dist/provider-profile.d.ts
 //   ModelProviderKind -> dist/provider-profile.d.ts
 //   ModelProviderProfile -> dist/provider-profile.d.ts
 //   ModelProviderProfileSchema -> dist/provider-profile.d.ts
 //   ModelProviderVendorId -> dist/provider-profile.d.ts
-//   NON_INTERACTIVE_REFUSAL -> dist/tool-authorization.d.ts
 //   NativeApprovalDecision -> dist/native-interactions.d.ts
 //   NativeArtifactHost -> dist/types.d.ts
 //   NativeInteractionCapabilities -> dist/native-interactions.d.ts
 //   NativeInteractionChannel -> dist/native-interactions.d.ts
-//   NativeInteractionController -> dist/native-interactions.d.ts
 //   NativeInteractionEndReason -> dist/native-interactions.d.ts
 //   NativeInteractionError -> dist/native-interactions.d.ts
 //   NativeInteractionErrorCode -> dist/native-interactions.d.ts
@@ -161,24 +101,15 @@
 //   NativeInteractionReceipt -> dist/native-interactions.d.ts
 //   NativeInteractionRequest -> dist/native-interactions.d.ts
 //   NativeInteractionResponse -> dist/native-interactions.d.ts
-//   NativeInteractionTransport -> dist/native-interactions.d.ts
 //   NativeQuestion -> dist/native-interactions.d.ts
 //   NativeQuestionAnswer -> dist/native-interactions.d.ts
-//   NativeToolFingerprintInput -> dist/runtime-contract/prepared-input.d.ts
-//   OwnQueryProcess -> dist/runtime-contract/runtime-read.d.ts
 //   PI_COMPAT_KEYS_BY_API -> dist/pi-model-config.d.ts
 //   PI_MEMORY_LANE -> dist/adapters/pi/memory-lane-contract.d.ts
 //   PI_MODEL_APIS -> dist/pi-model-config.d.ts
-//   PI_OPENAI_COMPATIBLE_APIS -> dist/pi-model-config.d.ts
-//   PI_PACKAGE_DIR_ENV -> dist/runtime-contract/runtime-config.d.ts
-//   PI_PREPARED_COMPAT_KEYS -> dist/pi-model-config.d.ts
-//   PI_PROVIDER_MODEL_UNAVAILABLE_EXIT -> dist/provider-model.d.ts
 //   PI_THINKING_LEVELS -> dist/pi-model-config.d.ts
 //   PREPARED_AGENT_MEMORY_MODES -> dist/runtime-contract/types.d.ts
 //   PREPARED_AGENT_MEMORY_OPERATION_META_KEY -> dist/runtime-contract/agent-memory-manifest.d.ts
 //   PREPARED_ENVELOPE_FORMAT -> dist/runtime-contract/prepared-input.d.ts
-//   PREPARED_GATE_REFUSAL_CODES -> dist/runtime-contract/prepared-prompt-frame.d.ts
-//   PREPARED_PROMPT_COMMAND_ID -> dist/runtime-contract/prepared-prompt-frame.d.ts
 //   PREPARED_REQUEST_FORMAT -> dist/runtime-contract/prepared-input.d.ts
 //   PROVIDER_AUTH_MODES -> dist/provider-profile.d.ts
 //   PROVIDER_MODEL_CAPABILITIES -> dist/provider-profile.d.ts
@@ -189,21 +120,14 @@
 //   PiModelConfigSchema -> dist/pi-model-config.d.ts
 //   PiRuntimeConfig -> dist/runtime-contract/runtime-config.d.ts
 //   PiThinkingLevel -> dist/pi-model-config.d.ts
-//   PolicyUnsupportedError -> dist/types.d.ts
-//   PreparedAgentMemoryHelper -> dist/agent-memory/prepared-agent-memory.d.ts
 //   PreparedAgentMemoryMode -> dist/runtime-contract/types.d.ts
 //   PreparedAgentMemoryState -> dist/agent-memory/prepared-agent-memory.d.ts
-//   PreparedGateRefusalCode -> dist/runtime-contract/prepared-prompt-frame.d.ts
 //   PreparedPiBindingV1 -> dist/runtime-contract/prepared-input.d.ts
-//   PreparedPiExpectedV1 -> dist/runtime-contract/prepared-input.d.ts
 //   PreparedPiInputV1 -> dist/runtime-contract/prepared-input.d.ts
 //   PreparedPiProviderRequestV1 -> dist/runtime-contract/prepared-input.d.ts
 //   PreparedPiToolManifestV1 -> dist/runtime-contract/prepared-input.d.ts
-//   PreparedPromptResponseV1 -> dist/runtime-contract/prepared-prompt-frame.d.ts
 //   PreparedRequestOptionsV1 -> dist/runtime-contract/prepared-input.d.ts
-//   PreparedRunRefusalFrame -> dist/runtime-contract/prepared-prompt-frame.d.ts
 //   PreparedRuntimeOperation -> dist/types.d.ts
-//   PreparedToolBindingServerDigestInputV1 -> dist/input-preparation.d.ts
 //   PreparedTranscriptV1 -> dist/runtime-contract/prepared-input.d.ts
 //   ProjectedSkill -> dist/types.d.ts
 //   ProviderAuthMode -> dist/provider-profile.d.ts
@@ -212,14 +136,11 @@
 //   ProviderProfileBinding -> dist/runtime-contract/types.d.ts
 //   ProviderProfileRef -> dist/provider-profile.d.ts
 //   ProviderProfileRefSchema -> dist/provider-profile.d.ts
-//   RPC_MAX_FRAME_BYTES -> dist/util/rpc-frame.d.ts
 //   RUNTIME_DETECTION_FAILURE_KINDS -> dist/types.d.ts
 //   RUNTIME_FAILURE_CLASSES -> dist/runtime-contract/types.d.ts
 //   RUNTIME_IDS -> dist/runtime-contract/types.d.ts
 //   RUNTIME_QUOTA_SCOPES -> dist/runtime-contract/types.d.ts
-//   RUNTIME_READ_TIMEOUT_MS -> dist/runtime-contract/runtime-read.d.ts
 //   RUNTIME_UNAVAILABLE_CAUSES -> dist/runtime-contract/types.d.ts
-//   RUNTIME_UPGRADE_SPECS -> dist/runtime-contract/runtime-upgrade.d.ts
 //   RuntimeAccountUsage -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeAccountUsageOptions -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeAccountUsageUnsupportedReason -> dist/runtime/runtime-reader-types.d.ts
@@ -242,14 +163,10 @@
 //   RuntimeEnvironmentReport -> dist/runtime-contract/environment.d.ts
 //   RuntimeEnvironmentSource -> dist/runtime-contract/environment.d.ts
 //   RuntimeExecutableSource -> dist/types.d.ts
-//   RuntimeExecutionFailure -> dist/runtime-failure.d.ts
-//   RuntimeExecutionFailureInput -> dist/runtime-failure.d.ts
 //   RuntimeFailureClass -> dist/runtime-contract/types.d.ts
-//   RuntimeFailurePhase -> dist/runtime-failure.d.ts
 //   RuntimeId -> dist/runtime-contract/types.d.ts
 //   RuntimeInputImage -> dist/types.d.ts
 //   RuntimeInputOptions -> dist/types.d.ts
-//   RuntimeIsolationAbsentSources -> dist/types.d.ts
 //   RuntimeLaunchResources -> dist/types.d.ts
 //   RuntimeListModelsOptions -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeModelCatalog -> dist/runtime/runtime-reader-types.d.ts
@@ -261,11 +178,9 @@
 //   RuntimePreparedLaunchV1 -> dist/types.d.ts
 //   RuntimeQuotaScope -> dist/runtime-contract/types.d.ts
 //   RuntimeReadOptions -> dist/runtime/runtime-reader-types.d.ts
-//   RuntimeRetryDisposition -> dist/runtime-failure.d.ts
 //   RuntimeSessionLease -> dist/types.d.ts
 //   RuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
 //   RuntimeTaskInput -> dist/types.d.ts
-//   RuntimeUnavailableAdmission -> dist/runtime-unavailable.d.ts
 //   RuntimeUnavailableCause -> dist/runtime-contract/types.d.ts
 //   RuntimeUnsupportedVersion -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeUpgradeAdvice -> dist/runtime-contract/types.d.ts
@@ -274,17 +189,8 @@
 //   RuntimeVersionPolicy -> dist/types.d.ts
 //   RuntimeVersionPolicyProjection -> dist/runtime-contract/types.d.ts
 //   RuntimeVersionVerdict -> dist/types.d.ts
-//   SCOPED_FILE_TOOL_NAMES -> dist/file-scope-types.d.ts
-//   SDK_BUILT_RUNTIME_IDS -> dist/runtime-contract/runtime-config.d.ts
-//   SDK_RESERVED_MCP_TOOL_NAMES -> dist/sdk-reserved-mcp.d.ts
 //   SERVICE_ENVIRONMENT_UNAVAILABLE_CODES -> dist/service-environment-unavailable.d.ts
-//   SUPPORTED_PREPARED_COMPILER_VERSION -> dist/runtime-contract/prepared-input.d.ts
-//   ScopedFileDenial -> dist/file-scope-types.d.ts
-//   ScopedFileToolName -> dist/file-scope-types.d.ts
-//   SdkBuiltRuntimeId -> dist/runtime-contract/runtime-config.d.ts
 //   SelectionMode -> dist/runtime-contract/types.d.ts
-//   SerializedFileScopeGrant -> dist/runtime-contract/file-scope-serialization.d.ts
-//   SerializedFileScopeRoot -> dist/runtime-contract/file-scope-serialization.d.ts
 //   ServiceEnvironmentUnavailableCode -> dist/service-environment-unavailable.d.ts
 //   Session -> dist/types.d.ts
 //   SessionEvidence -> dist/types.d.ts
@@ -293,161 +199,33 @@
 //   SkillRegistryStatus -> dist/types.d.ts
 //   SkillReloadReceipt -> dist/types.d.ts
 //   SkillSource -> dist/types.d.ts
-//   SqliteFileProbe -> dist/runtime-contract/durable-replica.d.ts
-//   SteerNotDeliveredError -> dist/steer-not-delivered.d.ts
-//   SteerUnsupportedError -> dist/types.d.ts
-//   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH -> dist/runtime-contract/types.d.ts
-//   TOOL_AUTHORIZATION_GATE_ENV -> dist/runtime-contract/tool-authorization-ipc.d.ts
 //   TaskDeclineCode -> dist/runtime-contract/types.d.ts
 //   TaskFailure -> dist/runtime-contract/types.d.ts
 //   TerminalProjectionSelection -> dist/runtime-contract/types.d.ts
 //   ToolAuthorizationDecision -> dist/tool-authorization.d.ts
 //   ToolAuthorizationGate -> dist/tool-authorization.d.ts
-//   ToolAuthorizationHomeAccess -> dist/tool-authorization.d.ts
-//   ToolAuthorizationIpcConfig -> dist/runtime-contract/tool-authorization-ipc.d.ts
-//   ToolAuthorizationLane -> dist/tool-authorization.d.ts
 //   ToolAuthorizationMode -> dist/tool-authorization.d.ts
 //   ToolAuthorizationPolicy -> dist/tool-authorization.d.ts
 //   ToolAuthorizationReason -> dist/tool-authorization.d.ts
-//   ToolAuthorizationResolver -> dist/tool-authorization.d.ts
 //   ToolAuthorizationVerdict -> dist/tool-authorization.d.ts
 //   ToolCall -> dist/tool-authorization.d.ts
-//   ToolExecutorsRequest -> dist/mcp/projection.d.ts
-//   ToolExecutorsResult -> dist/mcp/projection.d.ts
 //   ToolFileAccess -> dist/tool-authorization.d.ts
-//   ToolFileScope -> dist/tool-authorization.d.ts
 //   ToolReminder -> dist/tool-authorization.d.ts
 //   ToolRiskReason -> dist/tool-authorization.d.ts
-//   UpgradeableRuntimeId -> dist/runtime-contract/runtime-upgrade.d.ts
-//   accountEnvironment -> dist/runtime-contract/runtime-read.d.ts
-//   acquireReplicaLock -> dist/runtime-contract/durable-replica.d.ts
-//   agyVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
-//   agyWorkspaceCwd -> dist/runtime-contract/workspace-cwd.d.ts
 //   assertCodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
-//   assertProviderProfileIdentity -> dist/provider-profile-binding.d.ts
-//   assertQueryTimeout -> dist/runtime-contract/runtime-read.d.ts
-//   assertRuntimeEnvironmentPolicies -> dist/runtime-contract/runtime-config.d.ts
-//   assertRuntimeEnvironmentPolicy -> dist/runtime-contract/environment.d.ts
-//   bindFileScopeGate -> dist/runtime-contract/file-scope-gate-binding.d.ts
-//   bindMcpToolsetServerObservation -> dist/mcp/observation.d.ts
-//   bindVerifiedDetection -> dist/runtime-detection.d.ts
-//   boundRuntimeFailureReason -> dist/runtime-contract/failure-reason.d.ts
-//   boundRuntimeRead -> dist/runtime-contract/runtime-read.d.ts
-//   brandInputPreparationCompiler -> dist/runtime-contract/prepared-input.d.ts
-//   buildPreparedPromptCommand -> dist/runtime-contract/prepared-prompt-frame.d.ts
-//   buildToolExecutorsFromObservation -> dist/mcp/projection.d.ts
-//   canonicalInputPreparationJson -> dist/input-preparation.d.ts
-//   canonicalPreparedAgentMemoryJson -> dist/agent-memory/prepared-capability.d.ts
-//   canonicalPreparedDigest -> dist/runtime-contract/prepared-input.d.ts
-//   canonicalPreparedValue -> dist/runtime-contract/prepared-input.d.ts
-//   classifyModelProviderHttpError -> dist/provider-model.d.ts
-//   classifyToolCall -> dist/tool-authorization.d.ts
-//   claudeVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
-//   codexVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
-//   compareCodeUnits -> dist/util/compare-code-units.d.ts
-//   compareRuntimeSemver -> dist/runtime/compare-runtime-semver.d.ts
-//   createAutoToolAuthorizationGate -> dist/tool-authorization.d.ts
 //   delegateAdmissionDetection -> dist/runtime-detection.d.ts
-//   describeHighRiskToolCall -> dist/tool-authorization.d.ts
-//   detectedRuntimeCapabilities -> dist/runtime-detection.d.ts
-//   dshVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
 //   exactProviderProfileBinding -> dist/provider-profile-binding.d.ts
-//   fileScopeGateBinding -> dist/runtime-contract/file-scope-gate-binding.d.ts
-//   fitsRpcFrame -> dist/util/rpc-frame.d.ts
-//   formatToolAuthorizationDenial -> dist/tool-authorization.d.ts
 //   freezeRuntimeAdapterDescriptor -> dist/types.d.ts
-//   grokVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
-//   inputPreparationCompilerOf -> dist/runtime-contract/prepared-input.d.ts
-//   inputPreparationDigest -> dist/input-preparation.d.ts
-//   inputPreparationRuntimeIdentityString -> dist/input-preparation.d.ts
-//   isLoopbackProviderUrl -> dist/url.d.ts
-//   isMcpHttpServerConfig -> dist/types.d.ts
-//   isReplicaWriterLock -> dist/runtime-contract/durable-replica.d.ts
 //   isReservedMcpServerName -> dist/sdk-reserved-mcp.d.ts
-//   isRuntimeExecutionFailure -> dist/runtime-failure.d.ts
 //   isRuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
-//   isScopedFileToolName -> dist/file-scope-types.d.ts
-//   isSteerNotDeliveredError -> dist/steer-not-delivered.d.ts
-//   isWireRuntimeId -> dist/runtime-detection.d.ts
-//   mcpEventIdentities -> dist/mcp/event-identity.d.ts
-//   mcpToolObservationFingerprint -> dist/runtime-contract/prepared-input.d.ts
-//   modelApiUrl -> dist/url.d.ts
-//   nativeToolObservationFingerprint -> dist/runtime-contract/prepared-input.d.ts
 //   normalizeProviderUrl -> dist/url.d.ts
-//   observeAdmissionDetection -> dist/runtime-detection.d.ts
 //   observeRuntimeDetection -> dist/runtime-detection.d.ts
-//   offerSelection -> dist/types.d.ts
-//   opencodeVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
-//   oversizeToolResult -> dist/mcp/frame-limit.d.ts
-//   parseControlStatusRuntimes -> dist/runtime-detection.d.ts
-//   parseFileScopeDenial -> dist/runtime-contract/tool-authorization-ipc.d.ts
-//   parseMcpToolDescriptors -> dist/mcp/observation.d.ts
 //   parseModelProviderProfile -> dist/provider-profile.d.ts
-//   parsePreparedAgentMemoryMode -> dist/agent-memory/prepared-capability.d.ts
-//   parsePreparedMemoryState -> dist/agent-memory/prepared-agent-memory.d.ts
-//   parsePreparedPromptCommand -> dist/runtime-contract/prepared-prompt-frame.d.ts
-//   parseRuntimeObservations -> dist/runtime-detection.d.ts
-//   parseSerializedFileScopeGrant -> dist/runtime-contract/file-scope-serialization.d.ts
-//   parseTerminalProjectionSelection -> dist/runtime-contract/terminal-projection.d.ts
-//   parseToolAuthorizationCall -> dist/runtime-contract/tool-authorization-ipc.d.ts
-//   parseToolAuthorizationIpcConfig -> dist/runtime-contract/tool-authorization-ipc.d.ts
-//   parseToolAuthorizationPolicy -> dist/tool-authorization.d.ts
-//   parseToolAuthorizationVerdict -> dist/runtime-contract/tool-authorization-ipc.d.ts
-//   piApiOf -> dist/pi-api.d.ts
 //   piClampThinkingLevel -> dist/pi-model-config.d.ts
-//   piCompatIssues -> dist/pi-model-config.d.ts
 //   piSupportedThinkingLevels -> dist/pi-model-config.d.ts
-//   pickPlainDataProperties -> dist/util/plain-data.d.ts
-//   preparedAgentMemoryModeWithinCeiling -> dist/agent-memory/prepared-capability.d.ts
-//   preparedAgentMemoryTools -> dist/agent-memory/prepared-capability.d.ts
-//   preparedMemoryProjection -> dist/agent-memory/prepared-agent-memory.d.ts
-//   preparedRequestContentIsTextOnly -> dist/runtime-contract/prepared-input.d.ts
-//   preparedResultProjection -> dist/agent-memory/prepared-agent-result.d.ts
-//   preparedToolBindingDigest -> dist/input-preparation.d.ts
-//   preparedToolSurfaceObservationDigest -> dist/input-preparation.d.ts
-//   projectMcpTools -> dist/mcp/projection.d.ts
-//   projectRuntimeBoundaryFailure -> dist/runtime-failure.d.ts
 //   projectRuntimeObservation -> dist/runtime-detection.d.ts
-//   projectRuntimeObservationWithUpgrade -> dist/runtime-contract/runtime-upgrade.d.ts
-//   providerAuthModesForAdapter -> dist/provider-profile.d.ts
-//   providerProfileRouteIssues -> dist/provider-profile.d.ts
-//   qualifiedMcpToolName -> dist/mcp/projection.d.ts
-//   readFirstJsonlFrame -> dist/runtime-contract/prepared-prompt-frame.d.ts
-//   registerAdmissionDetect -> dist/runtime-detection.d.ts
-//   replicaLockPath -> dist/runtime-contract/durable-replica.d.ts
-//   resetReplica -> dist/runtime-contract/durable-replica.d.ts
-//   resolveAdmittedMcpIdentity -> dist/mcp/event-identity.d.ts
-//   resolvePiByokLauncherWith -> dist/runtime-contract/runtime-config.d.ts
-//   resolveRuntimeVersionPolicy -> dist/runtime-version-policy.d.ts
-//   rpcFrameByteLength -> dist/util/rpc-frame.d.ts
-//   runtimeEnvironmentFor -> dist/runtime-contract/runtime-config.d.ts
-//   runtimeEnvironmentPolicyIssues -> dist/runtime-contract/runtime-config.d.ts
-//   runtimeFailureClassOf -> dist/runtime-failure.d.ts
-//   runtimeNativeVersionRefusal -> dist/runtime-version-policy.d.ts
-//   runtimeUnavailableForDetection -> dist/runtime-unavailable.d.ts
-//   runtimeUnavailableRetryable -> dist/runtime-unavailable.d.ts
-//   runtimeUpgradeAdvice -> dist/runtime-contract/runtime-upgrade.d.ts
-//   runtimeVersionDetectionFields -> dist/runtime-version-policy.d.ts
-//   runtimeVersionFloorRefusal -> dist/runtime-version-policy.d.ts
-//   runtimeVersionPolicyProjection -> dist/runtime-version-policy.d.ts
-//   sandboxHint -> dist/runtime-contract/runtime-config.d.ts
 //   sealRuntimeOperationManifest -> dist/types.d.ts
-//   serializeFileScopeGrant -> dist/runtime-contract/file-scope-serialization.d.ts
-//   servedModelName -> dist/runtime-contract/served-model.d.ts
-//   sha256Hex -> dist/runtime-contract/prepared-input.d.ts
-//   snapshotNativeInteractionHostOptions -> dist/native-interactions.d.ts
-//   snapshotPlainData -> dist/util/plain-data.d.ts
-//   takeVerifiedDetection -> dist/runtime-detection.d.ts
-//   taskRuntimeTarget -> dist/runtime-detection.d.ts
-//   toolAuthorizationMode -> dist/tool-authorization.d.ts
-//   toolAuthorizationResolver -> dist/tool-authorization.d.ts
-//   toolAuthorizationUnavailableVerdict -> dist/runtime-contract/tool-authorization-ipc.d.ts
 //   validateInputPreparationLimits -> dist/input-preparation.d.ts
-//   validatePiByokLauncherConfig -> dist/runtime-contract/runtime-config.d.ts
-//   validatePreparedAgentMemoryObservation -> dist/agent-memory/prepared-capability.d.ts
-//   validateRuntimeDetectResult -> dist/runtime-detection.d.ts
-//   versionPolicyConfigIssuesFor -> dist/runtime-contract/runtime-config.d.ts
-//   withQueryDeadline -> dist/runtime-contract/runtime-read.d.ts
 // entry @byok-sdk/runtime/provider-profile
 //   MODEL_PROVIDER_ADAPTERS -> dist/provider-profile.d.ts
 //   MODEL_PROVIDER_KINDS -> dist/provider-profile.d.ts
@@ -506,31 +284,11 @@ export declare const PI_MEMORY_LANE: Readonly<{
     cancellation: 'await-rpc-abort-or-process-exit';
 }>;
 // ==== @byok-sdk/runtime dist/agent-memory/prepared-agent-memory.d.ts ====
-import type { PreparedAgentMemoryMode } from '../runtime-contract/types.js';
 import { type PreparedAgentMemoryObservation } from './prepared-capability.js';
-export interface PreparedAgentMemoryHelper {
-    readonly command: string;
-    readonly args: readonly string[];
-}
 export interface PreparedAgentMemoryState {
     readonly observation: PreparedAgentMemoryObservation;
 }
-export declare function preparedMemoryProjection(mode: PreparedAgentMemoryMode, memory: PreparedAgentMemoryState | null, runtimeIdentity: string): {
-    tools: readonly import("./prepared-capability.js").PreparedAgentMemorySelectedTool[];
-    toolExecutors: {
-        [k: string]: string;
-    };
-};
-export declare function parsePreparedMemoryState(raw: unknown): PreparedAgentMemoryState | null;
-// ==== @byok-sdk/runtime dist/agent-memory/prepared-agent-result.d.ts ====
-import type { TerminalProjectionSelection } from '../runtime-contract/types.js';
-import { type InputPreparationToolV1 } from '../input-preparation.js';
-export declare function preparedResultProjection(selection: TerminalProjectionSelection | undefined, runtimeIdentity: string): {
-    readonly tools: readonly InputPreparationToolV1[];
-    readonly toolExecutors: Readonly<Record<string, string>>;
-};
 // ==== @byok-sdk/runtime dist/agent-memory/prepared-capability.d.ts ====
-import { type PreparedAgentMemoryMode } from '../runtime-contract/types.js';
 import { PREPARED_AGENT_MEMORY_OPERATION_META_KEY, type AgentMemoryOperation } from '../runtime-contract/agent-memory-manifest.js';
 // support
 export interface PreparedAgentMemoryObservationTool {
@@ -548,29 +306,7 @@ export interface PreparedAgentMemoryObservation {
     readonly protocolVersion: string;
     readonly tools: readonly PreparedAgentMemoryObservationTool[];
 }
-// support
-export interface PreparedAgentMemorySelectedTool {
-    readonly name: string;
-    readonly description: string;
-    readonly parameters: Readonly<Record<string, unknown>>;
-}
-export declare function parsePreparedAgentMemoryMode(value: unknown): PreparedAgentMemoryMode;
-export declare function preparedAgentMemoryModeWithinCeiling(requested: PreparedAgentMemoryMode, ceiling: PreparedAgentMemoryMode): boolean;
-export declare function validatePreparedAgentMemoryObservation(value: unknown): PreparedAgentMemoryObservation;
-export declare function preparedAgentMemoryTools(mode: PreparedAgentMemoryMode, observation: PreparedAgentMemoryObservation): readonly PreparedAgentMemorySelectedTool[];
-export declare function canonicalPreparedAgentMemoryJson(value: unknown): string;
 // ==== @byok-sdk/runtime dist/file-scope-types.d.ts ====
-export declare const SCOPED_FILE_TOOL_NAMES: readonly ["read", "write", "edit", "find", "grep", "ls"];
-export type ScopedFileToolName = (typeof SCOPED_FILE_TOOL_NAMES)[number];
-export interface MemoryFileScope {
-    readonly mode: 'memory';
-    readonly roots?: never;
-}
-export declare function isScopedFileToolName(value: string): value is ScopedFileToolName;
-export type FileScopeGuardReason = 'outside_scope' | 'read_only' | 'symlink' | 'hardlink' | 'not_regular_file' | 'cross_device' | 'path_syntax' | 'cwd_outside_scope' | 'internal_path' | 'root_identity_changed' | 'unsupported_platform' | 'root_missing' | 'not_directory' | 'io_error';
-export type FileScopeGuardCode = 'file_scope_denied' | 'file_scope_unavailable' | 'file_scope_unsupported';
-export declare const FILE_SCOPE_GUARD_REASONS: readonly FileScopeGuardReason[];
-export declare const FILE_SCOPE_GUARD_CODES: readonly FileScopeGuardCode[];
 export interface FileScopeIdentity {
     readonly dev: bigint;
     readonly ino: bigint;
@@ -590,131 +326,46 @@ export interface FileScopeGrant {
     readonly roots: readonly FileScopeRootGrant[];
     readonly digest: string;
 }
-export type FileScopeAttempt = {
-    readonly homeAccess: 'writer';
-} | {
-    readonly homeAccess: 'memory-reader';
-    readonly cwd: string;
-};
-export interface ScopedFileDenial {
-    readonly toolCallId?: string;
-    readonly toolName: ScopedFileToolName;
-    readonly code: FileScopeGuardCode;
-    readonly reason: FileScopeGuardReason;
-    readonly rootId?: string;
-    readonly access?: 'read' | 'write';
-}
-export interface FileScopeAudit {
-    readonly taskId: string;
-    readonly decision: 'deny' | 'policy-adoption';
-    readonly lane: 'rpc' | 'prepared' | 'durable';
-    readonly homeAccess: 'writer' | 'memory-reader';
-    readonly scope: {
-        readonly source: 'host';
-        readonly mode: FileScopeGrant['mode'];
-        readonly digest: string;
-    };
-    readonly rootIds?: readonly string[];
-    readonly rootId?: string;
-    readonly access?: 'read' | 'write';
-    readonly code?: FileScopeGuardCode;
-    readonly reason?: FileScopeGuardReason;
-    readonly toolName?: string;
-    readonly toolCallId?: string;
-}
 // ==== @byok-sdk/runtime dist/index.d.ts ====
 export { PI_MEMORY_LANE } from './adapters/pi/memory-lane-contract.js';
-export { parsePreparedMemoryState, preparedMemoryProjection } from './agent-memory/prepared-agent-memory.js';
-export type { PreparedAgentMemoryHelper, PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
-export { preparedResultProjection } from './agent-memory/prepared-agent-result.js';
-export { canonicalPreparedAgentMemoryJson, parsePreparedAgentMemoryMode, preparedAgentMemoryModeWithinCeiling, preparedAgentMemoryTools, validatePreparedAgentMemoryObservation, } from './agent-memory/prepared-capability.js';
-export { FILE_SCOPE_GUARD_CODES, FILE_SCOPE_GUARD_REASONS, SCOPED_FILE_TOOL_NAMES, isScopedFileToolName, } from './file-scope-types.js';
-export type { FileScopeAttempt, FileScopeAudit, FileScopeGrant, FileScopeGuardCode, FileScopeGuardReason, FileScopeIdentity, FileScopeRootGrant, MemoryFileScope, ScopedFileDenial, ScopedFileToolName, } from './file-scope-types.js';
-export { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_RECEIPT_FORMAT, INPUT_PREPARATION_RECORD_FORMAT, INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION, canonicalInputPreparationJson, inputPreparationDigest, inputPreparationRuntimeIdentityString, preparedToolBindingDigest, preparedToolSurfaceObservationDigest, validateInputPreparationLimits, } from './input-preparation.js';
-export type { InputPreparationAccountingPolicyRefV1, InputPreparationArtifactSummaryV1, InputPreparationAuthorityGrantV1, InputPreparationAuthorityOutcomeV1, InputPreparationAuthorityResolver, InputPreparationBindingV1, InputPreparationCancelParamsV1, InputPreparationCompiledPromptSnapshotV1, InputPreparationCounterAdapter, InputPreparationCounterEvidenceV1, InputPreparationCounterProviderEvidenceV1, InputPreparationCounterResultV1, InputPreparationCounterTargetV1, InputPreparationDenialReasonV1, InputPreparationErrorCodeV1, InputPreparationLimitsPolicyV1, InputPreparationLookupParamsV1, InputPreparationMessageV1, InputPreparationModelV1, InputPreparationOptionsV1, InputPreparationPinV1, InputPreparationProjectionV1, InputPreparationPromptSnapshotV1, InputPreparationReadinessReasonV1, InputPreparationReceiptV1, InputPreparationRequestV1, InputPreparationResidualKeyV1, InputPreparationRuntimeIdentityV1, InputPreparationScopeClaimV1, InputPreparationSnapshotV1, InputPreparationSourceAuthorityOutcomeV1, InputPreparationSourceAuthorityRequestV1, InputPreparationStateV1, InputPreparationToolV1, PreparedToolBindingServerDigestInputV1, } from './input-preparation.js';
-export { McpAuthorityError } from './mcp/authority-error.js';
-export { McpStdioClient, McpTransportError } from './mcp/client.js';
-export type { McpStdioClientOptions } from './mcp/client.js';
-export { mcpEventIdentities, resolveAdmittedMcpIdentity } from './mcp/event-identity.js';
-export type { McpEventIdentities, McpEventIdentity } from './mcp/event-identity.js';
-export { MCP_MAX_FRAME_BYTES, oversizeToolResult } from './mcp/frame-limit.js';
-export { GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME, bindMcpToolsetServerObservation, parseMcpToolDescriptors, } from './mcp/observation.js';
+export type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
+export type { FileScopeGrant, FileScopeIdentity, FileScopeRootGrant } from './file-scope-types.js';
+export { validateInputPreparationLimits } from './input-preparation.js';
+export type { InputPreparationAuthorityGrantV1, InputPreparationAuthorityOutcomeV1, InputPreparationAuthorityResolver, InputPreparationCompiledPromptSnapshotV1, InputPreparationCounterAdapter, InputPreparationCounterProviderEvidenceV1, InputPreparationCounterResultV1, InputPreparationCounterTargetV1, InputPreparationDenialReasonV1, InputPreparationLimitsPolicyV1, InputPreparationMessageV1, InputPreparationModelV1, InputPreparationOptionsV1, InputPreparationProjectionV1, InputPreparationPromptSnapshotV1, InputPreparationResidualKeyV1, InputPreparationRuntimeIdentityV1, InputPreparationScopeClaimV1, InputPreparationSnapshotV1, InputPreparationSourceAuthorityOutcomeV1, InputPreparationSourceAuthorityRequestV1, InputPreparationToolV1, } from './input-preparation.js';
+export { MCP_MAX_FRAME_BYTES } from './mcp/frame-limit.js';
+export { GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME } from './mcp/observation.js';
 export type { McpServerObservation, McpToolDescriptor, McpToolsetServerObservation } from './mcp/observation.js';
-export { buildToolExecutorsFromObservation, projectMcpTools, qualifiedMcpToolName } from './mcp/projection.js';
-export type { McpToolProjection, ToolExecutorsRequest, ToolExecutorsResult } from './mcp/projection.js';
-export { McpServerPool } from './mcp/server-pool.js';
-export { NativeInteractionController, NativeInteractionError, snapshotNativeInteractionHostOptions, } from './native-interactions.js';
-export type { NativeApprovalDecision, NativeInteractionCapabilities, NativeInteractionChannel, NativeInteractionEndReason, NativeInteractionErrorCode, NativeInteractionHostOptions, NativeInteractionIdentity, NativeInteractionInput, NativeInteractionOptions, NativeInteractionReceipt, NativeInteractionRequest, NativeInteractionResponse, NativeInteractionTransport, NativeQuestion, NativeQuestionAnswer, } from './native-interactions.js';
-export { piApiOf } from './pi-api.js';
-export { PI_COMPAT_KEYS_BY_API, PI_MODEL_APIS, PI_OPENAI_COMPATIBLE_APIS, PI_PREPARED_COMPAT_KEYS, PI_THINKING_LEVELS, PiModelConfigSchema, piClampThinkingLevel, piCompatIssues, piSupportedThinkingLevels, } from './pi-model-config.js';
+export { NativeInteractionError } from './native-interactions.js';
+export type { NativeApprovalDecision, NativeInteractionCapabilities, NativeInteractionChannel, NativeInteractionEndReason, NativeInteractionErrorCode, NativeInteractionHostOptions, NativeInteractionIdentity, NativeInteractionInput, NativeInteractionOptions, NativeInteractionReceipt, NativeInteractionRequest, NativeInteractionResponse, NativeQuestion, NativeQuestionAnswer, } from './native-interactions.js';
+export { PI_COMPAT_KEYS_BY_API, PI_MODEL_APIS, PI_THINKING_LEVELS, PiModelConfigSchema, piClampThinkingLevel, piSupportedThinkingLevels, } from './pi-model-config.js';
 export type { PiModelApi, PiModelConfig, PiThinkingLevel } from './pi-model-config.js';
-export { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT, classifyModelProviderHttpError } from './provider-model.js';
-export { assertProviderProfileIdentity, exactProviderProfileBinding, } from './provider-profile-binding.js';
+export { exactProviderProfileBinding } from './provider-profile-binding.js';
 export type { ExactProviderProfileBinding } from './provider-profile-binding.js';
-export { MODEL_PROVIDER_ADAPTERS, MODEL_PROVIDER_KINDS, MODEL_PROVIDER_VENDOR_IDS, ModelProviderProfileSchema, PROVIDER_AUTH_MODES, PROVIDER_MODEL_CAPABILITIES, PROVIDER_PROFILE_REF_PATTERN, ProviderModelCapabilitySchema, ProviderProfileRefSchema, parseModelProviderProfile, providerAuthModesForAdapter, providerProfileRouteIssues, } from './provider-profile.js';
+export { MODEL_PROVIDER_ADAPTERS, MODEL_PROVIDER_KINDS, MODEL_PROVIDER_VENDOR_IDS, ModelProviderProfileSchema, PROVIDER_AUTH_MODES, PROVIDER_MODEL_CAPABILITIES, PROVIDER_PROFILE_REF_PATTERN, ProviderModelCapabilitySchema, ProviderProfileRefSchema, parseModelProviderProfile, } from './provider-profile.js';
 export type { ModelProviderAdapter, ModelProviderKind, ModelProviderProfile, ModelProviderVendorId, ProviderAuthMode, ProviderModelCapability, ProviderProfileRef, } from './provider-profile.js';
-export { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_RECALL_TOOL_NAME, AGENT_MEMORY_SAVE_TOOL_NAME, AGENT_MEMORY_TOOLS, PREPARED_AGENT_MEMORY_OPERATION_META_KEY, } from './runtime-contract/agent-memory-manifest.js';
-export type { AgentMemoryOperation, AgentMemoryToolDefinition } from './runtime-contract/agent-memory-manifest.js';
-export { DURABLE_REPLICA_DIRNAME, acquireReplicaLock, isReplicaWriterLock, replicaLockPath, resetReplica } from './runtime-contract/durable-replica.js';
-export type { SqliteFileProbe } from './runtime-contract/durable-replica.js';
-export { assertRuntimeEnvironmentPolicy } from './runtime-contract/environment.js';
+export { AGENT_MEMORY_RECALL_TOOL_NAME, AGENT_MEMORY_SAVE_TOOL_NAME, PREPARED_AGENT_MEMORY_OPERATION_META_KEY, } from './runtime-contract/agent-memory-manifest.js';
+export type { AgentMemoryOperation } from './runtime-contract/agent-memory-manifest.js';
 export type { RuntimeEnvironment, RuntimeEnvironmentConflictRule, RuntimeEnvironmentLaneReport, RuntimeEnvironmentPolicy, RuntimeEnvironmentRemovalRule, RuntimeEnvironmentReport, RuntimeEnvironmentSource, } from './runtime-contract/environment.js';
-export { boundRuntimeFailureReason } from './runtime-contract/failure-reason.js';
-export { bindFileScopeGate, fileScopeGateBinding } from './runtime-contract/file-scope-gate-binding.js';
-export type { FileScopeGateBinding } from './runtime-contract/file-scope-gate-binding.js';
-export { parseSerializedFileScopeGrant, serializeFileScopeGrant } from './runtime-contract/file-scope-serialization.js';
-export type { SerializedFileScopeGrant, SerializedFileScopeRoot } from './runtime-contract/file-scope-serialization.js';
-export { MCP_DEFAULT_REQUEST_TIMEOUT_MS, MCP_OBSERVATION_MAX_STDOUT_BYTES } from './runtime-contract/mcp-types.js';
 export type { McpServerSpec, McpStdioServerSpec } from './runtime-contract/mcp-types.js';
-export { InputPreparationCompileError, InputPreparationRuntimeIdentityError, PREPARED_ENVELOPE_FORMAT, PREPARED_REQUEST_FORMAT, SUPPORTED_PREPARED_COMPILER_VERSION, brandInputPreparationCompiler, canonicalPreparedDigest, canonicalPreparedValue, inputPreparationCompilerOf, mcpToolObservationFingerprint, nativeToolObservationFingerprint, preparedRequestContentIsTextOnly, sha256Hex, } from './runtime-contract/prepared-input.js';
-export type { CompilePreparedInputRequest, CompiledPreparedInput, InputPreparationCompiler, McpToolFingerprintInput, NativeToolFingerprintInput, PreparedPiBindingV1, PreparedPiExpectedV1, PreparedPiInputV1, PreparedPiProviderRequestV1, PreparedPiToolManifestV1, PreparedRequestOptionsV1, PreparedTranscriptV1, } from './runtime-contract/prepared-input.js';
-export { PREPARED_GATE_REFUSAL_CODES, PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand, parsePreparedPromptCommand, readFirstJsonlFrame, } from './runtime-contract/prepared-prompt-frame.js';
-export type { PreparedGateRefusalCode, PreparedPromptResponseV1, PreparedRunRefusalFrame, } from './runtime-contract/prepared-prompt-frame.js';
-export { CODEX_SANDBOX_WITHOUT_ASKING, DEFAULT_RUNTIME_IDS, DaemonConfigInvalidError, PI_PACKAGE_DIR_ENV, SDK_BUILT_RUNTIME_IDS, assertCodexSandboxSetting, assertRuntimeEnvironmentPolicies, resolvePiByokLauncherWith, runtimeEnvironmentFor, runtimeEnvironmentPolicyIssues, sandboxHint, validatePiByokLauncherConfig, versionPolicyConfigIssuesFor, } from './runtime-contract/runtime-config.js';
-export type { CodexSandboxSetting, DaemonConfigIssue, DaemonConfigIssueCode, DaemonPiRuntimeConfig, DaemonRuntimesConfig, DshModelSelection, DshSandboxMode, PiByokLauncherConfig, PiRuntimeConfig, RuntimeAdaptersRuntimes, SdkBuiltRuntimeId, } from './runtime-contract/runtime-config.js';
-export { RUNTIME_READ_TIMEOUT_MS, accountEnvironment, assertQueryTimeout, boundRuntimeRead, withQueryDeadline, } from './runtime-contract/runtime-read.js';
-export type { OwnQueryProcess } from './runtime-contract/runtime-read.js';
-export { RUNTIME_UPGRADE_SPECS, projectRuntimeObservationWithUpgrade, runtimeUpgradeAdvice, } from './runtime-contract/runtime-upgrade.js';
-export type { UpgradeableRuntimeId } from './runtime-contract/runtime-upgrade.js';
-export { agyVersionToken, claudeVersionToken, codexVersionToken, dshVersionToken, grokVersionToken, opencodeVersionToken, } from './runtime-contract/runtime-version-tokens.js';
-export { servedModelName } from './runtime-contract/served-model.js';
-export { parseTerminalProjectionSelection } from './runtime-contract/terminal-projection.js';
-export { TOOL_AUTHORIZATION_GATE_ENV, parseFileScopeDenial, parseToolAuthorizationCall, parseToolAuthorizationIpcConfig, parseToolAuthorizationVerdict, toolAuthorizationUnavailableVerdict, } from './runtime-contract/tool-authorization-ipc.js';
-export type { ToolAuthorizationIpcConfig } from './runtime-contract/tool-authorization-ipc.js';
-export { HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN, HARNESS_TODO_TOOLS, PREPARED_AGENT_MEMORY_MODES, RUNTIME_FAILURE_CLASSES, RUNTIME_IDS, RUNTIME_QUOTA_SCOPES, RUNTIME_UNAVAILABLE_CAUSES, TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH, } from './runtime-contract/types.js';
-export type { AgentEvent, AgentRef, DefaultModelSelectionMode, ExecutionScratch, ExecutionTarget, HarnessSelection, HarnessTodoTool, PreparedAgentMemoryMode, ProviderProfileBinding, RuntimeFailureClass, RuntimeId, RuntimeQuotaScope, RuntimeUnavailableCause, RuntimeUpgradeAdvice, RuntimeVersionPolicyProjection, SelectionMode, SkillId, TaskDeclineCode, TaskFailure, TerminalProjectionSelection, } from './runtime-contract/types.js';
-export { agyWorkspaceCwd } from './runtime-contract/workspace-cwd.js';
-export { bindVerifiedDetection, delegateAdmissionDetection, detectedRuntimeCapabilities, isWireRuntimeId, observeAdmissionDetection, observeRuntimeDetection, parseControlStatusRuntimes, parseRuntimeObservations, projectRuntimeObservation, registerAdmissionDetect, takeVerifiedDetection, taskRuntimeTarget, validateRuntimeDetectResult, } from './runtime-detection.js';
+export { PREPARED_ENVELOPE_FORMAT, PREPARED_REQUEST_FORMAT } from './runtime-contract/prepared-input.js';
+export type { CompilePreparedInputRequest, CompiledPreparedInput, InputPreparationCompiler, PreparedPiBindingV1, PreparedPiInputV1, PreparedPiProviderRequestV1, PreparedPiToolManifestV1, PreparedRequestOptionsV1, PreparedTranscriptV1, } from './runtime-contract/prepared-input.js';
+export { DaemonConfigInvalidError, assertCodexSandboxSetting } from './runtime-contract/runtime-config.js';
+export type { CodexSandboxSetting, DaemonConfigIssue, DaemonConfigIssueCode, DaemonPiRuntimeConfig, DaemonRuntimesConfig, DshModelSelection, DshSandboxMode, PiByokLauncherConfig, PiRuntimeConfig, RuntimeAdaptersRuntimes, } from './runtime-contract/runtime-config.js';
+export { HARNESS_TODO_TOOLS, PREPARED_AGENT_MEMORY_MODES, RUNTIME_FAILURE_CLASSES, RUNTIME_IDS, RUNTIME_QUOTA_SCOPES, RUNTIME_UNAVAILABLE_CAUSES, } from './runtime-contract/types.js';
+export type { AgentEvent, AgentRef, DefaultModelSelectionMode, ExecutionScratch, ExecutionTarget, HarnessSelection, PreparedAgentMemoryMode, ProviderProfileBinding, RuntimeFailureClass, RuntimeId, RuntimeQuotaScope, RuntimeUnavailableCause, RuntimeUpgradeAdvice, RuntimeVersionPolicyProjection, SelectionMode, SkillId, TaskDeclineCode, TaskFailure, TerminalProjectionSelection, } from './runtime-contract/types.js';
+export { delegateAdmissionDetection, observeRuntimeDetection, projectRuntimeObservation } from './runtime-detection.js';
 export type { RuntimeObservation, RuntimeVersionChange, RuntimeVersionChangeDirection } from './runtime-detection.js';
-export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeExecutionFailure, isRuntimeStartupDisposalFailure, projectRuntimeBoundaryFailure, runtimeFailureClassOf, } from './runtime-failure.js';
-export type { RuntimeExecutionFailureInput, RuntimeFailurePhase, RuntimeRetryDisposition, } from './runtime-failure.js';
-export { AGENT_USER_CONTEXT_WINDOWS_REMEDY, runtimeUnavailableForDetection, runtimeUnavailableRetryable, } from './runtime-unavailable.js';
-export type { RuntimeUnavailableAdmission } from './runtime-unavailable.js';
-export { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal, runtimeVersionPolicyProjection, } from './runtime-version-policy.js';
-export { compareRuntimeSemver } from './runtime/compare-runtime-semver.js';
+export { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from './runtime-failure.js';
 export type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeAccountUsageUnsupportedReason, RuntimeAccountUsageWindow, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeModelEntry, RuntimeReadOptions, RuntimeUnsupportedVersion, } from './runtime/runtime-reader-types.js';
-export { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_MESSAGE_TOOL_NAME, AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_DESCRIPTION, AGENT_RESULT_TOOL_NAME, SDK_RESERVED_MCP_TOOL_NAMES, isReservedMcpServerName, } from './sdk-reserved-mcp.js';
+export { isReservedMcpServerName } from './sdk-reserved-mcp.js';
 export { SERVICE_ENVIRONMENT_UNAVAILABLE_CODES } from './service-environment-unavailable.js';
 export type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-export { SteerNotDeliveredError, isSteerNotDeliveredError } from './steer-not-delivered.js';
-export { NON_INTERACTIVE_REFUSAL, classifyToolCall, createAutoToolAuthorizationGate, describeHighRiskToolCall, formatToolAuthorizationDenial, parseToolAuthorizationPolicy, toolAuthorizationMode, toolAuthorizationResolver, } from './tool-authorization.js';
-export type { CancellableToolAuthorizationGate, HostMcpToolRule, ToolAuthorizationDecision, ToolAuthorizationGate, ToolAuthorizationHomeAccess, ToolAuthorizationLane, ToolAuthorizationMode, ToolAuthorizationPolicy, ToolAuthorizationReason, ToolAuthorizationResolver, ToolAuthorizationVerdict, ToolCall, ToolFileAccess, ToolFileScope, ToolReminder, ToolRiskReason, } from './tool-authorization.js';
-export { PolicyUnsupportedError, RUNTIME_DETECTION_FAILURE_KINDS, SteerUnsupportedError, freezeRuntimeAdapterDescriptor, isMcpHttpServerConfig, offerSelection, sealRuntimeOperationManifest, } from './types.js';
-export type { ControlSkillEntryStatus, ControlSkillRegistryStatus, ControlSkillReloadReceipt, DurableLifecycle, HostReservedToolsetConfig, HostReservedToolsetServerConfig, McpHttpServerConfig, McpRemoteClient, McpServerConfig, McpStdioServerConfig, McpToolsetConfig, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetRegistryStatus, McpToolsetReloadReceipt, McpToolsetStatus, McpToolsetToolObservation, MessageDraftDelta, NativeArtifactHost, PreparedRuntimeOperation, ProjectedSkill, RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult, RuntimeAdapterPreparedOperation, RuntimeAdapterRejectedOperation, RuntimeCapabilities, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeInputImage, RuntimeInputOptions, RuntimeIsolationAbsentSources, RuntimeLaunchResources, RuntimeOperationInstructionStartInput, RuntimeOperationManifest, RuntimeOperationStartInput, RuntimePreparedLaunchV1, RuntimeSessionLease, RuntimeTaskInput, RuntimeVersionPolicy, RuntimeVersionVerdict, Session, SessionEvidence, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, SkillSource, } from './types.js';
-export { isLoopbackProviderUrl, modelApiUrl, normalizeProviderUrl } from './url.js';
-export { compareCodeUnits } from './util/compare-code-units.js';
-export { pickPlainDataProperties, snapshotPlainData } from './util/plain-data.js';
-export { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from './util/rpc-frame.js';
+export type { HostMcpToolRule, ToolAuthorizationDecision, ToolAuthorizationGate, ToolAuthorizationMode, ToolAuthorizationPolicy, ToolAuthorizationReason, ToolAuthorizationVerdict, ToolCall, ToolFileAccess, ToolReminder, ToolRiskReason, } from './tool-authorization.js';
+export { RUNTIME_DETECTION_FAILURE_KINDS, freezeRuntimeAdapterDescriptor, sealRuntimeOperationManifest, } from './types.js';
+export type { DurableLifecycle, HostReservedToolsetConfig, HostReservedToolsetServerConfig, McpHttpServerConfig, McpRemoteClient, McpServerConfig, McpStdioServerConfig, McpToolsetConfig, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetRegistryStatus, McpToolsetReloadReceipt, McpToolsetStatus, McpToolsetToolObservation, MessageDraftDelta, NativeArtifactHost, PreparedRuntimeOperation, ProjectedSkill, RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult, RuntimeAdapterPreparedOperation, RuntimeAdapterRejectedOperation, RuntimeCapabilities, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeInputImage, RuntimeInputOptions, RuntimeLaunchResources, RuntimeOperationInstructionStartInput, RuntimeOperationManifest, RuntimeOperationStartInput, RuntimePreparedLaunchV1, RuntimeSessionLease, RuntimeTaskInput, RuntimeVersionPolicy, RuntimeVersionVerdict, Session, SessionEvidence, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, SkillSource, } from './types.js';
+export { normalizeProviderUrl } from './url.js';
 // ==== @byok-sdk/runtime dist/input-preparation.d.ts ====
-import type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
-import { type PreparedAgentMemoryMode, type TerminalProjectionSelection } from './runtime-contract/types.js';
-export declare const INPUT_PREPARATION_REQUEST_FORMAT = "byok.input-preparation.request";
-export declare const INPUT_PREPARATION_RECEIPT_FORMAT = "byok.input-preparation.receipt";
-export declare const INPUT_PREPARATION_RECORD_FORMAT = "byok.input-preparation.record";
-export declare const INPUT_PREPARATION_ARTIFACT_FORMAT = "byok.input-preparation.artifact";
-export declare const INPUT_PREPARATION_VERSION: 9;
-export declare function canonicalInputPreparationJson(value: unknown): string;
-export declare function inputPreparationDigest(value: unknown): string;
+import { type PreparedAgentMemoryMode } from './runtime-contract/types.js';
 export interface InputPreparationScopeClaimV1 {
     readonly deviceId: string;
     readonly agentRef: string;
@@ -775,11 +426,6 @@ export interface InputPreparationOptionsV1 {
     readonly reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
 // support
-export interface InputPreparationSelectionV1 {
-    readonly model: InputPreparationModelV1;
-    readonly options: InputPreparationOptionsV1;
-}
-// support
 export type InputPreparationResidualValueClassV1 = 'constant' | 'boolean' | 'bounded_integer' | 'bounded_number' | 'finite_number' | 'closed_enum' | 'nonempty_string' | 'object_shape';
 export interface InputPreparationResidualKeyV1 {
     readonly key: string;
@@ -789,12 +435,6 @@ export interface InputPreparationProjectionV1 {
     readonly version: 3;
     readonly kind: 'content_complete' | 'unknown';
     readonly digest: string;
-}
-export interface InputPreparationAccountingPolicyRefV1 {
-    readonly revision: string;
-    readonly ruledRuntime: string;
-    readonly ruledTarget: InputPreparationCounterTargetV1;
-    readonly ruledResidualKeys: readonly string[];
 }
 export interface InputPreparationPromptSnapshotV1 {
     readonly systemPrompt: string;
@@ -831,28 +471,6 @@ export interface InputPreparationSnapshotV1 {
 export interface InputPreparationCompiledSnapshotV1 extends Omit<InputPreparationSnapshotV1, 'prompt'> {
     readonly prompt: InputPreparationCompiledPromptSnapshotV1;
     readonly tools: readonly InputPreparationToolV1[];
-}
-export interface InputPreparationRequestV1 {
-    readonly terminalProjection?: TerminalProjectionSelection;
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly format: typeof INPUT_PREPARATION_REQUEST_FORMAT;
-    readonly version: typeof INPUT_PREPARATION_VERSION;
-    readonly requestId: string;
-    readonly policyRevision: string;
-    readonly scope: InputPreparationScopeClaimV1;
-    readonly source: InputPreparationSourceV1;
-    readonly selection: InputPreparationSelectionV1;
-    readonly requiredToolsets: readonly string[];
-    readonly snapshot: InputPreparationSnapshotV1;
-    readonly accountingPolicyRef?: InputPreparationAccountingPolicyRefV1;
-}
-export interface InputPreparationLookupParamsV1 {
-    readonly requestId: string;
-    readonly scope: InputPreparationScopeClaimV1;
-}
-export interface InputPreparationCancelParamsV1 {
-    readonly requestId: string;
-    readonly scope: InputPreparationScopeClaimV1;
 }
 export interface InputPreparationLimitsPolicyV1 {
     readonly revision: string;
@@ -938,11 +556,6 @@ export interface InputPreparationCounterResultV1 {
 export interface InputPreparationCounterAdapter {
     count(request: InputPreparationCounterRequestV1): Promise<InputPreparationCounterResultV1>;
 }
-export interface InputPreparationCounterEvidenceV1 extends InputPreparationCounterResultV1 {
-    readonly target: InputPreparationCounterTargetV1;
-    readonly calledAt: string;
-    readonly completedAt: string;
-}
 export interface InputPreparationRuntimeIdentityV1 {
     readonly packageName: string;
     readonly packageVersion: string;
@@ -954,158 +567,8 @@ export interface InputPreparationRuntimeIdentityV1 {
     readonly requestFormat: string;
     readonly compilerVersion: number;
 }
-export declare function inputPreparationRuntimeIdentityString(runtime: InputPreparationRuntimeIdentityV1): string;
-export interface InputPreparationArtifactSummaryV1 {
-    readonly requestDigest: string;
-    readonly envelopeDigest: string;
-    readonly toolManifestDigest: string;
-    readonly requestBytes: number;
-    readonly projectionBytes: number;
-    readonly projection: InputPreparationProjectionV1;
-    readonly residual: readonly InputPreparationResidualKeyV1[];
-    readonly observationDigest: string;
-    readonly toolBindingDigest: string;
-    readonly toolNames: readonly string[];
-}
-export interface InputPreparationBindingV1 {
-    readonly terminalProjection?: TerminalProjectionSelection;
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly scopeId: string;
-    readonly deviceId: string;
-    readonly agentRef: string;
-    readonly profileId: string;
-    readonly profileRevision: string;
-    readonly source: InputPreparationSourceV1;
-    readonly target: InputPreparationCounterTargetV1;
-    readonly policyRevision: string;
-    readonly runtime: InputPreparationRuntimeIdentityV1;
-    readonly requestDigest: string;
-    readonly accountingPolicyRef?: InputPreparationAccountingPolicyRefV1;
-}
-export interface InputPreparationPinV1 {
-    readonly taskId: string;
-    readonly manifestDigest: string;
-    readonly sealedAt: string;
-}
-export type InputPreparationStateV1 = 'reserved' | 'counting' | 'prepared' | 'cancelled' | 'failed' | 'counter_interrupted';
-export type InputPreparationReadinessReasonV1 = 'not_prepared' | 'counter_interrupted' | 'cancelled' | 'failed' | 'artifact_expired' | 'counter_authority_not_production' | 'counter_coverage_incomplete' | 'request_content_not_text' | 'projection_unknown' | 'residual_not_ruled' | 'accounting_policy_missing' | 'accounting_policy_inapplicable' | 'runtime_contract_superseded';
-export interface InputPreparationReceiptV1 {
-    readonly format: typeof INPUT_PREPARATION_RECEIPT_FORMAT;
-    readonly version: typeof INPUT_PREPARATION_VERSION;
-    readonly reference: string;
-    readonly requestId: string;
-    readonly state: InputPreparationStateV1;
-    readonly binding: InputPreparationBindingV1;
-    readonly artifact?: InputPreparationArtifactSummaryV1;
-    readonly counter?: InputPreparationCounterEvidenceV1;
-    readonly ready: boolean;
-    readonly readinessReasons: readonly InputPreparationReadinessReasonV1[];
-    readonly detail?: string;
-    readonly createdAt: string;
-    readonly updatedAt: string;
-    readonly artifactExpiresAt: string;
-    readonly recordExpiresAt: string;
-    readonly pin?: InputPreparationPinV1;
-}
-// support
-export declare const INPUT_PREPARATION_ERROR_CODES: readonly ['input_preparation_unconfigured', 'bad_request', 'authority_unavailable', 'scope_denied', 'policy_revision_mismatch', 'runtime_identity_unavailable', 'unsupported_input', 'limit_exceeded', 'request_conflict', 'not_found', 'counter_unavailable', 'counter_interrupted', 'durable_write_failed', 'cancelled',
-'toolsets_unobservable',
-'observation_drift',
-'rpc_frame_too_large',
-'input_preparation_record_log_unsupported'];
-export type InputPreparationErrorCodeV1 = (typeof INPUT_PREPARATION_ERROR_CODES)[number];
-export interface PreparedToolBindingServerDigestInputV1 {
-    readonly serverName: string;
-    readonly toolsetId: string;
-    readonly command: string;
-    readonly args: readonly string[];
-}
-// support
-export interface PreparedToolBindingDigestInputV1 {
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-    readonly servers: readonly PreparedToolBindingServerDigestInputV1[];
-}
-export declare function preparedToolBindingDigest(input: PreparedToolBindingDigestInputV1): string;
-// support
-export interface PreparedToolSurfaceDigestInputV1 {
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly memory: PreparedAgentMemoryState | null;
-    readonly runtimeIdentity: string;
-    readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-    readonly tools: readonly InputPreparationToolV1[];
-    readonly toolExecutors: Readonly<Record<string, string>>;
-}
-export declare function preparedToolSurfaceObservationDigest(input: PreparedToolSurfaceDigestInputV1): string;
-// ==== @byok-sdk/runtime dist/mcp/authority-error.d.ts ====
-export declare class McpAuthorityError extends Error {
-    constructor(message: string, options?: {
-        cause?: unknown;
-    });
-}
-// ==== @byok-sdk/runtime dist/mcp/client.d.ts ====
-import { type AuthProvider, type CallToolResult, type Tool } from '@modelcontextprotocol/client';
-import { type McpServerSpec } from '../runtime-contract/mcp-types.js';
-export { type McpServerSpec } from '../runtime-contract/mcp-types.js';
-export declare class McpTransportError extends Error {
-    constructor(message: string, options?: {
-        cause?: unknown;
-    });
-}
-export interface McpStdioClientOptions {
-    readonly label?: string;
-    readonly env: Readonly<Record<string, string>>;
-    readonly cwd?: string;
-    readonly timeoutMs?: number;
-    readonly maxStdoutBytes?: number;
-}
-export declare class McpStdioClient {
-    private readonly client;
-    private readonly transport;
-    private readonly label;
-    private readonly timeoutMs;
-    private readonly pendingCancellations;
-    private connected;
-    private closing?;
-    private deadline;
-    constructor(server: McpServerSpec, options: McpStdioClientOptions, authProvider?: AuthProvider);
-    connect(signal?: AbortSignal, deadline?: number): Promise<void>;
-    private checkDeadline;
-    serverInfo(): {
-        readonly name: string;
-        readonly version: string;
-    };
-    protocolVersion(): string;
-    listTools(signal?: AbortSignal): Promise<readonly Tool[]>;
-    callTool(name: string, args: Readonly<Record<string, unknown>> | undefined, options?: {
-        readonly signal?: AbortSignal;
-        readonly timeoutMs?: number;
-        readonly toolDefinition?: Tool;
-    }): Promise<CallToolResult>;
-    close(): Promise<void>;
-    private closeInternal;
-    private classify;
-}
-// ==== @byok-sdk/runtime dist/mcp/event-identity.d.ts ====
-import type { AgentEvent } from '../runtime-contract/types.js';
-import type { McpToolsetToolObservation } from '../types.js';
-export type McpEventIdentity = NonNullable<Extract<AgentEvent, {
-    type: 'tool_use';
-}>['mcp']>;
-export type McpEventIdentities = ReadonlyMap<string, McpEventIdentity>;
-// support
-export type McpEventNameFormat = 'double-underscore' | 'agy' | 'opencode' | 'grok';
-export declare function mcpEventIdentities(observation?: McpToolsetToolObservation, servers?: Readonly<Record<string, unknown>>, format?: McpEventNameFormat): McpEventIdentities;
-export declare function resolveAdmittedMcpIdentity(observation: McpToolsetToolObservation | undefined, server: unknown, tool: unknown): McpEventIdentity | undefined;
 // ==== @byok-sdk/runtime dist/mcp/frame-limit.d.ts ====
 export declare const MCP_MAX_FRAME_BYTES = 1048576;
-export declare function oversizeToolResult(bytes: number, limitBytes: number): {
-    content: Array<{
-        type: 'text';
-        text: string;
-    }>;
-    isError: true;
-};
 // ==== @byok-sdk/runtime dist/mcp/observation.d.ts ====
 export declare const GRANTABLE_TOOL_NAME: RegExp;
 export declare const GRANTABLE_MCP_SERVER_NAME: RegExp;
@@ -1125,56 +588,6 @@ export interface McpServerObservation {
 }
 export interface McpToolsetServerObservation extends McpServerObservation {
     readonly toolsetId: string;
-}
-export declare function bindMcpToolsetServerObservation(observation: McpServerObservation, toolsetId: string): McpToolsetServerObservation;
-export declare function parseMcpToolDescriptors(label: string, tools: readonly unknown[]): readonly McpToolDescriptor[];
-// ==== @byok-sdk/runtime dist/mcp/projection.d.ts ====
-import { type McpToolsetServerObservation } from './observation.js';
-export interface McpToolProjection {
-    readonly toolsetId: string;
-    readonly serverName: string;
-    readonly toolName: string;
-    readonly description: string;
-    readonly inputSchema: unknown;
-}
-export declare function qualifiedMcpToolName(serverName: string, toolName: string): string;
-export declare function projectMcpTools(observation: Readonly<Record<string, McpToolsetServerObservation>>): readonly McpToolProjection[];
-export interface ToolExecutorsRequest {
-    readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
-    readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-    readonly nativeTools: readonly {
-        readonly name: string;
-        readonly parameters: unknown;
-    }[];
-    readonly runtimeIdentity: string;
-}
-export interface ToolExecutorsResult {
-    readonly toolExecutors: Readonly<Record<string, string>>;
-}
-export declare function buildToolExecutorsFromObservation(request: ToolExecutorsRequest): Promise<ToolExecutorsResult>;
-// ==== @byok-sdk/runtime dist/mcp/server-pool.d.ts ====
-import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
-import { McpStdioClient, type McpServerSpec, type McpStdioClientOptions } from './client.js';
-import { type McpServerObservation } from './observation.js';
-// support
-interface ServerLaunch extends McpStdioClientOptions {
-    readonly spec: McpServerSpec;
-    readonly frozen?: McpServerObservation;
-}
-// support
-type DescribeServer = (name: string, client: McpStdioClient, tools: readonly Tool[]) => McpServerObservation;
-export declare class McpServerPool {
-    private readonly launch;
-    private readonly describe;
-    private readonly connections;
-    private readonly children;
-    private closed;
-    constructor(launch: (name: string) => ServerLaunch, describe: DescribeServer);
-    private open;
-    private connection;
-    listTools(name: string): Promise<readonly Tool[]>;
-    call(server: string, tool: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<CallToolResult>;
-    close(): Promise<void>;
 }
 // ==== @byok-sdk/runtime dist/native-interactions.d.ts ====
 export type NativeApprovalDecision = 'allow-once' | 'allow-session' | 'deny' | 'cancel';
@@ -1255,35 +668,10 @@ export interface NativeInteractionOptions {
     readonly maxRequests?: number;
 }
 export type NativeInteractionHostOptions = Omit<NativeInteractionOptions, 'onFatal'>;
-export interface NativeInteractionTransport {
-    respond(response: NativeInteractionResponse): Promise<void>;
-    cancel(reason: 'deadline' | 'cancelled'): Promise<void>;
-}
 export type NativeInteractionErrorCode = 'invalid_request' | 'invalid_response' | 'unknown_request' | 'duplicate_request' | 'response_conflict' | 'request_settled' | 'closed' | 'capacity' | 'transport';
 export declare class NativeInteractionError extends Error {
     readonly code: NativeInteractionErrorCode;
     constructor(code: NativeInteractionErrorCode, message: string);
-}
-export declare function snapshotNativeInteractionHostOptions(options: NativeInteractionHostOptions): NativeInteractionHostOptions;
-export declare class NativeInteractionController {
-    private readonly options;
-    readonly channel: NativeInteractionChannel;
-    private readonly entries;
-    private readonly nativeIds;
-    private readonly generation;
-    private readonly timeoutMs;
-    private readonly writeTimeoutMs;
-    private readonly maxPending;
-    private readonly maxRequests;
-    private closed;
-    private fatal;
-    constructor(options: NativeInteractionOptions);
-    open(input: NativeInteractionInput, transport: NativeInteractionTransport): NativeInteractionRequest;
-    withdraw(requestId: string, reason?: NativeInteractionEndReason): void;
-    close(reason?: NativeInteractionEndReason): void;
-    private respond;
-    private write;
-    private settle;
 }
 // ==== @byok-sdk/runtime dist/pi-api.d.ts ====
 import type { PiModelApi, PiOpenAICompatibleApi } from './pi-model-config.js';
@@ -1412,9 +800,6 @@ export declare function piCompatIssues(declared: object, admitted: readonly stri
     message: string;
 }[];
 export type PiModelConfig = z.infer<typeof PiModelConfigSchema>;
-// ==== @byok-sdk/runtime dist/provider-model.d.ts ====
-export declare const PI_PROVIDER_MODEL_UNAVAILABLE_EXIT = 79;
-export declare function classifyModelProviderHttpError(status: number, payload: unknown): string;
 // ==== @byok-sdk/runtime dist/provider-profile-binding.d.ts ====
 import { type ModelProviderProfile, type ProviderModelCapability, type ProviderProfileRef } from './provider-profile.js';
 export interface ExactProviderProfileBinding {
@@ -1424,7 +809,6 @@ export interface ExactProviderProfileBinding {
     requiredCapabilities: readonly ProviderModelCapability[];
 }
 export declare function exactProviderProfileBinding(profileInput: ModelProviderProfile, requiredCapabilities?: readonly ProviderModelCapability[]): ExactProviderProfileBinding;
-export declare function assertProviderProfileIdentity(profile: ModelProviderProfile, expected: ExactProviderProfileBinding): void;
 // ==== @byok-sdk/runtime dist/provider-profile-entry.d.ts ====
 export { piApiOf } from './pi-api.js';
 export { PI_ANTHROPIC_PROFILE_COMPAT_KEYS, PI_COMPAT_KEYS_BY_API, PI_MODEL_APIS, PI_OPENAI_COMPATIBLE_APIS, PI_PREPARED_COMPAT_KEYS, PI_THINKING_LEVELS, PiModelConfigSchema, piClampThinkingLevel, piCompatIssues, piSupportedThinkingLevels, } from './pi-model-config.js';
@@ -1602,32 +986,6 @@ export declare const AGENT_MEMORY_RECALL_TOOL_NAME = "memory_recall";
 export declare const AGENT_MEMORY_SAVE_TOOL_NAME = "memory_save";
 export declare const PREPARED_AGENT_MEMORY_OPERATION_META_KEY = "byok.agent-memory.operation";
 export type AgentMemoryOperation = 'read' | 'write';
-export interface AgentMemoryToolDefinition {
-    readonly name: string;
-    readonly description?: string;
-    readonly inputSchema: Readonly<Record<string, unknown>>;
-    readonly operation: AgentMemoryOperation;
-    readonly _meta: Readonly<Record<typeof PREPARED_AGENT_MEMORY_OPERATION_META_KEY, AgentMemoryOperation>>;
-}
-export declare const AGENT_MEMORY_TOOLS: readonly AgentMemoryToolDefinition[];
-export declare const AGENT_MEMORY_MCP_SERVER_INFO: Readonly<{
-    name: "byok-agent-memory-mcp";
-    version: "0.0.1";
-}>;
-// ==== @byok-sdk/runtime dist/runtime-contract/durable-replica.d.ts ====
-export declare const DURABLE_REPLICA_DIRNAME = "durable-replicas";
-export interface SqliteFileProbe {
-    readonly userObjectFilter: string;
-    loadSqliteModule(): typeof import('node:sqlite');
-    openCopyReadOnly(file: string): import('node:sqlite').DatabaseSync;
-    readFileUnchanged<T>(file: string, readMetadata: (db: import('node:sqlite').DatabaseSync) => T): T | undefined;
-}
-export declare function replicaLockPath(file: string): string;
-export declare function isReplicaWriterLock(file: string, probe: SqliteFileProbe): boolean;
-export declare function acquireReplicaLock(file: string, leaseId: string, probe: SqliteFileProbe): Promise<{
-    release(): void;
-}>;
-export declare function resetReplica(file: string): Promise<void>;
 // ==== @byok-sdk/runtime dist/runtime-contract/environment.d.ts ====
 export type RuntimeEnvironmentPolicy = {
     readonly base?: 'login-shell';
@@ -1663,45 +1021,7 @@ export interface RuntimeEnvironment {
     readonly env: Record<string, string>;
     readonly report: RuntimeEnvironmentReport;
 }
-export declare function assertRuntimeEnvironmentPolicy(value: unknown, label: string): RuntimeEnvironmentPolicy;
-// ==== @byok-sdk/runtime dist/runtime-contract/failure-reason.d.ts ====
-export declare function boundRuntimeFailureReason(reason: string): string;
-// ==== @byok-sdk/runtime dist/runtime-contract/file-scope-gate-binding.d.ts ====
-import type { ToolAuthorizationGate, ToolAuthorizationHomeAccess, ToolAuthorizationLane } from '../tool-authorization.js';
-import { type FileScopeGrant, type ScopedFileDenial } from '../file-scope-types.js';
-export interface FileScopeGateBinding {
-    readonly grant: FileScopeGrant;
-    readonly taskId: string;
-    readonly lane: ToolAuthorizationLane;
-    readonly homeAccess: ToolAuthorizationHomeAccess;
-    readonly onDeny: (denial: ScopedFileDenial) => void;
-}
-export declare function bindFileScopeGate(gate: ToolAuthorizationGate, binding: FileScopeGateBinding): void;
-export declare function fileScopeGateBinding(gate: ToolAuthorizationGate): FileScopeGateBinding | undefined;
-// ==== @byok-sdk/runtime dist/runtime-contract/file-scope-serialization.d.ts ====
-import { type FileScopeGrant } from '../file-scope-types.js';
-import type { ToolFileAccess } from '../tool-authorization.js';
-export interface SerializedFileScopeRoot {
-    readonly id: string;
-    readonly path: string;
-    readonly lexicalPath: string;
-    readonly access: ToolFileAccess;
-    readonly dev: string;
-    readonly ino: string;
-}
-export interface SerializedFileScopeGrant {
-    readonly mode: FileScopeGrant['mode'];
-    readonly home: SerializedFileScopeRoot;
-    readonly run?: SerializedFileScopeRoot;
-    readonly skills?: SerializedFileScopeRoot;
-    readonly roots: readonly SerializedFileScopeRoot[];
-    readonly digest: string;
-}
-export declare function serializeFileScopeGrant(grant: FileScopeGrant): SerializedFileScopeGrant;
-export declare function parseSerializedFileScopeGrant(value: unknown, fail: (message: string) => never): SerializedFileScopeGrant;
 // ==== @byok-sdk/runtime dist/runtime-contract/mcp-types.d.ts ====
-export declare const MCP_OBSERVATION_MAX_STDOUT_BYTES = 1048576;
-export declare const MCP_DEFAULT_REQUEST_TIMEOUT_MS = 10000;
 export interface McpStdioServerSpec {
     readonly command: string;
     readonly args?: readonly string[];
@@ -1716,14 +1036,10 @@ export interface McpHttpServerSpec {
 export type McpServerSpec = McpStdioServerSpec | McpHttpServerSpec;
 // ==== @byok-sdk/runtime dist/runtime-contract/prepared-input.d.ts ====
 import type { InputPreparationCompiledSnapshotV1, InputPreparationMessageV1, InputPreparationModelV1, InputPreparationOptionsV1, InputPreparationProjectionV1, InputPreparationResidualKeyV1, InputPreparationRuntimeIdentityV1, InputPreparationToolV1 } from '../input-preparation.js';
-export declare const SUPPORTED_PREPARED_COMPILER_VERSION = 4;
 export declare const PREPARED_ENVELOPE_FORMAT: 'byok.pi.prepared-input';
 export declare const PREPARED_REQUEST_FORMAT: 'byok.pi.openai-completions.request';
 // support
 declare const PREPARED_ENVELOPE_VERSION: 4;
-export declare function canonicalPreparedValue(value: unknown): string;
-export declare function sha256Hex(text: string): string;
-export declare function canonicalPreparedDigest(value: unknown): string;
 export interface PreparedTranscriptV1 {
     readonly systemPrompt: string;
     readonly tools: readonly InputPreparationToolV1[];
@@ -1764,12 +1080,6 @@ export interface PreparedPiInputV1 {
     readonly toolManifest: PreparedPiToolManifestV1;
     readonly digest: string;
 }
-export interface PreparedPiExpectedV1 {
-    readonly digest: string;
-    readonly model: InputPreparationModelV1;
-    readonly binding: PreparedPiBindingV1;
-    readonly toolManifestDigest: string;
-}
 export interface CompiledPreparedInput {
     readonly requestBody: string;
     readonly counterProjection: string;
@@ -1789,93 +1099,9 @@ export interface CompilePreparedInputRequest {
     readonly binding: PreparedPiBindingV1;
     readonly toolExecutors: Readonly<Record<string, string>>;
 }
-export declare class InputPreparationCompileError extends Error {
-    readonly detail?: string;
-    constructor(message: string, options?: {
-        cause?: unknown;
-        detail?: string;
-    });
-}
-export declare class InputPreparationRuntimeIdentityError extends Error {
-    constructor(message: string, options?: {
-        cause?: unknown;
-    });
-}
 export interface InputPreparationCompiler {
     readonly runtime: InputPreparationRuntimeIdentityV1;
     compile(request: CompilePreparedInputRequest): Promise<CompiledPreparedInput>;
-}
-export declare function brandInputPreparationCompiler(adapter: object, factory: () => InputPreparationCompiler): void;
-export declare function inputPreparationCompilerOf(adapter: object): (() => InputPreparationCompiler) | undefined;
-export declare function preparedRequestContentIsTextOnly(requestBody: string): boolean;
-export interface McpToolFingerprintInput {
-    readonly toolsetId: string;
-    readonly toolsetDefinitionRevision: string;
-    readonly serverName: string;
-    readonly serverInfo: {
-        readonly name: string;
-        readonly version: string;
-    };
-    readonly protocolVersion: string;
-    readonly toolName: string;
-    readonly inputSchema: unknown;
-    readonly runtimeIdentity: string;
-}
-export interface NativeToolFingerprintInput {
-    readonly toolName: string;
-    readonly parameters: unknown;
-    readonly runtimeIdentity: string;
-}
-export declare function mcpToolObservationFingerprint(input: McpToolFingerprintInput): Promise<string>;
-export declare function nativeToolObservationFingerprint(input: NativeToolFingerprintInput): Promise<string>;
-// ==== @byok-sdk/runtime dist/runtime-contract/prepared-prompt-frame.d.ts ====
-import type { RuntimePreparedLaunchExpectationV1 } from '../types.js';
-// support
-export type PreparedPromptCommandV1 = {
-    readonly id: string;
-    readonly type: 'prompt_prepared';
-    readonly input: unknown;
-    readonly expected: {
-        readonly digest: string;
-        readonly model: RuntimePreparedLaunchExpectationV1['model'];
-        readonly binding: RuntimePreparedLaunchExpectationV1['binding'];
-        readonly toolManifestDigest: string;
-    };
-};
-export declare const PREPARED_PROMPT_COMMAND_ID = "prepared-1";
-export declare function buildPreparedPromptCommand(envelope: unknown, expected: RuntimePreparedLaunchExpectationV1, id: string): PreparedPromptCommandV1;
-export type PreparedPromptResponseV1 = {
-    readonly id: string;
-    readonly type: 'response';
-    readonly command: 'prompt_prepared';
-    readonly success: true;
-    readonly data: {
-        readonly sessionId: string;
-        readonly preparedDigest: string;
-    };
-} | {
-    readonly id: string | undefined;
-    readonly type: 'response';
-    readonly command: 'prompt_prepared';
-    readonly success: false;
-    readonly error: string;
-    readonly code: string;
-};
-export declare function parsePreparedPromptCommand(line: string): {
-    readonly id: string;
-    readonly input: object;
-    readonly expected: object;
-} | {
-    readonly id: string | undefined;
-    readonly error: string;
-};
-export declare function readFirstJsonlFrame(stream: NodeJS.ReadStream | NodeJS.ReadableStream, maxBytes: number): Promise<string>;
-export declare const PREPARED_GATE_REFUSAL_CODES: readonly ['prepared_body_drift', 'prepared_endpoint_mismatch', 'prepared_context_drift', 'prepared_session_unarmed', 'prepared_headers_invalid', 'prepared_transport_repeated'];
-export type PreparedGateRefusalCode = typeof PREPARED_GATE_REFUSAL_CODES[number];
-export interface PreparedRunRefusalFrame {
-    readonly type: 'prepared_run_refused';
-    readonly code: PreparedGateRefusalCode;
-    readonly sequence: number;
 }
 // ==== @byok-sdk/runtime dist/runtime-contract/runtime-config.d.ts ====
 import type { RuntimeVersionPolicy } from '../types.js';
@@ -1891,12 +1117,8 @@ export declare class DaemonConfigInvalidError extends Error {
     readonly code: 'daemon_config_invalid';
     constructor(issues: readonly DaemonConfigIssue[]);
 }
-export declare function versionPolicyConfigIssuesFor(config: unknown, runtimeIds: readonly string[]): DaemonConfigIssue[];
-export declare const CODEX_SANDBOX_WITHOUT_ASKING: 'danger-full-access' | 'inherit';
-export declare function sandboxHint(value: unknown): string;
 export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'inherit';
 export declare function assertCodexSandboxSetting(value: unknown, label: string): asserts value is CodexSandboxSetting;
-export declare const PI_PACKAGE_DIR_ENV = "PI_PACKAGE_DIR";
 export interface PiByokLauncherConfig {
     command: string;
     args?: string[];
@@ -1905,10 +1127,6 @@ export interface PiByokLauncherConfig {
     macosKeychainPath?: string;
     secretServicePrefix?: string;
 }
-export declare function validatePiByokLauncherConfig(launcher: PiByokLauncherConfig | undefined): void;
-export declare function resolvePiByokLauncherWith(config: {
-    readonly piByokLauncher?: PiByokLauncherConfig;
-}, foldPath: (value: string) => string): PiByokLauncherConfig | undefined;
 export interface DshModelSelection {
     readonly provider: string;
     readonly providerId?: string;
@@ -1975,87 +1193,6 @@ export interface DaemonPiRuntimeConfig extends PiRuntimeConfig {
 export interface DaemonRuntimesConfig extends RuntimeAdaptersRuntimes {
     pi?: DaemonPiRuntimeConfig;
 }
-export type SdkBuiltRuntimeId = keyof RuntimeAdaptersRuntimes;
-export declare const DEFAULT_RUNTIME_IDS: readonly SdkBuiltRuntimeId[];
-export declare const SDK_BUILT_RUNTIME_IDS: readonly SdkBuiltRuntimeId[];
-// support
-interface RuntimeEnvironmentsConfig {
-    runtimes?: RuntimeAdaptersRuntimes;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
-}
-export declare function runtimeEnvironmentPolicyIssues(config: RuntimeEnvironmentsConfig): DaemonConfigIssue[];
-export declare function assertRuntimeEnvironmentPolicies(config: RuntimeEnvironmentsConfig): void;
-export declare function runtimeEnvironmentFor(id: string, config: RuntimeEnvironmentsConfig): RuntimeEnvironmentPolicy | undefined;
-// ==== @byok-sdk/runtime dist/runtime-contract/runtime-read.d.ts ====
-import type { RuntimeAdapter } from '../types.js';
-export declare const RUNTIME_READ_TIMEOUT_MS = 30000;
-// support
-interface QueryProcess {
-    kill(): void;
-    readonly exited: Promise<unknown>;
-}
-export type OwnQueryProcess = <P extends QueryProcess>(process: P) => P;
-export declare function assertQueryTimeout(timeoutMs: number): void;
-export declare function withQueryDeadline<T>(name: string, timeoutMs: number, query: (signal: AbortSignal, own: OwnQueryProcess) => Promise<T>, timeoutResult?: T, signal?: AbortSignal, cleanup?: "joined" | "background"): Promise<T>;
-export declare function boundRuntimeRead<T>(caller: AbortSignal | undefined, query: (signal: AbortSignal, stopped: Promise<never>, own: OwnQueryProcess) => Promise<T>): Promise<T>;
-export declare function accountEnvironment(adapter: RuntimeAdapter, env: Record<string, string>, configDir: string | undefined): Record<string, string>;
-// ==== @byok-sdk/runtime dist/runtime-contract/runtime-upgrade.d.ts ====
-import { type RuntimeObservation } from '../runtime-detection.js';
-import type { RuntimeUpgradeAdvice } from './types.js';
-import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '../types.js';
-// support
-export interface ManagedRuntimeUpgradeSpec {
-    readonly kind: 'managed';
-    readonly package: string;
-    readonly token: (output: string) => string | undefined;
-}
-// support
-export interface VendorRuntimeUpgradeSpec {
-    readonly kind: 'vendor';
-    readonly token: (output: string) => string | undefined;
-    readonly command: string;
-    readonly reason: string;
-}
-export declare const RUNTIME_UPGRADE_SPECS: {
-    readonly claude: ManagedRuntimeUpgradeSpec;
-    readonly codex: ManagedRuntimeUpgradeSpec;
-    readonly dsh: ManagedRuntimeUpgradeSpec;
-    readonly opencode: ManagedRuntimeUpgradeSpec;
-    readonly agy: VendorRuntimeUpgradeSpec;
-    readonly grok: VendorRuntimeUpgradeSpec;
-};
-export type UpgradeableRuntimeId = keyof typeof RUNTIME_UPGRADE_SPECS;
-export declare function projectRuntimeObservationWithUpgrade(descriptor: RuntimeAdapterDescriptor, detected: RuntimeDetectResult): RuntimeObservation;
-export declare function runtimeUpgradeAdvice(id: string, output: string | undefined, minimumVersion?: string): RuntimeUpgradeAdvice | undefined;
-// ==== @byok-sdk/runtime dist/runtime-contract/runtime-version-tokens.d.ts ====
-export declare function agyVersionToken(output: string): string;
-export declare function claudeVersionToken(output: string): string;
-export declare function codexVersionToken(output: string): string;
-export declare function dshVersionToken(output: string): string;
-export declare function grokVersionToken(output: string): string;
-export declare function opencodeVersionToken(output: string): string | undefined;
-// ==== @byok-sdk/runtime dist/runtime-contract/served-model.d.ts ====
-export declare function servedModelName(value: unknown): string | undefined;
-// ==== @byok-sdk/runtime dist/runtime-contract/terminal-projection.d.ts ====
-import { type TerminalProjectionSelection } from './types.js';
-export declare function parseTerminalProjectionSelection(value: unknown): TerminalProjectionSelection;
-// ==== @byok-sdk/runtime dist/runtime-contract/tool-authorization-ipc.d.ts ====
-import type { ToolAuthorizationVerdict, ToolCall } from '../tool-authorization.js';
-import { type SerializedFileScopeGrant } from './file-scope-serialization.js';
-import { type ScopedFileDenial } from '../file-scope-types.js';
-export interface ToolAuthorizationIpcConfig {
-    readonly url: string;
-    readonly token: string;
-    readonly timeoutMs: number;
-    readonly fileScopeRequired?: true;
-    readonly fileScope?: SerializedFileScopeGrant;
-}
-export declare const TOOL_AUTHORIZATION_GATE_ENV = "BYOK_TOOL_AUTHORIZATION_GATE";
-export declare function toolAuthorizationUnavailableVerdict(reason?: string): ToolAuthorizationVerdict;
-export declare function parseToolAuthorizationIpcConfig(value: unknown): ToolAuthorizationIpcConfig;
-export declare function parseToolAuthorizationCall(value: unknown): ToolCall;
-export declare function parseFileScopeDenial(value: unknown): ScopedFileDenial;
-export declare function parseToolAuthorizationVerdict(value: unknown): ToolAuthorizationVerdict;
 // ==== @byok-sdk/runtime dist/runtime-contract/types.d.ts ====
 export interface AgentRef {
     agentId: string;
@@ -2121,10 +1258,6 @@ export interface RuntimeTaskLimits {
     maxDurationMs?: number;
 }
 export declare const HARNESS_TODO_TOOLS: readonly ['todo', 'TodoWrite', 'update_plan'];
-export type HarnessTodoTool = (typeof HARNESS_TODO_TOOLS)[number];
-export declare const HARNESS_SERVICE_TIER_MAX_LENGTH = 64;
-export declare const HARNESS_SERVICE_TIER_TOKEN: RegExp;
-export declare const TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH = 160;
 // support
 export interface AgentEventSpill {
     field: 'input' | 'output';
@@ -2264,12 +1397,9 @@ export interface RuntimeUpgradeAdvice {
     readonly minimumVersion: string;
     readonly command: string;
 }
-// ==== @byok-sdk/runtime dist/runtime-contract/workspace-cwd.d.ts ====
-export declare function agyWorkspaceCwd(runCwd: string, writeFolders: readonly string[]): string;
 // ==== @byok-sdk/runtime dist/runtime-detection.d.ts ====
 import type { RuntimeUpgradeAdvice } from './runtime-contract/types.js';
 import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
-import { type ExecutionTarget, type RuntimeId } from './runtime-contract/types.js';
 import { type ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
 import { type RuntimeAdapter, type RuntimeAdapterDescriptor, type RuntimeDetectResult, type RuntimeDetectionRefusalReason, type RuntimeExecutableSource, type RuntimeVersionVerdict } from './types.js';
 export type RuntimeVersionChangeDirection = 'upgrade' | 'downgrade' | 'changed' | 'unknown';
@@ -2299,93 +1429,14 @@ export interface RuntimeObservation {
     images?: boolean;
 }
 export declare function projectRuntimeObservation(descriptor: RuntimeAdapterDescriptor, detected: RuntimeDetectResult): RuntimeObservation;
-export declare function parseControlStatusRuntimes(status: {
-    readonly runtimes?: unknown;
-    readonly runtimeVersionVerdicts?: unknown;
-    readonly runtimeVersionChanges?: unknown;
-    readonly runtimeExecutables?: unknown;
-}): RuntimeObservation[] | undefined;
-export declare function parseRuntimeObservations(value: unknown, source: 'audit' | 'status'): RuntimeObservation[] | undefined;
-export declare function detectedRuntimeCapabilities(descriptor: RuntimeAdapterDescriptor, detected: RuntimeDetectResult): import("./types.js").RuntimeCapabilities;
-export declare function bindVerifiedDetection<R extends RuntimeDetectResult>(adapter: RuntimeAdapter, result: R, payload: unknown): R;
-export declare function takeVerifiedDetection<T>(adapter: RuntimeAdapter, result: RuntimeDetectResult | undefined): T | undefined;
-export declare function validateRuntimeDetectResult(value: unknown): RuntimeDetectResult;
 export declare function observeRuntimeDetection(adapter: RuntimeAdapter, signal?: AbortSignal): Promise<RuntimeDetectResult>;
-// support
-type AdmissionDetect = (signal?: AbortSignal) => Promise<RuntimeDetectResult>;
-export declare function registerAdmissionDetect(adapter: RuntimeAdapter, protoDetect: RuntimeAdapter['detect'], detect: AdmissionDetect): void;
 export declare function delegateAdmissionDetection(decorator: RuntimeAdapter, inner: RuntimeAdapter): void;
-export declare function observeAdmissionDetection(adapter: RuntimeAdapter, signal?: AbortSignal): Promise<RuntimeDetectResult>;
-export declare function isWireRuntimeId(id: string): id is RuntimeId;
-export declare function taskRuntimeTarget(descriptor: Pick<RuntimeAdapterDescriptor, 'id'>): Extract<ExecutionTarget, {
-    lane: 'harness';
-}>;
 // ==== @byok-sdk/runtime dist/runtime-failure.d.ts ====
-import { type RuntimeFailureClass, type TaskFailure } from './runtime-contract/types.js';
-export type RuntimeFailurePhase = 'start' | 'run';
-export type RuntimeRetryDisposition = 'retryable' | 'non-retryable';
-export interface RuntimeExecutionFailureInput {
-    phase: RuntimeFailurePhase;
-    retry: RuntimeRetryDisposition;
-    reason: string;
-    failure?: TaskFailure;
-}
-export declare class RuntimeExecutionFailure extends Error {
-    readonly phase: RuntimeFailurePhase;
-    readonly retry: RuntimeRetryDisposition;
-    readonly failure: TaskFailure;
-    constructor(input: RuntimeExecutionFailureInput, options?: ErrorOptions);
-}
-export declare function runtimeFailureClassOf(value: unknown): RuntimeFailureClass;
-export declare function isRuntimeExecutionFailure(value: unknown): value is RuntimeExecutionFailure;
-// support
-export interface RuntimeFailureProjection {
-    reason: string;
-    retryable: boolean;
-    failure: TaskFailure;
-}
-export declare function projectRuntimeBoundaryFailure(value: unknown, expectedPhase: RuntimeFailurePhase): RuntimeFailureProjection & {
-    contractViolation: boolean;
-};
 export declare class RuntimeStartupDisposalFailure extends Error {
     readonly retryDisposal: () => Promise<void>;
     constructor(retryDisposal: () => Promise<void>, options?: ErrorOptions);
 }
 export declare function isRuntimeStartupDisposalFailure(value: unknown): value is RuntimeStartupDisposalFailure;
-// ==== @byok-sdk/runtime dist/runtime-unavailable.d.ts ====
-import type { RuntimeUnavailableCause } from './runtime-contract/types.js';
-import type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-import type { RuntimeDetectResult } from './types.js';
-export declare const AGENT_USER_CONTEXT_WINDOWS_REMEDY = "Windows refused to create a symbolic link (EPERM); turn on Developer Mode, run the daemon as an administrator, or set agentUserContext to 'inherit' on this device";
-export interface RuntimeUnavailableAdmission {
-    readonly cause: RuntimeUnavailableCause;
-    readonly code?: ServiceEnvironmentUnavailableCode;
-}
-export declare function runtimeUnavailableRetryable(cause: RuntimeUnavailableCause): boolean;
-export declare function runtimeUnavailableForDetection(result: Exclude<RuntimeDetectResult, {
-    kind: 'available';
-}>): RuntimeUnavailableAdmission;
-// ==== @byok-sdk/runtime dist/runtime-version-policy.d.ts ====
-import type { RuntimeVersionPolicyProjection } from './runtime-contract/types.js';
-import type { RuntimeDetectResult, RuntimeVersionPolicy, RuntimeVersionVerdict } from './types.js';
-export declare function resolveRuntimeVersionPolicy(descriptor: RuntimeVersionPolicy | undefined, hostPolicy: RuntimeVersionPolicy | undefined): RuntimeVersionPolicy | undefined;
-export declare function runtimeVersionFloorRefusal(policy: RuntimeVersionPolicy | undefined, token: string | undefined): Extract<RuntimeDetectResult, {
-    kind: 'refused';
-    reason: 'version_unsupported';
-}> | undefined;
-export declare function runtimeNativeVersionRefusal(policy: RuntimeVersionPolicy | undefined, native: {
-    readonly installedVersion?: string;
-    readonly requiredVersion: string;
-}): Extract<RuntimeDetectResult, {
-    kind: 'refused';
-    reason: 'version_unsupported';
-}>;
-export declare function runtimeVersionPolicyProjection(verdict: RuntimeVersionVerdict | undefined): RuntimeVersionPolicyProjection | undefined;
-export declare function runtimeVersionDetectionFields(policy: RuntimeVersionPolicy | undefined, token: string | undefined): {
-    readonly versionVerdict?: RuntimeVersionVerdict;
-};
-// ==== @byok-sdk/runtime dist/runtime/compare-runtime-semver.d.ts ====
-export declare function compareRuntimeSemver(left: string, right: string): number | null;
 // ==== @byok-sdk/runtime dist/runtime/runtime-reader-types.d.ts ====
 export interface RuntimeReadOptions {
     readonly signal?: AbortSignal;
@@ -2491,53 +1542,16 @@ export type RuntimeAccountUsage = {
     };
 };
 // ==== @byok-sdk/runtime dist/sdk-reserved-mcp.d.ts ====
-export declare const AGENT_MESSAGE_MCP_SERVER_NAME = "byokagentmessage";
-export declare const AGENT_MESSAGE_TOOL_NAME = "send_agent_message";
-export declare const AGENT_MEMORY_MCP_SERVER_NAME = "byokagentmemory";
-export declare const AGENT_RESULT_MCP_SERVER_NAME = "byokagentresult";
-export declare const AGENT_RESULT_TOOL_NAME = "submit_result";
-export declare const AGENT_RESULT_TOOL_DESCRIPTION = "Submit the structured outcome of this execution, at most once. When the schema accepts an empty outcome, not calling it records an empty outcome. A staged receipt confirms durable storage, not execution success.";
 export declare function isReservedMcpServerName(name: string): boolean;
-export declare const SDK_RESERVED_MCP_TOOL_NAMES: Readonly<{
-    byokagentmessage: readonly string[];
-    byokagentmemory: readonly string[];
-    byokagentresult: readonly string[];
-}>;
 // ==== @byok-sdk/runtime dist/service-environment-unavailable.d.ts ====
 export declare const SERVICE_ENVIRONMENT_UNAVAILABLE_CODES: readonly ['account-shell-unavailable', 'unsupported-shell', 'spawn-failed', 'timeout', 'output-too-large', 'bad-frame', 'shell-exit-nonzero', 'logon-registry-unavailable'];
 export type ServiceEnvironmentUnavailableCode = (typeof SERVICE_ENVIRONMENT_UNAVAILABLE_CODES)[number];
-// ==== @byok-sdk/runtime dist/steer-not-delivered.d.ts ====
-export declare class SteerNotDeliveredError extends Error {
-    constructor(options?: ErrorOptions);
-}
-export declare function isSteerNotDeliveredError(value: unknown): value is SteerNotDeliveredError;
 // ==== @byok-sdk/runtime dist/testing/stub-runtime-descriptor.d.ts ====
 import type { RuntimeAdapterDescriptor } from '../types.js';
 export declare const stubRuntimeDescriptor: RuntimeAdapterDescriptor;
 // ==== @byok-sdk/runtime dist/tool-authorization.d.ts ====
-import type { AgentRef } from './runtime-contract/types.js';
 export type ToolAuthorizationMode = 'auto' | 'all';
 export type ToolFileAccess = 'read' | 'write';
-// support
-export interface ToolFileScopeRoot {
-    readonly id: string;
-    readonly path: string;
-    readonly access: ToolFileAccess;
-}
-export interface ToolFileScope {
-    readonly mode: 'home' | 'workspaces';
-    readonly roots?: readonly ToolFileScopeRoot[];
-}
-export type ToolAuthorizationLane = 'rpc' | 'prepared' | 'durable';
-export type ToolAuthorizationHomeAccess = 'writer' | 'memory-reader';
-// support
-export interface ToolAuthorizationTask {
-    readonly taskId: string;
-    readonly runtimeId: string;
-    readonly agentRef?: AgentRef;
-    readonly lane?: ToolAuthorizationLane;
-    readonly homeAccess?: ToolAuthorizationHomeAccess;
-}
 // support
 export interface ToolRule {
     readonly id: string;
@@ -2561,10 +1575,6 @@ export interface ToolAuthorizationPolicy {
     readonly onAsk?: 'prompt' | 'refuse';
     readonly rules?: ToolAuthorizationRules;
 }
-export type ToolAuthorizationResolver = (task: ToolAuthorizationTask) => ToolAuthorizationPolicy;
-export declare function toolAuthorizationMode(policy: Pick<ToolAuthorizationPolicy, 'default' | 'byRuntime'>, runtimeId: string): ToolAuthorizationMode;
-export declare function toolAuthorizationResolver(policy: ToolAuthorizationPolicy): ToolAuthorizationResolver;
-export declare function parseToolAuthorizationPolicy(value: unknown): ToolAuthorizationPolicy;
 export interface ToolCall {
     readonly toolCallId: string;
     readonly toolName: string;
@@ -2582,20 +1592,6 @@ export interface ToolAuthorizationReason {
     readonly source: 'rule' | 'built-in' | 'floor';
     readonly ruleIds: readonly string[];
 }
-// support
-export type ToolRisk = {
-    readonly level: 'normal';
-    readonly authorization: ToolAuthorizationReason;
-    readonly suppressedReasons?: readonly ToolRiskReason[];
-} | {
-    readonly level: 'high';
-    readonly reasons: readonly ToolRiskReason[];
-    readonly authorization: ToolAuthorizationReason;
-};
-export declare function classifyToolCall(call: Pick<ToolCall, 'toolName' | 'input' | 'cwd' | 'mcp'>, workspace: string, home?: string, rules?: ToolAuthorizationRules, context?: {
-    readonly platform?: NodeJS.Platform;
-}): ToolRisk;
-export declare const NON_INTERACTIVE_REFUSAL = "This tool call requires interactive approval";
 export interface HostMcpToolRule {
     readonly server: string;
     readonly tool: string;
@@ -2631,35 +1627,6 @@ export interface ToolAuthorizationGate {
         readonly tool: string;
     } | undefined>): Promise<ToolAuthorizationVerdict>;
 }
-export interface CancellableToolAuthorizationGate extends ToolAuthorizationGate {
-    authorize(call: ToolCall, resolveMcpIdentity?: Parameters<ToolAuthorizationGate['authorize']>[1], signal?: AbortSignal): Promise<ToolAuthorizationVerdict>;
-}
-export declare function describeHighRiskToolCall(call: Pick<ToolCall, 'toolName' | 'input' | 'mcp'>, reasons: readonly ToolRiskReason[], authorization?: ToolAuthorizationReason): string;
-export declare function createAutoToolAuthorizationGate(input: {
-    readonly workspace: string;
-    readonly home?: string;
-    readonly platform?: NodeJS.Platform;
-    readonly timeoutMs: number;
-    readonly onAsk?: ToolAuthorizationPolicy['onAsk'];
-    readonly rules?: ToolAuthorizationRules;
-    readonly mcpIdentities?: ReadonlyMap<string, {
-        readonly server: string;
-        readonly tool: string;
-    }>;
-    readonly mediatedMcpServers?: ReadonlySet<string>;
-    readonly onDecision?: (decision: {
-        readonly call: ToolCall;
-        readonly risk?: ToolRisk;
-        readonly verdict: ToolAuthorizationVerdict;
-    }) => void;
-    readonly requestAuthorization: (summary: string, signal: AbortSignal) => Promise<{
-        approved: boolean;
-        reason?: string;
-    }>;
-}): ToolAuthorizationGate;
-export declare function formatToolAuthorizationDenial(verdict: Extract<ToolAuthorizationVerdict, {
-    decision: 'deny';
-}>): string;
 export interface ToolReminder {
     readonly taskId: string;
     readonly toolName: string;
@@ -2701,7 +1668,6 @@ export interface RuntimeTaskInput {
     modelId?: string;
     sessionRef?: string;
 }
-export declare function offerSelection(target: ExecutionTarget): HarnessSelection | undefined;
 export declare const RUNTIME_DETECTION_FAILURE_KINDS: readonly ['not-found', 'not-executable', 'timeout', 'probe-failed', 'refused'];
 // support
 export type RuntimeVersionSpec = {
@@ -2762,9 +1728,6 @@ export interface RuntimeIsolationCapabilities {
     readonly userMcpServers: boolean;
     readonly sessionPersistence: boolean;
 }
-// support
-export type RuntimeIsolationSource = 'userInstructions' | 'userOutputStyle' | 'userMemory' | 'userSkills' | 'userHookContext';
-export type RuntimeIsolationAbsentSources = Readonly<Partial<Record<RuntimeIsolationSource, string>>>;
 export interface RuntimeCapabilities {
     readonly images?: boolean;
     readonly toolAuthorizationAuto?: boolean;
@@ -2790,7 +1753,6 @@ export interface McpHttpServerConfig {
     readonly headers?: Readonly<Record<string, string>>;
 }
 export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig;
-export declare function isMcpHttpServerConfig(value: unknown): value is McpHttpServerConfig;
 export interface McpRemoteClient {
     serverInfo(): {
         readonly name: string;
@@ -2880,25 +1842,6 @@ export interface SkillReloadReceipt {
     readonly changed: boolean;
     readonly configuredSkills: readonly SkillId[];
     readonly skills: readonly Readonly<SkillEntryStatus>[];
-}
-export interface ControlSkillEntryStatus {
-    readonly id: SkillId;
-    readonly sourceKind: 'path';
-    readonly name: string;
-    readonly contentHash: ContentHash;
-    readonly status: 'verified';
-}
-export interface ControlSkillRegistryStatus {
-    readonly revision: string;
-    readonly configuredSkills: readonly SkillId[];
-    readonly skills: readonly Readonly<ControlSkillEntryStatus>[];
-}
-export interface ControlSkillReloadReceipt {
-    readonly previousRevision: string;
-    readonly revision: string;
-    readonly changed: boolean;
-    readonly configuredSkills: readonly SkillId[];
-    readonly skills: readonly Readonly<ControlSkillEntryStatus>[];
 }
 export interface ProjectedSkill {
     readonly id: SkillId;
@@ -3139,31 +2082,8 @@ export interface RuntimeAdapter {
 }
 export declare function freezeRuntimeAdapterDescriptor(descriptor: RuntimeAdapterDescriptor): RuntimeAdapterDescriptor;
 export declare function sealRuntimeOperationManifest(manifest: RuntimeOperationManifest): RuntimeOperationManifest;
-export declare class PolicyUnsupportedError extends Error {
-    constructor(message: string);
-}
-export declare class SteerUnsupportedError extends Error {
-    readonly runtimeId: string;
-    constructor(runtimeId: string, message: string);
-}
 // ==== @byok-sdk/runtime dist/url.d.ts ====
 export declare function normalizeProviderUrl(value: string): string;
 export declare function modelApiUrl(baseUrl: string, suffix: string): string;
 export declare function isLoopbackProviderUrl(value: string): boolean;
 export declare function isLoopbackHost(hostname: string): boolean;
-// ==== @byok-sdk/runtime dist/util/compare-code-units.d.ts ====
-export declare function compareCodeUnits(left: string, right: string): number;
-// ==== @byok-sdk/runtime dist/util/plain-data.d.ts ====
-// support
-export interface PlainDataSnapshotOptions {
-    readonly maxDepth: number;
-    readonly allowUndefined?: boolean;
-    readonly allowBytes?: boolean;
-    readonly allowFunctions?: boolean;
-}
-export declare function snapshotPlainData(value: unknown, options: PlainDataSnapshotOptions): unknown;
-export declare function pickPlainDataProperties<K extends string>(value: unknown, keys: readonly K[], nested?: PlainDataSnapshotOptions): Record<K, unknown>;
-// ==== @byok-sdk/runtime dist/util/rpc-frame.d.ts ====
-export declare const RPC_MAX_FRAME_BYTES: number;
-export declare function rpcFrameByteLength(message: unknown): number;
-export declare function fitsRpcFrame(message: unknown): boolean;

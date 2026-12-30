@@ -413,26 +413,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/cli/packaging	sdkBundleImportMetaExemptions	const	cli	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/cli/packaging	writeServicePayloadManifest	function	cli	-	-	-	internal	-	-	-	-
 @byok-sdk/device	ACCOUNT_LABEL_MAX	const	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/device	AGENT_HOME_INTERNAL_DIRECTORY	const	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	AGENT_MESSAGE_DIRECTORY	const	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	AGENT_MESSAGE_OUTBOX_FILENAME	const	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	APPROVAL_REQUIRES_HOST	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	AgentEgressConfig	interface	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	AgentEgressPolicyError	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	AgentHomeAccessMode	type	device	byok_device::home::Access	all	-	new shape	open	-	-	Has memory-writer and memory-reader; Rust Access has Writer, MemoryCommit, Projection, RetentionCleanup, and a reader uses Homes.read instead
 @byok-sdk/device	AgentHomeBusyError	class	device	byok_device::home::HomeError	all	-	behavior first	open	-	salesko	One class for Busy with a message; no HomeError union with Collision, InvalidAgent, InvalidRun, NoSession, Unsupported(access), Io
 @byok-sdk/device	AgentHomeLeaseBlock	type	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	AgentHomeLeaseHeldError	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	AgentHomeLeaseManager	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	AgentHomeLeaseMarkerMismatchError	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	AgentHomeLeaseMarkerName	interface	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	AgentHomeLeaseScan	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	AgentHomeManager	class	device	byok_device::home::Homes	all	-	behavior first	open	-	salesko	prepare/acquireExecution/project/withIdleHomeLease and layout; no acquire(agent, access), read(agent, run, session), isOfReader or restartNeeded
-@byok-sdk/device	AgentHomeResolutionError	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	AgentMemoryFilesystem	interface	device	byok_device::memory::AgentMemory	all	-	new shape	open	-	-	File primitives (read, replace, walk, observe); Rust AgentMemory is the tool server of one task with RECALL, SAVE and access()
-@byok-sdk/device	AgentMessageOutbox	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	BlobClient	class	device	byok_device::blobs::Blobs	all	-	new shape	open	-	-	resolveInstruction/downloadBlob/uploadArtifact with a server URL and AuthManager; Rust Blobs is behind Download.fetch(blob, most) and Upload.upload
-@byok-sdk/device	CursorStore	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	Daemon	interface	device	byok_device::tasks::Tasks	all	-	behavior first	open	-	aiphabee,salesko	One interface with 23 members from pairing to toolsets and approvals; Rust Tasks only takes Host messages, Identity, Connection and others do the rest
 @byok-sdk/device	DaemonBranding	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonConfig	interface	device	byok_device::identity::Settings	all	-	new shape	open	-	aiphabee,salesko	About 50 options for the whole daemon; Rust Settings has only serverUrl, productId and deviceName
@@ -445,7 +433,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	DaemonOfferOptions	interface	device	byok_device::admission::TaskAdmission	all	-	behavior first	open	-	aiphabee	Per-offer options (folders, MCP rules, artifacts); Rust TaskAdmission is built from runtimes, env, skills, toolsets, preparations and a search gate, and admits offers. The consent belongs to Runtimes
 @byok-sdk/device	DaemonOverrides	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonRecord	type	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	DaemonRecordKind	type	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonTaskInfo	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonTaskMcpObservation	type	device	byok_device::gateway::McpObservation	all	-	new shape	open	-	aiphabee	Separate tool_use and tool_result events, failures too; Rust has one successful call with toolsetId, server, tool, arguments text and answer
 @byok-sdk/device	DaemonTaskMcpObservations	type	device	byok_device::gateway::McpObservations	all	-	new shape	open	-	aiphabee	Active also has revision and toolsetServers, entries are single events, and there is an extra status unavailable; Rust has Active(calls) and Incomplete
@@ -453,7 +440,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	DeviceCredentialStore	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DeviceEnrollmentClearError	class	device	byok_device::identity::IdentityError	all	-	new shape	open	-	aiphabee	Codes store_owned, store_not_bound, clear_failed; not the IdentityError union (KeyStore, Slot, Entry, PairingElsewhere, Status and others)
 @byok-sdk/device	DeviceEnrollmentStatus	type	device	byok_device::identity::Stored	all	-	new shape	open	-	salesko	unpaired/paired with deviceId/re_pair_required; Rust has paired {origin, productId, installation} and the origin of an unfinished pairing
-@byok-sdk/device	DeviceMemberRecords	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DeviceStore	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DiscoveredModel	interface	runtime	byok_runtime::DiscoveredModel	all	-	new shape	open	-	-	only id and name; missing contextWindow, maxTokens, supportsTools, inputModalities, supportsReasoning, nativeApis, recommended; name is optional in Rust
 @byok-sdk/device	EmbeddedPairingError	class	device	byok_device::identity::IdentityError	all	-	new shape	open	-	aiphabee	Four reasons of embedded pairing only; Rust enum also has CodeRejected, PairingBusy, Refused/Status with retryAfter, Revoked, KeyStore, Http, ShutDown and more
@@ -466,17 +452,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	HostReadOperationDeclaration	interface	host	byok_host::extensions::Tool	all	-	new shape	open	-	aiphabee	Only names a server and a tool. Rust Tool has definition and call.
 @byok-sdk/device	HostReportDeclaration	interface	device	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/device	InMemoryProviderProfileStore	class	device	-	-	-	TypeScript only	-	-	salesko	TS-only helper/type/test-double imported by downstream
-@byok-sdk/device	JOURNAL_DB_FILENAME	const	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	JOURNAL_QUARANTINE_DIRNAME	const	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	JournalCorruptError	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	JournalUnavailableError	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	LocalAgentReleaseIdentity	interface	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	LocalStateRelocationBusyError	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	LocalStateRelocationError	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	LocalStateRelocationInput	interface	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	LocalStateRelocationIntegrityError	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	LocalStateRelocationLease	interface	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	MAX_OPERATIONAL_HEALTH_FILE_BYTES	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	MCP_SCHEMA_1_1_0	const	device	byok_device::plugins::MCP_SCHEMA_1_1_0	all	-	rename	-	-	-	Stage E aligned export matching Rust item
 @byok-sdk/device	McpAuthorizationEvent	type	device	byok_device::gateway::OAuthAuthorizationRequest	all	-	new shape	open	-	aiphabee	Progress union, its challenge has only authorizationUrl; Rust request has serverId, serverUrl, authorizationUrl and redirectUri
 @byok-sdk/device	McpLoopbackGateway	interface	device	byok_device::gateway::Gateway	all	-	behavior first	open	-	-	port, servers, revokeServer, close; one gateway per server set, without open/openIn(homes) and serve/serveStdio/serveRemote that return a Serving
@@ -488,12 +464,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	McpToolsetRevisionConflictError	class	device	byok_device::toolsets::BadToolset	all	-	new shape	open	-	aiphabee	Compare-and-set conflict of the whole registry; Rust Toolsets adds and removes single toolsets and BadToolset has no revision variant
 @byok-sdk/device	McpToolsetValidationError	class	device	byok_device::toolsets::BadToolset	all	-	new shape	open	-	aiphabee	code of 14 values and a message; Rust variants Audience, Path, StdioNotEnabled and Remote are missing, codes for observation and revision are extra
 @byok-sdk/device	ModelProviderSecretName	type	platform	byok_platform::key_store::KeyStore	all	-	new shape	open	-	aiphabee,salesko	a template for the name of a key; Rust KeyStore has read, write, delete, open and open_file
-@byok-sdk/device	OPERATIONAL_HEALTH_FILENAME	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	OperationalHealthFileInspection	type	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	OutboundStatus	interface	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	OwnedProcessLedger	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	OwnedProcessResidueError	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	PAIRING_VERIFICATION_TTL_MS	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	PLUGIN_SCHEMA_1_1_0	const	device	byok_device::plugins::PLUGIN_SCHEMA_1_1_0	all	-	rename	-	-	-	Stage E aligned export matching Rust item
 @byok-sdk/device	PendingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	open	-	-	No attempt and no full AwaitApproval request; approval ID is a plain string, asked time is text. Rust has a typed AttemptId.
 @byok-sdk/device	ProductReservedToolsetSpec	interface	host	byok_host::extensions::ListedToolset	all	-	new shape	open	-	aiphabee	A toolset config with label and attachment. Rust ListedToolset has name, the tools as JSON text and their digest.
@@ -501,7 +473,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	ProviderProfileStore	interface	store	byok_store::ProfileStore	all	-	new shape	open	-	salesko	Keeps model provider profiles and key custody. Rust ProfileStore keeps the profile and the session start of each agent.
 @byok-sdk/device	ProviderRegistry	class	device	byok_device::providers::Providers	all	-	new shape	open	-	aiphabee,salesko	configure/replaceSecret/get/default provider; no put(ref, provider, capabilities, keyChange), resolve(binding, model) or elsewhere(ref); delete is remove
 @byok-sdk/device	ProviderStatus	interface	device	byok_device::providers::KeyState	all	-	new shape	open	-	aiphabee,salesko	Whole profile with secret_configured and configuration_pending; no key state Stored/Missing/NotNeeded (only a boolean and auth_mode)
-@byok-sdk/device	RetentionLimits	interface	bot-collaboration	-	-	-	internal	-	-	-	-
 @byok-sdk/device	RetentionSnapshot	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	RuntimeAccountStoreError	class	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/device	RuntimeAccounts	class	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
@@ -523,71 +494,33 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	SnapshotSource	interface	device	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/device	SqliteLocalTaskJournal	class	store	byok_store::SqliteJournal	all	sqlite	behavior first	open	-	-	20 methods on envelopes, transitions and terminals. Rust Journal: executions, load, commit, remove, session tools, preparations.
 @byok-sdk/device	SqliteProviderProfileStore	class	store	byok_store::SqliteProfileStore	all	sqlite	new shape	open	-	aiphabee,salesko	Implements model provider profiles. Rust SqliteProfileStore keeps profiles and sessions per agent in a file of its own.
-@byok-sdk/device	agentHomeLeaseGuidance	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	auditLogPath	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	bindProviderCredentialStore	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	buildSdkDaemon	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	clearDeviceEnrollment	function	device	byok_device::identity::Identity::unpair	all	-	new shape	open	-	aiphabee	Function on productId and storeDir with replaceOtherStore; Rust is unpair() of an Identity, which TS does not have as an object
-@byok-sdk/device	configurationPendingError	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	connectMcpHttp	function	device	byok_device::gateway::Gateway::serve_remote	all	-	new shape	open	-	aiphabee	Returns a raw MCP client for a URL with headers; Rust serveRemote(store, id, approver, readOnly) returns a Serving behind the gateway and its permission
 @byok-sdk/device	connectMcpStdio	function	device	byok_device::gateway::Gateway::serve_stdio	all	-	new shape	open	-	aiphabee	Returns a raw MCP client for a command; Rust serveStdio(spec, permission, readOnly) returns a Serving behind the gateway and its permission
 @byok-sdk/device	createAgentHomeProjectionConsumer	function	device	byok_device::profiles::Profiles	all	-	new shape	open	-	salesko	Wraps a product callback that writes the home; Rust Profiles.take(push) stores the profile in a ProfileStore and sends the receipt
-@byok-sdk/device	createAuditAppender	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	createBotPersonaProjection	function	device	byok_device::profiles::Profiles	all	-	behavior first	open	-	aiphabee	apply() writes AGENTS.md and extra files into the home; Rust Profiles.take(push) stores the profile in a ProfileStore and sends the receipt
 @byok-sdk/device	createDaemonRecordProjector	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	createDaemonWithAdapters	function	device	byok_device::tasks::Tasks::new	all	-	behavior first	open	-	aiphabee,salesko	Builds a whole Daemon from config and RuntimeAdapter[]; Rust Tasks.new takes Executions and a TaskOutbox, and neither exists in TS
-@byok-sdk/device	createDeviceCredentialStore	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	daemonLifecycleHealth	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	describeEffectiveDaemonConfig	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	discoverProviderModels	function	runtime	byok_runtime::DiscoveredModel	all	-	new shape	open	-	-	returns only id and name; a row in Rust has 9 fields
-@byok-sdk/device	duplicateAdapterIdIssues	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	ensureDirectoryNoSymlink	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	exportPrivateKeyPem	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	generateDeviceKeyPair	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	injectedAdapterConfigConflicts	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	inspectOperationalHealthFile	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	inspectOperationalHealthHandle	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	inspectProviderProfileStore	function	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/device	isDaemonRecordKind	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	isSkillPackPathSafe	function	device	-	-	-	internal	-	-	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/device	journalHash	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	localStateRelocation	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	mcpToolApprovalSummary	function	device	byok_device::gateway::RemotePermission	all	-	behavior first	open	-	aiphabee	Only the text of the question; Rust RemotePermission checks the stored allowlist, asks the RemoteApprover and holds a Grant
 @byok-sdk/device	modelProviderSecretName	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	openOperationalHealthFile	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	parseDaemonLifecycle	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	parseEnvironmentRecord	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	pluginIssue	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	prunePluginCopies	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	readAuditRecords	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	readDeviceEnrollmentStatus	function	device	byok_device::identity::stored	all	-	new shape	open	-	salesko	Takes productId and storeDir options and gives only state and deviceId; Rust stored(root, secrets) also gives origin, product, tenant and an unfinished pairing
-@byok-sdk/device	readLastEnvironmentRecord	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	readLastLifecycleRecord	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	readMcpContextFile	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	readPluginPackage	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	releaseAgentHomeLeaseMarkers	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	requestDeviceAssertion	function	device	byok_device::assertions::Assertions::device	all	-	new shape	open	-	salesko	Client of the control socket of a running daemon with an ok/code result; Rust Assertions.device(audience) signs in the process of the device
 @byok-sdk/device	requestTaskAssertion	function	device	byok_device::assertions::ToolAssertions::issue	all	-	new shape	open	-	salesko	Client of the control socket that needs a context file; Rust ToolAssertions.issue(audience) signs for one task in the process of the device
-@byok-sdk/device	resolveAgentEgressPolicy	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	resolveDaemonConfig	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	resolveDaemonOperationalConfig	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	resolveHostLayout	function	device	byok_device::home::DeviceRoot	all	-	new shape	open	-	aiphabee	Pure path calculation; Rust DeviceRoot opens and locks the root, recover() proves old workers ended and gives Homes, orphans() reports the rest
-@byok-sdk/device	resolveLocalAgentReleaseIdentity	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	resolveStorageConfig	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	scanAgentHomeLeaseMarkers	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	sdkReservedHelperArgumentCount	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	serverIssue	const	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	serviceLogDir	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	stableAgentHomeOwnerId	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	stagePluginPackage	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	startMcpLoopbackGateway	function	device	byok_device::gateway::Gateway::serve	all	-	behavior first	open	-	aiphabee	Starts a gateway for a map of upstreams; Rust serve(tools, permission, readOnly) adds one server to an open Gateway and returns a Serving
-@byok-sdk/device	toolAuthorizationIssues	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	unmeasuredRetentionSnapshot	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	validateDaemonConfig	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	validateDesktopHostExtensions	function	host	byok_host::extensions::Registry	all	-	new shape	open	-	aiphabee	Checks static lists. Rust refuses with Unfit when something is added to the Registry.
 @byok-sdk/device	validateHostCompositionExtensions	function	host	byok_host::extensions::Registry	all	-	new shape	open	-	aiphabee	Checks static lists. Rust refuses with Unfit when something is added to the Registry.
-@byok-sdk/device	versionPolicyConfigIssues	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	withConfigurationLock	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	withinRoot	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device/agent-memory	AGENT_MEMORY_GUIDANCE	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device/agent-memory	AGENT_MEMORY_RECALL_TOOL_NAME	const	device	byok_device::memory::AgentMemory::RECALL	all	-	new shape	open	-	-	Bare name "memory_recall"; Rust RECALL is the full name "mcp__byokagentmemory__memory_recall" that the model sees
@@ -1016,31 +949,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	setLoginShellSnapshotSource	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	setWindowsLogonRegistrySource	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform/testing	InMemoryDeviceCredentialBackend	class	platform	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
-@byok-sdk/runtime	AGENT_MEMORY_MCP_SERVER_INFO	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AGENT_MEMORY_MCP_SERVER_NAME	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	AGENT_MEMORY_RECALL_TOOL_NAME	const	device	byok_device::memory::AgentMemory::RECALL	all	-	new shape	open	-	-	Bare name "memory_recall"; Rust RECALL is the full name "mcp__byokagentmemory__memory_recall" that the model sees
 @byok-sdk/runtime	AGENT_MEMORY_SAVE_TOOL_NAME	const	device	byok_device::memory::AgentMemory::SAVE	all	-	new shape	open	-	-	Bare name "memory_save"; Rust SAVE is the full name "mcp__byokagentmemory__memory_save" that the model sees
-@byok-sdk/runtime	AGENT_MEMORY_TOOLS	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AGENT_MESSAGE_MCP_SERVER_NAME	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AGENT_MESSAGE_TOOL_NAME	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AGENT_RESULT_MCP_SERVER_NAME	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AGENT_RESULT_TOOL_DESCRIPTION	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AGENT_RESULT_TOOL_NAME	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AGENT_USER_CONTEXT_WINDOWS_REMEDY	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	AgentEvent	type	wire	byok_wire::v9::event::AgentEvent	all	-	rename	-	-	-	proof: same 10 wire v9 agent event variants
 @byok-sdk/runtime	AgentMemoryOperation	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	AgentMemoryToolDefinition	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	AgentRef	interface	wire	byok_wire::v9::common::AgentRef	all	-	rename	-	-	-	proof: same 2 wire fields (agent_id, profile_revision)
-@byok-sdk/runtime	CODEX_SANDBOX_WITHOUT_ASKING	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	CancellableToolAuthorizationGate	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	CodexSandboxSetting	type	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	CompilePreparedInputRequest	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	CompiledPreparedInput	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ControlSkillEntryStatus	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ControlSkillRegistryStatus	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ControlSkillReloadReceipt	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	DEFAULT_RUNTIME_IDS	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	DURABLE_REPLICA_DIRNAME	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	DaemonConfigInvalidError	class	runtime	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	DaemonConfigIssue	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	DaemonConfigIssueCode	type	runtime	-	-	-	internal	-	-	-	-
@@ -1053,90 +969,51 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	ExactProviderProfileBinding	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ExecutionScratch	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ExecutionTarget	type	wire	byok_wire::v9::offer::ExecutionTarget	all	-	rename	-	-	-	proof: same 2 wire variants (auto/harness)
-@byok-sdk/runtime	FILE_SCOPE_GUARD_CODES	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	FILE_SCOPE_GUARD_REASONS	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	FileScopeAttempt	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	FileScopeAudit	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	FileScopeGateBinding	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	FileScopeGrant	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	FileScopeGuardCode	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	FileScopeGuardReason	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	FileScopeIdentity	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	FileScopeRootGrant	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	GRANTABLE_MCP_SERVER_NAME	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	GRANTABLE_TOOL_NAME	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	HARNESS_SERVICE_TIER_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/runtime	HARNESS_SERVICE_TIER_TOKEN	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	HARNESS_TODO_TOOLS	const	wire	byok_wire::v9::event::HARNESS_TODO_TOOLS	all	-	rename	-	-	-	proof: both equal ["todo","TodoWrite","update_plan"]
 @byok-sdk/runtime	HarnessSelection	type	wire	byok_wire::v9::offer::HarnessSelection	all	-	rename	-	-	-	proof: same 5 wire variants
-@byok-sdk/runtime	HarnessTodoTool	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	HostMcpToolRule	interface	device	byok_device::gateway::AllowlistEntry	all	-	behavior first	open	-	aiphabee	server, tool, access and allow/ask/deny; Rust entry is only serverUrl and tool. The TS control by argument and the deny of one tool stay until the owner decides
 @byok-sdk/runtime	HostReservedToolsetConfig	interface	device	byok_device::toolsets::HostTools	all	-	new shape	open	-	aiphabee	Config record of MCP servers; Rust HostTools is one toolset of one task, opaque, with its assertions and Grant
 @byok-sdk/runtime	HostReservedToolsetServerConfig	type	device	byok_device::toolsets::HostTools	all	-	new shape	open	-	aiphabee	stdio or http config with approveTools and taskContext; Rust HostTools is one toolset of one task, opaque, with its assertions and Grant
-@byok-sdk/runtime	INPUT_PREPARATION_ARTIFACT_FORMAT	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	INPUT_PREPARATION_RECEIPT_FORMAT	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	INPUT_PREPARATION_RECORD_FORMAT	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	INPUT_PREPARATION_REQUEST_FORMAT	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	INPUT_PREPARATION_VERSION	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationAccountingPolicyRefV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationArtifactSummaryV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationAuthorityGrantV1	interface	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	InputPreparationAuthorityOutcomeV1	type	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	InputPreparationAuthorityResolver	interface	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/runtime	InputPreparationBindingV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationCancelParamsV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationCompileError	class	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationCompiledPromptSnapshotV1	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationCompiler	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationCounterAdapter	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationCounterEvidenceV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationCounterProviderEvidenceV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationCounterResultV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationCounterTargetV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationDenialReasonV1	type	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/runtime	InputPreparationErrorCodeV1	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationLimitsPolicyV1	interface	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/runtime	InputPreparationLookupParamsV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationMessageV1	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationModelV1	interface	runtime	-	-	-	TypeScript only	-	-	salesko	The complete model descriptor is TS-specific. Its thinkingLevelMap and compat fields supply the resolved byok_runtime::PreparedReasoning.
 @byok-sdk/runtime	InputPreparationOptionsV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationPinV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationProjectionV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationPromptSnapshotV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationReadinessReasonV1	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationReceiptV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationRequestV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationResidualKeyV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	InputPreparationRuntimeIdentityError	class	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationRuntimeIdentityV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationScopeClaimV1	interface	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	InputPreparationSnapshotV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationSourceAuthorityOutcomeV1	type	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	InputPreparationSourceAuthorityRequestV1	interface	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/runtime	InputPreparationStateV1	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	InputPreparationToolV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	MCP_DEFAULT_REQUEST_TIMEOUT_MS	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	MCP_MAX_FRAME_BYTES	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	MCP_OBSERVATION_MAX_STDOUT_BYTES	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	MODEL_PROVIDER_ADAPTERS	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/runtime	MODEL_PROVIDER_KINDS	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/runtime	MODEL_PROVIDER_VENDOR_IDS	const	product	-	-	-	TypeScript only	-	-	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/runtime	McpAuthorityError	class	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpEventIdentities	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpEventIdentity	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpHttpServerConfig	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpRemoteClient	interface	device	byok_device::gateway::RemoteServer	all	-	new shape	open	-	aiphabee	serverInfo, listTools, callTool, close; no connect(spec, secret, limits), name, url, sessionId or isClosed
 @byok-sdk/runtime	McpServerConfig	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpServerObservation	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpServerPool	class	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpServerSpec	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpStdioClient	class	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpStdioClientOptions	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpStdioServerConfig	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpStdioServerSpec	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpToolDescriptor	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpToolFingerprintInput	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpToolProjection	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpToolsetConfig	interface	device	byok_device::toolsets::Toolset	all	-	new shape	open	-	aiphabee	Record of MCP servers (command or connection ref); Rust Toolset is id, listed tools, audience of the assertion and path on the Host
 @byok-sdk/runtime	McpToolsetConnection	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpToolsetConnectionRef	interface	runtime	-	-	-	internal	-	-	-	-
@@ -1149,20 +1026,16 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	McpToolsetServerObservation	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpToolsetStatus	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpToolsetToolObservation	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	McpTransportError	class	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	MemoryFileScope	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	MessageDraftDelta	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ModelProviderAdapter	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ModelProviderKind	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ModelProviderProfile	type	device	byok_device::providers::Profile	all	-	new shape	open	-	aiphabee,salesko	Flat stored profile (kind, adapter, auth_mode, enabled, times), no binding with revision and hash and no key state; Rust has binding, provider, key
 @byok-sdk/runtime	ModelProviderProfileSchema	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ModelProviderVendorId	type	product	-	-	-	TypeScript only	-	-	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/runtime	NON_INTERACTIVE_REFUSAL	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeApprovalDecision	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeArtifactHost	interface	runtime	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/runtime	NativeInteractionCapabilities	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeInteractionChannel	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	NativeInteractionController	class	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeInteractionEndReason	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeInteractionError	class	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeInteractionErrorCode	type	runtime	-	-	-	internal	-	-	-	-
@@ -1173,24 +1046,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	NativeInteractionReceipt	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeInteractionRequest	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeInteractionResponse	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	NativeInteractionTransport	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeQuestion	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeQuestionAnswer	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	NativeToolFingerprintInput	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	OwnQueryProcess	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PI_COMPAT_KEYS_BY_API	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PI_MEMORY_LANE	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PI_MODEL_APIS	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PI_OPENAI_COMPATIBLE_APIS	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PI_PACKAGE_DIR_ENV	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PI_PREPARED_COMPAT_KEYS	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PI_PROVIDER_MODEL_UNAVAILABLE_EXIT	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PI_THINKING_LEVELS	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PREPARED_AGENT_MEMORY_MODES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	PREPARED_AGENT_MEMORY_OPERATION_META_KEY	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PREPARED_ENVELOPE_FORMAT	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PREPARED_GATE_REFUSAL_CODES	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PREPARED_PROMPT_COMMAND_ID	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PREPARED_REQUEST_FORMAT	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PROVIDER_AUTH_MODES	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/runtime	PROVIDER_MODEL_CAPABILITIES	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
@@ -1201,21 +1065,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	PiModelConfigSchema	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/runtime	PiRuntimeConfig	interface	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	PiThinkingLevel	type	wire	byok_wire::v9::input_preparation::ThinkingLevel	all	-	new shape	open	-	aiphabee	extra level off; Rust has 6 levels from minimal to max
-@byok-sdk/runtime	PolicyUnsupportedError	class	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PreparedAgentMemoryHelper	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedAgentMemoryMode	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	PreparedAgentMemoryState	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PreparedGateRefusalCode	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedPiBindingV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PreparedPiExpectedV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedPiInputV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedPiProviderRequestV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedPiToolManifestV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PreparedPromptResponseV1	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedRequestOptionsV1	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PreparedRunRefusalFrame	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedRuntimeOperation	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	PreparedToolBindingServerDigestInputV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedTranscriptV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ProjectedSkill	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ProviderAuthMode	type	runtime	-	-	-	internal	-	-	-	-
@@ -1224,14 +1081,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	ProviderProfileBinding	interface	wire	byok_wire::v9::common::ProviderProfileBinding	all	-	rename	-	-	salesko	proof: same 4 wire fields (profile_hash, profile_ref, profile_revision, required_capabilities)
 @byok-sdk/runtime	ProviderProfileRef	type	wire	byok_wire::v9::common::ProviderProfileRef	all	-	rename	-	-	-	proof: same wire profile reference string
 @byok-sdk/runtime	ProviderProfileRefSchema	const	runtime	-	-	-	TypeScript only	-	-	aiphabee,salesko	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/runtime	RPC_MAX_FRAME_BYTES	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RUNTIME_DETECTION_FAILURE_KINDS	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RUNTIME_FAILURE_CLASSES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	RUNTIME_IDS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	RUNTIME_QUOTA_SCOPES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/runtime	RUNTIME_READ_TIMEOUT_MS	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RUNTIME_UNAVAILABLE_CAUSES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/runtime	RUNTIME_UPGRADE_SPECS	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeAccountUsage	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeAccountUsageOptions	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeAccountUsageUnsupportedReason	type	runtime	-	-	-	internal	-	-	-	-
@@ -1254,14 +1108,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	RuntimeEnvironmentReport	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeEnvironmentSource	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeExecutableSource	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	RuntimeExecutionFailure	class	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	RuntimeExecutionFailureInput	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeFailureClass	type	runtime	byok_runtime::FailureClass	all	-	new shape	open	-	-	13 class tokens; in Rust quota has the field resets_at. #3610
-@byok-sdk/runtime	RuntimeFailurePhase	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeId	type	wire	byok_wire::v9::common::RuntimeId	all	-	new shape	done	packages/runtime/src/runtime-contract/types.ts#RuntimeId	salesko	pi, claude, codex and agy on both sides
 @byok-sdk/runtime	RuntimeInputImage	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeInputOptions	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	RuntimeIsolationAbsentSources	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeLaunchResources	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeListModelsOptions	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeModelCatalog	type	runtime	-	-	-	internal	-	-	-	-
@@ -1273,11 +1123,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	RuntimePreparedLaunchV1	interface	runtime	-	-	-	internal	-	-	-	Internal launch boundary. Rust PreparedLaunch carries resolved reasoning into the first request.
 @byok-sdk/runtime	RuntimeQuotaScope	type	wire	byok_wire::v9::terminal::QuotaScope	all	-	new shape	done	packages/runtime/src/runtime-contract/types.ts#RuntimeQuotaScope	-	account and model
 @byok-sdk/runtime	RuntimeReadOptions	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	RuntimeRetryDisposition	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeSessionLease	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeStartupDisposalFailure	class	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeTaskInput	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	RuntimeUnavailableAdmission	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeUnavailableCause	type	runtime	byok_runtime::UnavailableCause	all	-	new shape	open	-	-	14 wire causes; Rust has NotInstalled, NotExecutable, TimedOut, TooOld and Unrecognized. #3610
 @byok-sdk/runtime	RuntimeUnsupportedVersion	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeUpgradeAdvice	interface	runtime	-	-	-	internal	-	-	-	-
@@ -1286,17 +1134,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	RuntimeVersionPolicy	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeVersionPolicyProjection	interface	wire	byok_wire::v9::conn::VersionPolicy	all	-	new shape	done	packages/runtime/src/runtime-contract/types.ts#RuntimeVersionPolicyProjection	-	state allow or block, and minimumVersion; plain string for MinimumVersion
 @byok-sdk/runtime	RuntimeVersionVerdict	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SCOPED_FILE_TOOL_NAMES	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SDK_BUILT_RUNTIME_IDS	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SDK_RESERVED_MCP_TOOL_NAMES	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	SERVICE_ENVIRONMENT_UNAVAILABLE_CODES	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SUPPORTED_PREPARED_COMPILER_VERSION	const	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ScopedFileDenial	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ScopedFileToolName	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SdkBuiltRuntimeId	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	SelectionMode	type	wire	byok_wire::v9::conn::SelectionMode	all	-	rename	-	-	-	proof: same 5 wire selection modes
-@byok-sdk/runtime	SerializedFileScopeGrant	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SerializedFileScopeRoot	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ServiceEnvironmentUnavailableCode	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	Session	interface	runtime	byok_runtime::Session	all	-	behavior first	open	-	aiphabee	one object with events, steer, followUp, interrupt and close; Rust has two parts, control and events
 @byok-sdk/runtime	SessionEvidence	interface	runtime	-	-	-	internal	-	-	-	-
@@ -1305,161 +1144,33 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	SkillRegistryStatus	interface	device	byok_device::skills::Skills::list	all	-	new shape	open	-	aiphabee	Object with revision, configuredSkills and skills; Rust list() gives only the PinnedSkill rows, with files and bytes
 @byok-sdk/runtime	SkillReloadReceipt	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	SkillSource	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SqliteFileProbe	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SteerNotDeliveredError	class	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	SteerUnsupportedError	class	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/runtime	TOOL_AUTHORIZATION_GATE_ENV	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	TaskDeclineCode	type	wire	byok_wire::v9::lifecycle::DeclineCode	all	-	new shape	open	-	-	known codes only; the Unrecognized token is in a separate TaskDeclineCodeReading
 @byok-sdk/runtime	TaskFailure	type	wire	byok_wire::v9::terminal::TaskFailure	all	-	new shape	open	-	-	no MemoryStart refusals and no Unrecognized failure
 @byok-sdk/runtime	TerminalProjectionSelection	type	wire	byok_wire::v9::offer::TerminalProjection	all	-	rename	-	-	-	proof: same 2 variants and members
 @byok-sdk/runtime	ToolAuthorizationDecision	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolAuthorizationGate	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ToolAuthorizationHomeAccess	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ToolAuthorizationIpcConfig	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ToolAuthorizationLane	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolAuthorizationMode	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolAuthorizationPolicy	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolAuthorizationReason	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ToolAuthorizationResolver	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolAuthorizationVerdict	type	runtime	byok_runtime::Verdict	all	-	behavior first	open	-	aiphabee	extra authorization, granted and denial code; Rust Verdict is Allow or Deny with a reason
 @byok-sdk/runtime	ToolCall	interface	runtime	byok_runtime::ToolCall	all	-	behavior first	open	-	-	toolCallId, input, cwd, agent ids and mcp; Rust has the name and the text of the arguments
-@byok-sdk/runtime	ToolExecutorsRequest	interface	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ToolExecutorsResult	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolFileAccess	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	ToolFileScope	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolReminder	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolRiskReason	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	UpgradeableRuntimeId	type	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	accountEnvironment	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	acquireReplicaLock	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	agyVersionToken	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	agyWorkspaceCwd	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	assertCodexSandboxSetting	function	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/runtime	assertProviderProfileIdentity	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	assertQueryTimeout	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	assertRuntimeEnvironmentPolicies	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	assertRuntimeEnvironmentPolicy	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	bindFileScopeGate	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	bindMcpToolsetServerObservation	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	bindVerifiedDetection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	boundRuntimeFailureReason	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	boundRuntimeRead	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	brandInputPreparationCompiler	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	buildPreparedPromptCommand	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	buildToolExecutorsFromObservation	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	canonicalInputPreparationJson	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	canonicalPreparedAgentMemoryJson	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	canonicalPreparedDigest	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	canonicalPreparedValue	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	classifyModelProviderHttpError	function	device	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	classifyToolCall	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	claudeVersionToken	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	codexVersionToken	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	compareCodeUnits	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	compareRuntimeSemver	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	createAutoToolAuthorizationGate	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	delegateAdmissionDetection	function	runtime	byok_runtime::probe	all	-	behavior first	open	-	aiphabee	links a decorator to an inner adapter; Rust probe(runtime, launch) runs the probe and returns Found
-@byok-sdk/runtime	describeHighRiskToolCall	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	detectedRuntimeCapabilities	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	dshVersionToken	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	exactProviderProfileBinding	function	wire	byok_wire::v9::common::ProviderProfileBinding	all	-	new shape	open	-	aiphabee	builds the binding from a stored profile and lets repeated capabilities through; the Rust item is the validated wire record
-@byok-sdk/runtime	fileScopeGateBinding	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	fitsRpcFrame	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	formatToolAuthorizationDenial	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	freezeRuntimeAdapterDescriptor	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	grokVersionToken	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	inputPreparationCompilerOf	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	inputPreparationDigest	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	inputPreparationRuntimeIdentityString	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	isLoopbackProviderUrl	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	isMcpHttpServerConfig	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	isReplicaWriterLock	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	isReservedMcpServerName	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	isRuntimeExecutionFailure	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	isRuntimeStartupDisposalFailure	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	isScopedFileToolName	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	isSteerNotDeliveredError	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	isWireRuntimeId	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	mcpEventIdentities	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	mcpToolObservationFingerprint	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	modelApiUrl	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	nativeToolObservationFingerprint	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	normalizeProviderUrl	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	observeAdmissionDetection	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	observeRuntimeDetection	function	device	byok_device::runtimes::Runtimes	all	-	behavior first	open	-	aiphabee	Detects one adapter; Rust Runtimes holds the candidates: scan, choose, preparer, accounts, search tool
-@byok-sdk/runtime	offerSelection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	opencodeVersionToken	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	oversizeToolResult	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseControlStatusRuntimes	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseFileScopeDenial	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseMcpToolDescriptors	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	parseModelProviderProfile	function	device	byok_device::providers::Profile	all	-	new shape	open	-	aiphabee	Parses the flat stored TS profile; the Rust Profile {binding, provider, key} does not exist in TS
-@byok-sdk/runtime	parsePreparedAgentMemoryMode	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parsePreparedMemoryState	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parsePreparedPromptCommand	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseRuntimeObservations	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseSerializedFileScopeGrant	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseTerminalProjectionSelection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseToolAuthorizationCall	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseToolAuthorizationIpcConfig	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseToolAuthorizationPolicy	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	parseToolAuthorizationVerdict	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	piApiOf	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	piClampThinkingLevel	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	piCompatIssues	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	piSupportedThinkingLevels	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	pickPlainDataProperties	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	preparedAgentMemoryModeWithinCeiling	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	preparedAgentMemoryTools	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	preparedMemoryProjection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	preparedRequestContentIsTextOnly	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	preparedResultProjection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	preparedToolBindingDigest	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	preparedToolSurfaceObservationDigest	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	projectMcpTools	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	projectRuntimeBoundaryFailure	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	projectRuntimeObservation	function	runtime	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/runtime	projectRuntimeObservationWithUpgrade	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	providerAuthModesForAdapter	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	providerProfileRouteIssues	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	qualifiedMcpToolName	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	readFirstJsonlFrame	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	registerAdmissionDetect	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	replicaLockPath	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	resetReplica	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	resolveAdmittedMcpIdentity	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	resolvePiByokLauncherWith	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	resolveRuntimeVersionPolicy	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	rpcFrameByteLength	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeEnvironmentFor	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeEnvironmentPolicyIssues	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeFailureClassOf	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeNativeVersionRefusal	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeUnavailableForDetection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeUnavailableRetryable	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeUpgradeAdvice	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeVersionDetectionFields	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeVersionFloorRefusal	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	runtimeVersionPolicyProjection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	sandboxHint	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	sealRuntimeOperationManifest	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	serializeFileScopeGrant	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	servedModelName	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	sha256Hex	function	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	snapshotNativeInteractionHostOptions	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	snapshotPlainData	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	takeVerifiedDetection	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	taskRuntimeTarget	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	toolAuthorizationMode	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	toolAuthorizationResolver	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	toolAuthorizationUnavailableVerdict	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	validateInputPreparationLimits	function	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/runtime	validatePiByokLauncherConfig	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	validatePreparedAgentMemoryObservation	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	validateRuntimeDetectResult	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	versionPolicyConfigIssuesFor	function	runtime	-	-	-	internal	-	-	-	-
-@byok-sdk/runtime	withQueryDeadline	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime/provider-profile	MODEL_PROVIDER_ADAPTERS	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/runtime/provider-profile	MODEL_PROVIDER_KINDS	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/runtime/provider-profile	MODEL_PROVIDER_VENDOR_IDS	const	product	-	-	-	TypeScript only	-	-	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
@@ -2220,51 +1931,25 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/sealed-payload	parseMemberBundle	function	wire	byok_wire::member::MemberBundle::from_json	all	-	new shape	done	packages/wire/src/sealed-payload/member-bundle.ts#parseMemberBundle	-	Same checks. Takes a parsed value and returns undefined where Rust gives MemberError.
 @byok-sdk/worker	CopyPiRuntimeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	CopySdkNativeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/worker	ManagedRuntimeId	type	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	ManagedRuntimePointer	interface	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	ManagedRuntimeUnavailableError	class	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	PI_LAUNCHER_RUNTIME_ENTRIES	const	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	PI_PACKAGE_NAME	const	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/worker	PI_PROJECTED_KEY_ENV	const	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	PI_WORKER_IMAGE_MODELS	const	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	PiLauncherRuntimeEntry	type	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	PiRuntimeAssetForm	type	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	RuntimeAdaptersConfig	interface	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/worker	RuntimeInvocationHost	interface	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	SdkDistributionBin	interface	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	SdkDistributionBinRole	type	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	SdkPackagingFormat	type	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	SpawnFn	type	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/worker	assertPiLaunchArgs	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	buildPiPreparedArgs	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	buildPiProviderArgs	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	buildPiProviderProjection	function	worker	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/worker	buildRuntimeAdapters	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	buildRuntimeEnvironment	function	device	byok_device::environment::of_agents	all	-	new shape	open	-	-	Reads the login shell, applies policy and conflicts, sets NO_PROXY, gives a report; Rust ofAgents(env) only drops CLAUDECODE and BYOK_* names
-@byok-sdk/worker	checkExistingDurableReplica	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	copyPiRuntimeAssets	function	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	copySdkNativeAssets	function	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/worker	createPiInputPreparationCompiler	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	createRuntimeAdapters	function	worker	-	-	-	TypeScript only	-	-	aiphabee	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/worker	durableReplicaFiles	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	findRuntimeCommandOnPath	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	managedRuntimeDirectory	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	piProjectionProviderId	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	probeRuntimeVersion	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	resolveManagedRuntime	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	resolvePiByokLauncher	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	resolvePinnedPiRuntimeIdentity	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	resolveRuntimeInvocation	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	runBundledSubagentCommand	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	runNpmChild	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	runtimeInvocationHost	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	runtimeRelease	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	sdkDistributionManifest	const	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	sdkNativeAssetTargets	const	worker	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	sdkPackagingAssetLayout	const	worker	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	sdkPackagingFormats	const	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/worker	sdkPackagingTarget	function	worker	-	-	-	internal	-	-	-	-
-@byok-sdk/worker	withoutProviderCredentials	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker/agy	AgyAdapter	class	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker/agy	AgyAdapterOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker/agy	agyProbeTimeouts	const	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)

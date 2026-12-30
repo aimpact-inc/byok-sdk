@@ -4,26 +4,26 @@ import { constants, existsSync, promises as fs, readFileSync, realpathSync } fro
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { probeRuntimeVersion } from '@byok-sdk/worker';
+import { probeRuntimeVersion } from '@byok-sdk/worker/internal';
 import {
   type ManagedRuntimeId,
   type ManagedRuntimePointer,
   ManagedRuntimeUnavailableError,
   managedRuntimeDirectory,
   resolveManagedRuntime,
-} from '@byok-sdk/worker';
-import { withoutProviderCredentials } from '@byok-sdk/worker';
+} from '@byok-sdk/worker/internal';
+import { withoutProviderCredentials } from '@byok-sdk/worker/internal';
 import {
   type RuntimeInvocationHost,
   findRuntimeCommandOnPath,
   resolveRuntimeInvocation,
   runtimeInvocationHost,
-} from '@byok-sdk/worker';
+} from '@byok-sdk/worker/internal';
 import { acquirePathMutationGate } from '@byok-sdk/platform';
 import { ensureOwnedPrivateDirectory } from '@byok-sdk/platform/internal';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
-import type { UpgradeableRuntimeId } from '@byok-sdk/runtime';
-import { runtimeRelease } from '@byok-sdk/worker';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
+import type { UpgradeableRuntimeId } from '@byok-sdk/runtime/internal';
+import { runtimeRelease } from '@byok-sdk/worker/internal';
 
 const run = promisify(execFile);
 

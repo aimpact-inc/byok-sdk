@@ -1,4 +1,4 @@
-import { oversizeToolResult } from '@byok-sdk/runtime';
+import { oversizeToolResult } from '@byok-sdk/runtime/internal';
 import type { McpServerRequestId } from './dispatch.js';
 
 export function encodeToolResultFrame(

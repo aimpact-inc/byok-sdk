@@ -1,13 +1,13 @@
 import { record } from '../shared-rules.js';
 import {
   type NativeInteractionChannel,
-  NativeInteractionController,
   NativeInteractionError,
   type NativeInteractionHostOptions,
   type NativeInteractionIdentity,
   type NativeQuestion,
 } from '@byok-sdk/runtime';
-import { snapshotPlainData } from '@byok-sdk/runtime';
+import { NativeInteractionController } from '@byok-sdk/runtime/internal';
+import { snapshotPlainData } from '@byok-sdk/runtime/internal';
 
 export interface CodexNativeReply {
   respond(value: Record<string, unknown>, freeTextAnswers?: ReadonlyMap<string, string>): Promise<void>;

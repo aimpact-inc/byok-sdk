@@ -13,12 +13,10 @@ import { CODEX_MCP_TOOL_ALLOWLIST_REFUSAL, supportsCodexMcpToolAllowlist, withCo
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import { requireImageInput } from '../input-images.js';
 import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
-import { type RuntimeTaskInput, offerSelection } from '@byok-sdk/runtime';
-import {
-  type NativeInteractionChannel,
-  type NativeInteractionHostOptions,
-  snapshotNativeInteractionHostOptions,
-} from '@byok-sdk/runtime';
+import { type RuntimeTaskInput } from '@byok-sdk/runtime';
+import { offerSelection } from '@byok-sdk/runtime/internal';
+import { type NativeInteractionChannel, type NativeInteractionHostOptions } from '@byok-sdk/runtime';
+import { snapshotNativeInteractionHostOptions } from '@byok-sdk/runtime/internal';
 import { CodexNativeInteractions } from './native-interactions.js';
 import { type spawn as nodeSpawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -26,7 +24,6 @@ import path from 'node:path';
 import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/runtime';
 import {
   type MessageDraftDelta,
-  PolicyUnsupportedError,
   type PreparedRuntimeOperation,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
@@ -37,19 +34,20 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
+import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import {
   RuntimeExecutionFailure,
-  RuntimeStartupDisposalFailure,
   isRuntimeExecutionFailure,
   runtimeFailureClassOf,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
 import {
   bindVerifiedDetection,
   registerAdmissionDetect,
   takeVerifiedDetection,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
@@ -66,12 +64,12 @@ import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-execu
 import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import { CODEX_RUNTIME_CAPABILITIES } from './codex-capabilities.js';
 import { CODEX_VERSION_POLICY, codexVersionToken } from './codex-version.js';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
 import {
   resolveRuntimeVersionPolicy,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { codexUserMcpServerNames, verifyCodexUserMcpServersExcluded, withCodexUserMcpServersExcluded } from './agent-user-mcp-servers.js';
 import { assertCodexFileCredentials, createCodexAgentHome } from './agent-user-context.js';
 import { ownedRuntimeHomeLinksAvailable } from '../owned-runtime-home.js';
@@ -95,11 +93,8 @@ type CodexInstallation =
 const SUBSCRIPTION_REQUIRED = 'Codex subscription selection requires a ChatGPT login';
 type CodexLaunchInput = Parameters<NonNullable<PreparedRuntimeOperation['resolveRuntimeLaunch']>>[0];
 /** A Codex `sandbox_mode`, or `inherit` to pass no override so the user's `config.toml` applies. */
-import {
-  CODEX_SANDBOX_WITHOUT_ASKING,
-  type CodexSandboxSetting,
-  assertCodexSandboxSetting,
-} from '@byok-sdk/runtime';
+import { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/runtime';
+import { CODEX_SANDBOX_WITHOUT_ASKING } from '@byok-sdk/runtime/internal';
 
 export { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/runtime';
 

@@ -9,12 +9,9 @@ import {
   AGENT_MEMORY_MCP_SERVER_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
-} from '@byok-sdk/runtime';
-import {
-  type McpServerConfig,
-  type McpToolsetConnection,
-  isMcpHttpServerConfig,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { type McpServerConfig, type McpToolsetConnection } from '@byok-sdk/runtime';
+import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import { lookupMcpConnection } from '../toolset-registry.js';

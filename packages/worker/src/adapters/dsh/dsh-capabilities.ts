@@ -1,4 +1,5 @@
-import type { RuntimeCapabilities, RuntimeIsolationAbsentSources } from '@byok-sdk/runtime';
+import type { RuntimeCapabilities } from '@byok-sdk/runtime';
+import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
 
 /**
  * What the dsh adapter can do: the one authority for its descriptor, the wire

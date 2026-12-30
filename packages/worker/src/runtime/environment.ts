@@ -11,8 +11,8 @@ import {
   type RuntimeEnvironmentRemovalRule,
   type RuntimeEnvironmentReport,
   type RuntimeEnvironmentSource,
-  assertRuntimeEnvironmentPolicy,
 } from '@byok-sdk/runtime';
+import { assertRuntimeEnvironmentPolicy } from '@byok-sdk/runtime/internal';
 
 export {
   type RuntimeEnvironment,
@@ -22,8 +22,8 @@ export {
   type RuntimeEnvironmentRemovalRule,
   type RuntimeEnvironmentReport,
   type RuntimeEnvironmentSource,
-  assertRuntimeEnvironmentPolicy,
 } from '@byok-sdk/runtime';
+export { assertRuntimeEnvironmentPolicy } from '@byok-sdk/runtime/internal';
 
 /**
  * The environment of every child process of a task: the runtime CLI and the

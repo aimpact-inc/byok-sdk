@@ -3,8 +3,8 @@ import { AcpChildTurns } from '../acp-turn-buffer.js';
 import { toAcpTurnOutcome, type AcpTurnOutcome } from '../acp-dialect.js';
 import { BufferedToolUse } from '../buffered-tool-use.js';
 import type { AgentEvent } from '@byok-sdk/runtime';
-import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 /** Structural SPI: one complete kernel record of a DSH session. */
 export interface DshRecord {

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { RuntimeOperationManifest } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 const refuse = (reason: string) => new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
 // Claude matches excludes with picomatch after turning `\` into `/`, so glob

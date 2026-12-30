@@ -23,7 +23,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { connectMcpStdio } from '../daemon/remote-mcp-oauth';
-import { McpStdioClient } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps, resumeSession } from './fixtures/fresh-offer';
@@ -36,13 +36,12 @@ import {
   type RuntimeOperationStartInput,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import { type ToolAuthorizationDecision, type ToolReminder } from '@byok-sdk/runtime';
 import {
-  type ToolAuthorizationDecision,
   type ToolAuthorizationResolver,
-  type ToolReminder,
   parseToolAuthorizationPolicy,
   toolAuthorizationResolver,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationTask } from '../../../runtime/src/tool-authorization.js';
 
 const unusedBlobClient: BlobResolver = {

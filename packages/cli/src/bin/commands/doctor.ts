@@ -6,9 +6,9 @@ import {
   type DoctorDiagnostics,
   type OperationalHealthFixResult,
 } from '../../diagnostics/diagnostics.js';
-import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker';
+import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import { resolveStoreDir } from '../config.js';
-import { serviceLogDir } from '@byok-sdk/device';
+import { serviceLogDir } from '@byok-sdk/device/internal';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
 import { formatAgentHomeLeaseLines, formatRuntimeEnvironmentLines, formatRuntimeExecutable, formatRunWithoutAsking, formatRuntimeUpgrade, formatUnsupportedRuntimeVersion, formatServiceEnvironment } from '../../diagnostics/format.js';
 import { repairDeviceEnrollmentMetadata, DeviceMetadataRepairError, resetDeviceCursor, DeviceCursorResetError } from '../../diagnostics/device-doctor.js';

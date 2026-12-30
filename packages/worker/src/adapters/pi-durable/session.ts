@@ -9,7 +9,7 @@ import { serializePiHostConfig } from '../pi/runtime-host-binding.js';
 import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
 import { PiRpcClient, type SpawnFn } from '../pi/rpc-client.js';
 import { untilStartAborted } from '../pi/start-signal.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { admitReplica, resetReplica } from './replica.js';
 import { DurableRecovery } from './recovery.js';

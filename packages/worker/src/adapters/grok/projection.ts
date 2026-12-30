@@ -6,7 +6,7 @@ import {
   type McpEventIdentities,
   mcpEventIdentities,
   resolveAdmittedMcpIdentity,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { AcpRecord } from '../acp-types.js';
 import type { McpToolsetToolObservation, MessageDraftDelta } from '@byok-sdk/runtime';
 

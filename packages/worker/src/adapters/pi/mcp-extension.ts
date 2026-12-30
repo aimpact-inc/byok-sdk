@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { ExtensionAPI, ExtensionFactory } from '@earendil-works/pi-coding-agent';
-import { type McpToolProjection, projectMcpTools } from '@byok-sdk/runtime';
+import { type McpToolProjection, projectMcpTools } from '@byok-sdk/runtime/internal';
 import { createPiMcpTools, type PiMcpToolNaming } from './mcp-tools.js';
 import {
   McpServerPool,
@@ -9,7 +9,7 @@ import {
 } from './mcp-server-pool.js';
 import { BYOK_PI_MCP_CONFIG_PATH } from './mcp-config.js';
 import { isReservedMcpServerName } from '@byok-sdk/runtime';
-import { compareCodeUnits } from '@byok-sdk/runtime';
+import { compareCodeUnits } from '@byok-sdk/runtime/internal';
 
 /**
  * The SDK's own Pi MCP extension, built on the shared core (`../../mcp/`).

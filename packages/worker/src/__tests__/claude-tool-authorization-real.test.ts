@@ -11,8 +11,8 @@ import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
   type ToolCall,
-  createAutoToolAuthorizationGate,
 } from '@byok-sdk/runtime';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import type { Session } from '@byok-sdk/runtime';
 import { startPreparedOperation } from './fixtures/prepared-operation';

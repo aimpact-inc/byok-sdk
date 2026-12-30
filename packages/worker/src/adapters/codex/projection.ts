@@ -1,7 +1,8 @@
 import { BASE_CONTENT_TYPES as contentTypes, mcpCallToolResultOutput, objectRecord as record, projectedServiceTier } from '../shared-rules.js';
 import path from 'node:path';
-import type { AgentEvent, HarnessTodoTool } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import type { AgentEvent } from '@byok-sdk/runtime';
+import type { HarnessTodoTool } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { MessageDraftDelta } from '@byok-sdk/runtime';
 
 /** Structural SPI: complete kernel records enter here from the published npm OAR Codex session. */

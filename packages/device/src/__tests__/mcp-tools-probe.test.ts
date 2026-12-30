@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { McpAuthorityError, probeMcpServerTools } from '../daemon/mcp-tools-probe';
-import { MCP_OBSERVATION_MAX_STDOUT_BYTES } from '@byok-sdk/runtime';
+import { MCP_OBSERVATION_MAX_STDOUT_BYTES } from '@byok-sdk/runtime/internal';
 import { testRuntimeEnv } from './fixtures/runtime-env';
 import type { McpStdioServerConfig } from '@byok-sdk/runtime';
 

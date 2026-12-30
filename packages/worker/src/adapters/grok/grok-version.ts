@@ -12,4 +12,4 @@ export const GROK_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_GROK_VERSION,
 });
 
-export { grokVersionToken } from '@byok-sdk/runtime';
+export { grokVersionToken } from '@byok-sdk/runtime/internal';

@@ -29,14 +29,11 @@ import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { DaemonConfigIssue } from '../config-schema/validate.js';
 import { type HarnessInfo } from '@byok-sdk/wire';
 import { HarnessIdSchema } from '@byok-sdk/wire/internal';
-import {
-  type RuntimeObservation,
-  detectedRuntimeCapabilities,
-  observeRuntimeDetection,
-} from '@byok-sdk/runtime';
-import { projectRuntimeObservationWithUpgrade } from '@byok-sdk/runtime';
-import { runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '@byok-sdk/runtime';
-import { runtimeVersionPolicyProjection } from '@byok-sdk/runtime';
+import { type RuntimeObservation, observeRuntimeDetection } from '@byok-sdk/runtime';
+import { detectedRuntimeCapabilities } from '@byok-sdk/runtime/internal';
+import { projectRuntimeObservationWithUpgrade } from '@byok-sdk/runtime/internal';
+import { runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '@byok-sdk/runtime/internal';
+import { runtimeVersionPolicyProjection } from '@byok-sdk/runtime/internal';
 import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';
 import { type AgentContentReadSurface, type AgentContentReadPolicySelection, AGENT_CONTENT_READ_CAPABILITIES, createAgentContentReadPolicy, type AgentContentReadPolicy } from '../agent-content-read.js';
 import { DEVICE_ASSERTION_MAX_TTL_MS } from '@byok-sdk/wire';

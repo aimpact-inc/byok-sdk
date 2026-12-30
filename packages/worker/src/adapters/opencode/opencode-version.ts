@@ -1,7 +1,7 @@
 import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
-import { compareRuntimeSemver } from '@byok-sdk/runtime';
+import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
 
-export { opencodeVersionToken } from '@byok-sdk/runtime';
+export { opencodeVersionToken } from '@byok-sdk/runtime/internal';
 
 /** Each supported OpenCode major has its own native ACP compatibility floor. */
 export function opencodeVersionUnsupported(version: string): { installedVersion: string; requiredVersion: string } | undefined {

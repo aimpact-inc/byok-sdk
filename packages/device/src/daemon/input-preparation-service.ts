@@ -1,45 +1,47 @@
 import { awaitAdmission } from './admission-wait.js';
 import { TerminalProjectionSelectionSchema } from '@byok-sdk/wire';
-import { preparedAgentMemoryModeWithinCeiling } from '@byok-sdk/runtime';
+import { preparedAgentMemoryModeWithinCeiling } from '@byok-sdk/runtime/internal';
 import { type PreparedAgentMemoryMode, PreparedAgentMemoryModeSchema } from '@byok-sdk/wire/internal';
+import {
+  type InputPreparationAuthorityGrantV1,
+  type InputPreparationAuthorityResolver,
+  type InputPreparationCounterAdapter,
+  type InputPreparationCounterProviderEvidenceV1,
+  type InputPreparationCounterResultV1,
+  type InputPreparationCounterTargetV1,
+  type InputPreparationLimitsPolicyV1,
+  type InputPreparationRuntimeIdentityV1,
+  type InputPreparationScopeClaimV1,
+} from '@byok-sdk/runtime';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECEIPT_FORMAT,
   INPUT_PREPARATION_VERSION,
-  type InputPreparationAuthorityGrantV1,
-  type InputPreparationAuthorityResolver,
   type InputPreparationBindingV1,
   type InputPreparationCancelParamsV1,
-  type InputPreparationCounterAdapter,
   type InputPreparationCounterEvidenceV1,
-  type InputPreparationCounterProviderEvidenceV1,
-  type InputPreparationCounterResultV1,
-  type InputPreparationCounterTargetV1,
   type InputPreparationErrorCodeV1,
-  type InputPreparationLimitsPolicyV1,
   type InputPreparationLookupParamsV1,
   type InputPreparationReadinessReasonV1,
   type InputPreparationReceiptV1,
   type InputPreparationRequestV1,
-  type InputPreparationRuntimeIdentityV1,
-  type InputPreparationScopeClaimV1,
   canonicalInputPreparationJson,
   inputPreparationDigest,
   inputPreparationRuntimeIdentityString,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { type InputPreparationCompiler } from '@byok-sdk/runtime';
 import {
   InputPreparationCompileError,
-  type InputPreparationCompiler,
   InputPreparationRuntimeIdentityError,
   SUPPORTED_PREPARED_COMPILER_VERSION,
   preparedRequestContentIsTextOnly,
-} from '@byok-sdk/runtime';
-import { PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand } from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand } from '@byok-sdk/runtime/internal';
 // The SDK owns the single-frame bound: official Pi 1.0.4 reads stdin without
 // one, so this send-side check is the only thing that keeps an oversized frame
 // off the peer. `util/rpc-frame.ts` is the one authority for the cap and the
 // length function.
-import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime';
+import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime/internal';
 import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 import type {
   PreparedToolSurface,

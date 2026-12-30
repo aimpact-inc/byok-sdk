@@ -4,7 +4,7 @@ import type { Socket } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { AsyncQueue } from '../../util/async-queue.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { RuntimeInputImage, RuntimeTaskInput } from '@byok-sdk/runtime';
 import type { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import type { CredentialRedactor } from '../../runtime/credential-redactor.js';

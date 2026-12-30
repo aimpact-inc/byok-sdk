@@ -5,14 +5,14 @@ import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version.js';
 import { MINIMUM_GROK_VERSION } from '../adapters/grok/grok-version.js';
 import { MINIMUM_OPENCODE_VERSION } from '../adapters/opencode/opencode-version.js';
 import { checkSuggestedVersion, type SuggestedRuntimeVersionAdvice, type SuggestedRuntimeVersionsManifest } from './oar-suggested-versions.js';
-import { RUNTIME_UPGRADE_SPECS, type UpgradeableRuntimeId } from '@byok-sdk/runtime';
+import { RUNTIME_UPGRADE_SPECS, type UpgradeableRuntimeId } from '@byok-sdk/runtime/internal';
 
+export { type RuntimeUpgradeAdvice } from '@byok-sdk/runtime';
 export {
-  type RuntimeUpgradeAdvice,
   type UpgradeableRuntimeId,
   projectRuntimeObservationWithUpgrade,
   runtimeUpgradeAdvice,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 export {
   SUGGESTED_RUNTIME_VERSIONS_URL,

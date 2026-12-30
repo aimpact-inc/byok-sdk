@@ -12,7 +12,7 @@ import {
   sealRuntimeOperationManifest,
 } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 interface WorkerPlan {
   complete?: boolean;

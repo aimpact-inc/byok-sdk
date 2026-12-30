@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { sdkPackagingTarget } from '@byok-sdk/worker';
+import { sdkPackagingTarget } from '@byok-sdk/worker/internal';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 
 export interface SdkHostingOptions {

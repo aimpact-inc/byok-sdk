@@ -1,4 +1,5 @@
-import { type RuntimeTaskInput, offerSelection } from '@byok-sdk/runtime';
+import { type RuntimeTaskInput } from '@byok-sdk/runtime';
+import { offerSelection } from '@byok-sdk/runtime/internal';
 import { isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import { projectPiMcpEnvironment } from '../../adapters/pi/mcp-environment';
 import { testExecutionScratch } from '../../../../platform/src/__tests__/fixtures/execution-scratch';

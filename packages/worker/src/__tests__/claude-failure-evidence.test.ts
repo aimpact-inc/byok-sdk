@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ClaudeFailureEvidence } from '../adapters/claude/failure-evidence';
 import type { ClaudeStreamMessage } from '../adapters/claude/projection';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 const RESETS_AT_SECONDS = 1_792_832_400;
 const RESETS_AT = new Date(RESETS_AT_SECONDS * 1000).toISOString();

@@ -13,7 +13,7 @@ import {
   type AdapterCapabilityFixture,
 } from '../../../runtime/src/__tests__/fixtures/adapter-capability-conformance';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import { taskRuntimeTarget } from '@byok-sdk/runtime';
+import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
 
 type QualifiedRuntime = 'claude' | 'codex' | 'grok';
 

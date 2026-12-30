@@ -2,9 +2,9 @@
 // approvals, artifacts and the terminal.
 import { type AgentEvent, type BlobRef, createEnvelope } from '@byok-sdk/wire';
 import { SEALED_SPLIT_TABLE } from '@byok-sdk/wire/internal';
-import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime';
-import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
-import { classifyToolCall, describeHighRiskToolCall } from '@byok-sdk/runtime';
+import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { classifyToolCall, describeHighRiskToolCall } from '@byok-sdk/runtime/internal';
 import { DEFAULT_ARTIFACT_LIMITS, readArtifactBytes } from '../artifact-read.js';
 import { spillOversizedEvent } from '../event-spill.js';
 import { ProgressEventTooLargeError } from '../progress-batcher.js';

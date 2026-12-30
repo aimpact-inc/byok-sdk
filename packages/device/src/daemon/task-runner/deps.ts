@@ -7,19 +7,14 @@ import type {
   TaskOfferPlainPayload,
 } from '@byok-sdk/wire';
 import type { AgentHomeManager, AgentRef } from '../../agent-home.js';
-import type { FileScopeAudit } from '@byok-sdk/runtime';
-import type {
-  InputPreparationBindingV1,
-  InputPreparationRuntimeIdentityV1,
-} from '@byok-sdk/runtime';
+import type { FileScopeAudit } from '@byok-sdk/runtime/internal';
+import type { InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
+import type { InputPreparationBindingV1 } from '@byok-sdk/runtime/internal';
 import type { McpServerObservation } from '@byok-sdk/runtime';
 import type { LocalAgentReleaseIdentity } from '../../release-identity.js';
 import type { RuntimeDisposalStage } from '@byok-sdk/platform';
-import type {
-  ToolAuthorizationDecision,
-  ToolAuthorizationResolver,
-  ToolReminder,
-} from '@byok-sdk/runtime';
+import type { ToolAuthorizationDecision, ToolReminder } from '@byok-sdk/runtime';
+import type { ToolAuthorizationResolver } from '@byok-sdk/runtime/internal';
 import type { McpServerConfig, McpStdioServerConfig, RuntimeAdapter } from '@byok-sdk/runtime';
 import type { AgentEgressController } from '../agent-egress-controller.js';
 import type { AgentMemoryCommitStore } from '../agent-memory-commit.js';
