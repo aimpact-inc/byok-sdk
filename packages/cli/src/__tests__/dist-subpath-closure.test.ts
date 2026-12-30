@@ -16,11 +16,33 @@ function staticImports(source: string): string[] {
   });
 }
 
+function closureSources(entryPath: string): { readonly file: string; readonly source: string }[] {
+  const seen = new Set<string>();
+  const out: { readonly file: string; readonly source: string }[] = [];
+  const visit = (file: string): void => {
+    const resolved = path.resolve(file);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    const source = readFileSync(resolved, 'utf8');
+    out.push({ file: resolved, source });
+    for (const spec of staticImports(source)) {
+      if (spec.startsWith('./') || spec.startsWith('../')) {
+        visit(path.resolve(path.dirname(resolved), spec));
+      }
+    }
+  };
+  visit(entryPath);
+  return out;
+}
+
 describe('client build and private lazy entry boundaries', () => {
-  it('keeps splitting false and requires the built dist', () => {
+  it('keeps splitting false for standalone entries and requires the built dist', () => {
     const config = readFileSync(path.join(PACKAGE_ROOT, 'tsup.config.ts'), 'utf8');
-    expect(config).toMatch(/\bsplitting\s*:\s*false\b/);
-    expect(config).not.toMatch(/\bsplitting\s*:\s*true\b/);
+    // Only the [src/index.ts, src/internal.ts] pair may split a shared chunk; standalone
+    // adapter/host/relay/subagent entries must keep splitting: false.
+    expect(config.match(/\bsplitting\s*:\s*true\b/g)).toHaveLength(1);
+    expect(config).toMatch(/entry:\s*\["src\/index\.ts","src\/internal\.ts"\][\s\S]*?\bsplitting\s*:\s*true\b/);
+    expect(config.match(/\bsplitting\s*:\s*false\b/g)).toHaveLength(2);
     expect(existsSync(path.join(DIST, 'index.js'))).toBe(true);
   });
 
@@ -35,9 +57,15 @@ describe('client build and private lazy entry boundaries', () => {
       expect(resolved.startsWith(DIST + path.sep)).toBe(true);
       expect(existsSync(resolved)).toBe(true);
     }
-    const root = readFileSync(path.join(DIST, 'index.js'), 'utf8');
-    expect(staticImports(root).filter(name => name.includes('@earendil-works/'))).toEqual([]);
-    expect(root).toMatch(/import\(["']#byok-pi-runtime-host["']\)/);
+    const rootClosure = closureSources(path.join(DIST, 'index.js'));
+    const internalClosure = closureSources(path.join(DIST, 'internal.js'));
+    for (const { source } of [...rootClosure, ...internalClosure]) {
+      expect(staticImports(source).filter(name => name.includes('@earendil-works/'))).toEqual([]);
+    }
+    // `runBundledSubagentCommand` moved to `@byok-sdk/worker/internal` in #3610 PR 1, so the
+    // lazy `#byok-pi-runtime-host` import lives in the `internal.js` closure (not `index.js`).
+    const internalCombined = internalClosure.map(({ source }) => source).join('\n');
+    expect(internalCombined).toMatch(/import\(["']#byok-pi-runtime-host["']\)/);
   });
 
   it('loads pi-subagents and TypeBox from installed packages, ships the child gate entry, and leaves no build metadata in dist', () => {
@@ -73,8 +101,9 @@ describe('client build and private lazy entry boundaries', () => {
     expect(manifest.files).toContain('dist');
     expect(existsSync(path.join(DIST, 'bin/pi-todo-runtime.d.ts'))).toBe(true);
     const host = readFileSync(path.join(DIST, 'bin/pi-runtime-host.js'), 'utf8');
-    const root = readFileSync(path.join(DIST, 'index.js'), 'utf8');
-    for (const source of [host, root]) {
+    const rootClosure = closureSources(path.join(DIST, 'index.js'));
+    const internalClosure = closureSources(path.join(DIST, 'internal.js'));
+    for (const source of [host, ...rootClosure.map(entry => entry.source), ...internalClosure.map(entry => entry.source)]) {
       expect(staticImports(source).filter(name => /pi-todo-runtime|rpiv-todo|rpiv-i18n/.test(name))).toEqual([]);
       expect(source).not.toContain('rpiv-i18n.runtime');
     }
