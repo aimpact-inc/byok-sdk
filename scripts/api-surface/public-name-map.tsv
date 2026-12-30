@@ -2403,7 +2403,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::DedupDecision	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::DeliveryPolicy	all	-	Rust only	-	-	-	#3602
 -	-	constant	bot-collaboration	byok_bot_collaboration::rules::MAX_WORKING_STATE_BYTES	all	-	Rust only	-	-	-	#3602
--	-	constant	bot-collaboration	byok_bot_collaboration::rules::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	bot-collaboration	byok_bot_collaboration::rules::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	MOST_RESIDENT_BYTES of wire has the value.
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::MemoryEntryRef	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::MemoryOriginAnchor	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::MemoryPartition	all	-	Rust only	-	-	-	not in TypeScript
@@ -2458,7 +2458,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::inherit_work_class	all	-	Rust only	-	-	-	#3603
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::AnchorError	all	-	Rust only	-	-	-	language
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::DedupDecision	all	-	Rust only	-	-	-	not in TypeScript
--	-	constant	bot-collaboration	byok_bot_collaboration::rules::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	bot-collaboration	byok_bot_collaboration::rules::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	MOST_RESIDENT_BYTES of wire has the value.
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryEntryRef	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryOriginAnchor	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryPartition	all	-	Rust only	-	-	-	not in TypeScript
@@ -2540,7 +2540,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	device	byok_device::accounts::sign_in_url	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::assertions::AssertionError	all	-	Rust only	-	-	-	language
 -	-	struct	device	byok_device::assertions::BadAudience	all	-	Rust only	-	-	-	language
--	-	constant	device	byok_device::assertions::LIFETIME	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::assertions::LIFETIME	all	-	Rust only	-	-	-	DEVICE_ASSERTION_DEFAULT_TTL_MS of wire has the value.
 -	-	struct	device	byok_device::assertions::TaskAssertions	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::blobs::BlobError	all	-	Rust only	-	-	-	language
 -	-	trait	device	byok_device::blobs::Download	all	-	Rust only	-	-	-	#3610
@@ -2556,7 +2556,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::executions::Executions	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::executions::MESSAGE_REFUSED	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::executions::MOST_OUTPUT_BYTES	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::executions::MOST_USAGES	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::executions::MOST_USAGES	all	-	Rust only	-	-	-	TERMINAL_INFERENCE_USAGE_MAX_STEPS of wire has the value.
 -	-	struct	device	byok_device::executions::MemoryEvidence	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::executions::NoTurn	all	-	Rust only	-	-	-	#3610
 -	-	trait	device	byok_device::executions::Outbox	all	-	Rust only	-	-	-	#3610
@@ -2600,7 +2600,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::identity::StoredPairing	all	-	Rust only	-	-	-	#3610
 -	-	function	device	byok_device::identity::forget	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::images::Images	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::images::MOST_IMAGE_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::images::MOST_IMAGE_BYTES	all	-	Rust only	-	-	-	MOST_IMAGE_BYTES of wire, internal, has the value.
 -	-	enum	device	byok_device::mailbox::Answer	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::mailbox::Incoming	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::mailbox::Lost	all	-	Rust only	-	-	-	language
@@ -2610,7 +2610,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	trait	device	byok_device::mailbox::Transport	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::memory::MAX_BACKUPS	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	device	byok_device::memory::MAX_BACKUP_BYTES	all	-	Rust only	-	-	-	not in TypeScript
--	-	constant	device	byok_device::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::memory::MOST_RESIDENT_BYTES	all	-	Rust only	-	-	-	MOST_RESIDENT_BYTES of wire has the value.
 -	-	enum	device	byok_device::memory::MemoryAccess	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::memory::MemoryBackupStore	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	device	byok_device::memory::MemoryIndex	all	-	Rust only	-	-	-	not in TypeScript
@@ -2656,7 +2656,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::plugins::PluginSkill	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::plugins::Plugins	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	device	byok_device::preparations::DEFAULT_ARTIFACT_TTL	all	-	Rust only	-	-	-	not in TypeScript
--	-	constant	device	byok_device::preparations::INPUT_PREPARATION_CAPABILITY	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::preparations::INPUT_PREPARATION_CAPABILITY	all	-	Rust only	-	-	-	A capability constant of wire has the value.
 -	-	enum	device	byok_device::preparations::PreparationError	all	-	Rust only	-	-	-	language
 -	-	trait	device	byok_device::preparations::PreparationReceipts	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::preparations::PreparationUploadError	all	-	Rust only	-	-	-	language
@@ -2701,7 +2701,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	constant	device	byok_device::tasks::CAPABILITIES	all	-	Rust only	-	-	-	#3610
 -	-	constant	device	byok_device::tasks::MOST_TRIES	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	device	byok_device::tasks::REPORT_REFUSED	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::tasks::SEALED_CAPABILITY	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::tasks::SEALED_CAPABILITY	all	-	Rust only	-	-	-	SEALED_CONTENT_CAPABILITY of wire has the value.
 -	-	struct	device	byok_device::tasks::TaskOutbox	all	-	Rust only	-	-	-	#3610
 -	-	function	device	byok_device::tasks::capabilities	all	-	Rust only	-	-	-	#3610
 -	-	function	device	byok_device::tasks::capabilities_with_prepared	all	-	Rust only	-	-	-	#3610
@@ -2709,7 +2709,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::toolsets::RemoteToolset	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::toolsets::StdioTaskTools	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::toolsets::StdioToolset	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::toolsets::TASK_CONTEXT_CAPABILITY	all	-	Rust only	-	-	-	#3609
+-	-	constant	device	byok_device::toolsets::TASK_CONTEXT_CAPABILITY	all	-	Rust only	-	-	-	TASK_CONTEXT_CAPABILITY of wire, internal, has the value.
 -	-	struct	device	byok_device::toolsets::TaskRight	all	-	Rust only	-	-	-	language
 -	-	struct	device	byok_device::toolsets::TaskTools	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::worker::WorkerRuntime	all	-	Rust only	-	-	-	not in TypeScript
@@ -2779,10 +2779,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	kernel	byok_kernel::preparation::decide_record	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	kernel	byok_kernel::preparation::is_permanent_host_error	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	kernel	byok_kernel::retention::TooShort	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::directory::Directory	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::directory::Directory	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::directory::DirectoryId	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::directory::DirectoryLock	all	-	Rust only	-	-	-	#3609
--	-	struct	platform	byok_platform::directory::FileVersion	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::directory::DirectoryLock	all	-	Rust only	-	-	-	#3610
+-	-	struct	platform	byok_platform::directory::FileVersion	all	-	Rust only	-	-	-	#3610
 -	-	enum	platform	byok_platform::directory::Kind	all	-	Rust only	-	-	-	language
 -	-	enum	platform	byok_platform::directory::ReplaceError	all	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::directory::links	all	-	Rust only	-	-	-	language
@@ -2790,17 +2790,17 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	platform	byok_platform::login_shell::LoginShellError	linux,macos	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::machine::host_name	all	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::machine::ignores_hangup	linux,macos	-	Rust only	-	-	-	not in TypeScript
--	-	function	platform	byok_platform::machine::machine_id	all	-	Rust only	-	-	-	#3609
+-	-	function	platform	byok_platform::machine::machine_id	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::output::Output	all	-	Rust only	-	-	-	language
 -	-	enum	platform	byok_platform::output::Stream	all	-	Rust only	-	-	-	language
--	-	constant	platform	byok_platform::process_tree::LOOK_EVERY	all	-	Rust only	-	-	-	#3609
+-	-	constant	platform	byok_platform::process_tree::LOOK_EVERY	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::process_tree::NotProven	all	-	Rust only	-	-	-	language
 -	-	struct	platform	byok_platform::process_tree::Pipes	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::process_tree::ProcessTrees	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::process_tree::ProcessTrees	all	-	Rust only	-	-	-	#3610
 -	-	struct	platform	byok_platform::process_tree::Root	all	-	Rust only	-	-	-	language
 -	-	enum	platform	byok_platform::process_tree::SpawnError	all	-	Rust only	-	-	-	language
--	-	struct	platform	byok_platform::service::Installed	all	-	Rust only	-	-	-	#3609
--	-	constant	platform	byok_platform::service::STOP_WITHIN_SECONDS	all	-	Rust only	-	-	-	#3609
+-	-	struct	platform	byok_platform::service::Installed	all	-	Rust only	-	-	-	#3610
+-	-	constant	platform	byok_platform::service::STOP_WITHIN_SECONDS	all	-	Rust only	-	-	-	#3610
 -	-	enum	platform	byok_platform::service::ServiceError	all	-	Rust only	-	-	-	language
 -	-	function	platform	byok_platform::shell::bash	all	-	Rust only	-	-	-	#3610
 -	-	function	platform	byok_platform::shell::exit_code	all	-	Rust only	-	-	-	language
