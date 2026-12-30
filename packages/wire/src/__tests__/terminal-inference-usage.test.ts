@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMessage } from '../codec';
-import { EnvelopeValidationError } from '../errors';
+import { PayloadError } from '../errors';
 import { TERMINAL_INFERENCE_USAGE_MAX_STEPS } from '../messages-task-terminal';
 import { tokensOfTerminalUsage } from '../terminal-usage';
 import { VERSION } from '../version';
@@ -74,7 +74,7 @@ describe('TerminalInferenceUsage terminal payload contract', () => {
     ['malformed timestamp', { ...usage, reportedAt: 'not-a-timestamp' }],
   ])('rejects %s on every terminal variant', (_label, invalidUsage) => {
     for (const type of ['task.complete', 'task.fail', 'task.cancelled'] as const) {
-      expect(() => parseMessage(terminal(type, invalidUsage))).toThrow(EnvelopeValidationError);
+      expect(() => parseMessage(terminal(type, invalidUsage))).toThrow(PayloadError);
     }
   });
 });

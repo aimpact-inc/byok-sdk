@@ -9,6 +9,7 @@ import {
   AGENT_EGRESS_RELIABLE_ACK_CAPABILITY,
 } from '../capability-constants';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from '../codec';
+import { PayloadError } from '../errors';
 import { CAPABILITY_FLAGS } from '../version';
 
 const AGENT_REF = { agentId: 'agent-protocol', profileRevision: 'profile-protocol' } as const;
@@ -68,7 +69,7 @@ describe('Agent egress typed wire contract', () => {
       ...acknowledgement,
       payload: { ...acknowledgement.payload, invented: 'fallback' },
     };
-    expect(() => parseMessage(malformed)).toThrow(/failed validation/u);
+    expect(() => parseMessage(malformed)).toThrow(PayloadError);
   });
 
   it('requires policy consumption on the Agent offer and keeps reliable payload content opaque', () => {
@@ -101,7 +102,7 @@ describe('Agent egress typed wire contract', () => {
         byteCount: 5,
         extra: 'not permitted',
       } as never),
-    ).toThrow(/invalid envelope/u);
+    ).toThrow(PayloadError);
   });
 
   it('keeps exact resume sessionRef required while the fresh session carries none', () => {
@@ -130,7 +131,7 @@ describe('Agent egress typed wire contract', () => {
         } as never,
         { taskId: 'task-egress-resume-missing-session', seq: 34 },
       ),
-    ).toThrow(/invalid envelope/u);
+    ).toThrow(PayloadError);
     expect(() =>
       createEnvelope(
         'task.offer',
@@ -143,7 +144,7 @@ describe('Agent egress typed wire contract', () => {
         } as never,
         { taskId: 'task-egress-resume-missing-session-ref', seq: 34 },
       ),
-    ).toThrow(/invalid envelope/u);
+    ).toThrow(PayloadError);
     expect(() =>
       createEnvelope(
         'task.offer',
@@ -156,7 +157,7 @@ describe('Agent egress typed wire contract', () => {
         } as never,
         { taskId: 'task-egress-fresh-forbidden-session', seq: 35 },
       ),
-    ).toThrow(/invalid envelope/u);
+    ).toThrow(PayloadError);
     expect(() =>
       createEnvelope(
         'task.offer',
@@ -168,7 +169,7 @@ describe('Agent egress typed wire contract', () => {
         } as never,
         { taskId: 'task-egress-fresh-missing-policy', seq: 36 },
       ),
-    ).toThrow(/invalid envelope/u);
+    ).toThrow(PayloadError);
   });
 
   it('requires product actor, caller MIME, and explicit decode mode without normalizing local denial reasons', () => {
@@ -189,6 +190,6 @@ describe('Agent egress typed wire contract', () => {
         } as never,
         { seq: 33 },
       ),
-    ).toThrow(/invalid envelope/u);
+    ).toThrow(PayloadError);
   });
 });

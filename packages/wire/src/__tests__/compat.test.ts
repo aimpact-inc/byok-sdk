@@ -15,7 +15,7 @@ import {
 } from '../capability-constants';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from '../codec';
 import { EnvelopeSchema, isServerToDaemonType } from '../envelope';
-import { EnvelopeValidationError, UnknownMessageTypeError } from '../errors';
+import { type DecodeCause, DecodeError, PayloadError } from '../errors';
 import { MESSAGE_PAYLOAD_SCHEMAS, MESSAGE_TYPES, type MessageType } from '../messages';
 import { offerSelectionViolation } from '../messages-task-offer';
 import { readTaskFailure } from '../messages-task-terminal';
@@ -133,24 +133,21 @@ function undecodedEntries(line: HttpCorpusLine, decoded: Record<string, unknown>
   return entries;
 }
 
-/**
- * A retired-major line is rejected on its protocol version. A type a later
- * major removed (v4: the handshake answer and the runtime-only offers) is unknown to the
- * current decoder before its version is read.
- */
-function expectRetiredMajorRejected(line: CorpusLine, message: string): void {
-  let error: unknown;
+/** What a decode throws, or `undefined`. */
+function errorOf(decode: () => unknown): unknown {
   try {
-    decodeEnvelope(line.raw);
-  } catch (caught) {
-    error = caught;
+    decode();
+    return undefined;
+  } catch (error) {
+    return error;
   }
-  if (!MESSAGE_TYPES.includes(line.type)) {
-    expect(error, message).toBeInstanceOf(UnknownMessageTypeError);
-    return;
-  }
-  expect(error, message).toBeInstanceOf(EnvelopeValidationError);
-  expect((error as EnvelopeValidationError).issues.issues.some((issue) => issue.path[0] === 'v')).toBe(true);
+}
+
+/** The version is read before the type and the payload, so a line of another major is refused for its version. */
+function expectVersionRejected(decode: () => unknown, message?: string): void {
+  const error = errorOf(decode);
+  expect(error, message).toBeInstanceOf(DecodeError);
+  expect((error as DecodeError).code, message).toBe('version' satisfies DecodeCause);
 }
 
 // ---------------------------------------------------------------------------
@@ -197,7 +194,7 @@ describe('compat: retired v2 evidence is frozen', () => {
 describe('compat: the current decoder rejects every v2 envelope on its protocol version', () => {
   it.each(v2Corpus.map((line) => [line.index + 1, line.type, line] as const))(
     'v2 line %i (%s) is rejected at the retired wire-major boundary',
-    (_n, _type, line) => expectRetiredMajorRejected(line, 'there is no v2 reader'),
+    (_n, _type, line) => expectVersionRejected(() => decodeEnvelope(line.raw), 'there is no v2 reader'),
   );
 
   it.each(v2HttpCorpus.filter(carriesEnvelopes).map((line) => [line.index + 1, line.surface, line] as const))(
@@ -212,14 +209,7 @@ describe('compat: the current decoder rejects every v2 envelope on its protocol 
       // The page carries its entries undecoded; each v2 entry is rejected on its own.
       expect(entries.length).toBeGreaterThan(0);
       for (const entry of entries) {
-        let error: unknown;
-        try {
-          parseMessage(entry);
-        } catch (caught) {
-          error = caught;
-        }
-        expect(error, 'there is no v2 reader').toBeInstanceOf(EnvelopeValidationError);
-        expect((error as EnvelopeValidationError).issues.issues.some((issue) => issue.path[0] === 'v')).toBe(true);
+        expectVersionRejected(() => parseMessage(entry), 'there is no v2 reader');
       }
     },
   );
@@ -263,7 +253,7 @@ describe('compat: retired v3 evidence is frozen', () => {
 describe('compat: the current decoder rejects every v3 envelope on its protocol version', () => {
   it.each(v3Corpus.map((line) => [line.index + 1, line.type, line] as const))(
     'v3 line %i (%s) is rejected at the retired wire-major boundary',
-    (_n, _type, line) => expectRetiredMajorRejected(line, 'there is no v3 reader'),
+    (_n, _type, line) => expectVersionRejected(() => decodeEnvelope(line.raw), 'there is no v3 reader'),
   );
 
   it.each(v3HttpCorpus.filter(carriesEnvelopes).map((line) => [line.index + 1, line.surface, line] as const))(
@@ -320,7 +310,7 @@ describe('compat: retired v4 evidence is frozen', () => {
 describe('compat: the current decoder rejects every v4 envelope on its protocol version', () => {
   it.each(v4Corpus.map((line) => [line.index + 1, line.type, line] as const))(
     'v4 line %i (%s) is rejected at the retired wire-major boundary',
-    (_n, _type, line) => expectRetiredMajorRejected(line, 'there is no v4 reader'),
+    (_n, _type, line) => expectVersionRejected(() => decodeEnvelope(line.raw), 'there is no v4 reader'),
   );
 
   it.each(v4HttpCorpus.filter(carriesEnvelopes).map((line) => [line.index + 1, line.surface, line] as const))(
@@ -376,7 +366,7 @@ describe('compat: retired v5 evidence is frozen', () => {
 describe('compat: the current decoder rejects every v5 envelope on its protocol version', () => {
   it.each(v5Corpus.map((line) => [line.index + 1, line.type, line] as const))(
     'v5 line %i (%s) is rejected at the retired wire-major boundary',
-    (_n, _type, line) => expectRetiredMajorRejected(line, 'there is no v5 reader'),
+    (_n, _type, line) => expectVersionRejected(() => decodeEnvelope(line.raw), 'there is no v5 reader'),
   );
 
   it.each(v5HttpCorpus.filter(carriesEnvelopes).map((line) => [line.index + 1, line.surface, line] as const))(
@@ -432,7 +422,7 @@ describe('compat: retired v6 evidence is frozen', () => {
 describe('compat: the current decoder rejects every v6 envelope on its protocol version', () => {
   it.each(v6Corpus.map((line) => [line.index + 1, line.type, line] as const))(
     'v6 line %i (%s) is rejected at the retired wire-major boundary',
-    (_n, _type, line) => expectRetiredMajorRejected(line, 'there is no v6 reader'),
+    (_n, _type, line) => expectVersionRejected(() => decodeEnvelope(line.raw), 'there is no v6 reader'),
   );
 
   it.each(v6HttpCorpus.filter(carriesEnvelopes).map((line) => [line.index + 1, line.surface, line] as const))(
@@ -466,7 +456,7 @@ describe('compat v7: frozen evidence rejected by the current decoder', () => {
   });
 
   it.each(v7Corpus)('rejects v7 envelope $index ($type)', line => {
-    expect(() => decodeEnvelope(line.raw)).toThrow(EnvelopeValidationError);
+    expectVersionRejected(() => decodeEnvelope(line.raw));
   });
 
   it.each(v7HttpCorpus.filter(carriesEnvelopes))('refuses v7 payloads in $surface $index', line => {
@@ -495,13 +485,13 @@ describe('compat v8: frozen evidence rejected by v9', () => {
   });
 
   it.each(corpusOf(ndjsonLines(V8_ENVELOPES)))('rejects v8 line $index ($type)', line => {
-    expectRetiredMajorRejected(line, `v8 line ${line.index + 1} (${line.type})`);
+    expectVersionRejected(() => decodeEnvelope(line.raw), `v8 line ${line.index + 1} (${line.type})`);
   });
 
   it.each(httpCorpusOf(ndjsonLines(V8_HTTP)).filter(carriesEnvelopes))('rejects v8 envelopes in $surface $index', line => {
     const decoded = httpSchema(currentModule, line.surface).parse(JSON.parse(line.body));
     for (const entry of undecodedEntries(line, decoded)!) {
-      expect(() => parseMessage(entry)).toThrow(EnvelopeValidationError);
+      expectVersionRejected(() => parseMessage(entry));
     }
   });
 });
@@ -587,15 +577,9 @@ describe('compat v9: the current decoder reads every v9 corpus line exactly', ()
   it.each(v9Retired.map((line) => [line.index + 1, line.type, line] as const))(
     'v9 line %i (%s) carries a version 1 sealed content and is refused on its version',
     (_n, _type, line) => {
-      let error: unknown;
-      try {
-        decodeEnvelope(line.raw);
-      } catch (caught) {
-        error = caught;
-      }
-      expect(error).toBeInstanceOf(EnvelopeValidationError);
-      // The payload is a union of its plaintext and sealed branches, so the issue is nested.
-      expect(JSON.stringify((error as EnvelopeValidationError).issues.issues)).toContain('"path":["sealed","v"]');
+      const error = errorOf(() => decodeEnvelope(line.raw));
+      expect(error).toBeInstanceOf(PayloadError);
+      expect((error as PayloadError).path).toBe('sealed.v');
     },
   );
 
@@ -813,7 +797,7 @@ function assertCurrentHttp(line: HttpCorpusLine): void {
     if ((entry as { v: number }).v !== VERSION) {
       // The frame carries an entry of another major; the entry alone is refused at the version boundary.
       expect(line.surface).toBe('MessagesSendRequest');
-      expect(() => parseMessage(entry)).toThrow(EnvelopeValidationError);
+      expectVersionRejected(() => parseMessage(entry));
       continue;
     }
     expect(parseMessage(entry), 'the current envelope decoder dropped or changed a committed page entry').toEqual(entry);

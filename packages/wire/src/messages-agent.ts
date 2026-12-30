@@ -354,7 +354,7 @@ const InputPreparationBlobContextSchema = z
  * the same N/N-1 reason the Agent offers are: an optional field could be
  * legally STRIPPED by a daemon that predates this contract, which would then
  * answer as though a preparation it never performed had somehow been handled.
- * An unknown type (`parseMessage` -> `UnknownMessageTypeError`) is not skipped
+ * An unknown type (`parseMessage` -> `DecodeError` with `type`) is not skipped
  * cleanly either: on long-poll it freezes the cursor, so the enqueue capability
  * gate is the compatibility boundary.
  *

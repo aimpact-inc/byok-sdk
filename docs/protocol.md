@@ -149,7 +149,7 @@ execution terminal and every daemon pending terminal acknowledged, then the
 server side (embedded server, `@byok-sdk/cloud`, `@byok-sdk/cloud-dataplane`)
 and the daemons upgraded together. A v2 daemon received no v3 offer, and a v3
 daemon could not use a v2 server. Schema decode rejects a major other than the
-current one with `EnvelopeValidationError`, and the HTTP messages boundary,
+current one with `DecodeError` (`version`), and the HTTP messages boundary,
 the cloud inbound gate and client long-poll treat it exactly as the v1 → v2
 note below describes. The SQLite startup check never rewrites or deletes a
 pending row of another major.
@@ -162,7 +162,7 @@ and the `sanitizer_rejected` drop reason
 reader: upgrade the server and the client together, and drain v1 mailbox rows
 first. Every envelope must carry major `2` even when its message type and
 payload happen to match a v1 shape. Schema
-decode rejects another major with `EnvelopeValidationError`; the HTTP messages
+decode rejects another major with `DecodeError` (`version`); the HTTP messages
 boundary rejects the invalid batch before admission, and the exported cloud
 inbound gate returns `rejected` before reserving the envelope identity. Client
 long-poll keeps an unsupported executable envelope's cursor unacknowledged.
@@ -674,8 +674,8 @@ Every wire message is a single-line NDJSON envelope:
 ```
 
 Unknown top-level fields are stripped, not rejected (forward-compat). An
-unrecognized `type` is a distinct error (`UnknownMessageTypeError`, not
-`EnvelopeValidationError`) precisely so a daemon/server on an older minor
+unrecognized `type` has a cause of its own (`DecodeError` with the code `type`,
+where a broken payload is a `PayloadError`) precisely so a daemon/server on an older minor
 version can report an unfamiliar message type distinctly from malformed input.
 An unknown executable type freezes its sequence; it is not an acknowledgement.
 

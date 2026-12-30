@@ -1,54 +1,35 @@
-import type { ZodError } from 'zod';
+/** Why a text or a value is no envelope of this wire major. `type` is a message type that this version does not know. */
+export type DecodeCause =
+  | 'json'
+  | 'version'
+  | 'type'
+  | 'id'
+  | 'timestamp'
+  | 'task_id_missing'
+  | 'task_id_forbidden'
+  | 'seq_missing'
+  | 'seq_range';
 
-/** Base class for all protocol decode/validation errors. */
-export class ProtocolError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
+/** The frame of a message is not one of this wire major. A payload that breaks a rule is a {@link PayloadError}. */
+export class DecodeError extends Error {
+  readonly code: DecodeCause;
+
+  constructor(code: DecodeCause, message: string, options?: ErrorOptions) {
     super(message, options);
-    this.name = 'ProtocolError';
+    this.name = 'DecodeError';
+    this.code = code;
   }
 }
 
 /** A value is not what its place in a payload needs. */
 export class PayloadError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
+  /** The dotted path from the payload to the value, empty for the payload itself. */
+  readonly path: string;
+
+  constructor(message: string, options?: ErrorOptions & { readonly path?: string }) {
     super(message, options);
     this.name = 'PayloadError';
-  }
-}
-
-/** The input was not valid JSON at all (only thrown by `decodeEnvelope`). */
-export class EnvelopeParseError extends ProtocolError {
-  constructor(message: string, cause?: unknown) {
-    super(message, { cause });
-    this.name = 'EnvelopeParseError';
-  }
-}
-
-/**
- * The `type` field did not match any known message type. This is distinct
- * from {@link EnvelopeValidationError} on purpose: a daemon/server on an
- * older minor version should catch this specifically and skip the message
- * instead of treating it as a bug, since a newer peer may have introduced an
- * additive message type it doesn't understand yet.
- */
-export class UnknownMessageTypeError extends ProtocolError {
-  public readonly type: unknown;
-
-  constructor(type: unknown) {
-    super(`Unknown message type: ${String(type)}`);
-    this.name = 'UnknownMessageTypeError';
-    this.type = type;
-  }
-}
-
-/** The `type` field was recognized but the envelope/payload failed schema validation. */
-export class EnvelopeValidationError extends ProtocolError {
-  public readonly issues: ZodError;
-
-  constructor(message: string, issues: ZodError) {
-    super(message, { cause: issues });
-    this.name = 'EnvelopeValidationError';
-    this.issues = issues;
+    this.path = options?.path ?? '';
   }
 }
 
@@ -60,7 +41,7 @@ export class EnvelopeValidationError extends ProtocolError {
  * peer stated its major; a refusal never implies which major the peer speaks.
  * A coordinated upgrade of the server side and the daemons resolves it.
  */
-export class ProtocolNegotiationError extends ProtocolError {
+export class ProtocolNegotiationError extends Error {
   public readonly code = 'protocol_negotiation_failed' as const;
   public readonly localVersion: number;
   public readonly peerVersion: number | undefined;

@@ -1,5 +1,3 @@
-import { ProtocolError } from './errors.js';
-
 /** ISO 8601 order, Monday first. */
 export const ROUTINE_DAYS_OF_WEEK = Object.freeze(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const);
 export type RoutineDayOfWeek = (typeof ROUTINE_DAYS_OF_WEEK)[number];
@@ -48,7 +46,7 @@ class ScheduleError extends Error {
 }
 const invalid = (message: string) => new ScheduleError('schedule_invalid', message);
 /** {@link nextRoutineOccurrence} was given a schedule that {@link checkRoutineSchedule} refuses. */
-export class RoutineScheduleError extends ProtocolError {
+export class RoutineScheduleError extends Error {
   readonly code = 'routine_schedule_invalid';
   constructor(message: string) { super(message); this.name = 'RoutineScheduleError'; }
 }

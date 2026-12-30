@@ -23,7 +23,7 @@ import { ConnHelloPayloadSchema, HarnessInfoSchema } from '../messages-conn';
  *      alongside seq/events" angle, which that test doesn't exercise.
  *   2. Unknown NEW message type -> ignore/skip. The protocol-level half
  *      (parseMessage/decodeEnvelope throw a distinctly-catchable
- *      `UnknownMessageTypeError`) is already pinned in `freeze-guard.test.ts`.
+ *      `DecodeError` with `type`) is already pinned in `freeze-guard.test.ts`.
  *      The actual dispatch-layer behavior (what a REAL client transport does
  *      with that thrown error) lives in `packages/client` — this package has
  *      no dependency on `@byok-sdk/client` or `@byok-sdk/server` to reach it (see

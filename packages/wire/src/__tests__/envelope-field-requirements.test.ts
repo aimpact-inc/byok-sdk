@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEnvelope } from '../codec';
 import { EnvelopeSchema, isServerToDaemonType } from '../envelope';
-import { EnvelopeValidationError } from '../errors';
+import { DecodeError } from '../errors';
 import { MESSAGE_TYPES, type MessageType, SERVER_TO_DAEMON_TYPES } from '../messages';
 
 /**
@@ -303,7 +303,7 @@ describe('SERVER_TO_DAEMON_TYPES / isServerToDaemonType agree, and partition MES
  * were uniformly optional on `createEnvelope`'s `opts` regardless of `type`
  * — a call site missing a required field (e.g. `createEnvelope('task.offer',
  * payload)` with no `taskId`/`seq` at all) type-checked cleanly and only
- * surfaced as a runtime `EnvelopeValidationError` wherever the malformed
+ * surfaced as a runtime error wherever the malformed
  * envelope happened to get decoded, often on the *other* side of the wire.
  * Two independent nets now exist and are tested separately below: the type
  * system rejects an under-specified call at the call site itself (compile
@@ -349,7 +349,7 @@ describe('createEnvelope: taskId/seq requiredness (finding F1)', () => {
     expect(() =>
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       createEnvelope('task.offer', OFFER_PAYLOAD, {} as any),
-    ).toThrow(EnvelopeValidationError);
+    ).toThrow(DecodeError);
 
     expect(() =>
       createEnvelope(
@@ -358,7 +358,7 @@ describe('createEnvelope: taskId/seq requiredness (finding F1)', () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         {} as any,
       ),
-    ).toThrow(EnvelopeValidationError);
+    ).toThrow(DecodeError);
   });
 
   it('compiles and constructs cleanly for every message type using exactly the fields its own direction requires', () => {
