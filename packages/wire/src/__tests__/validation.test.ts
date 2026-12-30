@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from '../codec';
 import { EnvelopeSchema } from '../envelope';
 import { DecodeError, PayloadError } from '../errors';
 import { MessagesSendRequestSchema } from '../http-api';
+import { MESSAGE_PAYLOAD_SCHEMAS } from '../messages';
 import {
   TASK_STEER_TEXT_MAX_BYTES,
   TaskArtifactPayloadSchema,
   readSteerRefusalReason,
 } from '../messages-task-lifecycle';
 import { TaskOfferPayloadSchema } from '../messages-task-offer';
+import { SEALED_SPLIT_TABLE, type SealableMessageType } from '../sealed-split-table';
 import { steerRefusalEnvelopeId, uuidFromSha256 } from '../steer-refusal';
 import { VERSION } from '../version';
 import { TaskSteerPayloadSchema } from '../messages-task-lifecycle';
@@ -95,16 +98,27 @@ describe('malformed payload rejection', () => {
     expect(() => parseMessage(broken)).toThrow(expect.objectContaining({ name: 'PayloadError', path: 'agentRef.profileRevision' }));
   });
 
+  const sealing = { scopeId: 'scope-1', epoch: 1, categories: ['task-output'] };
   const disposition = { contract: 'explicit', messageId: approve.id, outcome: 'accepted', receiptId: approve.id, agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' }, sessionRef: 'session-1', cursor: 1 };
   it.each([
-    ['sealing', 'task.offer', { sealed: {} }],
-    ['agentRef', 'task.offer', { sealing: { scopeId: 'scope-1', epoch: 1, categories: ['task-output'] }, agentRef: [7] }],
+    ['agentRef', 'task.offer', { sealing, agentRef: [7] }],
+    ['sealed', 'task.steer', { steerId: approve.id, sealed: null }],
     ['sealed', 'task.steer', { steerId: approve.id, sealed: 7 }],
     ['text', 'task.steer', {}],
+    // Only `task.offer` has its sealed form by `sealing`; the clear form of every other type refuses it.
+    ['sealing', 'task.steer', { text: 'go', sealing }],
+    ['sealing', 'task.progress', { seq: 0, events: [], sealing }],
     ['contentMac', 'agent.message.disposition', { ...disposition, contentMac: 7 }],
     ['contentHash', 'agent.message.disposition', { ...disposition, contentHash: 7 }],
   ])('names %s in the form of %s that the sender used', (path, type, payload) => {
     expect(() => parseMessage({ ...approve, type, payload })).toThrow(expect.objectContaining({ name: 'PayloadError', path }));
+  });
+
+  it.each(Object.keys(SEALED_SPLIT_TABLE) as SealableMessageType[])('has the clear form of %s first', (type) => {
+    const [clear, sealed]: readonly z.ZodType[] = MESSAGE_PAYLOAD_SCHEMAS[type].options;
+    const { marker } = SEALED_SPLIT_TABLE[type];
+    const refusesMarker = (form: z.ZodType) => form.safeParse({ [marker]: {} }).error!.issues.some((issue) => issue.code === 'invalid_type' && issue.expected === 'never' && issue.path[0] === marker);
+    expect([refusesMarker(clear!), refusesMarker(sealed!)]).toEqual([true, false]);
   });
 
   it('keeps the text of a payload out of the message', () => {
