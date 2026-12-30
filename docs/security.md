@@ -869,10 +869,10 @@ calls them directly owns the lookup, and also the single use of `jti` or
 `byok-device-assertion-v1\n` followed by RFC 8785-subset canonical claim
 JSON, frozen by `packages/wire/src/__tests__/golden/device-assertion-v1.canonical.json`.
 That prefix is pairwise distinct from — and pairwise non-prefix with — the
-other two domains this same Ed25519 key signs under, `byok-nonce-v1\n`
-(challenge/token renewal) and `byok-device-proof-v1\n` (request-bound
-proof), so no signature made under one domain can be reinterpreted under
-another. This is not JWS: a JWS `typ` header is not required to be checked by
+other three domains this same Ed25519 key signs under, `byok-nonce-v1\n`
+(challenge/token renewal), `byok-device-proof-v1\n` (request-bound proof)
+and `byok-task-assertion-v1\n` (task assertion), so no signature made under
+one domain can be reinterpreted under another. This is not JWS: a JWS `typ` header is not required to be checked by
 any verifier, which is a fail-open shape for exactly this problem.
 
 **What the claims deliberately omit**, and why each omission is load-bearing:
@@ -917,7 +917,15 @@ exactly, and consumes `jti`. The caller provides what the call cannot know:
 - TLS. This envelope is a bearer credential in transit.
 
 An exchange that calls `deviceAssertion.verify` directly looks up the row and
-consumes `jti` itself: `verify` makes every other check above.
+consumes `jti` itself: `verify` makes every other check above. It takes the
+object that `decode` gave and refuses a copy, because the claims of a copy could
+change after the check.
+
+**Public keys of small order.** byok-rust verifies with `verify_strict`, which
+refuses them. WebCrypto has no such check, so a Host of this SDK would accept
+one that its own directory holds. The key comes from the enrollment of the
+device and never from the envelope: a device can only weaken its own identity
+this way, not take the place of another one.
 
 **Audit boundary.** One `device-assertion` `DaemonEvent` kind covers both
 outcomes. The signature and the envelope bytes are not fields of that event
