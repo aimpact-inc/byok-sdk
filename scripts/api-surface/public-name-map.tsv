@@ -260,7 +260,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	Turn	interface	bot-collaboration	byok_bot_collaboration::rules::Turn	all	-	new shape	open	-	aiphabee	No work_class (#3603). The other members are the same.
 @byok-sdk/bot-collaboration/rules	TurnCancelResult	type	bot-collaboration	byok_bot_collaboration::rules::TurnCancelResult	all	-	new shape	done	packages/bot-collaboration/src/rules/decision.ts#TurnCancelResult	aiphabee	One flat union. Rust has a CancelOutcome inside, with the same outcomes and data.
 @byok-sdk/bot-collaboration/rules	TurnConclusion	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	The words that TurnCancelResult can give as its conclusion. Rust gives a String.
-@byok-sdk/bot-collaboration/rules	TurnEnd	interface	bot-collaboration	byok_bot_collaboration::rules::TurnEnd	all	-	rename	-	-	-	proof: same 5 members
+@byok-sdk/bot-collaboration/rules	TurnEnd	interface	bot-collaboration	byok_bot_collaboration::rules::TurnEnd	all	-	new shape	done	packages/bot-collaboration/src/rules/turn.ts#TurnEnd	-	Also memoryChanged, which Rust has since aimpact-inc/byok-rust#455, after the pinned commit. The other five members are the same.
 @byok-sdk/bot-collaboration/rules	UnfitError	class	bot-collaboration	byok_bot_collaboration::rules::TitleError	all	-	new shape	done	packages/bot-collaboration/src/content/answer.test.ts#UnfitError	-	One error for all values outside of their limits. Rust has TitleError, PromptError, ChoicesError, CoalesceError and NightError.
 @byok-sdk/bot-collaboration/rules	Unheard	type	bot-collaboration	byok_bot_collaboration::rules::messaging::Unheard	all	-	rename	-	-	-	proof: same 4 variants
 @byok-sdk/bot-collaboration/rules	Untold	interface	bot-collaboration	byok_bot_collaboration::rules::Untold	all	-	rename	-	-	-	proof: same 4 members
@@ -442,7 +442,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	DaemonHaltError	class	device	byok_device::mailbox::Halt	all	-	behavior first	open	-	aiphabee	Error with 10 reasons, local start faults included, and no text; Rust Halt is a value: Revoked, Identity(text), HelloRefused(text), CursorTooOld
 @byok-sdk/device	DaemonHaltReason	type	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonLifecycle	type	device	byok_device::mailbox::Connection	all	-	behavior first	open	-	aiphabee	State union of the whole daemon; Rust Connection has open(mailbox), run(transport, receiver) that ends with a Halt, and trouble()
-@byok-sdk/device	DaemonOfferOptions	interface	device	byok_device::admission::TaskAdmission	all	-	behavior first	open	-	aiphabee	Per-offer options (folders, MCP rules, artifacts); Rust TaskAdmission is built from runtimes, env, consent, skills, toolsets, preparations and admits offers
+@byok-sdk/device	DaemonOfferOptions	interface	device	byok_device::admission::TaskAdmission	all	-	behavior first	open	-	aiphabee	Per-offer options (folders, MCP rules, artifacts); Rust TaskAdmission is built from runtimes, env, skills, toolsets, preparations and a search gate, and admits offers. The consent belongs to Runtimes
 @byok-sdk/device	DaemonOverrides	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonRecord	type	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonRecordKind	type	device	-	-	-	internal	-	-	-	-

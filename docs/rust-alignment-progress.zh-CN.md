@@ -7,7 +7,7 @@
 ## 现在的位置
 
 - 包按 Rust 的 crate 拆好了。Host 只剩一种 run 模型，入口是 `App` 和 `Runs`。Bot 协作是 `byok-bot-collaboration` 的移植，只有一个行存储。
-- 要改形状的接口在映射表里有 532 行，完成 311 行，还差 221 行。其中设备端最多，是 #3610 的工作。
+- 要改形状的接口在映射表里有 533 行，完成 312 行，还差 221 行。其中设备端最多，是 #3610 的工作。
 - 对照的 Rust 版本是 [`63597647`](https://github.com/aimpact-inc/byok-rust/commit/6359764729e6a04e3ac933ac3ca09e7027d13fa5)（2026-12-29）。
 - npm 最新的正式版是 0.57.1。0.58.0 等 #3609 和 #3610 完成后再发，用户只改一次 import。
 
@@ -59,7 +59,8 @@ node scripts/api-surface/public-name-map.mjs --summary
 1. E3 的 `Envelope` PR，然后是 store 和 kernel 的 PR。改映射表的 PR 一次只合一个。
 2. `Envelope` 的 PR 合并后开始 #3610。它和前面的 PR 改同一批设备端文件，不能更早。
 3. 发版前检查：清掉过时的注释和文档、一次性的 CI 放行、`scripts/stage-e`，再对 owner 批准的提交跑一次完整的 CI。
-4. owner 发布 0.58.0。发布顺序和 npm 上要弃用的旧包写在 [#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) 2026-12-29 的评论里。
+4. 关掉 [#3615](https://github.com/aimpact-inc/byok-sdk/pull/3615)。它的目标是拆包用的旧集成分支，不进 `main`；关之前核对没有遗漏的改动。
+5. owner 发布 0.58.0。发布顺序和 npm 上要弃用的旧包写在 [#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) 2026-12-29 的评论里。
 
 ## Rust 在基线之后的变化
 
@@ -73,7 +74,7 @@ node scripts/api-surface/public-name-map.mjs --summary
 换基线的步骤：
 
 1. 把 Rust 在新提交的 `api.tsv` 整份复制到 `scripts/api-surface/byok-rust-api.tsv`。
-2. 在 `scripts/api-surface/public-name-map.mjs` 更新 `commit` 和 `sha256`，在 `scripts/architecture/dependency-graph.mjs` 更新 `commit`。Rust 的 `architecture.toml` 变了的话，它的副本和 `sha256` 也要更新。
+2. 在 `scripts/api-surface/public-name-map.mjs` 更新 `commit` 和 `sha256`，在 `scripts/architecture/dependency-graph.mjs` 更新 `commit`。Rust 的 `architecture.toml` 变了的话，它的副本和 `sha256` 也要更新。有新的 crate 时（下次是 `byok-channels`），还要加进 `public-name-map.mjs` 的 `activeCrates`。
 3. 运行 `node scripts/api-surface/public-name-map.mjs`，它会列出映射表要加和要删的行。
 4. 方法和字段的变化不会让检查失败，要自己写进对应的 issue。
 
