@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import { type Action, type Call as ActionCall, Credential, type Outcome, Registry } from '@byok-sdk/host/extensions';
-import { type InstallationId, contentHash, installationId } from '@byok-sdk/kernel';
+import { type InstallationId, type TenantId, contentHash, installationId } from '@byok-sdk/kernel';
 import { type RowCheck, type RunStore } from '@byok-sdk/store';
 import { createMutableClock } from '@byok-sdk/store/internal';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
@@ -16,7 +16,7 @@ import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import { expect } from 'vitest';
 import {
   type Answer, type Approved, type Call, type Choice, type DreamPlacement, Ear, type Intent, type Model, type OutcomeOffer, type Place,
-  type Placed, type Product, type Profile, type TurnId, Turns, botId, personId, threadId, turnId,
+  type Placed, type Product, type Profile, type ThreadId, type TurnId, Turns, botId, personId, threadId, turnId,
 } from '../../index.js';
 import { type Card, DEFAULT_LIMITS, type Replaced, type Reply, type Thread, asksOf } from '../../rules/index.js';
 
@@ -49,6 +49,8 @@ export interface Settings {
   nowhere: string | null;
   /** The device of the place. `null`: the one that is paired. */
   device: InstallationId | null;
+  /** A thread whose turns the product now sends to another device. */
+  moved: { readonly thread: ThreadId; readonly device: InstallationId } | null;
   /** The product cannot read its settings. */
   isDown: boolean;
   deviceLimit: number;
@@ -86,14 +88,15 @@ async function reach({ meanwhile }: Settings, moment: Moment): Promise<void> {
 class TestProduct implements Product {
   constructor(private readonly settings: Settings, private readonly device: InstallationId) {}
 
-  async place(): Promise<Placed> {
+  async place(_: TenantId, thread: Pick<Thread, 'id'>): Promise<Placed> {
     const { settings } = this;
     const basis = await settings.basis.place?.() ?? [];
     await reach(settings, 'place');
     if (settings.isDown) throw new Error('no settings');
     if (settings.nowhere !== null) return { kind: 'nowhere', reason: settings.nowhere, basis: [] };
+    const { moved } = settings;
     const place: Place = {
-      device: settings.device ?? this.device,
+      device: moved?.thread === thread.id ? moved.device : settings.device ?? this.device,
       deviceLimit: settings.deviceLimit,
       provider: 'fast',
       runtime: 'codex',
@@ -135,7 +138,7 @@ class TestProduct implements Product {
 
   get dreamPlacement(): Product['dreamPlacement'] {
     const { night } = this.settings;
-    return night ? async (_tenant, _thread, after) => ({ placed: await this.place(), ...night(after) }) : undefined;
+    return night ? async (tenant, thread, after) => ({ placed: await this.place(tenant, thread), ...night(after) }) : undefined;
   }
 }
 
@@ -194,6 +197,11 @@ export class Offered {
   }
 }
 
+interface Device {
+  readonly id: InstallationId;
+  readonly token: string;
+}
+
 interface Host {
   readonly app: App;
   readonly runs: Runs;
@@ -226,6 +234,11 @@ export const breaking = (isBroken: () => boolean, writes: readonly (string | sym
 const about = <T extends MessageType>(type: T, attempt: string, payload: Parameters<typeof createEnvelope<T>>[1]): Envelope =>
   createEnvelope(type, payload, { taskId: attempt } as never) as Envelope;
 
+const helloOf = (deviceId: InstallationId, without: readonly string[] = []) => createEnvelope('conn.hello', {
+  protocolVersions: [9], capabilities: CAPABILITIES.filter(name => !without.includes(name)), deviceId, productId: PRODUCT,
+  harnesses: [{ id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }],
+});
+
 export const usage = (of: Omit<TerminalInferenceUsage, 'clientVersion' | 'reportedAt'>): TerminalInferenceUsage =>
   ({ ...of, clientVersion: '1', reportedAt: '2026-01-01T00:00:00.000Z' });
 
@@ -242,7 +255,7 @@ export class Stage {
   readonly clock: ReturnType<typeof createMutableClock> = createMutableClock(new Date());
   readonly mails = new Mails();
   readonly settings: Settings = {
-    nowhere: null, device: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
+    nowhere: null, device: null, moved: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
     toolsVersion: '1', actions: [SEND], mainTools: false, outcome: null, message: null, night: null,
     basis: {}, meanwhile: {},
   };
@@ -255,7 +268,7 @@ export class Stage {
   /** The introduction that the device got last, by its agent. */
   readonly #introductions = new Map<string, AgentHomeProjectionPayload>();
   #host: Host | null = null;
-  #device: { readonly id: InstallationId; readonly token: string } | null = null;
+  #device: Device | null = null;
   #messages = 0;
   /** The last delivery that the device read. */
   #cursor = 0;
@@ -325,13 +338,17 @@ export class Stage {
 
   async #pair(): Promise<void> {
     this.#start(store => store);
+    this.#device = await this.#enrolls();
+  }
+
+  async #enrolls(): Promise<Device> {
     const { code } = await this.host.app.createPairingCode(TENANT, { productId: PRODUCT });
     const { publicKeyBase64Url } = await generateEd25519KeyPair();
     const response = await this.request('POST', '/byok/pair', {
       pairingCode: code, deviceName: 'Device', devicePublicKey: publicKeyBase64Url, expectedDeviceDigest: null,
     });
     const { deviceId, accessToken } = await response.json() as { deviceId: string; accessToken: string };
-    this.#device = { id: installationId(deviceId), token: accessToken };
+    return { id: installationId(deviceId), token: accessToken };
   }
 
   get host(): Host {
@@ -356,16 +373,28 @@ export class Stage {
 
   /** The device says what it can do. */
   connects({ without = [] }: { readonly without?: readonly string[] } = {}): Promise<void> {
-    return this.tells(createEnvelope('conn.hello', {
-      protocolVersions: [9], capabilities: CAPABILITIES.filter(name => !without.includes(name)), deviceId: this.device, productId: PRODUCT,
-      harnesses: [{ id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }],
-    }));
+    return this.tells(helloOf(this.device, without));
   }
 
-  async request(method: string, path: string, body?: unknown): Promise<Response> {
+  /** Pairs one more device, which takes the introduction of the Bot at once. */
+  async pairsAnother(): Promise<InstallationId> {
+    const other = await this.#enrolls();
+    await this.request('POST', '/byok/messages', { messages: [helloOf(other.id)] }, other);
+    await this.host.runs.giveHome(TENANT, other.id, BOT, this.introduction().text, this.now);
+    const response = await this.request('GET', '/byok/events?cursor=0', undefined, other);
+    const { events } = await response.json() as { events: readonly Envelope[] };
+    for (const event of events) {
+      if (event.type !== 'agent.home.projection') continue;
+      const { requestId, agentRef, projectionHash } = event.payload;
+      await this.request('PUT', `/byok/agent-home-projections/${requestId}/completion`, { requestId, agentRef, projectionHash, outcome: 'applied' }, other);
+    }
+    return other.id;
+  }
+
+  async request(method: string, path: string, body?: unknown, device = this.#device): Promise<Response> {
     const response = await this.host.app.fetch(new Request(`http://host.test${path}`, {
       method,
-      headers: { 'content-type': 'application/json', ...(this.#device ? { authorization: `Bearer ${this.#device.token}` } : {}) },
+      headers: { 'content-type': 'application/json', ...(device ? { authorization: `Bearer ${device.token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }));
     if (response.status !== 200) throw new Error(`${path}: ${response.status} ${await response.text()}`);

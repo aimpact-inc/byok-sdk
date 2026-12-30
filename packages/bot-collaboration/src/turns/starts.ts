@@ -8,9 +8,9 @@ import {
 } from '../content/index.js';
 import type { ThreadId } from '../ids.js';
 import { SEND, blockedMessage } from '../messaging/out.js';
-import { type Full, type Queued, type Thread, type Turn, isDream, isMain, nextTurn, turnImages } from '../rules/index.js';
+import { type Queued, type Thread, type Turn, isDream, isMain, nextTurn, turnImages } from '../rules/index.js';
 import { BotError, type Bots, type Profile } from '../store/index.js';
-import { THREADS, TURNS } from '../store/rows.js';
+import { THREADS, TURNS, roomOf } from '../store/rows.js';
 import { change, load } from '../store/table.js';
 import { type Context, contextOf, requestIn, stateOf } from './context.js';
 import { offeredAction } from './ear.js';
@@ -26,8 +26,11 @@ const MAX_OUTDATED = 4;
  */
 const ASK_AGAIN_MS = 60n * 1000n;
 
-/** What a turn waits for after its start was tried. `introduction`: its device has to take the introduction of the Bot. */
-export type Waits = Full | 'introduction' | 'nothing';
+/**
+ * The room where a turn waits after its start was tried, see `FreedRoom.row`. `null` when it waits for no room, or for
+ * the introduction of its Bot.
+ */
+export type WaitsIn = string | null;
 
 /** The text that stands before every run of a Bot. */
 export function introductionOf(profile: Pick<Profile, 'name' | 'instructions'>): string {
@@ -60,7 +63,7 @@ export class Starts {
   }
 
   /** Starts the next turn of a thread, or lets it wait, or blocks it. */
-  async start(tenant: TenantId, id: ThreadId, now: bigint): Promise<Waits> {
+  async start(tenant: TenantId, id: ThreadId, now: bigint): Promise<WaitsIn> {
     for (let tries = 1; ; tries += 1) {
       try {
         return await this.#tryStart(tenant, id, now);
@@ -74,13 +77,13 @@ export class Starts {
     }
   }
 
-  async #tryStart(tenant: TenantId, id: ThreadId, now: bigint): Promise<Waits> {
+  async #tryStart(tenant: TenantId, id: ThreadId, now: bigint): Promise<WaitsIn> {
     const { store } = this.#bots;
     const found = await load(store, tenant, THREADS, id);
     if (!found) throw new BotError('not_found');
     const thread = found.value;
     const queued = nextTurn(thread);
-    if (!queued) return 'nothing';
+    if (!queued) return null;
     const turn = await load(store, tenant, TURNS, queued.turn);
     if (!turn) throw new BotError('not_found');
     // The owner can clear the context while the product looks for a place, and then nothing from before it may be told.
@@ -97,12 +100,12 @@ export class Starts {
       const reason = whyNever(error);
       if (reason === null) throw error;
       await this.#giveUp(next, reason, night);
-      return 'nothing';
+      return null;
     }
   }
 
   /** @throws {OfferError} when the turn cannot start until somebody changes something. */
-  async #offer(next: Next, request: string, placed: Placed, night: Night | null): Promise<Waits> {
+  async #offer(next: Next, request: string, placed: Placed, night: Night | null): Promise<WaitsIn> {
     const { tenant, thread, queued, turn, turnRevision, now, basis } = next;
     const product = this.#product;
     if (placed.kind === 'nowhere') {
@@ -120,7 +123,7 @@ export class Starts {
     basis.push(context.profileIs);
     const actions = this.#proposable(place.actions);
     const home = await this.#introduce(next, place.device, BigInt(place.waitMs), context.profile);
-    if (!home) return 'introduction';
+    if (!home) return null;
 
     const egress = night ? null : await product.messageEgress?.(tenant, thread, turn) ?? null;
     const role = night ? 'dream' : isMain(thread) ? 'main' : 'worker';
@@ -165,7 +168,7 @@ export class Starts {
       offer: makeOffer(frozen, { plan, earlier: context.earlier, message: message.text(request, plan.kind === 'fresh'), images: turnImages(turn) }, envelope),
       ...(egress ? { messageContext: egress.context } : {}),
     }), now);
-    return started.kind === 'waits' ? started.full : 'nothing';
+    return started.kind === 'waits' ? roomOf(started.full, thread.bot, place.device) : null;
   }
 
   /** What stands around the request, and the rows that say that the thread was told. */
