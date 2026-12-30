@@ -6,6 +6,8 @@
 
 事实优先级：源码 > `docs/spec.md` > 本页 > [`sdk-architecture.md`](sdk-architecture.md)。
 
+> **之后的变化**：本页写在 Host 合并之前。`createByokServer`、`createByokCloud`、`packages/server`、`packages/cloud`、mailbox 正文和 mailbox wake 已由 `App` 和 `Runs` 取代（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)），现状见 [Host 指南](../host-execution-core.md)。
+
 ## 功能域
 
 下面 9 个功能域是跨 package 的逻辑视图，不改名、不移动代码。package 名省略 `@byok-sdk/` 前缀。

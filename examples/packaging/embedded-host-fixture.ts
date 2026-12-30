@@ -18,7 +18,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
+import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
 import { createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
@@ -28,6 +28,9 @@ import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { FAKE_CLI_MODEL, FAKE_CLI_REPLY, runFakeAcpCli } from './fake-acp-cli.js';
+
+type Work = Parameters<EmbeddedHost['runs']['submit']>[1];
+type AttemptId = Parameters<EmbeddedHost['runs']['terminal']>[1];
 
 const MARKER = 'BYOK_EMBEDDED_HOST';
 const PRODUCT_ID = 'byok-packaging-embedded';
@@ -84,11 +87,11 @@ async function host(): Promise<void> {
   const model = fakeModel(requests);
   await new Promise<void>(resolve => model.listen(0, '127.0.0.1', resolve));
   const modelPort = (model.address() as { port: number }).port;
-  const byok = createByokServer({ productId: PRODUCT_ID, storage: { kind: 'sqlite', path: path.join(root, 'server.sqlite') } });
+  const byok = await openEmbeddedHost({ productId: PRODUCT_ID, path: path.join(root, 'server.sqlite'), keepMs: 604_800_000n });
   // One run, one identity: the port store lives in memory.
   let port: number | null = null;
   const listener = await listenLoopback({ portStore: { read: async () => port, claim: async candidate => (port ??= candidate) },
-    createHandler: () => request => byok.hono.fetch(request) });
+    createHandler: () => byok.fetch });
   const serverUrl = listener.serverUrl;
   const profileDbPath = path.join(root, 'providers.sqlite');
   const profiles = new SqliteProviderProfileStore({ path: profileDbPath });
@@ -117,21 +120,22 @@ async function host(): Promise<void> {
       profileDbPath, sessionDir: path.join(root, 'sessions') },
   }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
   try {
-    const { deviceId } = await daemon.pairEmbedded(byok);
+    const { deviceId } = await daemon.pairEmbedded({
+      pairing: { createPairingCode: () => byok.createPairingCode() },
+      machines: { list: () => byok.app.listMachines(byok.tenant) },
+    });
     await daemon.start();
     await daemon.whenOpen({ signal: AbortSignal.timeout(60_000) });
-    const run = async (target: Parameters<typeof byok.executions.submit>[0]['payload']['target'], expected: string) => {
-      const { taskId } = await byok.executions.submit({
-        taskId: randomUUID(), deviceId,
-        payload: { instruction: 'reply once', session: { mode: 'fresh' }, agentRef: AGENT, egressPolicy: EGRESS_POLICY,
+    const run = async (target: Work['offer']['target'], expected: string) => {
+      const id = randomUUID() as Work['run'];
+      await byok.runs.submit(byok.tenant, {
+        run: id, installation: deviceId as Work['installation'], home: { access: 'writer' }, wait: 60_000n, retry: { delays: [], failures: false },
+        offer: { instruction: 'reply once', session: { mode: 'fresh' }, agentRef: AGENT, egressPolicy: EGRESS_POLICY,
           terminalProjection: { mode: 'none' }, target },
-      });
-      const task = await until(async () => {
-        const snapshot = await byok.tasks.get(taskId);
-        return snapshot && ['Complete', 'Failed', 'Cancelled'].includes(snapshot.state) ? snapshot : undefined;
-      }, 'task terminal state');
-      const reply = task.result && 'finalMessage' in task.result ? task.result.finalMessage : undefined;
-      return { ok: task.state === 'Complete' && reply === expected, state: task.state, result: task.result };
+      }, BigInt(Date.now()));
+      const { envelope } = await until(async () => (await byok.runs.terminal(byok.tenant, `${id}.1` as AttemptId)) ?? undefined, 'end of the run');
+      const reply = 'finalMessage' in envelope.payload ? envelope.payload.finalMessage : undefined;
+      return { ok: envelope.type === 'task.complete' && reply === expected, end: envelope.type, result: envelope.payload };
     };
     const pi = await run({ lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile } }, MODEL_REPLY);
     const agyModels = compiled ? await new AgyAdapter({ resolveBin: () => ({ command: process.execPath, source: 'env' }),

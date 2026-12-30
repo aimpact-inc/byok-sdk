@@ -11,11 +11,12 @@ Bot adoption still require acceptance.
 ```ts
 import { GoalBtwHost } from './goal-btw';
 import { SqliteGoalBtwStore } from './goal-btw-store';
+import { openEmbeddedHost } from '@byok-sdk/host/node';
 
 // Select a separate Host database and namespace matching your server product.
 // Do not use an Agent home, .byok or any SDK database path.
 const hostState = new SqliteGoalBtwStore(hostDatabasePath, productId);
-const bot = new GoalBtwHost(byokServer, hostState, () => Date.now(),
+const bot = new GoalBtwHost(await openEmbeddedHost({ productId, path: sdkDatabasePath, keepMs }), hostState, () => Date.now(),
   async (goal, decision) => verifyProductAcceptance(goal.lastTaskId, decision));
 
 // On the device: configure the same egressPolicy selected in the target,
@@ -38,9 +39,11 @@ const settled = await bot.reconcileGoal(hostGoalId, latest.revision);
 
 `target` supplies exact deviceId, AgentRef, explicit ExecutionTarget and egressPolicy;
 requiredToolsets may be selected explicitly. The example uses one internal
-result-document channel and no user messageEgress. Wire v3 carries the frozen result schema; no result-document capability flag is negotiated. The SDK still applies canonical-home admission:
-no positive physical release receipt is inferred from a terminal. A busy home
-can decline the next step; that is a blocked goal, not an automatic retry.
+result-document channel and no user messageEgress. The offer carries the frozen
+result schema. An Agent home has one writer at a time: a step for a busy home is
+queued, and starts when the run before it has ended. It expires when no device took
+it within 24 hours, and then the goal is blocked. A step that the device declines
+blocks the goal too; nothing is retried automatically.
 
 The Host is responsible for authenticated entrypoints, context budgets, SQL
 ownership/permissions/retention, goal-result semantic acceptance and scheduling.
@@ -67,24 +70,25 @@ Paused `continue`/`wait` stay paused, but a verified `complete`/`blocked` is ret
 There is no per-step time limit: a stuck step is bounded only by the goal's
 deadline and by the Host actually calling `tickGoal`. No token budget is claimed.
 
-Cancellation is durable Host intent followed by SDK cancellation for the exact
-reserved taskId. A network failure does not prove cancellation delivery or home
-release. Replaying stopped reservations flushes existing cancellation and never
-creates a new execution. A submit already in flight may create an offer before
-it observes cancellation; the sender/recovery then cancels that same task.
+Cancellation is durable Host intent followed by `runs.cancel` for the exact
+reserved taskId. A run that the device works on ends when the device says that it
+stopped, and the Agent home is busy until then. Recovering a stopped reservation
+repeats the cancellation and never creates a new execution. A submit already in
+flight may create the run before it observes the cancellation; the sender or the
+recovery then cancels that same run.
 
 ## Restart / submission recovery
 
 Reservation and task-ID uniqueness are one SQLite transaction with revision CAS;
 the complete executable input is stored before any SDK submission. Two Host
 processes using the same namespace cannot both reserve from an old revision.
-The `sending` phase is intent, not proof of mailbox delivery or native execution.
+The `sending` phase is intent, not proof that the run exists.
 
 On startup, read `bot.goal(id)` and call `recoverGoalStep(id, revision)` for an
-outstanding reservation. Recovery reads the immutable SDK offer/attempt first;
-an already delivered matching offer is not submitted again. Unknown/partial
-submission uses the existing SDK's exact-input recovery path with the **same**
-taskId. A mismatch rejects; it never switches runtime, Agent or context. Native
+outstanding reservation. Recovery submits the stored input again under the **same**
+taskId. The taskId is the id of the run, so the SDK writes a run that it does not
+have, changes nothing when it has this one, and throws a `RunIdReusedError` when
+that id has another input. It never switches runtime, Agent or context. Native
 execution failure, cancellation or decline blocks the goal. Explicit Host
 resume may approve another step with a new identity; recovery is not model retry.
 
@@ -118,8 +122,7 @@ reservations, call recoverGoalStep/recoverBtw before reconcileGoal/reconcileBtw.
 It must also schedule ticks while a native step is stuck; helper calls alone
 do not provide wall-clock cancellation.
 
-The restart tests reopen the Host SQLite state while the coordinator stays alive.
-They do not prove simultaneous coordinator/daemon process restart. For a real
-Host process restart, also select the SDK's durable coordinator storage (or a
-durable hosted composition) and verify its own recovery receipts; a
-`:memory:` database does not preserve offer/terminal authority across exit.
+The restart tests reopen the Host SQLite state while the SDK Host stays open.
+They do not prove a simultaneous restart of the SDK Host and the daemon. For a
+restart of the whole process, open the SDK Host on a file too: a `:memory:`
+database keeps no run and no result across an exit.

@@ -86,8 +86,6 @@ export class ProcessLocalQuotaStore implements QuotaStore {
       hardLimitBytes: input.hardLimitBytes,
       maxObjectBytes: input.maxObjectBytes,
       maxInlineBytes: input.maxInlineBytes,
-      mailboxLimitBytes: input.mailboxLimitBytes,
-      retentionPolicyId: input.retentionPolicyId,
       ...(input.downgradeGraceUntil === undefined
         ? {}
         : { downgradeGraceUntil: input.downgradeGraceUntil }),

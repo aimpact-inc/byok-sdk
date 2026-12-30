@@ -3,7 +3,6 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { API } from 'typescript/unstable/sync';
 import { SyntaxKind as K } from 'typescript/unstable/ast';
-import { homes as packageHomes } from './package-homes.mjs';
 
 const typescriptSource = file => /\.(?:ts|tsx)$/.test(file) && !/\.(?:test|spec|d)\.(?:ts|tsx)$/.test(file);
 export function sourceFiles(root, accepts = typescriptSource) {
@@ -184,11 +183,10 @@ export function packageDirection(from, to) {
 export function directoryLayer(pkg, file) {
   const dir = file.split('/')[0];
   if (pkg === 'host') {
-    if (dir === 'composition' || file === 'server.ts' || file === 'loopback.ts' || file === 'node.ts') return 5;
-    if (file === 'cloud.ts') return 4;
-    if (['api', 'handlers', 'router'].includes(dir)) return 3;
-    if (['stores', 'execution-core', 'wakes'].includes(dir)) return 2;
-    if (!file.includes('/') || ['auth', 'timeline-fold'].includes(dir)) return 1;
+    if (['loopback.ts', 'node.ts', 'embedded.ts'].includes(file)) return 5;
+    if (dir === 'app') return 4;
+    if (['handlers', 'router', 'runs', 'extensions'].includes(dir)) return 3;
+    if (!file.includes('/') || dir === 'auth') return 1;
     return 0;
   }
   if (pkg === 'device') {
@@ -197,14 +195,6 @@ export function directoryLayer(pkg, file) {
     return 0;
   }
   return undefined;
-}
-
-function isChecksHomeSource(file) {
-  const match = /^packages\/([^/]+)\/src\/(.+)$/.exec(file);
-  if (!match) return false;
-  const [, pkg, rel] = match;
-  const entries = packageHomes[pkg]?.checks ?? [];
-  return entries.some(entry => entry === '' || rel === entry || (entry.endsWith('/') && rel.startsWith(entry)));
 }
 
 /** SCCs identify cycles; baseline each internal edge so an enlarged SCC cannot hide an edge. */
@@ -325,14 +315,13 @@ export function inspectRepository(root) {
   );
   for (const [file, parsed] of sources) {
     const pkg = owner(file), from = file;
-    const isEmbeddedCheckHarness = pkg.dir === 'bot-collaboration' && isChecksHomeSource(file);
     graph.set(file, new Set());
     for (const edge of parsed.edges) {
       if (edge.kind !== 'value') continue;
       // The rules below are about the public packages; package-directions.mjs also reads private imports.
       if (edge.specifier.startsWith('#')) continue;
       const name = packageName(edge.specifier), targetPackage = packages.get(name);
-      if (targetPackage && !isEmbeddedCheckHarness) {
+      if (targetPackage) {
         if (pkg !== targetPackage && !hasRuntimeEdge(pkg, name)) report('manifest', from, name);
         if (!packageDirection(pkg.dir, targetPackage.dir)) report('source-package', from, name);
       }
@@ -340,7 +329,7 @@ export function inspectRepository(root) {
       if (!target) continue;
       graph.get(file).add(target);
       const targetOwner = owner(target);
-      if (targetOwner !== pkg && !isEmbeddedCheckHarness) {
+      if (targetOwner !== pkg) {
         if (!hasRuntimeEdge(pkg, targetOwner.manifest.name)) report('manifest', from, targetOwner.manifest.name);
         if (!packageDirection(pkg.dir, targetOwner.dir)) report('source-package', from, targetOwner.manifest.name);
       }
@@ -388,9 +377,8 @@ const PORTABLE_EXAMPLE_ROOTS = [
   { root: 'packages/store/src/index.ts' },
   { root: 'packages/store/src/runtime.ts' },
   { root: 'packages/host/src/index.ts' },
-  { root: 'packages/host/src/experimental/saas-host.ts' },
+  { root: 'packages/host/src/extensions/index.ts' },
   { root: 'packages/bot-collaboration/src/index.ts' },
-  { root: 'packages/bot-collaboration/src/host-kit.ts' },
   { root: 'packages/bot-collaboration/src/rules' },
   { root: 'packages/bot-collaboration/src/testing.ts' },
 ];

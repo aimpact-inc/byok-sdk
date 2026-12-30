@@ -1,10 +1,11 @@
 /**
  * Linearization fence between phone revocation and Host mutation commits
- * (ADR-0079 D3/D4, #3091). When a revocation wins a race, pending writes from
- * that phone fail closed before touching HostStore, K8 ledger, or server task
- * approvals, while unaffected local desktop/Bot work continues uninterrupted.
+ * (ADR-0079 D3/D4). When a revocation wins a race, pending writes from that
+ * phone fail closed before they reach `HostStore`, the store of the Host or a
+ * decision about a tool, while local desktop and Bot work goes on.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { RunStore } from '@byok-sdk/store';
 
 export class PhoneRevokedError extends Error {
   readonly code = 'phone_revoked';
@@ -19,11 +20,11 @@ interface CommitFenceContext {
   readonly signal: AbortSignal;
   readonly coordinator: PhoneCommitCoordinator;
   /**
-   * Set once the owner's K8 ledger command commits synchronously so subsequent
-   * background `BotCollaboration.process()` work on other tasks is never disrupted
-   * if the phone disconnects or is revoked afterward.
+   * Set once the command of the owner is stored. The Host then goes on with other
+   * work in the same call, which must not fail when the phone disconnects or is
+   * revoked afterward.
    */
-  ledgerCommitted: boolean;
+  committed: boolean;
   assertAuthorized(): void;
 }
 
@@ -90,7 +91,7 @@ export class PhoneCommitCoordinator {
       phoneId,
       signal,
       coordinator: this,
-      ledgerCommitted: false,
+      committed: false,
       assertAuthorized: () => {
         if (this.#fenced.has(phoneId) || signal.aborted) {
           throw new PhoneRevokedError();
@@ -141,14 +142,20 @@ export function runLocalCommitUnderPhoneFence<T>(fn: () => Promise<T> | T): Prom
 }
 
 /**
- * Guards the synchronous K8 `HostLedger.transaction` for the initial owner command
- * of a phone session without blocking follow-on background Bot passes.
+ * Guards the first write of a phone call to the store of the Host: the command of the owner. A write that fails stores
+ * nothing, so the next try is guarded again.
  */
-export function guardPhoneLedgerTransaction<T>(fn: () => T): T {
-  const ctx = commitFenceStorage.getStore();
-  if (ctx === undefined || ctx.ledgerCommitted) return fn();
-  ctx.assertAuthorized();
-  const result = fn();
-  ctx.ledgerCommitted = true;
-  return result;
+export function guardPhoneCommits(store: RunStore): RunStore {
+  const guarded = <Args extends unknown[]>(write: (...args: Args) => Promise<void>) => async (...args: Args): Promise<void> => {
+    const ctx = commitFenceStorage.getStore();
+    if (ctx === undefined || ctx.committed) return write.apply(store, args);
+    await ctx.coordinator.trackLocalCommit(ctx.phoneId, ctx.assertAuthorized, () => write.apply(store, args));
+    ctx.committed = true;
+  };
+  return Object.assign(store, {
+    commit: guarded(store.commit),
+    writeRows: guarded(store.writeRows),
+    forgetRun: guarded(store.forgetRun),
+    dropAcknowledged: guarded(store.dropAcknowledged),
+  });
 }

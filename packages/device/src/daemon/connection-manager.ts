@@ -326,18 +326,20 @@ export class ConnectionManager {
   }
 
   /**
-   * The one reconnect loop. Each pass handshakes with a lone `conn.hello`,
-   * then serves an open session until it ends, then backs off with
-   * `fleetJitter('reconnect')` before the next handshake.
+   * The runtimes that the server last accepted. They stay while the connection
+   * is lost, because an offer that came before is still good: a refusal then
+   * makes the Host wait minutes before it offers the work again. A changed
+   * inventory counts only from its own handshake.
    */
   advertisedHarnesses(): readonly HarnessInfo[] {
-    return this.state === 'open' ? this.acceptedHarnesses : [];
+    return this.acceptedHarnesses;
   }
 
   updateHarnessInventory(harnesses: HarnessInfo[], runtimeUnavailable: readonly RuntimeUnavailableEntry[]): boolean {
     if (isDeepStrictEqual(harnesses, this.opts.harnesses) && isDeepStrictEqual(runtimeUnavailable, this.opts.runtimeUnavailable)) return false;
     this.opts.harnesses = harnesses;
     this.opts.runtimeUnavailable = runtimeUnavailable;
+    this.acceptedHarnesses = [];
     this.refreshInventory = true;
     this.breakSession();
     return true;
@@ -351,6 +353,11 @@ export class ConnectionManager {
     return envelope;
   }
 
+  /**
+   * The one reconnect loop. Each pass handshakes with a lone `conn.hello`,
+   * then serves an open session until it ends, then backs off with
+   * `fleetJitter('reconnect')` before the next handshake.
+   */
   private async run(): Promise<void> {
     const signal = this.lifetime.signal;
     let hello: Extract<Envelope, { type: 'conn.hello' }> | undefined;
@@ -402,9 +409,10 @@ export class ConnectionManager {
         this.notify(() => this.opts.onOperationalOutcome?.('failure', 'reconnect'));
       } else {
         const acceptedHello = this.helloSnapshots.get(hello);
-        this.acceptedHarnesses = hello.payload.harnesses;
+        const { harnesses } = hello.payload;
         hello = undefined;
         if (this.refreshInventory) continue;
+        this.acceptedHarnesses = harnesses;
         await this.serveSession(answer, acceptedHello);
         if (this.isEnded()) return;
         if (this.refreshInventory) continue;

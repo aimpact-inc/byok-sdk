@@ -2,7 +2,7 @@
   {
     "id": "cursor-runtime-removed",
     "impact": "breaking",
-    "summary": "Removed the Cursor runtime (CursorAdapter, @byok-sdk/client/adapters/cursor, DaemonConfig.runtimes.cursor, and the cursor-session-store retention class) with no compatibility path; Cursor subscriptions now run through GrokAdapter by signing in to Grok with a Cursor account (#3438).",
+    "summary": "The Cursor runtime is gone, with no alias: CursorAdapter and @byok-sdk/client/adapters/cursor, DaemonConfig.runtimes.cursor, and the retention class cursor-session-store. The configuration is refused while a cursor field is there. A user with a Cursor subscription signs in to Grok with the Cursor account and uses the grok runtime.",
     "migration": "docs/releases/next/cursor-removal.md#cursor-runtime-removed-3438",
     "items": [
       "config:runtimes",

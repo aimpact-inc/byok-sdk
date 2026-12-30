@@ -1,621 +1,317 @@
 /**
- * #654 E3b-2: the Host side of sealed task output.
+ * The Host side of sealed output.
  *
- * - A task whose offer sealed `task-output` reports output sealed, or in
- *   plaintext with only the closed codes of `SEALED_TASK_PLAIN_CODES` (12d).
- * - A task that did not seal its output reports no sealed output.
- * - A sealed terminal takes every gate of its plaintext type. It records the
- *   status, keeps only a closed code as the terminal cause, reads back as a
- *   `DeviceTerminal` with its sealed member, and projects only its plaintext
- *   fields onto `TerminalResult` (12e).
+ * - Work whose offer sealed `task-output` reports it sealed, or in plaintext with only the closed codes of
+ *   `SEALED_TASK_PLAIN_CODES`. Other work reports nothing sealed.
+ * - A sealed terminal takes every gate of its plaintext type. The Host keeps the member as it is and learns no more
+ *   than the kind of the end and a closed code.
  */
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-
-import type { ContentHash, TenantId } from '@byok-sdk/kernel';
+import { type AttemptId, type ContentHash, attemptId, lane, runConclusion, runId } from '@byok-sdk/kernel';
+import { type ClaimedExecutor, type Envelope, type MessageType, type TaskOfferPayload, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
+import { describe, expect, it, vi } from 'vitest';
+import { offerId } from '../../app/render.js';
+import type { AgentMessageConsumers } from '../../runs/agent-messages.js';
+import type { Work } from '../../runs/work.js';
 import {
-  type ClaimedExecutor,
-  type Envelope,
-  type MessageType,
-  createEnvelope,
-  requiredReceiverCapabilities,
-} from '@byok-sdk/wire';
-import { type SealableMessageType } from '@byok-sdk/wire/internal';
-import { describe, expect, it } from 'vitest';
-import type { AgentMessageConsumers } from '../../agent-message-disposition';
-import { handleInboundEnvelope, terminalReceiptKey } from '../../inbound';
-import { hashOfferBytes, taskOfferMessageId } from '../../offer-identity';
-import { taskRedactionReceiptKey } from '@byok-sdk/store/internal';
-import { tenantStoresFor } from '@byok-sdk/store';
-import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, offerPayload, type CloudHarness, type PairedDevice } from './support/harness';
-import {
-  BY_REFERENCE_TEXT_LENGTH,
-  SEALING,
-  inlineMember,
-  referenceMember,
-  uploadCiphertext,
-  type CiphertextRef,
-} from './support/sealed';
-import { corpusScopeKey, sealSigner, sealParts, type ContentParts } from '../../../../wire/src/__tests__/support/seal-signer';
+  type AppHarness, type PairedDevice, TENANT_A, TEST_AGENT_REF, TEST_HARNESSES, corpusOfferInventory, createAppHarness, draftOf, nowOf, offerPayload,
+  polled, say, startedOf, submitRun,
+} from './support/harness';
+import { BY_REFERENCE_TEXT_LENGTH, type CiphertextRef, SEALING, inlineMember, referenceMember, sealInput, uploadCiphertext } from './support/sealed';
 
-const SIGNER = await sealSigner();
-
+type Json = Record<string, unknown>;
 const corpus = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
-  .map((raw) => JSON.parse(raw) as {
-    type: MessageType;
-    payload: { sealed?: object; sealing?: object; session?: { mode?: string }; egressPolicy?: object };
-  })
-  // Version 1 sealed contents are release evidence that no decoder reads.
-  .filter((line) => (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
+  .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Json })
+  // No decoder reads version 1 of the sealed content.
+  .filter(({ payload }) => (payload.sealed as Json | undefined)?.v !== 1);
 
-/** A schema-valid `task-output` sealed member from the corpus. The Host reads only its outer fields. */
-const OUTPUT_MEMBER = corpus.find((line) => line.type === 'task.complete' && line.payload.sealed !== undefined)!.payload.sealed!;
-/** A `task-output` member above the inline limit, which names its ciphertext blob. */
-const BY_REFERENCE_MEMBER = corpus.find((line) => line.type === 'task.complete' && line.payload.sealed !== undefined
-  && (line.payload.sealed as { ciphertextRef?: unknown }).ciphertextRef !== undefined)!.payload.sealed!;
+const completions = corpus.filter(({ type, payload }) => type === 'task.complete' && payload.sealed !== undefined).map(({ payload }) => payload.sealed as Json);
+/** A schema-valid `task-output` member. The Host reads only its outer fields. */
+const OUTPUT_MEMBER = completions[0]!;
+/** One above the inline limit, which names its blob. */
+const BY_REFERENCE_MEMBER = completions.find(({ ciphertextRef }) => ciphertextRef !== undefined)!;
+const REFERENCE_SIZE = (BY_REFERENCE_MEMBER.ciphertextRef as CiphertextRef).size;
 
-/** The sealed branch of each sealable output type, with no Agent, harness or recovery binding. */
+/** The sealed form of each type of output. */
 const SEALED_OUTPUTS = {
   'task.complete': { sessionRef: 'session-sealed', sealed: OUTPUT_MEMBER },
   'task.fail': { retryable: false, sealed: OUTPUT_MEMBER },
   'task.decline': { retryable: false, sealed: OUTPUT_MEMBER },
   'task.cancelled': { sealed: OUTPUT_MEMBER },
-  'task.artifact': {
-    artifactId: '00000000-0000-4000-8000-000000000600', name: 'patch.diff', contentType: 'text/x-diff', sealed: OUTPUT_MEMBER,
-  },
+  'task.artifact': { artifactId: '00000000-0000-4000-8000-000000000600', name: 'patch.diff', contentType: 'text/x-diff', sealed: OUTPUT_MEMBER },
   'task.progress': { seq: 1, sealed: OUTPUT_MEMBER },
   'task.await_approval': { approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
 } as const;
 type SealedOutputType = keyof typeof SEALED_OUTPUTS;
 
-const OUTPUT_SEALING = SEALING;
 const INPUT_SEALING = { ...SEALING, categories: ['task-input'] } as const;
-
-interface Task {
-  readonly harness: CloudHarness;
-  readonly device: PairedDevice;
-  readonly taskId: string;
-  /** The offer's ciphertext blob, when the offer names one. */
-  readonly offerRef?: CiphertextRef;
-  send(type: MessageType, payload: object): ReturnType<typeof handleInboundEnvelope>;
-}
-
-let taskCount = 0;
-
-const SCOPE_KEY = await corpusScopeKey();
-
-/**
- * One `task-input` member of `type` for a task of {@link TEST_AGENT_REF},
- * sealed now. `sealInput` binds no Agent; a member of an Agent task binds the
- * Agent of the task's offer.
- */
-async function sealAgentInput(
-  deviceId: string,
-  type: SealableMessageType,
-  identity: Readonly<Record<string, string>>,
-  plaintext: Readonly<Record<string, string>>,
-): Promise<ContentParts> {
-  return sealParts({
-    scopeKey: SCOPE_KEY,
-    scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
-    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: SIGNER,
-    category: 'task-input',
-    binding: {
-      tenantId: TENANT_A,
-      family: type,
-      direction: 'server-to-daemon',
-      identity,
-      deviceId,
-      agentRef: { ...TEST_AGENT_REF },
-      categories: [...SEALING.categories],
-      notAfter: null,
-    },
-    plaintext,
-    maxContentLength: 2 * 1024 * 1024,
-  });
-}
-
-/** The types whose report echoes the task's Agent, as a v4 daemon's does. */
-const ECHOES_AGENT: readonly MessageType[] = [
-  'task.claim', 'task.decline', 'task.complete', 'task.fail', 'task.cancelled',
-];
-
-/** Wire v7: the terminals that echo the claimed executor once the task is claimed. */
-const ECHOES_EXECUTOR: readonly MessageType[] = ['task.complete', 'task.fail', 'task.cancelled'];
-const PI_EXECUTOR = { id: 'pi' } as const;
-
-type OfferTarget = { lane: string; runtimeId?: string; harnessId?: string };
-
-/** The executor a device claims an offer `target` with: the harness or runtime it names, Pi for `auto`. */
-function executorOf(target: OfferTarget): ClaimedExecutor {
-  if (target.lane === 'harness') return { id: target.harnessId! };
-  return target.lane === 'auto' ? PI_EXECUTOR : { id: target.runtimeId as 'pi' };
-}
-
-/**
- * An Agent task of {@link TEST_AGENT_REF} offered to a sealed-capable device,
- * with `sealing` (or none), claimed unless told not to. A sealed offer names
- * its ciphertext blob when told to. Its `send` echoes the Agent on a claim or
- * terminal that names none.
- */
-/** The plaintext fields of a sealed fresh Agent execution. */
+const PI = { id: 'pi' } as const;
+/** The plaintext fields of a sealed offer. */
 const FRESH = {
   agentRef: TEST_AGENT_REF,
   session: { mode: 'fresh' },
   target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
   egressPolicy: {
     policyRevision: 'policy',
-    activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262144 },
-    reliable: { maxPendingEventsPerAgent: 10, maxPendingBytesPerAgent: 4096, maxPendingBytesPerTenant: 8192 },
+    activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262_144 },
+    reliable: { maxPendingEventsPerAgent: 10, maxPendingBytesPerAgent: 4_096, maxPendingBytesPerTenant: 8_192 },
     transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
   },
   terminalProjection: { mode: 'none' },
 } as const;
 
-async function offeredTask(
-  sealing: typeof OUTPUT_SEALING | typeof INPUT_SEALING | undefined,
-  claim = true,
-  offerByReference = false,
-): Promise<Task> {
-  const harness = createHarness();
+const ECHOES_AGENT: readonly MessageType[] = ['task.claim', 'task.decline', 'task.complete', 'task.fail', 'task.cancelled'];
+const ECHOES_EXECUTOR: readonly MessageType[] = ['task.complete', 'task.fail', 'task.cancelled'];
+
+interface Task {
+  readonly harness: AppHarness;
+  readonly device: PairedDevice;
+  readonly run: string;
+  readonly id: AttemptId;
+  /** The blob of the offer, when it names one. */
+  readonly offerRef?: CiphertextRef;
+  /** Says it as the device of the work does, with its Agent and executor, unless `payload` names others. */
+  send(type: MessageType, payload: object): Promise<string>;
+}
+
+function sender(harness: AppHarness, device: PairedDevice, id: string, agentRef: object, executor: ClaimedExecutor): Task['send'] {
+  return async (type, payload) => (await say(harness, device, createEnvelope(type, {
+    ...(ECHOES_AGENT.includes(type) ? { agentRef } : {}),
+    ...(type === 'task.claim' || ECHOES_EXECUTOR.includes(type) ? { executor } : {}),
+    ...payload,
+  } as never, { taskId: id }) as Envelope))[0]!;
+}
+
+const settings = { claim: true, isOfferByReference: false, steer: false };
+
+/** Work with this sealing, or with none, that its device claimed and started. */
+async function offeredTask(sealing: typeof SEALING | typeof INPUT_SEALING | undefined, options: Partial<typeof settings> = {}): Promise<Task> {
+  const { claim, isOfferByReference, steer } = { ...settings, ...options };
+  const harness = createAppHarness();
   const device = await harness.pairDevice(TENANT_A);
-  const capabilities = requiredReceiverCapabilities('task.offer', { ...FRESH, sealing: OUTPUT_SEALING, sealed: {} });
-  await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities });
-  taskCount += 1;
-  const taskId = `sealed-output-${taskCount}`;
+  const { deviceId } = device;
+  const capabilities = requiredReceiverCapabilities('task.offer', { ...FRESH, sealing: SEALING, sealed: {} });
+  await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId, harnesses: TEST_HARNESSES, capabilities });
+  const run = 'sealed-output';
+  const id = attemptId(`${run}.1`);
   let offerRef: CiphertextRef | undefined;
-  if (sealing === undefined) {
-    await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { taskId, payload: { ...offerPayload('plain'), target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } } });
-  } else {
-    const content = await sealAgentInput(device.deviceId, 'task.offer', { taskId }, {
-      instruction: offerByReference ? 'x'.repeat(BY_REFERENCE_TEXT_LENGTH) : 'sealed',
-    });
-    if (offerByReference) offerRef = await uploadCiphertext(harness, device, content.ciphertext);
-    await harness.cloud.submitSealedAgentExecution(TENANT_A, {
-      taskId,
-      deviceId: device.deviceId,
-      payload: { ...FRESH, sealing, sealed: offerRef === undefined ? inlineMember(content) : referenceMember(content, offerRef) } as never,
-    });
+  let offer: object = { ...offerPayload('plain'), target: FRESH.target };
+  if (sealing !== undefined) {
+    const instruction = isOfferByReference ? 'x'.repeat(BY_REFERENCE_TEXT_LENGTH) : 'sealed';
+    const content = await sealInput({ tenant: TENANT_A, deviceId, type: 'task.offer', identity: { taskId: id }, agentRef: TEST_AGENT_REF, plaintext: { instruction } });
+    if (isOfferByReference) offerRef = await uploadCiphertext(harness, device, content.ciphertext);
+    offer = { ...FRESH, sealing, sealed: offerRef === undefined ? inlineMember(content) : referenceMember(content, offerRef) };
   }
-  const stores = tenantStoresFor(
-    { kind: 'device', tenantId: TENANT_A as TenantId, productId: PRODUCT_ID, deviceId: device.deviceId },
-    { core: harness.core, cloud: harness.stores, mailboxWake: harness.mailboxWake },
-  );
-  let claimed = false;
-  const send = async (type: MessageType, payload: object) => {
-    const echoed = {
-      ...(ECHOES_AGENT.includes(type) ? { agentRef: TEST_AGENT_REF } : {}),
-      ...(type === 'task.claim' || (claimed && ECHOES_EXECUTOR.includes(type)) ? { executor: PI_EXECUTOR } : {}),
-      ...payload,
-    };
-    const result = await handleInboundEnvelope(stores, device.deviceId, createEnvelope(type as Envelope['type'], echoed as never, { taskId }) as Envelope);
-    if (type === 'task.claim' && result.outcome === 'accepted') claimed = true;
-    return result;
-  };
+  await submitRun(harness, device, run, { offer: offer as Work['offer'] });
+  const send = sender(harness, device, id, TEST_AGENT_REF, PI);
   if (claim) {
-    expect(await send('task.claim', { deviceId: device.deviceId })).toEqual({ outcome: 'accepted' });
-    expect(await send('task.started', {})).toEqual({ outcome: 'accepted' });
+    expect(await send('task.claim', { deviceId, ...(steer ? { capabilities: { steer: true } } : {}) })).toBe('accepted');
+    expect(await send('task.started', {})).toBe('accepted');
   }
-  return { harness, device, taskId, ...(offerRef === undefined ? {} : { offerRef }), send };
+  return { harness, device, run, id, ...(offerRef === undefined ? {} : { offerRef }), send };
 }
 
-/** An output-only sealed fresh Agent execution from the corpus. */
-const AGENT_OFFER = corpus.find((line) => line.type === 'task.offer' && line.payload.sealing !== undefined && line.payload.sealed === undefined
-  && line.payload.session?.mode === 'fresh' && (line.payload as { terminalProjection?: unknown }).terminalProjection !== undefined
-  && (line.payload as { messageEgress?: unknown }).messageEgress === undefined)!
-  .payload as unknown as { agentRef: { agentId: string; profileRevision: string }; target: OfferTarget; sealing: { categories: string[] } };
+const conclusion = async ({ harness, run }: Task) => runConclusion((await harness.runs.get(TENANT_A, runId(run)))!);
+const terminal = async ({ harness, id }: Task) => (await harness.runs.terminal(TENANT_A, id))?.envelope;
+const phase = async ({ harness, id }: Task) => (await harness.runs.attempt(TENANT_A, id))?.phase.phase;
 
-/** An Agent task whose offer seals its output, claimed unless told not to. */
-async function agentTask(claim: boolean): Promise<Task> {
-  const harness = createHarness();
-  const device = await harness.pairDevice(TENANT_A);
-  const capabilities = requiredReceiverCapabilities('task.offer', AGENT_OFFER);
-  await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities });
-  taskCount += 1;
-  const taskId = `sealed-agent-output-${taskCount}`;
-  expect(AGENT_OFFER.sealing.categories).toContain('task-output');
-  await harness.cloud.submitSealedAgentExecution(TENANT_A, { taskId, deviceId: device.deviceId, payload: AGENT_OFFER as never });
-  const stores = tenantStoresFor(
-    { kind: 'device', tenantId: TENANT_A as TenantId, productId: PRODUCT_ID, deviceId: device.deviceId },
-    { core: harness.core, cloud: harness.stores, mailboxWake: harness.mailboxWake },
-  );
-  const executor = executorOf(AGENT_OFFER.target);
-  const send = (type: MessageType, payload: object) => {
-    const echoed = claim && ECHOES_EXECUTOR.includes(type) ? { executor, ...payload } : payload;
-    return handleInboundEnvelope(stores, device.deviceId, createEnvelope(type as Envelope['type'], echoed as never, { taskId }) as Envelope);
-  };
-  if (claim) {
-    expect(await send('task.claim', { deviceId: device.deviceId, executor, agentRef: AGENT_OFFER.agentRef }))
-      .toEqual({ outcome: 'accepted' });
-    expect(await send('task.started', {})).toEqual({ outcome: 'accepted' });
-  }
-  return { harness, device, taskId, send };
+/** Ends the run and removes its content, as for a user who asks for it. */
+async function redact(task: Task): Promise<void> {
+  expect(await task.harness.runs.redact(TENANT_A, runId(task.run))).toBe(true);
 }
 
-const refused = (reason: string) => ({ outcome: 'rejected', reason });
+/** Uploads bytes of the size that the member of the corpus names. The Host checks the object, not the bytes. */
+async function uploaded({ harness, device }: Task): Promise<{ member: object; ref: CiphertextRef }> {
+  const ref = await uploadCiphertext(harness, device, randomBytes(REFERENCE_SIZE));
+  return { member: { ...BY_REFERENCE_MEMBER, ciphertextRef: ref }, ref };
+}
 
-describe('a sealed terminal of an output-sealed task (#654 E3b-2)', () => {
-  const terminals = [
-    ['task.complete', 'complete', undefined, { state: 'complete', sessionRef: 'session-sealed' }],
-    ['task.fail', 'failed', undefined, { state: 'failed', retryable: false }],
-    ['task.cancelled', 'cancelled', undefined, { state: 'cancelled' }],
-  ] as const;
+async function refCount({ harness }: Pick<Task, 'harness'>, ref: CiphertextRef): Promise<number | undefined> {
+  return (await harness.core.objects.get(TENANT_A, ref.contentHash as ContentHash))?.refCount;
+}
 
-  it.each(terminals)('%s records the status, no terminal cause, and reads back with its sealed member', async (type, status, _cause, result) => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send(type, SEALED_OUTPUTS[type])).toEqual({ outcome: 'accepted' });
-
-    const attempt = await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId);
-    expect(attempt).toMatchObject({ status });
-    expect(attempt?.terminalCause).toBeUndefined();
-    expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope).toMatchObject({
-      type, task_id: task.taskId, payload: SEALED_OUTPUTS[type],
-    });
-    expect(await task.harness.cloud.readTaskResult(TENANT_A, task.taskId)).toEqual({
-      taskId: task.taskId, ...result, agentRef: TEST_AGENT_REF, executor: PI_EXECUTOR, recordedAt: expect.any(String),
-    });
+describe('sealed output of work that seals it', () => {
+  it.each([
+    ['task.complete', 'completed'], ['task.fail', 'failed'], ['task.cancelled', 'cancelled'],
+  ] as const)('%s ends the run, and the Host keeps the member as it is', async (type, kind) => {
+    const task = await offeredTask(SEALING);
+    expect(await task.send(type, SEALED_OUTPUTS[type])).toBe('accepted');
+    expect(await conclusion(task)).toMatchObject({ kind });
+    expect(await terminal(task)).toMatchObject({ type, task_id: task.id, payload: SEALED_OUTPUTS[type] });
   });
 
-  it('a sealed task.decline keeps only its closed home code as the terminal cause', async () => {
-    const task = await offeredTask(OUTPUT_SEALING, false);
-    const payload = { ...SEALED_OUTPUTS['task.decline'], code: 'agent_home_writer_busy' };
-    expect(await task.send('task.decline', payload)).toEqual({ outcome: 'accepted' });
-
-    expect(await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId)).toMatchObject({
-      status: 'failed', terminalCause: 'agent_home_writer_busy',
-    });
-    expect(await task.harness.cloud.readTaskResult(TENANT_A, task.taskId)).toEqual({
-      taskId: task.taskId, state: 'failed', code: 'agent_home_writer_busy', terminalCause: 'agent_home_writer_busy', retryable: false,
-      agentRef: TEST_AGENT_REF, recordedAt: expect.any(String),
-    });
+  it('is a decline, of which only the closed code can be read', async () => {
+    const task = await offeredTask(SEALING, { claim: false });
+    expect(await task.send('task.decline', { ...SEALED_OUTPUTS['task.decline'], code: 'agent_home_writer_busy' })).toBe('accepted');
+    expect(await conclusion(task)).toMatchObject({ kind: 'declined', reason: 'agent_home_writer_busy' });
   });
 
-  it('a later terminal does not replace the first one', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-    expect(await task.send('task.fail', SEALED_OUTPUTS['task.fail'])).toEqual(refused('attempt_already_settled'));
-    expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope.type).toBe('task.complete');
-  });
-
-  it('accepts a sealed artifact and stores nothing for it', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.artifact', SEALED_OUTPUTS['task.artifact'])).toEqual({ outcome: 'accepted' });
-    expect(await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId)).toMatchObject({ status: 'running' });
-  });
-
-  it('pairs a device approval resolution with a sealed approval request', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.await_approval', SEALED_OUTPUTS['task.await_approval'])).toEqual({ outcome: 'accepted' });
-    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
-      head: { state: 'waiting', approvalId: 'approval-1' },
-      request: { approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
-    });
-    expect(await task.send('task.approval_resolved', { approvalId: 'approval-1', decision: 'reject', resolvedBy: 'local', at: '2026-10-24T00:00:00.000Z' }))
-      .toEqual({ outcome: 'accepted' });
-    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
-      head: { state: 'resolved', approvalId: 'approval-1', verdict: { decision: 'reject' } },
-    });
-  });
-
-  it('refuses a late sealed progress or approval report on a redacted task', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-    await task.harness.stores.receipts.record(TENANT_A, { key: taskRedactionReceiptKey(task.taskId), body: '{}' });
-    // The terminal closed the task's output (#1113 A3, ADR-0019): late progress and approvals are refused, redacted or not.
-    expect(await task.send('task.progress', SEALED_OUTPUTS['task.progress'])).toEqual({ outcome: 'rejected', reason: 'task_settled_by_cloud' });
-    expect(await task.send('task.await_approval', SEALED_OUTPUTS['task.await_approval'])).toEqual({ outcome: 'rejected', reason: 'task_settled_by_cloud' });
-    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({ head: { state: 'closed' } });
-  });
-
-  it.each(['task.progress', 'task.await_approval'] as const)(
-    'refuses %s by ciphertextRef before the envelope identity is reserved',
-    async (type) => {
-      const task = await offeredTask(OUTPUT_SEALING);
-      const payload = { ...SEALED_OUTPUTS[type], sealed: BY_REFERENCE_MEMBER };
-      expect(await task.send(type, payload)).toEqual(refused('sealed_payload_unsupported'));
-      expect(await task.send(type, payload)).toEqual(refused('sealed_payload_unsupported'));
-      expect(await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId)).toBeUndefined();
-    },
-  );
-
-  it('accepts sealed progress batches without persisting them (ADR-0018)', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.progress', SEALED_OUTPUTS['task.progress'])).toEqual({ outcome: 'accepted' });
-    expect(await task.send('task.progress', { ...SEALED_OUTPUTS['task.progress'], seq: 2 })).toEqual({ outcome: 'accepted' });
-  });
-
-  it('stores a sealed head approval request, which the Host approves while it is pending (ADR-0019)', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.await_approval', SEALED_OUTPUTS['task.await_approval'])).toEqual({ outcome: 'accepted' });
-    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
-      head: { state: 'waiting', approvalId: 'approval-1' },
-      request: { approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
-    });
-    await expect(task.harness.cloud.approveTask(TENANT_A, task.taskId, { approvalId: 'approval-1' })).resolves.toBeDefined();
-    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
-      head: { state: 'decided', approvalId: 'approval-1', verdict: { decision: 'approve' } },
-    });
-  });
-});
-
-describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
-  const BY_REFERENCE = ['task.complete', 'task.fail', 'task.decline', 'task.cancelled', 'task.artifact'] as const;
-  const REFERENCE_SIZE = (BY_REFERENCE_MEMBER as { ciphertextRef: { size: number } }).ciphertextRef.size;
-
-  /** Uploads ciphertext bytes of the corpus member's size. The Host checks the object, not the bytes. */
-  async function uploaded(task: Task): Promise<{ member: object; ref: CiphertextRef }> {
-    const ref = await uploadCiphertext(task.harness, task.device, randomBytes(REFERENCE_SIZE));
-    return { member: { ...BY_REFERENCE_MEMBER, ciphertextRef: ref }, ref };
-  }
-
-  async function refCount(task: Task, ref: CiphertextRef): Promise<number | undefined> {
-    return (await task.harness.core.objects.get(TENANT_A, ref.contentHash as ContentHash))?.refCount;
-  }
-
-  it.each(BY_REFERENCE)('accepts %s naming a committed blob, and the task holds one reference to it', async (type) => {
-    const task = await offeredTask(OUTPUT_SEALING, type !== 'task.decline');
-    const { member, ref } = await uploaded(task);
-    expect(await refCount(task, ref)).toBe(0);
-
-    expect(await task.send(type, { ...SEALED_OUTPUTS[type], sealed: member })).toEqual({ outcome: 'accepted' });
-    expect(await refCount(task, ref)).toBe(1);
-    if (type !== 'task.artifact') {
-      expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope.payload).toMatchObject({ sealed: { ciphertextRef: ref } });
+  it('ends the run once', async () => {
+    const task = await offeredTask(SEALING);
+    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toBe('accepted');
+    expect(await task.send('task.fail', SEALED_OUTPUTS['task.fail'])).toBe('rejected: state_conflict');
+    expect((await terminal(task))?.type).toBe('task.complete');
+    for (const type of ['task.progress', 'task.await_approval'] as const) {
+      expect(await task.send(type, SEALED_OUTPUTS[type]), type).toBe('rejected: state_conflict');
     }
-    // A resend of the same sealed bytes under a new envelope id holds no second reference.
-    expect(await task.send(type, { ...SEALED_OUTPUTS[type], sealed: member })).toEqual({ outcome: 'accepted' });
-    expect(await refCount(task, ref)).toBe(1);
+    expect(await task.harness.runs.approval(TENANT_A, task.id)).toBeNull();
   });
 
-  it.each(BY_REFERENCE)('refuses %s naming a blob that does not exist, and records no terminal', async (type) => {
-    const task = await offeredTask(OUTPUT_SEALING, type !== 'task.decline');
+  it('is progress or an artifact, which changes nothing about the run', async () => {
+    const task = await offeredTask(SEALING);
+    expect(await task.send('task.progress', SEALED_OUTPUTS['task.progress'])).toBe('accepted');
+    expect(await task.send('task.progress', { ...SEALED_OUTPUTS['task.progress'], seq: 2 })).toBe('accepted');
+    expect(await task.send('task.artifact', SEALED_OUTPUTS['task.artifact'])).toBe('accepted');
+    expect(await phase(task)).toBe('running');
+  });
+
+  it('is a question for the user, whom either side can answer', async () => {
+    const task = await offeredTask(SEALING);
+    const { runs } = task.harness;
+    expect(await task.send('task.await_approval', SEALED_OUTPUTS['task.await_approval'])).toBe('accepted');
+    expect((await runs.approval(TENANT_A, task.id))?.request).toEqual(SEALED_OUTPUTS['task.await_approval']);
+    expect(await runs.decideApproval(TENANT_A, task.id, 'approval-1', { decision: 'approve' }, nowOf(task.harness))).toBe('committed');
+    expect(await runs.approval(TENANT_A, task.id)).toBeNull();
+    expect(await task.send('task.await_approval', { ...SEALED_OUTPUTS['task.await_approval'], approvalId: 'approval-2' })).toBe('accepted');
+    expect(await task.send('task.approval_resolved', { approvalId: 'approval-2', decision: 'reject', resolvedBy: 'local', at: '2026-10-24T00:00:00.000Z' }))
+      .toBe('accepted');
+    expect(await runs.approval(TENANT_A, task.id)).toBeNull();
+  });
+
+  it.each(['task.progress', 'task.await_approval'] as const)('cannot name a blob in %s, because nothing would hold it', async (type) => {
+    const task = await offeredTask(SEALING);
     const payload = { ...SEALED_OUTPUTS[type], sealed: BY_REFERENCE_MEMBER };
-    expect(await task.send(type, payload)).toEqual(refused('sealed_ciphertext_invalid'));
-    expect(await task.send(type, payload)).toEqual(refused('sealed_ciphertext_invalid'));
-    expect(await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId)).toBeUndefined();
+    // Twice, because a refusal does not use up the id.
+    expect(await task.send(type, payload)).toBe('rejected: unsupported');
+    expect(await task.send(type, payload)).toBe('rejected: unsupported');
   });
+});
 
-  const mismatches: readonly (readonly [string, (task: Task) => Promise<{ uploaded: CiphertextRef; declared: CiphertextRef }>])[] = [
-    ['a blob that is not finalized', async (task) => {
-      const uploaded = await uploadCiphertext(task.harness, task.device, randomBytes(REFERENCE_SIZE), { finalize: false });
-      return { uploaded, declared: uploaded };
-    }],
-    ['a blob whose size is not the declared size', async (task) => {
-      const uploaded = await uploadCiphertext(task.harness, task.device, randomBytes(REFERENCE_SIZE - 1));
-      return { uploaded, declared: { ...uploaded, size: REFERENCE_SIZE } };
-    }],
-  ];
+describe('the blob of a sealed result or artifact', () => {
+  const TYPES = ['task.complete', 'task.fail', 'task.decline', 'task.cancelled', 'task.artifact'] as const;
 
-  it.each(mismatches)('refuses %s, and holds no reference to it', async (_name, prepare) => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    const { uploaded, declared } = await prepare(task);
-    const member = { ...BY_REFERENCE_MEMBER, ciphertextRef: declared };
-    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: member }))
-      .toEqual(refused('sealed_ciphertext_invalid'));
-    expect(await refCount(task, uploaded)).toBe(0);
-    expect(await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId)).toBeUndefined();
-  });
-
-  it('a later terminal with another blob does not replace the first, and holds no reference to its blob', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    const first = await uploaded(task);
-    const later = await uploaded(task);
-    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: first.member })).toEqual({ outcome: 'accepted' });
-    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], sealed: later.member })).toEqual(refused('attempt_already_settled'));
-
-    expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope.type).toBe('task.complete');
-    expect(await refCount(task, first.ref)).toBe(1);
-    expect(await refCount(task, later.ref)).toBe(0);
-  });
-
-  /** A losing terminal that names `ref`, with the padded length its size fixes. */
-  function terminalNaming(ref: CiphertextRef): object {
-    return { ...SEALED_OUTPUTS['task.fail'], sealed: { ...BY_REFERENCE_MEMBER, ciphertextRef: ref, paddedLength: ref.size - 16 } };
-  }
-
-  it('a losing terminal that names the offer blob leaves the offer reference in place', async () => {
-    const task = await offeredTask(OUTPUT_SEALING, true, true);
-    const offerRef = task.offerRef!;
-    expect(await refCount(task, offerRef)).toBe(1);
-    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-
-    expect(await task.send('task.fail', terminalNaming(offerRef))).toEqual(refused('attempt_already_settled'));
-    expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope.type).toBe('task.complete');
-    expect(await refCount(task, offerRef)).toBe(1);
-  });
-
-  it('a losing terminal that names a steer blob leaves the steer reference in place', async () => {
-    const task = await offeredTask(OUTPUT_SEALING, false);
-    expect(await task.send('task.claim', { deviceId: task.device.deviceId, capabilities: { steer: true } }))
-      .toEqual({ outcome: 'accepted' });
-    expect(await task.send('task.started', {})).toEqual({ outcome: 'accepted' });
-    const steerId = '00000000-0000-4000-8000-000000000601';
-    const content = await sealAgentInput(task.device.deviceId, 'task.steer', { taskId: task.taskId, steerId }, {
-      text: 'x'.repeat(BY_REFERENCE_TEXT_LENGTH),
-    });
-    const steerRef = await uploadCiphertext(task.harness, task.device, content.ciphertext);
-    await task.harness.cloud.steerSealedTask(TENANT_A, task.taskId, { steerId, sealed: referenceMember(content, steerRef) });
-    expect(await refCount(task, steerRef)).toBe(1);
-    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-
-    expect(await task.send('task.fail', terminalNaming(steerRef))).toEqual(refused('attempt_already_settled'));
-    expect(await refCount(task, steerRef)).toBe(1);
-  });
-
-  it('a terminal after redaction holds no reference to its blob', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    await task.harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(task.taskId), body: JSON.stringify({ byokRedacted: 1, absent: true }) });
+  it.each(TYPES)('is held once by a %s, also when the device sends it again', async (type) => {
+    const task = await offeredTask(SEALING, { claim: type !== 'task.decline' });
     const { member, ref } = await uploaded(task);
-    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: member })).toEqual(refused('attempt_already_settled'));
     expect(await refCount(task, ref)).toBe(0);
-  });
-
-  it('a terminal after redaction releases its reference to a blob that another holder keeps', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    const { member, ref } = await uploaded(task);
-    await task.harness.core.objects.addReference(TENANT_A, { hash: ref.contentHash as ContentHash, refKind: 'test', refId: 'other' });
-    await task.harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(task.taskId), body: JSON.stringify({ byokRedacted: 1, absent: true }) });
-    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: member })).toEqual(refused('attempt_already_settled'));
+    const payload = { ...SEALED_OUTPUTS[type], sealed: member };
+    expect(await task.send(type, payload)).toBe('accepted');
+    expect(await refCount(task, ref)).toBe(1);
+    if (type !== 'task.artifact') expect((await terminal(task))?.payload).toMatchObject({ sealed: { ciphertextRef: ref } });
+    // An artifact is not stored, so a new id is a new artifact.
+    expect(await task.send(type, payload)).toBe(type === 'task.artifact' ? 'accepted' : 'duplicate');
     expect(await refCount(task, ref)).toBe(1);
   });
 
-  it('settles a replayed terminal on a redacted task after redaction deleted its blob', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    const { member, ref } = await uploaded(task);
-    const payload = { ...SEALED_OUTPUTS['task.complete'], sealed: member };
-    expect(await task.send('task.complete', payload)).toEqual({ outcome: 'accepted' });
-    // What redaction leaves: the reference released, the blob deleted, the receipts tombstoned.
-    const hash = ref.contentHash as ContentHash;
-    await task.harness.core.objects.removeReference(TENANT_A, { hash, refKind: 'sealed-task', refId: task.taskId });
-    await task.harness.core.objects.markDeletePending(TENANT_A, hash);
-    await task.harness.core.objects.markDeleted(TENANT_A, hash);
-    await task.harness.stores.receipts.record(TENANT_A, { key: taskRedactionReceiptKey(task.taskId), body: '{}' });
-
-    expect(await task.send('task.complete', payload)).toEqual({ outcome: 'accepted' });
-    expect(await refCount(task, ref)).toBe(0);
-    // A conflicting blob-backed terminal or mismatched executor on a redacted
-    // terminal task still routes through `decideRedactedAttempt` / `decideAttempt`.
-    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], sealed: member })).toEqual(
-      refused('attempt_already_settled'),
-    );
-    expect(await task.send('task.complete', { ...payload, executor: { id: 'codex' } })).toEqual(
-      refused('terminal_executor_mismatch'),
-    );
-    expect(await refCount(task, ref)).toBe(0);
+  it.each(TYPES)('has to be there for a %s', async (type) => {
+    const task = await offeredTask(SEALING, { claim: type !== 'task.decline' });
+    const payload = { ...SEALED_OUTPUTS[type], sealed: BY_REFERENCE_MEMBER };
+    expect(await task.send(type, payload)).toBe('rejected: payload_invalid');
+    expect(await task.send(type, payload)).toBe('rejected: payload_invalid');
+    expect(await terminal(task)).toBeUndefined();
   });
 
-  it('refuses a blob-backed terminal on a redacted task tombstoned as absent', async () => {
-    const task = await offeredTask(OUTPUT_SEALING, false);
-    await task.harness.cloud.cancelTask(TENANT_A, task.taskId, 'stop');
-    await task.harness.cloud.abandonTask(TENANT_A, task.taskId, 'operator');
-    await task.harness.stores.receipts.record(TENANT_A, {
-      key: terminalReceiptKey(task.taskId),
-      body: JSON.stringify({ byokRedacted: 1, absent: true }),
+  it.each<[string, (task: Task) => Promise<{ stored: CiphertextRef; declared: CiphertextRef }>]>([
+    ['is not finalized', async ({ harness, device }) => {
+      const stored = await uploadCiphertext(harness, device, randomBytes(REFERENCE_SIZE), { finalize: false });
+      return { stored, declared: stored };
+    }],
+    ['has another size', async ({ harness, device }) => {
+      const stored = await uploadCiphertext(harness, device, randomBytes(REFERENCE_SIZE - 1));
+      return { stored, declared: { ...stored, size: REFERENCE_SIZE } };
+    }],
+  ])('is refused and not held when it %s', async (_, prepare) => {
+    const task = await offeredTask(SEALING);
+    const { stored, declared } = await prepare(task);
+    const sealed = { ...BY_REFERENCE_MEMBER, ciphertextRef: declared };
+    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed })).toBe('rejected: payload_invalid');
+    expect(await refCount(task, stored)).toBe(0);
+    expect(await terminal(task)).toBeUndefined();
+  });
+
+  it('of a result that lost is not held, and what the run holds already stays', async () => {
+    const task = await offeredTask(SEALING, { isOfferByReference: true, steer: true });
+    const { harness, device, id } = task;
+    const steerId = randomUUID();
+    const text = { text: 'x'.repeat(BY_REFERENCE_TEXT_LENGTH) };
+    const steer = await sealInput({
+      tenant: TENANT_A, deviceId: device.deviceId, type: 'task.steer', identity: { taskId: id, steerId }, agentRef: TEST_AGENT_REF, plaintext: text,
     });
-    await task.harness.stores.receipts.record(TENANT_A, {
-      key: taskRedactionReceiptKey(task.taskId),
-      body: '{}',
+    const steerRef = await uploadCiphertext(harness, device, steer.ciphertext);
+    await harness.runs.steer(TENANT_A, id, { steerId, sealed: referenceMember(steer, steerRef) }, nowOf(harness));
+    const [first, later] = [await uploaded(task), await uploaded(task)];
+    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: first.member })).toBe('accepted');
+
+    const failure = (ref: CiphertextRef) =>
+      ({ ...SEALED_OUTPUTS['task.fail'], sealed: { ...BY_REFERENCE_MEMBER, ciphertextRef: ref, paddedLength: ref.size - 16 } });
+    for (const ref of [later.ref, task.offerRef!, steerRef]) expect(await task.send('task.fail', failure(ref))).toBe('rejected: state_conflict');
+    expect((await terminal(task))?.type).toBe('task.complete');
+    expect(await Promise.all([first.ref, later.ref, task.offerRef!, steerRef].map((ref) => refCount(task, ref)))).toEqual([1, 0, 1, 1]);
+  });
+
+  it('is let go with the content of the run, and no late report brings it back', async () => {
+    const task = await offeredTask(SEALING);
+    const [result, artifact, late] = [await uploaded(task), await uploaded(task), await uploaded(task)];
+    const complete = { ...SEALED_OUTPUTS['task.complete'], sealed: result.member };
+    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: artifact.member })).toBe('accepted');
+    expect(await task.send('task.complete', complete)).toBe('accepted');
+    // The device can repeat an artifact after its result. Another one is too late to be held.
+    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: artifact.member })).toBe('duplicate');
+    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: late.member })).toBe('duplicate');
+    const counts = () => Promise.all([result.ref, artifact.ref, late.ref].map((ref) => refCount(task, ref)));
+    expect(await counts()).toEqual([1, 1, 0]);
+
+    await redact(task);
+    expect(await task.send('task.complete', complete)).toBe('duplicate');
+    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: artifact.member })).toBe('duplicate');
+    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], sealed: result.member })).toBe('rejected: state_conflict');
+    expect(await task.send('task.complete', { ...complete, executor: { id: 'codex' } })).toBe('rejected: not_permitted');
+    expect(await counts()).toEqual([0, 0, 0]);
+    expect(await terminal(task)).toBeUndefined();
+  });
+
+  it('is not held for an artifact whose run ends while the Host takes it', async () => {
+    const task = await offeredTask(SEALING);
+    const { member, ref } = await uploaded(task);
+    const { store } = task.harness.runs;
+    const commit = store.commit.bind(store);
+    vi.spyOn(store, 'commit').mockImplementationOnce(async (...args) => {
+      expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toBe('accepted');
+      await redact(task);
+      return commit(...args);
     });
-    const { member, ref } = await uploaded(task);
-    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], executor: PI_EXECUTOR, sealed: member })).toEqual(
-      refused('attempt_already_settled'),
-    );
-    expect(await refCount(task, ref)).toBe(0);
-  });
-
-  it('an artifact that arrives once its task is terminal holds no reference to its blob', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-    const { member, ref } = await uploaded(task);
-    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: member })).toEqual({ outcome: 'accepted' });
-    expect(await refCount(task, ref)).toBe(0);
-  });
-
-  it('a replay of an artifact once its task is terminal keeps the reference of its earlier delivery', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    const { member, ref } = await uploaded(task);
-    const payload = { ...SEALED_OUTPUTS['task.artifact'], sealed: member };
-    expect(await task.send('task.artifact', payload)).toEqual({ outcome: 'accepted' });
-    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-
-    expect(await task.send('task.artifact', payload)).toEqual({ outcome: 'accepted' });
-    expect(await refCount(task, ref)).toBe(1);
-  });
-
-  it('an artifact whose task is redacted while it retains its blob holds no reference to it', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    const { member, ref } = await uploaded(task);
-    // The task completes and is redacted between the artifact's status read and its retain.
-    const objects = task.harness.core.objects;
-    const addReference = objects.addReference.bind(objects);
-    objects.addReference = async (tenant, input) => {
-      const added = await addReference(tenant, input);
-      expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-      await task.harness.stores.receipts.record(TENANT_A, { key: taskRedactionReceiptKey(task.taskId), body: '{}' });
-      return added;
-    };
-    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: member })).toEqual({ outcome: 'accepted' });
-    expect(await refCount(task, ref)).toBe(0);
-  });
-
-  it('a late artifact on a redacted task holds no reference to its blob', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-    await task.harness.stores.receipts.record(TENANT_A, { key: taskRedactionReceiptKey(task.taskId), body: '{}' });
-    const { member, ref } = await uploaded(task);
-    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: member })).toEqual({ outcome: 'accepted' });
+    expect(await task.send('task.artifact', { ...SEALED_OUTPUTS['task.artifact'], sealed: member })).toMatch(/^rejected: /u);
     expect(await refCount(task, ref)).toBe(0);
   });
 });
 
-describe('the sealed offer lane freezes the output sealing that the gate reads (#654 E3b-2)', () => {
-  const CONTEXT = { destinationBinding: 'conversation/654/turn/1' };
-  const withContext = (payload: { messageEgress?: unknown }) => (payload.messageEgress === undefined ? {} : { agentMessageContext: CONTEXT });
-  const line = corpus.find((entry) => entry.type === 'task.offer' && entry.payload.sealing !== undefined && entry.payload.sealed === undefined
-    && entry.payload.session?.mode === 'fresh' && (entry.payload as { terminalProjection?: unknown }).terminalProjection !== undefined)!;
+describe('a sealed terminal takes the gates of its type', () => {
+  it.each(['task.complete', 'task.fail', 'task.cancelled'] as const)('%s names the harness of the claim', async (type) => {
+    const task = await offeredTask(SEALING);
+    expect(await task.send(type, { ...SEALED_OUTPUTS[type], executor: { id: 'other-harness' } })).toBe('rejected: not_permitted');
+    expect(await phase(task)).toBe('running');
+  });
 
-  it('sealed execution: a claimed task accepts a sealed completion', async () => {
-    const payload = line.payload as { agentRef?: unknown; target: OfferTarget; sealing: { categories: string[] } };
-    expect(payload.sealing.categories).toContain('task-output');
-    const harness = createHarness({ agentMessage: { consume: async () => ({ outcome: 'accepted' }) } });
-    const device = await harness.pairDevice(TENANT_A);
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(payload), capabilities: requiredReceiverCapabilities('task.offer', payload) });
-    const taskId = 'sealed-lane-sealed-execution';
-    await harness.cloud.submitSealedAgentExecution(TENANT_A, {
-      taskId, deviceId: device.deviceId, payload: payload as never, ...withContext(payload as { messageEgress?: unknown }),
-    });
-    const stores = tenantStoresFor(
-      { kind: 'device', tenantId: TENANT_A as TenantId, productId: PRODUCT_ID, deviceId: device.deviceId },
-      { core: harness.core, cloud: harness.stores, mailboxWake: harness.mailboxWake },
-    );
-    const send = (envelopeType: MessageType, body: object) =>
-      handleInboundEnvelope(stores, device.deviceId, createEnvelope(envelopeType as Envelope['type'], body as never, { taskId }) as Envelope);
-    const echo = {
-      ...(payload.agentRef === undefined ? {} : { agentRef: payload.agentRef }),
-      executor: executorOf(payload.target),
-    };
-    expect(await send('task.claim', { deviceId: device.deviceId, ...echo })).toEqual({ outcome: 'accepted' });
+  it.each(['task.complete', 'task.fail', 'task.decline', 'task.cancelled'] as const)('%s names the Agent of the work', async (type) => {
+    const task = await offeredTask(SEALING, { claim: type !== 'task.decline' });
+    for (const agentRef of [undefined, { ...TEST_AGENT_REF, profileRevision: 'other' }]) {
+      expect(await task.send(type, { ...SEALED_OUTPUTS[type], agentRef })).toMatch(/^rejected: /u);
+    }
+    expect(await task.send(type, SEALED_OUTPUTS[type])).toBe('accepted');
+  });
 
-    expect(await send('task.complete', { summary: 'plain', sessionRef: 'session-plain', ...echo })).toEqual(refused('sealed_output_required'));
-    expect(await send('task.complete', { ...SEALED_OUTPUTS['task.complete'], ...echo })).toEqual({ outcome: 'accepted' });
-    expect(await harness.cloud.readTaskAttempt(TENANT_A, taskId)).toMatchObject({ status: 'complete' });
+  it('cannot report an interruption, which is plain', async () => {
+    const task = await offeredTask(SEALING);
+    const recovery = { kind: 'daemon_interrupted', offerId: await offerId(TENANT_A, task.device.deviceId as never, task.id, TEST_AGENT_REF) };
+    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], recovery })).toBe('rejected: payload_invalid');
   });
 });
 
-describe('a sealed terminal takes the gates of its type (#654 §8.5)', () => {
-  it.each(['task.complete', 'task.fail', 'task.cancelled'] as const)(
-    '%s with a harness the claim did not name is refused',
-    async (type) => {
-      const task = await offeredTask(OUTPUT_SEALING);
-      expect(await task.send(type, { ...SEALED_OUTPUTS[type], executor: { id: 'other-harness' } }))
-        .toEqual(refused('terminal_executor_mismatch'));
-      expect(await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId)).toMatchObject({ status: 'running' });
-    },
-  );
-
-  it.each(['task.complete', 'task.fail', 'task.decline', 'task.cancelled'] as const)(
-    '%s of an Agent task must echo the Agent identity',
-    async (type) => {
-      const task = await agentTask(type !== 'task.decline');
-      expect(await task.send(type, SEALED_OUTPUTS[type])).toEqual(refused('agent_identity_mismatch'));
-      expect(await task.send(type, { ...SEALED_OUTPUTS[type], agentRef: { ...AGENT_OFFER.agentRef, profileRevision: 'profile-other' } }))
-        .toEqual(refused('agent_identity_mismatch'));
-      expect(await task.send(type, { ...SEALED_OUTPUTS[type], agentRef: AGENT_OFFER.agentRef })).toEqual({ outcome: 'accepted' });
-    },
-  );
-
-  it('a sealed task.fail with recovery is refused: an interruption is reported in plaintext (12d)', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    const recovery = { kind: 'daemon_interrupted', offerId: '00000000-0000-4000-8000-0000000000c1' };
-    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], recovery })).toEqual(refused('recovery_report_invalid'));
-  });
-});
-
-describe('the output rule of the frozen sealing (#654 12d)', () => {
-  const refusedPlain: readonly (readonly [string, MessageType, object])[] = [
+describe('the plaintext output of work that seals its output', () => {
+  it.each<[string, MessageType, object]>([
     ['a completion', 'task.complete', { summary: 'done', sessionRef: 'session-plain' }],
     ['a failure with free text', 'task.fail', { reason: 'tool crashed', retryable: false }],
     ['a failure whose code has a suffix', 'task.fail', { reason: 'sealed_key_unavailable: no key', retryable: false }],
@@ -623,161 +319,177 @@ describe('the output rule of the frozen sealing (#654 12d)', () => {
     ['a cancellation with a reason', 'task.cancelled', { reason: 'operator stopped it' }],
     ['a cancellation with the interruption code', 'task.cancelled', { reason: 'daemon_interrupted' }],
     ['progress', 'task.progress', { seq: 1, events: [{ type: 'text', text: 'working' }] }],
-    ['an inline artifact', 'task.artifact', {
-      artifactId: '00000000-0000-4000-8000-000000000601', name: 'a.txt', contentType: 'text/plain', inline: 'aGk',
-    }],
+    ['an inline artifact', 'task.artifact', { artifactId: '00000000-0000-4000-8000-000000000601', name: 'a.txt', contentType: 'text/plain', inline: 'aGk' }],
+    ['an artifact with no content', 'task.artifact', { artifactId: '00000000-0000-4000-8000-000000000602', name: 'a.txt', contentType: 'text/plain' }],
     ['an approval request', 'task.await_approval', { approvalId: 'approval-2', summary: 'run rm?' }],
-    ['an artifact with no content', 'task.artifact', {
-      artifactId: '00000000-0000-4000-8000-000000000602', name: 'a.txt', contentType: 'text/plain',
-    }],
-  ];
-
-  it.each(refusedPlain)('refuses %s in plaintext, before the envelope identity is reserved', async (_name, type, payload) => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send(type, payload)).toEqual(refused('sealed_output_required'));
-    expect(await task.send(type, payload)).toEqual(refused('sealed_output_required'));
-    expect(await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId)).toMatchObject({ status: 'running' });
+  ])('cannot be %s', async (_, type, payload) => {
+    const task = await offeredTask(SEALING);
+    expect(await task.send(type, payload)).toBe('rejected: not_permitted');
+    expect(await task.send(type, payload)).toBe('rejected: not_permitted');
+    expect(await phase(task)).toBe('running');
   });
 
-  it('refuses a plaintext decline with free text', async () => {
-    const task = await offeredTask(OUTPUT_SEALING, false);
-    expect(await task.send('task.decline', { reason: 'busy', retryable: true })).toEqual(refused('sealed_output_required'));
+  it('can be a decline with a closed code, and not with free text', async () => {
+    const task = await offeredTask(SEALING, { claim: false });
+    expect(await task.send('task.decline', { reason: 'busy', retryable: true })).toBe('rejected: not_permitted');
+    expect(await task.send('task.decline', { code: 'sealed_open_failed', reason: 'sealed_open_failed', retryable: false })).toBe('accepted');
+    expect(await conclusion(task)).toMatchObject({ kind: 'declined', reason: 'sealed_open_failed' });
   });
 
-  it.each([
-    ['task.fail', { reason: 'sealed_key_unavailable', retryable: false }, 'failed', 'sealed_key_unavailable'],
-    ['task.cancelled', {}, 'cancelled', undefined],
-  ] as const)('accepts %s with only a closed code, and keeps that code as the terminal cause', async (type, payload, status, cause) => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send(type, payload)).toEqual({ outcome: 'accepted' });
-    const attempt = await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId);
-    expect(attempt).toMatchObject({ status });
-    expect(attempt?.terminalCause).toBe(cause);
+  it('can be a failure with a closed code', async () => {
+    const task = await offeredTask(SEALING);
+    expect(await task.send('task.fail', { reason: 'sealed_key_unavailable', retryable: false })).toBe('accepted');
+    expect(await conclusion(task)).toMatchObject({ kind: 'failed', reason: 'sealed_key_unavailable' });
   });
 
-  it.each([['claimed', true], ['unclaimed', false]] as const)(
-    'accepts a %s interruption in plaintext with recovery, and keeps daemon_interrupted as the terminal cause',
-    async (_name, claim) => {
-      const task = await offeredTask(OUTPUT_SEALING, claim);
-      const offerId = await taskOfferMessageId(TENANT_A, task.taskId, task.device.deviceId, TEST_AGENT_REF, hashOfferBytes);
-      const payload = { reason: 'daemon_interrupted', retryable: false, recovery: { kind: 'daemon_interrupted', offerId } };
-      expect(await task.send('task.fail', payload)).toEqual({ outcome: 'accepted' });
-      expect(await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId)).toMatchObject({
-        status: 'failed', terminalCause: 'daemon_interrupted',
-      });
-    },
-  );
-
-  it('accepts a plaintext decline with a sealed decline code', async () => {
-    const task = await offeredTask(OUTPUT_SEALING, false);
-    const payload = { code: 'sealed_open_failed', reason: 'sealed_open_failed', retryable: false };
-    expect(await task.send('task.decline', payload)).toEqual({ outcome: 'accepted' });
-    expect(await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId)).toMatchObject({
-      status: 'failed', terminalCause: 'sealed_open_failed',
-    });
+  it('can be a cancellation without a reason', async () => {
+    const task = await offeredTask(SEALING);
+    expect(await task.send('task.cancelled', {})).toBe('accepted');
+    expect((await terminal(task))?.payload).not.toHaveProperty('reason');
   });
 
-  it.each([['input sealing only', INPUT_SEALING], ['no sealing', undefined]] as const)(
-    'a task with %s refuses every sealed output, and accepts plaintext output',
-    async (_name, sealing) => {
-      for (const type of Object.keys(SEALED_OUTPUTS) as SealedOutputType[]) {
-        const task = await offeredTask(sealing, type !== 'task.decline');
-        expect(await task.send(type, SEALED_OUTPUTS[type]), type).toEqual(refused('sealed_payload_unsupported'));
-      }
-      const task = await offeredTask(sealing);
-      expect(await task.send('task.complete', { summary: 'done', sessionRef: 'session-plain' })).toEqual({ outcome: 'accepted' });
-      expect(await task.harness.cloud.readTaskResult(TENANT_A, task.taskId)).toMatchObject({ state: 'complete', summary: 'done' });
-    },
-  );
+  it.each([['claimed', true], ['unclaimed', false]] as const)('can be the report of an interruption of %s work', async (_, claim) => {
+    const task = await offeredTask(SEALING, { claim });
+    const { id } = (await polled(task.harness, task.device))[0]!;
+    expect(await task.send('task.fail', { reason: 'daemon_interrupted', retryable: false, recovery: { kind: 'daemon_interrupted', offerId: id } })).toBe('accepted');
+    expect((await terminal(task))?.payload).toMatchObject({ reason: 'daemon_interrupted' });
+  });
 });
 
-describe('the sealed Agent message of a task that seals it (#1045 S3)', () => {
-  /** The corpus Agent egress offer whose sealing names `agent-message`, with the message limit `maxBytes`. */
-  const messageOffer = (maxBytes: number) => {
-    const line = corpus.find((entry) => entry.type === 'task.offer'
-      && (entry.payload.sealing as { categories?: string[] } | undefined)?.categories?.includes('agent-message'))!;
-    const payload = line.payload as { messageEgress: object; agentRef: object; target: OfferTarget };
-    // The corpus line resumes a session; the sealed lane is a fresh execution.
-    return { ...payload, session: { mode: 'fresh' }, messageEgress: { ...payload.messageEgress, maxBytes } };
-  };
-  const SEALED_MESSAGE = corpus.find((line) => line.type === 'agent.message.publish' && line.payload.sealed !== undefined)!
-    .payload as { agentRef: object; sealed: { contentMac: string } } & Record<string, unknown>;
-  const { sealed: _sealed, ...MESSAGE_FIELDS } = SEALED_MESSAGE;
-  const PLAIN_MESSAGE = {
-    ...MESSAGE_FIELDS, body: 'hello', byteCount: 5,
-    contentHash: 'sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
-  };
+it.each([['only its input', INPUT_SEALING], ['nothing', undefined]] as const)('work that seals %s takes plaintext output, and no sealed one', async (_, sealing) => {
+  for (const type of Object.keys(SEALED_OUTPUTS) as SealedOutputType[]) {
+    const task = await offeredTask(sealing, { claim: type !== 'task.decline' });
+    expect(await task.send(type, SEALED_OUTPUTS[type]), type).toBe('rejected: unsupported');
+  }
+  const task = await offeredTask(sealing);
+  expect(await task.send('task.complete', { summary: 'done', sessionRef: 'session-plain' })).toBe('accepted');
+  expect((await terminal(task))?.payload).toMatchObject({ summary: 'done' });
+});
 
-  async function messageTask(consumers: AgentMessageConsumers, maxBytes = 262144) {
-    const harness = createHarness({ agentMessage: consumers });
-    const device = await harness.pairDevice(TENANT_A);
-    const payload = messageOffer(maxBytes);
-    const capabilities = [...requiredReceiverCapabilities('task.offer', payload), 'agent-message-egress'];
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(payload), capabilities });
-    taskCount += 1;
-    const taskId = `sealed-message-${taskCount}`;
-    const enqueue = () => harness.cloud.submitSealedAgentExecution(TENANT_A, {
-      taskId, deviceId: device.deviceId, payload: payload as never, agentMessageContext: { destinationBinding: 'conversation/1045/turn/1' },
-    });
-    const stores = tenantStoresFor(
-      { kind: 'device', tenantId: TENANT_A as TenantId, productId: PRODUCT_ID, deviceId: device.deviceId },
-      { core: harness.core, cloud: harness.stores, mailboxWake: harness.mailboxWake },
-    );
-    const publish = (message: object) => handleInboundEnvelope(stores, device.deviceId,
-      createEnvelope('agent.message.publish', message as never, { taskId }) as Envelope, undefined, consumers);
-    const claim = async () => {
-      await enqueue();
-      expect(await handleInboundEnvelope(stores, device.deviceId, createEnvelope('task.claim', {
-        deviceId: device.deviceId, executor: executorOf(payload.target), agentRef: payload.agentRef,
-      } as never, { taskId }) as Envelope)).toEqual({ outcome: 'accepted' });
-    };
-    return { harness, device, taskId, enqueue, claim, publish };
+it.each(['native_sessions_unsupported', 'sealed_content_mac_mismatch', 'sealed_key_unavailable', 'sealed_open_failed', 'sealing_policy_mismatch'])(
+  'a device can decline plain work with %s', async (code) => {
+    const task = await offeredTask(undefined, { claim: false });
+    expect(await task.send('task.decline', { code, reason: code, retryable: false })).toBe('accepted');
+    expect(await conclusion(task)).toMatchObject({ kind: 'declined', reason: code });
+  },
+);
+
+describe('the sealed message of an agent', () => {
+  const SEALED_MESSAGE = corpus.find(({ type, payload }) => type === 'agent.message.publish' && payload.sealed !== undefined)!
+    .payload as Json & { agentRef: object; sealed: { contentMac: string } };
+  const { sealed: _, ...FIELDS } = SEALED_MESSAGE;
+  const BODY = { body: 'hello', byteCount: 5, contentHash: 'sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824' };
+  const accept = async () => ({ outcome: 'accepted' as const });
+
+  /** The offer of the corpus that seals the message of its agent, with this limit. */
+  function messageOffer(maxBytes: number) {
+    const { payload } = corpus.find(({ type, payload: { sealing } }) =>
+      type === 'task.offer' && (sealing as { categories?: string[] } | undefined)?.categories?.includes('agent-message'))!;
+    return { ...payload, instruction: 'write', session: { mode: 'fresh' }, messageEgress: { ...payload.messageEgress as object, maxBytes } } as unknown as TaskOfferPayload;
   }
 
-  it('refuses the submission before any write while the cloud has no consumeSealed', async () => {
-    const task = await messageTask({ consume: async () => ({ outcome: 'accepted' }) });
-    await expect(task.enqueue()).rejects.toMatchObject({ code: 'agent_message_sealed_consumer_missing' });
-    expect(await task.harness.cloud.readTaskAttempt(TENANT_A, task.taskId)).toBeUndefined();
+  async function messageTask(agentMessage: AgentMessageConsumers, maxBytes = 262_144, isSealed = true) {
+    const harness = createAppHarness({ agentMessage });
+    const device = await harness.pairDevice(TENANT_A);
+    const { sealing, ...plain } = messageOffer(maxBytes);
+    const offer = (isSealed ? { ...plain, sealing } : plain) as TaskOfferPayload;
+    const capabilities = [...requiredReceiverCapabilities('task.offer', offer), 'agent-message-egress'];
+    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(offer), capabilities });
+    const id = attemptId('message.1');
+    const executor = offer.target.lane === 'harness' ? { id: offer.target.harnessId } : PI;
+    const send = sender(harness, device, id, offer.agentRef, executor);
+    return {
+      harness, device, id,
+      submit: () => submitRun(harness, device, 'message', {
+        offer: offer as Work['offer'], messageContext: { destinationBinding: 'conversation' },
+        home: offer.homeAccess === 'memory-reader' ? { access: 'reader', lane: lane('reader') } : { access: 'writer' },
+      }),
+      async start() {
+        await this.submit();
+        expect(await send('task.claim', { deviceId: device.deviceId })).toBe('accepted');
+        expect(await say(harness, device, startedOf(id))).toEqual(['accepted']);
+      },
+      publish: (message: object) => send('agent.message.publish', message),
+    };
+  }
+
+  it('is not asked for while nobody can take it', async () => {
+    const task = await messageTask({ consume: accept });
+    await expect(task.submit()).rejects.toMatchObject({ code: 'agent_message_sealed_consumer_missing' });
+    expect(await task.harness.runs.get(TENANT_A, runId('message'))).toBeNull();
+    expect(await polled(task.harness, task.device)).toEqual([]);
   });
 
-  it('gives the sealed message to consumeSealed alone, refuses its plaintext form, and reads it back by contentMac', async () => {
+  it('goes to consumeSealed alone and once, and its decision names its MAC', async () => {
     const consumed: string[] = [];
     const task = await messageTask({
-      consume: async () => { consumed.push('plain'); return { outcome: 'accepted' }; },
-      consumeSealed: async ({ payload }) => { consumed.push(payload.sealed.contentMac); return { outcome: 'accepted' }; },
+      consume: async () => { consumed.push('plain'); return accept(); },
+      consumeSealed: async ({ payload }) => {
+        consumed.push(payload.sealed.contentMac);
+        // The product may use what it was given as its own.
+        payload.sealed.contentMac = payload.sealed.contentMac.slice('hmac-sha256:'.length);
+        return accept();
+      },
     });
-    await task.claim();
-    expect(await task.publish(PLAIN_MESSAGE)).toEqual(refused('sealed_output_required'));
-    expect(await task.publish(SEALED_MESSAGE)).toEqual({ outcome: 'accepted' });
-    // The device retries the same sealed bytes under a new envelope id: no second decision.
-    expect(await task.publish(SEALED_MESSAGE)).toEqual({ outcome: 'accepted' });
-    expect(consumed).toEqual([SEALED_MESSAGE.sealed.contentMac]);
-
-    const disposition = await task.harness.cloud.readAgentMessageDisposition(TENANT_A, task.device.deviceId, task.taskId, SEALED_MESSAGE as never);
-    expect(disposition).toMatchObject({ outcome: 'accepted', contentMac: SEALED_MESSAGE.sealed.contentMac });
-    expect(disposition).not.toHaveProperty('contentHash');
-    expect(await task.harness.cloud.readTaskAgentMessage(TENANT_A, task.device.deviceId, task.taskId, SEALED_MESSAGE.agentRef as never))
-      .toMatchObject({ payload: SEALED_MESSAGE, disposition });
+    await task.start();
+    expect(await task.publish({ ...FIELDS, ...BODY })).toBe('rejected: not_permitted');
+    expect(await task.publish(SEALED_MESSAGE)).toBe('accepted');
+    expect(await task.publish(SEALED_MESSAGE)).toBe('duplicate');
+    const { contentMac } = SEALED_MESSAGE.sealed;
+    expect(consumed).toEqual([contentMac]);
+    const stored = await task.harness.runs.agentMessage(TENANT_A, task.id);
+    expect(stored).toMatchObject({ payload: SEALED_MESSAGE, disposition: { outcome: 'accepted', contentMac } });
+    expect((await polled(task.harness, task.device)).at(-1)).toMatchObject({ type: 'agent.message.disposition', payload: { contentMac } });
+    expect(stored?.disposition).not.toHaveProperty('contentHash');
   });
 
-  it('admits a by-reference sealed message only for its committed blob, which the task then holds', async () => {
-    const task = await messageTask({ consumeSealed: async () => ({ outcome: 'accepted' }) });
-    await task.claim();
-    const size = (BY_REFERENCE_MEMBER as { ciphertextRef: { size: number } }).ciphertextRef.size;
-    const member = { ...BY_REFERENCE_MEMBER, category: 'agent-message' };
-    expect(await task.publish({ ...MESSAGE_FIELDS, sealed: member })).toEqual(refused('sealed_ciphertext_invalid'));
-
-    const ref = await uploadCiphertext(task.harness, task.device, randomBytes(size));
-    expect(await task.publish({ ...MESSAGE_FIELDS, sealed: { ...member, ciphertextRef: ref } })).toEqual({ outcome: 'accepted' });
-    expect((await task.harness.core.objects.get(TENANT_A, ref.contentHash as ContentHash))?.refCount).toBe(1);
+  it('has no draft, and neither has the message of work that seals anything else', async () => {
+    for (const categories of [['agent-message', 'task-output'], ['task-output'], ['task-input'], undefined] as const) {
+      const harness = createAppHarness({ agentMessage: { consume: accept, consumeSealed: accept } });
+      const device = await harness.pairDevice(TENANT_A);
+      const id = attemptId('draft.1');
+      const { instruction, sealing: _sealing, homeAccess: _access, ...terms } = messageOffer(262_144);
+      const content = await sealInput({
+        tenant: TENANT_A, deviceId: device.deviceId, type: 'task.offer', identity: { taskId: id }, agentRef: terms.agentRef, plaintext: { instruction: 'sealed' },
+      });
+      const offer = {
+        ...terms,
+        ...(categories?.some((category) => category === 'task-input') ? { sealed: inlineMember(content) } : { instruction }),
+        ...(categories === undefined ? {} : { sealing: { ...SEALING, categories } }),
+      } as unknown as TaskOfferPayload;
+      await harness.stores.devices.recordCapabilities(TENANT_A, {
+        deviceId: device.deviceId, harnesses: corpusOfferInventory(offer), capabilities: requiredReceiverCapabilities('task.offer', offer),
+      });
+      await submitRun(harness, device, 'draft', { offer: offer as Work['offer'], messageContext: { destinationBinding: 'conversation' } });
+      const draft = draftOf(id, 'hello', 0, 1, offer.agentRef);
+      // Twice, because a refusal does not use up the id.
+      const answer = categories === undefined ? ['accepted', 'duplicate'] : ['rejected: not_permitted', 'rejected: not_permitted'];
+      expect([...await say(harness, device, draft), ...await say(harness, device, draft)], String(categories)).toEqual(answer);
+      expect(await harness.stores.agentMessageDraft.read(TENANT_A, id) === undefined, String(categories)).toBe(categories !== undefined);
+    }
   });
 
-  it('refuses a sealed message above the padded length its frozen byte limit allows', async () => {
-    const task = await messageTask({ consumeSealed: async () => ({ outcome: 'accepted' }) }, 1);
-    await task.claim();
-    const ref = await uploadCiphertext(task.harness, task.device,
-      randomBytes((BY_REFERENCE_MEMBER as { ciphertextRef: { size: number } }).ciphertextRef.size));
-    expect(await task.publish({ ...MESSAGE_FIELDS, sealed: { ...BY_REFERENCE_MEMBER, category: 'agent-message', ciphertextRef: ref } }))
-      .toEqual(refused('agent_message_too_large'));
+  it('can name a blob that is there, which the run then holds', async () => {
+    const task = await messageTask({ consumeSealed: accept });
+    await task.start();
+    const sealed = { ...BY_REFERENCE_MEMBER, category: 'agent-message' };
+    expect(await task.publish({ ...FIELDS, sealed })).toBe('rejected: payload_invalid');
+    const ref = await uploadCiphertext(task.harness, task.device, randomBytes(REFERENCE_SIZE));
+    expect(await task.publish({ ...FIELDS, sealed: { ...sealed, ciphertextRef: ref } })).toBe('accepted');
+    expect(await refCount(task, ref)).toBe(1);
+  });
+
+  it('is refused from work whose message is plain', async () => {
+    const task = await messageTask({ consume: accept, consumeSealed: accept }, 262_144, false);
+    await task.start();
+    expect(await task.publish(SEALED_MESSAGE)).toBe('rejected: unsupported');
+    expect(await task.publish({ ...FIELDS, ...BODY })).toBe('accepted');
+  });
+
+  it('cannot be longer than the offer allows', async () => {
+    const task = await messageTask({ consumeSealed: accept }, 1);
+    await task.start();
+    const ref = await uploadCiphertext(task.harness, task.device, randomBytes(REFERENCE_SIZE));
+    expect(await task.publish({ ...FIELDS, sealed: { ...BY_REFERENCE_MEMBER, category: 'agent-message', ciphertextRef: ref } })).toBe('rejected: limit_exceeded');
   });
 });

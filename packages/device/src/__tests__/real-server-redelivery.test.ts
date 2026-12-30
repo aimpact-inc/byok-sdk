@@ -7,38 +7,20 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { dispatchResumedAgentTask, startRealServer, waitForTaskEvent, type RealServerHandle } from './fixtures/real-server';
+import { approve, waitForApproval, waitForConclusion, waitForPhase } from './fixtures/agent-run';
+import { startRealServer, submitResumedAgentRun, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
 /**
- * Finding F2 (redelivery dead on reconnect), tested against the REAL
- * `@byok-sdk/server` + a REAL `@byok-sdk/client` daemon in-process (not the
- * lightweight `TestServer` stub the rest of this file's siblings use) —
- * this bug is specifically about the exact interaction between the real
- * server's delivery sequencing and the client's cursor bookkeeping, which a
- * hand-rolled stub server would not reliably reproduce.
- *
- * WP3B Step 2 restates the scenario on the one transport that still exists.
- * The original root cause was handshake-shaped: the WS handshake answer
- * carried a `seq` higher than any backlog envelope about to be redelivered
- * right after it, and the old client advanced its cursor from ANY envelope's
- * seq, so the reconnect answer wrongly skipped the backlog. Long-poll has no
- * such answer — the equivalent gap is the daemon simply not receiving for a while
- * (`GET /byok/events` failing at the network layer, a genuine transport
- * outage, not a simulated one) — but the FACT under test is the same one and
- * is the reason the finding mattered: a server-side action taken while the
- * daemon is not receiving must still reach it, in full, once it is receiving
- * again, and must land on the SAME still-alive session rather than a fresh one.
- *
- * The send path is deliberately left untouched by the interception: only the
- * receive half goes dark, so the task's own in-flight state is undisturbed
- * and the only thing under test is delivery of the envelope enqueued during
- * the gap.
+ * The daemon receives nothing for a while: `GET /byok/events` fails at the network layer. What the user
+ * does at the Host in this time must still reach it once it receives again, on the SAME live session
+ * and not on a fresh one. The send half is left alone, so the work of the device goes on, and only the
+ * delivery is under test.
  */
-describe('redelivery across a real receive outage (finding F2, real @byok-sdk/server + real @byok-sdk/client)', () => {
+describe('redelivery across a real receive outage (finding F2, real Host)', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
   let originalFetch: typeof globalThis.fetch;
@@ -66,19 +48,16 @@ describe('redelivery across a real receive outage (finding F2, real @byok-sdk/se
     const pairing = await real.createPairingCode();
     const record = await daemon.pair(pairing.code);
     await daemon.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
-    const { handle, session } = await dispatchResumedAgentTask(real, adapter, {
+    const { run, attempt, session } = await submitResumedAgentRun(real, adapter, {
       deviceId: record.deviceId,
       instruction: 'do a thing that needs approval',
     });
-    // State is read, not replayed: a daemon that claims and starts at once may already be Running.
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && (e.state === 'Claimed' || e.state === 'Running'));
+    await waitForPhase(real.host, attempt, 'running');
 
     void session.requestApproval('about to do the risky thing');
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'AwaitApproval');
+    const waiting = await waitForApproval(real.host, attempt);
     expect(session.approvalResults).toHaveLength(0); // not yet — nothing has approved it
 
     // Take the RECEIVE half of the transport down: every `GET /byok/events`
@@ -104,11 +83,9 @@ describe('redelivery across a real receive outage (finding F2, real @byok-sdk/se
     // delivered on an in-flight request that predates the outage.
     await vi.waitFor(() => expect(blockedPolls).toBeGreaterThan(0));
 
-    // Approve WHILE the daemon is not receiving: the server's own state moves
-    // immediately (protocol §4 — "server state is authoritative on its own
-    // action"), but the `task.approve` envelope has nowhere to go right now
-    // and must sit un-acked in the device's mailbox until a poll succeeds.
-    await handle.approve();
+    // The decision is stored at once, and its message waits for the device.
+    await approve(real.host, waiting);
+    expect(await real.host.runs.approval(real.host.tenant, attempt)).toBeNull();
     expect(session.approvalResults).toHaveLength(0); // still nothing — it cannot have arrived
 
     // Receiving resumes; the daemon's own retry loop picks the poll back up.
@@ -121,7 +98,6 @@ describe('redelivery across a real receive outage (finding F2, real @byok-sdk/se
     session.emit({ type: 'progress', text: 'finishing up' });
     session.emit({ type: 'turn_end' });
 
-    const result = await handle.result();
-    expect(result.state).toBe('Complete');
+    expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
   }, 15000);
 });

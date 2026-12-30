@@ -209,7 +209,7 @@ Written before `src/features/conversation/` implementation. Every state change i
 
 ## 10. Motion Inventory — Activity & Settings (Slice 5)
 
-Written before `src/features/activity/` and `src/features/settings/` implementation. Every state change in the activity cards, approval decisions, device facts, and Dreaming preferences accounts for tool, tokens, and `reduceMotion()`:
+Written before `src/features/activity/` and `src/features/settings/` implementation. Every state change in the activity cards, approval decisions, device facts, and which AI tidies the memory accounts for tool, tokens, and `reduceMotion()`:
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
@@ -221,8 +221,8 @@ Written before `src/features/activity/` and `src/features/settings/` implementat
 | `activity.cards` failure | A `role="alert"` banner with Retry replaces the list; no stale cards stay on screen | Instant appearance |
 | Settings load and Refresh (`settings.device`, `settings.get`) | Loads only when the section shows, or on Device's Refresh; `Button loading` on Refresh; device facts, runtimes, and doctor checks swap in at once when the read lands | Spinner stops under `motion-reduce:`; content appears at once |
 | Runtime and health check status | See §21: `runtimeStatus.ts` glyph + label, `quiet` unless the status waits on the user | Instant swap; symbol and label always shown |
-| Dreaming switch and AI choice | `Switch` thumb `motion.thumb` (`duration-200 ease-in-out`); the AI `Select` (Each Bot's own AI, then the models under their agent) shows only while the switch is on | `motion-reduce:transition-none`: the thumb jumps to the end state |
-| Dreaming save | Each change saves at once through `settings.setDreaming` (no Save button); both controls disable until it settles, and a section switch remounts Settings with a read that waits for the save; the status line (polite live region) reads Saving…, then Saved, else that changes apply at the next start; a refused save puts the control back and shows `role="alert"` text | Status text appears at once |
+| Which AI tidies (`settings-dreaming-model`) | The kit `Select` (Each Bot's own AI, then the models under their agent), with its own popup motion. Whether a Bot tidies its memory, and when, is in the Bot's settings (§14a) | The popup opens and closes at once |
+| Saving which AI tidies | Each change saves at once through `settings.setDreaming` (no Save button); the control disables until it settles, and a section switch remounts Settings with a read that waits for the save; the status line (polite live region) reads Saving…, then Saved; a refused save puts the control back and shows `role="alert"` text | Status text appears at once |
 | Diagnostics export while the Host is not running | The button disables and a muted note explains why, in flow without layout shift | Identical |
 | Drag / swipe / throw | None in these workspaces | N/A |
 
@@ -291,7 +291,7 @@ Written before the Bot sheet implementation. Since 2026-12-07 the sheet only cre
 | Start from (`conv-profile-start`) and Agent (`conv-profile-model`) pickers | `Select` popup with `motion.popup` + `popupStarting` / `popupEnding` (`duration-150` fade/scale); the Agent list has two muted section headers (`groupClass`): "Uses your existing sign-in" then "Uses your API keys"; each item reads `label · glyph status` from `runtimeStatus.ts`; signed-out, blocked, can't-run and unchecked-by-the-last-read items are disabled (`disabled:opacity-40`), not-installed ones are left out. A preset fills Role and Persona at once | `motion-reduce:transition-none`: the popup opens and closes immediately; status stays explicit in text and glyph |
 | Agent check (`conv-profile-check-again`) and notices (`conv-profile-model-status`, `conv-profile-model-signin`, `conv-profile-no-agent`) | `Button loading` while `settings.device` reads; status `Badge` (tone + glyph + label) and guidance swap in via instant `<If>` | Spinner stops under `motion-reduce:`; text and glyph stay |
 | Memory read states (`conv-memory`: loading, `conv-memory-error`, ready, `conv-memory-new` for a new Bot) | Instant `<If>` swaps: `Spinner` (`accessibilityState={{ busy: true }}`), `role="alert"` error with Retry, or the grouped sections: `MEMORY.md` `Progress` (`conv-memory-resident`, value in words) with `role="alert"` `conv-memory-over-limit`, Open MEMORY.md (`conv-memory-open`) and Show in Finder / File Explorer (`conv-memory-reveal`) with a `role="alert"` failure line, notes, last / next dream (the slot, or Not scheduled, with its condition) | Spinner stops under `motion-reduce:`; the bar takes its width at once; loading, error and over-limit text appear at once |
-| Per-Bot dreaming switch (`conv-memory-dreaming`) | `Switch` track color (`motion.color`) and thumb (`motion.thumb`: `duration-200 ease-in-out`); saved with the sheet's Create Bot / Done | `motion-reduce:transition-none`: the thumb jumps to the end state |
+| Nightly tidying (`conv-memory-dreaming`, `conv-memory-dreaming-hour`, `conv-memory-dreaming-zone`) | `Switch` track color (`motion.color`) and thumb (`motion.thumb`: `duration-200 ease-in-out`), off for a new Bot; in the Bot's settings the hour `Select` and the zone show under it via instant `<If>` while it is on. The sheet has only the switch: Create Bot turns it on after the Bot exists, at the time the Host gives (`bot.setDreaming`) | `motion-reduce:transition-none`: the thumb jumps to the end state; the popup opens and closes at once |
 | Toolsets and Skills checklists (`conv-toolset-<id>`, `conv-skill-<id>`) | `Checkbox` tick wash; a toolset's lifecycle shows as muted text, or as a tinted `Badge` with a glyph only when it needs the user; collision and broken-skill alerts and the skills-unsupported callout swap in via instant `<If>` | `motion-reduce:transition-none`; ticks, glyphs and alerts stay explicit |
 | Leaving for Settings (`conv-tools-settings` "Manage MCP", `conv-skills-library`, `conv-memory-dreaming-settings`, `conv-profile-setup-pi`) | `Button variant="link"` (`hover:opacity-80`); the sheet closes without saving, then Settings mode opens on its page (`openSettings`: MCP, Skills, General for dreaming, Agents › Pi for Set up Pi) | Instant |
 | Save and archive | `Button loading` on Create Bot / Done; Archive Bot… opens `Dialog role="alertdialog"` (`animation={dialogAnimation()}`) over the sheet, focus on Keep Bot and back to Archive Bot… on close | `dialogAnimation()` resolves to `"none"`; spinner stops under `motion-reduce:` |
@@ -310,6 +310,7 @@ Edit Bot opens the Bot's settings as a closable right-panel tab (layout and save
 | Sub-tab switch (资料 / 工具 / 记忆 / 文件) | `Tabs` segmented, `motion.color`; the body swaps via `<If>`, pending typing is saved first | Instant swap |
 | Save state line | `Text` swap in an `accessibilityLiveRegion="polite"` view; failure in `text-destructive` | Instant; the words carry the state |
 | Switches, picker, ticks | `Switch` `motion.thumb`, `Select` `motion.popup`; a refused change flips back to the saved value | `motion-reduce:transition-none` |
+| Nightly tidying turned on or off | The hour and the zone show under the switch via instant `<If>`; the controls disable until the save settles | Same |
 | Archive Bot… | `ArchiveBotDialog` alertdialog (`ModalLayer`), focus starts on Keep and returns to Archive… | Instant |
 
 ## 15. Motion Inventory — Onboarding, Toolsets, Skills, Price Convention & Finance Views
@@ -498,8 +499,8 @@ Written before the P2 conversation pane (`src/features/conversation/{Transcript,
 filled `primary` Send); every other state is grey text (`text-muted-foreground`) with its glyph.
 
 - **Rows**: the user's message is a `Bubble` (`bubble-user`, composer radius) at the trailing edge; a reply is a plain
-  `MarkdownView` on the canvas, with no surface; a clear is a separator line with "Context cleared · <date, time>"
-  (`Intl.DateTimeFormat`, the app's language); an ended Turn is one quiet grey line, its glyph first (`✕` failed,
+  `MarkdownView` on the canvas, with no surface; the last clear is a separator line with "Context cleared · <date, time>"
+  (`Intl.DateTimeFormat`, the app's language; earlier clears show no line); an ended Turn is one quiet grey line, its glyph first (`✕` failed,
   `○` otherwise). When a setting stopped it, the reason and an `outline` `sm` button to that setting follow; a working row that waits for the setting has the same reason and button (#3557).
 - **Message menu** (owner 2026-12-08, `MessageMenu.tsx`): a right click (Ctrl-click, Shift+F10, the Menu key, a held
   finger) on the owner's bubble or a reply opens a `ContextMenu`: 回复 (quotes the message in a chip above this
@@ -509,7 +510,8 @@ filled `primary` Send); every other state is grey text (`text-muted-foreground`)
   one clipboard write stays `copyText` (ADR-055 D3). Delete asks once (`conv-delete-dialog`) and hides the message
   from this app's view of the thread (kept in app storage, `messageActions.ts`): the Bot has read it and keeps it, and
   the dialog says so. The owner's bubble text is not selectable, because a selection takes the right click.
-- **Work card** (the `working` item): "Working on it · <elapsed>" from the item's `startedAt` (a store clock that ticks
+- **Work card** (the `working` item): what keeps the Turn from starting ("Waiting: reason", or "This work has reached its
+  limit" once its budget is used up), else "Working on it · <elapsed>" from the item's `startedAt` (a store clock that ticks
   once a second while a card shows; `Intl.NumberFormat` units) and, at the trailing end in `text-xs` muted, "Turn N":
   `activity.card(taskId).turnOrdinal`, the Turn's absolute 1-based position in its thread from K8 (#2847); then the latest steps of `activity.card(taskId)`'s
   timeline as short phrases ("Ran a command", "Edited a file"; consecutive equal steps fold into one line with `×N`),
@@ -637,7 +639,7 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   rejected); the others use the `quiet` `Badge` (no fill, secondary text). Grok's "Sign-in held" is not shown until the
   Host projects it (#2694 D5).
 - **General**: Appearance (Language `Select`, Theme `Tabs`, market colors `Select`, #2694 D14) · Startup (open at
-  login `Switch`) · Tidy memory at night (switch and which AI, each saved as it changes). No section carries help text
+  login `Switch`) · Tidy memory overnight (which AI, for all Bots, saved as it changes; the switch and the time are in each Bot's settings, §14a). No section carries help text
   or a Refresh.
 - **Device**: two columns that wrap to one under the minimum width: Needs attention (first, only when an agent's status
   waits on the user or a health check fails; each item links to Settings › Agents with that agent selected) · This
@@ -744,7 +746,7 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
 | Switches, segmented theme control, selects, checkboxes | Their `src/ui` motion (`switchThumb`, `Tabs` sliding thumb, `popupTransition`, checkbox wash) | Each control's own reduced-motion rule |
 | Confirmations (Remove skill, Restart and update) | `Dialog role="alertdialog"` with `animation={dialogAnimation()}`; focus starts on the safe button and returns to the opener | `dialogAnimation()` resolves to `"none"` |
 | Let Bots work without asking: the yes, a failed save | The same `Dialog`; `Button loading` on Turn on; the switch thumb moves only once the Host saved it; a failure is `role="alert"` text in the dialog or under the row | `dialogAnimation()` resolves to `"none"`; the thumb swaps at once |
-| Drag / swipe / throw | None on these pages (the dreaming model order is set by choosing, not dragging) | N/A |
+| Drag / swipe / throw | None on these pages (which AI tidies is set by choosing, not dragging) | N/A |
 
 ---
 
@@ -951,7 +953,7 @@ forward a message (§24) or post to a channel's topic board (BBS, §38). Each ca
     then the selected Bot's groups, as on All but without the Bot name; `main`'s row is selected. A row opens its thread
     here, under ‹ Back. No form or setting sits here: New thread is the conversation header's.
     - **Routines** (`Routines.tsx`, #2713, ADR-057 D8): one `Card`, an `ItemSeparator` between rows, one row per open
-      routine: a muted `clock` (a `destructive` dot on it after a scheduling error, whose words show under the row),
+      routine: a muted `clock` (a `destructive` dot on it when it did not start last time; one line under the row says so and when),
       the title, and its schedule on one muted line (`Weekdays at 6:25 PM (zone)`; `· Paused` while paused; the next
       run is in the row's label). The row opens the routine's thread. At its
       end a `Switch` (on: runs; labelled "Run <title>") pauses and resumes it, and `⋯` opens a menu whose
@@ -972,7 +974,11 @@ forward a message (§24) or post to a channel's topic board (BBS, §38). Each ca
     name, role, persona, the AI picker (with Check again and its status), **Act on its own** (`bot.autonomy` read when
     the tab shows, `bot.setAutonomy` at once) and Archive Bot… (asks once more, then closes the tab). 工具 holds
     connectors, toolsets and skills, read when it first shows; a colliding toolset selection is flagged and not saved.
-    记忆 is the memory panel with the dreaming switch; 文件 is **Folders and files**:
+    记忆 is the memory panel: what the Bot remembers, then **Tidy up memory**: a switch, off until the owner turns it on,
+    with one line that it uses AI quota; while it is on, the hour and the time zone. The zone is this computer's; a Bot
+    set up in another zone keeps that one, and only then there is a choice. Off and on again keeps the hour. Each change saves at once
+    (`bot.setDreaming`). Below: when it last tidied and what the Bot said it did, or why the night was left out, then the
+    next time. 文件 is **Folders and files**:
     - **Folders and files** (`BotResourcesPanel.tsx`, `SheetSection`): applied at once (the native
       picker hands the Host a path); `bot.resources` is read while the settings tab is open; a new Bot shows one
       muted line that they come once it exists. One `Card` row per resource, oldest first: the name (truncated), a quiet Folder / File
@@ -1012,9 +1018,10 @@ report with its thread. The renderer treats thread IDs as opaque.
 - **Continuing a task.** An executor's `continue_thread` starts another Turn in the same open thread under the
   same root and budget (ADR-0083). The task keeps its row and transcript. The continuation request has no separate
   prompt row. The coordinator and watch hits cannot request a continuation.
-- **Status and reason (ADR-0057 D9).** `src/features/threads/copy.ts` displays the reason supplied by K8. Examples include
-  “Collecting your messages”, “After memory tidying, n ahead”, “Waiting for you to allow a tool” and
-  “Waiting: this computer is busy with other work”. A routine can show its next run and a watch its last or next
+- **Status and reason (ADR-0057 D9).** `src/features/threads/copy.ts` displays the reason that the Host gives. Examples include
+  “Waiting for its turn” (no places are counted), “This didn't finish”, “This computer did not take the task”, “The answer got lost”, “Waiting for
+  you to allow a tool” and “Waiting: this computer is busy with other work”. A failed Turn in `main` shows this way too. A
+  block without words of its own reads “Can't run right now”; a code never shows. A routine can show its next run and a watch its last or next
   check. Without a structured reason the model's status note shows. The pending approval count is a separate fact.
   Only a truncated list shows a count of additional tasks at the end of its status group.
 - **Ready for review** ends when the owner sees the thread: the centre (`main`) and the right panel's thread mark it viewed
@@ -1027,8 +1034,7 @@ report with its thread. The renderer treats thread IDs as opaque.
 - **Composer**: every thread takes the owner's input, `main` included. A closed thread shows one muted line above the
   composer ("Closed. Sending a message reopens it.") and an `outline` `sm` Reopen. The owner's message to a closed thread
   reopens it and then sends (`thread.reopen`, then `thread.send`, ADR-057 D7); a retry finds it open and only sends.
-  Nothing the close disposed of comes back. An input K8 refused at a later recovery shows "Not delivered: reason" under
-  its bubble.
+  Nothing the close disposed of comes back.
 - **Thread row**: `ghost` `sm` Close on an open thread, Reopen on a closed one; Close disposes of the thread's open
   work (ADR-0057 D7). Its queued Turns and unanswered questions end, and a question card then says "The task closed
   before an answer." A thread a Bot opened names its parent under the row ("Opened from" and a `link` button that opens it).
@@ -1118,8 +1124,8 @@ owner says yes, so it shows everything that will run, in words, and nothing the 
 
 - **Where a card shows.** Every K8 card of a thread shows in its transcript after the reply of the Turn that proposed it
   (`k<cardId>`, ADR-057 D4a), and folds with that Turn. The Host gives the card's phase (Waiting for you, Declined,
-  Expired, Starting, Waiting for the browser or desktop, Running, Done, Stopped on a step, Failed, Cancelled, Outcome
-  unknown) and its subject already parsed: a `browser_run` or `desktop_run` draft, a watch change, a data key write, or
+  Expired, Starting, Waiting for the browser or desktop, Running, Done, Stopped on a step, Failed, Cancelled, Not
+  sure if it worked) and its subject already parsed: a `browser_run` or `desktop_run` draft, a watch change, a data key write, or
   another action. The renderer never parses a draft.
 - **Card anatomy** (`ConfirmCard`): a `Card` (card radius, `max-w-xl`); a pending card takes the `warningOutline`
   tone like a tool approval (§19). A header line with the glyph and the title ("Use the browser", "Operate Notes", "Create
@@ -1153,6 +1159,11 @@ owner says yes, so it shows everything that will run, in words, and nothing the 
   run) and the stop reason in words (the page left the allowed sites, an element it had not seen, the page changed since
   the Bot looked, the run took too long, stopped by you). An unknown outcome says that some steps may have run. "Show in
   Preview" opens the right panel's Preview on this thread's operations.
+- **Why it failed, where to look.** The state line of a failed card is one plain sentence: what happened and, where there is
+  something to do, what to do. The Host gives a code (`CardFailureCode`); codes that mean the same for the owner share one
+  text, and an unknown code reads "Failed: nothing ran". The code and the English text of the Host never show. A card with
+  an unknown end has a second line that says where to look: Settings › Connections, Settings › Tools, the list of Bots, or
+  the folder of the file.
 - **Thread status** (§24's reasons): a card waiting on the owner reads "Confirm an operation"; a running one reads
   "Running: browser on example.com", "Running: Notes", "Running: watch change" (ADR-058 D3), and "Waiting for the browser"
   while another card of the same session runs first (D6).

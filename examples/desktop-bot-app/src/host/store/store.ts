@@ -16,7 +16,7 @@ import { RequiredSkillsSchema, RequiredToolsetsSchema } from '@byok-sdk/wire';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import { reportLayoutSpec } from '../../reports/layout/report-layout.ts';
 import { PAGE_LIMITS } from '../../pages/limits.ts';
-import { pageTaskInactive, refusePage, type PageFailure, type PageOutcome, type PageVersionSummary, type PageWriteResult } from '../../pages/types.ts';
+import { refusePage, type PageFailure, type PageOutcome, type PageVersionSummary, type PageWriteResult } from '../../pages/types.ts';
 import { DRIVE_SAVE_KINDS, type DrivePending, type DriveSaved, type DriveView } from '../../bridge/domains/drive.ts';
 import { ONEDRIVE_SAVE_KINDS, type OneDrivePending, type OneDriveSaved } from '../../bridge/domains/onedrive.ts';
 import type { AccountStore, OAuthAccount } from '../oauth/connection.ts';
@@ -27,14 +27,12 @@ import type { RenderWidgetResult, ReportToolOutcome, ToolFailure, WidgetOutcome 
 import type { WidgetActionTable } from '../../widgets/translate.ts';
 import { CLI_ARTIFACT_FORMATS, CLI_CONNECTORS, type CliConnectorId, type CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { SavedRemote } from '../cli-connectors/vendors.ts';
-import type { TaskOwner } from '../task-links.ts';
+import type { Caller } from '../bots/contract.ts';
 import type {
-  AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry,
-  PageCaller, PageRecord, ReportItemId, ReportRecord, ChannelProfile, ChannelRow, Roster, RoutineGrantRecord, RoutineGrantStatus,
-  TopicDecision, TopicDecisionBy, TopicDecisionKind,
-  TopicDecisionRecord, TopicFileRow, TopicForwardKind, TopicForwardRow, TopicPostKind,
-  TopicPostRecord, TopicRow, TopicBotRow, StandingRule, TranscriptEntry, TurnExecutionFacts, TurnProjection, TurnRecord, WidgetActionSubmission,
-  ReportWriteResult, WidgetCaller, WidgetRecord, WidgetSource,
+  AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, ChannelProfile, ChannelRow, EffectShot, EffectShotOwner,
+  PageRecord, ReportItemId, ReportRecord, ReportWriteResult, RoutineGrantRecord, RoutineGrantStatus, StandingRule, TopicBotRow, TopicDecision,
+  TopicDecisionBy, TopicDecisionKind, TopicDecisionRecord, TopicFileRow, TopicPostKind, TopicPostRecord, TopicRow, TurnLogRow,
+  WidgetActionSubmission, WidgetPress, WidgetRecord, WidgetSource,
 } from './types.ts';
 
 import { INBOUND_MCP_CALL_METHODS, INBOUND_MCP_CALL_OUTCOMES, INBOUND_MCP_TRANSPORTS,
@@ -81,64 +79,55 @@ export interface WechatAccount {
 
 const sqlEnum = (values: readonly string[]) => values.map(value => `'${value}'`).join(', ');
 
-// Schema 20 is opened directly; earlier stores (including schema 19) use explicit Start fresh (ADR-0057 D11).
-export const HOST_STORE_SCHEMA_VERSION = 20;
+/**
+ * A store of another version is refused as it is. `Start fresh` moves an older one aside, and the step for the update
+ * from 0.57 fills a new file from schema 20.
+ */
+export const HOST_STORE_SCHEMA_VERSION = 21;
 const SCHEMA_VERSION = HOST_STORE_SCHEMA_VERSION;
 const CONFLICT_TOPIC_PREFIX = 'conflict_check_topic:';
 /**
- * `entries.thread_id`: an input or a clear names its thread, a reply has its Turn's. `entries.refused`: K8's refusal code
- * of an input it will never take (its thread closed, ADR-057 D4a). 
+ * What the Host has not: the settings of the Bots, and everything that is not a chat. Messages, answers, questions,
+ * cards and threads are rows of the Host in `host.sqlite`, and the ids of its turns and threads stand here without a check.
  *
- * Channels (ADR-0080) are boards of topics and not part of the roster: K8 knows nothing of them. `topic_posts` are the
- * posts that call Bots, keyed by action id: the owner's, and a Bot's reply that calls other Bots, with the Bots each one
- * goes to. An owner post is an input to each called Bot's `main` (`topic_inputs`, keyed by the input's action id); a Bot's
- * call is that reply forwarded to the called Bot's `main` with bot authority (`topic_forwards`, keyed by the forward
- * Turn, whose id is its root). Those Turns' roots tie each Bot's replies and the threads it opens to the topic.
- * `topic_bots` are the Bots called into a topic, with the transcript `seq` up to which each one's replies were read for
- * calls. `topic_tags` are the hashtags of the owner's posts. `topic_decisions` holds every answered question, decided
- * confirmation card, and resolved tool approval under a topic's roots so they survive K8 root retention. `topic_files`
- * holds file paths touched by tool calls under a topic for cross-topic conflict checks.
- *
- * `bot_resources` (#2713): a Bot's linked folders and uploaded files, each path once per Bot; a file is read-only.
- *
- * `bot_connectors` (ADR-059 D14): the device-wide connections a Bot may use, one row per switch that is on. The connection
- * itself (Settings › Connectors) is not here.
+ * - `turn_log` is a copy of what the app wants to know of a turn that ended. It can be filled again.
+ * - A widget, a report and a page stand in the chat at their `turn_id`. `at` is when they were made: a later clear of the
+ *   thread folds them.
+ * - `widget_actions` holds a press before the Host has its message, with `turn_id` once it has.
+ * - `topic_posts` call Bots into a topic. A Bot works on a topic in one thread, whose id names both.
+ * - `topic_decisions` and `topic_files` keep what the owner decided in a topic and which files its Bots touched, for the
+ *   topic and for the check for conflicts between topics.
+ * - `bot_connectors` has a row for each connection that is switched on for a Bot.
  */
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
 CREATE TABLE bots (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, persona TEXT NOT NULL, model TEXT NOT NULL,
   preset TEXT CHECK (preset IS NULL OR preset <> ''),
   archived INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL,
-  toolsets TEXT NOT NULL DEFAULT '[]', skills TEXT NOT NULL DEFAULT '[]', dreaming INTEGER NOT NULL DEFAULT 1) STRICT;
-CREATE TABLE entries (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK (kind IN ('input', 'reply', 'clear')),
-  bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, action_id TEXT UNIQUE, text TEXT, turn_id TEXT, task_id TEXT UNIQUE, refused TEXT,
-  at INTEGER NOT NULL, CHECK (refused IS NULL OR (kind = 'input' AND turn_id IS NULL))) STRICT;
-CREATE INDEX entries_thread ON entries (thread_id, seq);
-CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT, root TEXT NOT NULL, seq INTEGER NOT NULL, projection TEXT NOT NULL,
-  concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0,
-  task_id TEXT CHECK (task_id IS NULL OR task_id <> ''), terminal_at INTEGER, terminal_reason TEXT, decline_reason TEXT,
-  todo_done INTEGER CHECK (todo_done IS NULL OR todo_done >= 0),
-  todo_total INTEGER CHECK (todo_total IS NULL OR (todo_total >= 0 AND todo_done IS NOT NULL AND todo_done <= todo_total)),
-  CHECK ((todo_done IS NULL) = (todo_total IS NULL))) STRICT;
-CREATE INDEX turns_bot ON turns (bot_id, seq);
-CREATE INDEX turns_task ON turns (task_id);
-INSERT INTO meta (key, value) VALUES ('schema', ${SCHEMA_VERSION}), ('team_revision', 0), ('widget_seq', 0), ('report_seq', 0), ('page_seq', 0), ('inbound_mcp_enabled', 0), ('mobile_remote_enabled', 0), ('conflict_check_at', 0);
+  toolsets TEXT NOT NULL DEFAULT '[]', skills TEXT NOT NULL DEFAULT '[]') STRICT;
+CREATE TABLE turn_log (turn_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, bot_id TEXT NOT NULL, root_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 1), attempt_id TEXT CHECK (attempt_id <> ''),
+  asked_at INTEGER NOT NULL, ended_at INTEGER NOT NULL,
+  todo_done INTEGER CHECK (todo_done >= 0), todo_total INTEGER CHECK (todo_total >= todo_done),
+  UNIQUE (thread_id, ordinal), CHECK ((todo_done IS NULL) = (todo_total IS NULL))) STRICT;
+CREATE INDEX turn_log_attempt ON turn_log (attempt_id);
+INSERT INTO meta (key, value) VALUES ('schema', ${SCHEMA_VERSION}), ('widget_seq', 0), ('report_seq', 0), ('page_seq', 0), ('inbound_mcp_enabled', 0), ('mobile_remote_enabled', 0), ('conflict_check_at', 0);
 CREATE TABLE widgets (id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL,
-  anchor INTEGER NOT NULL CHECK (anchor >= 0), component TEXT NOT NULL, record TEXT NOT NULL, actions TEXT NOT NULL, request TEXT) STRICT;
+  at INTEGER NOT NULL CHECK (at >= 0), component TEXT NOT NULL, record TEXT NOT NULL, actions TEXT NOT NULL, request TEXT) STRICT;
 CREATE INDEX widgets_bot ON widgets (bot_id, id);
 CREATE INDEX widgets_turn ON widgets (turn_id);
 CREATE TABLE widget_actions (
   widget_id INTEGER NOT NULL REFERENCES widgets (id), action TEXT NOT NULL,
-  action_key TEXT NOT NULL REFERENCES entries (action_id),
+  action_key TEXT NOT NULL UNIQUE, text TEXT NOT NULL, at INTEGER NOT NULL, turn_id TEXT CHECK (turn_id <> ''),
   PRIMARY KEY (widget_id, action)
 ) STRICT;
 CREATE TABLE reports (id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL,
-  anchor INTEGER NOT NULL CHECK (anchor >= 0), spec TEXT NOT NULL, record TEXT NOT NULL, requests TEXT NOT NULL DEFAULT '{}') STRICT;
+  at INTEGER NOT NULL CHECK (at >= 0), spec TEXT NOT NULL, record TEXT NOT NULL, requests TEXT NOT NULL DEFAULT '{}') STRICT;
 CREATE INDEX reports_bot ON reports (bot_id, id);
 CREATE INDEX reports_turn ON reports (turn_id);
 CREATE TABLE report_turn_patches (turn_id TEXT PRIMARY KEY, patches INTEGER NOT NULL CHECK (patches >= 1)) STRICT;
 CREATE TABLE pages (id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL,
-  anchor INTEGER NOT NULL CHECK (anchor >= 0), title TEXT NOT NULL,
+  at INTEGER NOT NULL CHECK (at >= 0), title TEXT NOT NULL,
   current_version INTEGER NOT NULL CHECK (current_version >= 1)) STRICT;
 CREATE INDEX pages_bot ON pages (bot_id, id);
 CREATE INDEX pages_turn ON pages (turn_id);
@@ -154,17 +143,12 @@ CREATE TABLE topics (id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES grou
 CREATE INDEX topics_group ON topics (group_id, created);
 CREATE TABLE topic_posts (seq INTEGER PRIMARY KEY AUTOINCREMENT, topic_id TEXT NOT NULL REFERENCES topics (id), action_id TEXT NOT NULL UNIQUE,
   author TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'post' CHECK (kind IN ('post', 'call', 'synthesis', 'verify')),
-  text TEXT NOT NULL, mentions TEXT NOT NULL, targets TEXT NOT NULL, ref_seq INTEGER, at INTEGER NOT NULL,
+  text TEXT NOT NULL, mentions TEXT NOT NULL, targets TEXT NOT NULL, ref_turn TEXT, at INTEGER NOT NULL,
   delivered INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE INDEX topic_posts_topic ON topic_posts (topic_id, seq);
 CREATE TABLE topic_bots (topic_id TEXT NOT NULL REFERENCES topics (id), bot_id TEXT NOT NULL REFERENCES bots (id),
-  called_by TEXT NOT NULL, joined INTEGER NOT NULL, scanned INTEGER NOT NULL DEFAULT 0,
+  called_by TEXT NOT NULL, joined INTEGER NOT NULL,
   PRIMARY KEY (topic_id, bot_id)) STRICT;
-CREATE TABLE topic_inputs (action_id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topics (id), bot_id TEXT NOT NULL REFERENCES bots (id)) STRICT;
-CREATE INDEX topic_inputs_topic ON topic_inputs (topic_id);
-CREATE TABLE topic_forwards (turn_id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topics (id), bot_id TEXT NOT NULL REFERENCES bots (id),
-  kind TEXT NOT NULL DEFAULT 'call' CHECK (kind IN ('call', 'synthesis', 'verify', 'answer')), action_id TEXT) STRICT;
-CREATE INDEX topic_forwards_topic ON topic_forwards (topic_id);
 CREATE TABLE topic_tags (topic_id TEXT NOT NULL REFERENCES topics (id), tag TEXT NOT NULL, PRIMARY KEY (topic_id, tag)) STRICT;
 CREATE INDEX topic_tags_tag ON topic_tags (tag);
 CREATE TABLE topic_decisions (id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topics (id),
@@ -174,9 +158,6 @@ CREATE TABLE topic_decisions (id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERE
 CREATE INDEX topic_decisions_topic ON topic_decisions (topic_id, at, id);
 CREATE TABLE topic_files (topic_id TEXT NOT NULL REFERENCES topics (id), path TEXT NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (topic_id, path)) STRICT;
-CREATE TABLE hidden_roots (action_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL REFERENCES bots (id),
-  kind TEXT NOT NULL CHECK (kind IN ('conflict_check'))) STRICT;
-CREATE INDEX hidden_roots_bot ON hidden_roots (bot_id);
 CREATE TABLE bot_resources (id TEXT PRIMARY KEY, bot_id TEXT NOT NULL REFERENCES bots (id),
   kind TEXT NOT NULL CHECK (kind IN ('folder', 'file')), name TEXT NOT NULL, path TEXT NOT NULL,
   access TEXT NOT NULL CHECK (access IN ('read', 'write')), added INTEGER NOT NULL,
@@ -252,7 +233,7 @@ CREATE TABLE routine_grants (
   routine_id TEXT NOT NULL CHECK (routine_id <> ''),
   extension_id TEXT NOT NULL CHECK (extension_id <> ''),
   operation_id TEXT NOT NULL CHECK (operation_id <> ''),
-  definition_version INTEGER NOT NULL CHECK (definition_version >= 1),
+  definition_digest TEXT NOT NULL CHECK (definition_digest <> ''),
   binding_digest TEXT NOT NULL CHECK (binding_digest <> ''),
   scope_summary TEXT NOT NULL DEFAULT '',
   effect TEXT NOT NULL CHECK (effect = 'read'),
@@ -264,101 +245,44 @@ CREATE TABLE routine_grants (
 CREATE INDEX routine_grants_routine ON routine_grants (bot_id, routine_id);
 `;
 
-const SCHEMA_20_TABLES = new Set([
-  'meta',
-  'bots',
-  'entries',
-  'turns',
-  'widgets',
-  'widget_actions',
-  'reports',
-  'report_turn_patches',
-  'pages',
-  'page_versions',
-  'groups',
-  'topics',
-  'topic_posts',
-  'topic_bots',
-  'topic_inputs',
-  'topic_forwards',
-  'topic_tags',
-  'topic_decisions',
-  'topic_files',
-  'hidden_roots',
-  'bot_resources',
-  'bot_connectors',
-  'oauth_accounts',
-  'drive_folders',
-  'onedrive_root',
-  'onedrive_folders',
-  'artifact_saves',
-  'cli_artifact_saves',
-  'notion_account',
-  'notion_root',
-  'notion_bot_pages',
-  'notion_saves',
-  'wechat_account',
-  'effect_shots',
-  'inbound_mcp_keys',
-  'inbound_mcp_calls',
-  'remote_phones',
-  'routine_grants',
-]);
+interface TableColumn {
+  readonly name: string;
+  readonly type: string;
+  readonly notnull: number;
+  readonly pk: number;
+}
 
-const SCHEMA_20_REQUIRED_META_KEYS = [
-  'schema',
-  'team_revision',
-  'widget_seq',
-  'report_seq',
-  'page_seq',
-  'inbound_mcp_enabled',
-  'mobile_remote_enabled',
-  'conflict_check_at',
-] as const;
+/** What {@link assertStructure} compares. The text of the SQL is not in it: another formatting is the same store. */
+interface StoreStructure {
+  readonly tables: ReadonlyMap<string, readonly TableColumn[]>;
+  readonly indexes: ReadonlySet<string>;
+  readonly metaKeys: readonly string[];
+}
 
-const SCHEMA_20_TABLE_COLUMNS: Readonly<Record<string, readonly { readonly name: string; readonly type: string; readonly notnull: number; readonly pk: number }[]>> = {
-  meta: [
-    { name: 'key', type: 'TEXT', notnull: 1, pk: 1 },
-    { name: 'value', type: 'INTEGER', notnull: 1, pk: 0 },
-  ],
-  turns: [
-    { name: 'turn_id', type: 'TEXT', notnull: 1, pk: 1 },
-    { name: 'bot_id', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'thread_id', type: 'TEXT', notnull: 0, pk: 0 },
-    { name: 'root', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'seq', type: 'INTEGER', notnull: 1, pk: 0 },
-    { name: 'projection', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'concluded', type: 'INTEGER', notnull: 1, pk: 0 },
-    { name: 'retained', type: 'INTEGER', notnull: 1, pk: 0 },
-    { name: 'task_id', type: 'TEXT', notnull: 0, pk: 0 },
-    { name: 'terminal_at', type: 'INTEGER', notnull: 0, pk: 0 },
-    { name: 'terminal_reason', type: 'TEXT', notnull: 0, pk: 0 },
-    { name: 'decline_reason', type: 'TEXT', notnull: 0, pk: 0 },
-    { name: 'todo_done', type: 'INTEGER', notnull: 0, pk: 0 },
-    { name: 'todo_total', type: 'INTEGER', notnull: 0, pk: 0 },
-  ],
-  remote_phones: [
-    { name: 'phone_id', type: 'TEXT', notnull: 1, pk: 1 },
-    { name: 'sign_pub_hex', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'label', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'trust_mode', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'paired_at', type: 'INTEGER', notnull: 1, pk: 0 },
-    { name: 'last_seen_at', type: 'INTEGER', notnull: 0, pk: 0 },
-  ],
-  routine_grants: [
-    { name: 'bot_id', type: 'TEXT', notnull: 1, pk: 1 },
-    { name: 'routine_id', type: 'TEXT', notnull: 1, pk: 2 },
-    { name: 'extension_id', type: 'TEXT', notnull: 1, pk: 3 },
-    { name: 'operation_id', type: 'TEXT', notnull: 1, pk: 4 },
-    { name: 'definition_version', type: 'INTEGER', notnull: 1, pk: 0 },
-    { name: 'binding_digest', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'scope_summary', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'effect', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'status', type: 'TEXT', notnull: 1, pk: 0 },
-    { name: 'revision', type: 'INTEGER', notnull: 1, pk: 0 },
-    { name: 'updated_at', type: 'INTEGER', notnull: 1, pk: 0 },
-  ],
-};
+function structureOf(db: DatabaseSync): StoreStructure {
+  const names = (type: 'table' | 'index') =>
+    (db.prepare(`SELECT name FROM sqlite_master WHERE type = ? AND ${SQLITE_USER_OBJECT}`).all(type) as { name: string }[]).map(row => row.name);
+  const columns = db.prepare('SELECT name, type, "notnull", pk FROM pragma_table_info(?) ORDER BY cid');
+  return {
+    tables: new Map(names('table').map(table => [table, columns.all(table) as unknown as TableColumn[]])),
+    indexes: new Set(names('index')),
+    metaKeys: (db.prepare('SELECT key FROM meta').all() as { key: string }[]).map(row => row.key),
+  };
+}
+
+let ownStructure: StoreStructure | undefined;
+/** The structure of a store that this build makes. */
+function currentStructure(): StoreStructure {
+  if (ownStructure) return ownStructure;
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(SCHEMA);
+    ownStructure = structureOf(db);
+    return ownStructure;
+  } finally {
+    db.close();
+  }
+}
 
 /** The newest screenshots a Bot keeps; an older one is deleted when a newer one is written, so the store stays bounded. */
 export const EFFECT_SHOTS_PER_BOT = 240;
@@ -459,55 +383,30 @@ function requiresFreshStore(version: unknown): boolean {
   return typeof version === 'number' && Number.isInteger(version) && version >= 0 && version < SCHEMA_VERSION;
 }
 
-function assertSchema20Structure(db: DatabaseSync, file: string): void {
-  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND ${SQLITE_USER_OBJECT}`).all() as { name: string }[];
-  const tableNames = new Set(tables.map(row => row.name));
-  const missingTables = [...SCHEMA_20_TABLES].filter(name => !tableNames.has(name)).sort();
-  const unexpectedTables = [...tableNames].filter(name => !SCHEMA_20_TABLES.has(name)).sort();
-  if (missingTables.length > 0 || unexpectedTables.length > 0) {
+/** @throws {StoreFormatError} for a file that says it is of this version and is not. */
+function assertStructure(db: DatabaseSync, file: string): void {
+  const refuse = (what: string): never => {
+    throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} ${what}`, { code: 'host_store_schema_invalid' });
+  };
+  const expected = currentStructure();
+  const found = structureOf(db);
+  const missing = [...expected.tables.keys()].filter(name => !found.tables.has(name)).sort();
+  const unexpected = [...found.tables.keys()].filter(name => !expected.tables.has(name)).sort();
+  if (missing.length > 0 || unexpected.length > 0) {
     const details = [
-      ...(missingTables.length > 0 ? [`missing tables: ${missingTables.join(', ')}`] : []),
-      ...(unexpectedTables.length > 0 ? [`unexpected tables: ${unexpectedTables.join(', ')}`] : []),
+      ...(missing.length > 0 ? [`missing tables: ${missing.join(', ')}`] : []),
+      ...(unexpected.length > 0 ? [`unexpected tables: ${unexpected.join(', ')}`] : []),
     ].join('; ');
-    throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} with incompatible structure (${details})`, {
-      code: 'host_store_schema_invalid',
-    });
+    refuse(`with incompatible structure (${details})`);
   }
-  for (const [table, expected] of Object.entries(SCHEMA_20_TABLE_COLUMNS)) {
-    const actual = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string; notnull: number; pk: number }[];
-    const matches = actual.length === expected.length && expected.every((col, index) => {
-      const got = actual[index];
-      return got !== undefined
-        && got.name === col.name
-        && got.type.toUpperCase() === col.type
-        && got.notnull === col.notnull
-        && got.pk === col.pk;
-    });
-    if (!matches) {
-      throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} with incompatible columns in ${table}`, {
-        code: 'host_store_schema_invalid',
-      });
-    }
+  for (const [table, columns] of expected.tables) {
+    if (JSON.stringify(found.tables.get(table)) !== JSON.stringify(columns)) refuse(`with incompatible columns in ${table}`);
   }
-  for (const indexName of ['routine_grants_routine', 'turns_task'] as const) {
-    const index = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?`).get(indexName);
-    if (index === undefined) {
-      throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} without ${indexName} index`, {
-        code: 'host_store_schema_invalid',
-      });
-    }
-  }
-  for (const key of SCHEMA_20_REQUIRED_META_KEYS) {
-    const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: unknown } | undefined;
-    if (row === undefined || typeof row.value !== 'number' || !Number.isInteger(row.value)) {
-      throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} without required meta key ${key}`, {
-        code: 'host_store_schema_invalid',
-      });
-    }
-  }
+  for (const index of expected.indexes) if (!found.indexes.has(index)) refuse(`without ${index} index`);
+  for (const key of expected.metaKeys) if (!found.metaKeys.includes(key)) refuse(`without required meta key ${key}`);
 }
 
-/** Only an empty file or a structurally valid schema-20 store can be opened. */
+/** Only an empty file or a store of exactly this version can be opened. */
 function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof SCHEMA_VERSION {
   const objects = db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE ${SQLITE_USER_OBJECT}`).get() as { n: number };
   if (objects.n === 0) return 'empty';
@@ -515,11 +414,11 @@ function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof 
   if (meta === undefined) throw new StoreFormatError(`Host store ${file} holds tables but no schema version`, { code: 'host_store_schema_invalid' });
   const version = (db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get() as { value: unknown } | undefined)?.value;
   if (version === SCHEMA_VERSION) {
-    assertSchema20Structure(db, file);
+    assertStructure(db, file);
     return version;
   }
   const action = requiresFreshStore(version)
-    ? 'Start fresh creates a new store and K8 ledger. Take a snapshot with the previous app first. Your existing data stays in the previous folders after they move aside.'
+    ? 'Start fresh creates new stores. Take a snapshot with the previous app first. Your existing data stays in the previous folders after they move aside.'
     : 'Keep the original store and use a matching version of the app.';
   throw new StoreFormatError(
     `Host store ${file} has schema ${String(version)}; this Host reads schema ${SCHEMA_VERSION}. ${action}`,
@@ -586,7 +485,7 @@ export function inspectHostStore(storePath: string): HostStoreCompatibility {
   }
 }
 
-type BotRecord = Omit<BotProfile, 'preset' | 'toolsets' | 'skills' | 'dreaming'> & { preset: string | null; archived: number; toolsets: string; skills: string; dreaming: number };
+type BotRecord = Omit<BotProfile, 'preset' | 'toolsets' | 'skills'> & { preset: string | null; archived: number; toolsets: string; skills: string };
 
 function decodeIds(row: BotRecord, column: 'toolsets' | 'skills'): string[] | undefined {
   let value: unknown;
@@ -611,8 +510,7 @@ function profileOf(row: BotRecord): BotProfile {
   if (preset === '') throw new StoreFormatError(`Invalid preset for Bot ${row.id}`);
   const toolsets = decodeIds(row, 'toolsets');
   const skills = decodeIds(row, 'skills');
-  return { id, name, role, persona, model, ...(preset === null ? {} : { preset }), ...(toolsets ? { toolsets } : {}), ...(skills ? { skills } : {}),
-    ...(row.dreaming === 0 ? { dreaming: false as const } : {}) };
+  return { id, name, role, persona, model, ...(preset === null ? {} : { preset }), ...(toolsets ? { toolsets } : {}), ...(skills ? { skills } : {}) };
 }
 
 function sameList(left: readonly string[] = [], right: readonly string[] = []): boolean {
@@ -630,7 +528,7 @@ interface RoutineGrantRow {
   routine_id: string;
   extension_id: string;
   operation_id: string;
-  definition_version: number;
+  definition_digest: string;
   binding_digest: string;
   scope_summary: string;
   effect: 'read';
@@ -645,7 +543,7 @@ function routineGrantOf(row: RoutineGrantRow): RoutineGrantRecord {
     routineId: row.routine_id,
     extensionId: row.extension_id,
     operationId: row.operation_id,
-    definitionVersion: row.definition_version,
+    definitionDigest: row.definition_digest,
     bindingDigest: row.binding_digest,
     scopeSummary: row.scope_summary,
     effect: row.effect,
@@ -659,18 +557,13 @@ interface ChannelRecord { id: string; name: string; announcement: string; archiv
 interface TopicRecord { id: string; group_id: string; title: string; created: number; pinned: number; archived: number; viewed: number; budget: number | null }
 interface TopicPostRow {
   seq: number; topic_id: string; action_id: string; author: string; kind: TopicPostKind; text: string; mentions: string; targets: string;
-  ref_seq: number | null; at: number; delivered: number;
+  ref_turn: string | null; at: number; delivered: number;
 }
-interface TopicBotRecord { topic_id: string; bot_id: string; called_by: string; joined: number; scanned: number }
+interface TopicBotRecord { topic_id: string; bot_id: string; called_by: string; joined: number }
 interface TopicDecisionRow {
   id: string; topic_id: string; bot_id: string; kind: TopicDecisionKind; question: string; answer: string;
   by: TopicDecisionBy; consequence: string | null; at: number;
 }
-
-const HIDDEN_ROOTS_SQL = `SELECT ein.turn_id FROM hidden_roots hr JOIN entries ein ON ein.action_id = hr.action_id WHERE ein.turn_id IS NOT NULL`;
-const VISIBLE_ENTRY_SQL = `NOT EXISTS (SELECT 1 FROM hidden_roots hr WHERE hr.action_id = e.action_id)
-  AND (e.turn_id IS NULL OR (e.turn_id NOT IN (${HIDDEN_ROOTS_SQL})
-    AND NOT EXISTS (SELECT 1 FROM turns ht WHERE ht.turn_id = e.turn_id AND ht.root IN (${HIDDEN_ROOTS_SQL}))))`;
 
 function channelOf(row: ChannelRecord): ChannelRow {
   return { id: row.id, name: row.name, announcement: row.announcement, archived: row.archived === 1, created: row.created };
@@ -690,13 +583,13 @@ function topicPostOf(row: TopicPostRow): TopicPostRecord {
   return {
     seq: row.seq, topicId: row.topic_id, actionId: row.action_id, author: row.author, kind: row.kind, text: row.text, at: row.at,
     delivered: row.delivered === 1,
-    ...(row.ref_seq === null ? {} : { refSeq: row.ref_seq }),
+    ...(row.ref_turn === null ? {} : { refTurn: row.ref_turn }),
     mentions: botIds(row.mentions, `mentions of topic post ${row.action_id}`), targets: botIds(row.targets, `targets of topic post ${row.action_id}`),
   };
 }
 
 function topicBotOf(row: TopicBotRecord): TopicBotRow {
-  return { topicId: row.topic_id, botId: row.bot_id, calledBy: row.called_by, joined: row.joined, scanned: row.scanned };
+  return { topicId: row.topic_id, botId: row.bot_id, calledBy: row.called_by, joined: row.joined };
 }
 
 function topicDecisionOf(row: TopicDecisionRow): TopicDecision {
@@ -711,56 +604,27 @@ function topicDecisionOf(row: TopicDecisionRow): TopicDecision {
   };
 }
 
-interface EntryRow {
-  seq: number; kind: string; bot_id: string; thread_id: string; action_id: string | null; text: string | null; turn_id: string | null; task_id: string | null;
-  refused: string | null; at: number;
-}
-interface TurnRow {
-  turn_id: string;
-  bot_id: string;
-  thread_id: string | null;
-  root: string;
-  seq: number;
-  projection: string;
-  reply: string | null;
-  task_id: string | null;
-  terminal_at: number | null;
-  terminal_reason: string | null;
-  decline_reason: string | null;
-  todo_done: number | null;
-  todo_total: number | null;
+interface TurnLogRecord {
+  turn_id: string; thread_id: string; bot_id: string; root_id: string; ordinal: number; attempt_id: string | null;
+  asked_at: number; ended_at: number; todo_done: number | null; todo_total: number | null;
 }
 
-function entryOf(row: EntryRow): TranscriptEntry {
-  const base = { seq: row.seq, botId: row.bot_id, threadId: row.thread_id, at: row.at };
-  if (row.kind === 'input') {
-    return { ...base, kind: 'input', actionId: row.action_id!, text: row.text!, ...(row.turn_id === null ? {} : { turnId: row.turn_id }),
-      ...(row.refused === null ? {} : { refused: row.refused }) };
-  }
-  if (row.kind === 'reply') return { ...base, kind: 'reply', turnId: row.turn_id!, taskId: row.task_id!, text: row.text! };
-  return { ...base, kind: 'clear', actionId: row.action_id! };
-}
-function turnOf(row: TurnRow): TurnRecord {
-  const todoProgress = row.todo_done !== null && row.todo_total !== null
-    ? { done: row.todo_done, total: row.todo_total }
-    : undefined;
+function turnLogOf(row: TurnLogRecord): TurnLogRow {
   return {
-    turnId: row.turn_id,
-    botId: row.bot_id,
-    ...(row.thread_id === null ? {} : { threadId: row.thread_id }),
-    root: row.root,
-    seq: row.seq,
-    projection: JSON.parse(row.projection) as TurnProjection,
-    ...(row.reply === null ? {} : { reply: row.reply }),
-    ...(row.task_id === null ? {} : { taskId: row.task_id }),
-    ...(row.terminal_at === null ? {} : { terminalAt: row.terminal_at }),
-    ...(row.terminal_reason === null ? {} : { terminalReason: row.terminal_reason }),
-    ...(row.decline_reason === null ? {} : { declineReason: row.decline_reason }),
-    ...(todoProgress === undefined ? {} : { todoProgress }),
+    turn: row.turn_id, thread: row.thread_id, bot: row.bot_id, root: row.root_id, ordinal: row.ordinal, attempt: row.attempt_id,
+    askedAt: row.asked_at, endedAt: row.ended_at,
+    todo: row.todo_done === null || row.todo_total === null ? null : { done: row.todo_done, total: row.todo_total },
   };
 }
 
-interface WidgetRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; component: string; record: string; actions: string; request: string | null }
+interface PressRow { action_key: string; bot_id: string; thread_id: string; text: string; turn_id: string | null }
+const PRESSES = 'SELECT a.action_key, w.bot_id, w.thread_id, a.text, a.turn_id FROM widget_actions a JOIN widgets w ON w.id = a.widget_id';
+
+function pressOf(row: PressRow): WidgetPress {
+  return { key: row.action_key, bot: row.bot_id, thread: row.thread_id, text: row.text, turn: row.turn_id };
+}
+
+interface WidgetRow { id: number; bot_id: string; thread_id: string; turn_id: string; at: number; component: string; record: string; actions: string; request: string | null }
 
 function parsed(json: string, what: string): unknown {
   try {
@@ -788,7 +652,7 @@ function widgetOf(row: WidgetRow, acceptedActions: readonly string[] = []): Widg
   const request = row.request === null ? null : parsed(row.request, id);
   if (request !== null && !isPlainObject(request)) throw new StoreFormatError(`Invalid request for widget ${row.id}`);
   return {
-    id, anchor: row.anchor, threadId: row.thread_id, turnId: row.turn_id, component: row.component,
+    id, at: row.at, threadId: row.thread_id, turnId: row.turn_id, component: row.component,
     // SAFETY: only the widget translator makes the action tables that this store writes.
     record: itemRecord(row.record, id, 'card'), actions: actions as WidgetActionTable, acceptedActions,
     // SAFETY: only `render_widget`'s validated `snapshotRef` is written here.
@@ -796,8 +660,11 @@ function widgetOf(row: WidgetRow, acceptedActions: readonly string[] = []): Widg
   };
 }
 
-interface ReportRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; spec: string; record: string; requests: string }
-const VISIBLE_REPORT = 'bot_id = ? AND thread_id = ? AND anchor >= ?';
+interface ReportRow { id: number; bot_id: string; thread_id: string; turn_id: string; at: number; spec: string; record: string; requests: string }
+/** The bot, the thread, and when the owner cleared it the last time. */
+const VISIBLE_REPORT = 'bot_id = ? AND thread_id = ? AND at >= ?';
+/** For a thread that was never cleared. */
+const NEVER = 0;
 
 function reportOf(row: ReportRow): ReportRecord {
   const id: ReportItemId = `r${row.id}`;
@@ -806,7 +673,7 @@ function reportOf(row: ReportRow): ReportRecord {
   const requests = parsed(row.requests, id);
   if (!isPlainObject(requests)) throw new StoreFormatError(`Invalid requests for report ${row.id}`);
   return {
-    id, botId: row.bot_id, threadId: row.thread_id, turnId: row.turn_id, anchor: row.anchor, spec: spec.data,
+    id, botId: row.bot_id, threadId: row.thread_id, turnId: row.turn_id, at: row.at, spec: spec.data,
     // SAFETY: only an admitted report's `requests` is written here.
     record: itemRecord(row.record, id, 'report'), requests: requests as Record<string, JsonValue>,
   };
@@ -818,7 +685,7 @@ function reportRowId(key: string): number | undefined {
   return key.startsWith('r') && Number.isSafeInteger(id) && `r${id}` === key ? id : undefined;
 }
 
-interface PageRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; title: string; current_version: number }
+interface PageRow { id: number; bot_id: string; thread_id: string; turn_id: string; at: number; title: string; current_version: number }
 interface PageVersionRow { page_id: number; version: number; bytes: number; note: string | null; created_at: number }
 
 function pageVersionOf(row: PageVersionRow): PageVersionSummary {
@@ -837,7 +704,7 @@ function pageOf(row: PageRow, versions: readonly PageVersionSummary[]): PageReco
     botId: row.bot_id,
     threadId: row.thread_id,
     turnId: row.turn_id,
-    anchor: row.anchor,
+    at: row.at,
     title: row.title,
     version: row.current_version,
     versions,
@@ -854,8 +721,10 @@ export const reportNotFound = () => refuseCall('REPORT_NOT_FOUND', 'report-not-f
   'No visible report has this id; call read_report without reportId to list visible reports in this thread');
 
 /**
- * The Host store (#1499 s1.4): the app's own SQLite with the roster and its revision, the transcript, the
- * widgets and reports, and the per-thread clear epochs. It is the team and history authority of K8 in `team: 'external'` mode. Every write is one transaction.
+ * The own SQLite file of the app: what it knows beside the rows of the Host. Every write is one transaction. It takes
+ * and gives plain strings as ids of Bots, threads and turns.
+ *
+ * What a tool of a running turn writes needs a {@link Caller}. The store trusts it: ask `TaskCallers` right before.
  */
 export class HostStore {
   private readonly db: DatabaseSync;
@@ -1020,63 +889,49 @@ export class HostStore {
       ORDER BY id DESC LIMIT ?`).all(beforeId ?? null, beforeId ?? null, keyId ?? null, keyId ?? null, limit) as unknown as InboundMcpCallLogEntry[];
   }
 
-  private bumpRevision(to?: number): void {
-    if (to === undefined) this.db.prepare(`UPDATE meta SET value = value + 1 WHERE key = 'team_revision'`).run();
-    else this.db.prepare(`UPDATE meta SET value = ? WHERE key = 'team_revision'`).run(to);
-  }
-
-  /** The current roster: what `applyTeam` sends. */
-  roster(): Roster {
-    const { value } = this.db.prepare(`SELECT value FROM meta WHERE key = 'team_revision'`).get() as { value: number };
-    const rows = this.db.prepare(`SELECT * FROM bots WHERE archived = 0 ORDER BY created, id`).all() as BotRecord[];
-    return { revision: value, bots: rows.map(profileOf) };
-  }
-
   /** Every Bot, archived ones included, for the UI. */
   bots(): BotRow[] {
     const rows = this.db.prepare(`SELECT * FROM bots ORDER BY created, id`).all() as BotRecord[];
     return rows.map(row => ({ ...profileOf(row), archived: row.archived === 1 }));
   }
 
+  bot(id: string): BotRow | undefined {
+    const row = this.db.prepare(`SELECT * FROM bots WHERE id = ?`).get(id) as BotRecord | undefined;
+    return row && { ...profileOf(row), archived: row.archived === 1 };
+  }
+
   /**
-   * Creates or edits a Bot and bumps the team revision. An archived Bot cannot be edited. An unchanged profile writes nothing.
-   * `admit` sees the candidate roster and the Bot's prior profile before anything is written; a throw leaves the store unchanged.
+   * Makes or edits a Bot. It says whether something changed. An omitted preset, tool list or skill list stays as it is,
+   * and an empty list clears it. Only `Roster.save` calls this, because the Host has to learn it too.
+   *
+   * @throws {StoreConflictError} for an archived Bot.
    */
-  saveBot(profile: BotProfile, admit: (candidate: Roster, prior: BotProfile | undefined) => void): Roster {
+  saveBot(profile: BotProfile): boolean {
     return this.transaction(() => {
       const row = this.db.prepare(`SELECT * FROM bots WHERE id = ?`).get(profile.id) as BotRecord | undefined;
       if (row?.archived === 1) throw new StoreConflictError(`Bot ${profile.id} is archived`);
       const prior = row && profileOf(row);
-      const { toolsets: selectedToolsets, skills: selectedSkills, preset: selectedPreset, ...base } = profile;
-      if (selectedPreset === '') throw new Error('Bot preset must be a non-empty string');
-      // Omitted fields leave selections and preset alone on a profile-only edit. An explicit [] clears selections.
-      const toolsets = canonicalIds(selectedToolsets ?? prior?.toolsets);
-      const skills = canonicalIds(selectedSkills ?? prior?.skills);
-      const preset = selectedPreset ?? prior?.preset;
-      if (prior && prior.name === profile.name && prior.role === profile.role && prior.persona === profile.persona && prior.model === profile.model
-        && prior.preset === preset
-        && sameList(prior.toolsets, toolsets) && sameList(prior.skills, skills) && prior.dreaming === profile.dreaming) return this.roster();
-      const next = { ...base, ...(preset === undefined ? {} : { preset }), ...(toolsets ? { toolsets } : {}), ...(skills ? { skills } : {}) };
-      const current = this.roster();
-      const bots = prior ? current.bots.map(bot => bot.id === next.id ? next : bot) : [...current.bots, next];
-      admit({ revision: current.revision + 1, bots }, prior);
-      this.db.prepare(`INSERT INTO bots (id, name, role, persona, model, preset, created, toolsets, skills, dreaming) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      const { id, name, role, persona, model } = profile;
+      if (profile.preset === '') throw new Error('Bot preset must be a non-empty string');
+      const toolsets = canonicalIds(profile.toolsets ?? prior?.toolsets);
+      const skills = canonicalIds(profile.skills ?? prior?.skills);
+      const preset = profile.preset ?? prior?.preset;
+      if (prior && prior.name === name && prior.role === role && prior.persona === persona && prior.model === model
+        && prior.preset === preset && sameList(prior.toolsets, toolsets) && sameList(prior.skills, skills)) return false;
+      this.db.prepare(`INSERT INTO bots (id, name, role, persona, model, preset, created, toolsets, skills) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET name = excluded.name, role = excluded.role, persona = excluded.persona, model = excluded.model,
-          preset = excluded.preset, toolsets = excluded.toolsets, skills = excluded.skills, dreaming = excluded.dreaming`)
-        .run(next.id, next.name, next.role, next.persona, next.model, preset ?? null, this.now(), JSON.stringify(toolsets ?? []), JSON.stringify(skills ?? []),
-          next.dreaming === false ? 0 : 1);
-      this.bumpRevision();
-      return this.roster();
+          preset = excluded.preset, toolsets = excluded.toolsets, skills = excluded.skills`)
+        .run(id, name, role, persona, model, preset ?? null, this.now(), JSON.stringify(toolsets ?? []), JSON.stringify(skills ?? []));
+      return true;
     });
   }
 
   /**
-   * Track selectable products before K8 freezes new offers. Existing markers 1 (no reseed) and 0
-   * (withdrawn) keep their meaning. An opt-in can become a default once while still installed.
-   * Withdrawal detaches selections once, leaving later custom tools and frozen work untouched.
+   * Gives each Bot a new default toolset once, and takes away one that is gone. The marks in `meta` say what was done:
+   * 1 given, 0 gone, 2 the owner can choose it. It returns the Bots that changed, for `Roster.changed`.
    */
-  syncDefaultToolsets(defaults: readonly string[], selectable: readonly string[]): void {
-    this.transaction(() => {
+  syncDefaultToolsets(defaults: readonly string[], selectable: readonly string[]): string[] {
+    return this.transaction(() => {
       const prefix = 'default_toolset:';
       const optIn = 2;
       const markers = this.db.prepare('SELECT key, value FROM meta WHERE key GLOB ?').all(prefix + '*') as { key: string; value: number }[];
@@ -1095,10 +950,10 @@ export class HostStore {
         mark.run(prefix + id, enabled ? 1 : 0);
         if (!enabled) removed.add(id);
       }
-      if (!added.size && !removed.size) return;
+      if (!added.size && !removed.size) return [];
       const bots = this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[];
       const update = this.db.prepare('UPDATE bots SET toolsets = ? WHERE id = ?');
-      let changed = false;
+      const changed: string[] = [];
       for (const bot of bots) {
         const current = decodeIds(bot, 'toolsets') ?? [];
         const next = current.filter(id => !removed.has(id));
@@ -1108,19 +963,20 @@ export class HostStore {
         }
         if (sameList(current, next)) continue;
         update.run(JSON.stringify(next.sort()), bot.id);
-        changed = true;
+        changed.push(bot.id);
       }
-      if (changed) this.bumpRevision();
+      return changed;
     });
   }
 
+  /** Gives each Bot the entries of a new plugin once. It returns the Bots that changed, for `Roster.changed`. */
   seedPluginDefaults(
     entries: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] },
     canTake: (kind: 'skills' | 'toolsets', bot: BotProfile, id: string, current: readonly string[]) => boolean,
-  ): Roster | undefined {
+  ): string[] {
     const skills = [...new Set(entries.skillIds)];
     const toolsets = [...new Set(entries.toolsetIds)];
-    if (skills.length === 0 && toolsets.length === 0) return undefined;
+    if (skills.length === 0 && toolsets.length === 0) return [];
     return this.transaction(() => {
       const has = this.db.prepare('SELECT 1 FROM meta WHERE key = ?');
       const mark = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = 1');
@@ -1132,9 +988,9 @@ export class HostStore {
       });
       const addSkills = pick('skills', skills);
       const addToolsets = pick('toolsets', toolsets);
-      if (addSkills.length === 0 && addToolsets.length === 0) return undefined;
+      if (addSkills.length === 0 && addToolsets.length === 0) return [];
       const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
-      let changed = false;
+      const changed: string[] = [];
       for (const row of this.db.prepare('SELECT * FROM bots WHERE archived = 0 ORDER BY created, id').all() as BotRecord[]) {
         const profile = profileOf(row);
         const curT = decodeIds(row, 'toolsets') ?? [], curS = decodeIds(row, 'skills') ?? [];
@@ -1143,57 +999,40 @@ export class HostStore {
         for (const id of addSkills) if (canTake('skills', profile, id, nextS)) nextS.push(id);
         if (sameList(curT, nextT) && sameList(curS, nextS)) continue;
         update.run(JSON.stringify(nextT.sort()), JSON.stringify(nextS.sort()), row.id);
-        changed = true;
+        changed.push(row.id);
       }
-      if (!changed) return undefined;
-      this.bumpRevision();
-      return this.roster();
+      return changed;
     });
   }
 
-  detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): Roster | undefined {
+  /** Takes the entries of a removed plugin from each Bot. It returns the Bots that changed, for `Roster.changed`. */
+  detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): string[] {
     const droppedS = new Set(skillIds), droppedT = new Set(toolsetIds);
-    if (droppedS.size === 0 && droppedT.size === 0) return undefined;
+    if (droppedS.size === 0 && droppedT.size === 0) return [];
     return this.transaction(() => {
       const del = this.db.prepare('DELETE FROM meta WHERE key = ?');
       for (const id of droppedS) del.run(`plugin_default_skills:${id}`);
       for (const id of droppedT) del.run(`plugin_default_toolsets:${id}`);
       const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
-      let changed = false;
+      const changed: string[] = [];
       for (const bot of this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[]) {
         const curT = decodeIds(bot, 'toolsets') ?? [], curS = decodeIds(bot, 'skills') ?? [];
         const nextT = curT.filter(id => !droppedT.has(id)), nextS = curS.filter(id => !droppedS.has(id));
         if (sameList(curT, nextT) && sameList(curS, nextS)) continue;
         update.run(JSON.stringify(nextT), JSON.stringify(nextS), bot.id);
-        changed = true;
+        changed.push(bot.id);
       }
-      if (!changed) return undefined;
-      this.bumpRevision();
-      return this.roster();
+      return changed;
     });
   }
 
-  /** Archives a Bot for good and bumps the team revision. Its transcript stays. */
-  archiveBot(id: string): Roster {
-    return this.transaction(() => {
-      const row = this.db.prepare(`SELECT archived FROM bots WHERE id = ?`).get(id) as { archived: number } | undefined;
-      if (!row) throw new StoreConflictError(`Unknown Bot ${id}`);
-      if (row.archived === 1) return this.roster();
-      this.db.prepare(`UPDATE bots SET archived = 1 WHERE id = ?`).run(id);
-      this.bumpRevision();
-      return this.roster();
-    });
-  }
-
-  /**
-   * K8 refused the store's roster as `stale_team`: its ledger holds a revision at or above this one. The store stays the
-   * authority, so the same roster moves to the first revision above K8's.
-   */
-  raiseRevision(above: number): Roster {
-    return this.transaction(() => {
-      if (this.roster().revision <= above) this.bumpRevision(above + 1);
-      return this.roster();
-    });
+  /** Archives a Bot for good. It says whether something changed. Only `Roster.archive` calls this. */
+  archiveBot(id: string): boolean {
+    const row = this.db.prepare(`SELECT archived FROM bots WHERE id = ?`).get(id) as { archived: number } | undefined;
+    if (!row) throw new StoreConflictError(`Unknown Bot ${id}`);
+    if (row.archived === 1) return false;
+    this.db.prepare(`UPDATE bots SET archived = 1 WHERE id = ?`).run(id);
+    return true;
   }
 
   private requireBot(botId: string): void {
@@ -1202,240 +1041,112 @@ export class HostStore {
     if (row.archived === 1) throw new StoreConflictError(`Bot ${botId} is archived`);
   }
 
-  private entryByActionId(actionId: string): EntryRow | undefined {
-    return this.db.prepare(`SELECT * FROM entries WHERE action_id = ?`).get(actionId) as EntryRow | undefined;
-  }
-
-  private insertInput(actionId: string, botId: string, threadId: string, text: string): InputEntry {
-    this.requireBot(botId);
-    const row = this.db.prepare(`INSERT INTO entries (kind, bot_id, thread_id, action_id, text, at) VALUES ('input', ?, ?, ?, ?, ?) RETURNING *`)
-      .get(botId, threadId, actionId, text, this.now()) as unknown as EntryRow;
-    return entryOf(row) as InputEntry;
-  }
-
   /**
-   * Writes a user send to one thread, keyed by its action id, before K8 sees it. A retry with the same arguments returns
-   * the first entry. K8 judges the thread (its Bot, closed or not) when it receives the input.
+   * Keeps a press on a button of a widget. The caller then sends `text` as a message of the owner to `thread` with the
+   * request key `key`, and calls {@link bindWidgetAction}. The same press again gives the first one, with its turn.
+   *
+   * @throws {WidgetActionInputError} for an unknown widget, and for values that the button does not take.
+   * @throws {StoreConflictError} when the button was already pressed with another key.
    */
-  recordInput(actionId: string, botId: string, threadId: string, text: string): InputEntry {
-    return this.transaction(() => {
-      assertPhoneCommitAuthorized();
-      const prior = this.entryByActionId(actionId);
-      if (prior) {
-        if (prior.kind !== 'input' || prior.bot_id !== botId || prior.thread_id !== threadId || prior.text !== text) {
-          throw new StoreConflictError(`Action ${actionId} was committed with other arguments`);
-        }
-        return entryOf(prior) as InputEntry;
-      }
-      return this.insertInput(actionId, botId, threadId, text);
-    });
-  }
-
-  /** Commits a first submission against the current revision, or returns the input already bound to that action. */
-  recordWidgetAction({ botId, widgetId, action, actionKey, values }: WidgetActionSubmission): InputEntry {
+  recordWidgetAction({ botId, widgetId, action, actionKey, values }: WidgetActionSubmission): WidgetPress {
     const id = Number(widgetId.slice(1));
     if (!Number.isSafeInteger(id) || `w${id}` !== widgetId) throw new WidgetActionInputError('Unknown widget for this Bot');
     return this.transaction(() => {
+      // A press without a turn is sent again by the next start, where nobody can ask for the phone any more.
+      assertPhoneCommitAuthorized();
       const row = this.db.prepare(`SELECT * FROM widgets WHERE id = ? AND bot_id = ?`).get(id, botId) as WidgetRow | undefined;
       if (!row) throw new WidgetActionInputError('Unknown widget for this Bot');
       // SQLite TEXT replaces lone surrogates, so encode the action ID before binding it.
       const storedAction = JSON.stringify(action);
-      const binding = this.db.prepare(`SELECT action_key FROM widget_actions WHERE widget_id = ? AND action = ?`)
-        .get(id, storedAction) as { action_key: string } | undefined;
-      if (binding) {
-        if (binding.action_key !== actionKey) throw new StoreConflictError('Widget action was committed with another action key');
-        const input = this.entryByActionId(actionKey);
-        if (input?.kind !== 'input' || input.bot_id !== botId) throw new StoreFormatError(`Invalid input binding for widget ${id}`);
-        return entryOf(input) as InputEntry;
+      const prior = this.db.prepare(`${PRESSES} WHERE a.widget_id = ? AND a.action = ?`).get(id, storedAction) as PressRow | undefined;
+      if (prior) {
+        if (prior.action_key !== actionKey) throw new StoreConflictError('Widget action was committed with another action key');
+        return pressOf(prior);
       }
-
       const { record, actions } = widgetOf(row);
       const checked = checkWidgetAction(record, actions, action, values);
       if (!checked.ok) throw new WidgetActionInputError(checked.message);
-      if (this.entryByActionId(actionKey)) throw new StoreConflictError(`Action ${actionKey} was already committed`);
-      // A widget action is an input to the thread that owns the widget.
-      const input = this.insertInput(actionKey, botId, row.thread_id, checked.text);
-      this.db.prepare(`INSERT INTO widget_actions (widget_id, action, action_key) VALUES (?, ?, ?)`).run(id, storedAction, actionKey);
-      return input;
-    });
-  }
-
-  /** Records the Turn that K8 committed for an input, and places that Turn at the input's position. */
-  bindInput(actionId: string, turnId: string): void {
-    this.transaction(() => {
-      const row = this.db.prepare(`SELECT * FROM entries WHERE action_id = ? AND kind = 'input'`).get(actionId) as EntryRow | undefined;
-      if (!row) throw new StoreConflictError(`Unknown input ${actionId}`);
-      if (row.turn_id !== null && row.turn_id !== turnId) throw new StoreConflictError(`Input ${actionId} is bound to Turn ${row.turn_id}`);
-      this.db.prepare(`UPDATE entries SET turn_id = ? WHERE seq = ?`).run(turnId, row.seq);
-      this.db.prepare(`UPDATE turns SET seq = ? WHERE turn_id = ?`).run(row.seq, turnId);
-    });
-  }
-
-  /**
-   * Inputs written to the transcript whose K8 commit is not recorded yet and that K8 did not refuse: a restart resolves
-   * them through `inputRoot`.
-   */
-  unboundInputs(): InputEntry[] {
-    return (this.db.prepare(`SELECT * FROM entries WHERE kind = 'input' AND turn_id IS NULL AND refused IS NULL ORDER BY seq`).all() as unknown as EntryRow[])
-      .map(row => entryOf(row) as InputEntry);
-  }
-
-  /**
-   * Records that K8 refused an unbound input for good (ADR-057 D4a: its thread closed before K8 took it). The entry stays
-   * in its thread with the code, and no restart sends it again.
-   */
-  refuseInput(actionId: string, code: string): void {
-    this.transaction(() => {
-      const row = this.entryByActionId(actionId);
-      if (row?.kind !== 'input') throw new StoreConflictError(`Unknown input ${actionId}`);
-      if (row.turn_id !== null) throw new StoreConflictError(`Input ${actionId} is bound to Turn ${row.turn_id}`);
-      this.db.prepare(`UPDATE entries SET refused = ? WHERE seq = ?`).run(code, row.seq);
-    });
-  }
-
-  /** Advances one thread's context epoch. A retry with the same action id writes nothing. */
-  recordClear(actionId: string, botId: string, threadId: string): void {
-    this.transaction(() => {
-      assertPhoneCommitAuthorized();
-      const prior = this.db.prepare(`SELECT kind, bot_id, thread_id FROM entries WHERE action_id = ?`).get(actionId) as { kind: string; bot_id: string; thread_id: string } | undefined;
-      if (prior) {
-        if (prior.kind !== 'clear' || prior.bot_id !== botId || prior.thread_id !== threadId) throw new StoreConflictError(`Action ${actionId} was committed with other arguments`);
-        return;
-      }
       this.requireBot(botId);
-      this.db.prepare(`INSERT INTO entries (kind, bot_id, thread_id, action_id, at) VALUES ('clear', ?, ?, ?, ?)`).run(botId, threadId, actionId, this.now());
-    });
-  }
-
-  /**
-   * Writes the latest projection of a Turn and, when given, its accepted reply in one transaction. A Turn first seen here
-   * (not an input Turn) is placed after every entry so far. The reply is keyed by task id, so a replay writes it once.
-   */
-  recordTurn(projection: TurnProjection, reply?: { taskId: string; text: string }, facts?: TurnExecutionFacts): void {
-    if (reply && facts?.taskId !== undefined && facts.taskId !== reply.taskId) {
-      throw new StoreConflictError(`Turn ${projection.id} reply task ${reply.taskId} conflicts with fact task ${facts.taskId}`);
-    }
-    this.transaction(() => {
-      const seq = (this.db.prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM entries`).get() as { seq: number }).seq;
-      const taskId = facts?.taskId ?? reply?.taskId ?? null;
-      const terminalAt = facts?.terminalAt ?? null;
-      const terminalReason = facts?.terminalReason ?? null;
-      const declineReason = facts?.declineReason ?? null;
-      const todoDone = facts?.todoProgress?.done ?? null;
-      const todoTotal = facts?.todoProgress?.total ?? null;
-      this.db.prepare(`INSERT INTO turns (
-          turn_id, bot_id, thread_id, root, seq, projection, concluded,
-          task_id, terminal_at, terminal_reason, decline_reason, todo_done, todo_total
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (turn_id) DO UPDATE SET
-          projection = excluded.projection,
-          concluded = excluded.concluded,
-          task_id = COALESCE(excluded.task_id, turns.task_id),
-          terminal_at = COALESCE(excluded.terminal_at, turns.terminal_at),
-          terminal_reason = COALESCE(excluded.terminal_reason, turns.terminal_reason),
-          decline_reason = COALESCE(excluded.decline_reason, turns.decline_reason),
-          todo_done = COALESCE(excluded.todo_done, turns.todo_done),
-          todo_total = COALESCE(excluded.todo_total, turns.todo_total)`)
-        .run(
-          projection.id,
-          projection.botId,
-          projection.threadId ?? null,
-          projection.root,
-          this.boundSeq(projection.id) ?? seq,
-          JSON.stringify(projection),
-          projection.conclusion === undefined ? 0 : 1,
-          taskId,
-          terminalAt,
-          terminalReason,
-          declineReason,
-          todoDone,
-          todoTotal,
-        );
-      if (!reply) return;
-      if (projection.threadId === undefined) throw new StoreConflictError(`Turn ${projection.id} has a reply but no thread`);
-      const prior = this.db.prepare(`SELECT turn_id, text FROM entries WHERE task_id = ?`).get(reply.taskId) as { turn_id: string; text: string } | undefined;
-      if (prior) {
-        if (prior.turn_id !== projection.id || prior.text !== reply.text) throw new StoreConflictError(`Reply of task ${reply.taskId} was written with another body`);
-        return;
+      if (this.db.prepare(`SELECT 1 FROM widget_actions WHERE action_key = ?`).get(actionKey)) {
+        throw new StoreConflictError(`Action ${actionKey} was already committed`);
       }
-      this.db.prepare(`INSERT INTO entries (kind, bot_id, thread_id, text, turn_id, task_id, at) VALUES ('reply', ?, ?, ?, ?, ?, ?)`)
-        .run(projection.botId, projection.threadId, reply.text, projection.id, reply.taskId, this.now());
+      this.db.prepare(`INSERT INTO widget_actions (widget_id, action, action_key, text, at) VALUES (?, ?, ?, ?, ?)`)
+        .run(id, storedAction, actionKey, checked.text, this.now());
+      return { key: actionKey, bot: botId, thread: row.thread_id, text: checked.text, turn: null };
     });
   }
 
-  /** One thread's whole transcript in commit order. The UI folds entries above its latest `clear`; nothing is deleted. */
-  transcript(threadId: string): TranscriptEntry[] {
-    return (this.db.prepare(`SELECT * FROM entries WHERE thread_id = ? ORDER BY seq`).all(threadId) as unknown as EntryRow[]).map(entryOf);
+  /** The Host took the message of the press, and this turn answers it. */
+  bindWidgetAction(key: string, turn: string): void {
+    this.db.prepare(`UPDATE widget_actions SET turn_id = ? WHERE action_key = ?`).run(turn, key);
   }
 
-  /** One entry by its `seq`, or undefined. */
-  entry(seq: number): TranscriptEntry | undefined {
-    const row = this.db.prepare(`SELECT * FROM entries WHERE seq = ?`).get(seq) as EntryRow | undefined;
-    return row && entryOf(row);
+  /** The Host refused the message of the press, for example because the thread is closed. The owner can press the button again. */
+  forgetWidgetAction(key: string): void {
+    this.db.prepare(`DELETE FROM widget_actions WHERE action_key = ? AND turn_id IS NULL`).run(key);
+  }
+
+  /** Presses whose message the Host has perhaps not got, the oldest first. The start sends each again with the same key. */
+  pendingWidgetActions(): WidgetPress[] {
+    return (this.db.prepare(`${PRESSES} WHERE a.turn_id IS NULL ORDER BY a.at, a.rowid`).all() as unknown as PressRow[]).map(pressOf);
+  }
+
+  /** Writes a turn that ended. Writing it again replaces it. */
+  recordTurn({ turn, thread, bot, root, ordinal, attempt, askedAt, endedAt, todo }: TurnLogRow): void {
+    this.db.prepare(`INSERT INTO turn_log (turn_id, thread_id, bot_id, root_id, ordinal, attempt_id, asked_at, ended_at, todo_done, todo_total)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (turn_id) DO UPDATE SET attempt_id = excluded.attempt_id, asked_at = excluded.asked_at, ended_at = excluded.ended_at,
+        todo_done = excluded.todo_done, todo_total = excluded.todo_total`)
+      .run(turn, thread, bot, root, ordinal, attempt, askedAt, endedAt, todo?.done ?? null, todo?.total ?? null);
+  }
+
+  /** The turns of a thread that ended, after this position and in the order of their positions. 0 gives all. */
+  loggedTurns(thread: string, afterOrdinal: number): TurnLogRow[] {
+    return (this.db.prepare(`SELECT * FROM turn_log WHERE thread_id = ? AND ordinal > ? ORDER BY ordinal`).all(thread, afterOrdinal) as unknown as TurnLogRecord[])
+      .map(turnLogOf);
   }
 
   /**
-   * What the rail previews (#2698 D1): each Bot's latest transcript entry, and the Turn records the conversation places
-   * after it (at or past its `seq`, in the order {@link turns} gives), for every Bot at once.
+   * The first position of a thread that the log does not have. Later ones can be there: the owner can stop a turn that
+   * waits, and his own messages go first.
    */
-  latest(): { entries: TranscriptEntry[]; turns: TurnRecord[] } {
-    const last = `SELECT e.bot_id, MAX(e.seq) AS seq FROM entries e WHERE ${VISIBLE_ENTRY_SQL} GROUP BY e.bot_id`;
-    const entries = (this.db.prepare(`SELECT e.* FROM entries e JOIN (${last}) m ON e.seq = m.seq`).all() as unknown as EntryRow[]).map(entryOf);
-    const turns = (this.db.prepare(`SELECT t.*, e.text AS reply FROM turns t LEFT JOIN (${last}) m ON m.bot_id = t.bot_id
-      LEFT JOIN entries e ON e.kind = 'reply' AND e.turn_id = t.turn_id
-      WHERE t.seq >= COALESCE(m.seq, 0) AND t.root NOT IN (${HIDDEN_ROOTS_SQL}) ORDER BY t.seq, t.turn_id`).all() as unknown as TurnRow[]).map(turnOf);
-    return { entries, turns };
+  firstUnlogged(thread: string): number {
+    const row = this.db.prepare(`SELECT MIN(place) AS place FROM (SELECT 1 AS place UNION ALL SELECT ordinal + 1 FROM turn_log WHERE thread_id = $thread)
+      WHERE place NOT IN (SELECT ordinal FROM turn_log WHERE thread_id = $thread)`).get({ thread }) as { place: number };
+    return row.place;
   }
 
-  /** When each thread's transcript rows last changed, epoch ms, by thread id: the threads' times (#2711). */
-  threadTimes(): Map<string, number> {
-    return new Map((this.db.prepare(`SELECT e.thread_id, MAX(e.at) AS at FROM entries e WHERE ${VISIBLE_ENTRY_SQL} GROUP BY e.thread_id`)
-      .all() as Array<{ thread_id: string; at: number }>).map(row => [row.thread_id, row.at] as const));
+  loggedTurn(turn: string): TurnLogRow | undefined {
+    const row = this.db.prepare(`SELECT * FROM turn_log WHERE turn_id = ?`).get(turn) as TurnLogRecord | undefined;
+    return row && turnLogOf(row);
   }
 
-  /** The `seq` of the input that a Turn answers, once the input is bound to it. */
-  private boundSeq(turnId: string): number | undefined {
-    return (this.db.prepare(`SELECT seq FROM entries WHERE kind = 'input' AND turn_id = ?`).get(turnId) as { seq: number } | undefined)?.seq;
+  /** The turn that ended with this attempt. For one that still runs, ask `TaskCallers`. */
+  ownerOfAttempt(attempt: string): TurnLogRow | undefined {
+    const row = this.db.prepare(`SELECT * FROM turn_log WHERE attempt_id = ?`).get(attempt) as TurnLogRecord | undefined;
+    return row && turnLogOf(row);
+  }
+
+  /** The work to which the ended turns of these threads belong. `TopicSpend` counts it. */
+  loggedRoots(threads: readonly string[]): string[] {
+    return (this.db.prepare(`SELECT DISTINCT root_id FROM turn_log WHERE thread_id IN (SELECT value FROM json_each(?)) ORDER BY root_id`)
+      .all(JSON.stringify(threads)) as { root_id: string }[]).map(row => row.root_id);
   }
 
   /**
    * Writes one `render_widget` call: a new widget, or the next rev of the one that `replaces` names. `admit` runs
    * gen-ui's create or edit for the widget's id and current record, inside this transaction; a refusal writes nothing.
-   * Like `recordTurn`, it takes the started Turn of an archived Bot. The caller must not await between its last check
-   * and this call.
    */
-  writeWidget(caller: WidgetCaller, target: { readonly component: string; readonly replaces?: WidgetItemId | undefined },
+  writeWidget(caller: Caller, target: { readonly component: string; readonly replaces?: WidgetItemId | undefined },
     admit: (id: WidgetItemId, current: HostItemRecord | undefined) => WidgetOutcome<AdmittedWidget>): WidgetOutcome<RenderWidgetResult> {
-    const unboundSeq = target.replaces === undefined ? this.unboundSeq(caller) : undefined;
-    return this.transaction(() => {
-      const turn = caller.activeTurn();
-      if (!turn) return widgetTaskInactive();
-      return target.replaces === undefined
-        ? this.addWidget(target.component, turn, unboundSeq, admit)
-        : this.replaceWidget(target.component, turn, Number(target.replaces.slice(1)), admit);
-    });
+    return this.transaction(() => target.replaces === undefined
+      ? this.addWidget(target.component, caller, admit)
+      : this.replaceWidget(target.component, caller, Number(target.replaces.slice(1)), admit));
   }
 
-  /**
-   * The `seq` of the input that the caller's user Turn answers while K8 has not bound it: `send` binds an input only
-   * after K8's drain, so a running Turn may have none yet. Call it before BEGIN: the lookup can wait for the
-   * `k8.sqlite` lock, and this way it does not hold the write lock of this store.
-   */
-  private unboundSeq(caller: WidgetCaller): number | undefined {
-    const asking = caller.activeTurn();
-    if (asking?.source !== 'user' || this.boundSeq(asking.id) !== undefined) return undefined;
-    return this.unboundInputs().find(input => input.threadId === asking.threadId && caller.inputRoot(input.actionId, input.threadId) === asking.id)?.seq;
-  }
-
-  /** The anchor base of a Turn's widgets and report (ADR-053 D2): its input, else its thread's latest entry. */
-  private turnAnchor(turn: { id: string; threadId: string }, unboundSeq: number | undefined): number {
-    const last = this.db.prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM entries WHERE thread_id = ?`).get(turn.threadId) as { seq: number };
-    return this.boundSeq(turn.id) ?? unboundSeq ?? last.seq;
-  }
-
-  private addWidget(component: string, turn: { id: string; botId: string; threadId: string }, unboundSeq: number | undefined,
+  private addWidget(component: string, { bot, thread, turn }: Caller,
     admit: (id: WidgetItemId, current: undefined) => WidgetOutcome<AdmittedWidget>): WidgetOutcome<RenderWidgetResult> {
-    const { n } = this.db.prepare(`SELECT count(*) AS n FROM widgets WHERE turn_id = ?`).get(turn.id) as { n: number };
+    const { n } = this.db.prepare(`SELECT count(*) AS n FROM widgets WHERE turn_id = ?`).get(turn) as { n: number };
     if (n >= WIDGET_LIMITS.widgetsPerTurn) {
       return refuseCall('WIDGET_TURN_LIMIT', 'widgets-per-turn', '', `This turn already has ${WIDGET_LIMITS.widgetsPerTurn} widgets`);
     }
@@ -1445,17 +1156,17 @@ export class HostStore {
     if (!admitted.ok) return admitted;
     this.db.prepare(`UPDATE meta SET value = ? WHERE key = 'widget_seq'`).run(id);
     const { record, actions, request } = admitted.value;
-    this.db.prepare(`INSERT INTO widgets (id, bot_id, thread_id, turn_id, anchor, component, record, actions, request) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, turn.botId, turn.threadId, turn.id, this.turnAnchor(turn, unboundSeq), component,
+    this.db.prepare(`INSERT INTO widgets (id, bot_id, thread_id, turn_id, at, component, record, actions, request) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, bot, thread, turn, this.now(), component,
         JSON.stringify(record), JSON.stringify(actions), request === null ? null : JSON.stringify(request));
     return { ok: true, value: { id: `w${id}`, rev: admitted.value.record.rev } };
   }
 
-  /** A Turn replaces only a widget of its own thread that no clear of that thread folded (ADR-057: a thread owns its widgets). */
-  private replaceWidget(component: string, turn: { botId: string; threadId: string }, id: number,
+  /** A turn replaces only a widget of its own thread that no clear has folded. */
+  private replaceWidget(component: string, { bot, thread, clearedAt }: Caller, id: number,
     admit: (id: WidgetItemId, current: HostItemRecord) => WidgetOutcome<AdmittedWidget>): WidgetOutcome<RenderWidgetResult> {
-    const row = this.db.prepare(`SELECT * FROM widgets WHERE id = ? AND bot_id = ? AND thread_id = ?`).get(id, turn.botId, turn.threadId) as WidgetRow | undefined;
-    if (!row || row.anchor < this.clearSeq(turn.threadId)) {
+    const row = this.db.prepare(`SELECT * FROM widgets WHERE id = ? AND bot_id = ? AND thread_id = ?`).get(id, bot, thread) as WidgetRow | undefined;
+    if (!row || row.at < (clearedAt ?? NEVER)) {
       return refuseCall('WIDGET_NOT_FOUND', 'not-found', '/replaces', 'No widget that this Bot can replace has this id');
     }
     const current = widgetOf(row);
@@ -1473,50 +1184,43 @@ export class HostStore {
   /** The Bot's widgets in the order of their numeric ids. */
   widgets(botId: string): WidgetRecord[] {
     const rows = this.db.prepare(`SELECT w.*, (
-      SELECT json_group_array(a.action ORDER BY e.seq) FROM widget_actions a
-      JOIN entries e ON e.action_id = a.action_key AND e.bot_id = w.bot_id
-      WHERE a.widget_id = w.id AND e.kind = 'input' AND e.turn_id IS NOT NULL
+      SELECT json_group_array(a.action ORDER BY a.at, a.rowid) FROM widget_actions a WHERE a.widget_id = w.id AND a.turn_id IS NOT NULL
     ) AS accepted_actions FROM widgets w WHERE w.bot_id = ? ORDER BY w.id`).all(botId) as unknown as (WidgetRow & { accepted_actions: string })[];
     return rows.map(row => widgetOf(row, (JSON.parse(row.accepted_actions) as string[]).map(action => JSON.parse(action) as string)));
   }
 
   /**
-   * A widget as a report block may cite it (ADR-056 D3): its Turn, whether a clear folded it, and its current record.
-   * Undefined when the Bot has no widget with this id.
+   * A widget as a block of a report may cite it. `clearedAt` is that of the {@link Caller}, and `null` for a thread that
+   * was never cleared. Undefined when the Bot has no widget with this id.
    */
-  widgetSource(botId: string, widgetId: string): WidgetSource | undefined {
+  widgetSource(botId: string, widgetId: string, clearedAt: number | null): WidgetSource | undefined {
     const id = Number(widgetId.slice(1));
     if (!widgetId.startsWith('w') || !Number.isSafeInteger(id) || `w${id}` !== widgetId) return undefined;
     const row = this.db.prepare(`SELECT * FROM widgets WHERE id = ? AND bot_id = ?`).get(id, botId) as WidgetRow | undefined;
     if (!row) return undefined;
     const { turnId, component, record, request } = widgetOf(row);
-    return { turnId, folded: row.anchor < this.clearSeq(row.thread_id), component, record, request };
+    return { turnId, folded: row.at < (clearedAt ?? NEVER), component, record, request };
   }
 
   /**
-   * Writes one accepted `compose_report` call (ADR-056 D3, D5): K8's check, the per-Turn quota, the report's id, then
-   * `admit`, gen-ui's create under that id, which may still refuse. A refusal writes nothing and uses no id. The
-   * caller must not await between its last check and this call.
+   * Writes one accepted `compose_report` call: the quota of the turn, the id of the report, then `admit`, gen-ui's create
+   * under that id, which may still refuse. A refusal writes nothing and uses no id.
    */
-  writeReport(caller: WidgetCaller, admit: (id: ReportItemId, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult> {
-    const unboundSeq = this.unboundSeq(caller);
+  writeReport({ bot, thread, turn }: Caller, admit: (id: ReportItemId) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult> {
     return this.transaction(() => {
-      const turn = caller.activeTurn();
-      if (!turn) return widgetTaskInactive();
-      const { n } = this.db.prepare(`SELECT count(*) AS n FROM reports WHERE turn_id = ?`).get(turn.id) as { n: number };
+      const { n } = this.db.prepare(`SELECT count(*) AS n FROM reports WHERE turn_id = ?`).get(turn) as { n: number };
       if (n >= WIDGET_LIMITS.reportsPerTurn) {
         return refuseCall('REPORT_TURN_LIMIT', 'reports-per-turn', '', `This turn already has ${WIDGET_LIMITS.reportsPerTurn} report`);
       }
       const { value } = this.db.prepare(`SELECT value FROM meta WHERE key = 'report_seq'`).get() as { value: number };
       const id: ReportItemId = `r${value + 1}`;
-      const admitted = admit(id, turn.id);
+      const admitted = admit(id);
       if (!admitted.ok) return admitted;
       const { spec, record, requests } = admitted.value;
       if (record.itemId !== id) throw new Error(`An admitted report must carry its id ${id}`);
       this.db.prepare(`UPDATE meta SET value = ? WHERE key = 'report_seq'`).run(value + 1);
-      this.db.prepare(`INSERT INTO reports (id, bot_id, thread_id, turn_id, anchor, spec, record, requests) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(value + 1, turn.botId, turn.threadId, turn.id, this.turnAnchor(turn, unboundSeq), JSON.stringify(spec), JSON.stringify(record),
-          JSON.stringify(requests));
+      this.db.prepare(`INSERT INTO reports (id, bot_id, thread_id, turn_id, at, spec, record, requests) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(value + 1, bot, thread, turn, this.now(), JSON.stringify(spec), JSON.stringify(record), JSON.stringify(requests));
       return { ok: true, value: { id, rev: record.rev } };
     });
   }
@@ -1529,39 +1233,36 @@ export class HostStore {
     return row && reportOf(row);
   }
 
-  /** Model tools may address only reports visible in the calling Turn's thread. */
-  visibleReport(turn: Pick<ReportRecord, 'botId' | 'threadId'>, key: string): ReportRecord | undefined {
+  /** A tool reaches only the reports of its own thread that no clear has folded. */
+  visibleReport({ bot, thread, clearedAt }: Pick<Caller, 'bot' | 'thread' | 'clearedAt'>, key: string): ReportRecord | undefined {
     const id = reportRowId(key);
     if (id === undefined) return undefined;
     const row = this.db.prepare(`SELECT * FROM reports WHERE ${VISIBLE_REPORT} AND id = ?`)
-      .get(turn.botId, turn.threadId, this.clearSeq(turn.threadId), id) as ReportRow | undefined;
+      .get(bot, thread, clearedAt ?? NEVER, id) as ReportRow | undefined;
     return row && reportOf(row);
   }
 
-  /** Visible reports in transcript order, newest first. */
-  visibleReports(turn: Pick<ReportRecord, 'botId' | 'threadId'>, limit = 20): { reports: ReportRecord[]; truncated: boolean } {
-    const rows = this.db.prepare(`SELECT * FROM reports WHERE ${VISIBLE_REPORT} ORDER BY anchor DESC, id DESC LIMIT ?`)
-      .all(turn.botId, turn.threadId, this.clearSeq(turn.threadId), limit + 1) as unknown as ReportRow[];
+  /** As {@link visibleReport}, the newest first. */
+  visibleReports({ bot, thread, clearedAt }: Pick<Caller, 'bot' | 'thread' | 'clearedAt'>, limit = 20): { reports: ReportRecord[]; truncated: boolean } {
+    const rows = this.db.prepare(`SELECT * FROM reports WHERE ${VISIBLE_REPORT} ORDER BY at DESC, id DESC LIMIT ?`)
+      .all(bot, thread, clearedAt ?? NEVER, limit + 1) as unknown as ReportRow[];
     return { reports: rows.slice(0, limit).map(reportOf), truncated: rows.length > limit };
   }
 
   /** Checks visibility and the per-Turn patch quota, then admits and charges an accepted patch in one transaction. */
-  patchReport(caller: WidgetCaller, key: string, admit: (stored: ReportRecord, turnId: string) => ReportToolOutcome<AdmittedReport>):
-    ReportToolOutcome<ReportWriteResult> {
+  patchReport(caller: Caller, key: string, admit: (stored: ReportRecord) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult> {
     return this.transaction(() => {
-      const turn = caller.activeTurn();
-      if (!turn) return widgetTaskInactive();
-      const record = this.visibleReport(turn, key);
+      const record = this.visibleReport(caller, key);
       if (!record) return reportNotFound();
-      const count = this.db.prepare(`SELECT patches FROM report_turn_patches WHERE turn_id = ?`).get(turn.id) as { patches: number } | undefined;
+      const count = this.db.prepare(`SELECT patches FROM report_turn_patches WHERE turn_id = ?`).get(caller.turn) as { patches: number } | undefined;
       if ((count?.patches ?? 0) >= WIDGET_LIMITS.reportPatchesPerTurn) {
         return refuseCall('REPORT_TURN_LIMIT', 'report-patches-per-turn', '', 'This turn has reached its report patch limit');
       }
-      const admitted = admit(record, turn.id);
+      const admitted = admit(record);
       if (!admitted.ok) return admitted;
       const rev = this.replaceReport(record, admitted.value);
       this.db.prepare(`INSERT INTO report_turn_patches (turn_id, patches) VALUES (?, 1)
-        ON CONFLICT(turn_id) DO UPDATE SET patches = patches + 1`).run(turn.id);
+        ON CONFLICT(turn_id) DO UPDATE SET patches = patches + 1`).run(caller.turn);
       return { ok: true, value: { id: record.id, rev } };
     });
   }
@@ -1572,8 +1273,8 @@ export class HostStore {
   }
 
   /** The count limits one more page write would break: `page` when it adds a version, none when it creates a page. */
-  private pageCountRefusal(turn: { readonly id: string; readonly botId: string }, page?: PageRecord): { readonly ok: false; readonly failure: PageFailure } | undefined {
-    const { n: turnWrites } = this.db.prepare(`SELECT count(*) AS n FROM page_versions WHERE turn_id = ?`).get(turn.id) as { n: number };
+  private pageCountRefusal({ bot, turn }: Pick<Caller, 'bot' | 'turn'>, page?: PageRecord): { readonly ok: false; readonly failure: PageFailure } | undefined {
+    const { n: turnWrites } = this.db.prepare(`SELECT count(*) AS n FROM page_versions WHERE turn_id = ?`).get(turn) as { n: number };
     if (turnWrites >= PAGE_LIMITS.writesPerTurn) {
       return refusePage('PAGE_TURN_LIMIT', 'writes-per-turn', '', `This turn already reached the limit of ${PAGE_LIMITS.writesPerTurn} page writes`);
     }
@@ -1581,7 +1282,7 @@ export class HostStore {
       return page.version < PAGE_LIMITS.versionsPerPage ? undefined
         : refusePage('PAGE_VERSION_LIMIT', 'versions-per-page', '/pageId', `Page ${page.pageId} has reached the limit of ${PAGE_LIMITS.versionsPerPage} versions; create a new page instead`);
     }
-    const { n: botPages } = this.db.prepare(`SELECT count(*) AS n FROM pages WHERE bot_id = ?`).get(turn.botId) as { n: number };
+    const { n: botPages } = this.db.prepare(`SELECT count(*) AS n FROM pages WHERE bot_id = ?`).get(bot) as { n: number };
     return botPages < PAGE_LIMITS.pagesPerBot ? undefined
       : refusePage('PAGE_COUNT_LIMIT', 'pages-per-bot', '', `This Bot already has the maximum of ${PAGE_LIMITS.pagesPerBot} pages`);
   }
@@ -1594,34 +1295,31 @@ export class HostStore {
   }
 
   /** Why {@link createPage}, or {@link updatePage} of `page`, would refuse `bytes` now. Writes nothing. */
-  pageWriteRefusal(turn: { readonly id: string; readonly botId: string }, bytes: number, page?: PageRecord) {
-    return this.pageCountRefusal(turn, page) ?? this.pageStorageRefusal(turn.botId, bytes);
+  pageWriteRefusal(caller: Pick<Caller, 'bot' | 'turn'>, bytes: number, page?: PageRecord) {
+    return this.pageCountRefusal(caller, page) ?? this.pageStorageRefusal(caller.bot, bytes);
   }
 
   /**
-   * Creates one web page artifact (ADR-0070 D2–D4): checks active Turn, per-Turn write cap, per-Bot page count, and
-   * per-Bot total bytes in one transaction, allocates `pageId`, writes `v1.html` once, and commits metadata only.
+   * Creates one web page artifact: checks the limits of the turn and of the Bot in one transaction, allocates `pageId`,
+   * writes `v1.html` once, and commits metadata only.
    */
   createPage(
-    caller: PageCaller,
+    caller: Caller,
     input: { readonly title: string; readonly bytes: number },
     writeVersion: (botId: string, pageId: number) => () => void,
   ): PageOutcome<PageWriteResult> {
-    const unboundSeq = this.unboundSeq(caller);
     return this.transaction(() => {
-      const turn = caller.activeTurn();
-      if (!turn) return pageTaskInactive();
-      const refusal = this.pageWriteRefusal(turn, input.bytes);
+      const refusal = this.pageWriteRefusal(caller, input.bytes);
       if (refusal) return refusal;
       const { value } = this.db.prepare(`SELECT value FROM meta WHERE key = 'page_seq'`).get() as { value: number };
       const pageId = value + 1;
-      const rollback = writeVersion(turn.botId, pageId);
+      const rollback = writeVersion(caller.bot, pageId);
       try {
         this.db.prepare(`UPDATE meta SET value = ? WHERE key = 'page_seq'`).run(pageId);
-        this.db.prepare(`INSERT INTO pages (id, bot_id, thread_id, turn_id, anchor, title, current_version) VALUES (?, ?, ?, ?, ?, ?, 1)`)
-          .run(pageId, turn.botId, turn.threadId, turn.id, this.turnAnchor(turn, unboundSeq), input.title);
+        this.db.prepare(`INSERT INTO pages (id, bot_id, thread_id, turn_id, at, title, current_version) VALUES (?, ?, ?, ?, ?, ?, 1)`)
+          .run(pageId, caller.bot, caller.thread, caller.turn, this.now(), input.title);
         this.db.prepare(`INSERT INTO page_versions (page_id, version, turn_id, bytes, note, created_at) VALUES (?, 1, ?, ?, NULL, ?)`)
-          .run(pageId, turn.id, input.bytes, this.now());
+          .run(pageId, caller.turn, input.bytes, this.now());
         return { ok: true, value: { pageId, version: 1 } };
       } catch (error) {
         rollback();
@@ -1631,18 +1329,16 @@ export class HostStore {
   }
 
   /**
-   * Appends one immutable version to a page owned by the calling Bot (ADR-0070 D2–D4). Refuses stale `baseVersion`,
+   * Appends one immutable version to a page of the calling Bot. Refuses stale `baseVersion`,
    * per-Turn write cap, per-page version cap, and per-Bot storage cap without writing files or rows.
    */
   updatePage(
-    caller: PageCaller,
+    caller: Caller,
     input: { readonly pageId: number; readonly baseVersion: number; readonly note?: string },
     prepare: (page: PageRecord) => PageOutcome<{ readonly bytes: number; write(): () => void }>,
   ): PageOutcome<PageWriteResult> {
     return this.transaction(() => {
-      const turn = caller.activeTurn();
-      if (!turn) return pageTaskInactive();
-      const page = this.page(turn.botId, input.pageId);
+      const page = this.page(caller.bot, input.pageId);
       if (!page) {
         return refusePage('PAGE_NOT_FOUND', 'page-not-found', '/pageId', 'No page owned by this Bot has this pageId; call read_page without pageId to list pages');
       }
@@ -1655,18 +1351,18 @@ export class HostStore {
           { currentVersion: page.version },
         );
       }
-      const countRefusal = this.pageCountRefusal(turn, page);
+      const countRefusal = this.pageCountRefusal(caller, page);
       if (countRefusal) return countRefusal;
       const prepared = prepare(page);
       if (!prepared.ok) return prepared;
-      const storageRefusal = this.pageStorageRefusal(turn.botId, prepared.value.bytes);
+      const storageRefusal = this.pageStorageRefusal(caller.bot, prepared.value.bytes);
       if (storageRefusal) return storageRefusal;
       const nextVersion = page.version + 1;
       const rollback = prepared.value.write();
       try {
         this.db.prepare(`UPDATE pages SET current_version = ? WHERE id = ?`).run(nextVersion, page.pageId);
         this.db.prepare(`INSERT INTO page_versions (page_id, version, turn_id, bytes, note, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-          .run(page.pageId, nextVersion, turn.id, prepared.value.bytes, input.note ?? null, this.now());
+          .run(page.pageId, nextVersion, caller.turn, prepared.value.bytes, input.note ?? null, this.now());
         return { ok: true, value: { pageId: page.pageId, version: nextVersion } };
       } catch (error) {
         rollback();
@@ -1720,77 +1416,6 @@ export class HostStore {
     this.db.prepare(`UPDATE reports SET spec = ?, record = ?, requests = ? WHERE id = ?`)
       .run(JSON.stringify(spec), JSON.stringify(record), JSON.stringify(requests), reportRowId(stored.id)!);
     return record.rev;
-  }
-
-  /** The Bot's Turns in transcript order. */
-  turns(botId: string): TurnRecord[] {
-    return (this.db.prepare(`SELECT t.*, e.text AS reply FROM turns t LEFT JOIN entries e ON e.kind = 'reply' AND e.turn_id = t.turn_id
-      WHERE t.bot_id = ? ORDER BY t.seq, t.turn_id`).all(botId) as unknown as TurnRow[]).map(turnOf);
-  }
-
-  /** One recorded Turn by id, or undefined. */
-  turn(turnId: string): TurnRecord | undefined {
-    const row = this.db.prepare(`SELECT t.*, e.text AS reply FROM turns t LEFT JOIN entries e ON e.kind = 'reply' AND e.turn_id = t.turn_id
-      WHERE t.turn_id = ?`).get(turnId) as TurnRow | undefined;
-    return row && turnOf(row);
-  }
-
-  /** The newest recorded Turn associated with `taskId`, or undefined. */
-  turnByTaskId(taskId: string): TurnRecord | undefined {
-    const row = this.db.prepare(`SELECT t.*, e.text AS reply FROM turns t LEFT JOIN entries e ON e.kind = 'reply' AND e.turn_id = t.turn_id
-      WHERE t.task_id = ? ORDER BY t.seq DESC, t.turn_id DESC LIMIT 1`).get(taskId) as TurnRow | undefined;
-    return row && turnOf(row);
-  }
-
-  /** Task-to-Turn ownership persisted in `turns` for `taskIds`, ordered oldest first so later Turns win on collision. */
-  turnTaskOwners(taskIds: Iterable<string>): Map<string, TaskOwner> {
-    const ids = [...new Set(taskIds)];
-    const owners = new Map<string, TaskOwner>();
-    if (ids.length === 0) return owners;
-    const rows: Array<{ seq: number; turn_id: string; bot_id: string; projection: string; task_id: string }> = [];
-    for (let offset = 0; offset < ids.length; offset += 500) {
-      const chunk = ids.slice(offset, offset + 500);
-      const placeholders = chunk.map(() => '?').join(', ');
-      rows.push(...(this.db.prepare(
-        `SELECT seq, turn_id, bot_id, projection, task_id FROM turns WHERE task_id IN (${placeholders})`,
-      ).all(...chunk) as unknown as typeof rows));
-    }
-    rows.sort((a, b) => a.seq - b.seq || a.turn_id.localeCompare(b.turn_id));
-    for (const row of rows) {
-      const projection = JSON.parse(row.projection) as TurnProjection;
-      owners.set(row.task_id, {
-        botId: row.bot_id,
-        turnId: row.turn_id,
-        ...(projection.ordinal === undefined ? {} : { turnOrdinal: projection.ordinal }),
-      });
-    }
-    return owners;
-  }
-
-  /** The `seq` of the thread's latest clear, or 0. Its rows below it are folded. */
-  private clearSeq(threadId: string): number {
-    return (this.db.prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM entries WHERE thread_id = ? AND kind = 'clear'`).get(threadId) as { seq: number }).seq;
-  }
-
-  /**
-   * The ContextPack history of `turnId`: the ended Turns of `threadId` after that thread's latest clear, oldest first,
-   * except `turnId`. `threadId` null (a dream) reads every thread of the Bot, each after its own latest clear.
-   */
-  history(botId: string, threadId: string | null, turnId: string): TurnRecord[] {
-    const epochs = new Map<string, number>();
-    const epoch = (id: string) => epochs.get(id) ?? epochs.set(id, this.clearSeq(id)).get(id)!;
-    return this.turns(botId).filter(turn => turn.threadId !== undefined && (threadId === null || turn.threadId === threadId)
-      && turn.seq >= epoch(turn.threadId) && turn.turnId !== turnId && turn.projection.conclusion !== undefined);
-  }
-
-  /** Roots whose every recorded Turn ended and that K8 still holds: retention candidates. */
-  retainableRoots(): string[] {
-    return (this.db.prepare(`SELECT root FROM turns GROUP BY root HAVING MIN(concluded) = 1 AND MAX(retained) = 0 ORDER BY MIN(seq)`).all() as Array<{ root: string }>)
-      .map(row => row.root);
-  }
-
-  markRetained(root: string): void {
-    this.db.prepare(`UPDATE turns SET retained = 1 WHERE root = ?`).run(root);
   }
 
   /**
@@ -1889,9 +1514,9 @@ export class HostStore {
     this.db.prepare(`UPDATE topics SET budget = ? WHERE id = ?`).run(budget, id);
   }
 
-  /** The owner read the topic's replies up to transcript `seq`; `viewed` never moves back. */
-  markTopicViewed(id: string, seq: number): void {
-    this.db.prepare(`UPDATE topics SET viewed = MAX(viewed, ?) WHERE id = ?`).run(seq, id);
+  /** The owner has seen the topic as it was at this time, epoch ms. It never moves back. */
+  markTopicViewed(id: string, at: number): void {
+    this.db.prepare(`UPDATE topics SET viewed = MAX(viewed, ?) WHERE id = ?`).run(at, id);
   }
 
   /** Archives a topic for good; false when it already was. */
@@ -1902,12 +1527,13 @@ export class HostStore {
   }
 
   /**
-   * Writes one owner post keyed by its action id: a new topic in `channelId` (titled `title`), or a follow-up in `topicId`.
-   * A retry with the same arguments returns the first record. The channel and the topic must not be archived.
+   * Writes one post under its action id: a new topic in `channelId` with the title `title`, or a follow-up in `topicId`.
+   * The same post again gives the first record. The channel and the topic must not be archived. Then send it to the
+   * thread of each target, with the action id as the id of the message, and call {@link markTopicPostDelivered}.
    */
   recordTopicPost(post: {
     readonly actionId: string; readonly author: string; readonly kind?: TopicPostKind; readonly text: string;
-    readonly mentions: readonly string[]; readonly targets: readonly string[]; readonly tags: readonly string[]; readonly refSeq?: number;
+    readonly mentions: readonly string[]; readonly targets: readonly string[]; readonly tags: readonly string[]; readonly refTurn?: string;
   }
     & ({ readonly channelId: string; readonly title: string } | { readonly topicId: string })): TopicPostRecord {
     const kind: TopicPostKind = post.kind ?? (post.author === 'user' ? 'post' : 'call');
@@ -1917,7 +1543,7 @@ export class HostStore {
         const record = topicPostOf(prior);
         const topicId = 'topicId' in post ? post.topicId : this.topic(record.topicId).channelId === post.channelId ? record.topicId : undefined;
         if (record.topicId !== topicId || record.author !== post.author || record.kind !== kind || record.text !== post.text
-          || record.refSeq !== post.refSeq || !sameList(record.mentions, post.mentions) || !sameList(record.targets, post.targets)) {
+          || record.refTurn !== post.refTurn || !sameList(record.mentions, post.mentions) || !sameList(record.targets, post.targets)) {
           throw new StoreConflictError(`Topic post ${post.actionId} was written with other arguments`);
         }
         return record;
@@ -1934,8 +1560,8 @@ export class HostStore {
         topicId = `topic-${post.actionId}`;
         this.db.prepare(`INSERT INTO topics (id, group_id, title, created) VALUES (?, ?, ?, ?)`).run(topicId, post.channelId, post.title, this.now());
       }
-      const row = this.db.prepare(`INSERT INTO topic_posts (topic_id, action_id, author, kind, text, mentions, targets, ref_seq, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
-        .get(topicId, post.actionId, post.author, kind, post.text, JSON.stringify(post.mentions), JSON.stringify(post.targets), post.refSeq ?? null, this.now()) as unknown as TopicPostRow;
+      const row = this.db.prepare(`INSERT INTO topic_posts (topic_id, action_id, author, kind, text, mentions, targets, ref_turn, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
+        .get(topicId, post.actionId, post.author, kind, post.text, JSON.stringify(post.mentions), JSON.stringify(post.targets), post.refTurn ?? null, this.now()) as unknown as TopicPostRow;
       const tag = this.db.prepare(`INSERT OR IGNORE INTO topic_tags (topic_id, tag) VALUES (?, ?)`);
       for (const name of post.tags) tag.run(topicId, name);
       return topicPostOf(row);
@@ -1973,58 +1599,6 @@ export class HostStore {
     this.db.prepare(`INSERT OR IGNORE INTO topic_bots (topic_id, bot_id, called_by, joined) VALUES (?, ?, ?, ?)`).run(topicId, botId, calledBy, this.now());
   }
 
-  /** Ties a `main` input action of a Bot to a topic before the input is written. */
-  recordTopicInput(actionId: string, topicId: string, botId: string): void {
-    const prior = this.db.prepare(`SELECT topic_id, bot_id FROM topic_inputs WHERE action_id = ?`).get(actionId) as { topic_id: string; bot_id: string } | undefined;
-    if (prior && (prior.topic_id !== topicId || prior.bot_id !== botId)) throw new StoreConflictError(`Topic input ${actionId} was written for another topic`);
-    if (!prior) this.db.prepare(`INSERT INTO topic_inputs (action_id, topic_id, bot_id) VALUES (?, ?, ?)`).run(actionId, topicId, botId);
-  }
-
-  /** The K8 roots of a topic per Bot: of the `main` Turns its inputs and forwards started. An input K8 has not taken has none yet. */
-  topicRoots(topicId: string): Map<string, Set<string>> {
-    const rows = this.db.prepare(`SELECT ti.bot_id, t.root FROM topic_inputs ti JOIN entries e ON e.action_id = ti.action_id
-      JOIN turns t ON t.turn_id = e.turn_id WHERE ti.topic_id = ?
-      UNION ALL SELECT bot_id, turn_id AS root FROM topic_forwards WHERE topic_id = ?`).all(topicId, topicId) as Array<{ bot_id: string; root: string }>;
-    const roots = new Map<string, Set<string>>();
-    for (const row of rows) roots.set(row.bot_id, (roots.get(row.bot_id) ?? new Set()).add(row.root));
-    return roots;
-  }
-
-  /** A forward Turn tied to a topic: Bot `@` call, Host synthesis/verification forward, or an answer continuation. */
-  recordTopicForward(turnId: string, topicId: string, botId: string, kind: TopicForwardKind = 'call', actionId?: string): void {
-    this.db.prepare(`INSERT OR IGNORE INTO topic_forwards (turn_id, topic_id, bot_id, kind, action_id) VALUES (?, ?, ?, ?, ?)`)
-      .run(turnId, topicId, botId, kind, actionId ?? null);
-  }
-
-  /** Forward rows recorded for a topic, with why each forward was sent. */
-  topicForwards(topicId: string): TopicForwardRow[] {
-    return (this.db.prepare(`SELECT turn_id, topic_id, bot_id, kind, action_id FROM topic_forwards WHERE topic_id = ?`).all(topicId) as Array<{
-      turn_id: string; topic_id: string; bot_id: string; kind: TopicForwardKind; action_id: string | null;
-    }>).map(row => ({
-      turnId: row.turn_id, topicId: row.topic_id, botId: row.bot_id, kind: row.kind,
-      ...(row.action_id === null ? {} : { actionId: row.action_id }),
-    }));
-  }
-
-  /** Marks an input action on a Bot's `main` as a hidden background root (input and plain replies hidden in view; `ask_user` stays visible). */
-  recordHiddenRoot(actionId: string, botId: string, kind: HiddenRootKind): void {
-    this.transaction(() => {
-      this.requireBot(botId);
-      const prior = this.db.prepare(`SELECT bot_id, kind FROM hidden_roots WHERE action_id = ?`).get(actionId) as { bot_id: string; kind: string } | undefined;
-      if (prior) {
-        if (prior.bot_id !== botId || prior.kind !== kind) throw new StoreConflictError(`Hidden root ${actionId} was written with other arguments`);
-        return;
-      }
-      this.db.prepare(`INSERT INTO hidden_roots (action_id, bot_id, kind) VALUES (?, ?, ?)`).run(actionId, botId, kind);
-    });
-  }
-
-  /** Hidden root input action ids for a Bot. */
-  botHiddenInputs(botId: string): Array<{ actionId: string; kind: HiddenRootKind }> {
-    return (this.db.prepare(`SELECT action_id, kind FROM hidden_roots WHERE bot_id = ?`).all(botId) as Array<{ action_id: string; kind: HiddenRootKind }>)
-      .map(row => ({ actionId: row.action_id, kind: row.kind }));
-  }
-
   /** Timestamp (epoch ms) of the last completed cross-topic conflict check, or 0 before the first one. */
   conflictCheckAt(): number {
     return (this.db.prepare(`SELECT value FROM meta WHERE key = 'conflict_check_at'`).get() as { value: number }).value;
@@ -2050,19 +1624,6 @@ export class HostStore {
     });
   }
 
-  /** What ties the Bot's `main` Turns to topics: the inputs of owner posts (by action id) and the forwards of Bot calls (by root). */
-  botTopicKeys(botId: string): { inputs: Array<{ actionId: string; topicId: string }>; forwards: Map<string, string> } {
-    const inputs = (this.db.prepare(`SELECT action_id, topic_id FROM topic_inputs WHERE bot_id = ?`).all(botId) as Array<{ action_id: string; topic_id: string }>)
-      .map(row => ({ actionId: row.action_id, topicId: row.topic_id }));
-    const forwards = this.db.prepare(`SELECT turn_id, topic_id FROM topic_forwards WHERE bot_id = ?`).all(botId) as Array<{ turn_id: string; topic_id: string }>;
-    return { inputs, forwards: new Map(forwards.map(row => [row.turn_id, row.topic_id])) };
-  }
-
-  /** The Bot's replies were read for calls up to transcript `seq`. */
-  markTopicScanned(topicId: string, botId: string, seq: number): void {
-    this.db.prepare(`UPDATE topic_bots SET scanned = MAX(scanned, ?) WHERE topic_id = ? AND bot_id = ?`).run(seq, topicId, botId);
-  }
-
   /** Each topic's hashtags of a channel, sorted. */
   topicTags(channelId: string): Map<string, string[]> {
     const rows = this.db.prepare(`SELECT tt.topic_id, tt.tag FROM topic_tags tt JOIN topics t ON t.id = tt.topic_id WHERE t.group_id = ? ORDER BY tt.tag`)
@@ -2077,7 +1638,7 @@ export class HostStore {
     return (this.db.prepare(`SELECT * FROM topics WHERE archived = 0 ORDER BY created, id`).all() as unknown as TopicRecord[]).map(topicOf);
   }
 
-  /** Records one decision for a topic keyed by its unique question, card, or tool-approval id; idempotent on id. */
+  /** Writes a decision once, and says whether it was new. The end of a question or a card, or `LiveTurns.onDecided`, tells it. */
   recordTopicDecision(decision: TopicDecisionRecord): boolean {
     const { changes } = this.db.prepare(
       `INSERT INTO topic_decisions (id, topic_id, bot_id, kind, question, answer, by, consequence, at)
@@ -2419,12 +1980,12 @@ export class HostStore {
   routineGrants(botId: string, routineId?: string): RoutineGrantRecord[] {
     const rows = (routineId === undefined
       ? this.db.prepare(
-        `SELECT bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+        `SELECT bot_id, routine_id, extension_id, operation_id, definition_digest, binding_digest, scope_summary, effect, status, revision, updated_at
           FROM routine_grants WHERE bot_id = ?
           ORDER BY routine_id ASC, extension_id ASC, operation_id ASC`,
       ).all(botId)
       : this.db.prepare(
-        `SELECT bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+        `SELECT bot_id, routine_id, extension_id, operation_id, definition_digest, binding_digest, scope_summary, effect, status, revision, updated_at
           FROM routine_grants WHERE bot_id = ? AND routine_id = ?
           ORDER BY extension_id ASC, operation_id ASC`,
       ).all(botId, routineId)) as unknown as RoutineGrantRow[];
@@ -2434,7 +1995,7 @@ export class HostStore {
   /** One persisted per-routine read grant, or undefined when never set. */
   routineGrant(botId: string, routineId: string, extensionId: string, operationId: string): RoutineGrantRecord | undefined {
     const row = this.db.prepare(
-      `SELECT bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+      `SELECT bot_id, routine_id, extension_id, operation_id, definition_digest, binding_digest, scope_summary, effect, status, revision, updated_at
         FROM routine_grants WHERE bot_id = ? AND routine_id = ? AND extension_id = ? AND operation_id = ?`,
     ).get(botId, routineId, extensionId, operationId) as RoutineGrantRow | undefined;
     return row ? routineGrantOf(row) : undefined;
@@ -2449,7 +2010,7 @@ export class HostStore {
     readonly routineId: string;
     readonly extensionId: string;
     readonly operationId: string;
-    readonly definitionVersion: number;
+    readonly definitionDigest: string;
     readonly bindingDigest: string;
     readonly scopeSummary: string;
     readonly effect: 'read';
@@ -2461,10 +2022,9 @@ export class HostStore {
       this.requireBot(input.botId);
       if (input.effect !== 'read') throw new Error('Routine grants permit read operations only');
       if (input.status !== 'granted' && input.status !== 'revoked') throw new Error(`Invalid routine grant status: ${String(input.status)}`);
-      if (!Number.isInteger(input.definitionVersion) || input.definitionVersion < 1) throw new Error('Invalid routine definition version');
       if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0) throw new Error('Invalid expected grant revision');
-      if (!input.routineId || !input.extensionId || !input.operationId || !input.bindingDigest) {
-        throw new Error('Routine grant key fields and bindingDigest must be non-empty');
+      if (!input.routineId || !input.extensionId || !input.operationId || !input.definitionDigest || !input.bindingDigest) {
+        throw new Error('The ids and digests of a routine grant must be non-empty');
       }
       const existing = this.db.prepare(
         `SELECT revision FROM routine_grants WHERE bot_id = ? AND routine_id = ? AND extension_id = ? AND operation_id = ?`,
@@ -2477,10 +2037,10 @@ export class HostStore {
       const updatedAt = this.now();
       this.db.prepare(
         `INSERT INTO routine_grants (
-          bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+          bot_id, routine_id, extension_id, operation_id, definition_digest, binding_digest, scope_summary, effect, status, revision, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'read', ?, ?, ?)
         ON CONFLICT (bot_id, routine_id, extension_id, operation_id) DO UPDATE SET
-          definition_version = excluded.definition_version,
+          definition_digest = excluded.definition_digest,
           binding_digest = excluded.binding_digest,
           scope_summary = excluded.scope_summary,
           effect = excluded.effect,
@@ -2492,7 +2052,7 @@ export class HostStore {
         input.routineId,
         input.extensionId,
         input.operationId,
-        input.definitionVersion,
+        input.definitionDigest,
         input.bindingDigest,
         input.scopeSummary,
         input.status,
@@ -2504,7 +2064,7 @@ export class HostStore {
         routineId: input.routineId,
         extensionId: input.extensionId,
         operationId: input.operationId,
-        definitionVersion: input.definitionVersion,
+        definitionDigest: input.definitionDigest,
         bindingDigest: input.bindingDigest,
         scopeSummary: input.scopeSummary,
         effect: 'read',

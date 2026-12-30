@@ -2,17 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OsCredentialEntry } from '../../../packages/device/src/daemon/device-credential-store.ts';
 import { type McpAuthorizationEvent, McpRemoteOAuth } from '../../../packages/device/src/daemon/remote-mcp-oauth.ts';
 import { startFakeRemoteMcp, type FakeMcpRequest } from '../../../packages/device/src/__tests__/fixtures/fake-remote-mcp.ts';
-import { seedReport } from '../../../examples/desktop-bot-app/src/test/report-store.test-support.ts';
+import { seedReport, testCaller } from '../../../examples/desktop-bot-app/src/test/report-store.test-support.ts';
 import { HostStore } from '../../../examples/desktop-bot-app/src/host/store/store.ts';
 import { createNotionDomain } from '../../../examples/desktop-bot-app/src/host/notion/domain.ts';
 import { NotionService } from '../../../examples/desktop-bot-app/src/host/notion/service.ts';
 
 function seedNotionReport(store: HostStore) {
-  store.saveBot({ id: 'b1', name: 'Research Bot', role: 'Research', persona: 'Short.', model: 'pi' }, () => {});
-  expect(seedReport(store, {
-    activeTurn: () => ({ id: 't1', botId: 'b1', threadId: 'thread', source: 'user' }),
-    inputRoot: () => undefined,
-  })).toEqual({ widgetId: 'w1', reportId: 'r1' });
+  store.saveBot({ id: 'b1', name: 'Research Bot', role: 'Research', persona: 'Short.', model: 'pi' });
+  expect(seedReport(store, testCaller('b1', 't1'))).toEqual({ widgetId: 'w1', reportId: 'r1' });
 }
 
 const text = (data: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(data) }] });

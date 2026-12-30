@@ -971,22 +971,13 @@ jobs:
         if: matrix.os != 'windows-2022'
         run: bun run --filter @byok-sdk/worker smoke:adapters
 
-      # The Host suites run the embedded server, daemon journal and Host ledger
-      # in one process. Each commits to synchronous node:sqlite with fsync, so
-      # every commit blocks the event loop for the length of one fsync. The
-      # default temp root is on the runner OS disk (fsync p50 4 ms, p99 up to
-      # 210 ms). runner.temp is on the local NVMe disk (fsync p50 0.1 ms).
-      # Keep the temp root there. Do not weaken the durability settings.
+      # Every K8 suite runs, over the SQLite store of the Host. The store commits
+      # to synchronous node:sqlite with fsync, so every commit blocks the event
+      # loop for the length of one fsync. The default temp root is on the runner
+      # OS disk (fsync p50 4 ms, p99 up to 210 ms). runner.temp is on the local
+      # NVMe disk (fsync p50 0.1 ms). Keep the temp root there. Do not weaken the
+      # durability settings.
       # See docs/researches/2026-10-22-windows-k8-fsync-stalls.md.
-      - name: K4 Windows Host execution qualification
-        if: matrix.os == 'windows-latest'
-        run: bun run --cwd examples/host-execution-core test
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
-
-      # #738: every K8 suite runs, with the real persona fixture suites. The
-      # persona consumer writes AGENTS.md with the SDK writeHomeFile.
       - name: K8 Windows portable Bot qualification
         if: matrix.os == 'windows-latest'
         run: node scripts/ci/run-windows-bot-tests.mjs
@@ -1106,19 +1097,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends dbus-x11 gnome-keyring libsecret-tools
 
-      # #793 D2: the hosted (H) Bot collaboration example suites. This is the
-      # only job with a real Postgres, so the example's Postgres suites run
-      # here. The selector maps the example to this family, and
-      # examples/hosted-bot-collaboration/src/ci.test.ts pins this step.
-      # #654 E6: the sealed zero-hit run pairs a real daemon with E2EE, which
-      # keeps its keys in the OS credential custody, so the step runs inside a
-      # private Secret Service session.
-      - name: Hosted Bot collaboration example suites
-        run: bash scripts/ci/with-secret-service.sh bun run --filter @byok-sdk/example-hosted-bot-collaboration test
-
-      # #794 D3: the H Host composed as a Worker, served by wrangler dev (local
-      # workerd) over this job's Postgres and S3 endpoint, with its fault suites
-      # and two device processes. The job-level BYOK_REQUIRE_WORKER_DATAPLANE
+      # A Host with Bots as a Worker, served by wrangler dev (local workerd)
+      # over this job's Postgres and S3 endpoint, with its fault suites and two
+      # device processes. This is the only job with a real Postgres. The job-level BYOK_REQUIRE_WORKER_DATAPLANE
       # flag turns an unmet gate into a failure.
       # examples/hosted-bot-collaboration-worker/src/ci.test.ts pins this step.
       - name: Hosted Bot collaboration Worker suites
@@ -1232,8 +1213,9 @@ jobs:
 
       # #738: writeHomeFile on NTFS. A child process is killed at five points
       # of a three-file projection apply; each file must keep its old or new bytes.
-      - name: Run Agent-home file write crash tests on Windows
-        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-write-file.test.ts
+      # The persona consumer writes AGENTS.md through the same function.
+      - name: Run Agent-home file write and persona tests on Windows
+        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-write-file.test.ts src/__tests__/persona.test.ts
 
       # #1423: the file-scope guard, policy, launch, discovery and real Pi scoped tools on
       # NTFS (8.3 names on C:, a second volume on D:, junctions, mountvol).
@@ -2049,6 +2031,32 @@ jobs:
       - name: Tear down the dataplane substrate
         if: always()
         run: docker compose -f docker-compose.test.yml down -v
+
+  # The data of a user of the desktop app have to survive the update from 0.57 and the way back. The script builds the
+  # released tag and this checkout, and runs the Host and the device of both over the same folders: a turn in 0.57.1, the
+  # update and a turn, back to 0.57.1 and a turn. Linux needs no native memory helper, which the old tree does not have.
+  # Delete it with `examples/desktop-bot-app/src/host/upgrade`.
+  desktop-way-back:
+    needs: select
+    if: ${{ contains(fromJSON(needs.select.outputs.families), 'desktop-way-back') }}
+    name: Desktop update from 0.57.1 and way back
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the script reads the tag v0.57.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Verify pinned Bun archive
+        shell: node {0}
+        run: *verify-bun
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun ci
+      - run: bun run build
+      - name: A turn in 0.57.1, in this version, and in 0.57.1 again
+        run: node examples/desktop-bot-app/src/host/upgrade/way-back/run.mjs "$RUNNER_TEMP/way-back"
 
   # M3-4 Windows Service guarantee: proves the generated WinSW service
   # descriptor (packages/platform/src/lifecycle/winsw.ts) actually installs,
@@ -2999,7 +3007,7 @@ jobs:
             "execution-recovery-native", "adapter-lifecycle-smoke", "dataplane",
             "windows-client", "packageability-smoke", "packaging-consistency",
             "npm-release-pack", "release-pack-migrate", "packed-examples",
-            "service-upgrade-smoke", "linux-systemd-smoke",
+            "desktop-way-back", "service-upgrade-smoke", "linux-systemd-smoke",
             "windows-service-smoke", "ipc-smoke",
             "credential-isolation-audit", "agy-real-windows",
             "opencode-real-windows", "runtime-contract", "desktop"]

@@ -9,7 +9,8 @@ import {
 } from "../../store.ts";
 import { createCommand } from "../conversation/command.ts";
 import {
-  cardErrorText, cardTitle, conditionText, everyText, expiresText, phaseGlyph, phaseText, sourceText, windowText,
+  cardErrorText, cardTitle, conditionText, everyText, expiresText, lookText, phaseGlyph, phaseText, sourceText,
+  windowText,
 } from "./copy.ts";
 import { Button, Card, Icon } from "../../ui/index.ts";
 
@@ -17,7 +18,7 @@ import { Button, Card, Icon } from "../../ui/index.ts";
  * A confirmation card in the transcript (DESIGN.md §26, ADR-058 D2, ADR-059 D9): everything the card would run, in
  * words, then the Bot's own note, the card's phase, and Decline / Confirm while it waits, Stop while it runs. No
  * explanatory or reassuring lines and no raw drafts or errors (owner 2026-12-11).
- * K8's `confirmed` is the one authority of the owner's yes: these buttons are the only way to give it.
+ * The Host's `confirmed` is the one authority of the owner's yes: these buttons are the only way to give it.
  */
 export function ConfirmCard(props: { item: () => CardItem }) {
   const item = props.item;
@@ -72,6 +73,9 @@ export function ConfirmCard(props: { item: () => CardItem }) {
           <Text testID={`${testID()}-phase`} class="text-xs text-muted-foreground">
             {`${phaseGlyph(item())} ${phaseText(item())}`}
           </Text>
+          <If when={lookText(item())}>
+            {(text) => <Text testID={`${testID()}-look`} class="text-xs text-muted-foreground">{text()}</Text>}
+          </If>
           <If when={pending()}>
             <Text testID={`${testID()}-expires`} class="text-xs text-muted-foreground">{expiresText(item().expiresAt)}</Text>
           </If>

@@ -174,10 +174,10 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       await migrate(scope.pool, DEPLOY_SQL);
       const clock = createMutableClock();
       const winnerDir = new PostgresDeviceDirectory(scope.pool, clock);
-      let pausedOnDelete!: () => void;
-      const reachedDelete = new Promise<void>((resolve) => { pausedOnDelete = resolve; });
+      let pausedOnInsert!: () => void;
+      const reachedInsert = new Promise<void>((resolve) => { pausedOnInsert = resolve; });
       let releaseLoser!: () => void;
-      const allowLoserDelete = new Promise<void>((resolve) => { releaseLoser = resolve; });
+      const allowLoserInsert = new Promise<void>((resolve) => { releaseLoser = resolve; });
       let pausedOnce = false;
       const interceptedPool = {
         async connect() {
@@ -187,10 +187,10 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
           wrapped.query = (async (...args: unknown[]) => {
             const first = args[0] as string | { readonly text?: string } | undefined;
             const sql = typeof first === 'string' ? first : first?.text ?? '';
-            if (!pausedOnce && sql.includes('DELETE FROM device')) {
+            if (!pausedOnce && sql.includes('INSERT INTO device (')) {
               pausedOnce = true;
-              pausedOnDelete();
-              await allowLoserDelete;
+              pausedOnInsert();
+              await allowLoserInsert;
             }
             return (origQuery as (...queryArgs: unknown[]) => Promise<unknown>)(...args);
           }) as typeof client.query;
@@ -201,7 +201,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       const loserDir = new PostgresDeviceDirectory(interceptedPool, clock);
 
       // Start loser first: it locks 0 rows, passes expectedDeviceDigest === null,
-      // and pauses immediately before its DELETE statement.
+      // and pauses immediately before its INSERT statement.
       const loserPromise = loserDir.register(TENANT, {
         productId: 'product-interleave',
         deviceId: 'device-loser',
@@ -212,9 +212,9 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
         machineId: MACHINE_ID,
         expectedDeviceDigest: null,
       });
-      await reachedDelete;
+      await reachedInsert;
 
-      // Winner registers and commits while loser is poised before DELETE.
+      // Winner registers and commits while loser is poised before INSERT.
       const winnerResult = await winnerDir.register(TENANT, {
         productId: 'product-interleave',
         deviceId: 'device-winner',
@@ -227,7 +227,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       });
       expect(winnerResult).toMatchObject({ outcome: 'registered', device: { deviceId: 'device-winner' } });
 
-      // Release loser: its DELETE must not touch the active winner, its INSERT
+      // Release loser: it must not touch the active winner, its INSERT
       // must hit 23505 device_active_machine_key, and retry must report conflict
       // with digest(device-winner) while device-winner stays active.
       releaseLoser();

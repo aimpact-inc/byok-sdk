@@ -16,14 +16,14 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { SettingsMethods, SkillsLibraryView, SkillsMutationResult } from '../../bridge/domains/settings.ts';
 import { BRIDGE_VERSION, encodeMessage, type MainMethod } from '../../bridge/protocol.ts';
 import { serveBridge } from '../../bridge/server.ts';
-import { LateNextPrompt, type HostContext } from '../domains.ts';
+import { type HostContext } from '../domains.ts';
 import { deviceSettings, deviceView } from './device.ts';
 import { createSettingsDomain, McpToolsetsController } from './domain.ts';
 import { EXTERNAL_EFFECT_SERVER_NAMES, externalEffectRefusal, identifyMcpServer } from './mcp-identify.ts';
 import { mcpToolsetsFile, mcpToolsetsStore } from './mcp-store.ts';
 import { readSkillsLibrary, SkillsController } from './skills-controller.ts';
 import { skillsFile, skillsStore } from './skills-store.ts';
-import { DEFAULT_SETTINGS, dreamingOption, SettingsDamagedError, settingsStore } from './store.ts';
+import { DEFAULT_SETTINGS, type HostSettings, SettingsDamagedError, settingsStore } from './store.ts';
 import type { McpToolsetsFile } from './types.ts';
 
 const status = {
@@ -408,19 +408,14 @@ describe('settings store', () => {
     const file = path.join(await mkdtemp(path.join(tmpdir(), 'settings-')), 'sub', 'settings.json');
     const store = settingsStore(file);
     expect(await store.read()).toEqual(DEFAULT_SETTINGS);
-    await store.setDreaming({ enabled: false, models: ['cheap'] });
-    expect(await store.read()).toEqual({ dreaming: { enabled: false, models: ['cheap'] }, nextPrompt: { enabled: true } });
-    await expect(store.setDreaming({ enabled: true, models: ['a', 'a'] })).rejects.toThrow(RangeError);
-    await writeFile(file, '{"dreaming":{"enabled":"yes","models":[]}}');
+    await store.setDreaming({ models: ['cheap'] });
+    expect(await store.read()).toEqual({ dreaming: { models: ['cheap'] }, nextPrompt: { enabled: true } });
+    await expect(store.setDreaming({ models: ['a', 'a'] })).rejects.toThrow(RangeError);
+    await writeFile(file, '{"dreaming":{"models":"yes"}}');
     await expect(store.read()).rejects.toThrow(SettingsDamagedError);
     expect(await readFile(file, 'utf8')).toContain('"yes"');
-    await writeFile(file, '{"dreaming":{"enabled":true,"models":[]},"nextPrompt":{"enabled":"no"}}');
+    await writeFile(file, '{"dreaming":{"models":[]},"nextPrompt":{"enabled":"no"}}');
     await expect(store.read()).rejects.toThrow(SettingsDamagedError);
-  });
-
-  it('maps to the K8 dreaming option', () => {
-    expect(dreamingOption({ enabled: false, models: ['x'] })).toBe(false);
-    expect(dreamingOption({ enabled: true, models: ['x'] })).toEqual({ models: ['x'] });
   });
 });
 
@@ -440,7 +435,7 @@ describe('settings domain', () => {
       status: () => ({ skills: registry.status() }),
       reloadSkills: (config, revision) => registry.reload(config, revision),
     }, store, library, vi.fn(), () => false);
-    skills.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
+    skills.bindPolicy({ bots: () => [], running: async () => [] });
     const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [], skills } as unknown as HostContext);
     const input = new PassThrough(), output = new PassThrough();
     const lines = createInterface({ input: output });
@@ -481,32 +476,33 @@ describe('settings domain', () => {
 
   it('validates renderer params and persists dreaming under the Host directory', async () => {
     const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'settings-domain-'));
-    const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [] } as unknown as HostContext);
+    const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [], bots: { applySettings: async () => {} } } as unknown as HostContext);
     expect(await handlers['settings.get'](undefined)).toEqual(DEFAULT_SETTINGS);
     await expect(handlers['settings.device']({ checkAuth: 'yes' } as unknown as undefined)).rejects.toMatchObject({ code: 'invalid_params' });
     await expect(handlers['settings.device']({ extra: true } as unknown as undefined)).rejects.toMatchObject({ code: 'invalid_params' });
     await expect(handlers['settings.device'](['bad'] as unknown as undefined)).rejects.toMatchObject({ code: 'invalid_params' });
-    await expect(handlers['settings.setDreaming']({ enabled: 'on', models: [] })).rejects.toMatchObject({ code: 'invalid_params' });
-    await expect(handlers['settings.setDreaming']({ enabled: true, models: ['a', 'a'] })).rejects.toMatchObject({ code: 'invalid_params' });
-    await handlers['settings.setDreaming']({ enabled: false, models: ['cheap'] });
+    await expect(handlers['settings.setDreaming']({ models: 'on' } as never)).rejects.toMatchObject({ code: 'invalid_params' });
+    await expect(handlers['settings.setDreaming']({ models: ['a', 'a'] })).rejects.toMatchObject({ code: 'invalid_params' });
+    await handlers['settings.setDreaming']({ models: ['cheap'] });
     expect(JSON.parse(await readFile(path.join(hostStorageRoot, 'host', 'settings.json'), 'utf8'))).toEqual({
-      dreaming: { enabled: false, models: ['cheap'] }, nextPrompt: { enabled: true },
+      dreaming: { models: ['cheap'] }, nextPrompt: { enabled: true },
     });
   });
 
-  it('saves the next-message switch beside dreaming and applies it to K8 at once', async () => {
+  it('saves each setting beside the other and gives them to the Bots at once', async () => {
     const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'settings-domain-'));
-    const nextPrompt = new LateNextPrompt();
-    const applied: boolean[] = [];
-    nextPrompt.bind(async enabled => { applied.push(enabled); });
-    const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [], nextPrompt } as unknown as HostContext);
+    const applied: HostSettings[] = [];
+    const bots = { applySettings: async (settings: HostSettings) => { applied.push(settings); } };
+    const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [], bots } as unknown as HostContext);
     await expect(handlers['settings.setNextPrompt']({ enabled: 'off' } as unknown as { enabled: boolean })).rejects.toMatchObject({ code: 'invalid_params' });
-    await handlers['settings.setDreaming']({ enabled: false, models: [] });
+    await handlers['settings.setDreaming']({ models: ['cheap'] });
     expect(await handlers['settings.setNextPrompt']({ enabled: false })).toEqual({
-      dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: false },
+      dreaming: { models: ['cheap'] }, nextPrompt: { enabled: false },
     });
-    expect(applied).toEqual([false]);
-    expect(await handlers['settings.get'](undefined)).toEqual({ dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: false } });
+    expect(applied).toEqual([
+      { dreaming: { models: ['cheap'] }, nextPrompt: { enabled: true } }, { dreaming: { models: ['cheap'] }, nextPrompt: { enabled: false } },
+    ]);
+    expect(await handlers['settings.get'](undefined)).toEqual({ dreaming: { models: ['cheap'] }, nextPrompt: { enabled: false } });
   });
 
   it('reads a settings file saved before the next-message switch as the switch on', async () => {
@@ -556,7 +552,7 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
     const empty: McpToolsetsFile = { schemaVersion: 2, toolsets: {} };
     const controller = new McpToolsetsController(daemon, store, empty, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false, serverUrl: () => undefined }, []);
-    controller.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
+    controller.bindPolicy({ bots: () => [], running: async () => [] });
 
     let view = await controller.toolsets();
     for (const name of EXTERNAL_EFFECT_SERVER_NAMES) {
@@ -620,7 +616,7 @@ describe('Settings › MCP observed tools', () => {
       reloadMcpToolsets: () => ({ previousRevision: revision, revision, changed: false, toolsets: [row] }),
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
     const controller = new McpToolsetsController(daemon, store, file, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false, serverUrl: () => undefined }, []);
-    controller.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
+    controller.bindPolicy({ bots: () => [], running: async () => [] });
 
     expect((await controller.toolsets()).toolsets[0]).toMatchObject({ lifecycle: 'unobserved', observedTools: null });
     const observedTools = { observedAt: '2026-12-05T07:01:00.000Z', servers: { main: ['get_doc', 'list_docs'] } };

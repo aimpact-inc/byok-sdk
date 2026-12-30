@@ -163,9 +163,9 @@ export async function waitForReady(daemon: Pick<Daemon, 'status'>, timeoutMs = 5
 }
 
 /**
- * Single-active-task fixtures must wait for daemon cleanup before reusing the
- * Agent home. Session.close() precedes the memory snapshot and writer-lease
- * release; a fresh offer during that cleanup is correctly declined as busy.
+ * Wait for the cleanup of the daemon. Session.close() comes before the memory
+ * snapshot and the release of the Agent home, and an offer during that cleanup
+ * waits for the release.
  */
 export async function waitForTaskCleanup(daemon: Pick<Daemon, 'status'>, session: Pick<BotStubSession, 'closed'>): Promise<void> {
   await vi.waitFor(() => {

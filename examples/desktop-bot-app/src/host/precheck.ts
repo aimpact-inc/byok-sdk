@@ -1,4 +1,3 @@
-import { inspectLedger } from '@byok-sdk/bot-collaboration/node';
 import { inspectDaemonStores } from '@byok-sdk/cli';
 import { inspectProviderProfileStore } from '@byok-sdk/device';
 import { inspectSqliteStore } from '@byok-sdk/store/sqlite';
@@ -9,11 +8,10 @@ type StoreCompatibility = Awaited<ReturnType<typeof inspectSqliteStore>> | HostS
 /** The stores the Host checks before it opens any of them. */
 export interface HostStorePaths {
   readonly storeDir: string;
-  readonly serverDb: string;
+  /** The runs, the devices and the Bots of the Host. */
+  readonly hostDb: string;
   readonly keysDb: string;
   readonly hostStoreDb: string;
-  readonly k8LedgerDb: string;
-  readonly k8LedgerTenant: string;
 }
 
 /** A store this build will not open as it is. The Host stops with this reason; nothing repairs the store. */
@@ -34,10 +32,9 @@ export class HostStoreRefusedError extends Error {
 export async function precheckHostStores(paths: HostStorePaths): Promise<void> {
   const stores: StoreCompatibility[] = [
     ...await inspectDaemonStores({ storeDir: paths.storeDir }),
-    await inspectSqliteStore(paths.serverDb),
+    await inspectSqliteStore(paths.hostDb),
     await inspectProviderProfileStore(paths.keysDb),
     inspectHostStore(paths.hostStoreDb),
-    inspectLedger(paths.k8LedgerDb, paths.k8LedgerTenant),
   ];
   const refused = stores.find(store => store.verdict !== 'accepted' && store.verdict !== 'absent');
   if (refused) throw new HostStoreRefusedError(refused);

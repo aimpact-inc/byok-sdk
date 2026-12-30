@@ -81,11 +81,13 @@ describe('examples/basic quickstart with default settings', () => {
     });
     expect(dispatched.status).toBe(200);
     const { taskId } = (await dispatched.json()) as { taskId: string };
+    // The device names the first attempt of the task.
+    const attempt = `${taskId}.1`;
     await vi.waitFor(() => {
-      expect(adapter.sessions.has(taskId)).toBe(true);
+      expect(adapter.sessions.has(attempt)).toBe(true);
     }, { timeout: DEADLINE_MS, interval: 25 });
-    adapter.sessions.get(taskId)!.emit({ type: 'progress', text: 'stub done' });
-    adapter.sessions.get(taskId)!.emit({ type: 'turn_end' });
+    adapter.sessions.get(attempt)!.emit({ type: 'progress', text: 'stub done' });
+    adapter.sessions.get(attempt)!.emit({ type: 'turn_end' });
     await vi.waitFor(async () => {
       const task = (await (await fetch(`${server!.url}/api/tasks/${taskId}`)).json()) as { state: string };
       expect(task.state).toBe('Complete');

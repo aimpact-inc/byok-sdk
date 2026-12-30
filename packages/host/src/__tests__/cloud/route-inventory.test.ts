@@ -1,4 +1,3 @@
-import { createInProcessMailboxWake } from '@byok-sdk/store';
 /**
  * I1: the route inventory, closed in both directions, plus tenant B driven
  * against every one of tenant A's resources.
@@ -10,16 +9,18 @@ import { createInProcessMailboxWake } from '@byok-sdk/store';
  * eleventh route added tomorrow either goes through the registry (and appears
  * in the inventory) or fails this suite.
  */
-import { createMutableClock } from '@byok-sdk/store';
+import { attemptId, installationId } from '@byok-sdk/kernel';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import type { CapabilityDeclaration } from '@byok-sdk/wire';
 import { VERSION } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration, type CloudCapability } from '../../capabilities';
-import { createByokCloud } from '../../cloud';
+import { App } from '../../app/app';
+import { Runs } from '../../runs/runs';
 import { createWebCrypto } from '../../auth/web-crypto';
 import { CloudRouteRegistry, ROUTE_CLASSES, routeKey, type RouteClass } from '../../router/registry';
-import { CLOUD_ORIGIN, createHarness, grantAgentHome, offerPayload, TENANT_A, TENANT_B, type CloudHarness, type PairedDevice } from './support/harness';
+import { CLOUD_ORIGIN, createAppHarness, grantAgentHome, offerPayload, submitRun, TENANT_A, TENANT_B, type AppHarness, type PairedDevice } from './support/harness';
 import { createSqliteStores } from './support/sqlite-cloud';
 
 /** The inventory as of S3a. Kept here so a route ADDED without a decision fails a review, not just a diff. */
@@ -47,10 +48,10 @@ const EXPECTED_INVENTORY: Record<string, RouteClass> = {
 };
 
 describe('route inventory (I1)', () => {
-  const harness = createHarness();
+  const harness = createAppHarness();
 
   it('every route the ROUTER holds is in the inventory', () => {
-    const inventoried = new Set(harness.cloud.routes.map(routeKey));
+    const inventoried = new Set(harness.app.routes.map(routeKey));
     const mounted = mountedOf(harness);
 
     expect(mounted.length).toBeGreaterThan(0);
@@ -61,16 +62,16 @@ describe('route inventory (I1)', () => {
 
   it('every inventoried route is one the ROUTER actually holds', () => {
     const mounted = new Set(mountedOf(harness));
-    for (const route of harness.cloud.routes) {
+    for (const route of harness.app.routes) {
       expect(mounted, `inventoried but not mounted: ${routeKey(route)}`).toContain(routeKey(route));
     }
     // Same count both ways: neither side may carry an extra.
-    expect(mounted.size).toBe(harness.cloud.routes.length);
+    expect(mounted.size).toBe(harness.app.routes.length);
   });
 
   it('every route carries a known isolation class, and the set matches the reviewed inventory', () => {
-    const actual = Object.fromEntries(harness.cloud.routes.map((route) => [routeKey(route), route.class]));
-    for (const route of harness.cloud.routes) {
+    const actual = Object.fromEntries(harness.app.routes.map((route) => [routeKey(route), route.class]));
+    for (const route of harness.app.routes) {
       expect(ROUTE_CLASSES, `unclassified route: ${routeKey(route)}`).toContain(route.class);
     }
     expect(actual).toEqual(EXPECTED_INVENTORY);
@@ -80,8 +81,8 @@ describe('route inventory (I1)', () => {
     // A device-bearer-authed approval route would let any validly paired
     // device approve any task in its tenant. The reference server refuses to
     // mount one; so does this.
-    expect(harness.cloud.routes.some((route) => route.path.includes('approve'))).toBe(false);
-    expect(harness.cloud.routes.some((route) => route.path.includes('reject'))).toBe(false);
+    expect(harness.app.routes.some((route) => route.path.includes('approve'))).toBe(false);
+    expect(harness.app.routes.some((route) => route.path.includes('reject'))).toBe(false);
   });
 
   /**
@@ -104,7 +105,7 @@ describe('route inventory (I1)', () => {
     const bare = new CloudRouteRegistry();
     const miss = new Request(`${CLOUD_ORIGIN}/byok/not-a-route`);
 
-    const throughCloud = await harness.cloud.fetch(miss.clone());
+    const throughCloud = await harness.app.fetch(miss.clone());
     const throughBareRouter = await bare.fetch(miss.clone());
 
     expect(throughCloud.status).toBe(throughBareRouter.status);
@@ -113,7 +114,7 @@ describe('route inventory (I1)', () => {
 
     // The other direction: a path the registry DOES hold is answered by its
     // handler, so "everything 404s identically" is not how this passes.
-    const hit = await harness.cloud.fetch(new Request(`${CLOUD_ORIGIN}/byok/capabilities`));
+    const hit = await harness.app.fetch(new Request(`${CLOUD_ORIGIN}/byok/capabilities`));
     expect(hit.status).toBe(200);
   });
 
@@ -139,15 +140,15 @@ describe('route inventory (I1)', () => {
 
 describe('tenant isolation across every device-class resource', () => {
   it('gives tenant B nothing of tenant A, and leaves tenant A byte-identical', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const alice = await harness.pairDevice(TENANT_A);
     const mallory = await harness.pairDevice(TENANT_B);
 
     // Tenant A's fixtures: a queued offer and an uploaded blob.
     await grantAgentHome(harness, TENANT_A, alice.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, alice.deviceId, { payload: offerPayload('secret work') });
+    const taskId = await submitRun(harness, alice, 'secret', { offer: offerPayload('secret work') });
     const blobId = await uploadBlob(harness, alice, 'tenant a bytes');
-    const before = await snapshot(harness, alice, offer.taskId, blobId);
+    const before = await snapshot(harness, alice, taskId, blobId);
 
     // 1. The mailbox: B polls and sees its own (empty) mailbox, never A's.
     const events = await harness.json('/byok/events', { headers: mallory.authorization });
@@ -172,14 +173,14 @@ describe('tenant isolation across every device-class resource', () => {
             id: crypto.randomUUID(),
             ts: new Date().toISOString(),
             type: 'task.claim',
-            task_id: offer.taskId,
+            task_id: taskId,
             payload: { deviceId: mallory.deviceId },
           },
         ],
       }),
     });
     expect(claimed.status).toBe(200);
-    expect(await harness.cloud.readTaskAttempt(TENANT_B, offer.taskId)).toBeUndefined();
+    expect(await harness.runs.attempt(TENANT_B, attemptId(taskId))).toBeNull();
 
     // 3. Blob url: A's blob is indistinguishable from a blob that never
     // existed.
@@ -191,15 +192,15 @@ describe('tenant isolation across every device-class resource', () => {
     expect(foreignBlob.status).toBe(404);
 
     // 4. B's own device row, and B's poll cursor, are all B got.
-    expect(await harness.cloud.listDevices(TENANT_B)).toHaveLength(1);
+    expect(await harness.app.listDevices(TENANT_B)).toHaveLength(1);
 
     // 5. Tenant A is byte-identical to before B ever called.
-    expect(await snapshot(harness, alice, offer.taskId, blobId)).toEqual(before);
+    expect(await snapshot(harness, alice, taskId, blobId)).toEqual(before);
   });
 
   it('refuses a device-class route to an unauthenticated caller uniformly', async () => {
-    const harness = createHarness();
-    const deviceRoutes = harness.cloud.routes.filter((route) => route.class === 'device');
+    const harness = createAppHarness();
+    const deviceRoutes = harness.app.routes.filter((route) => route.class === 'device');
     expect(deviceRoutes.length).toBeGreaterThan(0);
 
     for (const route of deviceRoutes) {
@@ -230,7 +231,7 @@ describe('tenant isolation across every device-class resource', () => {
  * but not declared).
  *
  * The opposite combination — declared but unsupplied — is not a row, because it
- * is not a deployment: `createByokCloud` refuses it, and the two assertions
+ * is not a deployment: `App` refuses it, and the two assertions
  * below the matrix are what pin that. Leaving it as a "mounts nothing" row was
  * the bug: `GET /byok/capabilities` publishes the declaration whether or not a
  * route backs it, so "mounts nothing" described the router while the client was
@@ -265,11 +266,11 @@ function cloudWith(options: { readonly capabilities: CapabilityDeclaration; read
   const clock = createMutableClock();
   const crypto = createWebCrypto();
   const composition = createSqliteStores(clock, crypto);
-  return createByokCloud({
-    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
-    mailboxWake: createInProcessMailboxWake(),
+  return new App({
+    runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft, board: composition.core.board }),
     core: composition.core,
-    cloud: composition.cloud,
+    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
+    stores: composition.cloud,
     ...(options.withProxy ? { blobContentProxy: composition.blobContentProxy } : {}),
     crypto,
     tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
@@ -374,13 +375,13 @@ describe('capability x composition route matrix', () => {
   });
 });
 
-function mountedOf(harness: CloudHarness): string[] {
+function mountedOf(harness: AppHarness): string[] {
   // NOT `cloud.routes` — that is the inventory, which is the thing under test.
   // This is the router's own table, so the two can genuinely disagree.
-  return harness.cloud.mountedRoutes.map(routeKey);
+  return harness.app.mountedRoutes.map(routeKey);
 }
 
-async function uploadBlob(harness: CloudHarness, device: PairedDevice, text: string): Promise<string> {
+async function uploadBlob(harness: AppHarness, device: PairedDevice, text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -404,7 +405,7 @@ async function uploadBlob(harness: CloudHarness, device: PairedDevice, text: str
 }
 
 async function snapshot(
-  harness: CloudHarness,
+  harness: AppHarness,
   device: PairedDevice,
   taskId: string,
   blobId: string,
@@ -414,8 +415,8 @@ async function snapshot(
   return {
     events: events.body,
     blobReachable: blobUrl.status,
-    attempt: await harness.cloud.readTaskAttempt(TENANT_A, taskId),
-    receipt: await harness.cloud.readTerminalReceipt(TENANT_A, taskId),
-    cursor: await harness.core.mailbox.readCursor(TENANT_A, device.deviceId),
+    attempt: await harness.runs.attempt(TENANT_A, attemptId(taskId)),
+    receipt: await harness.runs.terminal(TENANT_A, attemptId(taskId)),
+    deliveries: await harness.runs.store.deliveries(TENANT_A, installationId(device.deviceId), 0, 10),
   };
 }

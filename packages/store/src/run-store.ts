@@ -11,6 +11,7 @@ import type {
   Attempt,
   AttemptId,
   Change,
+  ContentHash,
   Home,
   InstallationId,
   Message,
@@ -23,7 +24,7 @@ import type {
 } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
 import type { Command, Refusal } from '@byok-sdk/kernel/run';
-import { forgetRun, runQueueKey, submitRun } from '@byok-sdk/kernel';
+import { forgetEndedRun, forgetRun, runQueueKey, submitRun } from '@byok-sdk/kernel';
 import { decideRun, reportRun, sameRunSubmission } from '@byok-sdk/kernel/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 
@@ -75,6 +76,13 @@ export interface RowChange {
   readonly places?: readonly Place[];
   /** Wake timestamp (`bigint` ms) indexed in `waking_rows`, or `null` / absent for none. */
   readonly wake?: bigint | null;
+  /**
+   * The committed objects that this row names, such as the images of a message whose run does not exist
+   * yet. They replace what the row held before, so an empty list lets go of everything. Without this
+   * field the row keeps what it holds. A run holds what it uses for itself, so its end takes nothing
+   * from the row. Only a {@link RunStore} can hold objects.
+   */
+  readonly holds?: readonly HeldObject[];
 }
 
 /** One run transition ready to persist inside a {@link RunCommit}. */
@@ -89,64 +97,82 @@ export interface RunChange {
   readonly request?: string;
 }
 
-/** A mailbox notification committed atomically alongside rows/runs. */
-export interface Mail {
-  readonly installation: InstallationId;
-  readonly messageId: string;
-  readonly kind: 'row' | 'offer' | 'cancel';
-  readonly body: string;
+/**
+ * What the Host says to an installation: a reference to stored state. The Host renders the message
+ * from that state on each poll, so no copy of a content has to be found, counted or expired.
+ */
+export type Mail =
+  /** The content of an offer is the request of its run. */
+  | { readonly kind: 'attempt'; readonly message: Message }
+  | ({ readonly kind: 'row' } & RowMail);
+
+/** Points to a row that the same commit writes and that may change later. */
+export interface RowMail {
+  readonly area: string;
+  readonly key: string;
+  /** The id of the message, not the revision of the row. The owner of the row knows by it whether the message still counts. */
+  readonly version: string;
+  /** The attempt that the message is about. It goes with the content of the run. Without one it goes when the device acknowledges it. */
+  readonly attempt?: AttemptId;
 }
 
-/**
- * Authoritative offer metadata produced by {@link RunMailboxEncoder.prepareOffer} so a
- * `RunStore` commit writes `task_attempt`/`task`, `request_receipt`/`device_request_receipts`,
- * and the canonical `task.offer` mailbox/outbox row in one atomic transaction.
- */
-export interface EncodedRunOffer {
-  readonly messageId: string;
-  readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
-  readonly offerReceipt: { readonly key: string; readonly body: string };
-  readonly encodeAtSeq: (seq: number) => string;
+/** An object that somebody needs. Clean-up leaves it alone. Without such a committed object, the commit fails with {@link ObjectNotHereError}. */
+export interface HeldObject {
+  readonly hash: ContentHash;
+  readonly byteSize: bigint;
+  readonly contentType: string;
 }
 
-/**
- * Host/wire codec injected into row-based {@link RunStore} implementations so the `store`
- * layer never imports wire schemas directly while still emitting valid current-protocol envelopes.
- */
-export interface RunMailboxEncoder {
-  encodeMessage(input: {
-    readonly id: string;
-    readonly ts: string;
-    readonly seq: number;
-    readonly message: Message;
-    readonly requestBody: string | null;
-  }): string;
-  prepareOffer?(input: {
-    readonly tenant: TenantId;
-    readonly installation: InstallationId;
-    readonly ts: string;
-    readonly message: Extract<Message, { readonly type: 'offer' }>;
-    readonly requestBody: string | null;
-  }): EncodedRunOffer | Promise<EncodedRunOffer>;
-  offerMessageId?(input: {
-    readonly tenant: TenantId;
-    readonly installation: InstallationId;
-    readonly taskId: string;
-    readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
-  }): string | Promise<string>;
-  stampMail(body: string, seq: number): string;
+/** A committed object that a run needs until {@link RunStore.forgetRun}, such as sealed content outside its request. */
+export interface BlobHold extends HeldObject {
+  readonly run: RunId;
+  /** Without such an object, the commit goes on and holds nothing for it. Otherwise it fails with {@link ObjectNotHereError}. */
+  readonly ifHere?: true;
 }
+
+/** Who the references of {@link BlobHold} belong to in `object_reference`. */
+export const RUN_REFERENCE_KIND = 'run';
+/** Who the references of {@link RowChange.holds} belong to. */
+export const ROW_REFERENCE_KIND = 'row';
+
+export function rowReferenceId({ area, key }: RowKey): string {
+  return JSON.stringify([area, key]);
+}
+
+/** A stored message. The sequence numbers of one installation start at 1 and grow by 1. */
+export interface Delivery {
+  readonly seq: number;
+  readonly mail: Mail;
+}
+
+/** The attempt with whose run the message goes, or `null`. */
+export function mailAttempt(mail: Mail): AttemptId | null {
+  return mail.kind === 'attempt' ? mail.message.attempt : mail.attempt ?? null;
+}
+
+/** Tells that there may be news. See {@link RunStore.listen} and {@link RunStore.listenTenant}. */
+export interface News {
+  readonly arrived: Promise<void>;
+  /** Ends the listening of a caller that no longer waits. */
+  close(): void;
+}
+
+/** A hold of a run without content would never be released. */
+export const HELD_BY_NO_RUN = 'The run of a hold was forgotten';
 
 /**
  * Everything written in ONE durable transaction: run changes in order,
  * read-only row revision checks, row upserts + place index replacements,
- * and optional mailbox delivery.
+ * holds of runs and rows on objects, and a message beside those of the runs. It fails with
+ * {@link ObjectNotHereError} when an object to hold is not committed, and with
+ * {@link StoreConflictError} when the run that holds it was forgotten.
  */
 export interface Commit {
   readonly runs: readonly RunChange[];
   readonly checks: readonly RowCheck[];
   readonly rows: readonly RowChange[];
-  readonly mail?: Mail;
+  readonly holds?: readonly BlobHold[];
+  readonly mail?: { readonly installation: InstallationId; readonly mail: RowMail };
 }
 
 /** A consistent snapshot of one run, its queue, its active/target attempt, and next queued run. */
@@ -174,13 +200,16 @@ export interface WakingRow {
 /** Result of applying one run step (`submit`, `execute`, or `report`). */
 export type Applied = 'committed' | 'replayed';
 
+/** The code of a {@link RunStoreError}. */
 export type RunStoreErrorCode =
   | 'store_conflict'
   | 'not_registered'
   | 'nul_byte'
   | 'run_not_found'
   | 'run_id_reused'
-  | 'run_refused';
+  | 'run_refused'
+  | 'object_not_here'
+  | 'join_refused';
 
 export class RunStoreError extends Error {
   constructor(readonly code: RunStoreErrorCode, message: string) {
@@ -231,13 +260,29 @@ export class RunRefusedError extends RunStoreError {
   }
 }
 
+/** Another commit may have removed the object, or it was never committed with this size. */
+export class ObjectNotHereError extends RunStoreError {
+  constructor(readonly hash: ContentHash) {
+    super('object_not_here', `Object ${hash} is not committed in this tenant with the given size`);
+    this.name = 'ObjectNotHereError';
+  }
+}
+
+/** A join throws this to refuse the step. Nothing is written, and the caller of the step gets it. */
+export class JoinRefusedError<R = unknown> extends RunStoreError {
+  constructor(readonly refusal: R) {
+    super('join_refused', 'The other aggregate refused the step');
+    this.name = 'JoinRefusedError';
+  }
+}
+
 /** Encodes {@link RunHome} into the canonical `lane` column value shared by SQLite and Postgres. */
 export function runLaneKey(home: Home): string {
   return home.access === 'writer' ? '' : `r:${home.lane}`;
 }
 
 /** Rejects NUL (`\0`) bytes in any text persisted to Postgres/SQLite TEXT columns. */
-export function assertNoNulText(value: string, label = 'value'): void {
+function assertNoNulText(value: string, label = 'value'): void {
   if (value.includes('\0')) {
     throw new StoreNulByteError(`${label} contains a NUL byte`);
   }
@@ -277,13 +322,23 @@ export function validateRunCommit(commit: Commit): void {
         seen.add(id);
       }
     }
+    for (const object of row.holds ?? []) assertNoNulText(object.contentType, 'row.holds.contentType');
   }
+  for (const hold of commit.holds ?? []) assertNoNulText(hold.contentType, 'hold.contentType');
   if (commit.mail !== undefined) {
     assertNoNulText(commit.mail.installation, 'mail.installation');
-    assertNoNulText(commit.mail.messageId, 'mail.messageId');
-    assertNoNulText(commit.mail.body, 'mail.body');
+    assertNoNulText(commit.mail.mail.area, 'mail.area');
+    assertNoNulText(commit.mail.mail.key, 'mail.key');
+    assertNoNulText(commit.mail.mail.version, 'mail.version');
   }
 }
+
+/**
+ * The areas whose rows hang on a device. While such a row has its place, in the index
+ * {@link DEVICE_PLACES} with the installation as the group, a revocation of the device is unfinished.
+ */
+export const DEVICE_ROW_AREAS = ['agent-homes', 'input-preparations'] as const;
+export const DEVICE_PLACES = 'device';
 
 /** Key identifying one row in `extension_rows`. */
 export interface RowKey {
@@ -332,6 +387,10 @@ export interface ExtensionRowStore {
  * Unified row-based Host Run + Extension Store mirroring `byok_store::runs::RunStore`.
  * Every step commits queues, runs, requests, attempts, extension rows, places, and mail
  * in ONE atomic transaction.
+ *
+ * A new run, or a message of {@link Commit.mail}, for an installation that is not registered in the
+ * tenant, or that is being revoked, fails with {@link StoreNotRegisteredError}. The messages of a run
+ * step are not checked, so a run of a revoked installation can still be closed.
  */
 export interface RunStore extends ExtensionRowStore {
   loadRun(tenant: TenantId, runId: RunId): Promise<Run | null>;
@@ -342,9 +401,27 @@ export interface RunStore extends ExtensionRowStore {
   commit(tenant: TenantId, commit: Commit): Promise<void>;
   due(now: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]>;
   ended(until: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]>;
+  /** Stores a run that has let go of its content, and removes its request, its holds and every message about its attempts. */
   forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
   nextWake(): Promise<bigint | null>;
+  /** A run that has not ended. One that holds a queue comes last, so that ending them in this order starts nothing. */
   openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
+  /** Messages with a sequence number above `after`, in order. */
+  deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
+  /** The position up to which the installation was given its messages, or 0. */
+  delivered(tenant: TenantId, installation: InstallationId): Promise<number>;
+  /** Raises {@link delivered}. It never goes back. */
+  markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
+  /** Removes the messages up to `upTo` that are about no attempt. It writes only when there is one. */
+  dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
+  /**
+   * Listens from the moment that this resolves, for the next commit that sends a message to the
+   * installation. Read after this call and before the wait, and no news can fall between the two. It
+   * may tell without news, and it may miss what another process wrote.
+   */
+  listen(tenant: TenantId, installation: InstallationId): Promise<News>;
+  /** Like {@link listen}, for the next commit of this tenant that changes a run or a row. */
+  listenTenant(tenant: TenantId): Promise<News>;
 }
 
 export type Step =
@@ -352,15 +429,23 @@ export type Step =
   | { readonly kind: 'execute'; readonly runId: RunId; readonly command: Command }
   | { readonly kind: 'report'; readonly attemptId: AttemptId; readonly command: AttemptCommand };
 
-/** Additional extension rows, checks, and chained run submissions joined to a run step commit. */
+/** Additional extension rows, checks, holds, and chained run submissions joined to a run step commit. */
 export interface Joined {
   readonly checks?: readonly RowCheck[];
   readonly rows?: readonly RowChange[];
+  readonly holds?: readonly BlobHold[];
   readonly submissions?: readonly { readonly submission: Submission; readonly request: string }[];
-  readonly mail?: Mail;
 }
 
-export type RunJoinFn = (change: Change) => Joined | Promise<Joined>;
+/** Adds rows, checks and runs to the commit of a run step, after it saw what the step changes. */
+export type Join = (change: Change) => Joined | Promise<Joined>;
+
+/** What goes into the commit of a step beside its run. Both are asked again after a lost race, and neither for a replay. */
+export interface StepOptions {
+  readonly join?: Join;
+  /** Rows that follow from every change of the commit, so also from the runs that `join` adds. */
+  readonly rows?: (changes: readonly Change[]) => Promise<readonly RowChange[]>;
+}
 
 function sameQueueKey(a: QueueKey, b: QueueKey): boolean {
   if (a.installation !== b.installation || a.agent !== b.agent || a.home.access !== b.home.access) {
@@ -411,20 +496,25 @@ async function createRunChange(
   };
 }
 
+/** What stays of a request when its content goes, as `sha256:<hex>`. */
+export async function requestDigest(content: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+  return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
 async function hasRequestContent(
   store: RunStore,
   tenant: TenantId,
   run: Run,
   content: string,
-  digestFn?: (content: string) => string | Promise<string>,
 ): Promise<boolean> {
   if (run.forgotten === null) {
     const stored = await store.loadRequest(tenant, run.submission.id);
     if (stored !== null) return stored === content;
   }
   const latest = await store.loadRun(tenant, run.submission.id);
-  if (latest?.forgotten == null || digestFn === undefined) return false;
-  return latest.forgotten === (await digestFn(content));
+  if (latest?.forgotten == null) return false;
+  return latest.forgotten === (await requestDigest(content));
 }
 
 async function decideStep(
@@ -432,7 +522,6 @@ async function decideStep(
   tenant: TenantId,
   step: Step,
   now: bigint,
-  digestFn?: (content: string) => string | Promise<string>,
 ): Promise<RunChange | null> {
   let runId: RunId;
   let attemptId: AttemptId | undefined;
@@ -443,7 +532,7 @@ async function decideStep(
       return createRunChange(store, tenant, step.submission, step.request, now, []);
     }
     const same = sameRunSubmission(existing.submission, step.submission)
-      && (await hasRequestContent(store, tenant, existing, step.request, digestFn));
+      && (await hasRequestContent(store, tenant, existing, step.request));
     if (same) return null;
     throw new RunIdReusedError(step.submission.id);
   }
@@ -492,14 +581,11 @@ export async function applyRunStep(
   tenant: TenantId,
   step: Step,
   now: bigint,
-  options?: {
-    readonly join?: RunJoinFn;
-    readonly digest?: (content: string) => string | Promise<string>;
-  },
+  options?: StepOptions,
 ): Promise<Applied> {
   let lastError: Error = new StoreConflictError();
   for (let attempt = 0; attempt < RUN_STORE_MAX_CONFLICTS; attempt += 1) {
-    const change = await decideStep(store, tenant, step, now, options?.digest);
+    const change = await decideStep(store, tenant, step, now);
     if (change === null) return 'replayed';
 
     const joined = options?.join === undefined ? undefined : await options.join(change.change);
@@ -519,8 +605,8 @@ export async function applyRunStep(
     const commit: Commit = {
       runs,
       checks: joined?.checks ?? [],
-      rows: joined?.rows ?? [],
-      ...(joined?.mail === undefined ? {} : { mail: joined.mail }),
+      rows: [...joined?.rows ?? [], ...await options?.rows?.(runs.map((run) => run.change)) ?? []],
+      holds: joined?.holds ?? [],
     };
     try {
       await store.commit(tenant, commit);
@@ -542,7 +628,7 @@ export function submitRunStep(
   submission: Submission,
   request: string,
   now: bigint,
-  options?: { readonly join?: RunJoinFn; readonly digest?: (content: string) => string | Promise<string> },
+  options?: StepOptions,
 ): Promise<Applied> {
   return applyRunStep(store, tenant, { kind: 'submit', submission, request }, now, options);
 }
@@ -553,7 +639,7 @@ export function executeRunStep(
   runId: RunId,
   command: Command,
   now: bigint,
-  options?: { readonly join?: RunJoinFn },
+  options?: StepOptions,
 ): Promise<Applied> {
   return applyRunStep(store, tenant, { kind: 'execute', runId, command }, now, options);
 }
@@ -564,30 +650,52 @@ export function reportRunStep(
   attemptId: AttemptId,
   command: AttemptCommand,
   now: bigint,
-  options?: { readonly join?: RunJoinFn },
+  options?: StepOptions,
 ): Promise<Applied> {
   return applyRunStep(store, tenant, { kind: 'report', attemptId, command }, now, options);
 }
 
-/** Forgets an ended run's request content once retention expires, retrying on conflict. */
-export async function forgetRunStep(
+/**
+ * Lets go of the content of a run that ended at least `keepMs` ago, with the changes of `rows`. They
+ * are read again after a lost race. Returns whether something was written.
+ */
+export function forgetRunStep(
   store: RunStore,
   tenant: TenantId,
   runId: RunId,
   keepMs: bigint,
   now: bigint,
-  digestFn: (content: string) => string | Promise<string>,
-  rows: readonly RowChange[] = [],
+  rows?: (run: Run) => Promise<readonly RowChange[]>,
+): Promise<boolean> {
+  return forgetStep(store, tenant, runId, (run, content) => forgetRun(run, content, keepMs, now), rows);
+}
+
+/** Like {@link forgetRunStep}, but at any time after the end of the run. */
+export function forgetEndedRunStep(
+  store: RunStore,
+  tenant: TenantId,
+  runId: RunId,
+  rows?: (run: Run) => Promise<readonly RowChange[]>,
+): Promise<boolean> {
+  return forgetStep(store, tenant, runId, forgetEndedRun, rows);
+}
+
+async function forgetStep(
+  store: RunStore,
+  tenant: TenantId,
+  runId: RunId,
+  forget: (run: Run, content: string) => Run | null,
+  rows: (run: Run) => Promise<readonly RowChange[]> = async () => [],
 ): Promise<boolean> {
   for (let attempt = 0; attempt < RUN_STORE_MAX_CONFLICTS; attempt += 1) {
     const stored = await store.loadRun(tenant, runId);
     if (stored === null) return false;
     const content = await store.loadRequest(tenant, runId);
     if (content === null) return false;
-    const next = forgetRun(stored, await digestFn(content), keepMs, now);
+    const next = forget(stored, await requestDigest(content));
     if (next === null) return false;
     try {
-      await store.forgetRun(tenant, next, rows);
+      await store.forgetRun(tenant, next, await rows(stored));
       return true;
     } catch (error) {
       if (error instanceof StoreConflictError) continue;
@@ -607,12 +715,16 @@ export function writeExtensionRows(
   return store.commit(tenant, { runs: [], checks, rows });
 }
 
-/** Writes extension rows together with an installation mailbox notification in one transaction. */
+/**
+ * Writes a row, together with other checked and changed rows, and tells an installation about it.
+ * `version` is the id of the message.
+ */
 export function tellExtensionRow(
   store: RunStore,
   tenant: TenantId,
-  mail: Mail,
+  installation: InstallationId,
   row: RowChange,
+  message: { readonly version: string; readonly attempt?: AttemptId },
   checks: readonly RowCheck[] = [],
   extraRows: readonly RowChange[] = [],
 ): Promise<void> {
@@ -620,6 +732,6 @@ export function tellExtensionRow(
     runs: [],
     checks,
     rows: [row, ...extraRows],
-    mail,
+    mail: { installation, mail: { area: row.area, key: row.key, ...message } },
   });
 }

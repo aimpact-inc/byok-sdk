@@ -26,6 +26,7 @@ describe('openPluginsStore', () => {
           version: '1.0.0',
           directory: path.join(root, 'host', 'plugins', 'demo', 'v1'),
           enabled: false,
+          digest: 'sha256:demo',
           servers: [{ name: 'docs', url: 'https://docs.example/mcp', auth: 'oauth' }],
           problems: [{ component: 'mcp', id: 'legacy', code: 'mcp_unsupported_headers', message: 'headers unsupported' }],
         },

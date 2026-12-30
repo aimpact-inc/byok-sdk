@@ -14,7 +14,8 @@ import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import type { Session } from '@byok-sdk/runtime';
 import { testExecutionScratch, testScratchRoot } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
-import { startRealServer, submitAgentTask } from '../../../../device/src/__tests__/fixtures/real-server';
+import { conclusionOf, submitAgentRun, waitForTerminal } from '../../../../device/src/__tests__/fixtures/agent-run';
+import { findMachine, startRealServer } from '../../../../device/src/__tests__/fixtures/real-server';
 import { testAgentHomeConfig } from '../../../../device/src/__tests__/fixtures/test-agent';
 import {
   absent, baseEnv, check, contractTarget, createSandbox, credentialFiles, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth, expectDetectedVersion,
@@ -323,24 +324,18 @@ defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.exp
         }
         console.log(`agy.workerExitStart evidence (${target.mode} ${target.expectedVersion}): ${JSON.stringify(evidence)}`);
       })],
-  'agy.workerExitHost': ['a real agy worker-exit start failure reaches the Host through Daemon and Server as retryable runtime_exited',
+  'agy.workerExitHost': ['a real agy worker-exit start failure reaches the Host through the Daemon as retryable runtime_exited',
     process.platform !== 'linux'
       ? skip('worker discovery reads Linux /proc/<pid>/task/*/children')
       : check(async () => {
         const result = await observeWorkerExitAtHost();
         console.log(`agy.workerExitHost evidence (${target.mode} ${target.expectedVersion}): ${JSON.stringify({
           attempts: result.attempts, shortWordingObserved: result.shortWordingObserved, killed: result.killed,
-          hostResult: result.hostResult, terminalType: result.terminalType, terminalPayload: result.terminalPayload,
+          conclusion: result.conclusion, terminal: result.terminal,
         })}`);
         expect(result.killed.length, 'no --worker child was observed under antigravity acp').toBeGreaterThan(0);
-        expect(result.hostResult).toMatchObject({
-          state: 'Failed',
-          retryable: true,
-          failure: { class: 'runtime_exited' },
-          reason: expect.stringMatching(OAR_MATCHED_WORKER_EXIT),
-        });
-        expect(result.terminalType).toBe('task.fail');
-        expect(result.terminalPayload).toMatchObject({
+        expect(result.conclusion).toEqual({ kind: 'failed', reason: expect.stringMatching(OAR_MATCHED_WORKER_EXIT) });
+        expect(result.terminal).toMatchObject({
           executor: { id: 'agy' },
           retryable: true,
           failure: { class: 'runtime_exited' },
@@ -579,27 +574,17 @@ async function observeWorkerExitAtHost() {
         const record = await daemonInstance.pair((await server.createPairingCode()).code);
         await daemonInstance.start();
         await vi.waitFor(async () => {
-          expect((await server.byok.machines.list()).find(machine => machine.deviceId === record.deviceId)?.connected).toBe(true);
+          expect(await findMachine(server, record.deviceId)).toMatchObject({ connected: true, harnesses: [{ id: 'agy' }] });
         }, { timeout: 30_000 });
-        const taskId = await submitAgentTask(server, {
-          taskId: `agy-worker-exit-host-task-${attempt}`,
-          deviceId: record.deviceId,
-          instruction: 'Reply.',
-          target: AGY_TARGET,
-        });
-        const hostResult = await vi.waitFor(async () => {
-          const snapshot = await server.byok.tasks.get(taskId);
-          expect(snapshot?.state).toBe('Failed');
-          return snapshot!.result!;
-        }, { timeout: 30_000 });
-        const terminal = await server.byok.tasks.deviceTerminal(taskId);
+        const submitted = await submitAgentRun(server.host, { deviceId: record.deviceId, instruction: 'Reply.', target: AGY_TARGET });
+        const terminal = await waitForTerminal(server.host, submitted.attempt, 'task.fail', 30_000);
+        const conclusion = await conclusionOf(server.host, submitted.run);
         await tracker.stop();
-        const shortRace = hostResult.failure?.class === 'unknown'
-          && hostResult.retryable === true
-          && typeof hostResult.reason === 'string'
-          && OAR_UNMATCHED_SHORT_WORKER_EXIT.test(hostResult.reason);
+        const shortRace = terminal.failure?.class === 'unknown'
+          && terminal.retryable
+          && OAR_UNMATCHED_SHORT_WORKER_EXIT.test(terminal.reason);
         if (shortRace && attempt < MAX_WORKER_EXIT_ATTEMPTS) {
-          shortWordingObserved.push(hostResult.reason!);
+          shortWordingObserved.push(terminal.reason);
           continue;
         }
         return {
@@ -607,9 +592,8 @@ async function observeWorkerExitAtHost() {
           shortWordingObserved,
           killed: tracker.killed,
           observedProcesses: tracker.observedProcesses(),
-          hostResult,
-          terminalType: terminal?.envelope.type,
-          terminalPayload: terminal?.envelope.payload,
+          conclusion,
+          terminal,
         };
       } finally {
         await tracker.stop();

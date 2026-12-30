@@ -3,17 +3,20 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type { DingtalkRobotAuth } from '../../bridge/domains/dingtalk-robot.ts';
 import type { WecomRobotAuth } from '../../bridge/domains/wecom-robot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { imRobotPushCapabilities } from './capability.ts';
-import { assertValidDingtalkRegistrationSource, DINGTALK_TOPIC_ROBOT_MESSAGE, type StreamWebSocketLike } from './dingtalk-client.ts';
+import {
+  assertValidDingtalkRegistrationSource, createDingtalkRobotPushPort, DINGTALK_TOPIC_ROBOT_MESSAGE, DingtalkRobotClient, type StreamWebSocketLike,
+} from './dingtalk-client.ts';
 import { DINGTALK_ROBOT_SECRET_NAME, DingtalkRobotService } from './dingtalk-service.ts';
 import { createDingtalkRobotDomain, createImPushDomain, createWecomRobotDomain } from './domain.ts';
+import { createFeishuPushPort } from './feishu-port.ts';
 import { ImPushOutbox } from './outbox.ts';
-import { WECOM_EVENT_DISCONNECTED, WECOM_WS_CMD, wecomFetchAuthSignature } from './wecom-client.ts';
+import type { ChannelPort } from './port.ts';
+import { WECOM_EVENT_DISCONNECTED, WECOM_WS_CMD, WecomConversationRateLimiter, wecomFetchAuthSignature, WecomRobotClient } from './wecom-client.ts';
 import { WECOM_ROBOT_SECRET_NAME, WecomRobotService } from './wecom-service.ts';
 
 class FakeStreamWebSocket implements StreamWebSocketLike {
@@ -957,5 +960,82 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     resolveDtGate();
     expect(await dtProbePromise).toEqual({ state: 'none' });
     expect(dt.view()).toEqual({ state: 'none' });
+  });
+});
+
+describe('What a platform says about a message', () => {
+  async function outboxTo(channel: 'feishu' | 'dingtalk_robot', target: string, port: ChannelPort) {
+    const waits: number[] = [];
+    const outbox = new ImPushOutbox({
+      file: path.join(await makeTempDir(), 'im-push-outbox.json'),
+      now: () => 10_000,
+      sleep: async ms => { waits.push(ms); },
+    });
+    await outbox.open();
+    cleanups.push(() => outbox.close());
+    await outbox.enablePushRoute(channel);
+    const deliver = (deliveryId: string, text: string) => outbox.deliver({ channel, deliveryId, text, resolveTarget: async () => target, port });
+    return { deliver, waits };
+  }
+
+  it('Feishu: sends the same key again after a clear "later", another key for another message, and never again after an internal error', async () => {
+    const keys: string[] = [];
+    const answers = [
+      { ok: false, stdout: '', stderr: JSON.stringify({ ok: false, error: { code: '99991400', http_status: 429, retry_after: 1 } }) },
+      { ok: true, stdout: JSON.stringify({ ok: true, data: { message_id: 'om_2' } }), stderr: '' },
+      { ok: true, stdout: JSON.stringify({ ok: true, data: { message_id: 'om_3' } }), stderr: '' },
+      { ok: false, stdout: '', stderr: JSON.stringify({ ok: false, error: { code: 2200, message: 'internal error' } }) },
+    ];
+    const { deliver, waits } = await outboxTo('feishu', 'ou_owner', createFeishuPushPort(async input => {
+      keys.push(input.idempotencyKey);
+      return answers[keys.length - 1]!;
+    }));
+
+    expect(await deliver('one', 'Identical body')).toMatchObject({ state: 'accepted', attempts: 2, platformMessageId: 'om_2' });
+    expect(waits).toEqual([1_000]);
+    expect(await deliver('two', 'Identical body')).toMatchObject({ state: 'accepted', attempts: 1 });
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+    expect(keys[0]!.length).toBeLessThanOrEqual(50);
+
+    expect(await deliver('three', 'Third body')).toMatchObject({ state: 'unknown', attempts: 1 });
+    expect(await deliver('three', 'Third body')).toMatchObject({ state: 'unknown', attempts: 1 });
+    expect(keys).toHaveLength(4);
+  });
+
+  it('DingTalk: waits when it is told to, stops at an unknown person, and never sends again after a server error', async () => {
+    const answers = [
+      () => Response.json({ processQueryKey: 'pqk-fc', flowControlledStaffIdList: ['staff-1'] }),
+      () => Response.json({ processQueryKey: 'pqk-ok' }),
+      () => Response.json({ invalidStaffIdList: ['staff-1'] }),
+      () => Response.json({ message: 'upstream error' }, { status: 500 }),
+    ];
+    let calls = 0;
+    const client = new DingtalkRobotClient({
+      fetch: async url => new URL(String(url)).pathname === '/v1.0/oauth2/accessToken'
+        ? Response.json({ accessToken: 'tok-1', expireIn: 7_200 })
+        : answers[calls++]!(),
+    });
+    const { deliver } = await outboxTo('dingtalk_robot', 'staff-1',
+      createDingtalkRobotPushPort(client, async () => ({ clientId: 'ding-app-1', clientSecret: 'ding-secret-1' })));
+
+    expect(await deliver('one', 'First')).toMatchObject({ state: 'accepted', attempts: 2, platformMessageId: 'pqk-ok' });
+    expect(await deliver('two', 'Second')).toMatchObject({ state: 'rejected', attempts: 1, code: 'invalid_staff_id' });
+    expect(await deliver('three', 'Third')).toMatchObject({ state: 'unknown', attempts: 1 });
+    expect(await deliver('three', 'Third')).toMatchObject({ state: 'unknown', attempts: 1 });
+    expect(calls).toBe(4);
+  });
+
+  it('WeCom: takes 30 messages a minute for each conversation, and its ping has no body', () => {
+    let now = 1_700_000_000_000;
+    const limiter = new WecomConversationRateLimiter({ now: () => now });
+    for (let i = 0; i < 30; i += 1) expect(limiter.tryConsume('owner')).toEqual({ allowed: true });
+    expect(limiter.tryConsume('owner')).toEqual({ allowed: false, retryAfterMs: 60_000 });
+    expect(limiter.tryConsume('other')).toEqual({ allowed: true });
+    now += 60_001;
+    expect(limiter.tryConsume('owner')).toEqual({ allowed: true });
+    const ping = new WecomRobotClient().buildPingFrame().frame;
+    expect(ping).toMatchObject({ cmd: 'ping' });
+    expect('body' in ping).toBe(false);
   });
 });

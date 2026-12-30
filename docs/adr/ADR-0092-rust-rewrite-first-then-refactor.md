@@ -11,6 +11,7 @@ appliesTo:
 > **来源**：owner 在 2026-12-23 的裁定，记录在 [aimpact-inc/byok-sdk#3471](https://github.com/aimpact-inc/byok-sdk/pull/3471)。Rust 版的计划见 [aimpact-inc/byok-rust 的 plan.md](https://github.com/aimpact-inc/byok-rust/blob/main/docs/plan.md)，替换顺序见它的 [ADR-0001](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0001-new-repository-and-replacement-order.md)，带回本仓的做法见 [ADR-0007](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0007-carry-results-back.md)。
 > **修订**：[产品方向](../product-direction.zh-CN.md) S7 “沿用 TypeScript Host” 的建议。它现在只描述 Rust 版通过下游验收之前的 TS 版。
 > **被修订**：2026-12-24 由 [ADR-0094](ADR-0094-align-with-rust.md) 修订第 1 节第 2、4、5 条、第 4 节和第 5 节。两个版本都长期维护，公开 API 和 ADR 也以 Rust 版为准，Salesko 的协调端换成 Rust 版。
+> **修订**（2026-12-29，[ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 7 条）：§1 第 5 条不再成立，Bot 协作的规则以 Rust 版为准。
 
 ## 1. 决定
 

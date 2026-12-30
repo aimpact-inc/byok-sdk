@@ -37,7 +37,7 @@ export function dataTableSourceRegistry(store: Pick<HostStore, 'widgetSource'>):
     resolve: (source, scope) => {
       const widgetId = widgetIdOf(source.binding);
       if (widgetId === undefined) return { ok: false, rule: 'source_ref_binding' };
-      const widget = store.widgetSource(scope.botId, widgetId);
+      const widget = store.widgetSource(scope.botId, widgetId, scope.clearedAt);
       if (!widget) return { ok: false, rule: 'source_ref_not_found' };
       if (widget.turnId !== scope.turnId) return { ok: false, rule: 'source_ref_other_turn' };
       if (widget.folded) return { ok: false, rule: 'source_ref_folded' };

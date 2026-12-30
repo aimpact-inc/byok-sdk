@@ -103,11 +103,11 @@ function settingsShell(
         if (method === "bot.library") return { botId: params?.botId, threads: [] };
         if (method === "board.view") return { bots: [RETURNING_BOT], roles: [FIRST_ROLE], models: MODELS, groups: [], needsYou: 0, busy: false, deviceName: "Studio Mac" };
         if (method === "settings.device") return options.device ? options.device(params) : DEVICE;
-        if (method === "settings.get") return { dreaming: (options.dreaming ?? (() => ({ enabled: true, models: ["m1"] })))(), nextPrompt: { enabled: true } };
+        if (method === "settings.get") return { dreaming: (options.dreaming ?? (() => ({ models: ["m1"] })))(), nextPrompt: { enabled: true } };
         if (method === "settings.setDreaming") return options.save?.(params) ?? { dreaming: params, nextPrompt: { enabled: true } };
         if (method === "settings.setNextPrompt") {
           if (options.nextPromptFails) throw Object.assign(new Error("disk full"), { code: "method_failed" });
-          return { dreaming: { enabled: true, models: ["m1"] }, nextPrompt: params };
+          return { dreaming: { models: ["m1"] }, nextPrompt: params };
         }
         if (method === "settings.loginItem") return { supported: true, enabled: false };
         if (method === "settings.toolsets") return { revision: "revision-1", toolsets: [] };
@@ -669,7 +669,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     let reads = 0;
     const dreaming = () => {
       if (++reads === 1) throw Object.assign(new Error("Host busy"), { code: "host_unavailable" });
-      return { enabled: true, models: ["m1"] };
+      return { models: ["m1"] };
     };
     const app = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 900, modules: settingsShell(calls, { dreaming }) });
     await app.keyboard.press("mod+,");
@@ -1511,30 +1511,27 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(broken.accessibility("id:settings-next-prompt-switch")?.checked).toBe("true");
   });
 
-  test("the switch and the AI picker save the moment they change; the models come from the shared board.view", async () => {
+  test("the AI that tidies saves the moment it changes, and has no switch; the models come from the shared board.view", async () => {
     const calls: Call[] = [];
     const app = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 900, modules: settingsShell(calls) });
     const saved = () => calls.filter((call) => call.method === "settings.setDreaming").map((call) => call.params);
     await app.keyboard.press("mod+,");
     await app.waitFor("id:settings-dreaming-form");
-    expect(app.accessibility("id:settings-dreaming-switch")?.checked).toBe("true");
+    // Whether a Bot tidies its memory is a setting of the Bot.
+    expect(app.shows("id:settings-dreaming-switch")).toBe(false);
     expect(app.shows("id:settings-dreaming-model >> text:Pi › Model One")).toBe(true);
 
     await app.press("id:settings-dreaming-model");
     await app.press("role:option[Model Two]");
     await app.waitFor("id:settings-dreaming-result");
-    expect(saved()).toEqual([{ enabled: true, models: ["m2"] }]);
+    expect(saved()).toEqual([{ models: ["m2"] }]);
     await app.waitFor("id:settings-dreaming-model >> text:Pi › Model Two");
 
     await app.press("id:settings-dreaming-model");
     await app.press("role:option[Each Bot’s own AI]");
     await app.waitUntil(() => saved().length === 2);
-    expect(saved()[1]).toEqual({ enabled: true, models: [] });
+    expect(saved()[1]).toEqual({ models: [] });
 
-    await app.press("id:settings-dreaming-switch");
-    await app.waitUntil(() => saved().length === 3);
-    expect(saved()[2]).toEqual({ enabled: false, models: [] });
-    await app.waitFor("id:settings-dreaming-model", { state: "gone" });
     // A save keeps the form: no new settings read.
     expect(count(calls, "settings.get")).toBe(1);
     expect(count(calls, "settings.device")).toBe(0);
@@ -1547,7 +1544,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       platform: "macos",
       width: 1280,
       height: 900,
-      modules: settingsShell(calls, { dreaming: () => ({ enabled: true, models: ["gone", "m1"] }) }),
+      modules: settingsShell(calls, { dreaming: () => ({ models: ["gone", "m1"] }) }),
     });
     await app.keyboard.press("mod+,");
     await app.waitFor("id:settings-dreaming-model >> text:gone (no longer available)");
@@ -1556,13 +1553,13 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("role:option[Model One]");
     await app.waitFor("id:settings-dreaming-result");
     expect(calls.filter((call) => call.method === "settings.setDreaming").map((call) => call.params)).toEqual([
-      { enabled: true, models: ["m1"] },
+      { models: ["m1"] },
     ]);
     await app.press("id:settings-dreaming-model");
     expect(app.shows("role:option[gone (no longer available)]")).toBe(false);
   });
 
-  test("a refused save puts the switch back and says why", async () => {
+  test("a refused save puts the AI back and says why", async () => {
     const calls: Call[] = [];
     const app = await open("../../../App.tsx", {
       platform: "macos",
@@ -1576,15 +1573,16 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     });
     await app.keyboard.press("mod+,");
     await app.waitFor("id:settings-dreaming-form");
-    await app.press("id:settings-dreaming-switch");
+    await app.press("id:settings-dreaming-model");
+    await app.press("role:option[Model Two]");
     await app.waitFor("id:settings-dreaming-error");
-    expect(app.accessibility("id:settings-dreaming-switch")?.checked).toBe("true");
-    expect(app.enabled("id:settings-dreaming-switch")).toBe(true);
+    expect(app.shows("id:settings-dreaming-model >> text:Pi › Model One")).toBe(true);
+    expect(app.enabled("id:settings-dreaming-model")).toBe(true);
   });
 
   test("a save that outlives a page switch holds the remounted read until it settles", async () => {
     const calls: Call[] = [];
-    let stored: DreamingSetting = { enabled: true, models: ["m1"] };
+    let stored: DreamingSetting = { models: ["m1"] };
     let checkedWhileSaving: Promise<void> | undefined;
     const app = await open("../../../App.tsx", {
       platform: "macos",
@@ -1615,12 +1613,13 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
 
     await app.keyboard.press("mod+,");
     await app.waitFor("id:settings-dreaming-form");
-    await app.press("id:settings-dreaming-switch");
+    await app.press("id:settings-dreaming-model");
+    await app.press("role:option[Model Two]");
     await app.waitUntil(() => count(calls, "settings.setDreaming") === 1);
     await checkedWhileSaving;
     await app.waitFor("id:settings-dreaming-form");
     expect(count(calls, "settings.get")).toBe(2);
-    expect(app.accessibility("id:settings-dreaming-switch")?.checked).toBe("false");
+    expect(app.shows("id:settings-dreaming-model >> text:Pi › Model Two")).toBe(true);
   });
 
   test("a Settings view left before a running save settles sends no read once it settles", async () => {
@@ -1651,7 +1650,8 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
 
     await app.keyboard.press("mod+,");
     await app.waitFor("id:settings-dreaming-form");
-    await app.press("id:settings-dreaming-switch");
+    await app.press("id:settings-dreaming-model");
+    await app.press("role:option[Model Two]");
     await app.waitUntil(() => count(calls, "settings.setDreaming") === 1);
     await checkedWhileSaving;
     await app.wait(100);
@@ -2158,7 +2158,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
             calls.push({ method, params });
             if (method === "board.view") return { bots: [RETURNING_BOT], roles: [FIRST_ROLE], models: MODELS, groups: [], needsYou: 0, busy: false };
             if (method === "settings.device") return DEVICE;
-            if (method === "settings.get") return { dreaming: { enabled: true, models: ["m1"] }, nextPrompt: { enabled: true } };
+            if (method === "settings.get") return { dreaming: { models: ["m1"] }, nextPrompt: { enabled: true } };
             if (method === "settings.loginItem") return { supported: true, enabled: false };
             return null;
           },

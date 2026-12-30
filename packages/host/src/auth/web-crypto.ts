@@ -9,7 +9,7 @@
 import { hmacSha256Sign, sha256 as coreSha256, verifyEd25519 as coreVerifyEd25519 } from '@byok-sdk/wire/crypto';
 import type { CloudCrypto } from '@byok-sdk/store';
 
-/** Short, human-typeable pairing code alphabet — no `0/O`, no `1/I` (mirrors the reference server's). */
+/** Short, human-typeable pairing code alphabet — no `0/O`, no `1/I`. */
 const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const HEX_DIGITS = '0123456789abcdef';

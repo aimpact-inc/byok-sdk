@@ -1,11 +1,10 @@
-// Test-only host: the embedded SDK server and the beta MCP endpoint on one loopback origin.
+// Test-only: an embedded Host and the MCP endpoint of this example on one loopback origin.
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createByokServer } from '@byok-sdk/host/node';
+import { openEmbeddedHost } from '@byok-sdk/host/node';
+import { MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
 import { createDaemonWithAdapters } from '@byok-sdk/device';
 import {
   type RuntimeAdapter,
@@ -18,24 +17,19 @@ import {
 } from '@byok-sdk/runtime';
 import { buildRuntimeEnvironment } from '@byok-sdk/worker';
 import {
-  type AgentRef,
   type BlobRef,
   type Envelope,
   VERSION,
   createEnvelope,
 } from '@byok-sdk/wire';
-import { policy } from '@byok-sdk/example-host-execution-core/test-support';
 import { createDeviceSimulator } from '@byok-sdk/testkit';
 import { expect, vi } from 'vitest';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { BetaLedger, createBetaMcpServer, createTaskTools } from './index';
+import { BetaLedger, Routines, createBetaMcpServer, createRoutineTools, createTaskTools } from './index';
+import { AGENT_EXECUTION_CAPABILITIES, newDirectory, policy } from './store.test-support';
 
 type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
-export const PRODUCT_ID = 'beta-b3-test';
-/** The Agent that `tasks.dispatch` test keys run their tasks as. */
-export const AGENT: Readonly<AgentRef> = { agentId: 'main', profileRevision: '1' };
-/** The durable device capabilities the SDK requires before it submits a fresh Agent execution. */
-export const AGENT_EXECUTION_CAPABILITIES = ['agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session'];
+export const PRODUCT_ID = 'mcp-example-test';
 export const cleanup: Array<() => void | Promise<void>> = [];
 
 /** A scripted coding agent behind the public RuntimeAdapter contract. Tests emit its events. */
@@ -83,56 +77,61 @@ export class FakeRuntime implements RuntimeAdapter {
 }
 
 export async function openHost(options: { now?: () => number } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'b3-')); cleanup.push(() => rmSync(root, { recursive: true, force: true }));
-  const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 200 });
+  const root = newDirectory(cleanup);
+  const host = await openEmbeddedHost({ productId: PRODUCT_ID, path: join(root, 'host.sqlite'), keepMs: MIN_RUN_KEEP_MS, longPollHoldMs: 200 });
   let mcp: ReturnType<typeof createBetaMcpServer> | undefined;
   const http = serve({ hostname: '127.0.0.1', port: 0,
     fetch: request => {
-      if (mcp) {
-        let pathname: string;
-        try { pathname = new URL(request.url).pathname; }
-        catch { return new Response('Invalid request URL', { status: 400 }); }
-        if (pathname === '/mcp') return mcp.fetch(request);
-      }
-      return server.hono.fetch(request);
+      let pathname: string;
+      try { pathname = new URL(request.url).pathname; }
+      catch { return new Response('Invalid request URL', { status: 400 }); }
+      return mcp && pathname === '/mcp' ? mcp.fetch(request) : host.fetch(request);
     } });
   if (!http.listening) await new Promise<void>(resolve => http.once('listening', resolve));
   const address = http.address(); if (!address || typeof address === 'string') throw new Error('Missing HTTP address');
   const origin = `http://127.0.0.1:${address.port}`;
-  const ledger = new BetaLedger(join(root, 'beta.sqlite'), 'tenant-b3', { tasks: server.tasks, ...(options.now ? { now: options.now } : {}) });
-  const endpoint = createBetaMcpServer({ ledger, origin, serverInfo: { name: 'B3 test host', version: '1' },
-    tools: createTaskTools({ sdk: server, ledger, egressPolicy: policy, blobBaseUrl: origin, statusPollMs: 20 }) });
+  const ledger = new BetaLedger(host, options);
+  const routines = new Routines({ host, ledger, waitMs: 60_000, lateAfterMs: 60_000 });
+  const endpoint = createBetaMcpServer({ ledger, origin, serverInfo: { name: 'Test host', version: '1' }, tools: [
+    ...createTaskTools({ host, ledger, egressPolicy: policy, blobBaseUrl: origin }),
+    ...createRoutineTools({ host, ledger, routines, egressPolicy: policy }),
+  ] });
   mcp = endpoint;
+  host.wake(routines);
   cleanup.push(async () => {
     endpoint.close(); if ('closeAllConnections' in http) http.closeAllConnections();
-    await new Promise<void>(resolve => http.close(() => resolve())); await server.close(); ledger.close();
+    await new Promise<void>(resolve => http.close(() => resolve())); await host.close();
   });
-  return { root, server, ledger, origin, url: new URL('/mcp', origin) };
+  return { root, host, ledger, routines, origin, url: new URL('/mcp', origin) };
 }
 export type Host = Awaited<ReturnType<typeof openHost>>;
 
-/** The real device daemon from `@byok-sdk/device`, paired to the embedded server, with the fake runtime. */
+/** The real daemon of `@byok-sdk/device`, paired with the Host, with a scripted runtime. */
 export async function openDaemonHost() {
-  const host = await openHost();
   const runtime = new FakeRuntime();
-  const daemon = createDaemonWithAdapters({ productId: PRODUCT_ID, productName: 'B3 test', deviceName: 'ci-smoke', localAgentRelease: { version: '0.0.0-test' },
-    serverUrl: host.origin, storeDir: join(host.root, 'sdk'),
-    agentHome: { hostStorageRoot: join(host.root, 'homes') }, agentEgress: { policy } },
-  [runtime], { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
+  const opened = await withDaemon(runtime);
+  runtime.diagnostics = opened.diagnostics;
+  return { ...opened, runtime };
+}
+export async function withDaemon(adapter: RuntimeAdapter) {
+  const opened = await openHost();
+  const daemon = createDaemonWithAdapters({ productId: PRODUCT_ID, productName: 'MCP example test', deviceName: 'ci-smoke', localAgentRelease: { version: '0.0.0-test' },
+    serverUrl: opened.origin, storeDir: join(opened.root, 'sdk'),
+    agentHome: { hostStorageRoot: join(opened.root, 'homes') }, agentEgress: { policy } },
+  [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
   const events: unknown[] = [];
   const unsubscribe = daemon.subscribe(event => events.push(event)); cleanup.push(unsubscribe);
-  runtime.diagnostics = () => ({ events, status: daemon.status() });
-  const { deviceId } = await daemon.pair((await host.server.pairing.createPairingCode({ productId: PRODUCT_ID })).code);
+  const { deviceId } = await daemon.pair((await opened.host.createPairingCode()).code);
   await daemon.start(); cleanup.push(() => daemon.stop());
   await vi.waitFor(() => expect(daemon.status().lifecycle).toEqual({ phase: 'running', connection: 'open' }), { timeout: 3000, interval: 20 });
-  return { ...host, daemon, runtime, deviceId };
+  return { ...opened, daemon, deviceId, diagnostics: (): unknown => ({ events, status: daemon.status() }) };
 }
 
-/** The testkit device simulator over HTTP, for terminals the real daemon does not produce (artifactRefs). */
+/** The device simulator of the testkit over HTTP, for reports that the real daemon does not send (`artifactRefs`). */
 export async function openSimulatorHost(options: { now?: () => number; capabilities?: string[] } = {}) {
-  const host = await openHost(options);
-  const device = await createDeviceSimulator({ baseUrl: host.origin });
-  const session = await device.pair((await host.server.pairing.createPairingCode({ productId: PRODUCT_ID })).code);
+  const opened = await openHost(options);
+  const device = await createDeviceSimulator({ baseUrl: opened.origin });
+  const session = await device.pair((await opened.host.createPairingCode()).code);
   const send = async (envelope: Envelope) => {
     const response = await device.request({ method: 'POST', path: '/byok/messages', body: { messages: [envelope] } });
     expect(response).toMatchObject({ status: 200, body: { accepted: 1 } });
@@ -143,20 +142,20 @@ export async function openSimulatorHost(options: { now?: () => number; capabilit
   const uploadBlob = async (content: Buffer, contentType: string): Promise<BlobRef> => {
     const contentHash = `sha256:${createHash('sha256').update(content).digest('hex')}`;
     const headers = { authorization: `Bearer ${session.accessToken}`, 'idempotency-key': contentHash };
-    const created = await fetch(`${host.origin}/byok/blobs`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+    const created = await fetch(`${opened.origin}/byok/blobs`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify({ size: content.length, contentType, contentHash }) });
     expect(created.status).toBe(200);
     const { blobId, uploadUrl } = await created.json() as { blobId: string; uploadUrl: string };
-    expect((await fetch(`${host.origin}${uploadUrl}`, { method: 'PUT', body: content })).status).toBe(204);
-    expect((await fetch(`${host.origin}/byok/blobs/${blobId}/finalize`, { method: 'POST', headers })).status).toBe(204);
+    expect((await fetch(`${opened.origin}${uploadUrl}`, { method: 'PUT', body: content })).status).toBe(204);
+    expect((await fetch(`${opened.origin}/byok/blobs/${blobId}/finalize`, { method: 'POST', headers })).status).toBe(204);
     return { blobId, contentHash, size: content.length, contentType };
   };
-  return { ...host, deviceId: session.deviceId, send, uploadBlob };
+  return { ...opened, deviceId: session.deviceId, send, uploadBlob };
 }
 
 export async function connect(host: Pick<Host, 'url'>, token: string): Promise<Client> {
   const transport = new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } });
-  const client = new Client({ name: 'standard-b3-client', version: '1' }, { capabilities: {}, supportedProtocolVersions: ['2025-11-25'] });
+  const client = new Client({ name: 'standard-client', version: '1' }, { capabilities: {}, supportedProtocolVersions: ['2025-11-25'] });
   await client.connect(transport); cleanup.push(async () => { await client.close(); });
   return client;
 }

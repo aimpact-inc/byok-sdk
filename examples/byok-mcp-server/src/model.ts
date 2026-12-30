@@ -40,7 +40,7 @@ export interface KeyInfo extends Omit<KeySpec, 'quota'> {
   readonly createdAt: number;
   readonly revokedAt?: number;
 }
-/** The ledger recognizes the actual authenticated object, not these public fields. */
+/** The ledger knows a caller by the object that `authenticate` returned, not by these fields. */
 export interface Caller extends KeyInfo {}
 export interface TaskArguments {
   runtime: RuntimeId;
@@ -49,27 +49,6 @@ export interface TaskArguments {
   toolsets?: readonly string[];
   resultSchema?: Readonly<Record<string, Json>>;
   clientRequestId?: string;
-}
-export interface TaskBinding {
-  readonly deviceId: string;
-  readonly agentRef?: Readonly<AgentRef>;
-  readonly arguments: Readonly<TaskArguments>;
-}
-export interface TaskReservation {
-  readonly taskId: string;
-  readonly keyId: string;
-  readonly binding: TaskBinding;
-  readonly createdAt: number;
-  readonly slotReleased: boolean;
-  readonly deduplicated: boolean;
-}
-export interface RoutineReservation {
-  readonly routineId: string;
-  readonly keyId: string;
-  readonly localId: string;
-  readonly createdAt: number;
-  readonly slotReleased: boolean;
-  readonly deduplicated: boolean;
 }
 export interface QuotaSnapshot {
   runningTasks: number;
@@ -115,13 +94,13 @@ export function snapshotJsonObject(value: unknown): Record<string, unknown> {
   }
 }
 
-export function keySpec(value: unknown, stored = false): Omit<KeySpec, 'quota'> & { quota: Quota } {
+export function keySpec(value: unknown): Omit<KeySpec, 'quota'> & { quota: Quota } {
   const input = snapshotJsonObject(value);
-  keys(input, ['label', 'scopes', 'deviceIds', 'runtimes', 'agentRef', 'quota'], ['label', 'scopes', 'deviceIds', 'runtimes', ...(stored ? ['quota'] : [])]);
+  keys(input, ['label', 'scopes', 'deviceIds', 'runtimes', 'agentRef', 'quota'], ['label', 'scopes', 'deviceIds', 'runtimes']);
   const quota = { ...DEFAULT_QUOTA };
   if (input.quota !== undefined) {
     const proposed = object(input.quota);
-    keys(proposed, Object.keys(quota), stored ? Object.keys(quota) : []);
+    keys(proposed, Object.keys(quota), []);
     for (const name of Object.keys(quota) as Array<keyof Quota>) {
       const limit = proposed[name];
       if (limit === undefined) continue;

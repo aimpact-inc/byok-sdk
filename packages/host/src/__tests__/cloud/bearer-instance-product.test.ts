@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 import type { Clock } from '@byok-sdk/store';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';
-import { PRODUCT_ID, TENANT_A, createHarness, type CloudHarness, type PairedDevice } from './support/harness';
+import { PRODUCT_ID, TENANT_A, createAppHarness, type AppHarness, type PairedDevice } from './support/harness';
 
 const OTHER_PRODUCT_ID = 'other-product';
 
@@ -34,7 +34,7 @@ interface RouteAnswer {
 }
 
 /** The three bearer-authed route classes a device actually reaches: read, write, and reserve. */
-async function bearerRoutes(harness: CloudHarness, authorization: string, key: string): Promise<readonly RouteAnswer[]> {
+async function bearerRoutes(harness: AppHarness, authorization: string, key: string): Promise<readonly RouteAnswer[]> {
   const bytes = new TextEncoder().encode('hello');
   const events = await harness.json('/byok/events?cursor=0', { headers: { authorization } });
   const messages = await harness.json('/byok/messages', {
@@ -60,7 +60,7 @@ function bearer(device: PairedDevice): string {
 
 describe('instance-product bearer (GAP-6)', () => {
   it('refuses a cross-product device on every bearer-authed route when the instance declares its product', async () => {
-    const harness = createHarness({ instanceProductId: PRODUCT_ID });
+    const harness = createAppHarness({ instanceProductId: PRODUCT_ID });
     // Genuinely paired, genuinely signed by this deployment's own signer,
     // token and row in perfect agreement — and for another product.
     const foreign = await harness.pairDevice(TENANT_A, OTHER_PRODUCT_ID);
@@ -75,7 +75,7 @@ describe('instance-product bearer (GAP-6)', () => {
   });
 
   it('answers a cross-product token and a garbage token identically', async () => {
-    const harness = createHarness({ instanceProductId: PRODUCT_ID });
+    const harness = createAppHarness({ instanceProductId: PRODUCT_ID });
     const foreign = await harness.pairDevice(TENANT_A, OTHER_PRODUCT_ID);
 
     const crossProduct = await harness.json('/byok/events?cursor=0', {
@@ -91,7 +91,7 @@ describe('instance-product bearer (GAP-6)', () => {
   });
 
   it('leaves a same-product device working on all three routes', async () => {
-    const harness = createHarness({ instanceProductId: PRODUCT_ID });
+    const harness = createAppHarness({ instanceProductId: PRODUCT_ID });
     const local = await harness.pairDevice(TENANT_A, PRODUCT_ID);
 
     for (const answer of await bearerRoutes(harness, bearer(local), 'local-reservation')) {
@@ -102,7 +102,7 @@ describe('instance-product bearer (GAP-6)', () => {
   it('rejects a token minted for a third product even when the instance product is one the tenant has devices for', async () => {
     const clock: Clock = { now: () => new Date() };
     const signer = createHmacTokenSigner(new Uint8Array(32).fill(11), clock);
-    const harness = createHarness({ instanceProductId: PRODUCT_ID, tokenSigner: signer, clock });
+    const harness = createAppHarness({ instanceProductId: PRODUCT_ID, tokenSigner: signer, clock });
     const local = await harness.pairDevice(TENANT_A, PRODUCT_ID);
 
     // Signed by this deployment's own key and naming a real, same-tenant
@@ -124,7 +124,7 @@ describe('instance-product bearer (GAP-6)', () => {
 
 describe('without an instance product, the device row stays the whole product authority', () => {
   it('accepts a cross-product device whose token and row agree, exactly as before', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const foreign = await harness.pairDevice(TENANT_A, OTHER_PRODUCT_ID);
 
     for (const answer of await bearerRoutes(harness, bearer(foreign), 'multi-product-reservation')) {
@@ -135,7 +135,7 @@ describe('without an instance product, the device row stays the whole product au
   it('still refuses a token whose product disagrees with the row it names', async () => {
     const clock: Clock = { now: () => new Date() };
     const signer = createHmacTokenSigner(new Uint8Array(32).fill(13), clock);
-    const harness = createHarness({ tokenSigner: signer, clock });
+    const harness = createAppHarness({ tokenSigner: signer, clock });
     const device = await harness.pairDevice(TENANT_A, PRODUCT_ID);
 
     const forged = await signer.sign(
@@ -151,7 +151,7 @@ describe('without an instance product, the device row stays the whole product au
   });
 
   it('serves several products in one tenant off the same instance', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const first = await harness.pairDevice(TENANT_A, PRODUCT_ID);
     const second = await harness.pairDevice(TENANT_A, OTHER_PRODUCT_ID);
 

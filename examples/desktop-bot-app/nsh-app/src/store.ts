@@ -377,9 +377,12 @@ export {
   saveNextPrompt,
   saveProviders,
   scanAgentTools,
+  setBotDreaming,
   setPluginEnabled,
   setThreadModel,
+  startBotDreaming,
   threadModel,
+  type TidyNight,
   updateLoginItem,
 } from "./store/settings.ts";
 

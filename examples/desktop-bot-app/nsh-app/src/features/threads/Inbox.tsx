@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { formatAgo, formatNumber, t, tCount } from "../../i18n.ts";
 import type { ThreadApproval, ThreadSummary } from "../../../../src/host/threads/project.ts";
 import type { InboxReview } from "../../../../src/host/conversation/types.ts";
-import type { Undoability } from "../../../../src/host/task-links.ts";
+import type { Undoability } from "../../../../src/host/conversation/card-types.ts";
 import { errorText } from "../../statusCopy.ts";
 import { actOnItem, botById, decideCard, itemActionDraft, markThreadViewed, openThread, reloadBoardView, reviewThread, setItemActionValues } from "../../store.ts";
 import { approvalDecisionControl } from "../conversation/decision.ts";
@@ -29,7 +29,7 @@ export type InboxEntry =
       readonly options: readonly { readonly id: string; readonly label: string }[]; readonly recommended?: string;
       /** Whether the choice can be undone, when the Bot asked one (ADR-0082). */
       readonly undoable?: boolean;
-      /** When K8 answers it with `fallback`, if it expires. */
+      /** When it answers itself with `fallback`, if it expires. */
       readonly expiresAt?: number; readonly fallback?: string }
   | { readonly kind: "card"; readonly key: string; readonly thread: ThreadSummary; readonly cardId: string; readonly summary: string; readonly undoability: Undoability }
   | { readonly kind: "approval"; readonly key: string; readonly thread: ThreadSummary; readonly approval: ThreadApproval }

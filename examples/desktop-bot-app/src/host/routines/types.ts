@@ -1,9 +1,6 @@
 import type { OperationInspection } from '@byok-sdk/host';
 
-/**
- * Pure-data routine authorization and dry-run bridge types (Node-free so renderer/bridge bundles stay platform-neutral).
- * Matches the frozen #3214 / Bridge 32 contract.
- */
+/** What a routine may read when nobody is there to ask, as the bridge carries it. Only types, because the window imports them. */
 export type RoutineGrantStatus = 'granted' | 'revoked';
 
 export type RoutineGrantDenialCode =
@@ -61,7 +58,8 @@ export interface RoutineDryRunResult {
   readonly dryRun: true;
   readonly botId: string;
   readonly routineId: string;
-  readonly definitionVersion: number;
+  /** Digest of the text and the times of the routine. */
+  readonly definitionDigest: string;
   readonly routineLifecycle: 'active' | 'paused' | 'completed';
   readonly extensionId: string;
   readonly operationId: string;
@@ -87,8 +85,9 @@ export interface RoutineGrantView {
   readonly routineId: string;
   readonly extensionId: string;
   readonly operationId: string;
-  readonly definitionVersion: number;
-  readonly currentDefinitionVersion: number;
+  /** Digest of the text and the times of the routine. */
+  readonly definitionDigest: string;
+  readonly currentDefinitionDigest: string;
   readonly bindingDigest: string;
   readonly currentBindingDigest: string;
   readonly scopeSummary: string;
@@ -105,7 +104,7 @@ export interface SetRoutineGrantParams {
   readonly extensionId: string;
   readonly operationId: string;
   readonly status: RoutineGrantStatus;
-  readonly expectedDefinitionVersion: number;
+  readonly expectedDefinitionDigest: string;
   readonly expectedBindingDigest: string;
   readonly expectedGrantRevision: number;
 }

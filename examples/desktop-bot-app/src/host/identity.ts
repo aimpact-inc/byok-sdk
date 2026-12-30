@@ -13,7 +13,7 @@ const PROFILE = /^[a-z0-9][a-z0-9-]{0,31}$/u;
 export interface HostIdentity {
   /** `undefined` for the default profile. */
   readonly profile: string | undefined;
-  /** `resolveHostLayout` input, the daemon `productId` (device enrollment) and the K8 ledger tenant. */
+  /** `resolveHostLayout` input, the daemon `productId` (device enrollment) and the tenant of the Host. */
   readonly storageProductId: string;
   readonly storageName: string;
   /** Every `platformSecretStore` of this Host; `undefined` keeps the SDK default prefix. */

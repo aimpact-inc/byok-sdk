@@ -1,11 +1,13 @@
-import type { EmbeddedBlobAccess } from '@byok-sdk/store';
 import { ByokCloudError } from '@byok-sdk/store';
-import { INPUT_IMAGE_REF_ERROR } from './input-image-ref-error.js';
 import { ByokCoreError, type TenantId, isCoreError } from '@byok-sdk/kernel';
 import { type InputImageBlobRef } from '@byok-sdk/wire';
-import { InputImageBlobRefSchema, MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
+import { InputImageBlobRefSchema } from '@byok-sdk/wire/internal';
 import type { FacadeStoreComposition } from '@byok-sdk/store/sqlite';
-import type { UploadInputImage } from './types.js';
+
+export interface UploadInputImage {
+  readonly bytes: Uint8Array;
+  readonly contentType: InputImageBlobRef['mediaType'];
+}
 
 export function createImageUploads(composition: FacadeStoreComposition, tenant: TenantId, maxBytes: number) {
   let uploader: Promise<ReturnType<typeof import('./input-image-upload.js').createImageUploader>> | undefined;
@@ -32,27 +34,16 @@ export function createImageUploads(composition: FacadeStoreComposition, tenant: 
       return await (await uploader)(snapshot, contentType);
     } catch (cause) {
       if (isCoreError(cause)) throw cause;
-      throw new InputImageUploadError('blob_upload_failed', { cause });
+      throw new InputImageUploadError({ cause });
     }
   };
 }
 
 export class InputImageUploadError extends Error {
-  constructor(readonly code: 'server_closed' | 'blob_upload_failed', options?: ErrorOptions) {
-    super(code === 'server_closed' ? 'The server is closing.' : 'The server could not store the input image.', options);
-    this.name = 'InputImageUploadError';
-  }
-}
+  readonly code = 'blob_upload_failed';
 
-export async function assertEmbeddedInputImages(access: EmbeddedBlobAccess, tenant: TenantId,
-  images: readonly InputImageBlobRef[], maxBlobSizeBytes: number): Promise<void> {
-  const limit = Math.min(MOST_IMAGE_BYTES, maxBlobSizeBytes);
-  for (const { blob, mediaType } of images) {
-    const stored = blob.size > 0 && blob.size <= limit ? await access.readCommitted(tenant, blob.blobId) : undefined;
-    if (stored === undefined || stored.contentHash !== blob.contentHash || stored.size !== blob.size ||
-      blob.contentType !== mediaType) {
-      throw Object.assign(new ByokCloudError('coordination_input_invalid',
-        'Input images must match committed blobs of this tenant within the image size limit.'), { [INPUT_IMAGE_REF_ERROR]: true });
-    }
+  constructor(options?: ErrorOptions) {
+    super('The Host could not store the input image.', options);
+    this.name = 'InputImageUploadError';
   }
 }

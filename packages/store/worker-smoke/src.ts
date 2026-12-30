@@ -1,8 +1,8 @@
 /**
  * The worker-smoke probe entry. Thin on purpose: one route per real data-path
- * family, each driving one store composition the way a host Worker would, plus
- * a surface probe exercising `@byok-sdk/host` and `@byok-sdk/bot-collaboration`
- * root alongside `@byok-sdk/store/postgres` in one Cloudflare Worker bundle.
+ * family, each driving one store composition the way a host Worker would. They
+ * put `@byok-sdk/host`, `@byok-sdk/bot-collaboration` and
+ * `@byok-sdk/store/postgres` into one Cloudflare Worker bundle.
  *
  * The dataplane surface under test is imported as `@byok-sdk/store/postgres`
  * (resolving via package exports to `dist/runtime.js`) — the subpath that must
@@ -15,18 +15,23 @@
  */
 import {
   createByokPool,
+  createPostgresCloudStores,
   createPostgresCoreStores,
   PostgresDeviceDirectory,
   PostgresObjectStore,
   PostgresPairingCodeStore,
+  PostgresProofReceiptRetentionAuthority,
+  PostgresRunStore,
   PostgresTruthCommitter,
   R2CloudBlobStore,
   R2ObjectMaintenanceStore,
 } from '@byok-sdk/store/postgres';
 import type { Clock, PreparedTruthWrite, StorageReservation, TruthCommitInput } from '@byok-sdk/store';
-import type { ContentHash, TenantId } from '@byok-sdk/kernel';
-import { createByokCloud, createWebCrypto } from '@byok-sdk/host';
-import { BotRowStore, botCollaborationRowCodec, teamSnapshot } from '../../bot-collaboration/dist/index.js';
+import { type ContentHash, type TenantId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { Registry } from '@byok-sdk/host/extensions';
+import { type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { Ear, Turns, Views, botId, personId, threadId } from '../../bot-collaboration/dist/index.js';
 
 interface Env {
   BYOK_PG: { connectionString: string };
@@ -112,48 +117,67 @@ async function pairingProbe(connectionString: string) {
   }
 }
 
-async function mailboxProbe(connectionString: string, env: Env) {
+/** One run from its submission to its result, over the routes that a device uses. */
+async function runProbe(connectionString: string, env: Env) {
   const pool = createByokPool({ connectionString });
   try {
     const who = tenant();
-    const deviceId = `device-${globalThis.crypto.randomUUID()}`;
-    const stores = createPostgresCoreStores({ pool, clock, objectStorage: { ...requireS3Config(env), signingClock: clock } });
-    // A limited append is admitted against the tenant's mailbox limit, so the
-    // probe seeds an entitlement the way a host would before its first offer.
-    await stores.quota.writeEntitlement(who, {
-      version: 1n,
-      hardLimitBytes: 10_000n,
-      maxObjectBytes: 5_000n,
-      maxInlineBytes: 1_000n,
-      mailboxLimitBytes: 1_000n,
-      retentionPolicyId: 'default',
+    const crypto = createWebCrypto();
+    const objectStorage = { ...requireS3Config(env), signingClock: clock };
+    const stores = await createPostgresCloudStores({ pool, clock, crypto, objectStorage, rateLimit: { tokensPerSecond: 1_000, burst: 1_000 } });
+    const core = createPostgresCoreStores({ pool, clock, objectStorage });
+    const runs = new Runs(new PostgresRunStore(pool, clock), { devices: stores.devices, drafts: stores.agentMessageDraft, board: core.board });
+    const app = new App({
+      runs, core, stores, crypto, clock,
+      tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(1), clock),
+      proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
+      longPollHoldMs: 0,
     });
-    const body = 'worker-smoke-mailbox';
-    const appended = await stores.mailbox.append(who, {
-      deviceId,
-      messageId: `msg-${globalThis.crypto.randomUUID()}`,
-      admission: 'limited',
-      materialize: async () => ({
-        body,
-        bodyHash: (await crypto.sha256(new TextEncoder().encode(body))) as ContentHash,
-        byteSize: BigInt(new TextEncoder().encode(body).byteLength),
-      }),
+    const call = async <T>(path: string, body?: unknown, token?: string): Promise<T> => {
+      const response = await app.fetch(new Request(`https://host.invalid${path}`, {
+        headers: { 'content-type': 'application/json', ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
+        ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+      }));
+      if (!response.ok) throw new Error(`${path}: HTTP ${response.status} ${await response.text()}`);
+      return (await response.json()) as T;
+    };
+    const productId = 'byok-worker-smoke';
+    const { code } = await app.createPairingCode(who, { productId });
+    const { deviceId, accessToken } = await call<{ deviceId: string; accessToken: string }>('/byok/pair', {
+      pairingCode: code, deviceName: 'worker run probe', devicePublicKey: 'worker-run-probe-key', expectedDeviceDigest: null,
     });
-    const page = await stores.mailbox.readAfter(who, { deviceId, afterSeq: 0 });
-    await stores.mailbox.recordDelivery(who, {
-      deviceId,
-      deliveredSeq: page.nextSeq,
-    });
-    const cursor = await stores.mailbox.advanceCursor(who, {
-      deviceId,
-      ackedSeq: appended.seq,
-    });
-    const drained = await stores.mailbox.readAfter(who, { deviceId, afterSeq: 0 });
+    const say = async (...messages: Envelope[]) =>
+      (await call<{ outcomes: { outcome: string }[] }>('/byok/messages', { messages }, accessToken)).outcomes.map(({ outcome }) => outcome);
+    const poll = async (cursor: number) => {
+      const page = await call<{ events: Envelope[]; cursor: number }>(`/byok/events?cursor=${cursor}`, undefined, accessToken);
+      return { cursor: page.cursor, events: page.events.map(({ type, task_id }) => `${type} ${task_id}`) };
+    };
+    const executor = { id: 'codex' };
+    const agentRef = { agentId: 'agent', profileRevision: '1' };
+    await say(createEnvelope('conn.hello', {
+      protocolVersions: [9], deviceId, productId, capabilities: ['agent-home-contract'],
+      harnesses: [{ ...executor, capabilities: { selectionModes: ['device-default'], effort: false } }],
+    }));
+
+    const run = runId('run');
+    await runs.submit(who, {
+      run, installation: installationId(deviceId), home: { access: 'writer' }, wait: 60_000n, retry: { delays: [], failures: false },
+      offer: {
+        instruction: 'worker smoke', agentRef, session: { mode: 'resume', sessionRef: 'session' },
+        target: { lane: 'harness', harnessId: executor.id, selection: { mode: 'device-default' } },
+      },
+    }, BigInt(Date.now()));
+    const offered = await poll(0);
+    const outcomes = await say(
+      createEnvelope('task.claim', { deviceId, agentRef, executor }, { taskId: 'run.1' }),
+      createEnvelope('task.complete', { agentRef, executor, summary: 'done', sessionRef: 'session' }, { taskId: 'run.1' }),
+    );
+    const stored = await runs.get(who, run);
     return {
-      enqueued: appended.seq === page.messages[0]?.seq,
-      message: page.messages[0]?.body ?? null,
-      acked: cursor.ackedSeq === appended.seq,
-      emptyAfterAck: drained.messages.length === 0,
+      offered: offered.events,
+      outcomes,
+      afterAcknowledgement: (await poll(offered.cursor)).events,
+      conclusion: (stored === null ? null : runConclusion(stored))?.kind ?? null,
     };
   } finally {
     await pool.end();
@@ -173,8 +197,6 @@ async function truthProbe(connectionString: string, env: Env) {
       hardLimitBytes: 10_000n,
       maxObjectBytes: 5_000n,
       maxInlineBytes: 1_000n,
-      mailboxLimitBytes: 1_000n,
-      retentionPolicyId: 'default',
     });
 
     const terminal = 'worker-smoke-terminal';
@@ -337,29 +359,34 @@ async function blobVerifyProbe(env: Env, stage1: { blobId: string; payload: stri
   }
 }
 
-function surfaceProbe() {
-  const webCrypto = createWebCrypto();
-  const parsed = teamSnapshot({
-    revision: 1,
-    bots: [
-      {
-        id: 'main',
-        name: 'Main',
-        role: 'Coordinator',
-        persona: 'Coordinating worker probe',
-        model: 'default',
-        mainBot: true,
-        archived: false,
-      },
-    ],
-  });
-  return {
-    hasCloudFactory: typeof createByokCloud === 'function',
-    hasWebCrypto: typeof webCrypto.sha256 === 'function',
-    hasBotRowStore: typeof BotRowStore === 'function',
-    codecPrefix: botCollaborationRowCodec.areaPrefix,
-    snapshotRevision: parsed.revision,
-  };
+/** One Bot over the rows of the runs: made with a command, and read as its owner sees it. */
+async function botsProbe(connectionString: string, env: Env) {
+  const pool = createByokPool({ connectionString });
+  try {
+    const who = tenant();
+    const objectStorage = { ...requireS3Config(env), signingClock: clock };
+    const stores = await createPostgresCloudStores({
+      pool, clock, crypto: createWebCrypto(), objectStorage, rateLimit: { tokensPerSecond: 1_000, burst: 1_000 },
+    });
+    const store = new PostgresRunStore(pool, clock);
+    // Nothing starts here, so nobody asks for a place.
+    const product = {
+      place: async () => ({ kind: 'nowhere' as const, reason: 'the probe has no device', basis: [] }),
+      choice: async () => ({ models: [], withheld: [], replaces: null, accounts: [], limits: null, basis: [] }),
+    };
+    const runs = new Runs(store, {
+      devices: stores.devices, drafts: stores.agentMessageDraft, board: createPostgresCoreStores({ pool, clock, objectStorage }).board,
+      follower: new Ear({ product, registry: new Registry() }),
+    });
+    const turns = new Turns({ runs, clock, keepMs: 7n * 86_400_000n });
+    const owner = personId('owner');
+    const now = BigInt(Date.now());
+    await turns.create(who, { bot: botId('bot'), owner, name: 'Ada', instructions: 'Be short.' }, threadId('main'), 'Main', now);
+    const { items } = await new Views(store).bots(who, owner, now);
+    return { bots: items.map(({ profile, main }) => ({ name: profile.name, main: main.thread.id, status: main.status.kind })) };
+  } finally {
+    await pool.end();
+  }
 }
 
 export default {
@@ -370,8 +397,8 @@ export default {
       const probe =
         route === '/probe/pairing'
           ? await pairingProbe(env.BYOK_PG.connectionString)
-          : route === '/probe/mailbox'
-            ? await mailboxProbe(env.BYOK_PG.connectionString, env)
+          : route === '/probe/run'
+            ? await runProbe(env.BYOK_PG.connectionString, env)
             : route === '/probe/truth'
               ? await truthProbe(env.BYOK_PG.connectionString, env)
               : route === '/probe/blob' && request.method === 'POST'
@@ -384,12 +411,12 @@ export default {
                     )
                   : route === '/probe/schema'
                     ? await schemaProbe(env.BYOK_PG.connectionString)
-                    : route === '/probe/surface'
-                      ? surfaceProbe()
+                    : route === '/probe/bots'
+                      ? await botsProbe(env.BYOK_PG.connectionString, env)
                       : null;
       if (probe === null) {
         return new Response(
-          'routes: GET /probe/schema /probe/surface /probe/pairing /probe/mailbox /probe/truth, POST /probe/blob /probe/blob/verify\n',
+          'routes: GET /probe/schema /probe/pairing /probe/run /probe/truth /probe/bots, POST /probe/blob /probe/blob/verify\n',
           { status: 404 },
         );
       }

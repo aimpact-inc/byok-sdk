@@ -1,20 +1,22 @@
 /**
- * Deterministic S3 checks of the desktop report path without a Host (ADR-068 S3, #2974): the Host's own
+ * Deterministic checks of the desktop report path without a Host: the Host's own
  * `composeReport`, `patchReport` and `itemConfig` over fixture widgets admitted by `admitWidget`, with an in-memory
  * widget source and outlet in place of the Host store. It measures the bridge bytes of a full `thread.report` read and
  * asserts the cases no model run reaches on its own: a stale `baseRev`, a patch that adds a binding, a cited narrative
  * and a filter-hidden unsupported number.
  */
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
+import { botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { REPORT_LIMITS, type ReportLayoutSpec } from '../../src/reports/layout/report-layout.ts';
 import {
   createFinanceGenUiConfig, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeWidgetSourceRegistry,
   FULL_WIDGET_CATALOG,
 } from '../../src/host/genui/finance-assembly.ts';
 import { reportRead } from '../../src/host/genui/project.ts';
+import type { Caller } from '../../src/host/bots/contract.ts';
 import type { ReportExtensions } from '../../src/host/reports/extensions.ts';
 import { composeReport, patchReport } from '../../src/host/reports/service.ts';
-import type { ReportRecord, WidgetCaller, WidgetSource } from '../../src/host/store/types.ts';
+import type { ReportRecord, WidgetSource } from '../../src/host/store/types.ts';
 import { admitWidget } from '../../src/host/widgets/service.ts';
 import { WIDGET_LIMITS } from '../../src/widgets/limits.ts';
 import { validateSnapshot, validateWidgetArgs } from '../../src/widgets/validate.ts';
@@ -37,29 +39,28 @@ export class ProbeBot {
   /** Starts the next Turn: a patch of this Turn may cite only this Turn's widgets. */
   nextTurn(): string { this.#turn = `probe-turn-${Number(this.#turn.slice('probe-turn-'.length)) + 1}`; return this.#turn; }
 
-  readonly caller: WidgetCaller = {
-    activeTurn: () => ({ id: this.#turn, botId: BOT, source: 'user', threadId: 'probe-thread' }) as ReturnType<WidgetCaller['activeTurn']>,
-    inputRoot: () => undefined,
-  };
+  get caller(): Caller {
+    return {
+      bot: botId(BOT), thread: threadId('probe-thread'), turn: turnId(this.#turn), ordinal: 1, source: 'owner', authority: 'owner', clearedAt: null,
+    };
+  }
 
   readonly extensions: ReportExtensions = {
-    registry: financeWidgetSourceRegistry({ widgetSource: (botId, widgetId) => botId === BOT ? this.widgets.get(widgetId) : undefined }),
+    registry: financeWidgetSourceRegistry({ widgetSource: (bot, widgetId) => bot === BOT ? this.widgets.get(widgetId) : undefined }),
     genui: createFinanceGenUiConfig(),
     widgetAssembly: FINANCE_WIDGET_ASSEMBLY,
     outlet: {
       write: (caller, admit) => {
-        const turn = caller.activeTurn()!;
         const id = `r${++this.#reportSeq}` as const;
-        const admitted = admit(id, turn.id);
+        const admitted = admit(id);
         if (!admitted.ok) { this.#reportSeq -= 1; return admitted; }
-        this.reports.set(id, { ...admitted.value, id, botId: BOT, threadId: turn.threadId, turnId: turn.id, anchor: 0 });
+        this.reports.set(id, { ...admitted.value, id, botId: BOT, threadId: caller.thread, turnId: caller.turn, at: 0 });
         return { ok: true, value: { id, rev: admitted.value.record.rev } };
       },
       patch: (caller, key, admit) => {
-        const turn = caller.activeTurn()!;
         const stored = this.reports.get(key);
         if (stored === undefined) throw new Error(`No probe report ${key}`);
-        const admitted = admit(stored, turn.id);
+        const admitted = admit(stored);
         if (!admitted.ok) return admitted;
         this.reports.set(key, { ...stored, ...admitted.value });
         return { ok: true, value: { id: stored.id, rev: admitted.value.record.rev } };

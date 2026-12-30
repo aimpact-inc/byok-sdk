@@ -10,7 +10,8 @@ import { CursorStore } from '../daemon/cursor-store';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { SteerUnsupportedError } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
-import { dispatchResumedAgentTask, startRealServer, waitForTaskEvent, type RealServerHandle } from './fixtures/real-server';
+import { steer, waitForConclusion, waitForPhase } from './fixtures/agent-run';
+import { startRealServer, submitResumedAgentRun, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -18,23 +19,11 @@ async function tmpDir(prefix: string): Promise<string> {
 }
 
 /**
- * Wave 2, Design A (finding F3-on-long-poll): before this wave, the
- * long-poll loop (`LongPollClient.loop`, see its own history) fire-and-forgot
- * every polled envelope to `onEnvelope` and then IMMEDIATELY persisted the
- * batch's high-water cursor — bypassing the exact same
- * stalled-handler/advance-after-success machinery `ConnectionManager`
- * already applied to WS (finding F3). A handler that then failed left a
- * redelivery-proof envelope permanently marked processed, with no way to
- * ever retry it, EXCEPT over WS.
+ * The daemon stores the cursor of a message only after its handler succeeded.
+ * Else a message whose handler failed would never be sent again.
  *
- * This is the direct long-poll analog of
- * `connection-manager-redelivery.test.ts`'s F3 test, but run end-to-end
- * against the REAL `@byok-sdk/server` + a REAL client daemon forced into
- * long-poll-only mode (`startRealServer`, which since WP3B Step 2 serves no
- * WS upgrade at all) — proving the two transports share the identical
- * deliver()/process()/advanceCursor path documented in
- * `connection-manager.ts`, not just that the WS-specific unit test still
- * passes.
+ * `connection-manager-redelivery.test.ts` covers the same rule without a Host.
+ * This one runs a real Host and a real daemon.
  *
  * `task.steer` is the forcing function for "a handler genuinely throws":
  * `TaskRunner.handleSteer` is the one S->D handler with no try/catch around
@@ -42,7 +31,7 @@ async function tmpDir(prefix: string): Promise<string> {
  * call and report a terminal message instead) — see `StubSession.steerError`'s
  * own doc comment.
  */
-describe('long-poll cursor is not advanced before the handler succeeds (Design A, real @byok-sdk/server, long-poll only)', () => {
+describe('long-poll cursor is not advanced before the handler succeeds (Design A, real Host)', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
 
@@ -71,13 +60,9 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
     const record = await daemon.pair(pairing.code);
     await daemon.start();
 
-    // WS never connects — settled via long-poll fallback, matching finding
-    // F6's own test (`real-server-longpoll-only.test.ts`).
     await waitForDaemonOpen(daemon);
     expect(daemon.status().lifecycle).toEqual(OPEN_LIFECYCLE);
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
     // The resumed offer's seq is the "before" baseline the steer's seq must
     // sit strictly above, and it is above every seq of the seed run. Read it
@@ -86,13 +71,13 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
     // may still be landing.
     const cursorStore = new CursorStore(storeDir);
     let seedCursor = 0;
-    const { handle, session } = await dispatchResumedAgentTask(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' }, {
+    const { run, attempt, session } = await submitResumedAgentRun(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' }, {
       beforeResume: async () => {
         await vi.waitFor(async () => expect(await cursorStore.load(real.url, record.deviceId)).toBeGreaterThan(0));
         seedCursor = (await cursorStore.load(real.url, record.deviceId))!;
       },
     });
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'Running');
+    await waitForPhase(real.host, attempt, 'running');
     let baseline: number | undefined;
     await vi.waitFor(async () => {
       baseline = await cursorStore.load(real.url, record.deviceId);
@@ -105,7 +90,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
     session.steerError = new Error('simulated transient steer failure');
     const releaseRetry = session.blockSteer();
 
-    await handle.steer('first attempt');
+    await steer(real.host, attempt, 'first attempt');
 
     // `steerError` is cleared by `steer()` itself the moment it's invoked
     // (whether it throws or not — see `StubSession`'s own doc comment), so
@@ -135,8 +120,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
     });
 
     session.emit({ type: 'turn_end' });
-    const result = await handle.result();
-    expect(result.state).toBe('Complete');
+    expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
   }, 15000);
 
   it('acks a steer delivered by a relay to a runtime declaring no steering channel', async () => {
@@ -157,7 +141,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
       await waitForDaemonOpen(daemon);
       const cursorStore = new CursorStore(storeDir);
       let seedCursor = 0;
-      const { handle, session } = await dispatchResumedAgentTask(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' }, {
+      const { run, attempt, session } = await submitResumedAgentRun(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' }, {
         beforeResume: async () => {
           await vi.waitFor(async () => expect(await cursorStore.load(real.url, record.deviceId)).toBeGreaterThan(0));
           seedCursor = (await cursorStore.load(real.url, record.deviceId))!;
@@ -166,7 +150,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
           Object.defineProperty(adapter, 'descriptor', { value: { ...unsupported, capabilities: { ...unsupported.capabilities, steer: true } }, configurable: true });
         },
       });
-      await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'Running');
+      await waitForPhase(real.host, attempt, 'running');
       Object.defineProperty(adapter, 'descriptor', { value: unsupported, configurable: true });
       let baseline = 0;
       await vi.waitFor(async () => {
@@ -174,15 +158,15 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
         expect(baseline).toBeGreaterThan(seedCursor);
       });
       session.steerErrorPersistent = new Error('runtime cannot steer');
-      await handle.steer('unsupported steer');
-      const message = `[byok/client] inbound task.steer for task ${handle.taskId} rejected: runtime "pi" declares no steering channel — acked without retry; this envelope should have been gated server-side`;
+      await steer(real.host, attempt, 'unsupported steer');
+      const message = `[byok/client] inbound task.steer for task ${attempt} rejected: runtime "pi" declares no steering channel — acked without retry; this envelope should have been gated server-side`;
       await vi.waitFor(() => expect(errors).toHaveBeenCalledWith(message));
       await vi.waitFor(async () => expect(await cursorStore.load(real.url, record.deviceId)).toBeGreaterThan(baseline));
       await new Promise((resolve) => setTimeout(resolve, 600));
       expect(errors.mock.calls.filter(([value]) => value === message)).toHaveLength(1);
       expect(session.steerAttempts).toBe(0);
       session.emit({ type: 'turn_end' });
-      expect((await handle.result()).state).toBe('Complete');
+      expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
     } finally {
       errors.mockRestore();
     }
@@ -224,19 +208,17 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
       const record = await daemon.pair(pairing.code);
       await daemon.start();
 
-      await vi.waitFor(async () => {
-        expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-      });
+      await waitForConnected(real, record.deviceId);
 
       const cursorStore = new CursorStore(storeDir);
       let seedCursor = 0;
-      const { handle, session } = await dispatchResumedAgentTask(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' }, {
+      const { run, attempt, session } = await submitResumedAgentRun(real, adapter, { deviceId: record.deviceId, instruction: 'run over long-poll' }, {
         beforeResume: async () => {
           await vi.waitFor(async () => expect(await cursorStore.load(real.url, record.deviceId)).toBeGreaterThan(0));
           seedCursor = (await cursorStore.load(real.url, record.deviceId))!;
         },
       });
-      await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'Running');
+      await waitForPhase(real.host, attempt, 'running');
 
       let baseline: number | undefined;
       await vi.waitFor(async () => {
@@ -252,7 +234,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
       // exactly the infinite loop the classification exists to prevent.
       session.steerErrorPersistent = steerError();
 
-      await handle.steer('impossible steer');
+      await steer(real.host, attempt, 'impossible steer');
 
       // Order matters: the steer must actually have been attempted before the
       // cursor is inspected, otherwise a still-settling earlier advance could
@@ -282,8 +264,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
       ).toBe(true);
 
       session.emit({ type: 'turn_end' });
-      const result = await handle.result();
-      expect(result.state).toBe('Complete');
+      expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
     } finally {
       errors.mockRestore();
     }

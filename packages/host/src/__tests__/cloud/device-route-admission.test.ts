@@ -1,7 +1,7 @@
 /**
  * #1118: every Host route is bounded and every device route is rate-admitted.
  *
- * The checks walk the router's own inventory (`cloud.routes`) of a composition
+ * The checks walk the router's own inventory (`app.routes`) of a composition
  * that supplies every port-bound capability, so an optional route (truth
  * records, E2EE members) is covered the same way as a default one, and a route
  * added tomorrow is covered without editing this file. Body reads are detected by what a route actually pulls
@@ -21,9 +21,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';
 import { CAPABILITY_PORTS, capabilityDeclarationForPorts, type CapabilityPorts } from '../../capabilities';
-import { createByokCloud, type ByokCloud } from '../../cloud';
-import { createSqliteByokCloud } from './support/sqlite-cloud';
-import { createInProcessMailboxWake } from '@byok-sdk/store';
+import { App } from '../../app/app';
+import { createSqliteApp } from './support/sqlite-cloud';
 import type { E2eeMemberStore } from '@byok-sdk/store';
 import { routeKey } from '../../router/registry';
 import type { CloudStores } from '@byok-sdk/store';
@@ -66,7 +65,7 @@ interface PairedDevice {
 }
 
 interface FullHarness {
-  readonly cloud: ByokCloud;
+  readonly app: App;
   readonly stores: CloudStores;
   request(path: string, init?: RequestInit): Promise<Response>;
   pairDevice(tenant: TenantId): Promise<PairedDevice>;
@@ -77,18 +76,20 @@ interface FullHarness {
  * stops this file compiling when a new port-bound capability is added — and
  * the declaration is derived from those ports, so every optional route mounts.
  */
-function createFullHarness(): FullHarness {
-  const base = createSqliteByokCloud({ longPollHoldMs: 20, mailboxWake: createInProcessMailboxWake({ fallbackMs: 5 }) });
-  const stores: CloudStores & { readonly e2eeMember: E2eeMemberStore } = { ...base.stores, e2eeMember: UNREACHED_E2EE_MEMBER };
+function createFullHarness(rateLimiter?: InboundRateLimiter): FullHarness {
+  const base = createSqliteApp({ longPollHoldMs: 20 });
+  const stores: CloudStores & { readonly e2eeMember: E2eeMemberStore } = {
+    ...base.stores, e2eeMember: UNREACHED_E2EE_MEMBER, ...(rateLimiter === undefined ? {} : { rateLimiter }),
+  };
   const ports = {
     blobContentProxy: base.blobContentProxy,
     truthCommitter: UNREACHED_TRUTH,
     truthObjectDownloads: UNREACHED_TRUTH,
-    cloud: stores,
+    stores,
   } satisfies Required<CapabilityPorts>;
-  const cloud = createByokCloud({
+  const app = new App({
+    runs: base.runs,
     core: base.core,
-    mailboxWake: base.mailboxWake,
     crypto: base.crypto,
     tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), base.clock),
     clock: base.clock,
@@ -98,20 +99,20 @@ function createFullHarness(): FullHarness {
     ...ports,
   });
   const request = (path: string, init: RequestInit = {}): Promise<Response> =>
-    Promise.resolve(cloud.fetch(new Request(`${CLOUD_ORIGIN}${path}`, init)));
+    Promise.resolve(app.fetch(new Request(`${CLOUD_ORIGIN}${path}`, init)));
   return {
-    cloud,
+    app,
     stores,
     request,
     async pairDevice(tenant) {
       if ((await base.core.quota.readEntitlement(tenant)) === undefined) {
         await base.core.quota.writeEntitlement(tenant, {
           version: 1n, hardLimitBytes: 1_000_000_000n, maxObjectBytes: 100_000_000n,
-          maxInlineBytes: 1_000_000n, mailboxLimitBytes: 100_000_000n, retentionPolicyId: 'test',
+          maxInlineBytes: 1_000_000n,
         });
       }
       const keys = createDeviceKeys();
-      const pairing = await cloud.createPairingCode(tenant, { productId: PRODUCT_ID });
+      const pairing = await app.createPairingCode(tenant, { productId: PRODUCT_ID });
       const response = await request('/byok/pair', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -161,19 +162,17 @@ function oversizedStream(): { readonly body: ReadableStream<Uint8Array>; pulled(
 
 describe('device route rate admission (#1118)', () => {
   it('every device route spends one admission, POST /byok/messages its whole batch, and answers 429 + Retry-After', async () => {
-    const harness = createFullHarness();
-    const device = await harness.pairDevice(TENANT_A);
     const debits: string[] = [];
-    const deny: InboundRateLimiter = {
-      async consume(_tenant, deviceId, unit, count) {
-        expect(deviceId).toBe(device.deviceId);
+    const harness = createFullHarness({
+      async consume(tenant, deviceId, unit, count) {
+        expect([tenant, deviceId]).toEqual([TENANT_A, device.deviceId]);
         debits.push(`${unit}:${count}`);
         return { allowed: false, retryAfterMs: 1_500 };
       },
-    };
-    Object.assign(harness.stores, { rateLimiter: deny });
+    });
+    const device = await harness.pairDevice(TENANT_A);
 
-    const deviceRoutes = harness.cloud.routes.filter((route) => route.class === 'device');
+    const deviceRoutes = harness.app.routes.filter((route) => route.class === 'device');
     expect(deviceRoutes.map(routeKey)).toContain(MESSAGES_ROUTE);
     for (const route of deviceRoutes) {
       debits.length = 0;
@@ -200,12 +199,9 @@ describe('device route rate admission (#1118)', () => {
   });
 
   it('a refused message batch applies none of its envelopes', async () => {
-    const harness = createFullHarness();
-    const device = await harness.pairDevice(TENANT_A);
     let allowed = false;
-    Object.assign(harness.stores, {
-      rateLimiter: { async consume() { return allowed ? { allowed: true } : { allowed: false, retryAfterMs: 1_000 }; } } satisfies InboundRateLimiter,
-    });
+    const harness = createFullHarness({ async consume() { return allowed ? { allowed: true } : { allowed: false, retryAfterMs: 1_000 }; } });
+    const device = await harness.pairDevice(TENANT_A);
     const hello: Envelope = createEnvelope('conn.hello', {
       deviceId: device.deviceId, productId: PRODUCT_ID, clientVersion: '0.0.0-test',
       protocolVersions: [VERSION], harnesses: [], capabilities: [],
@@ -217,19 +213,16 @@ describe('device route rate admission (#1118)', () => {
     });
 
     expect((await send()).status).toBe(429);
+    expect((await harness.stores.devices.get(TENANT_A, device.deviceId))?.capabilities).toBeUndefined();
     allowed = true;
     const resent = await send();
     expect(resent.status).toBe(200);
-    // `accepted`, not `duplicate`: the refused attempt left nothing behind.
     expect(((await resent.json()) as MessagesSendResponse).outcomes).toEqual([{ id: hello.id, outcome: 'accepted' }]);
   });
 
   it('an unauthenticated device request spends nothing', async () => {
-    const harness = createFullHarness();
     const debits: RateLimitUnit[] = [];
-    Object.assign(harness.stores, {
-      rateLimiter: { async consume(_t: unknown, _d: unknown, unit: RateLimitUnit) { debits.push(unit); return { allowed: true }; } } satisfies InboundRateLimiter,
-    });
+    const harness = createFullHarness({ async consume(_tenant, _device, unit) { debits.push(unit); return { allowed: true }; } });
     const response = await harness.request('/byok/events');
     expect(response.status).toBe(401);
     expect(debits).toEqual([]);
@@ -254,7 +247,7 @@ describe('Host request bodies are bounded (#1118)', () => {
     // The presigned route verifies its signature before the body, so it needs a real grant.
     const grant = await createBlob(harness, device, new Uint8Array(16), 'drift-blob');
 
-    const bodyRoutes = harness.cloud.routes.filter((route) => route.method !== 'GET');
+    const bodyRoutes = harness.app.routes.filter((route) => route.method !== 'GET');
     // Every isolation class that takes a body is in the walk, including the
     // optional proof routes (truth records, E2EE member writes).
     expect(new Set(bodyRoutes.map((route) => route.class))).toEqual(new Set(['public', 'device', 'proof', 'presigned']));
@@ -262,7 +255,7 @@ describe('Host request bodies are bounded (#1118)', () => {
       const key = routeKey(route);
       const target = route.class === 'presigned' ? grant.uploadUrl : concretePath(route.path);
       const stream = oversizedStream();
-      const response = await harness.cloud.fetch(new Request(`${CLOUD_ORIGIN}${target}`, {
+      const response = await harness.app.fetch(new Request(`${CLOUD_ORIGIN}${target}`, {
         method: route.method,
         headers: { ...(route.class === 'device' ? device.authorization : {}), 'content-type': 'application/json' },
         body: stream.body,
@@ -286,7 +279,7 @@ describe('Host request bodies are bounded (#1118)', () => {
     ] as const;
     for (const [method, target] of routes) {
       const stream = oversizedStream();
-      const response = await harness.cloud.fetch(new Request(`${CLOUD_ORIGIN}${target}`, {
+      const response = await harness.app.fetch(new Request(`${CLOUD_ORIGIN}${target}`, {
         method,
         headers: { ...device.authorization, 'content-type': 'application/json', 'idempotency-key': 'k' },
         body: stream.body,
@@ -310,7 +303,7 @@ describe('presigned upload claims (#1118)', () => {
         }
       },
     });
-    return Promise.resolve(harness.cloud.fetch(new Request(`${CLOUD_ORIGIN}${uploadUrl}`, {
+    return Promise.resolve(harness.app.fetch(new Request(`${CLOUD_ORIGIN}${uploadUrl}`, {
       method: 'PUT', body, duplex: 'half',
     } as RequestInit))).catch(() => undefined);
   }
@@ -366,7 +359,7 @@ describe('presigned upload claims (#1118)', () => {
       start(controller) { if (sent > 0) controller.enqueue(bytes.subarray(0, sent)); },
     }, { highWaterMark: 0 });
     const controller = new AbortController();
-    const pending = Promise.resolve(harness.cloud.fetch(new Request(`${CLOUD_ORIGIN}${grant.uploadUrl}`, {
+    const pending = Promise.resolve(harness.app.fetch(new Request(`${CLOUD_ORIGIN}${grant.uploadUrl}`, {
       method: 'PUT', body: silent, duplex: 'half', signal: controller.signal,
     } as RequestInit))).catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -388,7 +381,7 @@ describe('presigned upload claims (#1118)', () => {
 
     const controller = new AbortController();
     controller.abort();
-    const aborted = await Promise.resolve(harness.cloud.fetch(new Request(`${CLOUD_ORIGIN}${grant.uploadUrl}`, {
+    const aborted = await Promise.resolve(harness.app.fetch(new Request(`${CLOUD_ORIGIN}${grant.uploadUrl}`, {
       method: 'PUT', body: new ReadableStream<Uint8Array>(), duplex: 'half', signal: controller.signal,
     } as RequestInit))).catch(() => undefined);
     expect(aborted?.status ?? 400).toBeGreaterThanOrEqual(400);

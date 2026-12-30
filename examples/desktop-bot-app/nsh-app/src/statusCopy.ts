@@ -1,5 +1,6 @@
 import type { DesktopMcpToolsetRefusalCode } from "../../src/bridge/domains/settings.ts";
 import type { SupervisedHostState } from "../../src/bridge/protocol.ts";
+import type { TurnConclusion } from "../../src/host/threads/project.ts";
 import { toBridgeCallError } from "./bridge.ts";
 import { formatNumber, t } from "./i18n.ts";
 
@@ -75,6 +76,7 @@ const FAILURE_KEYS: Readonly<Record<string, string>> = {
   limit_reached: "failure.limit_reached",
   output_schema: "failure.output_schema",
   tool_authorization_unsupported: "failure.tool_authorization_unsupported",
+  coordinator_unsupported: "failure.coordinator_unsupported",
   unknown: "failure.unknown",
   agent_memory_resident_over_limit: "failure.agent_memory_resident_over_limit",
   agent_memory_resident_multiple_links: "failure.agent_memory_resident_multiple_links",
@@ -90,15 +92,5 @@ export function failureText(code: string | undefined): string | undefined {
   return code !== undefined && Object.hasOwn(FAILURE_KEYS, code) ? t(FAILURE_KEYS[code]!) : undefined;
 }
 
-const TURN_CONCLUSIONS: Readonly<Record<string, string>> = {
-  failed: "conversation.end.failed",
-  cancelled: "conversation.end.cancelled",
-  expired: "conversation.end.expired",
-  declined: "conversation.end.declined",
-  superseded: "conversation.end.superseded",
-  no_reply: "conversation.end.no_reply",
-};
-
 /** How a Turn ended, in words: the transcript's end row and the Bot list's preview read the same conclusion. */
-export const turnConclusionText = (conclusion: string): string =>
-  t(Object.hasOwn(TURN_CONCLUSIONS, conclusion) ? TURN_CONCLUSIONS[conclusion]! : "conversation.end.other");
+export const turnConclusionText = (conclusion: TurnConclusion): string => t(`conversation.end.${conclusion}`);

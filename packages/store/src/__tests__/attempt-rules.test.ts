@@ -1,12 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'vitest';
-import { CLOUD_CAPABILITIES, createWebCrypto, fullCapabilityDeclaration } from '@byok-sdk/host';
+import { createWebCrypto } from '@byok-sdk/host';
 import { runAttemptRulesConformance } from '@byok-sdk/conformance';
 import { createMutableClock } from '../clock.js';
 import { migrate } from '../migrate';
 import { createPostgresCoreStores } from '../stores/core/index';
 import { createPostgresCloudStores } from '../stores/index';
 import { PostgresProofReceiptRetentionAuthority } from '../stores/proof-receipts';
+import { PostgresRunStore } from '../stores/runs';
 import {
   createDataplaneScope,
   OBJECT_STORE_ACCESS_KEY_ID,
@@ -28,7 +29,6 @@ if (SKIP_DATAPLANE) {
     const scope = await createDataplaneScope();
     await migrate(scope.pool, DEPLOY_SQL);
     const clock = createMutableClock();
-    const crypto = createWebCrypto();
     const pool = scope.pool;
     // The suite moves no blob, so nothing asks for this bucket and none is created.
     const objectStorage = {
@@ -39,16 +39,14 @@ if (SKIP_DATAPLANE) {
       region: OBJECT_STORE_REGION,
       signingClock: clock,
     };
-    const full = fullCapabilityDeclaration();
     return {
-      options: {
+      clock,
+      process: {
+        store: new PostgresRunStore(pool, clock),
         core: createPostgresCoreStores({ pool, clock, objectStorage }),
         // The clock stands still, so the bucket never refills.
-        cloud: await createPostgresCloudStores({ rateLimit: { tokensPerSecond: 1, burst: 1_000_000 }, pool, clock, crypto, objectStorage }),
-        proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
-        capabilities: { ...full, capabilities: full.capabilities.filter((capability) => capability !== CLOUD_CAPABILITIES.blobsContentProxy) },
-        clock,
-        crypto,
+        cloud: await createPostgresCloudStores({ rateLimit: { tokensPerSecond: 1, burst: 1_000_000 }, pool, clock, crypto: createWebCrypto(), objectStorage }),
+        proofReceiptAuthority: new PostgresProofReceiptRetentionAuthority(pool),
       },
       dispose: () => scope.dispose(),
     };

@@ -12,8 +12,9 @@ import type { ReportSourceSpec } from '../../reports/layout/report-layout.ts';
 import type { ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { WidgetDomainAssembly } from '../../widgets/spec.ts';
+import type { Caller } from '../bots/contract.ts';
 import type { HostStore } from '../store/store.ts';
-import type { AdmittedReport, ReportItemId, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
+import type { AdmittedReport, ReportItemId, ReportRecord, ReportWriteResult } from '../store/types.ts';
 
 /**
  * The Host's own `REPORT_SPEC_INVALID.rule` values for the sources and table mounts of a spec, apart from L1's
@@ -48,6 +49,11 @@ export type ReportSourceKindClass = 'host_bound' | 'model_filled';
 export interface ReportScope {
   readonly botId: string;
   readonly turnId: string;
+}
+
+/** The turn that composes a report now. `clearedAt` is that of its {@link Caller}: a widget from before cannot be cited. */
+export interface ReportComposeScope extends ReportScope {
+  readonly clearedAt: number | null;
 }
 
 /** A source of a composing report as its registry resolved it: its explicit catalog id, component, display props, and pinned snapshot. */
@@ -86,7 +92,7 @@ export interface ReportSourceRegistry {
    * Resolves a source of a host-bound kind synchronously against Host state. May refuse with any rule from
    * `source_ref_binding` through `source_ref_kind_mismatch`.
    */
-  resolve(source: ReportSourceSpec, scope: ReportScope):
+  resolve(source: ReportSourceSpec, scope: ReportComposeScope):
     | { ok: true; value: ResolvedReportSource }
     | { ok: false; rule: Exclude<SourceRefRule, 'source_ref_unknown_kind' | 'source_ref_model_filled' | 'source_ref_duplicate' | 'source_unknown_column'> };
   /** Reruns a source's binding for a single-block retry (gen-ui's `RerunHandler`, with the report's scope and pinned request). */
@@ -99,9 +105,9 @@ export interface ReportSourceRegistry {
  */
 export interface ReportOutlet {
   /** Writes an accepted report in the transaction of `compose_report` (`HostStore.writeReport`). */
-  write(caller: WidgetCaller, admit: (id: ReportItemId, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
+  write(caller: Caller, admit: (id: ReportItemId) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
   /** Writes one accepted patch and counts it against the calling Turn. */
-  patch(caller: WidgetCaller, key: string, admit: (stored: ReportRecord, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
+  patch(caller: Caller, key: string, admit: (stored: ReportRecord) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
   /** Writes one retried source (`HostStore.updateReport`). */
   update<R>(botId: string, key: string, stage: (record: ReportRecord) => { ok: true; value: AdmittedReport } | { ok: false; refusal: R }):
     { ok: true; rev: number } | { ok: false; refusal: R } | undefined;

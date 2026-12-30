@@ -19,7 +19,7 @@ import { packageSurface, splitStatements } from './upgrade-manifest/dts-surface.
 import { HISTORY_DIR } from './upgrade-manifest/history.mjs';
 import { CHANGELOG_DIR, NEXT_DIR } from './upgrade-manifest/next.mjs';
 import { BASELINE_PATH, MANIFEST_PATH, breakingAllowed, bumpKind, checkManifest, markdownAnchors, renderManifest, serialize } from './upgrade-manifest/manifest.mjs';
-import { CONFIG_SCHEMA_PATH, INTERPROCESS_PROTOCOLS, STORES, VENDORED_EXAMPLES, buildSnapshot } from './upgrade-manifest/snapshot.mjs';
+import { CONFIG_SCHEMA_PATH, INTERPROCESS_PROTOCOLS, STORES, buildSnapshot } from './upgrade-manifest/snapshot.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DOC = 'docs/migration.md';
@@ -61,16 +61,10 @@ function fixture(t) {
   copy('api-surface');
   for (const pkg of publicPackageDirectories(repo)) copy(`packages/${pkg}/package.json`);
   for (const store of STORES) copy(store.source);
-  copy('packages/bot-collaboration/src/compaction.ts');
-  copy('packages/store/src/stores/sqlite/schema.ts');
   for (const protocol of INTERPROCESS_PROTOCOLS) copy(protocol.source);
   copy('packages/device/src');
   copy('packages/runtime/src');
   copy(CONFIG_SCHEMA_PATH);
-  for (const example of VENDORED_EXAMPLES) {
-    copy(`examples/${example.id}/package.json`);
-    copy(`examples/${example.id}/src`);
-  }
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, DOC), '# Migration\n\n## Removed export\n\n## New event\n\n## Store bump\n');
   writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n\n## 0.0.1 — 2026-01-01\n\n- First.\n');
@@ -340,15 +334,13 @@ test('a SQL DDL change or a migration file changes the store identity', (t) => {
   assert.match(output, /store:cloud-dataplane-postgres changed/);
 });
 
-test('a bin, an entry and a vendored example change are items', (t) => {
+test('a bin and an entry change are items', (t) => {
   const f = fixture(t);
   f.edit('packages/cli/package.json', (text) => text.replace('"bin": {', '"bin": {\n    "byok-agent-next": "./dist/bin/next.js",'));
   f.edit('api-surface/entries.json', (text) => text.replace('"@byok-sdk/worker/testing": {', '"@byok-sdk/worker/testing-next": {\n    "kind": "exports",\n    "facts": { "target": "packages/worker/dist/next.js", "types": [] }\n  },\n  "@byok-sdk/worker/testing": {'));
-  writeFileSync(path.join(f.root, 'examples/host-execution-core/src/new-module.ts'), 'export const x = 1;\n');
   const output = f.gate().output;
   assert.match(output, /bin:byok-agent-next added/);
   assert.match(output, /entry:@byok-sdk\/worker\/testing-next added/);
-  assert.match(output, /example:host-execution-core changed/);
 });
 
 test('a PATCH bump with a breaking entry fails (Q8); a MINOR bump passes', (t) => {
@@ -493,6 +485,8 @@ test('between releases each change has its own files; the release preparation as
   f.edit('api-surface/wire.d.ts', (text) => removeExport(text, 'DEVICE_PROOF_HEADER'));
   f.entries([{ id: 'drop-header', impact: 'breaking', summary: 'Use the literal header name.', migration: `${NEXT_DIR}/drop-header.md#removed-header`, items: [item] }], 'drop-header');
   f.write(`${NEXT_DIR}/drop-header.md`, '## Removed header\n\nUse the literal header name.\n');
+  f.write(`${NEXT_DIR}/links.md`, '## Links\n\n[guide](../../device-setup.md#upgrade), [here](#links), [step](drop-header.md), '
+    + '[web](https://example.com/a.md) and `handlers[name](event)`.\n');
   f.write(`${CHANGELOG_DIR}/drop-header.breaking.md`, `- **Breaking (core).** Drop the header. [Host steps](${NEXT_DIR}/drop-header.md#removed-header)\n`);
   f.write(`${CHANGELOG_DIR}/12.fixed.md`, '- **Fixed (client, #12).** Twelve.\n');
   f.write(`${CHANGELOG_DIR}/7.fixed.md`, '- **Fixed (client, #7).** Seven.\n');
@@ -534,7 +528,10 @@ test('between releases each change has its own files; the release preparation as
     + `[Release notes](docs/releases/v${version}.md) · [Host upgrade checklist](${checklist})\n\n`
     + `- **Breaking (core).** Drop the header. [Host steps](${checklist}#removed-header)\n`
     + '- **Fixed (client, #7).** Seven.\n- **Fixed (client, #12).** Twelve.\n\n## 0.0.1 — 2026-01-01\n\n- First.\n');
-  assert.match(readFileSync(path.join(f.root, checklist), 'utf8'), new RegExp(`^# Host upgrade to ${version}\\n[\\s\\S]*\\n## Removed header\\n\\nUse the literal header name\\.\\n$`));
+  // The checklist is one directory above the notes, and holds all of them.
+  assert.match(readFileSync(path.join(f.root, checklist), 'utf8'), new RegExp(`^# Host upgrade to ${version}\\n[\\s\\S]*\\n## Removed header\\n\\nUse the literal header name\\.\\n\\n## Links`));
+  assert.ok(readFileSync(path.join(f.root, checklist), 'utf8').endsWith('## Links\n\n[guide](../device-setup.md#upgrade), [here](#links), [step](#removed-header), '
+    + '[web](https://example.com/a.md) and `handlers[name](event)`.\n'));
   const manifest = f.manifest();
   assert.deepEqual(manifest.entries.map((entry) => entry.migration), [`${checklist}#removed-header`]);
   assert.deepEqual(manifest.changes, [{ item, change: 'removed', entry: 'drop-header' }]);

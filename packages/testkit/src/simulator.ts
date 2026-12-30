@@ -23,7 +23,7 @@
  *
  * What it deliberately does NOT own is the host control plane. The SDK mounts
  * no admin route: minting a pairing code, listing presence, and revoking a
- * device are in-process calls on `ByokCloud`/`ByokServer`, and a deployment
+ * device are in-process calls on `App`, and a deployment
  * that exposes them over HTTP defines those paths and their credential itself.
  * Inventing `/byok/admin/...` here would be publishing a wire contract that
  * does not exist, so the host surface arrives as a {@link SimulatorHost}
@@ -47,7 +47,7 @@ export const DEFAULT_DEVICE_NAME = 'byok-testkit-device';
 /**
  * The host control plane, supplied by the caller.
  *
- * In-process (`cloud.listPresence(tenant)`) and over HTTP (the host's own admin
+ * In-process (`app.listPresence(tenant)`) and over HTTP (the host's own admin
  * route plus whatever credential guards it) are both one small adapter. What
  * this package will not do is guess either the path or the credential.
  */
@@ -61,7 +61,7 @@ export interface SimulatorHost {
 export interface DeviceSimulatorOptions {
   /** Origin the device surface is mounted at, e.g. `https://cloud.example.com`. */
   readonly baseUrl: string;
-  /** Defaults to `globalThis.fetch`. A composition with no socket passes its own `cloud.fetch`. */
+  /** Defaults to `globalThis.fetch`. A composition with no socket passes its own `app.fetch`. */
   readonly fetch?: typeof globalThis.fetch;
   /** Host control plane. Absent is legal; `readHostPresence`/`revoke` then throw rather than guess. */
   readonly host?: SimulatorHost;

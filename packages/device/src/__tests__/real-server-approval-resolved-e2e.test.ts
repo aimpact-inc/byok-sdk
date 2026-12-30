@@ -3,12 +3,13 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ByokServerEvent } from '../../../host/src/types.js';
+import type { Envelope } from '@byok-sdk/wire';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { connectControlClient } from '../daemon/control-client';
 import type { ApprovalsListResult, ApprovalsRequestResult } from '../daemon/control-protocol';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { startRealServer, waitForTaskState, type RealServerHandle } from './fixtures/real-server';
+import { attemptPhase, submitAgentRun, waitForApproval, waitForConclusion, waitForPhase } from './fixtures/agent-run';
+import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 import { testAgentHomeConfig } from './fixtures/test-agent';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
@@ -16,27 +17,12 @@ async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
-async function waitForServerEvent(
-  byok: RealServerHandle['byok'],
-  predicate: (e: ByokServerEvent) => boolean,
-): Promise<ByokServerEvent> {
-  for await (const event of byok.events.subscribe()) {
-    if (predicate(event)) return event;
-  }
-  throw new Error('server event stream ended before a matching event was seen');
-}
-
 /**
- * The full end-to-end pass of `task.approval_resolved` — a REAL
- * `@byok-sdk/server` and a REAL `@byok-sdk/client` daemon: the
- * local-CLI-equivalent resolve path (`approvals.resolve` over the real
- * control socket) produces the correct real-server state progression: local
- * CLI approve -> task.approval_resolved observed at the server -> record
- * Running BEFORE any progress arrives -> task completes -> record Complete.
- * Wire v4 sends the report unconditionally, and only a daemon report
- * resolves an approval.
+ * A user decides on the device, through the control socket as the CLI does. The Host has to hear of it
+ * as `task.approval_resolved` before the work goes on, so that nobody is asked any more, and the run
+ * then completes.
  */
-describe('M4 (additive-minor) end-to-end: local CLI approve -> task.approval_resolved -> real server state', () => {
+describe('a local CLI approval reaches the real Host as task.approval_resolved', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
 
@@ -45,8 +31,13 @@ describe('M4 (additive-minor) end-to-end: local CLI approve -> task.approval_res
     await real.close();
   });
 
-  it('local approvals.resolve over the real control socket reaches the real server as task.approval_resolved BEFORE any progress, moves the record straight to Running, and the task completes', async () => {
-    real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
+  it('local approvals.resolve over the real control socket reaches the real server as task.approval_resolved BEFORE any progress, ends the waiting approval, and the run completes', async () => {
+    const committed: Envelope[] = [];
+    real = await startRealServer({
+      productId: 'test-product',
+      longPollHoldMs: 200,
+      observer: { onInboundCommitted: ({ envelope }) => { committed.push(envelope); } },
+    });
 
     const storeDir = await tmpDir('byok-e2e-approval-resolved-store-');
     const adapter = new StubRuntimeAdapter();
@@ -62,35 +53,21 @@ describe('M4 (additive-minor) end-to-end: local CLI approve -> task.approval_res
     const pairing = await real.createPairingCode();
     const record = await daemon.pair(pairing.code);
     await daemon.start();
-    await vi.waitFor(async () => {
-      expect((await real.byok.machines.list()).find((m) => m.deviceId === record.deviceId)?.connected).toBe(true);
-    });
+    await waitForConnected(real, record.deviceId);
 
-    const taskId = 'task-approval-resolved';
-    await real.byok.executions.submit({
-      taskId,
-      deviceId: record.deviceId,
-      payload: {
-        session: { mode: 'fresh' },
-        instruction: 'do a thing that needs approval',
-        target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-        agentRef: { agentId: 'agent-approval-resolved', profileRevision: 'rev-1' },
-        egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-        terminalProjection: { mode: 'none' },
-      },
-    });
+    const { run, attempt } = await submitAgentRun(real.host, { deviceId: record.deviceId, instruction: 'do a thing that needs approval' });
 
-    await waitForTaskState(real, taskId, 'Running'); // Claimed -> Running (task.claim + task.started)
+    await waitForPhase(real.host, attempt, 'running');
 
     const conn = await connectControlClient({ storeDir, productId: 'test-product' });
     if (!conn.ok) throw new Error('expected reachable control socket');
 
     const requestPromise = conn.client.request<ApprovalsRequestResult>('approvals.request', {
-      taskId,
+      taskId: attempt,
       summary: 'Bash: rm -rf /tmp/whatever',
     });
 
-    await waitForTaskState(real, taskId, 'AwaitApproval');
+    const waiting = await waitForApproval(real.host, attempt);
 
     // The local CLI's own action — a SEPARATE control-socket connection,
     // exactly like a real `byok-agent approve` invocation, mirroring
@@ -100,31 +77,27 @@ describe('M4 (additive-minor) end-to-end: local CLI approve -> task.approval_res
     const list = await cliConn.client.request<ApprovalsListResult>('approvals.list');
     expect(list.approvals).toHaveLength(1);
     const approvalId = list.approvals[0]!.approvalId;
+    expect(waiting.request.approvalId).toBe(approvalId);
     await cliConn.client.request('approvals.resolve', { approvalId, decision: 'approve' });
 
     const outcome = await requestPromise;
     expect(outcome).toEqual({ approved: true, reason: undefined });
 
-    // The server observed the wire report and moved straight to Running from
-    // it — proven by the task.approval_resolved embedder event, BEFORE any
-    // progress was ever sent for this task.
-    const resolvedEvent = await waitForServerEvent(
-      real.byok,
-      (e) => e.kind === 'task.approval_resolved' && e.taskId === taskId,
-    );
-    if (resolvedEvent.kind !== 'task.approval_resolved') throw new Error('unreachable');
-    expect(resolvedEvent.approvalId).toBe(approvalId);
-    expect(resolvedEvent.decision).toBe('approve');
-    expect(resolvedEvent.resolvedBy).toBe('local');
-    expect((await real.byok.tasks.get(taskId))?.state).toBe('Running');
+    const resolved = await vi.waitFor(() => {
+      const found = committed.find((envelope) => envelope.type === 'task.approval_resolved');
+      if (found === undefined) throw new Error('the Host heard of no decision');
+      return found;
+    }, { timeout: 5_000 });
+    expect(resolved).toMatchObject({ task_id: attempt, payload: { approvalId, decision: 'approve', resolvedBy: 'local' } });
+    expect(await real.host.runs.approval(real.host.tenant, attempt)).toBeNull();
+    expect(await attemptPhase(real.host, attempt)).toBe('running');
 
     // The stubbed runtime continues on its own after being unblocked and
     // finishes its turn normally.
     adapter.sessions[0]!.emit({ type: 'progress', text: 'finishing up' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
 
-    await waitForTaskState(real, taskId, 'Complete');
-    expect((await real.byok.tasks.get(taskId))?.result?.state).toBe('Complete');
+    expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
 
     conn.client.close();
     cliConn.client.close();

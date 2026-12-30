@@ -152,6 +152,11 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
           await terminalCommits.receipt(taskId);
         });
         resultReplyRecoveryTasks.delete(taskId);
+      } else if (envelope.type === 'task.cancel' && envelope.task_id !== undefined
+        && runner?.hasPendingRecoveredAgentMessage(envelope.task_id)) {
+        // The recorded end of the task waits for its message, and the Host takes no message of a cancelled task.
+        await runner.cancelRecoveredAgentMessage(envelope.task_id, async () => {});
+        await replayRecoveryTerminals(envelope.task_id);
       } else await daemonState.runner?.handleEnvelope(envelope);
       if (envelope.type === 'agent.message.disposition') {
         // handleEnvelope fsyncs only an exact disposition before this

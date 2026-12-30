@@ -1,6 +1,5 @@
 /**
- * Postgres {@link ExtensionRowStore} over the co-frozen Step 4 tables
- * (`extension_rows` & `extension_places`).
+ * Postgres {@link ExtensionRowStore} over `extension_rows` and `extension_places`.
  *
  * Deadlock prevention matches `byok-rust` (`crates/byok-store/src/postgres/runs.rs`):
  * checked rows and written rows are sorted together by `(area, key)` before
@@ -25,14 +24,6 @@ import type { ByokPool } from '../pool.js';
 /** Distinct seed for transaction-scoped absence-check / insert locks on `extension_rows`. */
 const EXTENSION_ROW_ABSENCE_LOCK_SEED = 1_648_291_731;
 
-export interface PostgresExtensionRowMetrics {
-  rowsRead: number;
-  rowsWritten: number;
-  placesRead: number;
-  placesWritten: number;
-  checksRun: number;
-}
-
 type Querier = Pick<PoolClient, 'query'>;
 
 function asBigInt(value: unknown): bigint {
@@ -48,6 +39,7 @@ function asRevision(value: unknown): number {
 }
 
 function validateChecksAndRows(checks: readonly RowCheck[], rows: readonly RowChange[]): void {
+  if (rows.some(({ holds }) => holds !== undefined)) throw new TypeError('Only a RunStore can hold objects');
   validateRunCommit({ runs: [], checks, rows });
 }
 
@@ -70,7 +62,6 @@ export async function putExtensionRowsInTx(
   tenant: TenantId,
   checks: readonly RowCheck[],
   rows: readonly RowChange[],
-  metrics?: PostgresExtensionRowMetrics,
 ): Promise<void> {
   type Op =
     | { readonly kind: 'check'; readonly area: string; readonly key: string; readonly item: RowCheck }
@@ -84,9 +75,9 @@ export async function putExtensionRowsInTx(
 
   for (const op of ops) {
     if (op.kind === 'check') {
-      await checkRowInTx(client, tenant, op.item, metrics);
+      await checkRowInTx(client, tenant, op.item);
     } else {
-      await putRowInTx(client, tenant, op.item, metrics);
+      await putRowInTx(client, tenant, op.item);
     }
   }
 }
@@ -95,9 +86,7 @@ async function checkRowInTx(
   client: Querier,
   tenant: TenantId,
   check: RowCheck,
-  metrics?: PostgresExtensionRowMetrics,
 ): Promise<void> {
-  if (metrics) metrics.checksRun += 1;
   if (check.revision === null) {
     await lockRowKeyAbsence(client, tenant, check.area, check.key);
     const res = await client.query(
@@ -124,7 +113,6 @@ export async function putRowInTx(
   client: Querier,
   tenant: TenantId,
   row: RowChange,
-  metrics?: PostgresExtensionRowMetrics,
 ): Promise<void> {
   const wake = row.wake == null ? null : row.wake.toString();
   if (row.expected === null) {
@@ -151,7 +139,6 @@ export async function putRowInTx(
       [tenant, row.area, row.key],
     );
   }
-  if (metrics) metrics.rowsWritten += 1;
 
   const places = row.places;
   if (places !== undefined && places.length > 0) {
@@ -161,7 +148,6 @@ export async function putRowInTx(
          VALUES ($1, $2, $3, $4, $5::bigint, $6)`,
         [tenant, row.area, place.index, place.group, place.at.toString(), row.key],
       );
-      if (metrics) metrics.placesWritten += 1;
     }
   }
 }
@@ -171,13 +157,11 @@ export async function loadExtensionRow(
   tenant: TenantId,
   area: string,
   key: string,
-  metrics?: PostgresExtensionRowMetrics,
 ): Promise<Versioned<string> | null> {
   const res = await client.query<{ readonly revision: bigint | number | string; readonly body: string }>(
     'SELECT revision, body FROM extension_rows WHERE tenant_id = $1 AND area = $2 AND key = $3',
     [tenant, area, key],
   );
-  if (metrics) metrics.rowsRead += 1;
   const row = res.rows[0];
   return row === undefined ? null : { revision: asRevision(row.revision), value: row.body };
 }
@@ -185,15 +169,13 @@ export async function loadExtensionRow(
 /** Postgres implementation of {@link ExtensionRowStore} over `extension_rows` & `extension_places`. */
 export class PostgresExtensionRowStore implements ExtensionRowStore {
   protected readonly pool: Pool;
-  protected readonly metrics: PostgresExtensionRowMetrics | undefined;
 
-  constructor(pool: ByokPool, metrics?: PostgresExtensionRowMetrics) {
+  constructor(pool: ByokPool) {
     this.pool = pool;
-    this.metrics = metrics;
   }
 
   async loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null> {
-    return loadExtensionRow(this.pool, tenant, area, key, this.metrics);
+    return loadExtensionRow(this.pool, tenant, area, key);
   }
 
   async loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>> {
@@ -226,7 +208,6 @@ export class PostgresExtensionRowStore implements ExtensionRowStore {
          WHERE e.tenant_id = $1`,
         [tenant, areas, rowKeys],
       );
-      if (this.metrics) this.metrics.rowsRead += deduped.length;
       for (const row of res.rows) {
         out.set(extensionRowMapKey(row.area, row.key), {
           revision: asRevision(row.revision),
@@ -260,7 +241,6 @@ export class PostgresExtensionRowStore implements ExtensionRowStore {
        ORDER BY at, key LIMIT $7::bigint`,
       [tenant, area, index, group, afterAt, afterKey, String(limit)],
     );
-    if (this.metrics) this.metrics.placesRead += res.rows.length;
     return res.rows.map((row) => ({ at: asBigInt(row.at), key: row.key }));
   }
 
@@ -283,7 +263,6 @@ export class PostgresExtensionRowStore implements ExtensionRowStore {
              AND (at, key) < ($5::bigint, $6)`,
           [tenant, area, index, group, options.upTo.at.toString(), options.upTo.key],
         );
-    if (this.metrics) this.metrics.placesRead += 1;
     return Number(res.rows[0]?.total ?? 0);
   }
 
@@ -307,7 +286,6 @@ export class PostgresExtensionRowStore implements ExtensionRowStore {
        ORDER BY wake, tenant_id, key LIMIT $6::bigint`,
       [area, until.toString(), afterAt, afterTenant, afterKey, String(limit)],
     );
-    if (this.metrics) this.metrics.rowsRead += res.rows.length;
     return res.rows.map((row) => ({
       at: asBigInt(row.wake),
       tenantId: row.tenant_id as TenantId,
@@ -324,7 +302,7 @@ export class PostgresExtensionRowStore implements ExtensionRowStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-      await putExtensionRowsInTx(client, tenant, checks, input.rows, this.metrics);
+      await putExtensionRowsInTx(client, tenant, checks, input.rows);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);

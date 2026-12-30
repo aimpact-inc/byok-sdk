@@ -6,8 +6,8 @@ For product UI, local command integration, responsibility boundaries and
 acceptance scenarios, use the SDK-maintained
 [downstream Agent diagnostics guide](../../docs/agent-diagnostics-integration.md).
 
-For an embedded headless Personal Host (`@byok-sdk/bot-collaboration/personal-host`
-/ `openPersonalHost`), use the
+For an embedded headless Personal Host (`openPersonalHostDevice` of `@byok-sdk/cli`),
+use the
 [headless Personal Host operations guide](../../docs/headless-personal-host.md)
 for minimal assembly, Linux `systemd` supervision, loopback `/healthz`,
 `VACUUM INTO` backup and restore, upgrade/rollback, and pairing boundaries.

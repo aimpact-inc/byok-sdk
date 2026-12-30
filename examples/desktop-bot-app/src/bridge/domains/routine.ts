@@ -1,6 +1,6 @@
 /**
- * The routine bridge domain (#2713, ADR-057 D8, #3215 Bridge 32): a Bot's scheduled routines, per-routine
- * read-only grants, and dry-run evaluation. The Host handlers live in `src/host/k8/domain.ts`.
+ * The routines of a Bot, and what each may read when nobody is there to ask. The handlers are in
+ * `src/host/routines/grants.ts`.
  */
 import type {
   RoutineDryRunParams,

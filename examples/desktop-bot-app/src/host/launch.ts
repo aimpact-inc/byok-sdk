@@ -30,7 +30,7 @@ import { joinHandlers } from '../bridge/domain.ts';
 import { encodeMessage, type HostBridgeEvent, type HostState } from '../bridge/protocol.ts';
 import { serveBridge, type BridgeHandlers } from '../bridge/server.ts';
 import { composeHost, HostEnrollmentRefusedError, HostStoppedError, runningHostState, stoppedDaemonConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
-import type { ConfirmableExtension, ConfirmableExtensionContext } from './k8/conversation.ts';
+import type { ActionGroup, ConfirmableExtension, ExtensionDeps } from './bots/contract.ts';
 import { exportDiagnostics } from './settings/device.ts';
 import { hostIdentity } from './identity.ts';
 import { isKeysCommand, runKeysCommand } from './keys/commands.ts';
@@ -55,7 +55,9 @@ import { CLOUDFLARE_CUSTODY_COMMAND, WATCH_CREDENTIAL_NAMESPACE } from '../watch
 import { runCloudflareCustodyCommand } from '../watch/custody/role.ts';
 import { WATCH_SOURCE_SECRETS } from '../watch/sources.ts';
 import { embeddedWatchTemplate } from '../watch/template-embed.ts';
+import { runWatchMcpServer } from './watch/mcp-server.ts';
 import { createWatchPlugin } from './watch/plugin.ts';
+import { WATCH_MCP_COMMAND } from './bots/watch-tool.ts';
 
 /**
  * Composes the Host after main's hello and pushes its state on every change,
@@ -194,7 +196,7 @@ export type HostCompositionExtensions = SdkHostCompositionExtensions & Pick<
   'connect' | 'usage' | 'reportExtensions' | 'confirmableExtensions' | 'productMethods'
 >;
 
-export type { ConfirmableExtension, ConfirmableExtensionContext, HostArgvRoleContext, HostExtensionContext };
+export type { ActionGroup, ConfirmableExtension, ExtensionDeps, HostArgvRoleContext, HostExtensionContext };
 
 export type DesktopHostExtensions = SdkDesktopHostExtensions<HostCompositionExtensions>;
 
@@ -270,6 +272,10 @@ export async function runDesktopHost(
   }
   if (args[0] === PLUGIN_CHECK_MCP_COMMAND) {
     exit(await runPluginCheckMcpServer(args.slice(1)));
+    return;
+  }
+  if (args[0] === WATCH_MCP_COMMAND) {
+    exit(await runWatchMcpServer(args.slice(1)));
     return;
   }
   if (args[0] === EFFECTS_RUNNER_COMMAND) {
@@ -348,6 +354,7 @@ export async function runDesktopHost(
     productName: brand.productName,
     secretServicePrefix: identity.secretServicePrefix,
     releaseVersion: manifest.version,
+    versionsOn057: brand.versionsOn057,
     storeDir: layout.storeDir,
     hostStorageRoot: layout.hostStorageRoot,
     reportsDir: path.join(homedir(), 'Downloads'),
@@ -356,6 +363,7 @@ export async function runDesktopHost(
     pageServer: { command: executable, args: [...(entry === undefined ? [] : [entry]), PAGE_MCP_COMMAND] },
     outlookServer: { command: executable, args: [...(entry === undefined ? [] : [entry]), OUTLOOK_MCP_COMMAND] },
     pluginCheckServer: { command: executable, args: [...(entry === undefined ? [] : [entry]), PLUGIN_CHECK_MCP_COMMAND] },
+    watchServer: { command: executable, args: [...(entry === undefined ? [] : [entry]), WATCH_MCP_COMMAND] },
     effectsRunner: { command: executable, args: [...(entry === undefined ? [] : [entry]), EFFECTS_RUNNER_COMMAND] },
     effectsToolsFetch: fetch,
     ...watchesOf(executable, entry),

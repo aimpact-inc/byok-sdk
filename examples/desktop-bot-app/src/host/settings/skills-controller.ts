@@ -22,9 +22,8 @@ type SkillsStore = ReturnType<typeof skillsStore>;
 
 export interface SkillsUsePolicy {
   bots(): readonly (SkillBot & { readonly archived: boolean; readonly skills?: readonly string[] })[];
-  active(): readonly { readonly botId: string; readonly skills: readonly string[] }[];
-  /** Open Turns only (excluding idle Bot selections). */
-  openTurns(): readonly { readonly botId: string; readonly skills: readonly string[] }[];
+  /** The turns that run now, each with the skills that it started with. */
+  running(): Promise<readonly { readonly botId: string; readonly skills: readonly string[] }[]>;
 }
 
 export interface SkillsLibrary {
@@ -264,12 +263,12 @@ export class SkillsController {
     catch (error) { if (error instanceof SkillRegistryError) return { ok: false, code: error.code, message: error.message }; throw error; }
   }
 
-  openTurnUsersOfLocked(ids: readonly string[]): SkillBot[] {
+  async runningUsersOfLocked(ids: readonly string[]): Promise<SkillBot[]> {
     const target = new Set(ids);
     if (target.size === 0) return [];
     const policy = this.usePolicy();
     const names = new Map(policy.bots().map(({ id, name }) => [id, name]));
-    const users = new Set(policy.openTurns().filter(({ skills }) => skills.some(id => target.has(id))).map(({ botId }) => botId));
+    const users = new Set((await policy.running()).filter(({ skills }) => skills.some(id => target.has(id))).map(({ botId }) => botId));
     return [...users].map(id => ({ id, name: names.get(id) ?? id }));
   }
 
@@ -329,14 +328,14 @@ export class SkillsController {
     return { ok: false, code: 'skill_not_verified', ids: unavailable, message: 'The selected skills must verify.' };
   };
 
-  private usersOfRemovedSkills(next: SkillsFile): SkillBot[] {
+  private async usersOfRemovedSkills(next: SkillsFile): Promise<SkillBot[]> {
     const removed = new Set(Object.keys(this.current.saved.skills).filter(id => !Object.hasOwn(next.skills, id)));
     if (removed.size === 0) return [];
     const policy = this.usePolicy();
     const bots = policy.bots();
     const usesRemoved = (ids: readonly string[]) => ids.some(id => removed.has(id));
     const users = new Set(bots.filter(bot => !bot.archived && usesRemoved(bot.skills ?? [])).map(bot => bot.id));
-    for (const { botId, skills } of policy.active()) {
+    for (const { botId, skills } of await policy.running()) {
       if (usesRemoved(skills)) users.add(botId);
     }
     const names = new Map(bots.map(({ id, name }) => [id, name]));
@@ -376,7 +375,7 @@ export class SkillsController {
       throw error;
     }
 
-    const bots = this.usersOfRemovedSkills(next);
+    const bots = await this.usersOfRemovedSkills(next);
     if (bots.length > 0) {
       return { ok: false, code: 'skill_in_use', bots, message: `Skills are in use by ${bots.map(bot => bot.name).join(', ')}` };
     }

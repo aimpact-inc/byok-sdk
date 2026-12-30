@@ -1,45 +1,45 @@
-import type { WouldDo } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Mode, TurnEnd } from '@byok-sdk/bot-collaboration/rules';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 
 /** `bot.autonomy` lists at most this many suggestions, the latest. */
 export const SUGGESTIONS_MAX = 20;
 
-/**
- * One action a Bot in `observe` would have taken (#1229): K8 recorded it instead of applying it. The fields come from
- * the frozen action itself, never from a model summary.
- */
+/** One thing that a Bot in `observe` wanted to do. The fields are what the Bot asked for, never a summary by a model. */
 export type SuggestionView = { readonly id: string; readonly turnId: string; readonly at: number } & (
   | { readonly action: 'create_routine'; readonly prompt: string; readonly schedule: RoutineScheduleFields }
   | { readonly action: 'open_thread'; readonly title: string });
 
-/** A Bot's autonomy (#1229) and what it would have done while observing, newest first. */
+/** Whether a Bot starts work by itself, and what it would have done while it only observed, the newest first. */
 export interface BotAutonomyView {
-  /** `observe`: routines and autonomous new threads are only suggested. `auto`: they apply. */
-  readonly autonomy: 'observe' | 'auto';
+  /** `observe`: routines and new threads that the owner did not ask for are only suggested. `auto`: they happen. */
+  readonly autonomy: Mode;
   readonly suggested: readonly SuggestionView[];
 }
 
-const field = (detail: unknown, key: string): unknown =>
-  typeof detail === 'object' && detail !== null && !Array.isArray(detail) ? (detail as Record<string, unknown>)[key] : undefined;
-const str = (value: unknown): string => typeof value === 'string' ? value : '';
+/** What this file reads of a `TurnView`. The window imports the file, so it takes types only from the entry `./rules`. */
+type Observed = { readonly end: TurnEnd | null };
 
-function suggestion(row: WouldDo): SuggestionView {
-  const base = { id: row.id, turnId: row.turnId, at: row.at };
-  switch (row.action) {
-    case 'create_routine': return { ...base, action: row.action, prompt: str(field(row.detail, 'prompt')), schedule: field(row.detail, 'schedule') as RoutineScheduleFields };
-    case 'open_thread': return { ...base, action: row.action, title: str(field(row.detail, 'title')) };
-    default: throw new Error(`Unknown would-do action ${String((row as { action: unknown }).action)}`);
-  }
+/** What the Bot would have done in one turn, the last first. A changed routine is no suggestion: the routine stays as the owner knows it. */
+function suggestionsOf({ end }: Observed): SuggestionView[] {
+  if (end === null) return [];
+  return end.refused.flatMap(({ wanted, why }, index): SuggestionView[] => {
+    if (why !== 'only_observes' || wanted.kind !== 'deed') return [];
+    const { deed } = wanted;
+    const base = { id: `${end.turn}:${index}`, turnId: end.turn, at: end.at };
+    if (deed.kind === 'plan') return [{ ...base, action: 'create_routine', prompt: deed.prompt, schedule: deed.schedule }];
+    if (deed.kind === 'open') return [{ ...base, action: 'open_thread', title: deed.title }];
+    return [];
+  }).reverse();
 }
 
-/** The Bot's autonomy and its latest {@link SUGGESTIONS_MAX} would-do rows, newest first. `rows` is `wouldDoRows` (oldest first). */
-export function autonomyView(autonomy: 'observe' | 'auto', rows: readonly WouldDo[]): BotAutonomyView {
-  return { autonomy, suggested: rows.slice(-SUGGESTIONS_MAX).reverse().map(suggestion) };
+/** `observed` is the first page of `Views.observed`, so its turns come with the newest first. */
+export function autonomyView(mode: Mode, observed: readonly Observed[]): BotAutonomyView {
+  return { autonomy: mode, suggested: observed.flatMap(suggestionsOf).slice(0, SUGGESTIONS_MAX) };
 }
 
 /** The params of `bot.setAutonomy`. */
-export function autonomyParams(params: unknown): { botId: string; autonomy: 'observe' | 'auto' } {
+export function autonomyParams(params: unknown): { botId: string; autonomy: Mode } {
   const value = typeof params === 'object' && params !== null && !Array.isArray(params) ? params as Record<string, unknown> : {};
   if (typeof value.botId !== 'string' || value.botId === '' || (value.autonomy !== 'observe' && value.autonomy !== 'auto')) {
     throw new BridgeError('invalid_params', 'bot.setAutonomy needs { botId, autonomy: observe | auto }');

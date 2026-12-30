@@ -30,7 +30,7 @@ appliesTo:
 
 这里的核心是一组行为保证，横跨现有包。产品通过 Host 选择领域工具、账号、品牌和交付渠道。只有依赖某项扩展的工作才要求它可用。缺少必要能力时明确说明缺什么、谁能处理，不静默换账号、换工具或省略步骤。
 
-共享到哪一层由消费者验证。桌面端的 [Conversation 与本机 SQLite 事务](../../examples/desktop-bot-app/FORKING.md#3-your-saas-as-the-roster-and-history-authority)和[托管示例的 Postgres 事务](../../examples/hosted-bot-collaboration/README.md#commit-store)各自维护提交顺序与恢复。先共用现有包和行为测试。提取实现时，两个消费者都要能删除对应副本，且各自在失败与重启后仍能读回正确结果。
+共享到哪一层由消费者验证。桌面端的 [Conversation 与本机 SQLite 事务](../../examples/desktop-bot-app/FORKING.md#3-your-saas-as-the-roster-and-history-authority)和[托管示例的 Postgres 事务](https://github.com/aimpact-inc/byok-sdk/tree/v0.57.1/examples/hosted-bot-collaboration)（0.57.1 之后由 `@byok-sdk/store` 提供）各自维护提交顺序与恢复。先共用现有包和行为测试。提取实现时，两个消费者都要能删除对应副本，且各自在失败与重启后仍能读回正确结果。
 
 ## D2 扩展声明能力，Host 组合与授权
 

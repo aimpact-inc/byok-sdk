@@ -99,6 +99,9 @@ export interface McpCallLogParams { readonly limit?: number; readonly beforeId?:
 export type McpTestResult =
   | { readonly ok: true; readonly endpointUrl: string; readonly protocolVersion: string; readonly toolCount: number; readonly latencyMs: number }
   | { readonly ok: false; readonly code: 'mcp_unavailable'; readonly message: string; readonly latencyMs: number };
-export type ConnectChange<T> = T | { readonly ok: false; readonly code: 'auth_in_progress' | 'invalid_account_state' | 'account_unavailable'
-  | 'mcp_unavailable' | 'mcp_key_not_found' | 'mobile_unavailable' | 'mobile_disabled' | 'mobile_phone_not_found' | 'mobile_revocation_damaged'
-  | RemoteOnboardingErrorCode; readonly message: string };
+/** Why the phone access or a step of its setup did not work. */
+export type MobileRemoteErrorCode =
+  | 'mobile_unavailable' | 'mobile_disabled' | 'mobile_phone_not_found' | 'mobile_revocation_damaged' | RemoteOnboardingErrorCode;
+export type MobileRemoteChange<T> = T | { readonly ok: false; readonly code: MobileRemoteErrorCode; readonly message: string };
+export type ConnectChange<T> = MobileRemoteChange<T> | { readonly ok: false; readonly code: 'auth_in_progress' | 'invalid_account_state'
+  | 'account_unavailable' | 'mcp_unavailable' | 'mcp_key_not_found'; readonly message: string };

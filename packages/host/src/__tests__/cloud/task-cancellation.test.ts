@@ -1,418 +1,105 @@
-import type { TenantId } from '@byok-sdk/kernel';
-import { createEnvelope, decodeEnvelope } from '@byok-sdk/wire';
-import { describe, expect, it } from 'vitest';
-import { ackAndCollectMailbox } from '../../../../conformance/src/cloud/harness';
-import { handleInboundEnvelope } from '../../inbound';
-import { tenantStoresFor } from '@byok-sdk/store';
+import { attemptId, runConclusion, runId, tenantId } from '@byok-sdk/kernel';
+import { createEnvelope } from '@byok-sdk/wire';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  TENANT_A,
-  TENANT_B,
-  TEST_AGENT_REF,
-  createHarness,
-  decodeEventsPage,
-  grantAgentHome,
-  offerPayload,
-  type CloudHarness,
-  type DecodedEventsPage,
-  type PairedDevice,
+  type AppHarness, type PairedDevice, TENANT_A, TENANT_B, TEST_AGENT_REF, claimOf, completeOf, createAppHarness, failOf, grant, nowOf, polled,
+  runningRun, say, startedOf, submitRun,
 } from './support/harness';
 
-function devicePrincipal(tenant: TenantId, deviceId: string) {
-  return { kind: 'device', tenantId: tenant, productId: 'test-product', deviceId } as const;
-}
+const RUN = runId('work');
+const agentRef = TEST_AGENT_REF;
+const executor = { id: 'pi' };
 
-async function poll(
-  harness: CloudHarness,
-  device: PairedDevice,
-  cursor = 0,
-): Promise<DecodedEventsPage> {
-  const response = await harness.request(`/byok/events?cursor=${cursor}`, {
-    headers: device.authorization,
-  });
-  expect(response.status).toBe(200);
-  return decodeEventsPage(await response.json());
-}
+let harness: AppHarness;
+let device: PairedDevice;
+const conclusion = async () => runConclusion((await harness.runs.get(TENANT_A, RUN))!);
+const cancel = (reason: string, tenant = TENANT_A, run = RUN) => harness.runs.cancel(tenant, run, reason, nowOf(harness));
+const retire = (cause: string) => harness.runs.apply(TENANT_A, { kind: 'execute', run: RUN, command: { type: 'retire', cause } }, nowOf(harness));
+const boardStatus = async () => (await harness.core.board.get(TENANT_A, 'work'))?.status;
 
-describe('host task cancellation', () => {
-  it('cancels before lease and never redelivers the original offer to an offline device', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload('must never start'),
-    });
+beforeEach(async () => {
+  harness = createAppHarness();
+  device = await harness.pairDevice(TENANT_A);
+  await grant(harness, device);
+  await harness.core.board.create(TENANT_A, { itemId: 'work', channel: 'support', title: 'Work', status: 'in_progress' });
+});
 
-    const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'operator stopped it');
-
-    expect(cancelled).toMatchObject({
-      taskId: offer.taskId,
-      status: 'cancel_requested',
-      cancellation: { reason: 'operator stopped it' },
-    });
-    expect(cancelled.cancellation?.requestedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-
-    const page = await poll(harness, device);
-    expect(page.events.map((event) => event.type)).toEqual(['task.cancel']);
-    expect(page.events[0]).toMatchObject({
-      task_id: offer.taskId,
-      payload: { reason: 'operator stopped it' },
-    });
+describe('a cancellation', () => {
+  it('ends running work with its own reason, whatever the device answers', async () => {
+    const task = await runningRun(harness, device, 'work');
+    await cancel('stop runtime');
+    expect(await polled(harness, device, 1)).toMatchObject([{ type: 'task.cancel', task_id: task, payload: { reason: 'stop runtime' } }]);
+    const late = completeOf(task, { summary: 'late success' });
+    expect(await say(harness, device, late)).toEqual(['accepted']);
+    expect(await conclusion()).toEqual({ kind: 'cancelled', reason: 'stop runtime' });
+    // What the device did stays readable, and nobody has to review it.
+    expect((await harness.runs.terminal(TENANT_A, task))?.envelope).toEqual(late);
+    expect(await boardStatus()).toBe('in_progress');
   });
 
-  it('marks leased work cancel_requested and durably delivers the existing task.cancel command', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload('already running'),
-    });
-    const delivered = await poll(harness, device);
-    expect(delivered.cursor).toBe(offer.seq);
-    const stores = tenantStoresFor(devicePrincipal(TENANT_A, device.deviceId), {
-      core: harness.core,
-      cloud: harness.stores,
-      mailboxWake: harness.mailboxWake,
-    });
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
-    ).then((result) => result.outcome);
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.started', {}, { taskId: offer.taskId }),
-    ).then((result) => result.outcome);
-
-    // Claimed work is out of reach of a conditional cancel; the single task.cancel below is the forced one's.
-    const spared = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'only if idle', { ifUnclaimed: true });
-    expect(spared.status).toBe('running');
-    expect(spared.cancellation).toBeUndefined();
-
-    const cancellation = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'stop runtime');
-    expect(cancellation.status).toBe('cancel_requested');
-
-    const page = await poll(harness, device, offer.seq);
-    expect(page.events).toHaveLength(1);
-    expect(page.events[0]?.type).toBe('task.cancel');
-    expect(page.events[0]?.seq).toBeGreaterThan(offer.seq);
-
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.cancelled', { reason: 'stop runtime', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
-    ).then((result) => result.outcome);
-    await expect(harness.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toMatchObject({
-      status: 'cancelled',
-      cancellation: { reason: 'stop runtime' },
-    });
-    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
-      state: 'cancelled',
-      reason: 'stop runtime',
-    });
+  it('that comes after a success changes nothing', async () => {
+    const task = await runningRun(harness, device, 'work');
+    await say(harness, device, completeOf(task));
+    const done = await conclusion();
+    await expect(cancel('too late')).rejects.toMatchObject({ refusal: 'Ended' });
+    expect(await conclusion()).toEqual(done);
+    expect(done).toMatchObject({ kind: 'completed' });
+    expect(await polled(harness, device, 1)).toEqual([]);
+    expect(await boardStatus()).toBe('in_review');
   });
 
-  it('keeps a success accepted before a late host cancellation as the terminal outcome', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload('already succeeded'),
-    });
-    const stores = tenantStoresFor(devicePrincipal(TENANT_A, device.deviceId), {
-      core: harness.core,
-      cloud: harness.stores,
-      mailboxWake: harness.mailboxWake,
-    });
-    await harness.cloud.createBoardItem(TENANT_A, {
-      itemId: offer.taskId,
-      channel: 'support',
-      title: 'Already succeeded',
-      status: 'in_progress',
-    });
-
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
-    ).then((result) => result.outcome);
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.started', {}, { taskId: offer.taskId }),
-    ).then((result) => result.outcome);
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope(
-        'task.complete',
-        { summary: 'success won', sessionRef: 'successful-session', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } },
-        { taskId: offer.taskId },
-      ),
-    ).then((result) => result.outcome);
-
-    await expect(harness.cloud.cancelTask(TENANT_A, offer.taskId, 'too late')).rejects.toMatchObject({
-      code: 'task_already_settled',
-    });
-    const afterLateCancel = await harness.cloud.readTaskAttempt(TENANT_A, offer.taskId);
-    expect(afterLateCancel).toMatchObject({ taskId: offer.taskId, status: 'complete' });
-    expect(afterLateCancel?.cancellation).toBeUndefined();
-    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
-      state: 'complete',
-      summary: 'success won',
-      sessionRef: 'successful-session',
-    });
-    await expect(harness.core.board.list(TENANT_A, {})).resolves.toMatchObject({
-      items: [{ itemId: offer.taskId, status: 'in_review' }],
-    });
-
-    const mailbox = await harness.core.mailbox.readAfter(TENANT_A, {
-      deviceId: device.deviceId,
-      afterSeq: 0,
-    });
-    expect(mailbox.messages.map((row) => decodeEnvelope(row.body).type)).toEqual(['task.offer']);
+  it('counts once, and the first reason stays', async () => {
+    const task = await runningRun(harness, device, 'work');
+    await cancel('first reason');
+    expect(await cancel('another reason')).toBe('replayed');
+    const told = await polled(harness, device, 1);
+    expect(told).toMatchObject([{ type: 'task.cancel', payload: { reason: 'first reason' } }]);
+    expect(await polled(harness, device, told[0]!.seq!)).toEqual([]);
+    expect(await cancel('a third reason')).toBe('replayed');
+    expect(await polled(harness, device, told[0]!.seq!)).toEqual([]);
+    await say(harness, device, createEnvelope('task.cancelled', { reason: 'stopped', agentRef, executor }, { taskId: task }));
+    expect(await conclusion()).toEqual({ kind: 'cancelled', reason: 'first reason' });
   });
 
-  it('keeps accepted cancellation ahead of a racing success receipt and creates no review side effect', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload('race success'),
-    });
-    const stores = tenantStoresFor(devicePrincipal(TENANT_A, device.deviceId), {
-      core: harness.core,
-      cloud: harness.stores,
-      mailboxWake: harness.mailboxWake,
-    });
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
-    ).then((result) => result.outcome);
-    const cancellation = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'cancel wins');
-
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope(
-        'task.complete',
-        { summary: 'late success', sessionRef: 'late-session', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } },
-        { taskId: offer.taskId },
-      ),
-    ).then((result) => result.outcome);
-
-    const raw = await harness.cloud.readTerminalReceipt(TENANT_A, offer.taskId);
-    expect(raw && decodeEnvelope(raw.body).type).toBe('task.complete');
-    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
-      state: 'cancelled',
-      reason: 'cancel wins',
-      recordedAt: cancellation.cancellation?.requestedAt,
-    });
-    await expect(harness.core.board.list(TENANT_A, {})).resolves.toMatchObject({ items: [] });
+  it('keeps its reason when the device declines the offer, or when the Host gives the work up', async () => {
+    const task = await submitRun(harness, device, 'work');
+    await cancel('stop');
+    expect(await say(harness, device, createEnvelope('task.decline', { reason: 'busy', retryable: true, agentRef }, { taskId: task }))).toEqual(['accepted']);
+    expect((await harness.runs.terminal(TENANT_A, attemptId(task)))?.envelope.type).toBe('task.decline');
+    expect(await retire('operator')).toBe('replayed');
+    expect(await conclusion()).toEqual({ kind: 'cancelled', reason: 'stop' });
   });
 
-  it('does not project a racing success when cancellation lands between its read and status CAS', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload('interleaved success'),
-    });
-    const stores = tenantStoresFor(devicePrincipal(TENANT_A, device.deviceId), {
-      core: harness.core,
-      cloud: harness.stores,
-      mailboxWake: harness.mailboxWake,
-    });
-    await harness.cloud.createBoardItem(TENANT_A, {
-      itemId: offer.taskId,
-      channel: 'support',
-      title: 'Interleaved success',
-      status: 'in_progress',
-    });
-    await handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
-    ).then((result) => result.outcome);
-
-    let releaseStatusMutation!: () => void;
-    const statusMutationHeld = new Promise<void>((resolve) => {
-      releaseStatusMutation = resolve;
-    });
-    let statusMutationEntered!: () => void;
-    const statusMutationStarted = new Promise<void>((resolve) => {
-      statusMutationEntered = resolve;
-    });
-    const raceStores = {
-      ...stores,
-      tasks: {
-        ...stores.tasks,
-        settleAttempt: async (input: Parameters<typeof stores.tasks.settleAttempt>[0]) => {
-          // Pause immediately before the attempt's single-tx read-decide-write.
-          // Cancellation now lands before the settle command is allowed to run.
-          statusMutationEntered();
-          await statusMutationHeld;
-          return stores.tasks.settleAttempt(input);
-        },
-      },
-    };
-
-    const terminal = handleInboundEnvelope(
-      raceStores,
-      device.deviceId,
-      createEnvelope(
-        'task.complete',
-        { summary: 'late success', sessionRef: 'late-session', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } },
-        { taskId: offer.taskId },
-      ),
-    ).then((result) => result.outcome);
-    await statusMutationStarted;
-
-    const cancellation = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'cancel wins the CAS');
-    expect(cancellation.status).toBe('cancel_requested');
-    releaseStatusMutation();
-    await expect(terminal).resolves.toBe('accepted');
-
-    await expect(harness.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toMatchObject({
-      status: 'cancelled',
-      cancellation: { reason: 'cancel wins the CAS' },
-    });
-    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
-      state: 'cancelled',
-      reason: 'cancel wins the CAS',
-    });
-    await expect(harness.core.board.list(TENANT_A, {})).resolves.toMatchObject({
-      items: [{ itemId: offer.taskId, status: 'in_progress' }],
-    });
+  it('reaches no work of another tenant and no unknown work', async () => {
+    const task = await submitRun(harness, device, 'work');
+    await expect(cancel('guess', TENANT_B)).rejects.toMatchObject({ name: 'RunNotFoundError' });
+    await expect(cancel('guess', tenantId('tenant-a'), runId('missing'))).rejects.toMatchObject({ name: 'RunNotFoundError' });
+    expect(await conclusion()).toBeNull();
+    expect(await polled(harness, device)).toMatchObject([{ type: 'task.offer', task_id: task }]);
   });
+});
 
-  it('is idempotent and retains the first cancellation reason and one cancel delivery', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload(),
-    });
+describe('work that the Host gives up', () => {
+  it.each(['at once', 'after a cancellation'] as const)('takes no report any more (%s), and the device goes on', async (when) => {
+    const task = attemptId(await submitRun(harness, device, 'work'));
+    if (when === 'after a cancellation') {
+      await say(harness, device, claimOf(device, task));
+      await cancel('stop');
+    }
+    await retire('operator');
+    const ended = await conclusion();
+    expect(ended).toEqual({ kind: 'cancelled', reason: when === 'at once' ? 'operator' : 'stop' });
 
-    const first = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'first reason');
-    const second = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'different retry reason');
-
-    expect(second).toEqual(first);
-    const mailbox = await harness.core.mailbox.readAfter(TENANT_A, {
-      deviceId: device.deviceId,
-      afterSeq: 0,
-    });
-    expect(mailbox.messages.map((row) => decodeEnvelope(row.body).type)).toEqual([
-      'task.offer',
-      'task.cancel',
-    ]);
-  });
-
-  // #1116: a claimed task stays cancel_requested after its acked task.cancel
-  // row is collected; a repeat cancelTask returns the attempt and enqueues nothing.
-  it('returns the attempt for a repeat cancel after the claimed delivery row is retired', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload('stuck runtime'),
-    });
-    const stores = tenantStoresFor(devicePrincipal(TENANT_A, device.deviceId), {
-      core: harness.core,
-      cloud: harness.stores,
-      mailboxWake: harness.mailboxWake,
-    });
-    await expect(handleInboundEnvelope(
-      stores,
-      device.deviceId,
-      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
-    ).then((result) => result.outcome)).resolves.toBe('accepted');
-    const first = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'stuck runtime');
-    expect(first.status).toBe('cancel_requested');
-    await ackAndCollectMailbox(harness.core.mailbox, TENANT_A, device.deviceId);
-    await expect(harness.core.mailbox.readUsage(TENANT_A)).resolves.toEqual({ bytes: 0n });
-
-    await expect(harness.cloud.cancelTask(TENANT_A, offer.taskId, 'ignored retry')).resolves.toEqual(first);
-    const mailbox = await harness.core.mailbox.readAfter(TENANT_A, { deviceId: device.deviceId, afterSeq: 0 });
-    expect(mailbox.messages).toEqual([]);
-    await expect(harness.core.mailbox.readUsage(TENANT_A)).resolves.toEqual({ bytes: 0n });
-  });
-
-  it('coalesces truly concurrent duplicate cancellations into one tombstone and one delivery', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload('cancel concurrently'),
-    });
-    const reasons = Array.from({ length: 32 }, (_, index) => `concurrent-reason-${index}`);
-
-    // Start every host call before awaiting any result. The cancellation
-    // port must admit one of them, rather than merely making sequential
-    // retries idempotent.
-    const cancellations = await Promise.all(
-      reasons.map((reason) => harness.cloud.cancelTask(TENANT_A, offer.taskId, reason)),
-    );
-
-    expect(new Set(cancellations.map((cancellation) => JSON.stringify(cancellation)))).toHaveLength(1);
-    expect(cancellations[0]).toMatchObject({
-      taskId: offer.taskId,
-      status: 'cancel_requested',
-      cancellation: { reason: expect.stringMatching(/^concurrent-reason-\d+$/) },
-    });
-    const mailbox = await harness.core.mailbox.readAfter(TENANT_A, {
-      deviceId: device.deviceId,
-      afterSeq: 0,
-    });
-    expect(mailbox.messages.map((row) => decodeEnvelope(row.body).type)).toEqual([
-      'task.offer',
-      'task.cancel',
-    ]);
-  });
-
-  it('does not coalesce a conditional cancel with an unconditional one of a task whose id extends it', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const first = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { taskId: 'yield', payload: offerPayload('first') });
-    const second = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      taskId: 'yield:ifUnclaimed', payload: offerPayload('second'),
-    });
-    const [conditional, unconditional] = await Promise.all([
-      harness.cloud.cancelTask(TENANT_A, first.taskId, 'idle', { ifUnclaimed: true }),
-      harness.cloud.cancelTask(TENANT_A, second.taskId, 'forced'),
-    ]);
-    expect(conditional).toMatchObject({ taskId: first.taskId, status: 'cancel_requested', cancellation: { reason: 'idle' } });
-    expect(unconditional).toMatchObject({ taskId: second.taskId, status: 'cancel_requested', cancellation: { reason: 'forced' } });
-  });
-
-  it('refuses a task id with a NUL byte before it stores a task', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const taskId = 'yield\u0000ifUnclaimed';
-    await expect(harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { taskId, payload: offerPayload() }))
-      .rejects.toMatchObject({ code: 'id_invalid' });
-    await expect(harness.cloud.readTaskAttempt(TENANT_A, taskId)).resolves.toBeUndefined();
-  });
-
-  it('fails closed for unknown and cross-tenant task ids without changing the real task', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const offer = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      payload: offerPayload(),
-    });
-
-    await expect(harness.cloud.cancelTask(TENANT_B, offer.taskId, 'guess')).rejects.toMatchObject({
-      code: 'task_not_found',
-    });
-    await expect(harness.cloud.cancelTask(TENANT_A, 'missing-task', 'guess')).rejects.toMatchObject({
-      code: 'task_not_found',
-    });
-    await expect(harness.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toMatchObject({
-      status: 'offered',
-    });
+    const reports = [
+      claimOf(device, task), startedOf(task), completeOf(task), failOf(task),
+      createEnvelope('task.decline', { reason: 'busy', retryable: true, agentRef }, { taskId: task }),
+      createEnvelope('task.cancelled', { reason: 'stopped', agentRef, executor }, { taskId: task }),
+    ];
+    expect(new Set(await say(harness, device, ...reports))).toEqual(new Set(['rejected: state_conflict']));
+    expect(await harness.runs.terminal(TENANT_A, task)).toBeNull();
+    expect(await conclusion()).toEqual(ended);
+    expect((await polled(harness, device)).map(({ type }) => type)).not.toContain('task.offer');
+    await submitRun(harness, device, 'next');
+    expect((await polled(harness, device)).at(-1)).toMatchObject({ type: 'task.offer', task_id: 'next.1' });
   });
 });

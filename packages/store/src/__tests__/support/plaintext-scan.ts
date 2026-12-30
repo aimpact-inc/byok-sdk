@@ -103,6 +103,15 @@ export async function readTenantRows(pool: Pool): Promise<{ readonly tables: num
   return { tables: tables.rows.length, rows };
 }
 
+/** The text of every row whose text holds one of `marks`, sorted. */
+export async function rowsMarkedBy(pool: Pool, marks: readonly string[]): Promise<string[]> {
+  const { rows } = await readTenantRows(pool);
+  return rows
+    .map((row) => `${row.table}:${JSON.stringify(row.values.map((value) => (Buffer.isBuffer(value) ? value.toString('hex') : value)))}`)
+    .filter((text) => marks.some((mark) => text.includes(mark)))
+    .sort();
+}
+
 /** Every column of every tenant table. Returns the number of tables scanned. */
 export async function scanPostgres(pool: Pool, needles: readonly Needle[], hits: Hits): Promise<number> {
   const { tables, rows } = await readTenantRows(pool);

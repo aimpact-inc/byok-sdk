@@ -1,6 +1,6 @@
 /**
  * The report checks of ADR-056 D14.4, for any composed Host: attach the fixture data toolset, run each scenario's
- * Turns in a new Bot through the k8 bridge handlers, and record what happened. The CLI (`cli.ts`) runs it on a Host
+ * Turns in a new Bot through the bridge handlers, and record what happened. The CLI (`cli.ts`) runs it on a Host
  * with the real runtime adapters; `report-checks.test.ts` runs it on a Host whose runtime is a scripted stub.
  *
  * Every fact comes from a product read: `board.view` and `thread.report` for widgets and reports, the daemon's in-process task
@@ -43,7 +43,7 @@ export const SCENARIO_REVISION: number = scenarioFile.revision;
 
 /**
  * The engines the checks run (ADR-056 D14.4): the runtimes whose MCP tool events reach the observation index in the
- * canonical shape, so their finance widgets can pin snapshots. `model` is the k8 catalog id of the engine's
+ * canonical shape, so their finance widgets can pin snapshots. `model` is the catalog id of the engine's
  * `device-default` entry. The rest is what an operator must provide; the doc copies it.
  */
 export const ENGINES = {
@@ -110,7 +110,7 @@ export interface Preflight {
   readonly unverified: readonly string[];
 }
 
-/** The engine's detection, with its login probe (`settings.device` with `checkAuth`), and its k8 catalog entry. */
+/** The engine's detection, with its login probe (`settings.device` with `checkAuth`), and its catalog entry. */
 export async function preflight(
   handlers: Handlers, engine: EngineId, options?: { readonly provider?: string; readonly effort?: string },
 ): Promise<Preflight> {
@@ -415,13 +415,13 @@ export interface TurnRecord {
   readonly turnId: string;
   readonly taskIds: readonly string[];
   readonly elapsedMs: number;
-  /** `replied`, `timeout`, `send_refused` (the Host refused the send; `reason` has its message), or K8's conclusion of a Turn that ended without a reply (`failed`, `cancelled`, `no_reply`, ...). */
+  /** `replied`, `timeout`, `send_refused` (the Host refused the send; `reason` has its message), or the Host's conclusion of a Turn that ended without a reply (`failed`, `cancelled`, `no_reply`, ...). */
   readonly conclusion: string;
   readonly reason?: string;
   readonly reply?: string;
   /** Whether a follower saw each task's index active and then closed, without an overflow. */
   readonly observationComplete: boolean;
-  /** The thread's K8 state after the Turn: `closed` when the Turn resolved its own executor thread. */
+  /** The thread's state after the Turn. */
   readonly threadState?: string;
   /** How long the harness waited after the Turn for its tasks' runtime disposal, and whether every task settled in time. */
   readonly settle?: { readonly ms: number; readonly settled: boolean };
@@ -499,9 +499,9 @@ export interface TurnOptions {
 const workingOf = (items: readonly ConversationItem[], turnId: string) =>
   items.find((item): item is Extract<ConversationItem, { kind: 'working' }> => item.kind === 'working' && item.turnId === turnId);
 
-/** Sends one prompt and waits until K8 ends its Turn, or cancels it at the deadline; then records it. */
+/** Sends one prompt and waits until its Turn ends, or cancels it at the deadline; then records it. */
 /**
- * Waits for each task's runtime disposal. K8 concludes a Turn before the daemon disposes its runtime, and the agent-home
+ * Waits for each task's runtime disposal. The Host ends a Turn before the daemon disposes its runtime, and the agent-home
  * execution lease lasts until then: a next Turn sent sooner is declined (`active execution lease`), which no user sees
  * after reading a reply, so the harness waits rather than score that decline against the model.
  */
@@ -544,8 +544,8 @@ export async function runTurn({ handlers, daemon, botId, threadId, turn, prompt,
       items = await itemsOf();
       const working = workingOf(items, turnId);
       if (working?.taskId !== undefined && !followers.has(working.taskId)) followers.set(working.taskId, followObservations(daemon, working.taskId, stop.signal));
-      // K8 removes `working` when the Turn concludes, before `onOutbox` finishes writing its `reply` or `ended` row
-      // into HostStore; wait briefly for that projection so a fast poll does not record `unknown`.
+      // `working` can be gone a moment before the `reply` or `ended` row is there; wait briefly for that row so a fast
+      // poll does not record `unknown`.
       if (working === undefined) {
         const landed = items.some(item => !before.has(item.key) && (item.kind === 'reply' || (item.kind === 'ended' && item.end.turnId === turnId)));
         if (landed) break;
@@ -643,7 +643,7 @@ export interface RetryAttempt {
   readonly error?: string;
   /** The stored gen-ui record (rev, bindings, `modelCalls`, `turnsOpened`) and the report spec are byte-identical. */
   readonly recordUnchanged: boolean;
-  /** The thread's items (keys, kinds and revs) are unchanged and no Turn is running: no K8 input, no model call, no Turn. */
+  /** The thread's items (keys, kinds and revs) are unchanged and no Turn is running: no message, no model call, no Turn. */
   readonly threadUnchanged: boolean;
 }
 
@@ -733,7 +733,7 @@ const threadShape = (items: readonly ConversationItem[]) =>
 /**
  * Drives `thread.retryReportBlock` for every Host-bound block of every report in the thread, as the renderer's Retry
  * would, and records what each changed. A retry is the Host's own action (ADR-056 D7): it must make no model call, add
- * no K8 input or Turn, and leave sibling blocks as they were. A ready block answers its current rev unchanged.
+ * no message or Turn, and leave sibling blocks as they were. A ready block answers its current rev unchanged.
  */
 export async function driveRetries(handlers: Handlers, reportReader: ReportReader, botId: string, threadId: string): Promise<RetryAttempt[]> {
   const itemsOf = async () => (await handlers['board.view']({ botId, threadId })).thread?.items ?? [];

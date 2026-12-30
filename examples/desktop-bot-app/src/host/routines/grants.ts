@@ -1,12 +1,11 @@
+/**
+ * What a routine may read when nobody is there to ask. The owner grants one read operation to one routine, for the text
+ * and the times that he saw and for the account and the scope that he saw. Every tool call asks again.
+ */
 import { createHash } from 'node:crypto';
-import type { BotRoutine, RoutineSummary } from '@byok-sdk/bot-collaboration';
-import { stateOf } from '@byok-sdk/bot-collaboration';
-import { turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
-import type {
-  HostConfirmableActionDeclaration,
-  HostMcpToolCallContext,
-  HostReadOperationDeclaration,
-} from '@byok-sdk/device';
+import { type Cursor, type RoutineView as RoutineRow, BotError, botId as toBotId, threadId } from '@byok-sdk/bot-collaboration';
+import type { Routine } from '@byok-sdk/bot-collaboration/rules';
+import type { HostConfirmableActionDeclaration, HostMcpToolAuthorizer, HostReadOperationDeclaration } from '@byok-sdk/device';
 import type {
   HostMcpToolRule,
   HostReservedToolsetServerConfig,
@@ -21,10 +20,12 @@ import {
   inspectOperation,
   logicalId,
 } from '@byok-sdk/host';
-import { type LedgerState, occurrenceOfIntentKey } from '@byok-sdk/host';
-import { hash } from '@byok-sdk/kernel';
-import { canonical } from '@byok-sdk/kernel';
+import { ByokCoreError, canonical } from '@byok-sdk/kernel';
+import type { MethodHandlers } from '../../bridge/domain.ts';
+import type { ExtensionMethods } from '../../bridge/domains/extension.ts';
+import type { RoutineMethods } from '../../bridge/domains/routine.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
+import { type Board, type BotsHost, OWNER, type TaskCallers } from '../bots/contract.ts';
 import type { ProductToolsetPolicy } from '../permissions/product-toolsets.ts';
 import { productToolRules, toolKey, type ToolDecision, type ToolDecisionStore } from '../permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from '../permissions/types.ts';
@@ -46,6 +47,7 @@ import type {
   RoutineGrantView,
   SetRoutineGrantParams,
 } from './types.ts';
+import { lifecycleParams, routineViews } from './view.ts';
 
 /** Host-internal conversation surface servers that do not access external data or connectors. */
 const INTERNAL_ROUTINE_SURFACE_SERVERS = new Set<string>([WIDGET_TOOLSET_ID, PAGE_TOOLSET_ID]);
@@ -85,7 +87,7 @@ function checkAllowedKeys(value: Record<string, unknown>, allowed: readonly stri
   }
 }
 
-export function extensionDryRunParams(raw: unknown): ExtensionDryRunParams {
+function extensionDryRunParams(raw: unknown): ExtensionDryRunParams {
   if (!isPlainRecord(raw)) throw new BridgeError('invalid_params', 'extension.dryRun requires an object');
   checkAllowedKeys(raw, ['extensionId', 'operationId', 'botId', 'routineId'], 'extension.dryRun');
   const extensionId = requireLogicalId(raw.extensionId, 'extensionId', 'extension.dryRun');
@@ -103,7 +105,7 @@ export function extensionDryRunParams(raw: unknown): ExtensionDryRunParams {
   };
 }
 
-export function routineDryRunParams(raw: unknown): RoutineDryRunParams {
+function routineDryRunParams(raw: unknown): RoutineDryRunParams {
   if (!isPlainRecord(raw)) throw new BridgeError('invalid_params', 'routine.dryRun requires an object');
   checkAllowedKeys(raw, ['botId', 'routineId', 'extensionId', 'operationId'], 'routine.dryRun');
   return {
@@ -114,7 +116,7 @@ export function routineDryRunParams(raw: unknown): RoutineDryRunParams {
   };
 }
 
-export function routineGrantsParams(raw: unknown): RoutineGrantsParams {
+function routineGrantsParams(raw: unknown): RoutineGrantsParams {
   if (!isPlainRecord(raw)) throw new BridgeError('invalid_params', 'routine.grants requires an object');
   checkAllowedKeys(raw, ['botId', 'routineId'], 'routine.grants');
   const botId = requireNonEmptyString(raw.botId, 'botId', 'routine.grants');
@@ -122,11 +124,11 @@ export function routineGrantsParams(raw: unknown): RoutineGrantsParams {
   return { botId, ...(routineId === undefined ? {} : { routineId }) };
 }
 
-export function setRoutineGrantParams(raw: unknown): SetRoutineGrantParams {
+function setRoutineGrantParams(raw: unknown): SetRoutineGrantParams {
   if (!isPlainRecord(raw)) throw new BridgeError('invalid_params', 'routine.setGrant requires an object');
   checkAllowedKeys(
     raw,
-    ['botId', 'routineId', 'extensionId', 'operationId', 'status', 'expectedDefinitionVersion', 'expectedBindingDigest', 'expectedGrantRevision'],
+    ['botId', 'routineId', 'extensionId', 'operationId', 'status', 'expectedDefinitionDigest', 'expectedBindingDigest', 'expectedGrantRevision'],
     'routine.setGrant',
   );
   const botId = requireNonEmptyString(raw.botId, 'botId', 'routine.setGrant');
@@ -137,7 +139,7 @@ export function setRoutineGrantParams(raw: unknown): SetRoutineGrantParams {
   if (typeof status !== 'string' || !GRANT_STATUSES.has(status as RoutineGrantStatus)) {
     throw new BridgeError('invalid_params', 'routine.setGrant requires status: granted | revoked');
   }
-  const expectedDefinitionVersion = requireInteger(raw.expectedDefinitionVersion, 1, 'expectedDefinitionVersion', 'routine.setGrant');
+  const expectedDefinitionDigest = requireNonEmptyString(raw.expectedDefinitionDigest, 'expectedDefinitionDigest', 'routine.setGrant');
   const expectedBindingDigest = requireNonEmptyString(raw.expectedBindingDigest, 'expectedBindingDigest', 'routine.setGrant');
   const expectedGrantRevision = requireInteger(raw.expectedGrantRevision, 0, 'expectedGrantRevision', 'routine.setGrant');
   return {
@@ -146,7 +148,7 @@ export function setRoutineGrantParams(raw: unknown): SetRoutineGrantParams {
     extensionId,
     operationId,
     status: status as RoutineGrantStatus,
-    expectedDefinitionVersion,
+    expectedDefinitionDigest,
     expectedBindingDigest,
     expectedGrantRevision,
   };
@@ -203,9 +205,20 @@ function validateRuntimeEvidence(raw: unknown): { ok: true; value: ReadOperation
   return { ok: true, value: raw as unknown as ReadOperationRuntimeEvidence };
 }
 
-function effectiveRoutineVersion(routine: Pick<BotRoutine, 'current' | 'pending'>): number {
-  return routine.pending ?? routine.current;
+/** What the owner grants a permission for: the text and the times. Whoever changes one of them ends every permission of the routine. */
+function definitionDigestOf({ prompt, schedule }: Pick<Routine, 'prompt' | 'schedule'>): string {
+  return sha256Canonical({ schema: 'routine-definition.v1', prompt, schedule });
 }
+
+/**
+ * Whether a start of the routine was asked with the text that the routine has now. The Host adds a line to a start that
+ * comes late. A change of the times alone does not show here, and it changes nothing for a turn that runs.
+ */
+function isAskedWith(request: string, { prompt }: Pick<Routine, 'prompt'>): boolean {
+  return request === prompt || request.startsWith(`${prompt}\n\n(Planned for `);
+}
+
+const lifecycleOf = ({ lifecycle }: Pick<Routine, 'lifecycle'>): RoutineDryRunResult['routineLifecycle'] => lifecycle === 'ended' ? 'completed' : lifecycle;
 
 type CatalogEntry =
   | {
@@ -227,8 +240,10 @@ type CatalogEntry =
     readonly recovery: 'confirm' | 'read-back';
   };
 
-export interface RoutineAuthorizationDeps {
-  readonly store: HostStore;
+export interface RoutineGrantsOptions {
+  readonly store: Pick<HostStore, 'bots' | 'routineGrant' | 'routineGrants' | 'setRoutineGrant'>;
+  readonly host: Pick<BotsHost, 'tenant' | 'turns' | 'routines' | 'views'>;
+  readonly callers: Pick<TaskCallers, 'running'>;
   readonly productToolsetSpecs: readonly ProductReservedToolsetSpec[];
   readonly productToolsets: Pick<ProductToolsetPolicy, 'configs' | 'rows' | 'mcpToolRules' | 'requiredIds'>;
   readonly toolDecisions: ToolDecisionStore;
@@ -238,8 +253,6 @@ export interface RoutineAuthorizationDeps {
   readonly userToolsets?: () => Readonly<Record<string, McpToolsetConfig>>;
   readonly isConnectionAvailable?: (toolsetId: string, serverName: string, connectionId: string) => boolean;
   readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
-  readonly routines: (botId: string) => readonly RoutineSummary[];
-  readonly ledgerSnapshot: () => LedgerState;
 }
 
 interface ResolvedReadState {
@@ -261,82 +274,14 @@ interface MissingEvidenceState {
   readonly reason: string;
 }
 
-export type RoutineTurnIdentity =
-  | { readonly kind: 'non_routine' }
-  | { readonly kind: 'routine_invalid'; readonly reason: string }
-  | {
-    readonly kind: 'routine';
-    readonly botId: string;
-    readonly routineId: string;
-    readonly occurrenceDefinitionVersion: number;
-    readonly currentDefinitionVersion: number;
-    readonly routineLifecycle: 'active' | 'paused' | 'completed';
-  };
+type RoutineOfTask =
+  /** The owner or something else asked for the work, so the rules of the Bot hold. */
+  | { readonly kind: 'no_routine' }
+  | { readonly kind: 'unknown'; readonly reason: string }
+  | { readonly kind: 'routine'; readonly routine: Routine; readonly isAskedWithOldText: boolean };
 
-/**
- * Identifies whether an active task belongs to a K8 routine Turn strictly via `Turn.source === 'routine'`
- * plus K4 `occurrence.{routineId, definitionVersion}` — NEVER by `threadId` alone, so owner manual messages
- * posted inside a routine thread (`Turn.source === 'user'`) stay unaffected.
- */
-export function resolveRoutineTurnIdentity(
-  ledger: LedgerState,
-  taskId: string,
-  agentRef: { readonly agentId: string; readonly profileRevision: string },
-): RoutineTurnIdentity {
-  const intent = Object.values(ledger.intents).find(row => row.taskId === taskId);
-  if (!intent || intent.conclusion !== undefined || intent.cancelReason !== undefined) {
-    return { kind: 'routine_invalid', reason: 'Active intent evidence is missing for this task' };
-  }
-  if (canonical(intent.execution.payload.agentRef) !== canonical(agentRef)) {
-    return { kind: 'routine_invalid', reason: 'Task agentRef does not match the active K8 intent' };
-  }
-  const state = stateOf(ledger.application);
-  const turn = turnForIntent(state.turns, intent.key);
-  if (!turn) {
-    const dreamOccurrence = occurrenceOfIntentKey(intent.key);
-    if (dreamOccurrence !== undefined && state.dreams?.open && Object.hasOwn(state.dreams.open, dreamOccurrence)) {
-      return { kind: 'non_routine' };
-    }
-    if (state.hostIntents && Object.hasOwn(state.hostIntents, intent.key)) {
-      return { kind: 'non_routine' };
-    }
-    return { kind: 'routine_invalid', reason: 'Active Turn evidence is missing for this task' };
-  }
-  if (turn.conclusion !== undefined) {
-    return { kind: 'routine_invalid', reason: 'Active Turn evidence is missing for this task' };
-  }
-  if (turn.source !== 'routine') {
-    return { kind: 'non_routine' };
-  }
-  const occurrenceKey = occurrenceOfIntentKey(turn.id);
-  if (occurrenceKey === undefined) {
-    return { kind: 'routine_invalid', reason: `Routine Turn ${turn.id} has no K4 occurrence key` };
-  }
-  const occurrence = ledger.occurrences[occurrenceKey];
-  if (!occurrence || typeof occurrence.routineId !== 'string' || occurrence.routineId.length === 0
-    || !Number.isInteger(occurrence.definitionVersion) || occurrence.definitionVersion < 1) {
-    return { kind: 'routine_invalid', reason: `Routine Turn ${turn.id} has no K4 occurrence binding` };
-  }
-  const routine = ledger.routines[hash(occurrence.routineId)];
-  if (!routine) {
-    return { kind: 'routine_invalid', reason: `Routine ${occurrence.routineId} does not exist in K4 ledger` };
-  }
-  const input = routine.definition.hostOccurrence?.type === 'bot-routine'
-    ? (routine.definition.hostOccurrence.input as { owner?: unknown } | undefined)
-    : undefined;
-  if (input?.owner !== turn.botId) {
-    return { kind: 'routine_invalid', reason: `Routine ${occurrence.routineId} does not belong to Bot ${turn.botId}` };
-  }
-  const currentDefinitionVersion = routine.pending?.version ?? routine.definition.version;
-  return {
-    kind: 'routine',
-    botId: turn.botId,
-    routineId: occurrence.routineId,
-    occurrenceDefinitionVersion: occurrence.definitionVersion,
-    currentDefinitionVersion,
-    routineLifecycle: routine.lifecycle,
-  };
-}
+const denied = (code: RoutineGrantDenialCode, reason: string): ToolAuthorizationVerdict =>
+  ({ decision: 'deny', code: 'tool_authorization_denied', reason: `${code}: ${reason}` });
 
 function unknownOperationInspection(extensionId: string, operationId: string): OperationInspection {
   const operation: Operation = {
@@ -365,16 +310,13 @@ function unknownOperationInspection(extensionId: string, operationId: string): O
   return inspectOperation(operation, host);
 }
 
-/**
- * Single source of truth for desktop per-routine read grants, `extension.dryRun`, `routine.dryRun`,
- * `routine.grants`, `routine.setGrant`, and live per-call MCP authorization on routine Turns.
- */
-export class RoutineAuthorizationService {
-  readonly #deps: RoutineAuthorizationDeps;
+/** Decides about the permissions of routines: for a tool call, for what the window shows, and when the owner changes one. */
+export class RoutineGrants {
+  readonly #deps: RoutineGrantsOptions;
   readonly #byKey = new Map<string, CatalogEntry>();
   readonly #readByTool = new Map<string, Extract<CatalogEntry, { effect: 'read' }>>();
 
-  constructor(deps: RoutineAuthorizationDeps) {
+  constructor(deps: RoutineGrantsOptions) {
     this.#deps = deps;
     const productByServer = new Map<string, ProductReservedToolsetSpec>();
     for (const spec of deps.productToolsetSpecs) {
@@ -399,7 +341,7 @@ export class RoutineAuthorizationService {
       explicitToolKeys.add(tKey);
       this.#readByTool.set(tKey, entry);
     }
-    // #3214 §1.1: unlisted ProductReservedToolsetSpec approveTools map deterministically to { extensionId: spec.id, operationId: tool }.
+    // A tool that no operation names is the operation `<toolset>/<tool>`.
     for (const spec of deps.productToolsetSpecs) {
       if (!logicalId(spec.id)) continue;
       for (const [server, serverConfig] of Object.entries(spec.config.mcpServers)) {
@@ -443,8 +385,19 @@ export class RoutineAuthorizationService {
     return this.#byKey.get(`${extensionId}/${operationId}`);
   }
 
-  #findRoutine(botId: string, routineId: string): RoutineSummary | undefined {
-    return this.#deps.routines(botId).find(row => row.id === routineId);
+  /** A routine of an active Bot of the owner. The ids come from the window, so the owner check comes first. */
+  async routineOf(botId: string, id: string): Promise<Routine | null> {
+    const { store, host: { tenant, routines, views } } = this.#deps;
+    if (!store.bots().some(bot => bot.id === botId && !bot.archived)) return null;
+    try {
+      const thread = threadId(id);
+      await views.thread(tenant, OWNER, thread);
+      const routine = await routines.get(tenant, thread);
+      return routine?.bot === botId ? routine : null;
+    } catch (error) {
+      if (error instanceof ByokCoreError || (error instanceof BotError && error.code === 'not_found')) return null;
+      throw error;
+    }
   }
 
   #effectiveToolRule(server: string, tool: string): { readonly access: 'read' | 'write' | 'high-risk'; readonly decision: ToolDecision } {
@@ -589,158 +542,52 @@ export class RoutineAuthorizationService {
   }
 
   /**
-   * Core unified routine authorization verdict shared by `routine.dryRun`, `extension.dryRun`,
-   * `routine.grants`, and live per-call MCP re-verification. Never mutates state or invokes tools.
+   * Whether the routine may use the operation now. It only reads, and nothing waits in it. `routine` is `null` when the
+   * Bot has no such routine.
    */
-  evaluateRoutineOperation(input: {
-    readonly botId: string;
-    readonly routineId: string;
-    readonly extensionId: string;
-    readonly operationId: string;
-    readonly occurrenceDefinitionVersion?: number;
-  }): RoutineDryRunResult {
-    const { botId, routineId, extensionId, operationId, occurrenceDefinitionVersion } = input;
-    const bot = this.#deps.store.bots().find(row => row.id === botId && !row.archived);
-    const routine = bot ? this.#findRoutine(botId, routineId) : undefined;
-    const storedGrant = bot ? this.#deps.store.routineGrant(botId, routineId, extensionId, operationId) : undefined;
-    const grantRevision = storedGrant?.revision ?? 0;
-
+  #evaluate({ botId, routineId, extensionId, operationId }: RoutineDryRunParams, routine: Routine | null): RoutineDryRunResult {
+    const storedGrant = this.#deps.store.routineGrant(botId, routineId, extensionId, operationId);
     const entry = this.#lookup(extensionId, operationId);
-    const baseRoutineVersion = routine ? effectiveRoutineVersion(routine) : 0;
-    const baseLifecycle = routine?.lifecycle ?? 'completed';
-
-    if (!bot || !routine) {
-      return {
-        dryRun: true,
-        botId,
-        routineId,
-        definitionVersion: 0,
-        routineLifecycle: 'completed',
-        extensionId,
-        operationId,
-        effect: entry?.effect ?? 'read',
-        available: false,
-        allowed: false,
-        denialCode: 'routine_not_found',
-        reason: `Routine ${routineId} was not found for Bot ${botId}`,
-        resolver: 'owner',
-        bindingDigest: '',
-        scopeSummary: '',
-        grantRevision,
-        grantStatus: storedGrant === undefined ? 'none' : storedGrant.status === 'revoked' ? 'revoked' : 'stale',
-      };
-    }
-
-    if (entry === undefined) {
-      return {
-        dryRun: true,
-        botId,
-        routineId,
-        definitionVersion: baseRoutineVersion,
-        routineLifecycle: baseLifecycle,
-        extensionId,
-        operationId,
-        effect: 'read',
-        available: false,
-        allowed: false,
-        denialCode: 'operation_unknown',
-        reason: `Operation ${extensionId}/${operationId} is not registered on this Host`,
-        resolver: 'operator',
-        bindingDigest: '',
-        scopeSummary: '',
-        grantRevision,
-        grantStatus: storedGrant === undefined ? 'none' : storedGrant.status === 'revoked' ? 'revoked' : 'stale',
-      };
-    }
-
+    const base = {
+      dryRun: true,
+      botId,
+      routineId,
+      definitionDigest: routine === null ? '' : definitionDigestOf(routine),
+      routineLifecycle: routine === null ? 'completed' : lifecycleOf(routine),
+      extensionId,
+      operationId,
+      grantRevision: storedGrant?.revision ?? 0,
+    } as const;
+    const refuse = (
+      denialCode: RoutineGrantDenialCode, reason: string, resolver: RoutineGrantResolver, scopeSummary = '', effect: 'read' | 'write' = 'read',
+    ): RoutineDryRunResult => ({
+      ...base, effect, available: false, allowed: false, denialCode, reason, resolver, bindingDigest: '', scopeSummary,
+      grantStatus: storedGrant === undefined ? 'none' : storedGrant.status === 'revoked' ? 'revoked' : 'stale',
+    });
+    if (routine === null) return refuse('routine_not_found', `Routine ${routineId} was not found for Bot ${botId}`, 'owner', '', entry?.effect);
+    if (entry === undefined) return refuse('operation_unknown', `Operation ${extensionId}/${operationId} is not registered on this Host`, 'operator');
     if (entry.effect !== 'read') {
-      return {
-        dryRun: true,
-        botId,
-        routineId,
-        definitionVersion: baseRoutineVersion,
-        routineLifecycle: baseLifecycle,
-        extensionId,
-        operationId,
-        effect: 'write',
-        available: false,
-        allowed: false,
-        denialCode: 'operation_not_read_only',
-        reason: `Operation ${extensionId}/${operationId} is a write action; routines may only run read operations`,
-        resolver: 'owner',
-        bindingDigest: '',
-        scopeSummary: entry.title,
-        grantRevision,
-        grantStatus: storedGrant === undefined ? 'none' : storedGrant.status === 'revoked' ? 'revoked' : 'stale',
-      };
+      return refuse('operation_not_read_only',
+        `Operation ${extensionId}/${operationId} is a write action; routines may only run read operations`, 'owner', entry.title, 'write');
     }
-
     const live = this.#resolveReadState(entry, botId);
-    if (!live.ok) {
-      return {
-        dryRun: true,
-        botId,
-        routineId,
-        definitionVersion: baseRoutineVersion,
-        routineLifecycle: baseLifecycle,
-        extensionId,
-        operationId,
-        effect: 'read',
-        available: false,
-        allowed: false,
-        denialCode: 'evidence_missing',
-        reason: live.reason,
-        resolver: 'operator',
-        bindingDigest: '',
-        scopeSummary: defaultScopeSummary(entry),
-        grantRevision,
-        grantStatus: storedGrant === undefined ? 'none' : storedGrant.status === 'revoked' ? 'revoked' : 'stale',
-      };
-    }
+    if (!live.ok) return refuse('evidence_missing', live.reason, 'operator', defaultScopeSummary(entry));
 
     const grantStatus: RoutineDryRunResult['grantStatus'] = storedGrant === undefined
       ? 'none'
       : storedGrant.status === 'revoked'
         ? 'revoked'
-        : storedGrant.definitionVersion !== baseRoutineVersion
-          || (occurrenceDefinitionVersion !== undefined && storedGrant.definitionVersion !== occurrenceDefinitionVersion)
-          || storedGrant.bindingDigest !== live.bindingDigest
-          ? 'stale'
-          : 'granted';
-
-    const deny = (
-      denialCode: RoutineGrantDenialCode,
-      reason: string,
-      resolver: RoutineGrantResolver,
-      effect: 'read' | 'write' = 'read',
-    ): RoutineDryRunResult => ({
-      dryRun: true,
-      botId,
-      routineId,
-      definitionVersion: baseRoutineVersion,
-      routineLifecycle: baseLifecycle,
-      extensionId,
-      operationId,
-      effect,
-      available: live.available,
-      allowed: false,
-      denialCode,
-      reason,
-      resolver,
-      bindingDigest: live.bindingDigest,
-      scopeSummary: live.scopeSummary,
-      grantRevision,
-      grantStatus,
+        : storedGrant.definitionDigest !== base.definitionDigest || storedGrant.bindingDigest !== live.bindingDigest ? 'stale' : 'granted';
+    const deny = (denialCode: RoutineGrantDenialCode, reason: string, resolver: RoutineGrantResolver, effect: 'read' | 'write' = 'read'): RoutineDryRunResult => ({
+      ...base, effect, available: live.available, allowed: false, denialCode, reason, resolver,
+      bindingDigest: live.bindingDigest, scopeSummary: live.scopeSummary, grantStatus,
     });
 
     if (live.globalAccess !== 'read') {
       return deny('operation_not_read_only', `Tool ${entry.server}/${entry.tool} is classified as ${live.globalAccess}, not read-only`, 'owner', 'write');
     }
     if (routine.lifecycle !== 'active') {
-      return deny('routine_inactive', `Routine ${routineId} is ${routine.lifecycle}`, 'owner');
-    }
-    if (occurrenceDefinitionVersion !== undefined && occurrenceDefinitionVersion !== baseRoutineVersion) {
-      return deny('grant_version_mismatch', `Routine ${routineId} changed from version ${occurrenceDefinitionVersion} to ${baseRoutineVersion}`, 'owner');
+      return deny('routine_inactive', `Routine ${routineId} is ${base.routineLifecycle}`, 'owner');
     }
     if (!live.attached) {
       return deny('toolset_not_attached', `Bot ${botId} does not have toolset ${live.toolsetId ?? entry.server} attached`, 'owner');
@@ -760,39 +607,28 @@ export class RoutineAuthorizationService {
     if (storedGrant.status === 'revoked') {
       return deny('grant_revoked', `Routine ${routineId} grant for ${extensionId}/${operationId} was revoked`, 'owner');
     }
-    if (storedGrant.definitionVersion !== baseRoutineVersion) {
-      return deny('grant_version_mismatch', `Grant was approved for routine version ${storedGrant.definitionVersion}, but routine is at version ${baseRoutineVersion}`, 'owner');
+    if (storedGrant.definitionDigest !== base.definitionDigest) {
+      return deny('grant_version_mismatch', `The text or the times of routine ${routineId} changed since the owner granted it`, 'owner');
     }
     if (storedGrant.bindingDigest !== live.bindingDigest) {
       return deny('grant_binding_mismatch', `Grant binding changed since approval for ${extensionId}/${operationId}; review and re-grant`, 'owner');
     }
 
     return {
-      dryRun: true,
-      botId,
-      routineId,
-      definitionVersion: baseRoutineVersion,
-      routineLifecycle: baseLifecycle,
-      extensionId,
-      operationId,
-      effect: 'read',
-      available: true,
-      allowed: true,
-      bindingDigest: live.bindingDigest,
-      scopeSummary: live.scopeSummary,
-      grantRevision,
-      grantStatus: 'granted',
+      ...base, effect: 'read', available: true, allowed: true,
+      bindingDigest: live.bindingDigest, scopeSummary: live.scopeSummary, grantStatus: 'granted',
     };
   }
 
-  /** Bridge `routine.dryRun` handler. Zero tool calls, zero writes, zero dispatches, zero state mutations. */
-  routineDryRun(params: RoutineDryRunParams): RoutineDryRunResult {
-    return this.evaluateRoutineOperation(params);
+  /** It starts nothing, writes nothing and calls no tool. */
+  async dryRun(params: RoutineDryRunParams): Promise<RoutineDryRunResult> {
+    return this.#evaluate(params, await this.routineOf(params.botId, params.routineId));
   }
 
-  /** Bridge `extension.dryRun` handler. Shares the exact same evaluator and `inspectOperation` contract. */
-  extensionDryRun(params: ExtensionDryRunParams): ExtensionDryRunResult {
+  /** The same for an operation of an extension, for a Bot or without one. */
+  async extensionDryRun(params: ExtensionDryRunParams): Promise<ExtensionDryRunResult> {
     const { extensionId, operationId, botId, routineId } = params;
+    const routine = botId === undefined || routineId === undefined ? null : await this.routineOf(botId, routineId);
     const entry = this.#lookup(extensionId, operationId);
     if (entry === undefined) {
       return {
@@ -822,7 +658,6 @@ export class RoutineAuthorizationService {
         recovery: entry.recovery,
       };
       const botExists = botId === undefined ? true : this.#deps.store.bots().some(row => row.id === botId && !row.archived);
-      const routineExists = botId !== undefined && routineId !== undefined ? this.#findRoutine(botId, routineId) !== undefined : false;
       const inspection = inspectOperation(op, {
         extensionId,
         id: operationId,
@@ -844,8 +679,8 @@ export class RoutineAuthorizationService {
           effect: 'write',
           available: true,
           allowed: false,
-          denialCode: !botExists || !routineExists ? 'routine_not_found' : 'operation_not_read_only',
-          reason: !botExists || !routineExists
+          denialCode: routine === null ? 'routine_not_found' : 'operation_not_read_only',
+          reason: routine === null
             ? `Routine ${routineId} was not found for Bot ${botId}`
             : `Operation ${extensionId}/${operationId} is a write action; routines may only run read operations`,
           resolver: 'owner',
@@ -897,7 +732,7 @@ export class RoutineAuthorizationService {
     const live = this.#resolveReadState(entry, botId);
 
     if (botId !== undefined && routineId !== undefined) {
-      const verdict = this.evaluateRoutineOperation({ botId, routineId, extensionId, operationId });
+      const verdict = this.#evaluate({ botId, routineId, extensionId, operationId }, routine);
       const personAllowed = live.ok && live.globalAccess === 'read' && live.globalDecision !== 'deny';
       const botExists = this.#deps.store.bots().some(row => row.id === botId && !row.archived);
       const botAllowed = live.ok && botExists && live.attached && live.globalAccess === 'read' && live.globalDecision === 'allow';
@@ -1050,47 +885,29 @@ export class RoutineAuthorizationService {
     };
   }
 
-  #toView(record: RoutineGrantRecord): RoutineGrantView {
-    const verdict = this.evaluateRoutineOperation({
-      botId: record.botId,
-      routineId: record.routineId,
-      extensionId: record.extensionId,
-      operationId: record.operationId,
-    });
+  #viewOf(record: RoutineGrantRecord, routine: Routine | null): RoutineGrantView {
+    const verdict = this.#evaluate(record, routine);
     return {
-      botId: record.botId,
-      routineId: record.routineId,
-      extensionId: record.extensionId,
-      operationId: record.operationId,
-      definitionVersion: record.definitionVersion,
-      currentDefinitionVersion: verdict.definitionVersion,
-      bindingDigest: record.bindingDigest,
+      ...record,
+      currentDefinitionDigest: verdict.definitionDigest,
       currentBindingDigest: verdict.bindingDigest,
-      scopeSummary: record.scopeSummary,
-      effect: record.effect,
-      status: record.status,
       effective: verdict.allowed,
-      revision: record.revision,
-      updatedAt: record.updatedAt,
     };
   }
 
-  /** Bridge `routine.grants` handler. */
-  routineGrants(params: RoutineGrantsParams): RoutineGrantView[] {
-    if (!this.#deps.store.bots().some(bot => bot.id === params.botId)) {
-      throw new StoreConflictError(`Unknown Bot ${params.botId}`);
-    }
-    return this.#deps.store.routineGrants(params.botId, params.routineId).map(record => this.#toView(record));
+  async grants({ botId, routineId }: RoutineGrantsParams): Promise<RoutineGrantView[]> {
+    const { store } = this.#deps;
+    if (!store.bots().some(bot => bot.id === botId)) throw new StoreConflictError(`Unknown Bot ${botId}`);
+    const views: RoutineGrantView[] = [];
+    for (const record of store.routineGrants(botId, routineId)) views.push(this.#viewOf(record, await this.routineOf(botId, record.routineId)));
+    return views;
   }
 
-  /** Bridge `routine.setGrant` handler. Enforces optimistic concurrency on version, binding digest, and grant revision. */
-  setRoutineGrant(params: SetRoutineGrantParams): RoutineGrantView {
-    const bot = this.#deps.store.bots().find(row => row.id === params.botId && !row.archived);
-    const routine = bot ? this.#findRoutine(params.botId, params.routineId) : undefined;
-    if (!bot || !routine) {
-      throw new BridgeError('invalid_params', `routine_not_found: Routine ${params.routineId} was not found for Bot ${params.botId}`);
-    }
-    if (routine.lifecycle === 'completed') {
+  /** It refuses when the owner saw another text, other times, another account or another decision than those of now. */
+  async setGrant(params: SetRoutineGrantParams): Promise<RoutineGrantView> {
+    const routine = await this.routineOf(params.botId, params.routineId);
+    if (routine === null) throw routineNotFound(params);
+    if (routine.lifecycle === 'ended') {
       throw new BridgeError('invalid_params', `routine_completed: Routine ${params.routineId} is completed and cannot change grants`);
     }
     const entry = this.#lookup(params.extensionId, params.operationId);
@@ -1100,12 +917,9 @@ export class RoutineAuthorizationService {
     if (entry.effect !== 'read') {
       throw new BridgeError('invalid_params', `operation_not_read_only: Operation ${params.extensionId}/${params.operationId} is not read-only`);
     }
-    const currentVersion = effectiveRoutineVersion(routine);
-    if (params.expectedDefinitionVersion !== currentVersion) {
-      throw new BridgeError(
-        'invalid_params',
-        `definition_version_conflict: Expected routine version ${params.expectedDefinitionVersion}, current version is ${currentVersion}`,
-      );
+    const definitionDigest = definitionDigestOf(routine);
+    if (params.expectedDefinitionDigest !== definitionDigest) {
+      throw new BridgeError('invalid_params', `definition_version_conflict: The text or the times of routine ${params.routineId} changed`);
     }
     const live = this.#resolveReadState(entry, params.botId);
     if (!live.ok) {
@@ -1127,7 +941,7 @@ export class RoutineAuthorizationService {
         routineId: params.routineId,
         extensionId: params.extensionId,
         operationId: params.operationId,
-        definitionVersion: currentVersion,
+        definitionDigest,
         bindingDigest: live.bindingDigest,
         scopeSummary: live.scopeSummary,
         effect: 'read',
@@ -1140,76 +954,102 @@ export class RoutineAuthorizationService {
       }
       throw error;
     }
-    return this.#toView(stored);
+    return this.#viewOf(stored, routine);
   }
 
   /**
-   * Live per-call MCP tool authorization hook wired into `@byok-sdk/device` `DaemonOfferOptions.authorizeMcpToolCall`.
-   * Re-checks K8 `Turn.source === 'routine'` + K4 `occurrence.{routineId, definitionVersion}`, live `routine_grants`,
-   * routine lifecycle/version, global policy, toolset attachment, and account/binding state before every MCP call.
-   * Never downgrades a routine Turn to plain Bot grants and never elevates global `deny`/`ask` policy.
+   * Asked before each call of an MCP tool. `undefined` lets the rules of the tools decide, and so does `allow`: a grant
+   * never does more than they do.
    */
-  authorizeMcpToolCall(call: HostMcpToolCallContext): ToolAuthorizationVerdict | undefined {
-    if (call.signal.aborted) {
-      return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Tool call was cancelled' };
-    }
-    const identity = resolveRoutineTurnIdentity(this.#deps.ledgerSnapshot(), call.taskId, call.agentRef);
-    if (identity.kind === 'non_routine') {
-      return undefined;
-    }
-    if (identity.kind === 'routine_invalid') {
-      return {
-        decision: 'deny',
-        code: 'tool_authorization_denied',
-        reason: `evidence_missing: ${identity.reason}`,
-      };
-    }
+  readonly authorize: HostMcpToolAuthorizer = async call => {
+    const task = await this.#routineOfTask(call.taskId, call.agentRef);
+    if (call.signal.aborted) return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Tool call was cancelled' };
+    if (task.kind === 'no_routine') return undefined;
+    if (task.kind === 'unknown') return denied('evidence_missing', task.reason);
+    const { routine, isAskedWithOldText } = task;
+    if (routine.lifecycle !== 'active') return denied('routine_inactive', `Routine ${routine.id} is ${lifecycleOf(routine)}`);
+    if (isAskedWithOldText) return denied('grant_version_mismatch', `Routine ${routine.id} has another text since this turn started`);
+    if (INTERNAL_ROUTINE_SURFACE_SERVERS.has(call.server)) return undefined;
 
-    // Even internal Host UI surface tools fail closed if the routine was paused, completed, or version-bumped mid-Turn.
-    if (identity.routineLifecycle !== 'active') {
-      return {
-        decision: 'deny',
-        code: 'tool_authorization_denied',
-        reason: `routine_inactive: Routine ${identity.routineId} is ${identity.routineLifecycle}`,
-      };
+    const operation = this.#readByTool.get(toolKey(call.server, call.tool));
+    if (operation === undefined) {
+      const { access } = this.#effectiveToolRule(call.server, call.tool);
+      return denied(access === 'read' ? 'operation_unknown' : 'operation_not_read_only',
+        `Routine ${routine.id} is not permitted to invoke ${call.server}/${call.tool}`);
     }
-    if (identity.occurrenceDefinitionVersion !== identity.currentDefinitionVersion) {
-      return {
-        decision: 'deny',
-        code: 'tool_authorization_denied',
-        reason: `grant_version_mismatch: Routine ${identity.routineId} changed from version ${identity.occurrenceDefinitionVersion} to ${identity.currentDefinitionVersion}`,
-      };
-    }
-    if (INTERNAL_ROUTINE_SURFACE_SERVERS.has(call.server)) {
-      return undefined;
-    }
+    const { extensionId, operationId } = operation;
+    const verdict = this.#evaluate({ botId: routine.bot, routineId: routine.id, extensionId, operationId }, routine);
+    return verdict.allowed ? { decision: 'allow' } : denied(verdict.denialCode ?? 'evidence_missing', verdict.reason ?? 'Routine tool call denied');
+  };
 
-    const op = this.#readByTool.get(toolKey(call.server, call.tool));
-    if (op === undefined) {
-      const rule = this.#effectiveToolRule(call.server, call.tool);
-      const code = rule.access !== 'read' ? 'operation_not_read_only' : 'operation_unknown';
-      return {
-        decision: 'deny',
-        code: 'tool_authorization_denied',
-        reason: `${code}: Routine ${identity.routineId} is not permitted to invoke ${call.server}/${call.tool}`,
-      };
-    }
-
-    const verdict = this.evaluateRoutineOperation({
-      botId: identity.botId,
-      routineId: identity.routineId,
-      extensionId: op.extensionId,
-      operationId: op.operationId,
-      occurrenceDefinitionVersion: identity.occurrenceDefinitionVersion,
-    });
-    if (!verdict.allowed) {
-      return {
-        decision: 'deny',
-        code: 'tool_authorization_denied',
-        reason: `${verdict.denialCode ?? 'evidence_missing'}: ${verdict.reason ?? 'Routine tool call denied'}`,
-      };
-    }
-    // Returning allow/undefined proceeds into hostMcpPermissions so global deny/ask/readOnly/high-risk checks remain enforced.
-    return { decision: 'allow' };
+  /**
+   * The routine that caused the work of a task: the first turn of the request says so, not the thread. So what the owner
+   * writes into the thread of a routine is his own work, and what follows from a start by itself is still work of the
+   * routine, also the turn in which the main thread hears of it.
+   *
+   * A caller that runs now is proven, so its rows are read without an owner check.
+   */
+  async #routineOfTask(taskId: string, agent: Parameters<TaskCallers['running']>[1]): Promise<RoutineOfTask> {
+    const { callers, host: { tenant, turns: { bots }, routines } } = this.#deps;
+    const caller = await callers.running(taskId, agent);
+    const turn = caller && await bots.turn(tenant, caller.turn);
+    if (!turn) return { kind: 'unknown', reason: 'No running turn belongs to this task' };
+    const root = turn.root === turn.id ? turn : await bots.turn(tenant, turn.root);
+    if (!root) return { kind: 'unknown', reason: `The first turn of the request of turn ${turn.id} is gone` };
+    if (root.source.kind !== 'event') return { kind: 'no_routine' };
+    // A routine has a thread of its own with the same id. Other events come into other threads.
+    const routine = await routines.get(tenant, root.thread);
+    if (!routine) return { kind: 'no_routine' };
+    return { kind: 'routine', routine, isAskedWithOldText: !isAskedWith(root.source.request, routine) };
   }
+}
+
+const routineNotFound = ({ botId, routineId }: { readonly botId: string; readonly routineId: string }): BridgeError =>
+  new BridgeError('invalid_params', `routine_not_found: Routine ${routineId} was not found for Bot ${botId}`);
+
+/** The handlers of `routine.*` and of `extension.dryRun`, which asks the same rules. */
+export function routineHandlers({ host, store, grants, board }: {
+  readonly host: Pick<BotsHost, 'tenant' | 'views' | 'routines' | 'now'>;
+  readonly store: Pick<HostStore, 'bot'>;
+  readonly grants: RoutineGrants;
+  readonly board: Pick<Board, 'nudge'>;
+}): MethodHandlers<RoutineMethods & ExtensionMethods> {
+  const list = async (botId: string): Promise<readonly RoutineRow[]> => {
+    if (store.bot(botId) === undefined) throw new StoreConflictError(`Unknown Bot ${botId}`);
+    const rows: RoutineRow[] = [];
+    let after: Cursor | null = null;
+    do {
+      const page = await host.views.routines(host.tenant, OWNER, toBotId(botId), after === null ? {} : { after });
+      rows.push(...page.items);
+      after = page.next;
+    } while (after !== null);
+    return rows;
+  };
+  return {
+    'routine.list': async params => {
+      const botId = isPlainRecord(params) ? params.botId : undefined;
+      if (typeof botId !== 'string' || botId === '') throw new BridgeError('invalid_params', 'routine.list needs { botId }');
+      return routineViews(await list(botId));
+    },
+    'routine.setLifecycle': async params => {
+      const { botId, routineId, lifecycle } = lifecycleParams(params);
+      const routine = await grants.routineOf(botId, routineId);
+      if (routine === null) throw routineNotFound({ botId, routineId });
+      try {
+        await host.routines.edit(host.tenant, OWNER, routine.id, { lifecycle: lifecycle === 'completed' ? 'ended' : lifecycle }, host.now());
+      } catch (error) {
+        if (!(error instanceof BotError) || error.refusal !== 'routine_ended') throw error;
+        throw new BridgeError('invalid_params', `routine_completed: Routine ${routineId} is completed`);
+      }
+      return null;
+    },
+    'routine.dryRun': params => grants.dryRun(routineDryRunParams(params)),
+    'routine.grants': params => grants.grants(routineGrantsParams(params)),
+    'routine.setGrant': async params => {
+      const view = await grants.setGrant(setRoutineGrantParams(params));
+      board.nudge();
+      return view;
+    },
+    'extension.dryRun': params => grants.extensionDryRun(extensionDryRunParams(params)),
+  };
 }

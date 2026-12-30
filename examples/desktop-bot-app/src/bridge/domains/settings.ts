@@ -26,7 +26,7 @@ export interface LoginItemView {
 export interface SettingsMethods {
   'settings.device': { params: DeviceParams | undefined; result: DeviceView };
   'settings.get': { params: undefined; result: HostSettings };
-  /** Persists the switch and model list; K8 reads them when the Host next starts. */
+  /** Saves which models tidy the memory of the Bots. The next night uses them. */
   'settings.setDreaming': { params: DreamingSetting; result: HostSettings };
   /** Persists the next-message switch and applies it from the next Turn on. */
   'settings.setNextPrompt': { params: NextPromptSetting; result: HostSettings };
@@ -48,11 +48,11 @@ export interface SettingsMethods {
   'settings.locateSkill': { params: SkillFolderParams; result: SkillsMutationResult };
   'settings.removeSkill': { params: RemoveSkillParams; result: SkillsMutationResult };
   'settings.reloadSkills': { params: undefined; result: SkillsMutationResult };
-  /** Reads App-level and Bot-level provider settings, effective profiles, quota summaries and exhaustion marks (ADR-064 D3–D6). */
+  /** The models with what the owner changed about them, their quotas, and which of them have used it up. */
   'settings.providers': { params: undefined; result: ProvidersView };
-  /** Replaces App-level and Bot-level provider settings in K8's ledger. Refuses non-coordinator models with `invalid_coordinator_model`. */
+  /** Replaces the settings of the app and of the Bots. A model that cannot lead a main thread is refused with `invalid_coordinator_model`. */
   'settings.setProviders': { params: SetProvidersParams; result: ProvidersView };
-  /** Clears a provider's runtime quota-exhaustion mark on the named device (ADR-064 D5). */
+  /** Says that the model has quota again. Its threads go on. */
   'settings.clearProviderExhaustion': { params: ClearProviderExhaustionParams; result: ProvidersView };
   /** Main only: the OS's login item setting is the authority, read on every call. */
   'settings.loginItem': { params: undefined; result: LoginItemView };

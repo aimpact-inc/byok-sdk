@@ -26,14 +26,14 @@ async function tmpDir(prefix: string): Promise<string> {
  * unchanged — a permanent stall in long-poll-only mode, since nothing ever
  * got small enough to be accepted.
  *
- * Run against the REAL `@byok-sdk/server` (not the lightweight `TestServer`
+ * Run against a real Host (not the lightweight `TestServer`
  * stub) so the cap is genuinely schema-enforced — the stub's
  * `handleMessagesSend` doesn't validate batch size at all, so it wouldn't
  * reproduce the 400. `ConnectionManager` is exercised directly (bypassing
  * `TaskRunner`/`Daemon`) so the test can cheaply queue many synthetic
  * outbound envelopes without spinning up 257+ real adapter sessions.
  */
-describe('drainOutbox chunks outbound sends to the server batch cap (finding P1, real @byok-sdk/server)', () => {
+describe('drainOutbox chunks outbound sends to the server batch cap (finding P1, real Host)', () => {
   let real: RealServerHandle;
   let connection: ConnectionManager | undefined;
   let originalFetch: typeof globalThis.fetch;
@@ -47,7 +47,7 @@ describe('drainOutbox chunks outbound sends to the server batch cap (finding P1,
   it('queuing more than MAX_MESSAGES_PER_BATCH envelopes while long-poll-only still delivers every one, chunked, with the server never 400ing', async () => {
     // M4 Phase 4: the real server now enforces a per-device inbound rate
     // limit by default (50 msg/s sustained, burst 100 — see
-    // CreateByokServerOptions.rateLimit) — an orthogonal concern from this
+    // `EmbeddedHostOptions.rateLimit`) — an orthogonal concern from this
     // test's own purpose (proving outbox CHUNKING, finding P1). This test
     // deliberately floods 300 envelopes near-instantly, which the default
     // burst would otherwise legitimately throttle; a generous explicit

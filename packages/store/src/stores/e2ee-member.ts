@@ -82,8 +82,8 @@ async function lockEach(client: PoolClient, kind: 'e2ee-scope' | 'e2ee-member-ke
 
 /**
  * #2267: a device's member state, `$2` being its ids, as
- * `E2eeMemberStore.deleteDevice` defines it. Device retirement runs the same
- * statements in its own transaction (`devices.ts`). Packages go first, while
+ * `E2eeMemberStore.deleteDevice` defines it. The end of a registration runs the
+ * same statements in its transaction (`devices.ts`). Packages go first, while
  * the registration still names the device's member. Security does not rest on
  * this cleanup: the remaining members rotate (design §7.6). The package rows
  * are locked in the order a put locks them, (scope_id, epoch, recipient) in

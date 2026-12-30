@@ -2,7 +2,7 @@
   {
     "id": "program-runtime-identity",
     "impact": "breaking",
-    "summary": "binding.runtime of an input-preparation receipt in @byok-sdk/protocol is a union: the npm package form as before, or { name, version, commit } for a runtime that is one program, such as pi-runtime. The devices of this SDK keep sending the npm package form. A Host that reads its fields must narrow the union first.",
+    "summary": "binding.runtime in a receipt of an input preparation (0.57: @byok-sdk/protocol, now @byok-sdk/wire) is a union: the npm package form as before, or { name, version, commit } for a runtime that is one program, such as pi-runtime of byok-rust. The devices of this SDK keep sending the npm package form. A Host that reads its fields narrows the union first.",
     "migration": "docs/releases/next/program-runtime-identity.md#runtime-identity-of-an-input-preparation",
     "items": [
       "export:@byok-sdk/protocol#InputPreparationBindingSchema",

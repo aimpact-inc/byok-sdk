@@ -21,6 +21,7 @@ import type {
   ToolsPrepareAddressResult,
   ToolsScanView,
 } from "../../../src/bridge/domains/tools.ts";
+import type { BotMemory } from "../../../src/host/conversation/types.ts";
 import type {
   DeviceParams,
   DeviceView,
@@ -36,6 +37,7 @@ import type {
 } from "../../../src/bridge/domains/plugins.ts";
 import { bridge } from "../bridge.ts";
 import { t } from "../i18n.ts";
+import { botMemory } from "./bot.ts";
 import { hostReady, stateHintCount } from "./host.ts";
 import { route } from "./navigation.ts";
 
@@ -105,7 +107,7 @@ export async function readHostSettings(): Promise<HostSettings> {
 /** True while a dreaming save runs; kept across section switches, so a remounted Settings sees it too. */
 export const dreamingSaving = () => dreamingSavingSignal();
 
-/** Saves the dreaming switch and model order; K8 reads them when the Host next starts (`settings.setDreaming`). */
+/** Saves which AI tidies the memory of the Bots (`settings.setDreaming`). */
 export async function saveDreaming(setting: DreamingSetting): Promise<HostSettings> {
   const saving = bridge.call("settings.setDreaming", setting);
   dreamingSaveInFlight = saving;
@@ -116,6 +118,24 @@ export async function saveDreaming(setting: DreamingSetting): Promise<HostSettin
     dreamingSaveInFlight = null;
     dreamingSavingSignal.set(false);
   }
+}
+
+/** Whether a Bot tidies its memory each night, and when. */
+export type TidyNight = BotMemory["schedule"];
+
+/**
+ * Turns the nightly tidying of a Bot's memory on or off, or changes its time (`bot.setDreaming`). The answer is the
+ * Bot's memory with the new time, so the settings show it without another read.
+ */
+export async function setBotDreaming(botId: string, { on, hour, minute, tz }: TidyNight): Promise<void> {
+  const memory = await bridge.call("bot.setDreaming", { botId, on, hour, minute, timeZone: tz });
+  if (botMemory()?.botId === botId) botMemory.mutate({ botId, memory });
+}
+
+/** Turns the nightly tidying on for a Bot that was just created, at the usual time, which the Host knows. */
+export async function startBotDreaming(botId: string): Promise<void> {
+  const { schedule } = await bridge.call("bot.memory", { botId });
+  await setBotDreaming(botId, { ...schedule, on: true });
 }
 
 /** Saves the next-message switch; the Host applies it from the next Turn on (`settings.setNextPrompt`). */

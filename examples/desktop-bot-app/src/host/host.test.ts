@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { EventEmitter, once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,11 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
-import { botLedgerOptions } from '@byok-sdk/bot-collaboration';
-import { BotCollaboration } from '@byok-sdk/bot-collaboration/node';
-import { stateOf } from '@byok-sdk/bot-collaboration';
-import { lateServerConsumers, personalHostLedgerTenant } from './personal-host.ts';
-import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing/host';
+import { botId } from '@byok-sdk/bot-collaboration';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/device';
 import * as client from '@byok-sdk/device';
@@ -24,16 +20,14 @@ import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
 import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
 import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import { createByokServer } from '@byok-sdk/host/node';
-import { HostLedger } from '@byok-sdk/host/node';
 import { BridgeClient, type HostChild } from '../bridge/client.ts';
 import { BRIDGE_VERSION, encodeMessage, type HostMethods, type HostState } from '../bridge/protocol.ts';
 import { serveBridge } from '../bridge/server.ts';
-import { DesktopResultRuntime } from '../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime, ResultStubAdapter } from '../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../test/widget-server.test-support.ts';
 import * as composition from './compose.ts';
-import { composeHost, lateOfferOptions, stoppedDaemonConfig, type HostCompositionOptions } from './compose.ts';
-import type { ConfirmableExtension } from './k8/conversation.ts';
+import { composeHost, stoppedDaemonConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
+import { type ConfirmableExtension, mainThread } from './bots/contract.ts';
 import { reportMarkdown } from '../widgets/report-markdown.ts';
 import { hostStoreOutlet } from './reports/defaults.ts';
 import type { ReportExtensions } from './reports/extensions.ts';
@@ -54,10 +48,10 @@ import { HostStore, inspectHostStore } from './store/store.ts';
 import { EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules } from './effects/mcp-endpoint.ts';
 import { OUTLOOK_TOOLSET_AUDIENCE } from './outlook/protocol.ts';
+import { WATCH_TOOLSET_AUDIENCE } from './bots/watch-tool.ts';
 import { PLUGIN_CHECK_TOOLSET_AUDIENCE } from './plugins/creator-protocol.ts';
 import { PAGE_TOOLSET_AUDIENCE } from './pages/protocol.ts';
 import { REPORT_ROUTE, WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID } from './widgets/protocol.ts';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { cfInstallLayout, CLOUDFLARE_CLI_SKILL_ID, type CloudflareCliInstallation } from '../watch/cf-cli.ts';
 
 import { inboundMcpPost } from './connect/endpoint.ts';
@@ -68,6 +62,8 @@ import type { ProductMeterView } from './usage/types.ts';
 import { offlineFetch } from './effects/fake-tools.ts';
 
 const INSTALL_WAIT = { timeout: 5_000 };
+/** The timer of the Host looks every five seconds, and the first turn of a Bot needs it three times. */
+const TURN_WAIT = { timeout: 30_000 };
 
 let root: string;
 const options = (): HostCompositionOptions => ({
@@ -95,23 +91,39 @@ const makeRoot = async () => {
 const widgetServer = { command: process.execPath, args: ['-e', '0'] };
 /** A toolset server that exits at once, so the Host's ADR-058 D6 identification finds no name without waiting. */
 const exitingServer = { command: process.execPath, args: ['-e', '0'] };
-const SEEDED_AT = 1795910400000;
-/**
- * A Host store with two Bots and one retained exchange in the writer's `main`, and no K8 ledger beside it: what a
- * restart reads when K8 already retained the exchange. `writer` may carry a toolset selection.
- */
+const mainThreadId = (bot: string) => mainThread(botId(bot));
+/** A product store with two Bots that the Host has not seen yet. `writer` may carry a toolset selection. */
 function seedStore(file: string, writerToolsets?: readonly string[]): void {
-  const store = HostStore.open(file, () => SEEDED_AT);
+  const store = HostStore.open(file);
   try {
-    store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi', ...(writerToolsets ? { toolsets: writerToolsets } : {}) }, () => {});
-    store.saveBot({ id: 'reader', name: 'Reader', role: 'Reviews drafts', persona: 'Clear feedback.', model: 'pi' }, () => {});
-    const threadId = mainThreadId('writer');
-    store.recordInput('seeded-input', 'writer', threadId, 'A question from the seeded transcript.');
-    store.bindInput('seeded-input', 'seeded-turn');
-    store.recordTurn({ id: 'seeded-turn', root: 'seeded-turn', botId: 'writer', threadId, ordinal: 1, owner: 'writer', source: 'user',
-      request: 'A question from the seeded transcript.', status: 'succeeded', conclusion: 'succeeded' }, { taskId: 'seeded-task', text: 'An answer from the seeded transcript.' });
-    store.markRetained('seeded-turn');
+    // The Bots are listed by their age and then by their id. Both can be made in the same millisecond.
+    store.saveBot({ id: 'reader', name: 'Reader', role: 'Reviews drafts', persona: 'Clear feedback.', model: 'pi' });
+    store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi', ...(writerToolsets ? { toolsets: writerToolsets } : {}) });
   } finally { store.close(); }
+}
+/** The owner writes to the writer and gets an answer. It gives the rows of the chat. */
+async function talk(handlers: Pick<ComposedHost['domains']['handlers'], 'thread.send' | 'board.view'>, runtime: ResultStubAdapter) {
+  const before = runtime.starts.length;
+  await handlers['thread.send']({ actionId: 'first-question', botId: 'writer', threadId: mainThreadId('writer'), text: 'A question from before.' });
+  const session = await sessionOf(runtime, before);
+  await session.finish({}, true, 'An answer from before.');
+  return vi.waitFor(async () => {
+    const items = (await handlers['board.view']({ botId: 'writer', threadId: null })).thread?.items ?? [];
+    expect(items).toMatchObject([{ kind: 'input', text: 'A question from before.' }, { kind: 'reply', text: 'An answer from before.' }]);
+    return items;
+  }, { timeout: 10_000 });
+}
+/** The run with this number that the runtime has started. */
+const startOf = (runtime: ResultStubAdapter, index: number) => vi.waitFor(() => {
+  const start = runtime.starts[index];
+  if (start === undefined) throw new Error(`The run ${index} has not started`);
+  return start;
+}, TURN_WAIT);
+async function sessionOf(runtime: ResultStubAdapter, index: number) {
+  const { manifest: { taskId } } = await startOf(runtime, index);
+  const session = runtime.sessions.get(taskId);
+  if (session === undefined) throw new Error(`The run ${taskId} has no session`);
+  return session;
 }
 const toolsetsFile = (toolsets: Record<string, string>) => JSON.stringify({ schemaVersion: 2, toolsets: Object.fromEntries(
   Object.entries(toolsets).map(([id, server]) => [id, { config: { mcpServers: { [server]: exitingServer } } }])) });
@@ -221,8 +233,7 @@ describe('desktop Host composition', () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('codex');
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
-    const input = vi.spyOn(BotCollaboration.prototype, 'input');
-    onTestFinished(() => { adapters.mockRestore(); input.mockRestore(); });
+    onTestFinished(() => adapters.mockRestore());
     const config = options();
     const bot = { id: 'writer', name: 'Writer', role: 'Writes', persona: 'Short.', model: 'codex', autonomy: 'auto' as const };
     const board = { botId: bot.id, threadId: null };
@@ -264,9 +275,7 @@ describe('desktop Host composition', () => {
       if (!sent.ok) throw new Error(sent.message);
       expect(await handlers['thread.send'](params)).toEqual(sent.result);
       const { turnId } = sent.result;
-      const k8 = input.mock.contexts[0];
-      if (!(k8 instanceof BotCollaboration)) throw new Error('The remote send did not reach K8');
-      expect(k8.snapshot().turns[turnId]).toMatchObject({ authority: 'owner', threadId, request: 'Hello' });
+      expect((await handlers['board.view'](board)).thread?.items).toMatchObject([{ kind: 'input', text: 'Hello' }, { kind: 'working', turnId }]);
       const taskId = await vi.waitFor(() => {
         const taskId = runtime.starts[0]?.manifest.taskId;
         if (!taskId || !host.daemon.tasks().some(task => task.taskId === taskId && task.state === 'Running' && task.claimedRuntime === 'codex')) {
@@ -286,24 +295,23 @@ describe('desktop Host composition', () => {
       await expect(remote.call('activity.approve', { taskId, approvalId })).resolves.toMatchObject({ ok: true });
       await expect(approval).resolves.toEqual({ approved: true });
 
-      const cardId = 'pending-card';
-      const unknownCardId = 'pending-unknown-card';
-      k8.ledger.transaction(snapshot => {
-        stateOf(snapshot.application).cards[cardId] = { id: cardId, turnId, state: 'pending', expiresAt: Date.now() + 60_000,
-          action: { action: 'create_bot', summary: 'Confirm this action', draft: { name: 'Helper', role: 'Helps', model: 'codex', persona: 'Help.', tools: [], skills: [], autonomy: 'auto' } } };
-        stateOf(snapshot.application).cards[unknownCardId] = { id: unknownCardId, turnId, state: 'pending', expiresAt: Date.now() + 60_000,
-          action: { action: 'send_message', summary: 'Unknown action', draft: { text: 'Draft' } } };
-      });
-      const decision = { cardId, decision: 'rejected' as const };
-      expect(await remote.call('thread.decideCard', decision)).toEqual({ ok: true, result: null });
-      expect(k8.snapshot().cards[cardId]?.state).toBe('rejected');
-      expect(await remote.call('thread.decideCard', { cardId: unknownCardId, decision: 'rejected' })).toMatchObject({
-        ok: false, code: 'remote_method_forbidden', setupHint: 'desktop',
-      });
-      expect(k8.snapshot().cards[unknownCardId]?.state).toBe('pending');
-      expect(k8.core.intent(turnId)!.execution.payload.requiredToolsets ?? []).not.toContain('market-data');
+      expect(runtime.starts[0]!.manifest.requiredToolsetIds).not.toContain('market-data');
       await handlers['thread.cancel']({ turnId });
-      await vi.waitFor(() => expect(k8.snapshot().turns[turnId]?.conclusion).toBeDefined());
+      await vi.waitFor(async () => expect((await handlers['board.view'](board)).thread?.cancellable).toEqual([]), { timeout: 10_000 });
+
+      // A thread beside the main one proposes a Bot, and the owner says no from far away.
+      const { threadId: work } = await handlers['thread.open']({ requestId: 'work', botId: bot.id, title: 'Work', provider: 'codex' });
+      await handlers['thread.send']({ actionId: 'propose', botId: bot.id, threadId: work, text: 'Get me a helper' });
+      await (await sessionOf(runtime, 1)).finish({ confirmable_action: [{ action: 'create_bot', summary: 'A helper',
+        draft: { name: 'Helper', role: 'Helps', model: 'codex', persona: 'Help.', tools: [], skills: [], autonomy: 'auto' } }] }, true, 'Shall I?');
+      const cardOf = async () => (await handlers['board.view']({ botId: bot.id, threadId: work })).thread?.items.find(item => item.kind === 'card');
+      const card = await vi.waitFor(async () => {
+        const found = await cardOf();
+        if (found?.kind !== 'card') throw new Error('The card has not come');
+        return found;
+      }, { timeout: 10_000 });
+      expect(await remote.call('thread.decideCard', { cardId: card.id, decision: 'rejected' })).toEqual({ ok: true, result: null });
+      expect(await cardOf()).toMatchObject({ phase: 'rejected' });
     } finally {
       await host.close();
     }
@@ -319,8 +327,7 @@ describe('desktop Host composition', () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime();
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
-    const recovery = vi.spyOn(BotCollaboration.prototype, 'recover');
-    onTestFinished(() => { adapters.mockRestore(); recovery.mockRestore(); });
+    onTestFinished(() => adapters.mockRestore());
     const config = options();
     const id = 'optional-research';
     const enabled: HostCompositionOptions = { ...config, productToolsets: [{
@@ -329,13 +336,7 @@ describe('desktop Host composition', () => {
     const bot = { id: 'writer', name: 'Writer', role: 'Writes', persona: 'Short.', model: 'pi', autonomy: 'auto' as const };
     const board = { botId: bot.id, threadId: null };
     const send = { botId: bot.id, threadId: mainThreadId(bot.id), text: 'Hello' };
-    const current = () => {
-      const k8 = recovery.mock.contexts.at(-1);
-      if (!(k8 instanceof BotCollaboration)) throw new Error('K8 has not recovered');
-      return k8;
-    };
     const first = await composeHost(enabled);
-    let prior: string;
     try {
       const { handlers } = first.domains;
       await first.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
@@ -344,8 +345,8 @@ describe('desktop Host composition', () => {
       expect((await handlers['board.view'](board)).bots[0]!.toolsets ?? []).toEqual([]);
       const { revision } = await handlers['settings.toolsets'](undefined);
       expect(await handlers['bot.save']({ ...bot, toolsets: [id], toolsetsRevision: revision })).toBeNull();
-      prior = (await handlers['thread.send']({ ...send, actionId: 'with-product' })).turnId;
-      await vi.waitFor(() => expect(current().core.intent(prior)?.execution.payload.requiredToolsets).toEqual([id]), { timeout: 10_000 });
+      await handlers['thread.send']({ ...send, actionId: 'with-product' });
+      expect((await startOf(runtime, 0)).manifest.requiredToolsetIds).toEqual([id]);
     } finally { await first.close(); }
 
     const omitted = await composeHost(config);
@@ -354,20 +355,12 @@ describe('desktop Host composition', () => {
       await omitted.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
       expect((await handlers['board.view'](board)).bots[0]!.toolsets ?? []).toEqual([]);
       expect(await handlers['bot.save']({ ...bot, persona: 'Detailed.' })).toBeNull();
-      const k8 = current();
-      const priorIntent = k8.core.intent(prior);
-      if (priorIntent) {
-        expect(priorIntent.execution.payload.requiredToolsets).toEqual([id]);
-      } else {
-        expect(k8.snapshot().turns[prior]?.conclusion).toBeDefined();
-      }
-      if (!k8.snapshot().turns[prior]?.conclusion) await handlers['thread.cancel']({ turnId: prior });
+      // The run that this computer lost with the restart ends, or the owner stops it.
+      for (const turnId of (await handlers['board.view'](board)).thread!.cancellable) await handlers['thread.cancel']({ turnId });
+      await vi.waitFor(async () => expect((await handlers['board.view'](board)).thread?.cancellable).toEqual([]), { timeout: 10_000 });
+      const before = runtime.starts.length;
       const { turnId } = await handlers['thread.send']({ ...send, actionId: 'without-product' });
-      await vi.waitFor(() => {
-        const intent = k8.core.intent(turnId);
-        expect(intent?.execution.payload.requiredToolsets ?? []).toEqual([]);
-        expect(runtime.starts.some(start => start.manifest.taskId === intent?.taskId)).toBe(true);
-      }, { timeout: 10_000 });
+      expect((await startOf(runtime, before)).manifest.requiredToolsetIds).toEqual([]);
       await handlers['thread.cancel']({ turnId });
     } finally { await omitted.close(); }
 
@@ -387,17 +380,17 @@ describe('desktop Host composition', () => {
     const store = HostStore.open(file);
     try {
       store.syncDefaultToolsets([], ['promoted', 'retired']);
-      store.saveBot({ ...bot, toolsets: ['retired', 'unknown'] }, () => {});
+      store.saveBot({ ...bot, toolsets: ['retired', 'unknown'] });
       store.syncDefaultToolsets(['promoted'], ['promoted']);
       expect(store.bots()[0]?.toolsets).toEqual(['promoted', 'unknown']);
       // The owner opts out of the default and chooses a custom tool that now owns the old id.
-      store.saveBot({ ...bot, toolsets: ['retired'] }, () => {});
+      store.saveBot({ ...bot, toolsets: ['retired'] });
     } finally { store.close(); }
     const reopened = HostStore.open(file);
     try {
-      const before = reopened.roster();
+      const before = reopened.bots();
       reopened.syncDefaultToolsets(['promoted'], ['promoted']);
-      expect(reopened.roster()).toEqual(before);
+      expect(reopened.bots()).toEqual(before);
       expect(reopened.bots()[0]?.toolsets).toEqual(['retired']);
     } finally { reopened.close(); }
   });
@@ -506,21 +499,7 @@ describe('desktop Host composition', () => {
     expectTypeOf(runDesktopHost).toBeCallableWith(exit);
 
     const reportExtensions = vi.fn(defaultReportExtensions);
-    const confirmableExtensions: readonly ConfirmableExtension[] = [{
-      extensionId: 'example-crm',
-      branches: [{
-        action: 'example-crm/publish_renewal',
-        runDeadlineMs: 15_000,
-        draft: { type: 'object', additionalProperties: false, required: ['reportId'], properties: { reportId: { type: 'string', minLength: 1 } } },
-      }],
-      preview: ({ card }) => ({
-        title: 'Publish CRM renewal report',
-        target: String((card.action.draft as { reportId: string }).reportId),
-        fields: [{ label: 'Report', value: String((card.action.draft as { reportId: string }).reportId) }],
-        risk: 'medium',
-      }),
-      connector: () => () => false,
-    }];
+    const confirmableExtensions: readonly ConfirmableExtension[] = [{ extensionId: 'example-crm', actions: vi.fn() }];
     const mcpToolRules = [{ server: 'product-data', tool: 'read_report', access: 'read', decision: 'allow' }] as const;
     const input = new PassThrough(), output = new PassThrough();
     const argv = process.argv;
@@ -689,7 +668,7 @@ describe('desktop Host composition', () => {
     expect(OUTLOOK_TOOLSET_AUDIENCE).toBe('byok-desktop-outlook');
     expect(PLUGIN_CHECK_TOOLSET_AUDIENCE).toBe('byok-desktop-plugins');
     expect(daemonConfig.deviceAssertion).toEqual({
-      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE],
+      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, WATCH_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE],
     });
     expect(daemonConfig.toolAuthorization?.rules?.allowWithoutAsking).toContainEqual({
       id: 'pi-todo',
@@ -706,7 +685,7 @@ describe('desktop Host composition', () => {
 
     const second = await composeHost(config);
     expect(second.daemon.status().deviceId).toBe(deviceId);
-    // A custody receipt rebuilds K8's catalog: the new profile's Pi entry takes a Bot.
+    // A custody receipt rebuilds the catalog: the new profile's Pi entry takes a Bot.
     const keys = new SqliteProviderProfileStore({ path: keysDb() });
     const now = new Date().toISOString();
     await keys.save(parseModelProviderProfile({
@@ -733,9 +712,32 @@ describe('desktop Host composition', () => {
       .toEqual([...expectedRuntimes, ['pi:local', 'Local', 'pi']]);
     await second.close();
 
-    // A server that no longer lists this device refuses the pairing; nothing re-pairs, and the window offers Start fresh.
-    await rm(path.join(root, 'home', 'host', 'server.sqlite'));
+    // A Host that no longer lists this device refuses the pairing; nothing re-pairs, and the window offers Start fresh.
+    await rm(path.join(root, 'home', 'host', 'host.sqlite'));
     expect(await stoppedState(config)).toEqual({ state: 'stopped', pid: process.pid, storeRefused: true, reason: 'Pairing with the embedded server refused: device_unknown' });
+  });
+
+  describe('on the data of 0.57', () => {
+    /** The login of the fixture is in no keychain, so a Host that has taken the data over stops at the pairing. */
+    const from057 = async (versionsOn057: readonly string[]) => {
+      await makeRoot();
+      await cp(fileURLToPath(new URL('./upgrade/fixtures/0.57.1/', import.meta.url)), root, { recursive: true });
+      useFakeRuntimeAdapters();
+      return composeHost({ ...options(), productId: 'desktop-test', storeDir: path.join(root, 'sdk'), hostStorageRoot: root, versionsOn057 });
+    };
+    const storeFile = () => path.join(root, 'host', 'store.sqlite');
+
+    it('takes them over before it opens a store', async () => {
+      await expect(from057(['0.1.0'])).rejects.toMatchObject({ name: 'HostEnrollmentRefusedError', reason: 're_pair_required' });
+      expect(await inspectHostStore(storeFile())).toMatchObject({ verdict: 'accepted' });
+      expect(await readdir(path.join(root, 'host', 'snapshots'))).toEqual(['0.1.0']);
+    });
+
+    it('refuses them when nobody could go back', async () => {
+      const before = await readFile(fileURLToPath(new URL('./upgrade/fixtures/0.57.1/host/store.sqlite', import.meta.url)));
+      await expect(from057([])).rejects.toMatchObject({ name: 'HostStoreRefusedError' });
+      expect(await readFile(storeFile())).toEqual(before);
+    });
   });
 
   it('persists MCP changes after SDK validation, rolls back failed writes, and reloads the Host file', { timeout: 120_000 }, async () => {
@@ -1128,7 +1130,7 @@ describe('desktop Host composition', () => {
     } finally { await close(); }
   });
 
-  it('holds a main chat on a prompt-only agent that never asks until the owner says yes, and still shows a tool_authorization_unsupported decline', { timeout: 60_000 }, async () => {
+  it('holds a main chat on a prompt-only agent that never asks until the owner says yes, and still shows a decline of the computer', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime();
     Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
@@ -1161,7 +1163,6 @@ describe('desktop Host composition', () => {
         expect(thread?.items.some(item => item.kind === 'ended' && item.end.turnId === turnId)).toBe(true);
       }, { timeout: 10_000 });
 
-      // Direct coverage: if the device still declines an offer with `tool_authorization_unsupported`, the thread shows that reason.
       declinePrepare = true;
       const { turnId: declinedTurnId } = await client.call('thread.send', { actionId: 'main-2', botId: 'writer', threadId, text: 'Hello again' });
       await vi.waitFor(async () => {
@@ -1177,7 +1178,7 @@ describe('desktop Host composition', () => {
     } finally { await close(); }
   });
 
-  it('dispatches a gateway thread on the catalog default and shows a plain launch refusal', async () => {
+  it('starts a gateway thread on the default of the catalog and shows that it could not start', async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('claude');
     Object.defineProperty(runtime, 'descriptor', { value: {
@@ -1200,7 +1201,7 @@ describe('desktop Host composition', () => {
       await vi.waitFor(async () => {
         const view = await client.call('board.view', { botId: 'writer', threadId });
         expect(view.thread?.thread).toMatchObject({ provider: 'claude', status: 'needs_you',
-          reason: { kind: 'blocked', code: `runtime launch admission failed: ${reason}` } });
+          reason: { kind: 'failed', conclusion: 'declined' } });
       }, { timeout: 10_000 });
       expect(prepare.mock.calls.at(-1)?.[0].offer.target).toEqual({
         lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' },
@@ -1223,29 +1224,17 @@ describe('desktop Host composition', () => {
     const runtime = new DesktopResultRuntime();
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
     const daemons = vi.spyOn(client, 'createDaemonWithAdapters');
-    const input = vi.spyOn(BotCollaboration.prototype, 'input');
     try {
       const host = await composeHost(config);
       try {
-        await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
         const { handlers } = host.domains;
-        await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
-        const { threadId } = await handlers['thread.open']({ requestId: 'res-open', botId: 'writer', title: 'Notes', provider: 'pi' });
-        const { turnId } = await handlers['thread.send']({ actionId: 'res-1', botId: 'writer', threadId, text: 'Read notes' });
-        const k8 = input.mock.contexts.at(-1);
-        if (!(k8 instanceof BotCollaboration)) throw new Error('The user send did not reach K8');
-        const intent = await vi.waitFor(() => {
-          const found = k8.core.intent(turnId);
-          if (!found) throw new Error('Reader Turn has not frozen yet');
-          return found;
-        }, { timeout: 10_000 });
+        const offer = { taskId: 'task', agentRef: { agentId: 'writer', profileRevision: '1' } };
         const resolveOfferOptions = daemons.mock.calls[0]?.[0].resolveOfferOptions;
         expect(resolveOfferOptions).toBeDefined();
-        expect(resolveOfferOptions!({ taskId: intent.taskId, agentRef: intent.execution.payload.agentRef })).toEqual({
-          resourceFolders: [{ path: notes, access: 'write' }],
-          mcpToolRules: effectsMcpToolRules(),
-          authorizeMcpToolCall: expect.any(Function),
-        });
+        const given = (resourceFolders: object[]) => ({ resourceFolders, mcpToolRules: effectsMcpToolRules(), authorizeMcpToolCall: expect.any(Function) });
+        expect(resolveOfferOptions!({ ...offer, homeAccess: 'memory-reader' })).toEqual(given([{ path: notes, access: 'write' }]));
+        // The device takes no writer with folders.
+        expect(resolveOfferOptions!(offer)).toEqual(given([]));
         // The owner's per-tool decision reaches the next offer without a restart, and survives a reopen of the file.
         const before = await handlers['permissions.view'](undefined);
         expect(before.tools.find(row => row.tool === 'agent_browser_open')).toMatchObject({
@@ -1255,7 +1244,7 @@ describe('desktop Host composition', () => {
           expectedRevision: before.revision, server: 'byok-desktop-browser', tool: 'agent_browser_open', decision: 'deny',
         });
         expect(set).toMatchObject({ ok: true });
-        expect(resolveOfferOptions!({ taskId: intent.taskId, agentRef: intent.execution.payload.agentRef })?.mcpToolRules)
+        expect(resolveOfferOptions!(offer)?.mcpToolRules)
           .toEqual(effectsMcpToolRules({ 'byok-desktop-browser/agent_browser_open': 'deny' }));
         await expect(handlers['permissions.setToolDecision']({
           expectedRevision: before.revision, server: 'byok-desktop-browser', tool: 'agent_browser_open', decision: null,
@@ -1267,7 +1256,7 @@ describe('desktop Host composition', () => {
         expect(JSON.parse(await readFile(path.join(config.hostStorageRoot, 'host', 'permissions.json'), 'utf8')).tools)
           .toEqual({ 'byok-desktop-browser/agent_browser_open': 'deny' });
         await handlers['permissions.setToolDecision']({ expectedRevision: after.revision, server: 'byok-desktop-browser', tool: 'agent_browser_open', decision: null });
-        expect(resolveOfferOptions!({ taskId: intent.taskId, agentRef: intent.execution.payload.agentRef })?.mcpToolRules)
+        expect(resolveOfferOptions!(offer)?.mcpToolRules)
           .toEqual(effectsMcpToolRules());
       } finally {
         await host.close();
@@ -1275,17 +1264,63 @@ describe('desktop Host composition', () => {
     } finally {
       daemons.mockRestore();
       adapters.mockRestore();
-      input.mockRestore();
     }
   });
 
-  it('gives remote and phone clients the thread providers open_thread accepts, labelled, and K8 accepts a pin from it (#3270)', { timeout: 60_000 }, async () => {
+  it('runs the main thread, a night and another thread of a Bot that has folders, and only the last one gets them', { timeout: 120_000 }, async () => {
+    await makeRoot();
+    const config = options();
+    const notes = path.join(root, 'notes');
+    await mkdir(notes);
+    await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
+    const file = path.join(config.hostStorageRoot, 'host', 'store.sqlite');
+    seedStore(file);
+    const seeded = HostStore.open(file);
+    try {
+      seeded.addResource('writer', { id: 'r1', kind: 'folder', name: 'notes', path: notes, access: 'read' });
+    } finally { seeded.close(); }
+    const runtime = new DesktopResultRuntime();
+    const instructionOf = async (index: number) => {
+      const start = await startOf(runtime, index);
+      if (start.kind !== 'instruction') throw new Error('The run has no instruction');
+      return start.instruction;
+    };
+    let lag = 0;
+    const host = await composeHost({ ...config, adapters: [runtime], now: () => Date.now() - lag });
+    try {
+      await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      const { handlers } = host.domains;
+      await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
+      await talk(handlers, runtime);
+      expect(await instructionOf(0)).not.toContain(notes);
+
+      // Two hours ago the owner chose the time of an hour ago, so the night is due now.
+      const planned = new Date(Date.now() - 3_600_000);
+      lag = 7_200_000;
+      await handlers['bot.setDreaming']({ botId: 'writer', on: true, hour: planned.getUTCHours(), minute: planned.getUTCMinutes(), timeZone: 'UTC' });
+      lag = 0;
+      const night = await sessionOf(runtime, 1);
+      expect(await instructionOf(1)).toContain('in the nightly care for your memory');
+      expect(await instructionOf(1)).not.toContain(notes);
+      await night.finish({}, false, 'Nothing to tidy.');
+      await vi.waitFor(async () => {
+        expect(await handlers['bot.memory']({ botId: 'writer' })).toMatchObject({ lastDream: { outcome: 'succeeded', report: 'Nothing to tidy.' } });
+      }, TURN_WAIT);
+
+      const { threadId } = await handlers['thread.open']({ requestId: 'work', botId: 'writer', title: 'Work', provider: 'pi' });
+      await handlers['thread.send']({ actionId: 'work', botId: 'writer', threadId, text: 'Read my notes' });
+      expect(await instructionOf(2)).toContain(JSON.stringify([notes]));
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('gives remote and phone clients the thread providers open_thread accepts, labelled (#3270)', { timeout: 60_000 }, async () => {
     await makeRoot();
     const config = options();
     await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
     seedStore(path.join(config.hostStorageRoot, 'host', 'store.sqlite'));
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new DesktopResultRuntime()]);
-    const threadProviders = vi.spyOn(BotCollaboration.prototype, 'threadProviders');
     try {
       const host = await composeHost(config);
       try {
@@ -1300,9 +1335,6 @@ describe('desktop Host composition', () => {
         expect((await read()).bot?.threadProviders).toEqual([]);
         await host.domains.handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
         const board = await read();
-        const k8 = threadProviders.mock.contexts.at(-1);
-        if (!(k8 instanceof BotCollaboration)) throw new Error('board.view did not read K8');
-        expect(board.bot?.threadProviders.map(entry => entry.key)).toEqual(k8.threadProviders('writer'));
         expect(board.bot?.threadProviders).toEqual([{ key: 'pi', label: board.models.find(model => model.id === 'pi')!.label }]);
         // Every model key the Host lists has a label, and every offered key is one of them.
         const providers = await host.domains.handlers['settings.providers'](undefined);
@@ -1331,7 +1363,6 @@ describe('desktop Host composition', () => {
         await host.close();
       }
     } finally {
-      threadProviders.mockRestore();
       adapters.mockRestore();
     }
   });
@@ -1510,7 +1541,6 @@ describe('desktop Host composition', () => {
     seedStore(store, ids);
     const runtime = new DesktopResultRuntime();
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
-    const input = vi.spyOn(BotCollaboration.prototype, 'input');
     try {
       const host = await composeHost(config);
       try {
@@ -1518,29 +1548,21 @@ describe('desktop Host composition', () => {
         const { handlers } = host.domains;
         await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
         expect((await handlers['board.view']({ botId: 'writer', threadId: null })).bots.find(({ id }) => id === 'writer')?.toolsets).toEqual(ids);
-        const { turnId } = await handlers['thread.send']({ actionId: 'a1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Hello' });
+        await handlers['thread.send']({ actionId: 'a1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Hello' });
         expect('thread.react' in handlers).toBe(false);
-        const k8 = input.mock.contexts.at(-1);
-        if (!(k8 instanceof BotCollaboration)) throw new Error('The user send did not reach K8');
-        const servers = await vi.waitFor(() => {
-          const started = runtime.starts.find(({ manifest }) => manifest.taskId === k8.core.intent(turnId)?.taskId)?.mcpServers;
-          if (!started) throw new Error('The task has not started');
-          return Object.keys(started);
-        }, { timeout: 15_000 });
-        expect(servers).toEqual(expect.arrayContaining([WIDGET_TOOLSET_ID, ...ids]));
-        expect(k8.core.intent(turnId)?.execution.payload.requiredToolsets).toEqual([WIDGET_TOOLSET_ID, ...ids]);
-        expect(k8.snapshot().schemas[turnId]?.properties?.react?.items?.properties?.messageRef?.enum).toEqual([turnId]);
+        const { manifest, mcpServers } = await startOf(runtime, 0);
+        expect(Object.keys(mcpServers ?? {})).toEqual(expect.arrayContaining([WIDGET_TOOLSET_ID, ...ids]));
+        expect(new Set(manifest.requiredToolsetIds)).toEqual(new Set([WIDGET_TOOLSET_ID, ...ids]));
       } finally {
         await host.close();
       }
     } finally {
       adapters.mockRestore();
-      input.mockRestore();
     }
-    expect(readSqliteFileUnchanged(store, db => db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value)).toBe(20);
+    expect(readSqliteFileUnchanged(store, db => db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value)).toBe(21);
   });
 
-  it('reopens a retained transcript and carries only the selected Bot toolsets into frozen executions', { timeout: 60_000 }, async () => {
+  it('reopens a retained transcript and gives a turn only the tools that its Bot had when it started', { timeout: 60_000 }, async () => {
     await makeRoot();
     const config = options();
     const file = path.join(config.hostStorageRoot, 'host', 'store.sqlite');
@@ -1552,21 +1574,19 @@ describe('desktop Host composition', () => {
       capabilities: { ...withoutMcp.descriptor.capabilities, mcpToolsets: false },
     } });
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime, withoutMcp]);
-    const setModels = vi.spyOn(BotCollaboration.prototype, 'setModels');
-    const input = vi.spyOn(BotCollaboration.prototype, 'input');
     let host: Awaited<ReturnType<typeof composeHost>> | undefined;
     try {
       host = await composeHost(config);
       const first = host.domains.handlers;
       const writer = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
-      const migrated = await first['board.view']({ botId: writer.id, threadId: null });
-      const transcript = migrated.thread!.items;
-      expect(migrated.bots).toMatchObject([{ id: 'reader', model: 'pi' }, writer]);
-      expect(transcript).toMatchObject([{ kind: 'input', text: 'A question from the seeded transcript.' }, { kind: 'reply', text: 'An answer from the seeded transcript.' }]);
+      expect((await first['board.view']({ botId: writer.id, threadId: null })).bots).toMatchObject([{ id: 'reader', model: 'pi' }, writer]);
+      await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      await first['settings.setProviders'](PI_PROVIDER_CONFIG);
+      const transcript = await talk(first, runtime);
       expect(readSqliteFileUnchanged(file, db => ({
         schema: db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value,
         bots: db.prepare(`SELECT toolsets, skills FROM bots ORDER BY id`).all(),
-      }))).toEqual({ schema: 20, bots: [{ toolsets: '[]', skills: '[]' }, { toolsets: '[]', skills: '[]' }] });
+      }))).toEqual({ schema: 21, bots: [{ toolsets: '[]', skills: '[]' }, { toolsets: '[]', skills: '[]' }] });
 
       const toolset = { mcpServers: { docs: exitingServer } };
       const empty = await first['settings.toolsets'](undefined);
@@ -1604,60 +1624,41 @@ describe('desktop Host composition', () => {
       host = await composeHost(config);
       await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
       const handlers = host.domains.handlers;
-      await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
       const reopened = await handlers['board.view']({ botId: writer.id, threadId: null });
       expect(reopened.bots.find(({ id }) => id === writer.id)?.toolsets).toEqual(selection);
       expect(reopened.thread?.items).toEqual(transcript);
       const send = async (actionId: string, botId = writer.id) => (await handlers['thread.send']({ actionId, botId, threadId: mainThreadId(botId), text: actionId })).turnId;
-      const firstTurn = await send('with-tools');
-      const k8 = input.mock.contexts.at(-1);
-      if (!(k8 instanceof BotCollaboration)) throw new Error('The user send did not reach K8');
-      const intent = (turnId: string) => vi.waitFor(() => {
-        const found = k8.core.intent(turnId);
-        if (!found) throw new Error(`Turn ${turnId} has not frozen an execution`);
-        return found;
-      }, { timeout: 10_000 });
-      const cancel = async (turnId: string) => {
+      const cancel = async (turnId: string, botId = writer.id) => {
         await handlers['thread.cancel']({ turnId });
-        await vi.waitFor(() => expect(k8.snapshot().turns[turnId]?.conclusion).toBeDefined());
+        await vi.waitFor(async () => expect((await handlers['board.view']({ botId, threadId: null })).thread?.cancellable).toEqual([]), { timeout: 10_000 });
       };
-      const frozen = (await intent(firstTurn)).execution;
-      expect(frozen.payload.requiredToolsets).toEqual(selection);
-      await handlers['keys.profilesChanged'](undefined);
-      expect(setModels).toHaveBeenCalledOnce();
+      const toolsOf = async (index: number) => (await startOf(runtime, index)).manifest.requiredToolsetIds;
+      const before = runtime.starts.length;
+      const firstTurn = await send('with-tools');
+      expect(await toolsOf(before)).toEqual(selection);
       const edited = { ...writer, persona: 'Detailed answers.' };
       await expect(handlers['bot.save'](edited)).resolves.toBeNull();
-      expect((await intent(firstTurn)).execution).toEqual(frozen);
       await cancel(firstTurn);
 
       const nextTurn = await send('writer-next');
-      const next = await intent(nextTurn);
-      expect(next.execution.payload.requiredToolsets).toEqual(selection);
-      await vi.waitFor(() => expect(runtime.sessions.get(next.taskId)?.closed).toBe(false), { timeout: 10_000 });
-      expect((await intent(await send('reader-next', 'reader'))).execution.payload.requiredToolsets).toBeUndefined();
+      expect(await toolsOf(before + 1)).toEqual(selection);
+      const readerTurn = await send('reader-next', 'reader');
+      expect(await toolsOf(before + 2)).toEqual([]);
+      await cancel(readerTurn, 'reader');
+      // The tools of a running turn stay until it ends, also when its Bot has them no more.
       await handlers['bot.save']({ ...edited, toolsets: [], toolsetsRevision });
       expect((await handlers['settings.toolsets'](undefined)).toolsets.find(({ id }) => id === 'docs')?.usedByBots).toEqual([]);
       await expect(handlers['settings.removeToolset']({ id: 'docs', expectedRevision: toolsetsRevision }))
         .resolves.toMatchObject(toolsetInUse);
       await cancel(nextTurn);
-      expect((await intent(await send('without-tools'))).execution.payload.requiredToolsets).toBeUndefined();
+      await send('without-tools');
+      expect(await toolsOf(before + 3)).toEqual([]);
       const removed = await handlers['settings.removeToolset']({ id: 'docs', expectedRevision: toolsetsRevision });
       if (!removed.ok) throw new Error(removed.message);
       expect(removed.registry.toolsets.map(({ id }) => id)).toEqual(['copy']);
       expect((await handlers['board.view']({ botId: writer.id, threadId: null })).thread?.items.slice(0, transcript.length)).toEqual(transcript);
-
-      // When Pi disappears, K8 still admits the last composed Bot execution even after clearing the saved selection.
-      const afterRemoval = removed.registry.revision;
-      await expect(handlers['bot.save']({ ...edited, toolsets: ['copy'], toolsetsRevision: afterRemoval })).resolves.toBeNull();
-      const codex = setModels.mock.calls[0]![0].codex!;
-      await k8.setModels({ codex });
-      await expect(handlers['bot.save']({ ...edited, toolsets: [], toolsetsRevision: afterRemoval })).resolves.toBeNull();
-      expect((await handlers['settings.toolsets'](undefined)).toolsets[0]?.usedByBots).toEqual([]);
-      await expect(handlers['settings.removeToolset']({ id: 'copy', expectedRevision: afterRemoval })).resolves.toMatchObject(toolsetInUse);
     } finally {
       adapters.mockRestore();
-      setModels.mockRestore();
-      input.mockRestore();
       await host?.close();
     }
   });
@@ -1673,19 +1674,22 @@ describe('desktop Host composition', () => {
     const runtime = skillTestRuntime('pi', true);
     const claudeRuntime = skillTestRuntime('claude', true);
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime, claudeRuntime, skillTestRuntime('codex', false)]);
-    const input = vi.spyOn(BotCollaboration.prototype, 'input');
-    onTestFinished(() => { adapters.mockRestore(); input.mockRestore(); });
+    onTestFinished(() => adapters.mockRestore());
     const writer = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
     const first = await openHostBridge(config);
-    let transcript;
+    let transcript: Awaited<ReturnType<typeof talk>>;
     try {
       const view = await first.client.call('board.view', { botId: writer.id, threadId: null });
       expect(view.bots).toHaveLength(2);
       expect(view.bots.find(bot => bot.id === 'reader')).toBeDefined();
       expect(view.bots.find(bot => bot.id === writer.id)).toMatchObject(writer);
-      transcript = view.thread!.items;
-      expect(transcript).toMatchObject([{ kind: 'input', text: 'A question from the seeded transcript.' }, { kind: 'reply', text: 'An answer from the seeded transcript.' }]);
-      expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(20);
+      await first.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      await first.client.call('settings.setProviders', PI_PROVIDER_CONFIG);
+      transcript = await talk({
+        'thread.send': params => first.client.call('thread.send', params as HostMethods['thread.send']['params']),
+        'board.view': params => first.client.call('board.view', params as HostMethods['board.view']['params']),
+      }, runtime);
+      expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(21);
       const { revision } = await first.client.call('settings.skills', undefined);
       const added = await first.client.call('settings.addSkillFolder', { id: 'review', path: folder, expectedRevision: revision });
       if (!added.ok) throw new Error(added.message);
@@ -1728,91 +1732,20 @@ describe('desktop Host composition', () => {
       ]);
       await expect(client.call('bot.save', { ...writer, model: 'codex' }))
         .resolves.toMatchObject({ ok: false, code: 'skill_model_unsupported' });
-      await client.call('settings.setProviders', PI_PROVIDER_CONFIG);
 
+      const before = runtime.starts.length;
       const { turnId } = await client.call('thread.send', { actionId: 'with-skills', botId: writer.id, threadId: mainThreadId(writer.id), text: 'With skills' });
-      const k8 = input.mock.contexts.at(-1);
-      if (!(k8 instanceof BotCollaboration)) throw new Error('The user send did not reach K8');
-      const intent = (id: string) => vi.waitFor(() => {
-        const found = k8.core.intent(id);
-        if (!found) throw new Error(`Turn ${id} has not frozen an execution`);
-        return found;
-      }, { timeout: 10_000 });
-      const frozen = (await intent(turnId)).execution;
-      expect(frozen.payload.requiredSkills).toEqual(['deep-research', 'review']);
+      expect((await startOf(runtime, before)).manifest.requiredSkillIds).toEqual(['deep-research', 'review']);
       await expect(client.call('bot.save', { ...writer, skills: [], skillsRevision: revision })).resolves.toBeNull();
       expect((await client.call('settings.skills', undefined)).skills.find(skill => skill.id === 'review')?.usedByBots).toEqual([]);
       await expect(client.call('settings.removeSkill', { id: 'review', expectedRevision: revision }))
         .resolves.toMatchObject({ ok: false, code: 'skill_in_use', bots: usedByBots });
       await client.call('thread.cancel', { turnId });
-      await vi.waitFor(() => expect(k8.snapshot().turns[turnId]?.conclusion).toBe('cancelled'));
-      await vi.waitFor(() => expect(k8.core.intent(turnId)).toBeUndefined());
-      const next = await client.call('thread.send', { actionId: 'without-skills', botId: writer.id, threadId: mainThreadId(writer.id), text: 'Without skills' });
-      expect((await intent(next.turnId)).execution.payload).not.toHaveProperty('requiredSkills');
+      await vi.waitFor(async () => expect((await client.call('board.view', { botId: writer.id, threadId: null })).thread?.cancellable).toEqual([]), { timeout: 10_000 });
+      await client.call('thread.send', { actionId: 'without-skills', botId: writer.id, threadId: mainThreadId(writer.id), text: 'Without skills' });
+      expect((await startOf(runtime, before + 1)).manifest.requiredSkillIds).toEqual([]);
       expect((await client.call('board.view', { botId: writer.id, threadId: null })).thread?.items.slice(0, transcript.length)).toEqual(transcript);
     } finally { await reopened.close(); }
-  });
-
-  it('replays the v7 roster at a fresh revision when rolling back without dropping saved skills', { timeout: 60_000 }, async () => {
-    await makeRoot();
-    const config = options(), folder = await reviewSkillFolder();
-    const file = path.join(config.hostStorageRoot, 'host', 'store.sqlite');
-    await mkdir(path.dirname(file), { recursive: true });
-    seedStore(file);
-    const libraryFile = skillsFile(config.hostStorageRoot);
-    await skillsStore(libraryFile).write({ schemaVersion: 1, skills: { review: { path: folder } } });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([skillTestRuntime('pi', true)]);
-    onTestFinished(() => { adapters.mockRestore(); });
-    const writer = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
-    const first = await openHostBridge(config);
-    let transcript;
-    try {
-      const { revision } = await first.client.call('settings.skills', undefined);
-      await expect(first.client.call('bot.save', { ...writer, skills: ['review'], skillsRevision: revision })).resolves.toBeNull();
-      transcript = (await first.client.call('board.view', { botId: writer.id, threadId: null })).thread!.items;
-      expect(transcript.length).toBeGreaterThan(0);
-    } finally { await first.close(); }
-    const libraryBytes = await readFile(libraryFile);
-
-    // Exercise the exact v7 roster projection against the same K8 ledger.
-    const applyTeam = BotCollaboration.prototype.applyTeam;
-    const v7 = vi.spyOn(BotCollaboration.prototype, 'applyTeam').mockImplementation(function (this: BotCollaboration, snapshot) {
-      return applyTeam.call(this, { ...snapshot, bots: snapshot.bots.map(({ skills: _skills, ...bot }) => bot) });
-    });
-    onTestFinished(() => { v7.mockRestore(); });
-    await expect(openHostBridge(config)).rejects.toMatchObject({ code: 'identity_conflict' });
-
-    // The offline rollback procedure advances only the roster revision.
-    const advanceRosterRevision = () => {
-      const db = new DatabaseSync(file);
-      try {
-        db.exec('BEGIN IMMEDIATE');
-        expect(db.prepare("UPDATE meta SET value = value + 1 WHERE key = 'team_revision' AND value BETWEEN 1 AND 9007199254740990").run().changes).toBe(1);
-        db.exec('COMMIT');
-      } finally { db.close(); }
-    };
-    advanceRosterRevision();
-    const rolledBack = await openHostBridge(config);
-    try {
-      const k8 = v7.mock.contexts.at(-1);
-      if (!(k8 instanceof BotCollaboration)) throw new Error('The v7 roster did not reach K8');
-      expect(k8.snapshot().team.bots[writer.id]?.execution.payload).not.toHaveProperty('requiredSkills');
-      const view = await rolledBack.client.call('board.view', { botId: writer.id, threadId: null });
-      expect(view.bots.find(bot => bot.id === writer.id)?.skills).toEqual(['review']);
-      expect(view.thread?.items).toEqual(transcript);
-      expect(await readFile(libraryFile)).toEqual(libraryBytes);
-    } finally { await rolledBack.close(); }
-
-    v7.mockRestore();
-    advanceRosterRevision();
-    const v8 = vi.spyOn(BotCollaboration.prototype, 'applyTeam');
-    onTestFinished(() => { v8.mockRestore(); });
-    const restored = await openHostBridge(config);
-    try {
-      const k8 = v8.mock.contexts.at(-1);
-      if (!(k8 instanceof BotCollaboration)) throw new Error('The v8 roster did not reach K8');
-      expect(k8.snapshot().team.bots[writer.id]?.execution.payload.requiredSkills).toEqual(['review']);
-    } finally { await restored.close(); }
   });
 
   it('admits a folder, keeps a removed pack entry as one invalid row, and declines a Turn after the folder breaks', { timeout: 60_000 }, async () => {
@@ -1824,8 +1757,7 @@ describe('desktop Host composition', () => {
     await skillsStore(skillsFile(config.hostStorageRoot)).write({ schemaVersion: 1, skills: { review: { path: folder }, pack } });
     const runtime = skillTestRuntime('pi', true);
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
-    const input = vi.spyOn(BotCollaboration.prototype, 'input');
-    onTestFinished(() => { adapters.mockRestore(); input.mockRestore(); });
+    onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(config);
     try {
       await daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
@@ -1847,18 +1779,10 @@ describe('desktop Host composition', () => {
       expect(daemon.status().skills.configuredSkills).toEqual([]);
       await client.call('settings.setProviders', PI_PROVIDER_CONFIG);
       const { turnId } = await client.call('thread.send', { actionId: 'broken-skill', botId: writer.id, threadId: mainThreadId(writer.id), text: 'Try to review' });
-      const k8 = input.mock.contexts.at(-1);
-      if (!(k8 instanceof BotCollaboration)) throw new Error('The user send did not reach K8');
       await vi.waitFor(async () => {
-        await k8.drain();
-        expect(k8.snapshot().turns[turnId]?.conclusion).toBe('declined');
-        expect(k8.core.intent(turnId)).toBeUndefined();
+        const { thread } = await client.call('board.view', { botId: writer.id, threadId: null });
+        expect(thread?.thread).toMatchObject({ status: 'needs_you', reason: { kind: 'failed', turnId, conclusion: 'declined' } });
       }, { timeout: 10_000 });
-      const declinedView = await client.call('board.view', { botId: writer.id, threadId: null });
-      expect(declinedView.thread?.thread).toMatchObject({
-        status: 'needs_you',
-        reason: { kind: 'blocked', code: expect.any(String) },
-      });
       expect(runtime.starts).toEqual([]);
     } finally { await close(); }
   });
@@ -1883,35 +1807,6 @@ describe('desktop Host composition', () => {
     await expect(composeHost(config)).rejects.toMatchObject({ name: 'HostStoppedError', message: expect.stringMatching(/^SDK hosting assets missing under /) });
   });
 
-  it('holds a wake that is due before the consumers bind, and delivers it once they do', async () => {
-    const late = lateServerConsumers();
-    const server = createByokServer({ productId: 'byok-desktop-test', storage: { kind: 'sqlite', path: ':memory:' }, wake: late.wake, agentMessage: late.agentMessage });
-    await server.wakes.schedule({ dedupKey: 'due', availableAt: Date.now() });
-    await vi.waitFor(async () => expect((await server.wakes.pending())[0]?.state).toBe('delivering'));
-    const consume = vi.fn(async () => {});
-    late.bind({ consume, consumeMessage: async () => { throw new Error('no message expected'); } });
-    await vi.waitFor(async () => expect(await server.wakes.pending()).toEqual([]));
-    expect(consume).toHaveBeenCalledWith(expect.objectContaining({ dedupKey: 'due', delivery: 1 }), expect.any(AbortSignal));
-    await server.close();
-  });
-
-  it('merges K8 offer options with effectsMcpToolRules in lateOfferOptions and refuses calls before binding', () => {
-    const rules = Object.freeze([...effectsMcpToolRules()]);
-    const offerOptions = lateOfferOptions(() => rules);
-    expect(() => offerOptions.resolve({ taskId: 't1', agentRef: { agentId: 'writer', profileRevision: '1' } }))
-      .toThrow('Offer options resolver is not bound yet');
-    offerOptions.bind(({ agentRef }) => agentRef.agentId === 'writer'
-      ? { resourceFolders: [{ path: '/tmp/notes', access: 'read' as const }] }
-      : undefined);
-    expect(offerOptions.resolve({ taskId: 't1', agentRef: { agentId: 'writer', profileRevision: '1' } })).toEqual({
-      resourceFolders: [{ path: '/tmp/notes', access: 'read' }],
-      mcpToolRules: rules,
-    });
-    expect(offerOptions.resolve({ taskId: 't2', agentRef: { agentId: 'other', profileRevision: '1' } })).toEqual({
-      mcpToolRules: rules,
-    });
-  });
-
   it('refuses an old keys store before any store opens', async () => {
     await makeRoot();
     await mkdir(path.dirname(keysDb()), { recursive: true });
@@ -1919,11 +1814,9 @@ describe('desktop Host composition', () => {
     const before = await readFile(keysDb());
     await expect(precheckHostStores({
       storeDir: path.join(root, 'store'),
-      serverDb: path.join(root, 'home', 'host', 'server.sqlite'),
+      hostDb: path.join(root, 'home', 'host', 'host.sqlite'),
       keysDb: keysDb(),
       hostStoreDb: path.join(root, 'home', 'host', 'store.sqlite'),
-      k8LedgerDb: path.join(root, 'home', 'host', 'k8.sqlite'),
-      k8LedgerTenant: personalHostLedgerTenant('byok-desktop-test'),
     })).rejects.toMatchObject({ store: { verdict: 'new-path-repair', code: 'PROVIDER_STORE_SCHEMA_STALE' } });
     expect(await readFile(keysDb())).toEqual(before);
   });
@@ -1948,7 +1841,7 @@ describe('desktop Host composition', () => {
     const olderBefore = await hostFiles(dir);
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 6; this Host reads schema 20\. Start fresh/),
+      reason: expect.stringMatching(/schema 6; this Host reads schema 21\. Start fresh/),
     });
     expect(await hostFiles(dir)).toEqual(olderBefore);
 
@@ -1957,7 +1850,7 @@ describe('desktop Host composition', () => {
     v13.close();
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 13; this Host reads schema 20\. Start fresh/),
+      reason: expect.stringMatching(/schema 13; this Host reads schema 21\. Start fresh/),
     });
 
     const v15 = new DatabaseSync(file);
@@ -1965,7 +1858,7 @@ describe('desktop Host composition', () => {
     v15.close();
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 15; this Host reads schema 20\. Start fresh/),
+      reason: expect.stringMatching(/schema 15; this Host reads schema 21\. Start fresh/),
     });
 
     // Pre-release schema 16 stores (main base a5f1d593: google_account + drive_saves, no artifact_saves/pages)
@@ -1982,9 +1875,9 @@ describe('desktop Host composition', () => {
     const v16Before = await readFile(v16File);
     expect(inspectHostStore(v16File)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 16; this Host reads schema 20\. Start fresh/),
+      reason: expect.stringMatching(/schema 16; this Host reads schema 21\. Start fresh/),
     });
-    expect(() => HostStore.open(v16File)).toThrow(/schema 16; this Host reads schema 20\. Start fresh/);
+    expect(() => HostStore.open(v16File)).toThrow(/schema 16; this Host reads schema 21\. Start fresh/);
     expect(await readFile(v16File)).toEqual(v16Before);
 
     const v18 = new DatabaseSync(file);
@@ -1993,9 +1886,9 @@ describe('desktop Host composition', () => {
     const v18Before = await readFile(file);
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 18; this Host reads schema 20\. Start fresh/),
+      reason: expect.stringMatching(/schema 18; this Host reads schema 21\. Start fresh/),
     });
-    expect(() => HostStore.open(file)).toThrow(/schema 18; this Host reads schema 20\. Start fresh/);
+    expect(() => HostStore.open(file)).toThrow(/schema 18; this Host reads schema 21\. Start fresh/);
     expect(await readFile(file)).toEqual(v18Before);
 
     const v19 = new DatabaseSync(file);
@@ -2004,9 +1897,9 @@ describe('desktop Host composition', () => {
     const v19Before = await readFile(file);
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 19; this Host reads schema 20\. Start fresh/),
+      reason: expect.stringMatching(/schema 19; this Host reads schema 21\. Start fresh/),
     });
-    expect(() => HostStore.open(file)).toThrow(/schema 19; this Host reads schema 20\. Start fresh/);
+    expect(() => HostStore.open(file)).toThrow(/schema 19; this Host reads schema 21\. Start fresh/);
     expect(await readFile(file)).toEqual(v19Before);
 
     const walDir = path.join(root, 'inspect-wal');
@@ -2016,19 +1909,19 @@ describe('desktop Host composition', () => {
     execFileSync(process.execPath, ['-e', `
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 21 WHERE key = 'schema'; COMMIT;");
+      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 22 WHERE key = 'schema'; COMMIT;");
       process.exit(0);
     `, walFile]);
-    expect(readSqliteFileUnchanged(walFile, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(20);
+    expect(readSqliteFileUnchanged(walFile, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(21);
     const walBefore = await hostFiles(walDir);
     expect(inspectHostStore(walFile)).toMatchObject({
       store: 'host-store', verdict: 'rejected', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 21; this Host reads schema 20/),
+      reason: expect.stringMatching(/schema 22; this Host reads schema 21/),
     });
     expect(await hostFiles(walDir)).toEqual(walBefore);
 
-    // Heterogeneous schema 20 (e.g. #3172 with deliveries table) is refused unchanged as host_store_schema_invalid.
-    const hetero = path.join(dir, 'hetero-20.sqlite');
+    // A schema 21 with other tables is refused unchanged as host_store_schema_invalid.
+    const hetero = path.join(dir, 'hetero-21.sqlite');
     HostStore.open(hetero).close();
     const hDb = new DatabaseSync(hetero);
     hDb.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; CREATE TABLE deliveries (id TEXT PRIMARY KEY) STRICT;`);
@@ -2068,7 +1961,7 @@ describe('desktop Host composition', () => {
     const stopped = await stoppedState(options());
     expect(stopped).toMatchObject({
       state: 'stopped', pid: process.pid, storeRefused: true,
-      reason: expect.stringMatching(/^Store host-store at .* is new-path-repair \(host_store_schema_unsupported\): Host store .* has schema 6; this Host reads schema 20\. Start fresh/),
+      reason: expect.stringMatching(/^Store host-store at .* is new-path-repair \(host_store_schema_unsupported\): Host store .* has schema 6; this Host reads schema 21\. Start fresh/),
     });
     expect(await hostFiles(hostDir)).toEqual(before);
     await expect(stat(path.join(root, 'store'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -2083,49 +1976,26 @@ describe('desktop Host composition', () => {
     await expect(crashed).rejects.toThrow();
   });
 
-  it('stops with storeRefused on an old K8 ledger even when the Host store is current, leaving files unchanged (#2761)', async () => {
+  it('leaves the files of an app before the new Bots alone', { timeout: 60_000 }, async () => {
     await makeRoot();
+    useFakeRuntimeAdapters();
     const config = options();
-    const hostDir = path.join(root, 'home', 'host');
-    const hostStoreDb = path.join(hostDir, 'store.sqlite');
-    const k8LedgerDb = path.join(hostDir, 'k8.sqlite');
+    const hostDir = path.join(config.hostStorageRoot, 'host');
     await mkdir(hostDir, { recursive: true });
-    HostStore.open(hostStoreDb).close();
-    new HostLedger(k8LedgerDb, personalHostLedgerTenant(config.productId), { ...botLedgerOptions, expectedFormats: { k8: 6 } }).close();
-    const before = await hostFiles(hostDir);
-
-    const installCloudflareCli = vi.fn();
-    const stopped = await stoppedState({ ...config, installCloudflareCli });
-    expect(installCloudflareCli).not.toHaveBeenCalled();
-    expect(stopped).toMatchObject({
-      state: 'stopped', pid: process.pid, storeRefused: true,
-      reason: expect.stringMatching(/^Store bot-collaboration-ledger at .* is rejected \(host_store_format_unsupported\): This Host ledger holds k8 format 6; this build reads \d+/),
-    });
-    expect(await hostFiles(hostDir)).toEqual(before);
-    await expect(stat(config.storeDir)).rejects.toMatchObject({ code: 'ENOENT' });
-
-    // Tenant-scoped K8 ledger refusals use the same tenant the Host opens the ledger under.
-    await rm(k8LedgerDb);
-    const imported = new HostLedger(k8LedgerDb, personalHostLedgerTenant(config.productId), botLedgerOptions);
+    const old = ['k8.sqlite', 'server.sqlite'].map(name => path.join(hostDir, name));
+    for (const file of old) await writeFile(file, `the bytes of ${file}`);
+    const host = await composeHost(config);
     try {
-      imported.transaction(s => { s.application.collaboration = { switchImport: { digest: 'pending', devices: ['device'] } }; });
-    } finally {
-      imported.close();
-    }
-    const beforeImport = await hostFiles(hostDir);
-    expect(await stoppedState(config)).toMatchObject({
-      state: 'stopped', pid: process.pid, storeRefused: true,
-      reason: expect.stringMatching(/^Store bot-collaboration-ledger at .* is rejected \(switch_imported\): /),
-    });
-    expect(await hostFiles(hostDir)).toEqual(beforeImport);
-    await expect(stat(config.storeDir)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(host.daemon.status().lifecycle.phase).toBe('running');
+    } finally { await host.close(); }
+    for (const file of old) expect(await readFile(file, 'utf8')).toBe(`the bytes of ${file}`);
   });
 
   it('stops with the refused store and its reason, migrating and opening nothing', async () => {
     await makeRoot();
-    const serverDb = path.join(root, 'home', 'host', 'server.sqlite');
-    await mkdir(path.dirname(serverDb), { recursive: true });
-    await writeFile(serverDb, 'not a database');
+    const hostDb = path.join(root, 'home', 'host', 'host.sqlite');
+    await mkdir(path.dirname(hostDb), { recursive: true });
+    await writeFile(hostDb, 'not a database');
     // A Host that ran before: it kept its loopback port beside the stores.
     await writeFile(path.join(root, 'home', 'host', 'loopback-port'), '45678');
     await createKeysStore041(keysDb());
@@ -2188,7 +2058,7 @@ describe('desktop Host composition', () => {
     } finally { old.close(); }
     const permissions = JSON.stringify({ schemaVersion: 2, revision: 4, tools: { 'agent-browser/click': 'deny' } });
     await writeFile(path.join(host, 'permissions.json'), permissions);
-    new HostLedger(path.join(host, 'k8.sqlite'), personalHostLedgerTenant(config.productId), { ...botLedgerOptions, expectedFormats: { k8: 10 } }).close();
+    await writeFile(path.join(host, 'k8.sqlite'), 'the old ledger');
     const original = await hostFiles(host);
     expect(await stoppedState(config)).toMatchObject({
       state: 'stopped', storeRefused: true, reason: expect.stringMatching(/schema 15;.*Start fresh.*snapshot/),
@@ -2201,7 +2071,7 @@ describe('desktop Host composition', () => {
     try {
       expect(restarted.daemon.status().lifecycle.phase).toBe('running');
     } finally { await restarted.close(); }
-    expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(20);
+    expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(21);
     const aside = `${host}.aside-upgrade`;
     const retained = path.join(aside, 'snapshots', '0.52.0', 'host');
     for (const dir of [aside, retained]) {
@@ -2930,21 +2800,23 @@ describe('ADR-065 Host bridge', () => {
     };
     const published: { title: string; markdown: string; confirmedAt: number; target: string }[] = [];
 
-    // Colliding confirmable action fails closed before creating stores.
+    // An action that is not named after its extension stops the Host.
     await expect(composeHost({
       ...options(),
       adapters: [runtime],
-      confirmableExtensions: [{
-        extensionId: 'example-crm',
-        branches: [{
-          action: 'remote_setup',
-          runDeadlineMs: 15_000,
-          draft: { type: 'object', additionalProperties: false, required: ['x'], properties: { x: { type: 'string' } } },
+      confirmableExtensions: [{ extensionId: 'example-crm', actions: () => ({
+        actions: [{
+          definition: {
+            about: { name: 'remote_setup', description: 'Takes a name of the app.', inputSchema: '{"type":"object","additionalProperties":false,"required":[],"properties":{}}' },
+            connector: null, repeatable: false, limitMs: 1_000,
+          },
+          check: () => null,
+          run: async () => ({ kind: 'done', receipt: '{}' }),
+          find: async () => ({ kind: 'unknown', why: 'it never ran' }),
         }],
-        preview: () => ({ title: 'Colliding', target: 'x', fields: [{ label: 'X', value: 'x' }], risk: 'low' }),
-        connector: () => () => false,
-      }],
-    })).rejects.toThrow(/collides with a built-in Host action/);
+        offer: () => ({ names: [], draftChoices: {} }), face: () => null, guidance: null,
+      }) }],
+    })).rejects.toThrow(/has to be named example-crm\/<action>/);
 
     const reportExtensions = (store: HostStore): ReportExtensions => ({
       outlet: hostStoreOutlet(store),
@@ -3020,52 +2892,47 @@ describe('ADR-065 Host bridge', () => {
       renderBlockMarkdown: ctx => `### ${ctx.title ?? ctx.sourceId}\n\n| Contract | ARR |\n| --- | --- |\n| CTR-1001 | 88000 |`,
     });
 
+    interface RenewalDraft { readonly reportId: string; readonly target: string }
     const confirmableExtensions: readonly ConfirmableExtension[] = [{
       extensionId: 'example-crm',
-      branches: [{
-        action: CRM_ACTION,
-        runDeadlineMs: 15_000,
-        draft: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['reportId', 'target'],
-          properties: {
-            reportId: { type: 'string', minLength: 1, maxLength: 40 },
-            target: { type: 'string', enum: ['_'] },
+      actions: ({ store, now, changed, askedBy }) => ({
+        actions: [{
+          definition: {
+            about: { name: CRM_ACTION, description: 'Publishes a renewal report.', inputSchema: JSON.stringify({
+              type: 'object',
+              additionalProperties: false,
+              required: ['reportId', 'target'],
+              properties: { reportId: { type: 'string', minLength: 1, maxLength: 40 }, target: { type: 'string', enum: ['_'] } },
+            }) },
+            connector: null, repeatable: false, limitMs: 15_000,
           },
+          check: () => null,
+          run: async call => {
+            const { reportId, target } = JSON.parse(call.input) as RenewalDraft;
+            const asker = await askedBy(call);
+            const report = asker === null ? undefined : store.report(asker.bot, reportId);
+            if (report === undefined) return { kind: 'not_done', why: 'report_not_found: The report is not there' };
+            const { title, markdown } = reportMarkdown(report, { renderBlock: reportExtensions(store).renderBlockMarkdown });
+            published.push({ title, markdown, confirmedAt: now(), target });
+            changed();
+            return { kind: 'done', receipt: JSON.stringify({ target, title }) };
+          },
+          find: async () => ({ kind: 'unknown', why: 'nobody saw it' }),
+        }],
+        offer: () => ({ names: [CRM_ACTION], draftChoices: { [CRM_ACTION]: { target: ['feishu'] } } }),
+        face: ({ proposal }) => {
+          if (proposal.kind !== 'action' || proposal.action.name !== CRM_ACTION) return null;
+          const { reportId, target } = JSON.parse(proposal.draft) as RenewalDraft;
+          return {
+            undoability: 'unknown',
+            subject: {
+              kind: 'extension', extensionId: 'example-crm', action: CRM_ACTION, title: 'Publish CRM renewal report', target,
+              report: { reportId, rev: 1 }, fields: [{ label: 'Report', value: reportId }, { label: 'Target', value: target }], risk: 'medium',
+            },
+          };
         },
-      }],
-      guidance: 'Use example-crm/publish_renewal when the owner should confirm saving a CRM renewal report.',
-      draftChoices: () => ({ [CRM_ACTION]: { target: ['feishu'] } }),
-      preview: ({ card }) => {
-        const draft = card.action.draft as { reportId: string; target: string };
-        return {
-          title: 'Publish CRM renewal report',
-          target: draft.target,
-          report: { reportId: draft.reportId, rev: 1 },
-          fields: [
-            { label: 'Report', value: draft.reportId },
-            { label: 'Target', value: draft.target },
-          ],
-          risk: 'medium',
-          ...(card.conclusion === 'succeeded' ? { resultSummary: `Published ${draft.reportId} to ${draft.target}` } : {}),
-        };
-      },
-      connector: ctx => card => {
-        if (card.action !== CRM_ACTION) return false;
-        const owner = ctx.port.owner(card.id);
-        const draft = card.draft as { reportId: string; target: string };
-        const report = owner === undefined ? undefined : ctx.store.report(owner.botId, draft.reportId);
-        if (report === undefined) {
-          void ctx.port.settle(card.id, { error: 'report_not_found' });
-          return true;
-        }
-        const md = reportMarkdown(report, { renderBlock: reportExtensions(ctx.store).renderBlockMarkdown });
-        published.push({ title: md.title, markdown: md.markdown, confirmedAt: ctx.now(), target: draft.target });
-        void ctx.port.settle(card.id, { result: { ok: true, target: draft.target, title: md.title } });
-        ctx.changed();
-        return true;
-      },
+        guidance: 'Use example-crm/publish_renewal when the owner should confirm saving a CRM renewal report.',
+      }),
     }];
 
     // Zero vi.spyOn(runtimeAdapters, 'createRuntimeAdapters'): inject adapters & now directly.
@@ -3098,9 +2965,8 @@ describe('ADR-065 Host bridge', () => {
         return { entry, session };
       }, { timeout: 10_000 });
 
-      // Guidance reached the frozen executor Turn (and K8 validates the confirmed card's draft against the scoped draftChoices below).
-      expect(started.entry.kind).toBe('instruction');
-      if (started.entry.kind === 'instruction') expect(started.entry.instruction).toContain('example-crm/publish_renewal');
+      // The guidance is in what the Bot is told before every turn (the draft of the card below is checked against the scoped draftChoices).
+      expect(await readFile(path.join(root, 'home', 'agents', bot.id, 'AGENTS.md'), 'utf8')).toContain('Use example-crm/publish_renewal when');
 
       // Compose a non-finance report through the live widget loopback route during the active Turn.
       const { args } = await widgetTestLaunch(started.entry);
@@ -3193,41 +3059,8 @@ describe('ADR-065 Host bridge', () => {
     }
   });
 
-  it('lateOfferOptions preserves and fail-closed composes authorizeMcpToolCall, and composeHost validates SDK extension declarations', async () => {
+  it('refuses a wrong declaration of an action before any store opens', async () => {
     await makeRoot();
-    const offer = { taskId: 't-live', agentRef: { agentId: 'bot-1', profileRevision: '1' } };
-    const call = {
-      taskId: offer.taskId,
-      agentRef: offer.agentRef,
-      server: 'crm',
-      tool: 'renewals_due',
-      arguments: Object.freeze({}),
-      signal: new AbortController().signal,
-    };
-    const order: string[] = [];
-    const optionsHook = lateOfferOptions(
-      () => [{ server: 'crm', tool: 'renewals_due', access: 'read', decision: 'allow' }],
-      () => async () => {
-        order.push('host');
-        return { decision: 'deny', code: 'tool_authorization_denied', reason: 'routine revoked' };
-      },
-    );
-    optionsHook.bind(() => ({
-      authorizeMcpToolCall: () => {
-        order.push('k8');
-        return { decision: 'allow' };
-      },
-    }));
-    const resolved = optionsHook.resolve(offer);
-    expect(resolved?.authorizeMcpToolCall).toBeTypeOf('function');
-    await expect(resolved?.authorizeMcpToolCall?.(call)).resolves.toEqual({
-      decision: 'deny',
-      code: 'tool_authorization_denied',
-      reason: 'routine revoked',
-    });
-    expect(order).toEqual(['host']);
-
-    // composeHost rejects invalid SDK pure-data declarations before opening any stores.
     await expect(composeHost({
       ...options(),
       confirmableActions: [{

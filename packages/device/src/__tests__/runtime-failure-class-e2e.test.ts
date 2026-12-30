@@ -1,9 +1,8 @@
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { testAgentHomeConfig } from './fixtures/test-agent';
 /**
- * #869: a Host reads a failed task's runtime failure class from
- * `tasks.get(taskId).result.failure` on the real embedded server, never from
- * `reason`. The path from the adapter's `RuntimeExecutionFailure` to the
+ * A product reads the runtime failure class of a failed run from `failure` in
+ * the terminal that the real Host keeps, never from `reason`. The path from the adapter's `RuntimeExecutionFailure` to the
  * Host read is the same for every adapter; the adapter tests cover each
  * runtime's classes.
  */
@@ -20,7 +19,8 @@ import { PiAdapter } from '@byok-sdk/worker/pi';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { startRealServer, submitAgentTask, type RealServerHandle } from './fixtures/real-server';
+import { submitAgentRun, waitForConclusion, waitForTerminal } from './fixtures/agent-run';
+import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const RESETS_AT_SECONDS = 1_792_832_400;
@@ -84,42 +84,28 @@ async function failedTask(runtime: keyof typeof ADAPTERS, providerError?: string
   }, [ADAPTERS[runtime](root, providerError)], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
   const record = await daemon.pair((await server.createPairingCode()).code);
   await daemon.start();
-  await vi.waitFor(async () => {
-    expect((await server.byok.machines.list()).find((machine) => machine.deviceId === record.deviceId)?.connected).toBe(true);
-  });
-  const taskId = await submitAgentTask(server, {
-    taskId: `task-failure-class-${runtime}`, deviceId: record.deviceId, instruction: 'say hi', runtime,
+  await waitForConnected(server, record.deviceId);
+  const { run, attempt } = await submitAgentRun(server.host, {
+    deviceId: record.deviceId, instruction: 'say hi', harness: runtime,
     ...(runtime !== 'pi' ? {} : { target: {
       lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', modelId: 'fixture', providerProfile: {
         profileRef: 'fixture', profileRevision: '1', profileHash: `sha256:${'a'.repeat(64)}`, requiredCapabilities: [],
       } },
     } }),
   });
-  return vi.waitFor(async () => {
-    const snapshot = await server.byok.tasks.get(taskId);
-    expect(snapshot?.state).toBe('Failed');
-    return snapshot!.result!;
-  }, { timeout: 15_000 });
+  const failure = await waitForTerminal(server.host, attempt, 'task.fail', 15_000);
+  expect(await waitForConclusion(server.host, run)).toMatchObject({ kind: 'failed' });
+  return failure;
 }
 
-describe('the runtime failure class through the real embedded server (#869)', () => {
+describe('the runtime failure class through the real Host', () => {
   it('reads an agy worker-exit start failure as retryable runtime_exited (#3252)', async () => {
     const result = await failedTask('agy');
     expect(result).toMatchObject({
-      state: 'Failed',
+      executor: { id: 'agy' },
       retryable: true,
       failure: { class: 'runtime_exited' },
       reason: AGY_WORKER_EXIT_MESSAGE,
-    });
-    const terminal = await real!.byok.tasks.deviceTerminal('task-failure-class-agy');
-    expect(terminal?.envelope).toMatchObject({
-      type: 'task.fail',
-      payload: {
-        executor: { id: 'agy' },
-        retryable: true,
-        failure: { class: 'runtime_exited' },
-        reason: AGY_WORKER_EXIT_MESSAGE,
-      },
     });
   }, 30_000);
 

@@ -5,12 +5,12 @@ import {
   TENANT_A,
   TENANT_B,
   createDeviceKeys,
-  createHarness,
-  type CloudHarness,
+  createAppHarness,
+  type AppHarness,
 } from './support/harness';
 
-async function pair(harness: CloudHarness, tenant: typeof TENANT_A, requestTenant?: string) {
-  const pairing = await harness.cloud.createPairingCode(tenant, { productId: PRODUCT_ID });
+async function pair(harness: AppHarness, tenant: typeof TENANT_A, requestTenant?: string) {
+  const pairing = await harness.app.createPairingCode(tenant, { productId: PRODUCT_ID });
   const keys = createDeviceKeys();
   const response = await harness.request('/byok/pair', {
     method: 'POST',
@@ -29,7 +29,7 @@ async function pair(harness: CloudHarness, tenant: typeof TENANT_A, requestTenan
 
 describe('authenticated enrollment tenant projection (hosted cloud)', () => {
   it('returns the exact redeemed device-row tenant and ignores a request-authored tenant', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const { response, body } = await pair(harness, TENANT_A, TENANT_B);
 
     expect(response.status).toBe(200);
@@ -39,7 +39,7 @@ describe('authenticated enrollment tenant projection (hosted cloud)', () => {
   });
 
   it('keeps pair responses isolated when two authenticated codes belong to different tenants', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const first = await pair(harness, TENANT_A);
     const second = await pair(harness, TENANT_B);
 

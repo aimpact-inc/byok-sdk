@@ -21,7 +21,11 @@ import {
 import { BRAVE, remoteSecrets, ToolConnections } from '../tools/connections.ts';
 import { toolsDomain } from '../tools/domain.ts';
 import { pluginsDomain } from './domain.ts';
-import { installPluginConnector, resolveBotPluginFolder } from './creator.ts';
+import { botId, turnId } from '@byok-sdk/bot-collaboration';
+import { tenantId } from '@byok-sdk/kernel';
+import { mainThread } from '../bots/contract.ts';
+import { testCaller } from '../../test/report-store.test-support.ts';
+import { createPluginCheckService, installPluginActions, resolveBotPluginFolder } from './creator.ts';
 import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '@byok-sdk/device';
 import { PluginsService } from './service.ts';
 import { stagePluginPackage } from '@byok-sdk/device';
@@ -168,29 +172,29 @@ async function setup(
     });
     const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections, permissions);
     const skills = new SkillsController(skillsDaemon, sStore, initialLibrary, changed, pStore.isDisabled);
-    mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), active: () => openToolsets, openTurns: () => openToolsets });
-    skills.bindPolicy({ bots: () => currentStore.bots(), active: () => openSkills, openTurns: () => openSkills });
+    mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), running: async () => openToolsets });
+    skills.bindPolicy({ bots: () => currentStore.bots(), running: async () => openSkills });
 
     const eligibility: BotEntryEligibility = {
       supports: (kind, modelId) => MODELS.some(m => m.id === modelId && (kind === 'skills' ? m.skills : m.mcpToolsets)),
       canAddToolset: (current, id) => { try { return mcpToolsets.checkBotToolsets([...current, id]) === undefined; } catch { return false; } },
     };
     const service = new PluginsService({ store: pStore, copyRoot: pluginsCopyRoot(root), mcpToolsets, skills, toolConnections: connections, permissions, changed });
-    let k8Filtered: Record<string, { skills: readonly string[]; toolsets: readonly string[] }> = {};
-    const pushToK8 = () => {
-      k8Filtered = Object.fromEntries(currentStore.roster().bots.map(b => [b.id, {
+    let given: Record<string, { skills: readonly string[]; toolsets: readonly string[] }> = {};
+    const pushToHost = () => {
+      given = Object.fromEntries(currentStore.bots().map(b => [b.id, {
         skills: (b.skills ?? []).filter(id => !skills.isDisabledPluginSkill(id)),
         toolsets: (b.toolsets ?? []).filter(id => !mcpToolsets.isPluginToolsetUnavailable(id)),
       }]));
     };
     const syncBots = () => {
       currentStore.seedPluginDefaults(service.entries('enabled'), (kind, bot, id, cur) => canBotTakeEntry(eligibility, kind, bot.model, cur, id));
-      pushToK8();
+      pushToHost();
     };
     service.bindBotHooks({
-      detachEntries: async ({ skillIds, toolsetIds }) => { currentStore.detachBotEntries(skillIds, toolsetIds); pushToK8(); },
+      detachEntries: async ({ skillIds, toolsetIds }) => { currentStore.detachBotEntries(skillIds, toolsetIds); pushToHost(); },
       syncBots: async () => { syncBots(); },
-      notAddedTo: (kind, id) => currentStore.roster().bots
+      notAddedTo: (kind, id) => currentStore.bots()
         .filter(b => {
           const list = (kind === 'toolsets' ? b.toolsets : b.skills) ?? [];
           return !list.includes(id) && !canBotTakeEntry(eligibility, kind, b.model, list, id);
@@ -206,14 +210,14 @@ async function setup(
     );
     const saveBot = (input: Parameters<typeof saveBotRecord>[1]) => mcpToolsets.exclusive(() => skills.exclusive(checkSkills =>
       saveBotRecord({
-        conversation: { saveBot: async profile => { currentStore.saveBot(profile, () => {}); pushToK8(); }, setBotAutonomy: async () => {} },
+        roster: { save: async profile => { currentStore.saveBot(profile); pushToHost(); }, setMode: async () => {} },
         store: currentStore, models: () => MODELS, checkToolsets: (ids, rev) => mcpToolsets.checkBotToolsets(ids, rev),
         checkSkills, newBotDefaults: (modelId, picked) => newBotDefaults(eligibility, [], service.entries('all'), modelId, picked), hasResources: () => false, changed,
       }, input)));
 
     return {
       pStore, tStore, sStore: rawSkillsStore, connections, mcpToolsets, skills, service, pluginHandlers, toolHandlers, saveBot,
-      k8Filtered: () => k8Filtered,
+      given: () => given,
       allow: async (server: string) => { expect(await permissions.allowTool(server, 'ping')).toMatchObject({ ok: true }); },
       /** The decision on `ping` of every connected server. */
       decisions: () => Object.fromEntries(permissions.view().tools.filter(row => row.family === 'connected').map(row => [row.server, row.decision])),
@@ -241,7 +245,7 @@ describe('PluginsService', () => {
     const OPEN = 'https://open.example/mcp';
     const KEYED = 'https://keyed.example/mcp';
     const f = await setup({ [OPEN]: 'none', [KEYED]: 'token' });
-    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' });
 
     const pkg = await writePluginFolder(f.root, 'pkg-v1', {
       name: 'acme', version: '1.0.0', skills: [{ id: 'greet' }], servers: { open: { url: OPEN }, keyed: { url: KEYED } },
@@ -311,7 +315,7 @@ describe('PluginsService', () => {
   it('aborts live connections on off while keeping keys and Bot lists, allows Bot edits while off, and resumes on on', async () => {
     const URL = 'https://keyed.example/mcp';
     const f = await setup({ [URL]: 'token' });
-    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' });
     const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', skills: [{ id: 'greet' }], servers: { keyed: { url: URL } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
     const conn = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'keyed' })) as { ok: true; connection: { key: string; revision: string } }).connection;
@@ -340,7 +344,7 @@ describe('PluginsService', () => {
     const URL = 'https://open.example/mcp';
     const auth: Parameters<typeof setup>[0] = { [URL]: 'down' };
     const f = await setup(auth);
-    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' });
     const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', servers: { open: { url: URL } } });
     expect(await f.live.pluginHandlers['plugins.addFolder']({ path: pkg })).toMatchObject({ ok: true, plugin: { state: 'error' } });
 
@@ -354,8 +358,8 @@ describe('PluginsService', () => {
   it('refuses remove when an open Turn holds an entry without detaching Bots or clearing markers, then cleans up after the Turn', async () => {
     const URL = 'https://docs.example/mcp';
     const f = await setup({ [URL]: 'oauth' });
-    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' }, () => {});
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' });
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' });
     const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', skills: [{ id: 'greet' }], servers: { docs: { url: URL } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
     const conn = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'docs' })) as { ok: true; connection: { key: string; revision: string } }).connection;
@@ -365,7 +369,7 @@ describe('PluginsService', () => {
     await f.live.allow('docs');
 
     // Owner takes entries off bot-drop; open Turn on bot-1 blocks removal.
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] });
     f.openToolsets.push({ botId: 'bot-1', toolsets: ['docs'] });
 
     expect(await f.live.pluginHandlers['plugins.remove']({ name: 'acme' }))
@@ -465,6 +469,18 @@ describe('PluginsService', () => {
     const persisted = JSON.parse(await readFile(pluginsFile(f.root), 'utf8')) as { plugins: Record<string, { directory: string }> };
     expect(persisted.plugins.acme).toBeDefined();
     const firstCopy = persisted.plugins.acme!.directory;
+    // Half of an install is no install, and it is not nothing either: also after the app starts again.
+    const tmpStage = path.join(f.root, 'stage-crash');
+    const staged = await stagePluginPackage(pkg, () => tmpStage, { reservedServerNames: new Set([BRAVE]) });
+    if (!staged.ok) throw new Error('expected staged');
+    const look = (service: PluginsService) => {
+      const [action] = installPluginActions({ plugins: service, store: f.store, agentHomes: f.root, changed: vi.fn(), askedBy: async () => null }).actions;
+      return action!.find({
+        tenant: tenantId('desktop'), id: 'call', key: 'card', input: JSON.stringify({ folder: pkg, digest: staged.digest }), credential: null, signal: new AbortController().signal,
+      });
+    };
+    expect(await look(f.live.service)).toMatchObject({ kind: 'unknown' });
+    expect(await look((await f.restart()).service)).toMatchObject({ kind: 'unknown' });
 
     // Second install repairs the Skill library and prunes the leftover first copy dir.
     expect(await f.live.pluginHandlers['plugins.addFolder']({ path: pkg })).toMatchObject({
@@ -472,15 +488,16 @@ describe('PluginsService', () => {
     });
     await expect(access(firstCopy)).rejects.toThrow();
     expect(f.live.daemonSkills()).toEqual(['greet']);
+    expect(await look(f.live.service)).toMatchObject({ kind: 'done' });
   });
 
   it('does not re-add an entry removed by a person after a restart', async () => {
     const URL = 'https://open.example/mcp';
     const f = await setup({ [URL]: 'none' });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' });
     const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] });
 
     await f.restart();
     expect(f.store.bots().find(b => b.id === 'bot-1')?.skills).toBeUndefined();
@@ -490,10 +507,10 @@ describe('PluginsService', () => {
   it('does not re-add a removed entry on plugin update, while adding NEW entries once', async () => {
     const U1 = 'https://s1.example/mcp', U2 = 'https://s2.example/mcp';
     const f = await setup({ [U1]: 'none', [U2]: 'none' });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' });
     const v1 = await writePluginFolder(f.root, 'v1', { name: 'acme', skills: [{ id: 's1' }], servers: { srv1: { url: U1 } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: v1 });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] });
 
     const v2 = await writePluginFolder(f.root, 'v2', {
       name: 'acme', version: '2.0.0', skills: [{ id: 's1' }, { id: 's2' }], servers: { srv1: { url: U1 }, srv2: { url: U2 } },
@@ -505,11 +522,11 @@ describe('PluginsService', () => {
   it('does not re-add a removed entry after off/on while preserving another Bot choice', async () => {
     const URL = 'https://open.example/mcp';
     const f = await setup({ [URL]: 'none' });
-    f.store.saveBot({ id: 'bot-keep', name: 'Keep', role: 'H', persona: 'Hi', model: 'full' }, () => {});
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-keep', name: 'Keep', role: 'H', persona: 'Hi', model: 'full' });
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' });
     const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] });
 
     await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: false });
     await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
@@ -523,13 +540,13 @@ describe('PluginsService', () => {
     const f = await setup({ [URL]: 'none' });
     const fullSkills = Array.from({ length: USER_BOT_SKILLS_MAX }, (_, i) => `u-s-${i}`);
     const fullToolsets = Array.from({ length: USER_BOT_TOOLSETS_MAX }, (_, i) => `u-t-${i}`);
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, () => {});
-    f.store.saveBot({ id: 'bot-full', name: 'Full', role: 'H', persona: 'Hi', model: 'full', skills: fullSkills, toolsets: fullToolsets }, () => {});
-    f.store.saveBot({ id: 'bot-basic', name: 'Basic', role: 'H', persona: 'Hi', model: 'basic' }, () => {});
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' });
+    f.store.saveBot({ id: 'bot-full', name: 'Full', role: 'H', persona: 'Hi', model: 'full', skills: fullSkills, toolsets: fullToolsets });
+    f.store.saveBot({ id: 'bot-basic', name: 'Basic', role: 'H', persona: 'Hi', model: 'basic' });
 
     const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] });
 
     // New Bot omitting toolsets/skills gets enabled plugin entries.
     expect(await f.live.saveBot({ profile: { id: 'bot-default', name: 'Def', role: 'H', persona: 'Hi', model: 'full' }, autonomy: 'auto' })).toBeNull();
@@ -555,8 +572,8 @@ describe('PluginsService', () => {
     const OLD_OAUTH = 'https://old-oauth.example/mcp', NEW_OAUTH = 'https://new-oauth.example/mcp';
     const OLD_TOKEN = 'https://old-token.example/mcp', NEW_TOKEN = 'https://new-token.example/mcp';
     const f = await setup({ [OLD_OAUTH]: 'oauth', [NEW_OAUTH]: 'oauth', [OLD_TOKEN]: 'token', [NEW_TOKEN]: 'token' });
-    f.store.saveBot({ id: 'bot-keep', name: 'Keep', role: 'H', persona: 'Hi', model: 'full' }, () => {});
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-keep', name: 'Keep', role: 'H', persona: 'Hi', model: 'full' });
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' });
 
     const v1 = await writePluginFolder(f.root, 'v1', {
       name: 'acme', version: '1.0.0', servers: { docs: { url: OLD_OAUTH }, api: { url: OLD_TOKEN } },
@@ -570,7 +587,7 @@ describe('PluginsService', () => {
     // Person unticks `docs` on bot-drop.
     await f.live.saveBot({ profile: { id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, toolsets: ['api'] });
 
-    // Update with new URLs: old grant and key are gone, both stored Bot lists stay unchanged, K8 filter hides moved servers.
+    // Update with new URLs: old grant and key are gone, both stored Bot lists stay unchanged, and a turn does not get the moved servers.
     const v2 = await writePluginFolder(f.root, 'v2', {
       name: 'acme', version: '2.0.0', servers: { docs: { url: NEW_OAUTH }, api: { url: NEW_TOKEN } },
     });
@@ -579,8 +596,8 @@ describe('PluginsService', () => {
     expect(await remoteSecrets(f.secrets).token(a1.revision)).toBeUndefined();
     expect(f.store.bots().find(b => b.id === 'bot-keep')?.toolsets).toEqual(['api', 'docs']);
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toEqual(['api']);
-    expect(f.live.k8Filtered()['bot-keep']?.toolsets).toEqual([]);
-    expect(f.live.k8Filtered()['bot-drop']?.toolsets).toEqual([]);
+    expect(f.live.given()['bot-keep']?.toolsets).toEqual([]);
+    expect(f.live.given()['bot-drop']?.toolsets).toEqual([]);
     // Editing bot-keep while its moved servers are absent from the library still works.
     expect(await f.live.saveBot({ profile: { id: 'bot-keep', name: 'Keep Renamed', role: 'H', persona: 'Hi', model: 'full' } })).toBeNull();
 
@@ -601,23 +618,23 @@ describe('PluginsService', () => {
       id: 'mine', config: { mcpServers: { mine: { command: path.join(f.root, 'my-tool-2') } } }, expectedRevision: own.registry.revision,
     })).ok).toBe(true);
 
-    // Reconnect `docs`: syncBots pushes K8 roster; only bot-keep gets `docs` in store and in K8's filter.
+    // Reconnect `docs`: syncBots tells the Bots; only bot-keep gets `docs`, in the store and in its turns.
     const d2 = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'docs' })) as { ok: true; connection: { key: string; revision: string } }).connection;
     expect(await f.live.toolHandlers['tools.connect']({ key: d2.key, revision: d2.revision })).toEqual({ ok: true, id: 'docs' });
     expect(f.store.bots().find(b => b.id === 'bot-keep')?.toolsets).toEqual(['api', 'docs']);
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toEqual(['api']);
-    expect(f.live.k8Filtered()['bot-keep']?.toolsets).toEqual(['docs']);
-    expect(f.live.k8Filtered()['bot-drop']?.toolsets).toEqual([]);
+    expect(f.live.given()['bot-keep']?.toolsets).toEqual(['docs']);
+    expect(f.live.given()['bot-drop']?.toolsets).toEqual([]);
   });
 
   it('re-adds an entry that left in v2 and returned in v3 because detaching clears its marker', async () => {
     const U1 = 'https://s1.example/mcp', U2 = 'https://s2.example/mcp';
     const f = await setup({ [U1]: 'none', [U2]: 'none' });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' });
 
     const v1 = await writePluginFolder(f.root, 'v1', { name: 'acme', version: '1.0.0', skills: [{ id: 's1' }], servers: { srv1: { url: U1 } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: v1 });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] });
 
     // v2 drops s1 and srv1 -> detached and markers cleared.
     const v2 = await writePluginFolder(f.root, 'v2', { name: 'acme', version: '2.0.0', skills: [{ id: 's2' }], servers: { srv2: { url: U2 } } });
@@ -635,7 +652,7 @@ describe('PluginsService', () => {
   it('matches digest across check staging and install, and refuses changed Skill files or server URLs without leaving copies', async () => {
     const URL1 = 'https://mcp1.example/v1', URL2 = 'https://mcp2.example/v1';
     const f = await setup({ [URL1]: 'none', [URL2]: 'none' });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' });
 
     const pkg = await writePluginFolder(f.root, 'checked-ok', {
       name: 'alpha', version: '1.0.0', skills: [{ id: 'greet', body: 'Hello v1.' }], servers: { srv: { url: URL1 } },
@@ -708,9 +725,36 @@ describe('PluginsService', () => {
     });
   });
 
-  it('installPluginConnector installs an in-scope checked folder and settles the card', async () => {
+  it('checks a folder only for a turn that runs now and that somebody waits for', async () => {
     const f = await setup();
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    for (const id of ['bot-1', 'bot-2']) f.store.saveBot({ id, name: id, role: 'H', persona: 'Hi', model: 'full' });
+    const agentHomes = path.join(f.root, 'agents');
+    const folder = await writePluginFolder(path.join(agentHomes, 'bot-1', '.byok', 'runs', 'run-1'), 'delta', { name: 'delta', skills: [{ id: 'helper' }] });
+    const callers = {
+      ended: null,
+      planned: testCaller('bot-1', 'turn', { source: 'event' }),
+      other: testCaller('bot-2', 'turn'),
+      owner: testCaller('bot-1', 'turn'),
+    };
+    const { check } = createPluginCheckService({
+      agentHomes, store: f.store,
+      callers: {
+        verify: async ({ assertion }) => ({ taskId: 'task', agent: { agentId: 'bot-1', profileRevision: 'r' }, caller: callers[assertion as keyof typeof callers] }),
+      },
+    });
+    const ask = async (assertion: keyof typeof callers) => {
+      const response = await check(new Request('http://127.0.0.1/', { method: 'POST', body: JSON.stringify({ assertion, arguments: { folder } }) }));
+      return response.json();
+    };
+    expect(await ask('ended')).toMatchObject({ ok: false, failure: { error: 'task_inactive' } });
+    expect(await ask('planned')).toMatchObject({ ok: false, failure: { error: 'task_inactive' } });
+    expect(await ask('other')).toMatchObject({ ok: false, failure: { error: 'folder_out_of_scope' } });
+    expect(await ask('owner')).toMatchObject({ ok: true, value: { ok: true, name: 'delta', skills: ['helper'], digest: expect.any(String) } });
+  });
+
+  it('installs the checked folder of a confirmed card once, and finds after a crash whether it was installed', async () => {
+    const f = await setup();
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' });
     const agentHomes = path.join(f.root, 'agents');
     const runDir = path.join(agentHomes, 'bot-1', '.byok', 'runs', 'run-1');
     const pkg = await writePluginFolder(runDir, 'gamma', { name: 'gamma', version: '1.2.0', skills: [{ id: 'helper' }], servers: { keyed: { url: 'https://keyed.example/v1', headers: { 'X-Key': 'v' } }, open: { url: 'https://open.example/v1' } } });
@@ -723,23 +767,35 @@ describe('PluginsService', () => {
     expect(staged.servers.map(s => s.name)).toEqual(['open']);
     expect(staged.problems).toEqual([expect.objectContaining(leftOut)]);
 
-    let settled: unknown;
-    const changed = vi.fn();
-    const connector = installPluginConnector({
-      plugins: f.live.service, store: f.store, agentHomes, changed, closed: () => false,
-    }, {
-      owner: id => (id === 'c-install' ? { botId: 'bot-1', turnId: 't1' } : undefined),
-      settle: async (_id, outcome) => { settled = outcome; },
+    const cards = (service: PluginsService) => {
+      const bot = botId('bot-1');
+      const [action] = installPluginActions({
+        plugins: service, store: f.store, agentHomes, changed: vi.fn(),
+        askedBy: async ({ key }) => key === 'gone' ? null : { bot, thread: mainThread(bot), turn: turnId('t1') },
+      }).actions;
+      const call = (key: string, draft: object, signal = new AbortController().signal) =>
+        ({ tenant: tenantId('desktop'), id: `call-${key}`, key, input: JSON.stringify(draft), credential: null, signal });
+      return {
+        run: (key: string, draft: object, signal?: AbortSignal) => action!.run(call(key, draft, signal)),
+        find: (key: string, draft: object) => action!.find(call(key, draft)),
+      };
+    };
+    const { run, find } = cards(f.live.service);
+    const draft = { folder: pkg, digest: staged.digest };
+    const notInstalled = { kind: 'not_done', why: expect.stringMatching(/^install_plugin_failed:/) };
+    expect(await run('gone', draft)).toMatchObject({ kind: 'not_done' });
+    expect(await run('c-stopped', draft, AbortSignal.abort())).toMatchObject({ kind: 'not_done' });
+    expect(await run('c-changed', { ...draft, digest: 'sha256:other' })).toEqual({ kind: 'not_done', why: expect.stringMatching(/^plugin_changed:/) });
+    expect(await run('c-folder', { ...draft, folder: path.join(runDir, 'nothing') })).toEqual({ kind: 'not_done', why: expect.stringMatching(/^plugin_gone:/) });
+    expect(await find('c-install', draft)).toEqual(notInstalled);
+
+    const outcome = await run('c-install', draft);
+    if (outcome.kind !== 'done') throw new Error('expected an install');
+    expect(JSON.parse(outcome.receipt)).toEqual({
+      name: 'gamma', version: '1.2.0', skills: ['helper'], servers: [{ name: 'open', host: 'open.example' }], problems: [leftOut],
     });
-    expect(connector({ id: 'c-other', action: 'create_bot', draft: {}, deadlineAt: Date.now() + 5_000 }, new AbortController().signal)).toBe(false);
-    expect(connector({
-      id: 'c-install', action: 'install_plugin', draft: { folder: pkg, digest: staged.digest }, deadlineAt: Date.now() + 5_000,
-    }, new AbortController().signal)).toBe(true);
-    await vi.waitFor(() => expect(settled).toBeDefined());
-    expect(settled).toEqual({ result: {
-      name: 'gamma', version: '1.2.0', skills: ['helper'], servers: [{ name: 'open', host: 'open.example' }], updated: false, problems: [leftOut],
-    } });
-    expect(changed).toHaveBeenCalledTimes(1);
+    // The answer got lost, and the app starts again.
+    expect(await cards((await f.restart()).service).find('c-install', draft)).toEqual(outcome);
     expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins.map(p => p.name)).toEqual(['gamma']);
   });
 
@@ -747,24 +803,24 @@ describe('PluginsService', () => {
     const OLD = 'https://old-move.example/mcp', NEW = 'https://new-move.example/mcp';
     const failNextToolsetsWrite = { fail: false };
     const f = await setup({ [OLD]: 'token', [NEW]: 'none' }, { failNextToolsetsWrite });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' });
 
     const v1 = await writePluginFolder(f.root, 'move-v1', { name: 'acme', version: '1.0.0', servers: { docs: { url: OLD } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: v1 });
     const oldConn = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'docs' })) as { ok: true; connection: { key: string; revision: string } }).connection;
     await storeToolToken(f.secrets, oldConn.revision, 'good-token');
     expect(await f.live.toolHandlers['tools.connect']({ key: oldConn.key, revision: oldConn.revision })).toEqual({ ok: true, id: 'docs' });
-    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual(['docs']);
+    expect(f.live.given()['bot-1']?.toolsets).toEqual(['docs']);
 
     const v2 = await writePluginFolder(f.root, 'move-v2', { name: 'acme', version: '2.0.0', servers: { docs: { url: NEW } } });
     failNextToolsetsWrite.fail = true;
     await expect(f.live.pluginHandlers['plugins.addFolder']({ path: v2 })).rejects.toThrow('simulated mcp-toolsets.json write failure');
-    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual([]);
+    expect(f.live.given()['bot-1']?.toolsets).toEqual([]);
 
     // After restart, the stale library entry (pointing to OLD) is hidden from Bots and shown as unconnected.
     await f.restart();
     expect(f.live.mcpToolsets.isPluginToolsetUnavailable('docs')).toBe(true);
-    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual([]);
+    expect(f.live.given()['bot-1']?.toolsets).toEqual([]);
     expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins[0]?.servers)
       .toEqual([{ name: 'docs', toolsetId: null, state: 'error' }]);
 
@@ -778,13 +834,13 @@ describe('PluginsService', () => {
     expect(f.live.connections.resolve({ toolsetId: 'docs', serverName: 'docs', connectionId: oldConn.revision })).toBeUndefined();
     const savedServer = (await f.live.tStore.read()).toolsets.docs?.config.mcpServers.docs;
     expect(savedServer && 'connectionId' in savedServer ? savedServer.connectionId : undefined).not.toBe(oldConn.revision);
-    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual(['docs']);
+    expect(f.live.given()['bot-1']?.toolsets).toEqual(['docs']);
   });
 
   it('finishes every disconnect, Skills, syncBots, record and copy cleanup when one server sign-out fails', async () => {
     const A1 = 'https://a1.example/mcp', A2 = 'https://a2.example/mcp', B = 'https://b.example/mcp';
     const f = await setup({ [A1]: 'oauth', [A2]: 'none', [B]: 'token' });
-    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' });
 
     const v1 = await writePluginFolder(f.root, 'so-v1', {
       name: 'acme', version: '1.0.0', skills: [{ id: 'greet', body: 'v1' }], servers: { a: { url: A1 }, b: { url: B } },
@@ -804,7 +860,7 @@ describe('PluginsService', () => {
     });
     await expect(f.live.pluginHandlers['plugins.addFolder']({ path: v2 })).rejects.toThrow('Could not confirm sign-out');
     expect(f.live.daemonSkills()).toEqual(['greet2']);
-    expect(f.live.k8Filtered()['bot-1']).toEqual({ skills: ['greet2'], toolsets: ['a', 'b'] });
+    expect(f.live.given()['bot-1']).toEqual({ skills: ['greet2'], toolsets: ['a', 'b'] });
     await expect(access(v1Dir)).rejects.toThrow();
 
     // Re-connect `a` on OAuth, then remove when `a` disconnect rejects: `b`'s key is deleted, record & libraries are clean, error still thrown, second remove says not installed.
@@ -854,25 +910,25 @@ describe('PluginsService', () => {
     ]));
   });
 
-  it('gives a Bot created while a plugin is off its entries hidden by K8 until the plugin is turned on', async () => {
+  it('gives a Bot created while a plugin is off its entries that no turn gets until the plugin is turned on', async () => {
     const URL = 'https://off-bot.example/mcp';
     const f = await setup({ [URL]: 'none' });
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' });
 
     const pkg = await writePluginFolder(f.root, 'off-pkg', {
       name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } },
     });
     await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
     // Existing Bot manually drops the entries; markers are already set.
-    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] });
 
     await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: false });
     expect(await f.live.saveBot({ profile: { id: 'bot-new', name: 'New', role: 'H', persona: 'Hi', model: 'full' }, autonomy: 'auto' })).toBeNull();
     expect(f.store.bots().find(b => b.id === 'bot-new')).toMatchObject({ skills: ['greet'], toolsets: ['open'] });
-    expect(f.live.k8Filtered()['bot-new']).toEqual({ skills: [], toolsets: [] });
+    expect(f.live.given()['bot-new']).toEqual({ skills: [], toolsets: [] });
 
     await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
-    expect(f.live.k8Filtered()['bot-new']).toEqual({ skills: ['greet'], toolsets: ['open'] });
+    expect(f.live.given()['bot-new']).toEqual({ skills: ['greet'], toolsets: ['open'] });
     // Existing Bot seeding stayed untouched.
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.skills).toBeUndefined();
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toBeUndefined();

@@ -10,7 +10,9 @@ import {
   AgentInputPreparationPayloadSchema,
   type InputPreparationCompletionRequest,
   createEnvelope,
+  requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
+import { installationId } from '@byok-sdk/kernel';
 import {
   type InputPreparationAuthorityResolver,
   type InputPreparationCounterResultV1,
@@ -30,14 +32,13 @@ import type {
   CompiledPreparedInput,
   InputPreparationCompiler,
 } from '@byok-sdk/runtime';
-import { createHarness, TENANT_A } from '../../../host/src/__tests__/cloud/support/harness';
-import {
-  inputPreparationCompletionKey,
-  inputPreparationRequestKey,
-} from '../../../host/src/input-preparations.js';
+import { createAppHarness, TENANT_A } from '../../../host/src/__tests__/cloud/support/harness';
+import { loadPreparation } from '../../../host/src/runs/preparations.js';
+import { agentKey } from '../../../host/src/runs/rows.js';
+import { now } from './fixtures/agent-run';
 
-// Real service/filesystem, completion HTTP client, authenticated cloud handlers,
-// first-write-wins receipt store, and cumulative cursor. Only native compilation,
+// Real service/filesystem, completion HTTP client, authenticated Host handlers,
+// first-write-wins preparation rows, and cumulative cursor. Only native compilation,
 // counting, transport, and the clock are fixtures. No network or provider calls.
 const REQUEST_ID = '10000000-0000-4000-8000-000000000501';
 const cleanups: (() => Promise<void>)[] = [];
@@ -172,13 +173,14 @@ const ALWAYS_AUTHORIZED: InputPreparationAuthorityResolver = {
 async function harness(requestOverrides: Record<string, unknown> = {}) {
   const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-s11-f1-'));
   cleanups.push(() => fs.rm(storeDir, { recursive: true, force: true }));
-  const cloud = createHarness();
+  const cloud = createAppHarness();
   const device = await cloud.pairDevice(TENANT_A);
   const request = payload(requestOverrides);
-  await cloud.stores.receipts.record(TENANT_A, {
-    key: inputPreparationRequestKey(device.deviceId, request.agentRef, request.requestId),
-    body: JSON.stringify(request),
+  const installation = installationId(device.deviceId);
+  await cloud.stores.devices.recordCapabilities(TENANT_A, {
+    deviceId: device.deviceId, capabilities: [...requiredReceiverCapabilities('agent.input.preparation', request)], harnesses: [],
   });
+  await cloud.runs.prepareInput(TENANT_A, installation, request, now());
   const auth = { getValidAccessToken: async () => device.accessToken } as AuthManager;
   const compiler = stubCompiler();
   const counter = fixtureCounter();
@@ -221,7 +223,11 @@ async function harness(requestOverrides: Record<string, unknown> = {}) {
     advance: (ms: number) => { time += ms; },
     keepResponse: () => { dropResponse = false; },
     async restart() { await service.stop(); service = createService(); await service.open(); client = createClient(); handle = createHandler(); },
-    async completionBody() { return (await cloud.stores.receipts.get(TENANT_A, inputPreparationCompletionKey(device.deviceId, request.agentRef, request.requestId)))?.body; },
+    /** The completion that the Host keeps, as the device sent it. */
+    async completionBody() {
+      const row = await loadPreparation(cloud.runs.store, TENANT_A, agentKey(installation, request.agentRef, request.requestId));
+      return row?.value.completion === undefined ? undefined : JSON.stringify(row.value.completion);
+    },
     get service() { return service; },
   };
 }

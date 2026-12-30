@@ -6,14 +6,14 @@
   "status": "active",
   "parent": "capability.sdk.sdk-root",
   "layer": "composition",
-  "summary": "Host-owned Bot collaboration built on the execution core, including delegation, group coordination and collaboration rules.",
+  "summary": "Bots over the Host: the rules of threads and turns as pure functions, and the Ear, Turns, Views, Routines, Dreaming and Messaging that apply them.",
   "source": {
     "include": [
       "packages/bot-collaboration/**"
     ]
   },
   "notes": [
-    "Public @byok-sdk/bot-collaboration package. Entries: root, ./node, ./host-kit, ./rules, ./testing, and ./testing/host.",
+    "Public @byok-sdk/bot-collaboration package. Entries: root, ./rules and ./testing.",
     "ADR-046 D4 keeps Bot state and rules in the Host collaboration layer; core/host/cli packages must not depend on this package. Products without Bots compose the core Agent primitives directly."
   ]
 }

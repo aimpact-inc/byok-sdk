@@ -8,16 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
 import { extractPageHtmlFromShell } from '../../pages/shell.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
+import { testCaller } from '../../test/report-store.test-support.ts';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { composeHost, type ComposedHost } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
-import { Conversation } from '../k8/conversation.ts';
 import { HostStore } from '../store/store.ts';
-import type { PageCaller } from '../store/types.ts';
 import {
   CREATE_PAGE_INPUT_SCHEMA, CREATE_PAGE_TOOL, PAGE_TOOLSET_AUDIENCE, PAGE_TOOLSET_ID,
   READ_PAGE_INPUT_SCHEMA, READ_PAGE_TOOL, UPDATE_PAGE_INPUT_SCHEMA, UPDATE_PAGE_TOOL,
@@ -73,7 +71,6 @@ async function openHost() {
   const adapter = new DesktopResultRuntime();
   vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
-  const openConversation = vi.spyOn(Conversation, 'open');
   const createDaemon = vi.spyOn(sdkClient, 'createDaemonWithAdapters');
   const hostStorageRoot = path.join(root, 'home');
   const changed = vi.fn();
@@ -95,7 +92,6 @@ async function openHost() {
   await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
   const { handlers } = host.domains;
   const store = openStore.mock.results.at(-1)!.value as HostStore;
-  const conversation = await (openConversation.mock.results[0]!.value as Promise<Conversation>);
   const daemonConfig = createDaemon.mock.calls[0]![0];
   await handlers['settings.setProviders']({
     configuration: {
@@ -107,10 +103,10 @@ async function openHost() {
   const { threadId } = await handlers['thread.open']({ requestId: 'pages-t1', botId: WRITER.id, title: 'Pages', provider: 'pi' });
 
   const sendTurn = async (actionId: string) => {
+    const before = adapter.starts.length;
     const { turnId } = await handlers['thread.send']({ actionId, botId: WRITER.id, threadId, text: actionId });
     const start = await vi.waitFor(() => {
-      const taskId = conversation.bot.core.intent(turnId)?.taskId;
-      const found = adapter.starts.find(input => input.manifest.taskId === taskId);
+      const found = adapter.starts[before];
       if (!found) throw new Error(`Turn ${turnId} not started yet`);
       return found;
     }, { timeout: 15_000 });
@@ -289,7 +285,7 @@ describe('pages Host toolset, storage, transcript, library, and bot.pageFile', {
   });
 });
 
-describe('pages Claude publishes with its own Artifact tool (#3384)', { timeout: 60_000 }, () => {
+describe('pages Claude publishes with its own Artifact tool', { timeout: 60_000 }, () => {
   it('keeps each publish as a page version, and refuses beforehand what the library could not keep', async () => {
     const { handlers, hostStorageRoot, threadId, changed, daemonConfig, sendTurn } = await openHost();
     const turn = await sendTurn('turn-artifact');
@@ -327,11 +323,6 @@ describe('pages Claude publishes with its own Artifact tool (#3384)', { timeout:
 });
 
 describe('HostStore page quotas (versionsPerPage, pagesPerBot, botTotalBytes)', () => {
-  const callerFor = (turnId: string, botId = 'b1', threadId = mainThreadId(botId)): PageCaller => ({
-    activeTurn: () => ({ id: turnId, botId, threadId, source: 'user' }),
-    inputRoot: () => undefined,
-  });
-
   it('enforces 50 versions per page, 100 pages per Bot, and 50 MiB total per Bot', async () => {
     const dir = path.join(root, 'quota-store');
     await mkdir(dir, { recursive: true });
@@ -340,7 +331,7 @@ describe('HostStore page quotas (versionsPerPage, pagesPerBot, botTotalBytes)', 
 
     // 1. 50 versions per page (across turns so per-Turn cap does not trigger first).
     let turnSeq = 0;
-    const nextCaller = (botId: string) => callerFor(`t-${++turnSeq}`, botId);
+    const nextCaller = (botId: string) => testCaller(botId, `t-${++turnSeq}`);
     const noopWrite = () => () => {};
 
     expect(store.createPage(nextCaller('b-ver'), { title: 'V', bytes: 100 }, noopWrite)).toEqual({

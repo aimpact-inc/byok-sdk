@@ -6,6 +6,7 @@
  * attempt that is still running has no outcome.
  */
 
+import { sha256Hex } from './execution-core/canonical.js';
 import type { AgentId, AttemptId, Executor, InstallationId, RunId } from './ids.js';
 
 /** The most commits that can follow an offer: claim, start, cancel, settle. */
@@ -189,6 +190,34 @@ export function admits_calls(attempt: Attempt, by: InstallationId): AttemptAdmis
   if (!output.admitted) return output;
   if (attempt.phase.phase === 'cancelling') return { admitted: false, refusal: 'Cancelled' };
   return { admitted: true };
+}
+
+/** A report as it stays when its content goes. The digest still tells a repetition from another report. */
+export function forgottenReport(report: Report): Report {
+  return report.kind === 'failed' || report.kind === 'declined'
+    ? { ...report, reason: `sha256:${sha256Hex(report.reason)}` }
+    : report;
+}
+
+/** An attempt of a run that ended, without the reasons. They are text of a user or a device and go with the content of the run. */
+export function withoutReasons(attempt: Attempt): Attempt {
+  const { phase } = attempt;
+  // The run of a cancelled offer ends at once, and its installation may never answer.
+  if (phase.phase === 'cancelling') return withPhase(attempt, { ...phase, reason: '' });
+  if (phase.phase !== 'settled') return attempt;
+  const { settlement } = phase;
+  switch (settlement.by) {
+    case 'installation':
+      return withPhase(attempt, { phase: 'settled', settlement: { ...settlement, report: forgottenReport(settlement.report) } });
+    case 'host': {
+      const closed_by = 'report' in settlement.closed_by
+        ? { report: forgottenReport(settlement.closed_by.report) }
+        : { retirement: { cause: '' } };
+      return withPhase(attempt, { phase: 'settled', settlement: { ...settlement, reason: '', closed_by } });
+    }
+    case 'retired':
+      return withPhase(attempt, { phase: 'settled', settlement: { ...settlement, cause: '' } });
+  }
 }
 
 /** Decides one command. This is the only transition function for attempts. */

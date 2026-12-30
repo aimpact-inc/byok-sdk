@@ -6,7 +6,7 @@
   "status": "active",
   "parent": "capability.sdk.sdk-root",
   "layer": "composition",
-  "summary": "Environment-neutral coordination kernel (createByokCloud), Host execution core and row ledger, plus Node-only embedded loopback server (./node) and experimental SaaS host.",
+  "summary": "The Host in any environment: App (HTTP routes, devices, members), Runs (submission, attempts, approvals, content) and extensions with their rows (./extensions), plus the Node-only Host on SQLite (./node).",
   "source": {
     "include": [
       "packages/host/**"
@@ -14,6 +14,6 @@
   },
   "notes": [
     "Depends on kernel, store, and wire. Aligned 1:1 with Rust crate byok-host.",
-    "Root entry is Worker-safe with zero Node builtins; ./node adds Node HTTP loopback server and SQLite ledger wiring."
+    "The root entry and ./extensions load no Node builtins; ./node adds the loopback HTTP server and the SQLite stores."
   ]
 }

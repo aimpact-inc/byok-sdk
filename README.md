@@ -26,7 +26,7 @@ Install the packages for your deployment. To try pairing and dispatch end to end
 
 ### Self-hosted
 
-Use it for a self-hosted deployment: `host` is the Hono/HTTP façade (`@byok-sdk/host/node`) over the shared coordination kernel, and `cli` provides the `byok-agent` daemon CLI, runtime adapters, and device-local credential custody.
+Use it for a self-hosted deployment: `host` opens a whole Host in one Node process (`@byok-sdk/host/node`), and `cli` provides the `byok-agent` daemon CLI, runtime adapters, and device-local credential custody.
 
 ```sh
 npm install @byok-sdk/cli@0.57.1 @byok-sdk/host@0.57.1
@@ -35,12 +35,12 @@ npm install @byok-sdk/cli@0.57.1 @byok-sdk/host@0.57.1
 Also installed: `@byok-sdk/device`, `@byok-sdk/kernel`, `@byok-sdk/platform`, `@byok-sdk/runtime`, `@byok-sdk/store`, `@byok-sdk/wire`, `@byok-sdk/worker`.
 
 ```ts
-import { createByokServer } from '@byok-sdk/host/node';
+import { openEmbeddedHost } from '@byok-sdk/host/node';
 ```
 
 ### Hosted / Cloudflare
 
-Use it for a hosted service: `host` for the Worker-safe coordination kernel and activity/approval timeline folds, and `store` for the Postgres + R2 data plane (`@byok-sdk/store/postgres` on Workers through Hyperdrive, `@byok-sdk/store/postgres/migrate` on Node).
+Use it for a hosted service: `host` for the routes and the runs, and `store` for the Postgres + R2 data plane (`@byok-sdk/store/postgres` on Workers through Hyperdrive, `@byok-sdk/store/postgres/migrate` on Node).
 
 ```sh
 npm install @byok-sdk/host@0.57.1 @byok-sdk/store@0.57.1
@@ -60,7 +60,7 @@ npm install @byok-sdk/market-data@0.57.1
 
 ### Pair a device and dispatch a task
 
-1. Start the basic example, or embed `createByokServer` from `@byok-sdk/host/node` and mount `server.hono` in your HTTP app. Issue a pairing code through `server.pairing.createPairingCode({ productId })` from an authorized Host route. See the [host guide](packages/host/README.md).
+1. Start the basic example, or embed `openEmbeddedHost` from `@byok-sdk/host/node` and mount `host.fetch` in your HTTP app. Issue a pairing code through `host.createPairingCode()` from an authorized Host route. See the [host guide](packages/host/README.md).
 2. On the device, authenticate a supported runtime as the OS user running the daemon. Save a `device.json` with the Host's `productName`, matching `productId`, and `serverUrl`. Use private absolute paths for the daemon store and Agent home. The [CLI setup guide](docs/device-setup.md#cli-path) has a complete config for the demo at `http://localhost:8787`.
 3. From the project where you installed `@byok-sdk/cli`, replace `PAIRING_CODE` with the actual code and run the following. For a deployed Host, use its server URL.
 
@@ -85,9 +85,9 @@ All twelve public packages in this release use **0.57.1**.
 | [`@byok-sdk/store`](packages/store/README.md) | Tenant-first store ports, in-memory/SQLite stores, and Postgres/R2 stores with migrations |
 | [`@byok-sdk/worker`](packages/worker/README.md) | Concrete runtime adapters (Pi, Claude, Codex, OpenCode, Antigravity, Grok, DSH) and Pi runtime host |
 | [`@byok-sdk/device`](packages/device/README.md) | Device daemon, Agent homes, SQLite journal/profile stores, Agent memory, assertion client, and MCP core |
-| [`@byok-sdk/host`](packages/host/README.md) | Worker-safe coordination kernel (`createByokCloud`), Host execution core, and Node loopback server (`./node`) |
+| [`@byok-sdk/host`](packages/host/README.md) | The Host: routes for devices, runs, tools and actions (`App`, `Runs`), Worker-safe, and a Host in one Node process (`./node`) |
 | [`@byok-sdk/cli`](packages/cli/README.md) | `byok-agent` operator CLI, SDK helper bins, diagnostics, service management, and `./packaging` |
-| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | Multi-Bot collaboration (K8) threads, follow-ups, routines, and watch coordination |
+| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | Bots with threads, routines, nights and confirmation cards, on a local or a hosted Host |
 | [`@byok-sdk/market-data`](packages/market-data/README.md) | Device-local read-only market data tools and finance snapshots |
 | [`@byok-sdk/watch-worker`](packages/watch-worker/README.md) | Scheduled numeric watches and a hit inbox in the user's Cloudflare account |
 
@@ -99,7 +99,7 @@ See the retirement notes for [`byok-sdk`](docs/releases/v0.21.0.md#packages-no-l
 | --- | --- |
 | Local or embedded desktop (Topology L) | Embed `@byok-sdk/host/node` and `@byok-sdk/device`/`@byok-sdk/worker`, with `@byok-sdk/cli` installed for its helper scripts (or run `@byok-sdk/cli` on the device). Use `@byok-sdk/store/sqlite` for durable state and authenticated HTTP long polling for device traffic. [Desktop reference app](examples/desktop-bot-app/README.md) |
 | Hosted multi-tenant (Topology H) | On a Node.js VPS, pair `@byok-sdk/host` with `@byok-sdk/store/postgres` and `@byok-sdk/store/postgres/migrate` for Postgres and R2. On Cloudflare Workers, bundle `@byok-sdk/host`, `@byok-sdk/store/postgres`, and `@byok-sdk/bot-collaboration` with Hyperdrive and query caching disabled. The Host owns authentication and operations. [Hosted Host contract](docs/hosted-host-contract.md) |
-| Multi-Bot collaboration (K8) | An executor can use `continue_thread` within its thread. Use explicit forwarding or topic boards to collaborate across Bots. A local desktop (Topology L) Host can also receive watch hits from the user's Cloudflare Worker. [Bot collaboration](packages/bot-collaboration/README.md) |
+| Bots that work together | Add `Turns` and the parts you need to a Host with SQLite or Postgres. The owner forwards an answer from one Bot to another; Bots do not call each other. A local desktop (Topology L) Host can also receive watch hits from the user's Cloudflare Worker. [Bot collaboration](packages/bot-collaboration/README.md) |
 | Device-local credential custody | Use `@byok-sdk/runtime/provider-profile` for validation, `@byok-sdk/device` for SQLite provider profile custody, and `@byok-sdk/cli` (`byok-pi-provider-launcher`) to project credentials to Pi. [Device guide](packages/device/README.md) |
 
 ## Supported runtimes
@@ -133,16 +133,14 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 | --- | --- |
 | [Basic](examples/basic/README.md) | Pair a device, dispatch a task, and watch the result in a browser |
 | [Desktop Bot app](examples/desktop-bot-app/README.md) | Embed a local BYOK Host in a desktop shell |
-| [Host execution core](examples/host-execution-core/README.md) | Compose the Host execution core with SQLite and a real daemon |
-| [Hosted Bot collaboration](examples/hosted-bot-collaboration/README.md) | Run the hosted multi-Bot collaboration (K8) reference on Node.js and Postgres |
-| [Hosted Bot collaboration on Workers](examples/hosted-bot-collaboration-worker/README.md) | Run the Worker composition locally with Wrangler |
+| [Hosted Bot collaboration on Workers](examples/hosted-bot-collaboration-worker/README.md) | Run a Host with Bots as a Cloudflare Worker over Postgres, locally with Wrangler |
 | [External Bot MCP](examples/byok-mcp-server/README.md) | Compose Host-side authorization and task, routine, and memory tools |
 | [Codex interaction Host](examples/codex-interaction-host/README.md) | Exercise native interactions with an offline app-server fixture |
 | [Packaging](examples/packaging/README.md) | Bundle a daemon and verify the external Pi sidecar boundary |
 | [Service upgrade](examples/service-upgrade/README.md) | Install, stop, start, and uninstall a background daemon |
 
 - [Device setup](docs/device-setup.md) and [diagnostics integration](docs/agent-diagnostics-integration.md)
-- [Hosted Host contract](docs/hosted-host-contract.md) and [Host execution core](docs/host-execution-core.md)
+- [Hosted Host contract](docs/hosted-host-contract.md) and [Host guide](docs/host-execution-core.md)
 - [SDK specification](docs/spec.md), [wire protocol](docs/protocol.md), and [runtime contract](docs/runtime-contract.md)
 
 ## Release status

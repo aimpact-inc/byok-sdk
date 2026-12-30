@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { JsonObject } from '@byok-sdk/wire';
 import {
@@ -24,7 +24,7 @@ import {
   SEALED_CONTENT_SUITE,
   SEALED_CONTENT_VERSION,
 } from '../../../../wire/src/sealed-payload/sealed-content.js';
-import { type Envelope, type MessageType, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
+import type { MessageType } from '@byok-sdk/wire';
 import {
   SEALED_SPLIT_TABLE,
   isSealableMessageType,
@@ -34,7 +34,6 @@ import {
 } from '@byok-sdk/wire/internal';
 import { TaskOfferSealedPayloadSchema } from '../../../../wire/src/messages-task-offer.js';
 import {
-  SEALED_DECLINE_CODES,
   SEALED_PAYLOAD_CATEGORIES,
   SEALED_PAYLOAD_SUITE,
   SEALED_PAYLOAD_VERSION,
@@ -42,12 +41,7 @@ import {
   TaskSealingSchema,
 } from '../../../../wire/src/sealed-payload.js';
 
-import { SealedAgentExecutionInputSchema } from '../../agent-execution';
-import type { SealedAgentExecutionInput } from '../../agent-execution';
-import { handleInboundEnvelope } from '../../inbound';
-import { tenantStoresFor } from '@byok-sdk/store';
-import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload } from './support/harness';
-import { corpusScopeKey, goldenSigningKey, sealSigner, openParts, sealParts } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, goldenSigningKey, openParts, sealParts, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -58,8 +52,6 @@ const GOLDEN_SCOPE_KEY = await corpusScopeKey();
 const GOLDEN_TENANT = 'tenant-golden';
 const GOLDEN_DEVICE = 'device-golden-1';
 const GOLDEN_SCOPE = { scopeId: 'scope-golden-device-1', epoch: 2 };
-
-const PI_EXECUTOR = { id: 'pi' } as const;
 
 const corpus = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
@@ -371,189 +363,4 @@ describe('sealed payload: a routine template opens under the binding its routine
       expect(await open(line, other), name).toEqual({ ok: false, reason: 'sealed_open_failed' });
     }
   });
-});
-
-describe('sealed payload: a task without output sealing refuses sealed output (#654)', () => {
-  const sealedInbound = corpus.filter((line) => !isServerToDaemonType(line.type)
-    && (isSealedLine(line) || (line.type === 'task.decline' && (SEALED_DECLINE_CODES as readonly unknown[]).includes(line.payload.code))));
-
-  it('covers every daemon-to-server sealed type and every sealed decline code', () => {
-    expect(new Set(sealedInbound.filter(isSealedLine).map((line) => line.type))).toEqual(
-      new Set(Object.keys(SEALED_SPLIT_TABLE).filter((type) => !isServerToDaemonType(type as MessageType))),
-    );
-    // The plaintext branch of task.decline carries the sealed failure codes.
-    expect(sealedInbound.filter((line) => line.type === 'task.decline' && !isSealedLine(line)).map((line) => line.payload.code).sort())
-      .toEqual(['native_sessions_unsupported', 'sealed_content_mac_mismatch', 'sealed_key_unavailable', 'sealed_open_failed', 'sealing_policy_mismatch']);
-  });
-
-  /** A plaintext task offered to this device, claimed unless the line is a decline. */
-  async function plainTask(type: string) {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    const stores = tenantStoresFor(
-      { kind: 'device', tenantId: TENANT_A, productId: PRODUCT_ID, deviceId: device.deviceId },
-      { core: harness.core, cloud: harness.stores, mailboxWake: harness.mailboxWake },
-    );
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('plain') });
-    const send = (envelopeType: string, payload: unknown) =>
-      handleInboundEnvelope(stores, device.deviceId, createEnvelope(envelopeType as Envelope['type'], payload as never, { taskId }) as Envelope);
-    if (type !== 'task.decline') {
-      expect(await send('task.claim', { deviceId: device.deviceId, executor: PI_EXECUTOR, agentRef: TEST_AGENT_REF })).toEqual({ outcome: 'accepted' });
-    }
-    return { harness, taskId, send };
-  }
-
-  /**
-   * The line without the executor and recovery bindings of its own task, and
-   * with this task's Agent and claimed executor where the type echoes one: a
-   * claim, terminal or message must echo the attempt's Agent exactly, and a
-   * terminal after the claim its executor.
-   */
-  function unbound(type: MessageType, payload: Json): Json {
-    const { agentRef: _agentRef, executor: _executor, recovery: _recovery, ...rest } = payload;
-    return {
-      ...rest,
-      ...(ECHOES_AGENT.includes(type) ? { agentRef: TEST_AGENT_REF } : {}),
-      ...(ECHOES_EXECUTOR.includes(type) ? { executor: PI_EXECUTOR } : {}),
-    };
-  }
-  const ECHOES_AGENT: readonly MessageType[] = ['task.decline', 'task.complete', 'task.fail', 'task.cancelled', 'agent.message.publish'];
-  const ECHOES_EXECUTOR: readonly MessageType[] = ['task.complete', 'task.fail', 'task.cancelled'];
-
-  it.each(sealedInbound.filter(isSealedLine).map((line, index) => [index, line.type, line] as const))(
-    'line %i (%s) is rejected before the envelope identity is reserved',
-    async (_index, type, line) => {
-      const { send } = await plainTask(type);
-      const refused = { outcome: 'rejected', reason: 'sealed_payload_unsupported' };
-      expect(await send(type, unbound(type, line.payload))).toEqual(refused);
-      // The refusal reserved no envelope identity: the same envelope is refused again, not deduplicated.
-      expect(await send(type, unbound(type, line.payload))).toEqual(refused);
-    },
-  );
-
-  it.each(sealedInbound.filter((line) => line.type === 'task.decline' && !isSealedLine(line)).map((line) => [line.payload.code, line] as const))(
-    'a plaintext decline with the sealed code %s is accepted, and keeps the code as the terminal cause',
-    async (code, line) => {
-      const { harness, taskId, send } = await plainTask('task.decline');
-      expect(await send('task.decline', { ...line.payload, agentRef: TEST_AGENT_REF })).toEqual({ outcome: 'accepted' });
-      expect(await harness.cloud.readTaskAttempt(TENANT_A, taskId)).toMatchObject({ status: 'failed', terminalCause: code });
-    },
-  );
-});
-
-describe('sealed payload: the sealed execution lane and the plaintext lanes (#654)', () => {
-  type Lane = (harness: ReturnType<typeof createHarness>, deviceId: string, payload: never) => Promise<{ envelope: Envelope }>;
-  const CONTEXT = { destinationBinding: 'conversation/654/turn/1' };
-  const withContext = (payload: { messageEgress?: unknown }) => (payload.messageEgress === undefined ? {} : { agentMessageContext: CONTEXT });
-  type Variant = 'sealed resume' | 'sealed egress' | 'sealed execution';
-  const variantOf = (payload: Json): Variant => (
-    (payload.session as { mode?: unknown } | undefined)?.mode === 'fresh' ? 'sealed execution'
-      : payload.egressPolicy === undefined ? 'sealed resume' : 'sealed egress');
-  /** The one sealed offer entry: a fresh execution. A sealed resume offer has no hosted entry. */
-  const sealedLane: Lane = (h, d, payload) =>
-    h.cloud.submitSealedAgentExecution(TENANT_A, { taskId: 'sealed-lane', deviceId: d, payload, ...withContext(payload) });
-  /** The plaintext lane each sealed offer variant would take, which refuses its sealed fields. */
-  const plainLanes: Record<Variant, Lane> = {
-    'sealed resume': (h, d, payload) => h.cloud.enqueueAgentOffer(TENANT_A, d, { taskId: 'sealed-lane', payload }),
-    'sealed egress': (h, d, payload) => h.cloud.enqueueAgentEgressOffer(TENANT_A, d, { taskId: 'sealed-lane', payload, ...withContext(payload) }),
-    'sealed execution': (h, d, payload) =>
-      h.cloud.submitAgentExecution(TENANT_A, { taskId: 'sealed-lane', deviceId: d, payload, ...withContext(payload) }),
-  };
-  const laneLines = corpus.flatMap((line) => (line.type === 'task.offer' && line.payload.sealing !== undefined
-    && (variantOf(line.payload) !== 'sealed execution' || line.payload.terminalProjection !== undefined)
-    ? [{ ...line, variant: variantOf(line.payload), payload: { ...line.payload,
-      // Host fixtures keep the corpus sealing bytes, with valid selections (#1671).
-      agentMemory: line.payload.homeAccess === 'memory-reader' && line.payload.agentMemory === 'read-write' ? 'read' : line.payload.agentMemory,
-    } as Json }] : []));
-  const executionLines = laneLines.filter((line) => line.variant === 'sealed execution');
-  // A task that seals only its output keeps a plaintext instruction.
-  const outputOnly = executionLines.filter((line) => line.payload.sealed === undefined);
-
-  it('has an output-only line and a sealed-input line for every variant', () => {
-    expect(new Set(laneLines.filter((line) => line.payload.sealed === undefined).map((line) => line.variant))).toEqual(new Set(Object.keys(plainLanes)));
-    expect(new Set(laneLines.filter((line) => line.payload.sealed !== undefined).map((line) => line.variant))).toEqual(new Set(Object.keys(plainLanes)));
-  });
-
-  it('exports the sealed execution input and schema from the package root', () => {
-    const fresh = laneLines.find((line) => line.variant === 'sealed execution')!;
-    const input: SealedAgentExecutionInput = SealedAgentExecutionInputSchema.parse({
-      taskId: 'sealed-root', deviceId: 'device-root', payload: fresh.payload, ...withContext(fresh.payload as never),
-    });
-    expect(input.payload.sealing).toEqual(fresh.payload.sealing);
-  });
-
-  it.each(outputOnly.map((line, index) => [index, line] as const))(
-    'sealed execution line %i is enqueued as a task.offer with its sealing, and only to a device with every flag',
-    async (_index, line) => {
-      const harness = createHarness({ agentMessage: { consume: async () => ({ outcome: 'accepted' }), consumeSealed: async () => ({ outcome: 'accepted' }) } });
-      const device = await harness.pairDevice(TENANT_A);
-      const flags = requiredReceiverCapabilities('task.offer', line.payload);
-      await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(line.payload), capabilities: flags.filter((flag) => flag !== 'sealed-content-v2') });
-      await expect(sealedLane(harness, device.deviceId, line.payload as never)).rejects.toMatchObject({ code: 'agent_capability_missing' });
-
-      await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(line.payload), capabilities: flags });
-      const enqueued = await sealedLane(harness, device.deviceId, line.payload as never);
-      expect(enqueued.envelope).toMatchObject({ type: 'task.offer', payload: { sealing: line.payload.sealing, instruction: line.payload.instruction } });
-    },
-  );
-
-  it.each(laneLines.map((line, index) => [index, line.variant, line] as const))(
-    'the plaintext sibling of line %i (%s) refuses its sealed fields before any device read or state',
-    async (_index, variant, line) => {
-      const harness = createHarness({ agentMessage: { consume: async () => ({ outcome: 'accepted' }), consumeSealed: async () => ({ outcome: 'accepted' }) } });
-      const device = await harness.pairDevice(TENANT_A);
-      await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: requiredReceiverCapabilities('task.offer', line.payload) });
-      const reads = vi.spyOn(harness.stores.devices, 'get');
-
-      await expect(plainLanes[variant](harness, device.deviceId, line.payload as never)).rejects.toMatchObject({ code: 'coordination_input_invalid' });
-      expect(reads).toHaveBeenCalledTimes(0);
-      expect(await harness.cloud.readTaskAttempt(TENANT_A, 'sealed-lane')).toBeUndefined();
-      const page = await harness.core.mailbox.readAfter(TENANT_A, { deviceId: device.deviceId, afterSeq: 0, limit: 10 });
-      expect(page.messages).toEqual([]);
-    },
-  );
-
-  it('checks and enqueues one parsed copy, so a payload that the caller changes during the device read has no effect', async () => {
-    const line = executionLines.find((candidate) => candidate.payload.sealed !== undefined)!;
-    const harness = createHarness({ agentMessage: { consume: async () => ({ outcome: 'accepted' }), consumeSealed: async () => ({ outcome: 'accepted' }) } });
-    const device = await harness.pairDevice(TENANT_A);
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: requiredReceiverCapabilities('task.offer', line.payload) });
-    const payload: Json = structuredClone(line.payload);
-    const read = harness.stores.devices.get.bind(harness.stores.devices);
-    vi.spyOn(harness.stores.devices, 'get').mockImplementation(async (...args) => {
-      // A resume offer is not this lane's, and a selection would need dispatch-selection, which this device lacks.
-      payload.session = { mode: 'resume', sessionRef: 'changed-session' };
-      payload.target = { lane: 'harness', harnessId: 'codex', selection: { mode: 'subscription', modelId: 'test-model' } };
-      return read(...args);
-    });
-
-    const enqueued = await sealedLane(harness, device.deviceId, payload as never);
-
-    expect(enqueued.envelope.payload).toEqual(line.payload);
-  });
-
-  // A ciphertextRef must name a committed blob of this tenant (E3b). The corpus blob ids name no
-  // uploaded blob, so the lane refuses them. `sealed-offer-host.test.ts` covers the accepted path.
-  // A sealed-input execution line, with the ciphertextRef member of the large corpus execution line.
-  const byReference = (() => {
-    const line = executionLines.find((candidate) => candidate.payload.sealed !== undefined)!;
-    const large = corpus.find((candidate) => candidate.type === 'task.offer' && candidate.payload.sealing !== undefined
-      && variantOf(candidate.payload) === 'sealed execution' && (candidate.payload.sealed as Json | undefined)?.ciphertextRef !== undefined)!;
-    return { ...line, payload: { ...line.payload, sealed: large.payload.sealed } };
-  })();
-
-  it('a sealed execution by ciphertextRef to a blob that is not uploaded is refused on a device with every flag, before any task or mailbox state',
-    async () => {
-      const line = byReference;
-      const harness = createHarness({ agentMessage: { consume: async () => ({ outcome: 'accepted' }), consumeSealed: async () => ({ outcome: 'accepted' }) } });
-      const device = await harness.pairDevice(TENANT_A);
-      await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: requiredReceiverCapabilities('task.offer', line.payload) });
-
-      await expect(sealedLane(harness, device.deviceId, line.payload as never)).rejects.toMatchObject({ code: 'coordination_input_invalid' });
-      expect(await harness.cloud.readTaskAttempt(TENANT_A, 'sealed-lane')).toBeUndefined();
-      const page = await harness.core.mailbox.readAfter(TENANT_A, { deviceId: device.deviceId, afterSeq: 0, limit: 10 });
-      expect(page.messages).toEqual([]);
-    },
-  );
 });

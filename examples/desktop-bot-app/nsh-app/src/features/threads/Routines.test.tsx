@@ -91,12 +91,13 @@ describe("Threads › Routines and Suggested, and Edit Bot's Act on its own (#27
     await app.waitUntil(() => calls.some((entry) => entry.method === "board.view" && entry.params.threadId === "routine:writer:routine-1"));
   });
 
-  test("a routine whose last run failed is marked and says why; no routines is one muted line; Library reads none", async () => {
+  test("a routine that did not start last time is marked and says when; no routines is one muted line; Library reads none", async () => {
     const calls: Call[] = [];
-    let routines = [routine({ lastError: { at: NEXT, message: "Host busy" } })];
+    let routines = [routine({ lastError: { at: NEXT } })];
     const app = await openBot(profileShell(calls, () => routines, () => ({ autonomy: "auto", suggested: [] })), "mod+alt+1");
     await app.waitFor("id:threads-routine-routine-1-error-dot");
-    expect(app.shows("text:Last scheduling error: Host busy")).toBe(true);
+    const at = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(NEXT));
+    expect(app.shows(`text:Didn’t start last time (${at})`)).toBe(true);
     expect(calls.some((entry) => entry.method === "routine.list")).toBe(true);
 
     routines = [];

@@ -66,7 +66,7 @@ tasks. The reference adds no task/result authority or B3 tool implementation.
 ## Embedded server loopback listener
 
 `@byok-sdk/host/node` exports `listenLoopback` for Topology L Hosts. It serves a
-Host handler, such as `server.hono.fetch` or a Host-authenticated MCP router,
+Host handler, such as the `fetch` of `openEmbeddedHost` or a Host-authenticated MCP router,
 on `127.0.0.1` only. The Host supplies durable, identity-scoped port storage.
 The daemon cursor identity includes `serverUrl`, so an assigned port never
 changes. A new identity draws at most 16 ports from `[24000, 32768)` and
@@ -92,11 +92,11 @@ MCP handler must list the same origins in `createMcpHttpServer`'s
 
 ## Embedded task input images
 
-A trusted embedder uses `ByokServer.blobs.uploadInputImage({ bytes, contentType })`
-to commit one image to its server's tenant without device credentials. The SDK
+A trusted embedder uses `uploadInputImage({ bytes, contentType })` of `openEmbeddedHost`
+to commit one image to the tenant of its Host without device credentials. The SDK
 checks the PNG, JPEG, GIF, or WebP signature against the declared MIME and
 computes the SHA-256 and byte count. The effective limit is the smaller of the
-protocol's `INPUT_IMAGE_MAX_BYTES` (20 MiB) and the server's `maxBlobSizeBytes`.
+protocol's `INPUT_IMAGE_MAX_BYTES` (20 MiB) and the Host's `maxBlobSizeBytes`.
 
 A dispatch or steer with images carries 1–16 committed refs matching this
 tenant's stored metadata. The device advertises `input-images` and the opened
@@ -105,10 +105,9 @@ artifact upload is checked by metadata only when used as an image. The SDK
 checks the downloaded bytes against the declared hash and length.
 
 Uploading the same bytes and MIME reuses a committed blob and refreshes its
-orphan grace. Plaintext image refs on accepted tasks and steers do not pin
-blobs. The existing orphan collector can remove the blob after the grace
-period (24 hours by default), including between task acceptance and device
-download. See the [host README](../packages/host/README.md)
+orphan grace. A task holds the image refs of its offer and of its steers
+until its content is removed. A blob that nothing holds goes after the grace period (24
+hours by default). See the [host README](../packages/host/README.md)
 for error codes.
 
 ## Canonical Terms
@@ -217,8 +216,8 @@ isolates user model/auth files with a fresh private Pi directory; durable
 workers receive the provider id bound to the sealed profile ref over private
 launcher IPC and verify their single projection. Ambient provider credentials,
 including `OPENCODE_API_KEY`, are excluded and refused by the child if present.
-Model limits do not constitute Host ContextPack budgets or measured available
-input tokens.
+Model limits say nothing about how much context a Host gives, or how many input
+tokens are left.
 
 Direct OpenCode Go profiles use the explicit `provider_kind: 'opencode-go'`.
 Each `checkProviderKey` call generates one random `x-opencode-session`, reused
@@ -246,22 +245,10 @@ the user to re-enter provider keys. Older shared-scope credentials remain in
 place. If cleanup is requested, the Host reports it as incomplete and the user
 can inspect the original backend for entries they can prove are retired.
 
-For a recognized namespaced store, the Host obtains user approval, retires all
-copies of the DB identity and passes the original base credential store to
-`removeRetiredProviderCredentials(path, originalBaseSecretStore)`. The helper
-checks a private immutable SQLite copy for the full recognized schema, the
-store identity and all profile and pending refs. It then deletes only names
-from those rows within the namespace it just read. Unknown layouts or invalid
-identity rows report `PROVIDER_STORE_SCHEMA_STALE`. A missing, damaged or
-changing file, or a file with a WAL, SHM or rollback-journal sidecar, reports
-`PROVIDER_STORE_UNAVAILABLE`. Both errors occur before the helper calls the
-credential backend. A backend failure stops cleanup. The Host can retry with
-the same offline database and original backend after resolving the failure.
-
-`listProviderProfileSecretNames(path)` returns sorted, unique names from the same
-check. It never queries the credential backend. An empty list means there are
-no names evidenced by the copy. For orphaned entries, the user can check the
-original backend and account for the exact `<base>.scope.<retired-id>.` prefix,
+The SDK has no public call that deletes or lists the credentials of a retired
+namespaced store. To remove them, the Host obtains user approval and retires all
+copies of the DB identity. The user then checks the original backend and
+accounts for the exact `<base>.scope.<retired-id>.` prefix,
 including the final dot. Linux inventory lookups use exact Secret Service
 attributes. The Host reports incomplete cleanup if the backend or ownership
 cannot be verified.
@@ -938,8 +925,8 @@ observable without becoming a gate. An older local-control peer that predates
 the field is rendered as `unknown`; the CLI does not infer a replacement.
 
 The same version is projected as optional `clientVersion` in the authenticated
-`conn.hello` snapshot and hosted presence. The self-hosted server retains the
-value in its device/presence projection and exposes it through `machines.list()`;
+`conn.hello` snapshot and hosted presence. The Host keeps the
+value in its device/presence projection and exposes it through `App.listMachines`;
 omission remains legacy/unknown and is never replaced by a server-inferred
 version.
 
@@ -953,72 +940,38 @@ projection below is not a release gate.
 
 ## Embedded SQLite device and receipt authority
 
-`createByokServer` requires `storage: { kind: 'sqlite', path }`; without it the call throws
-a `TypeError` (#3505). The composition persists device enrollment, capabilities and
-request receipts and bounded approval timelines alongside six coordination interfaces. Pairing, authenticated
-lookup, revoke and same-machine replacement share the durable device directory.
-Device IDs are globally tenant-unique. Presence, nonces and unredeemed pairing
-codes remain process-local; no runtime or TaskHandle is reconstructed. Embedded
-`tasks.events` attaches a new feed to a task that is still live after a restart;
-the feed starts with the task's current state read back from the stores, after
-its pending plaintext approval request, and does not reconstruct earlier events.
+`openEmbeddedHost` of `@byok-sdk/host/node` keeps a Host in one SQLite file: devices with their
+capabilities, members, runs with their requests, the messages for the devices, the rows of the
+product, blobs, board items and truth records. The access of a device, its revocation and the
+replacement of a machine that pairs again work on the same directory of devices. Presence, nonces,
+drafts and pairing codes that nobody used stay in the memory of the process.
 
 File-backed SQLite has one owner: the actual database handle sets
 `PRAGMA locking_mode=EXCLUSIVE` before WAL initialization. A second open waits
 for the existing 5-second busy grace, then reports `SqliteOwnershipError`
-(`SQLITE_DATABASE_OWNED`). The lock lasts until `await server.close()` or process
+(`SQLITE_DATABASE_OWNED`). The lock lasts until `await host.close()` or process
 exit, including SIGKILL; no sibling ownership file or WAL shared-memory file is
 needed. External readers and writers must wait for the owner to close. Symlinks
 use SQLite's file identity; database files with multiple hard links are refused
 before open because their WAL paths cannot share recovery authority.
-`close()` is the only server shutdown API; the synchronous `stop()` is removed.
-The upgrade must stop all older owners and external SQLite connections before
-starting this owner, with no parallel sibling-lock path. Schema and wire formats
-were unchanged by the owner-lock refactor; see the schema version policy below and the server README.
 
-Schema v12 performs a fresh empty-DB cutover that replaces persistent activity
-logs and `approval_timeline_tail` with durable per-attempt `HeadApproval` rows
-in `extension_rows` (ADR-0019), bounded in-memory `LiveProgressBuffer` streaming
-(ADR-0018), unified inline `object_manifest.data` blobs (T39), reference-side
-`object_reference.content_type` (T42), and the Step 4 row tables (`runs`,
-`requests`, `queues`, `extension_rows`, `extension_places`, `actions`). Only
-newly created databases and existing v12 files are supported; older and unknown
-versions fail closed without adoption. There is no migration selector. Preserve
-an old database and explicitly choose a new state path and enrollment; never
-rewrite version markers or delete history to bypass the fence. Every required
-table, index, and trigger definition is checked on open; missing or modified
-authority is an error, not an empty state.
+The schema version is 13. A file of another version is refused with
+`SQLITE_SCHEMA_UNSUPPORTED` and stays as it is, and there is no migration: the Host takes a new
+path, and the devices pair again ([#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)). Every table,
+index and trigger is checked on open; one that is missing or changed is
+`SQLITE_SCHEMA_INVALID`, never an empty state. Do not change the version in a file or delete rows
+to pass this check.
 
-SQLite persists `HeadApproval` (`TaskApprovalStore` in `extension_rows` under
-`area = 'approvals'`, `key = taskId`) governed by the pure `@byok-sdk/kernel/approval`
-`decideHeadApproval` / `decideHeadApprovalWithHistory` kernel: at most one
-unresolved approval per active attempt, atomically closed on cancel, settle,
-retire, and abandon. Snapshots, host decisions (`tasks.approve` / `tasks.reject`),
-and `tasks.events` read this same durable authority without startup
-reconstruction or device resend. Live `task.progress` and plaintext
-`task.artifact` frames are held exclusively in process memory by
-`LiveProgressBuffer` (zero SQLite/Postgres writes; bounded per-task and
-process-wide LRU) and never survive process restart; readers resuming across a
-restart or buffer eviction receive a single `{ kind: 'error', reason: 'events_truncated' }`
-marker before continuing from durable state and newly arrived live progress.
-
-Receipts use tenant/key first-write-wins and have no TTL/deletion path; mailbox
-retention cannot remove the delivered/immutable/terminal facts. Receipt columns
-and composite primary key are validated on open. Capacity exhaustion is an
-error; deleting identity fences is not a quota strategy.
-
-Offer and terminal receipts hold wire bytes, and a wire v4 build reads only v4
-bytes. There is no receipt migration: a store a wire v3 build wrote is not
-supported, and a v4 deployment starts from a new store (owner decision,
-2026-10-27: no deployment holds wire v3 data). See
-[the wire v4 upgrade note](releases/925-wire-v4.md).
+A device or a product that repeats something finds what it did in the rows of the run, of the
+attempt and of the message. These stay after the content is gone, so a repetition starts nothing
+again. Rows hold messages as this wire version writes them, and a Host reads no other version.
 
 ### Bot turn outcome fragments and routine time points
 
-`@byok-sdk/wire` publishes the `bot-turn-outcome.v4` action fragments. Each
-fragment is a schema inside the result-document subset. The Host composes the
-final schema for one execution, fills every id `enum` (roster, slots,
-routines, threads, providers, time zones) and freezes it in the offer as
+`@byok-sdk/wire` holds the `bot-turn-outcome.v4` action fragments. Each
+fragment is a schema inside the result-document subset. The fragments are not
+public calls: for a turn of a Bot, `@byok-sdk/bot-collaboration` composes the
+final schema of one execution and freezes it in the offer as
 `terminalProjection: { mode: 'result-document', contract: 'bot-turn-outcome.v4', schema }`.
 The daemon validates the outcome against that frozen schema, as for every
 result document, and then runs the stateless rules of the `bot-turn-outcome.v4`
@@ -1040,25 +993,20 @@ the K7 cap. The bound is not always attained, and a schema can have no valid
 instance as large as its bound. A confirmable-action draft is a
 Host schema with a finite bound of at most 16 KiB in the same measure. This
 static budget is a product contract; K7 still rejects any oversized outcome at
-`submit_result`. New objects in one outcome use
-Host-offered `localId` slots, so references to them are enum members. Offered
-fragments are role-split: a `main` coordinator Turn receives routing and
-scheduling actions (`open_thread`, `message_thread`, `forward_to_thread` on
-non-forwarded owner `user` Turns, `ask_user`, routine actions, `react`, `retitle_thread`,
-`retarget_thread`, `status_note`), omits `open_thread` and `retarget_thread`
-when the available `providers` enum is empty (capped at `PROVIDER_ENUM_MAX = 16`,
-thread targets capped at `BOT_TURN_OUTCOME_LIMITS.threadTargetsMaxItems = 16`),
-and omits `continue_thread` and `confirmable_action`. A Main Bot on
-an owner-authority `main` Turn additionally receives `team_note`.
-A worker-thread Turn (`owner`, `bot`, `routine`, `watch`) receives
-`continue_thread` (self-continuation on the same thread and root, ADR-0083),
-`ask_user`, `confirmable_action`, `react`, and `status_note`,
-and omits `message_thread`, `forward_to_thread`,
-`retitle_thread`, and `retarget_thread`. A `watch` hit Turn receives only
-`ask_user`, optional `open_thread` (when `providers` is non-empty),
-`status_note`, and reply (ADR-059 D7).
-No role receives `resolve_thread`: only the owner and the Host's idle auto-close
-close a thread (ADR-057 D7).
+`submit_result`. `@byok-sdk/bot-collaboration` offers ids as text and not as an
+`enum`, so the schema of a role stays the same while a session goes on. Which ids
+exist stands in the message, and the Host checks them when it applies the
+outcome. A new object has a `localId` that the Bot chooses, and other actions of
+the same outcome can name it. The fragments are split by role. The main thread gets `ask_user`, `open_thread`,
+`message_thread`, `forward_to_thread`, `react`, `retitle_thread`,
+`retarget_thread`, `create_routine`, `update_routine`, `cancel_routine` and
+`status_note`. Every other thread gets `continue_thread` (more work in the same
+thread and root, ADR-0083), `ask_user`, `react`, `status_note`, and
+`confirmable_action` and `propose_rule` with a branch for each action that the
+product offers. A turn with the authority `outside` has the same schema, and the
+Host refuses everything in it but `ask_user`. A dream has no outcome. No role gets
+`resolve_thread` or `team_note`: only the owner and the Host close a thread
+(ADR-057 D7).
 The subset has no `pattern`, `uniqueItems` or `minProperties`, so the contract
 rules cover what the schema cannot say. They refuse model text that is blank
 after `trim()` (outside a confirmable-action draft); a repeated `ask_user`
@@ -1068,7 +1016,7 @@ an update that changes no field, and a schedule that
 `checkRoutineSchedule` refuses. Each issue names the rule and a JSON Pointer to
 the later repeat or the faulty item. The Host checks the rest, for example
 permissions, budgets, provider availability, archived Bots and occupied slots,
-when it applies an outcome, and reports a refused action in the next ContextPack.
+when it applies an outcome, and tells the Bot of a refused action in its next turn.
 
 v4 removes direct Bot management (`create_bot`, `update_bot`, `delete_bot`,
 #3021) and cross-Bot delegation (`delegate`, `cancel_delegation`, #3049 /
@@ -1076,27 +1024,19 @@ ADR-0083), adds single-thread `continue_thread`, and keeps the coordinator and
 thread actions of
 [K8 Bot threads](#k8-bot-threads-2712) (ADR-057 D5, ADR-064 D4):
 `open_thread` carries 1 to 4 closed items
-`{ localId, title, request, provider, reason }` (`localId` from Host slots
-`new_thread_1`..`new_thread_4`, `title` ≤ 80 code points, `request` ≤ 1 000,
-`provider` from the Host's currently available provider enum of at most
-`PROVIDER_ENUM_MAX = 16` entries, `reason` ≤ 80). `message_thread` (`main` only)
-carries 1 to 4 closed items `{ threadId, text }` (`threadId` from the `main`
-thread-overview enum of at most 16 entries, `text` ≤ 1 000). `forward_to_thread`
-(`main` on non-forwarded owner `user` Turns) carries 1 to 4 items
-`{ messageRef, threadId, note? }`: `messageRef` is from the Turn's own input
-ids, `threadId` shares the same ≤ 16 thread-overview enum, and `note` is at most
-300 code points (whole-message quote only; no excerpting). The protocol keeps
-the optional `resolve_thread` field (closed `{ threadId, evidence }` items with 1 to 3
-evidence entries, ADR-0082), but K8 offers
-it to no role and refuses any item a model returns with `not_own_thread`.
-`retitle_thread` (`main` only) carries 1 to 4
-items `{ threadId, title }` (`title` ≤ 80). `retarget_thread` (`main` only)
-carries 1 to 4 items `{ threadId, provider, reason }` (`provider` from the same
-≤ 16 provider enum, `reason` ≤ 80). `ask_user` (`single_choice`) requires
-`recommended` matching an option `id` and accepts an optional per-option
-`consequence` (non-blank, ≤ 200 code points). `react` carries 1 to 3 items
-`{ messageRef, emoji }` against up to 16 live human (owner `user`) input refs of
-the Turn's own thread, where `emoji` passes `isReactionEmoji` (one RGI emoji
+`{ localId, title, request, provider, reason }` (`title` ≤ 80 code points,
+`request` ≤ 1 000, `reason` ≤ 80, `provider` an id of a model that the message
+lists). `message_thread` carries 1 to 4 items `{ threadId, text }` (`text` ≤
+1 000), and `threadId` can be the `localId` of a thread in the same outcome.
+`forward_to_thread` carries 1 to 4 items `{ messageRef, threadId, note? }`: a
+whole message of the owner in this turn, with a `note` of at most 300 code
+points. `retitle_thread` carries 1 to 4 items `{ threadId, title }`, and
+`retarget_thread` 1 to 4 items `{ threadId, provider, reason }`. The wire keeps
+the optional `resolve_thread` field (`{ threadId, evidence }` with 1 to 3
+evidence entries, ADR-0082), which this SDK offers to no role. `ask_user`
+(`single_choice`) requires `recommended` matching an option `id` and accepts an
+optional `consequence` per option (non-blank, ≤ 200 code points). `react` carries
+1 to 3 items `{ messageRef, emoji }` for messages of the owner in this turn, where `emoji` passes `isReactionEmoji` (one RGI emoji
 grapheme of at most `REACTION_EMOJI_MAX_BYTES` = 32 UTF-8 bytes). `status_note` is optional non-blank text of at most 120 code points.
 `continue_thread` (worker threads only, ADR-0083) is a closed object
 `{ request }` where `request` is non-blank text of at most
@@ -1119,13 +1059,11 @@ object with each field's type, range and enum, so the schema refuses an
 out-of-range value. The field combinations, repeated weekdays and dates a month
 never has are contract rules (`checkRoutineSchedule`, #1375).
 
-Schema budget rule. `composeBotTurnOutcomeSchema` reports `not-subset`,
-`schema-over-budget` (the schema is above `RESULT_SCHEMA_MAX_BYTES`) and
-`over-budget` (the outcome bound is above `RESULT_OUTCOME_MAX_BYTES`) apart.
-The Host first offers only the fragments and objects that the execution needs.
-If the schema is still too large, the Host blocks the execution with a visible
-reason or runs a defined batch selection before the offer is frozen. It never
-removes authorized ids from an enum silently.
+Schema budget rule. `@byok-sdk/bot-collaboration` throws `OfferError` before the
+offer is frozen when the wire does not take the schema, for example when it is
+above 32 KiB of canonical JSON. A product narrows what a turn offers with
+`outcomeOffer` of its `Product`. No authorized value is removed from an `enum`
+silently.
 
 `@byok-sdk/wire` publishes `checkRoutineSchedule` and
 `nextRoutineOccurrence(schedule, now)`. `checkRoutineSchedule` refuses a
@@ -1148,55 +1086,23 @@ earlier instant. Resolution uses offsets within one day. It assumes a gap of
 at most one day and at most one offset change in that window. The functions
 read no clock and need full ICU time-zone data.
 
-K4, the daemon, the embedded server, the wake queue and the hosted cloud do
+The daemon, `Runs` and `App` do
 not interpret recurring schedules; they never call these functions. The one
 component that interprets a check calendar is `@byok-sdk/watch-worker`, inside
 the user's own Cloudflare Worker, for numeric watches under the rules of
-[Numeric watches](#numeric-watches-adr-059) (ADR-059). Host code calls the
-routine functions, on the device in Topology L, and passes only
-instants to `server.wakes.schedule`. They never pass null to it. Recommended wake key:
-`<routineId>:<version>:<t>`, where `version` and `t` are canonical decimal safe
-integers parsed from the right. An occurrence is identified by
-`(routineId, version, t)`; its trigger is decided once and stored. The Host
-offers time zones as an enum of canonical names, and the instant that the
-device Host computes is the one it schedules. A successor outside the wake
-limit stays in the Host outbox and is retried; a null successor is a visible
-stopped state, not a silent stop.
+[Numeric watches](#numeric-watches-adr-059) (ADR-059). Host code calls
+them through `Schedule` of `@byok-sdk/host`, on the device in Topology L. The Host offers time
+zones as an enum of canonical names. A null successor is a visible stopped state, not a silent stop.
 
-The K4 Host execution core (`@byok-sdk/host/node` / `@byok-sdk/host`) keeps a bounded diagnostic history of
-ignored routine wake deliveries in `LedgerState.ignoredWakes`: unknown keys,
-missing or inactive routines, and keys without a matching current reservation.
-The newest 128 observations contain only a timestamp, closed reason code and
-SHA-256 key digest, never the raw key or payload. This history grants no execution
-or deduplication authority; committed occurrence replay and current scan wakes
-keep their existing behavior. Non-current `host-scan:` keys use `stale_scan`.
-K4 also accepts Host-job routine definitions with registered synchronous
-or asynchronous handlers. Slot admission and pending work commit before the handler;
-its JSON summary and optional Agent intent commit atomically afterward. A summary-only
-result records an occurrence without an Agent execution. Failures retain pending work
-and reject the drain; recovery retries it with the same occurrence identity. External
-Host effects require occurrence-key idempotency across crashes. Pause/completed stop
-new slots, not admitted jobs. The core runs inside the Host; it is not an SDK scheduler.
-See the [K4 Host job contract](host-execution-core.md#host-jobs-and-execution-free-occurrences).
-K4 `updateRoutine` changes a routine version in place. The version must be
-`max(current, pending) + 1` with the same destination and Host job type, and an
-exact replay does nothing. The ledger keeps the current definition and one
-`pending` version; the Host service keeps the version history. The pending
-version replaces the current one when the routine is active, no occurrence of it
-is unsettled and no reserved old slot is due (the pure `versionSwitchDue`). While
-a version is pending, the old chain gets no new slot, and admitted work finishes
-with the version that admitted it. See
-[K4 routine versions](host-execution-core.md#routine-versions).
-K4 also accepts `hostOccurrence` routine definitions. A registered synchronous
-hook writes Host state in the transaction that records the occurrence: both
-persist or neither does, a replay does not call the hook, and a throw or a
-thenable rolls the occurrence back. The occurrence stays unsettled until the
-Host calls the exported `promoteOccurrence`, which adds intent
-`occurrence:<key>` to the FIFO, or `concludeOccurrence`. A newer slot makes a
-later promotion settle as `superseded`. `OutcomeTransaction.routines` runs
-`create`, `update` and `lifecycle` in the outcome commit with the same rules as
-the core methods. See
-[K4 Host occurrences](host-execution-core.md#host-occurrences).
+### Routines and rows with a time
+
+A routine is a row of the product. The row has the time (`due`) when somebody has to look at it,
+and the timer of the Host rings then. One step writes the row with the next time and submits the
+run of this time, with the planned time in the run id, so one planned time starts one run however
+often the timer rings. The Host stores no history of rings and has no definition of a routine: a
+definition that changes, a pause, missed times and work that overlaps are rules of the product.
+`@byok-sdk/bot-collaboration` has such rules for Bots. See the
+[Host guide](host-execution-core.md#6-routines).
 
 ### Numeric watches (ADR-059)
 
@@ -1389,42 +1295,42 @@ user's decision. The Bot never suggests subscribing.
 
 ### Watch plugin (ADR-059, ADR-063, ADR-0094)
 
-Price watches are a composable product plugin, not a K4 routine and not part of
+Price watches are a composable product plugin, not a routine and not part of
 `@byok-sdk/bot-collaboration` or `@byok-sdk/wire`. A Topology L Host that
 offers Cloudflare watches composes `@byok-sdk/watch-worker/contract` (neutral
 catalog, condition, schedule, draft schema and `watch-inbox.v1` parsers),
 `@byok-sdk/watch-worker/host` (Host-side rules, plugin-owned SQLite store at
 `watch.sqlite`, and crash-safe `createWatchHitController`),
 `@byok-sdk/watch-worker/inbox` (`WatchInboxReader`), and
-`@byok-sdk/watch-worker/custody` beside `BotCollaboration`. Hosts that do not
+`@byok-sdk/watch-worker/custody` beside the Bots. Hosts that do not
 mount the watch plugin carry zero watch code, zero watch tables, and zero
 dependency on `@byok-sdk/watch-worker`.
 
-The plugin attaches to `BotCollaboration` solely through plugin-neutral Host
-seams: lazy `contextSections(botId)` (injects the `watches` section into
-`ContextPack` only for Bots enabled by the owner), lazy `extraInstruction(botId)`
-(appends watch prompt guidance only for enabled Bots), `confirmableForBot(botId,
-base)` (adds per-Bot `watch_*` and `cloudflare_put_secret` branches only while
-the Worker connection is verified `connected` and `botId` is enabled),
-`connector.validateDraft(action, draft, botId, openCards)` (validates watch
-proposals against live in-transaction open cards and reservations),
-`connector.needsPrepare` / `connector.prepareCard` (defers pull-source cards
-through `PendingCard` to run live `/v1/dry-run` before staging), and
-`BotCollaboration.input(key, request, { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })`
-for independent hit Turns on `main`. A Bot outside the owner's enabled set sees
-a Host without watches (ADR-059 D14): no watch guidance, no ContextPack
-`watches` section, no `watch_*` branch and no Cloudflare branches; a `watch_*`
-proposal frozen before its Bot was turned off is refused `watch_not_enabled`.
-Hit Turns of its existing watches still run on `main`.
+The plugin uses only public parts of the Host (in the desktop app:
+`examples/desktop-bot-app/src/host/watch/`):
+
+- The `watch_*` changes and `cloudflare_put_secret` are actions of the registry.
+  The Bots that the owner enabled can propose them while the Worker connection
+  is verified `connected`.
+- A Bot reads its watches with the tool `list_watches` of a toolset of the Host.
+  Its messages do not hold them.
+- A hit is a `trigger` with the authority `outside` on the main thread, with a
+  request key of its own, so a repetition starts nothing. Such a turn can answer
+  and ask the owner, and work starts only after the owner answered.
+
+A Bot outside the owner's enabled set sees a Host without watches (ADR-059 D14):
+no guidance, no tool and no action. A `watch_*` card from before its Bot was
+turned off is refused with `watch_not_enabled`. Hits of its existing watches
+still arrive on its main thread.
 
 - **Records (`watch.sqlite`).** The plugin owns its own SQLite database
   (`watch_settings`, `watch_checks`, `watch_pending_writes`, `watch_cursors`,
   `watch_hits`); zero watch rows live in `bot-collaboration` or core Bot tables.
   `Watch { id, botId, version, config, state, createdAt }` has `state`
   `active`, `paused` or `removed`, with no standing watch thread. A Bot has at
-  most `BOT_WATCH_MAX` (8) non-removed watches, counting creates waiting in
-  `openCards` (pending dry-run `PendingCard`, pending confirmation cards, and
-  unsettled confirmed cards) (`watch_limit`). A removed row stays removed; a
+  most `BOT_WATCH_MAX` (8) non-removed watches. The Host checks it when the
+  change is carried out (`watch_limit`), so more cards than that can be open. A
+  removed row stays removed; a
   write with a version below the row's is ignored. Before calling custody to
   mutate the Worker, the Host records the intended write in
   `watch_pending_writes` and verifies Worker template compatibility via
@@ -1437,19 +1343,19 @@ Hit Turns of its existing watches still run on `main`.
   (ADR-058 D1, ADR-059 D9). The plugin provides `watch_create`, `watch_update`,
   `watch_pause`, `watch_resume`, `watch_remove` (draft schemas built from the
   catalog by `watchBranches` / `watchDraftSchemas`) and `cloudflare_put_secret`
-  through `confirmableForBot` only while the Worker is verified `connected` and
-  the Bot is enabled; non-watch Host confirmable branches (such as `create_bot`,
-  #3021) remain offered regardless of watch connectivity. `validateWatchProposal`
+  only while the Worker is verified `connected` and the Bot is enabled; other
+  actions of the Host (such as `create_bot`, #3021) stay offered without it.
+  `validateWatchProposal`
   runs `checkWatchConfig`, refuses `watch_secret_missing:<name>` for a required
   `source.secrets` entry not `in_worker` (optional rotation `previousSecret` is
   not required), refuses `watch_push_fanout_limit` when more than
   `WATCH_PUSH_FANOUT_MAX` (32) non-removed push watches would share one
   `(sourceId, params)`, and refuses `watch_not_found` for a watch the Bot does
-  not own. For a `do_alarm_pull` source, `needsPrepare` defers the proposal to
-  `PendingCard` and `prepareCard` runs `/v1/dry-run` once on the verified
-  Worker, persisting the `watch_checks` row with the pull preview and
-  `projectWatchUsage` estimate, or rejecting with `watch_dry_run_failed:<code>`
-  (`watch_dry_run_timeout`, `watch_unreachable`, `watch_upgrade_needed`). For a
+  not own. The card appears at once. For a `do_alarm_pull` source the Host then
+  runs `/v1/dry-run` once on the verified Worker, and the card shows the value of
+  now and the `projectWatchUsage` estimate. When the test read fails, the card
+  says so after the owner confirmed it (`watch_dry_run_failed:<code>`:
+  `watch_dry_run_timeout`, `watch_unreachable`, `watch_upgrade_needed`). For a
   `signed_vendor_push` source, the plugin skips `/v1/dry-run` without
   fabricating a reading and builds the card directly with the push endpoint
   path, verified secret readiness and `pushWatchCount`. A pause, resume or
@@ -1482,116 +1388,50 @@ Hit Turns of its existing watches still run on `main`.
   revalidated against current `watch_settings` and Bot liveness before their
   first Host admission attempt (`turn_attempt_started = 0`), while already
   attempted groups (`turn_attempt_started = 1`) replay idempotently on crash
-  recovery. For eligible groups, the controller calls
-  `BotCollaboration.input(turn_key, turn_request, { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })`
-  (autonomous priority behind owner input, bypassing input coalescing so every
-  group produces a durable Turn), commits `turn_id` and `turn_committed = 1`,
+  recovery. For eligible groups, the controller calls the `startBotTurn` of the
+  Host (a `trigger` with `turn_key` as its request key, so every group makes one
+  durable turn), commits `turn_id` and `turn_committed = 1`,
   and returns `{ ackThrough }` capped to the highest contiguous sequence whose
   hits are durably committed or terminally disposed. `WatchInboxReader`
   advances `POST /v1/inbox/ack` strictly to that contiguous watermark (and
   flushes later via `ackThrough(through)` once held hits commit), so held or
   unreconciled hits remain durably on the Worker without stalling other watches.
   The Turn request is rendered by `watchRequest` from the confirmed config, the
-  catalog and finite numbers/timestamps only. On `main` at `authority: 'bot'`,
-  the Turn can reply, `ask_user`, or `open_thread` (inheriting `authority: 'bot'`
-  and subject to ADR-058 `ask` confirmation cards for any external write).
-- **ContextPack & status.** For enabled Bots, `contextSections(botId)` adds a
-  `watches` section containing the connection, catalog sources and the Bot's
-  watches with run status from `/v1/status`; `extraInstruction(botId)` appends
-  the connection guidance. Run health, last check and next check appear in
-  `Settings › Connectors › Cloudflare` (`WatchService.view()`), not in
-  `bot-collaboration` core `threadStatus`.
-- **Topology H.** Topology H Hosts do not mount the watch plugin; when a
-  desktop Topology L Host exports for Topology H, the Host export refuses while
-  the watch plugin holds live watches, pending hits, pending checks, or pending
-  config writes with `watch_topology_unsupported`.
+  catalog and finite numbers/timestamps only. The turn has the authority
+  `outside`: it can reply and ask the owner.
+- **The list & status.** `list_watches` returns the connection, the catalog
+  sources and the watches of the Bot that asks, with their run status from
+  `/v1/status`. Run health, last check and next check are in
+  `Settings › Connectors › Cloudflare` (`WatchService.view()`), not in the
+  status of a thread.
+- **Hosted Hosts** do not mount the watch plugin.
 
-### K4 Host reply transaction
+### Runs of a Host
 
-The Host execution core exposes `consumeMessage` for the server's
-Agent message consumer. Admission checks the exact frozen tenant/device/Agent/
-context binding, then commits a synchronous Host `applyMessage` hook and a single
-execution-owned message-id/content-hash receipt with its projections. Exceptions
-and asynchronous hooks roll back. Accepted replay does not invoke the hook or
-recreate projections, including after generation advance; a first delivery for
-an old generation is refused. Explicit acknowledged-history compaction removes
-these receipts with executions; a retired task is then unknown. K8 uses this
-common admission while preserving its business reply arbitration and channel
-outbox. See [Host reply ingestion](host-execution-core.md#required-reply-ingestion)
-for legacy receipt validation and the external delivery idempotency boundary.
+`Runs` of `@byok-sdk/host` is the one way to give work to a device, for an embedded and for a
+hosted Host. The rules are the pure functions of `@byok-sdk/kernel/run` and
+`@byok-sdk/kernel/attempt`, the same as in byok-rust. The [Host guide](host-execution-core.md)
+says how a product uses them. The invariants are:
 
-### Embedded wake queue
+- **One commit.** A step writes the run, its queue, its attempt, the message for the device, the
+  blobs that are held, and what the product adds (`Join`, `Follower`) in one commit, or nothing.
+- **The product chooses the run id.** The same work under the same id is a replay, also after the
+  content is gone. Other work under that id is refused.
+- **One queue** for each device, Agent and home. The runs of a queue go one after the other.
+- **A run ends once.** A report that comes after the end changes nothing. A cancellation wins over
+  a report that comes later.
+- **A repetition is a new attempt** with its own id, `<run id>.<number>`, and never the same
+  attempt again. A decline is repeated only when the device says `retryable`, a failure only when
+  also the work allows it, and an interruption never.
+- **Times are data.** What has to happen at a time is stored with that time. The timer
+  (`Alarm`, or the alarm of a service) can ring late or twice.
 
-Only `@byok-sdk/host/node` (`createByokServer`) provides `wake: { consume(wake, signal) }` and
-`server.wakes.schedule/cancel/pending` (routine K2, ADR-038 decisions 5/6).
-Hosted cloud ports have no routine timer. Host-owned cron/periodic rules choose
-the next epoch-millisecond `availableAt`; SDK wakes are one-shot. Wake rows are in
-the SQLite file, under its EXCLUSIVE owner and coordinator, so they survive a
-restart.
+The message of an Agent that an offer asks for (`messageEgress`) goes to the consumer of the
+product, and its decision is stored once. See
+[the contract](hosted-host-contract.md#4-the-message-of-an-agent).
 
-`schedule({ dedupKey, availableAt, payload? })` returns `{ wakeId, accepted }`.
-The key contains 1–256 Unicode characters, `availableAt` is a nonnegative safe
-integer no more than 368 days in the future, and payload is an opaque string of
-at most 4 KiB UTF-8. Past times are immediately due. Invalid input throws
-`WakeInputError` with a closed code. An exact key/time/payload replay returns the
-original ID and `accepted: false`, including completed keys retained for seven
-days. Changed content throws `WakeConflictError`. No hook means schedule throws
-`WakeHookMissingError` without writing; reopening SQLite with queued wakes and
-no hook also fails inside the open transaction and releases ownership.
-
-One unref'd timer waits at most 60 seconds, then compares wall clock, so a
-forward clock jump or simulated sleep does not strand the earliest wake. An
-empty queue has no timer. Due wakes are delivered serially in `(next due time,
-wakeId)` order. The committed delivery count increments before calling the
-hook outside every storage/serialization tail; a hook can await schedule/cancel.
-`DueWake` preserves original availableAt and carries deliveredAt, delivery,
-wakeId, dedupKey and payload. pending returns queued/delivering records ordered
-by `(availableAt, wakeId)`, with delivery count and optional retryAt/lastError.
-
-A resolved hook marks done. Rejection records at most 1 KiB of UTF-8 error text,
-keeps availableAt unchanged, and retries after 60 seconds without an attempt
-limit. A delivery has a 60-second deadline: invalidate its token **before**
-aborting its signal, record the deadline rejection and continue the due batch.
-Later settlement of that token cannot change state. An uncooperative hook can
-overlap the same wake's redelivery; at-least-once and overlapping delivery require
-Host durable occurrence dedup. The Host hook records its decision, schedules the
-next wake and submits execution, then resolves; it must not wait for execution
-to finish. No late wake expires or is silently discarded; Host decides whether
-to skip work and resolves after recording that decision.
-
-cancel deletes only queued wakes. An in-flight wake returns false and is not
-interrupted; if that delivery rejects or times out, it still retries. Host must
-cancel again once queued, or record abandonment in the hook and resolve.
-`close()` synchronously rejects new wake calls with `WakeClosedError`, clears
-the timer and invalidates then aborts the current token. It drains accepted
-storage operations, never waits for the hook, then closes the composition.
-An unfinished row remains queued with its committed delivery number; restart
-redelivers with the next number, including after SIGKILL. delivering is an
-in-memory projection, not a second persisted state.
-
-The internal WakeStore collector removes only done rows strictly older than
-seven days, up to its positive limit per call. Server invokes it at startup,
-on schedule and after each delivery, bounded to 100 rows per call. No periodic
-idle collector or independent retention policy is added; #412 maintenance can
-call the same port. Real OS-sleep timing is not measured by the fake-clock test.
-
-Hosts can pre-persist one execution identity and pass caller taskId with an
-explicit device to ordinary/fresh-Agent dispatch. Concurrent same-id calls are
-excluded within one facade. The kernel readTaskOffer and facade tasks.offer
-validate the immutable single-commit executable offer receipt (failing closed on
-pre-single-commit receipts lacking atomic delivery provenance); tasks.get
-already includes canonical terminal results, tasks.cancel invokes kernel cancel.
-A duplicate dispatch remains a conflict and requires exact host-binding readback;
-missing authority is not success. No transport seq, recovered promise, consumer
-ACK or management HTTP endpoint is invented. Hosts separately persist cancellation
-intent and bind host-only message context. Offer acceptance commits attempt,
-receipt, optional sealed blob reference, and mailbox row in one transaction;
-transport or lost-response failures still require authoritative readTaskOffer
-readback. End-to-end consumer/provider recovery and Postgres generic receipt
-retention remain separate boundaries.
-
-This new persistence/API authority belongs to the 0.17.0 MINOR candidate and is
-not part of the published 0.16.0 contract. A version bump is not publication.
+A run ends without the device only by a cancellation before the claim, by its waiting time, or
+when the Host gives the work up.
 
 ## Tenant readiness observation
 
@@ -1608,26 +1448,26 @@ the optional unexpired presence facts (release, protocol versions, runtime and
 auth observations). Hosts therefore consume one projection rather than
 joining device and presence lists.
 
-The reference server uses this same presence store as its sole observation
+`openEmbeddedHost` uses this same presence store as its sole observation
 rule. Its TTL is `longPollHoldMs + 15_000` by default (65 seconds), and must
 outlast one held poll. Authenticated hello, accepted envelopes, poll starts
 and heartbeat publications renew the same lease. A transport renewal publishes
 with `minimumIntervalMs: 0`, which disables throttling in every presence store.
 The lease is then `now + TTL` on the store clock, also when that clock moved
 backwards, so a wall-clock rollback cannot fail an accepted envelope or a poll.
-`machines.list()` projects
+`App.listMachines` projects
 `connected` and live discovery facts plus durable identity, harness discovery, and
 the latest durable `capabilities` accepted from `conn.hello` (known `CapabilityFlag`
 values, omitted before the first handshake, #2471). All dispatches
 require an explicit `deviceId`; registered offline targets receive queued work,
-while unknown/revoked legacy targets fail with `device_not_found`. Presence
+while unknown and revoked targets are refused (`StoreNotRegisteredError`). Presence
 and advertised toolset inventories never gate dispatch; durable capabilities
 and the daemon's local acceptance remain the authorities.
 
 This is an SDK-owned observation projection, not a readiness claim or an
 execution, authorization, capability, scheduler, load, or admission gate.
-Hosts consume the aggregate; they must not re-join `listDevices()` and
-`listPresence()` or invent expiry/revocation semantics. Release identity comes
+Hosts consume the aggregate (`App.readTenantReadiness`); they must not re-join `App.listDevices` and
+`App.listPresence` or invent expiry/revocation semantics. Release identity comes
 only from U4a `localAgentRelease`; runtime version/auth fields are emitted only
 when a real local probe supplied them, and missing facts stay omitted.
 
@@ -1741,7 +1581,8 @@ One lifecycle owner per store sets autostart: `<storeDir>/service/lifecycle-owne
 names it (`cli`, `app`, ...). `install` claims it, `uninstall` releases it, and
 another owner's `install`, `repair` or `uninstall` throws
 `lifecycle_owner_conflict`. A Host that sets autostart with its own mechanism
-claims it with `claimServiceLifecycleOwner`. Every change of the record — a
+cannot record it: the SDK has no public call that claims the record without
+installing the service. Every change of the record — a
 claim, a same-owner service rename, a release, and `install`, `repair` and
 `uninstall` for their whole run — holds the cross-process `service-lifecycle`
 mutation gate, so it acts on the record it read and never on a successor's.
@@ -1753,14 +1594,10 @@ it once, before its `store` gates, so the order is always `service-lifecycle`
 then `store`. A held gate fails at once with `lifecycle_owner_busy`, without
 retry; the gate frees itself when its holder process exits.
 
-`inspectStoreServiceState(storeDir)` reads the lifecycle owner for an absolute
-store directory and queries that recorded service. It reports `running` if
-the manager or the store lock shows a live process. It reports `stopped` only
-when the manager confirms a stop or absence in the recorded registration and
-the lock is clear. Legacy records without enough manager identity yield
-`unknown` when there is no live evidence. This observation holds no reservation
-against a later start. A Host performing recovery must hold exclusive store
-ownership for its writes.
+A Host reads the state of its service with `status()` of
+`createService(definition)`; `byok-agent service-status` does so for the service
+of the CLI. That observation holds no reservation against a later start, so a
+Host performing recovery must hold exclusive store ownership for its writes.
 
 Under `--service` everything the daemon writes to stdout and stderr goes to its
 own log, `<logDir>/daemon.log`, rotated by size while it runs at
@@ -2025,22 +1862,15 @@ sees. Codex also requires 0.48.0 for toolset selection and 0.107.0 for
 `version_unsupported` refusal; there is no `'available'` upgrade state when the
 installed version already meets the minimum.
 
-Hosts can check OAR's suggested minimums for recent model support with
-`checkSuggestedRuntimeVersion`. The check accepts and returns SDK runtime IDs,
-including `agy` for the OAR manifest's `antigravity` entry. It uses the bundled
-`suggestedRuntimeVersions` snapshot by default. A Host can refresh on its own
-schedule from
-`SUGGESTED_RUNTIME_VERSIONS_URL`, validate the decoded JSON with
-`parseSuggestedRuntimeVersions`, and pass the resulting manifest to the check.
-The SDK computes this advice offline. The suggestion is informational and
-carries no authority over admission or local upgrade state.
-
-The Host can call `upgradeRuntime` explicitly against the SDK install root.
-For managed runtimes (Claude, Codex, DSH, OpenCode v2), the operation stages
-the npm `latest` release, probes its version and liveness, refuses to publish
-unless the probed version is `>= minimumVersion`, and publishes the result
-atomically. The daemon checks this managed copy before consulting PATH. AGY and
-Grok provide vendor upgrade instructions. Pi is distributed with the SDK.
+The SDK has no public call that upgrades a runtime or checks a newer suggested
+version. The detection of a runtime below its minimum version carries `upgrade`
+advice with the installed and the minimum version; the user upgrades the runtime
+with its vendor's installer. Pi is distributed with the SDK. With
+`DaemonConfig.runtimeInstallRoot` set, the daemon takes a managed copy of Claude
+Code, Codex, DSH or OpenCode under `<root>/runtimes/<id>` before any other
+executable. An upgrade with the vendor's installer does not replace a copy that
+an earlier release installed there: with the daemon stopped, remove that
+directory or leave `runtimeInstallRoot` unset.
 
 Minimum versions for Claude Code, Codex, Antigravity, DSH, Grok and OpenCode
 are `2.1.336`, `0.175.0`, `1.6.1`, `0.2.2-rc.1`, `1.0.112` and `1.19.5`,
@@ -2673,8 +2503,8 @@ dispatch to that message, with a required `totalMs` and a key for each timed
 phase that ran (`agentHomeWaitMs`, `messageHelperPreflightMs`,
 `resultHelperPreflightMs`, `toolsetProbeMs`, `runtimeLaunchMs`). The daemon
 observer's `claimed` and `failed` (`preClaim`) events carry the same object.
-It is telemetry for admission calibration, not task state: `TaskAttempt` does
-not store it and `TerminalResult` does not project it; a decline's timings are
+It is telemetry for admission calibration, not task state: no
+attempt and no result of a run has it; a decline's timings are
 read from the typed decline envelope.
 
 ### Terminal inference usage observation
@@ -2728,8 +2558,8 @@ whose request is D; every later call is an ordinary tool continuation.
 provider's whole prompt, cache reads and writes included. It is deliberately
 NOT `TerminalInferenceUsage`: that block stays telemetry, while this one is the
 evidence the Host checks its byte-bound ruling against — the Host, not the
-device, judges `initialPromptTokens > requestBytes + C`, and the cloud
-`TerminalResult` copies the block verbatim for it.
+device, judges `initialPromptTokens > requestBytes + C`, and finds
+the block unchanged in the stored terminal message.
 
 Two typed failures close the prepared lane, both non-retryable and neither
 accepted as success. They are classified from numbers only: no provider error
@@ -2778,8 +2608,8 @@ publishing a second `task.complete`, `task.fail`, or `task.cancelled`.
 A hosted Host can run a task whose task input, task output or both are sealed
 end to end. The categories are frozen on the offer as `sealing`
 ([protocol §2.5](./protocol.md#25-sealed-payload-v1-654-gated-addition)). A web client member
-seals the input before it calls `submitSealedAgentExecution` or
-`steerSealedTask`. The device opens it, runs the task and seals the output.
+seals the input, and the product gives it to `Runs.submit` or
+`Runs.steer`. The device opens it, runs the task and seals the output.
 The Host stores and returns the sealed members and the plaintext metadata
 next to them. It holds no scope key in plaintext, so it cannot open them.
 
@@ -2803,52 +2633,33 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
   plaintext. A sealed task streams no draft.
   [docs/migrations/1045-e2ee-v2.md](./migrations/1045-e2ee-v2.md) lists what a
   Host does to use v2.
-- `@byok-sdk/host/node` (`createByokServer`) has no sealed dispatch: it refuses `sealing` and
-  `sealed` with `coordination_input_invalid`.
+- `openEmbeddedHost` and a hosted Host take sealed work in the same way: `Runs.submit` with an offer
+  that has `sealing`, and `App.members` for the members and their keys.
 - The Host's truth route stores a `task.terminal` record as the product
   writes it and does not check sealing. A product that records a sealed
   task's terminal there must write sealed content only.
 - [security.md, Sealed tasks](./security.md#sealed-tasks) lists what a sealed
   task still shows the Host (for example the artifact name, the changed memory
   file paths and the model in `usage`) and what sealing does not protect.
-  `examples/hosted-bot-collaboration/src/sealed-zero-hit.test.ts` measures it:
-  a sealed task's content has zero hits in every store, object, log line and
-  observer call that the run writes. The same assertions also run on local
-  workerd through a Hyperdrive local connection string in
-  `examples/hosted-bot-collaboration-worker/src/sealed-zero-hit.test.ts`,
-  including the Worker's stdout/stderr. This local evidence does not replace
-  the real Workers + Hyperdrive deployment or device/browser matrix.
+  `packages/store/src/__tests__/hosted-sealed-inventory.test.ts` measures it on
+  Postgres and S3: a sealed task's content has zero hits in every row, object,
+  log line and observer call that the run writes. This local evidence does not
+  replace the real Workers + Hyperdrive deployment or device/browser matrix.
 
 ## Hosted task cancellation authority
 
-The hosted cloud exposes one tenant-scoped `cancelTask(taskId, reason?)`
-control-plane operation. Acceptance is durable and idempotent: the first call
-atomically records a cancellation tombstone and appends the existing frozen-v1
-`task.cancel` envelope to the target device mailbox. An unknown or cross-tenant
-task id fails closed. Retrying cannot change the first reason, timestamp, or
-mailbox delivery identity.
+`Runs.cancel(tenant, run, reason, now)` cancels a run in one commit, together with the message
+`task.cancel` for the device when it claimed the attempt. An unknown run and one of another tenant
+are refused. A repetition changes nothing, so the first reason and time stay.
 
-Both an unleased offer and a leased attempt move to `cancel_requested` on
-cancellation acceptance, while `readTaskResult` immediately reports the
-cancelled Host outcome (and an unleased offer envelope is suppressed from later
-long-poll delivery). The attempt remains `cancel_requested` until any
-admissible device terminal report (including `task.cancelled`, `task.decline`,
-an unclaimed `daemon_interrupted` `task.fail`, or a late `task.complete` or
-ordinary `task.fail`, with or without a claim as permitted by the attempt
-rules) or Host retirement (`abandonTask` / device revocation / supersession)
-settles it to `cancelled`, while preserving the authoritative cancelled Host
-outcome. Cancelling an attempt that has already settled without a Host
-cancellation fails closed with `task_already_settled`. The cancellation
-tombstone remains authoritative while a device is offline, so reconnect cannot
-claim or start cancelled work.
+Work that no device claimed ends at once, and its offer is not delivered any more, so a device that
+was away starts nothing. Claimed work is `stopping` until the device answers with any terminal
+report, or until the Host gives it up (`retire`, or the device is revoked). The run then ends as
+`cancelled`, whatever the report says: `Runs.terminal` keeps the report, and no product takes a
+result from it. A run that ended before the cancellation refuses it (`Ended`).
 
-Cancellation acceptance is also the product terminal-truth boundary. A
-concurrent or late `task.complete` receipt may be retained as raw audit evidence,
-but it cannot replace the cancelled result or create a review/board side effect.
-This does not add a second wire state or a process-kill API: `cancel_requested`
-is a hosted attempt-delivery state, while the existing client owns
-`Session.interrupt()` and the existing `task.cancel` / `task.cancelled` messages
-remain the only device protocol.
+This adds no second wire state and no API to kill a process: the existing client owns
+`Session.interrupt()`, and `task.cancel` and `task.cancelled` remain the only device protocol.
 
 ## Core pi runtime contract
 
@@ -2951,22 +2762,16 @@ Live progress and tool approvals follow two distinct authorities:
 - **Ephemeral live progress (ADR-0018)**: `task.progress` and plaintext
   `task.artifact` frames are never persisted to SQLite or Postgres and perform
   zero database writes on admission or duplicate replay (duplicate suppression
-  is tracked in bounded process-local memory). Embedded hosts buffer recent
-  live batches in process memory via `LiveProgressBuffer` (bounded to `16`
-  entries / `64 KiB` per active task and `16 MiB` / `4,096` tasks globally with
-  LRU eviction prioritizing closed tasks) and stream them through
-  `ByokServer.tasks.events` / `TaskHandle.events()`. Hosted `ByokCloud` relays
-  admitted live frames to `observer.onInboundCommitted` with zero DB writes.
-  Hosts that render timelines or todo progress fold `tasks.events` (or observer
-  frames) in memory; the retired persistent activity/timeline tables,
-  `timeline-fold/*`, `ByokCloud.readActivity`, `ByokCloud.readApprovalTimeline`,
-  `ByokServer.tasks.timeline`, `ByokServer.tasks.approvals`, and `todoProgress`
-  are removed.
+  is tracked in bounded process-local memory). The process of the Host that
+  receives them tells them to whoever watches the run there (`App.watch`), and
+  keeps the latest ones of the active attempt for a later watch: at most `16`
+  entries and `64 KiB` for a run and `16 MiB` for all runs.
+  The `observer` of `App` hears of each of them too. No timeline is stored.
 - **Durable head approval (ADR-0019)**: Tool approval coordination is governed
-  by the pure `HeadApproval` kernel (`decideHeadApproval` /
-  `decideHeadApprovalWithHistory` in `@byok-sdk/kernel/approval`), stored as one durable
+  by the pure `HeadApproval` kernel (`decide` /
+  `decide_with_history` in `@byok-sdk/kernel/approval`), stored as one durable
   row per attempt in `extension_rows` (`area = 'approvals'`, `key = taskId`)
-  and read via `ByokCloud.readApproval` or `ByokServer.tasks.approval(taskId)`.
+  and read with `Runs.approval`.
 
 ### Tool observation contract
 
@@ -3035,68 +2840,57 @@ area `'approvals'`), independent of ephemeral live progress streaming.
 
 ### Durable head approval authority (ADR-0019)
 
-Approval observations do not enter the live progress ring buffer; no
-`AgentEvent` carries an approval. Instead, `CloudStores` includes one required
-`approvals` port (`TaskApprovalStore` / `PostgresTaskApprovalStore`) backed by
-one durable row per attempt in `extension_rows` (`area = 'approvals'`,
-`key = taskId`). Transitions are decided by the pure `HeadApproval` kernel
-(`decideHeadApprovalWithHistory`) inside one store transaction with the attempt
-row, tracking the active waiting request (`PendingApproval`), settled verdicts
-(bounded history `MAX_SETTLED_APPROVAL_HISTORY = 128`), and idempotent replay
-by `approvalId`.
+An approval is no `AgentEvent`. It is one durable row per attempt in `extension_rows`
+(`area = 'approvals'`, the key is the attempt). The pure rules (`decideHeadApprovalWithHistory`)
+decide each step: the request that waits, the verdicts (a history of at most
+`MAX_SETTLED_APPROVAL_HISTORY = 128`), and a repetition by `approvalId`.
 
-`ByokCloud.readApproval(tenant, taskId)` and `ByokServer.tasks.approval(taskId)`
-return the durable `TaskApprovalRecord` (`pendingApproval(record)` projects the
-currently waiting approval, if any). Wire v4+ requires a non-empty `approvalId`
-on `task.await_approval`, and the persistence authority rejects empty or
-whitespace-only IDs as well as summaries exceeding 16 KiB of UTF-8 data. A
-task's `HeadApproval` closes atomically in the same store transaction as the
-attempt write that first closes output (first terminal, accepted Host
-cancellation, abandonment, or device retirement); later approval requests or
-resolutions are refused fail-closed (`task_settled_by_cloud`), and a closed
-head approval can no longer be decided.
+`Runs.approval(tenant, attempt)` gives the approval that waits, if there is one, and
+`Runs.decideApproval` stores the decision with the message for the device. The Host refuses an
+`approvalId` that is empty, blank or longer than 200 characters, and a summary of more than 16 KiB
+of UTF-8. With the end of the output of an attempt (its terminal, a cancellation, or the Host gave
+it up) nobody can decide any more, and later requests of the device are refused.
 
 ### Ephemeral live progress streaming (ADR-0018)
 
 `task.progress` and plaintext `task.artifact` frames carry typed
 `AgentEventOrUnknown` batches and plaintext artifacts without persisting any
-rows to SQLite or Postgres (including zero writes to `inbound_dedup`; duplicate
-live envelopes are suppressed in bounded process-local memory).
+rows to SQLite or Postgres (duplicate
+live envelopes are dropped by bounded process-local memory).
 
-Output admission closes at the attempt's first terminal or accepted Host
-cancellation (including on a claimed task): later `task.progress` and plaintext
-`task.artifact` frames are refused with `task_settled_by_cloud`.
+The output of an attempt ends with its terminal or with a cancellation (also of claimed work):
+later `task.progress` and plaintext `task.artifact` frames are refused.
 
-A task events wake hints that a task's durable state, `HeadApproval` row, or
-in-memory `LiveProgressBuffer` changed, after the commit/append and with no
-content: it names only the tenant and task, and a reader re-reads the sources.
-The embedded SQLite stores and `LiveProgressBuffer` signal `taskEventsWake`.
-Postgres emits the hint through `0001_schema.sql`'s triggers on `task` and
-`extension_rows` (`area = 'approvals'`), while a Postgres Host injects
-`createInProcessTaskEventsWake` so a commit on another instance reaches a
-reader within `fallbackMs` (5 seconds by default) (#1113 A4).
+`App.watch(tenant, run)` shows the state of a run, the approval that waits, and the output, until
+the run ends:
+
+- `run` comes first and after each change. One that lasted only a moment can be left out.
+- `output` is a `task.progress` or `task.artifact` as the device sent it. Only the process that
+  received it can show it. A sealed one stays sealed.
+- `approval` is the tool approval that waits, and `null` when it waits no more.
+- `missed` counts older outputs that were dropped, because the reader is slow or came late.
+- The end of the run comes after all output that this process has, and nothing follows it.
+
+A watch hears at once of what its own process wrote, and reads again every `rereadMs` (5 seconds by
+default) for the rest. An interrupted watch is started again: it begins with the stored state and
+the latest output. There is no cursor.
 
 Unknown event types retain their original event index and render as neutral
 placeholders. Known but malformed variants fail closed. Each `progress.text`
 remains an ordered fragment; consumers may group adjacent fragments for display
-but never fabricate canonical assistant message boundaries. Truncation
-(`events_truncated`) is user-visible state, not a logging detail a UI may hide.
+but never fabricate canonical assistant message boundaries. Output that is missing
+(`missed`) is user-visible state, not a logging detail a UI may hide.
 
 ### Host and scale boundary
 
-The SDK cloud does not expose a device-authenticated browser GET for live
+The Host does not expose a device-authenticated browser GET for live
 progress or approvals. A consuming host BFF resolves the SaaS user and tenant,
-reads durable `HeadApproval` via `ByokCloud.readApproval(tenant, taskId)` and
-relays live progress from `observer.onInboundCommitted`, applies content and
+reads `App.watch` or `Runs.approval`, applies content and
 secret redaction, then serves its own browser API or stream. Raw tool input and
 output never gain browser authority from possession of a device credential.
 
-The embedded server's `tasks.events` reads canonical durable task state and
-`HeadApproval` alongside the process-local `LiveProgressBuffer` (see
-[Embedded per-task event feed](#embedded-per-task-event-feed)). Because live
-progress never writes to the database, 10x progress volume produces zero hot-row
-contention in SQLite or Postgres.
-or a general-purpose UI runtime framework.
+Because live progress never writes to the database, more progress causes no contention on the rows
+of SQLite or Postgres.
 
 ### Device assertion exchange for durable connector binding
 
@@ -3117,11 +2911,11 @@ not claim to revoke or delete an already established provider credential.
 
 ### Task-scoped tool authority (`byok-task-assertion-v1`)
 
-An embedded Host can use the task ID returned by `verifyHostMcpTaskAssertion`
-to read the [in-process task MCP observation index](#in-process-task-mcp-observation-index).
+An embedded Host can use the `taskId` returned by `App.verifyTaskAssertion` of
+`@byok-sdk/host` to read the [in-process task MCP observation index](#in-process-task-mcp-observation-index).
 For a Host-reserved toolset attached locally through
 `DaemonConfig.readerToolsetDefaults` (which does not appear in wire
-`requiredToolsets`), `verifyHostMcpTaskAssertion` accepts
+`requiredToolsets`), `App.verifyTaskAssertion` accepts
 `readerDefaultToolset: true` on `VerifyHostMcpTaskAssertionInput`: it requires
 the frozen offer to carry `homeAccess: 'memory-reader'` and fails closed on
 writer offers with `toolset_not_offered`; when `readerDefaultToolset` is
@@ -3203,7 +2997,7 @@ them in its optional `requiredSkills` field: 1–16 unique logical `SkillId`
 values (`1–128` characters, `/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u`, the same
 vocabulary as `ToolsetId`). The field is a gated wire addition: the server and
 hosted cloud send it only to a device that durably advertises `skill-selection`
-and refuse the task before attempt or mailbox creation otherwise. Sealed offers
+and refuse the run before anything is stored otherwise. Sealed offers
 keep `requiredSkills` visible in plaintext and still require `skill-selection`.
 
 In v1 the wire carries no `configuredSkills` inventory on `conn.hello` or
@@ -3293,344 +3087,129 @@ so are the skill packs that a Host published and a device installed.
 
 ### K8 Bot skills
 
-In `@byok-sdk/bot-collaboration`, `BotProfile.skills` is Host-owned only (Main
-Bot LLM actions do not gain a `skills` field). When assembling a task offer, a
-model template's `requiredSkills` and the Bot's `skills` merge as a
-deduplicated union with template entries first; a merged list above 16 ids is
-refused.
+The skills of a Bot belong to the Host: `Product.place` returns them as
+`Place.skills`, and a Bot cannot change them. They go into the offer as
+`requiredSkills`. A change starts a new session in every thread of the Bot.
 
 ### K8 Bot threads (#2712)
 
-[ADR-057](adr/ADR-0057-bot-threads.md) (with [ADR-046](adr/ADR-0046-bot-shape-agent-unit.md),
-[ADR-064](adr/ADR-0064-model-profiles-and-provider-selection.md),
-[ADR-058](adr/ADR-0058-external-effect-tools.md),
-[ADR-059](adr/ADR-0059-watch-triggers.md) and
-[ADR-0083](adr/ADR-0083-remove-cross-bot-delegate.md), revised under #2856 and #3049) is the decision
-record. One Bot maps 1:1 to one Agent home, one persona, one long-term memory
-(`MEMORY.md`, `notes/`) and one writer, while running multiple task threads in
-parallel as `memory-reader` workers:
+`@byok-sdk/bot-collaboration` runs Bots over the runs of a Host. Its rules are
+those of `byok-bot-collaboration` in byok-rust
+([ADR-0094](adr/ADR-0094-align-with-rust.md)). The
+[package README](../packages/bot-collaboration/README.md) says how a Host uses
+it, and the doc comments of `packages/bot-collaboration/src/rules/` are the
+exact rules. The reasons are in [ADR-057](adr/ADR-0057-bot-threads.md),
+[ADR-046](adr/ADR-0046-bot-shape-agent-unit.md),
+[ADR-058](adr/ADR-0058-external-effect-tools.md) and
+[ADR-0083](adr/ADR-0083-remove-cross-bot-delegate.md).
 
-- **Three-tier division.**
-  - **`main` (coordinator)**: each Bot has exactly one `main` thread
-    (`mainThreadId(botId)`), created with the Bot and never closed. It is the
-    Bot's sole daily conversation writer (sharing the single-writer home rule
-    with dreaming and persona projection). It communicates with the user,
-    decomposes work, chooses a `provider` to open worker threads, routes user
-    messages to threads, receives thread reports and writes long-term memory via
-    `memory_save`. It keeps read-only tools and scheduling/routing actions only,
-    omitting `confirmable_action` and `continue_thread`. Coordinator
-    eligibility is declared by `RuntimeAdapterDescriptor.coordinator`.
-    For offers carrying `coordinator: true`, `'tools-off'` adapters (Claude
-    Code, ordinary Pi, Codex, and `agy` on macOS) disable native
-    file-write/shell tools and restrict MCP/connector servers behind a read-only
-    `McpLoopbackGateway`; `'prompt-only'` adapters (`agy` on Linux and Windows)
-    rely on coordinator prompt, skills and post-run `agentHomeMemoryChange`
-    audit; runtimes without `coordinator` cannot serve as `main` (ADR-057 D2,
-    ADR-064 D6).
-  - **Worker threads (non-`main`: `owner`, `bot`, `routine`,
-    `watch`)**: one thread per task, running **in parallel** as
-    `homeAccess: 'memory-reader'`, resuming sessions across Turns in a pinned
-    `<home>/.byok/runs/<taskId>/` run directory, with write access to Bot
-    resource folders and all Bot-enabled execution tools (`agent-browser`,
-    `cua-driver`, `cf` CLI, shell, enabled MCP connectors) under per-tool
-    permissions (ADR-058). Each thread independently binds its selected
-    `provider` (runtime and model; ADR-046 D2, ADR-064). System prompts split by
-    role into coordinator (`main`) and worker-thread prompts.
-  - **K8 / Host (single source of truth)**: owns thread records, two-way
-    mailbox, per-thread single-active ordering, Bot and device concurrency
-    slots, pure status derivation and provider re-validation. Core K4 does not
-    know about threads: it serializes writers per Agent and dispatches all
-    eligible `memory-reader` intents (`fifoHeads`), and the hosted example's
-    lock likewise serializes writers only. Each Bot manages only its own
-    threads; cross-Bot collaboration happens at the Host layer via desktop BBS
-    groups and explicit forwards (ADR-0080, ADR-0083).
-- **Host base instruction (#2922).** Every frozen Bot Turn instruction is the
-  role prompt, then the `instruction` of the Bot's execution template (the
-  Host's base instruction, such as how its product presents answers), then
-  `Request:` and `ContextPack:`. It applies to `main`, worker threads, watch
-  hits on every runtime. The Host admits only text there, and
-  construction and `setModels` refuse a template whose instruction would leave a
-  Turn over `instructionMaxBytes`. `host-kit` `botTurnInstruction`
-  takes the same `hostInstruction`.
-- **Thread record and root inheritance.**
-  `Thread { id, botId, title, origin, state, lastTurnOrdinal, provider?, reason?, session?, parentThreadId?, createdAt, closedAt? }`,
-  with non-blank `title` (≤ 80 code points), `origin` one of `main`, `owner`,
-  `bot`, `routine` and `watch`, `state` `open` or `closed`, and
-  `ThreadSession { provider, runtimeId, profileRevision, sessionRef }`. Every
-  Turn gets an immutable `threadId` and a 1-based `ordinal` at insert.
-  The thread's `lastTurnOrdinal` keeps increasing through retention. Every
-  terminal path writes ledger commit sequence `endSeq` and Host clock timestamp
-  `endedAt`. New roots start on `user`, `routine`, `watch`,
-  owner-forwarded Turns and an `answer` that the owner gave. An `answer` that an
-  expiry default gave keeps the root and the authority of the Turn that asked,
-  and is not an owner input. `continuation`,
-  `action_result`, `thread_open`, `thread_report`, `thread_message` and
-  Bot-forwarded Turns inherit root (`thread_report` debounce and coalescing are
-  strictly per `(botId, root)` so different roots never merge). There is no
-  default thread: `input(key, input, { threadId, authority? })` (owner authority,
-  or `bot` for text that the Host wrote itself), `inputRoot(key, { threadId })`
-  and `forward(ref, { botId, threadId, ... })` require an explicit `threadId`
-  (IM adapters route to `main` explicitly).
-- **Resource folders and memory isolation.** Bot resource folders are passed per
-  reader offer via `DaemonOfferOptions.resourceFolders` (up to 32 entries of
-  `{ path, access: 'read' | 'write' }` with absolute paths outside the Agent
-  home) on adapters declaring
-  `RuntimeAdapterDescriptor.readerResourceFolders: true` (Claude Code via
-  `--add-dir`, Codex via `workspace-write` writable roots and
-  `additionalDirectories`, ordinary Pi via its internal reader home guard, and
-  agy using the first writable Git worktree in Host order as its primary `cwd`,
-  else the run directory, with every other writable folder passed through
-  `--add-dir`, which is no filesystem boundary and cannot revoke a folder;
-  non-reader, prepared or non-supporting adapters decline before claim with
-  `unsupported_input`). Uploaded files share a read-only resource directory.
-  A read-only entry uses its source directory. Runtimes receive only writable
-  roots natively, so the daemon names the admitted read-only folders (canonical
-  paths, as one JSON line) before the instruction of every reader Turn,
-  resumes included; the model finds uploaded files there without the
-  conversation naming their path. When a writable resource folder
-  is a Git repository, the daemon
-  creates one detached Git worktree per repository inside the thread run
-  directory at `<runDir>/.byok-resource-worktrees/<sha256(source)>` (with
-  `core.hooksPath` disabled), reuses it across session resumes and reclaims it
-  under the idle Agent-home lease after unpinning
-  (`reclaimReleasedReaderWorktrees`), returning deliverables via branch or
-  report; for non-Git folders, `main`'s prompt dispatches at most one mutating
-  thread at a time with no hard file lock.
-  Worker reader offers omit `memory_save` and keep the Agent home read-only via
-  runtime sandboxes on Claude Code and Codex, the internal Pi reader guard on
-  ordinary Pi, and post-run audit on agy.
-  `agentHomeMemoryChange` is audit-only: `reader-attributed` never fails the
-  Turn; it attaches a `memoryWarning` fact alongside thread status and reports
-  to `main`. Facts meant for long-term memory go in thread reports so `main`
-  decides whether to call `memory_save`.
-- **Cross-Turn session resume and pinning.** `Thread.session` is written at Turn
-  terminal sync; subsequent Turns on non-routine threads compare
-  `Thread.session` (`provider`, `runtimeId`, `account`, `profileRevision`) against the next
-  offer before freezing. Resumed Turns pass `sessionRef` so the daemon reuses
-  the reader handoff and `<home>/.byok/runs/<taskId>/` run directory, and send
-  an incremental ContextPack (new turns, cards and questions since the previous
-  ended Turn; home memory files are always read live). Breakpoints split into
-  two paths (ADR-057 D4):
-  1. **K8-visible breakpoints go straight to `fresh`**: when provider
-     (`retarget`), runtime (`runtime_changed`), account (`account_changed`,
-     ADR-066) or Bot `profileRevision` (`profile_changed`) changed, K8 offers `session: { mode: 'fresh' }`
-     directly and records `sessionReset`. A close moves `Thread.session` into
-     the close's `ThreadCleanupIntent`, so the first offer after `reopenThread`
-     is `fresh` and records `sessionReset: 'reopen'`; later offers resume
-     normally. A late terminal of a Turn in a close's `waitingTurnIds` records
-     its `sessionRef` on that cleanup only, never on the reopened thread.
-  2. **Device-side resume decline (`reader_session_unavailable`)**: when the
-     daemon declines a resume offer with non-retryable
-     `code: 'reader_session_unavailable'` (`AgentHomeReaderRunMissingError`,
-     `AgentSessionHandoffMismatchError`, an agy session whose recorded
-     `runtimeCwd` differs from the projected first Git write folder, or a
-     session whose recorded `withoutAsking` differs from the user's present
-     choice), both local K8 and the hosted example
-     (`retryDeclinedResume`) clear `Thread.session`, restore consumed rejected
-     actions, record `sessionReset: 'resume_failed'` and resubmit the Turn once
-     as `fresh` under intent key `<turnId>:fresh` (`turnIntentKey`); sync,
-     cancellation, outcome application and status follow the replacement, and
-     the Turn fails only if that fresh replacement fails.
-  Routine occurrences (both plaintext and sealed) always start with
-  `session: { mode: 'fresh' }`; existing plaintext routine threads receive
-  `ContextPack.threadDigest` with no `sessionReset`. Any fresh Turn on an
-  existing thread carries `ContextPack.threadDigest` (`conclusions` from recent
-  ended Turns and `openItems` from unanswered questions and pending/running
-  cards). K8 pins active thread sessions via
-  `Daemon.pinReaderSessions(agentRef, sessionRefs)` (up to
-  `BOT_ACTIVE_THREADS_MAX = 16`, strictly below the 32-run / 7-day retention
-  cap) so cleanup skips pinned run directories; closing or auto-closing tracks
-  unpinning and worktree cleanup through durable `ThreadCleanupIntent`
-  (`waiting_turn` while a submitted Turn is still running, transitioning to
-  `ready` once settled; consumed via `readyThreadCleanups()` and
-  `completeThreadCleanup()`). Context compaction is handled
-  natively by each runtime with no Host turn limit. Only adapters declaring
-  `readerResourceFolders: true`, `capabilities.resume: true` and
-  `!capabilities.durableLane` (non-durable Pi, Claude Code, Codex, agy)
-  enter the executor whitelist; durable Pi, dsh, Grok and OpenCode v2
-  are excluded.
-- **Concurrency, slot reservation and writer projection drain.**
-  - K8 enforces per-thread single-active execution (submitting a thread's next
-    Turn only after its previous Turn settles) so a session is never resumed
-    concurrently.
-  - Defaults: per-Bot concurrent worker Turns `BOT_THREAD_CONCURRENCY = 8`;
-    daemon per-home reader cap
-    `DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME = 8` (matched to
-    `BOT_THREAD_CONCURRENCY`); device concurrency `DEVICE_CONCURRENCY = 16` /
-    `DEFAULT_MAX_CONCURRENT_TASKS = 16` (user-adjustable in Settings); active
-    threads cap `BOT_ACTIVE_THREADS_MAX = 16` (counting only `working`,
-    `waiting` and `needs_you` threads); `MAIN_RESERVED_SLOTS = 1` reserved at
-    device level for any `main` Turn (owner input or report Turn), which
-    worker-thread Turns never consume.
-  - No account-level concurrency cap is enforced: `main` balances across
-    providers using quota summaries and active-run counts, while runtime quota
-    failures mark the provider `exhausted` immediately (ADR-064 D5).
-  - Excess worker Turns stay unsubmitted with status `waiting`
-    (`concurrency_full`). Reader intents enqueue with single-attempt K4 retry
-    (`retry: { maxAttempts: 1, delaysMs: [], retryFailures: false }`). K8 never
-    relies on daemon `agent_home_reader_busy` as a queue; encountering it is
-    audited as a Host defect.
-  - When a persona projection is pending for a Bot, K8 pauses submitting new
-    worker-thread Turns for that Bot until running readers finish so persistent
-    readers cannot starve projection.
-  - Coalescing keeps one open `InputBatch` per `(botId, threadId)` with `busy`
-    computed per thread (`main` busyness depends only on `main`). Within a
-    thread, owner input queues ahead of autonomous Turns (`thread_open`,
-    `thread_message`, `forward`, `routine`, `watch`) without
-    interrupting a running Turn.
-- **Two-way mailbox and automatic routing.**
-  - Star topology: worker threads never message each other directly; cross-thread
-    coordination goes through `main`.
-  - Thread → `main` report inbox: when a worker Turn ends in
-    `ready_for_review` or `needs_you` (including failure or
-    `provider_exhausted`) or triggers `memoryWarning`, K8 appends an immutable
-    report `{ threadId, status, reason, summary, turnId, root, authority }`
-    (`summary` snapshot ≤ 300 code points, independent of Turn retention) to
-    `main`'s inbox. `status_note` updates the overview without creating a report
-    or Turn. Reports debounce for 3 seconds (`THREAD_REPORT_DEBOUNCE_MS`) and
-    coalesce strictly per `(botId, root)`: at most one undispatched
-    `source: 'thread_report'` Turn exists per `(botId, root)` (taking the lowest
-    `authority`), and reports from different roots never
-    merge. An undispatched owner `user` Turn on `main` consumes pending reports
-    of its own root only (marking any undispatched same-root `thread_report`
-    Turn delivered); pending reports from other roots remain unconsumed, appear
-    read-only via `latestReportSummary` in `main`'s `threads` overview, and
-    materialize their own `thread_report` Turns once their debounce elapses.
-  - `main` → thread: `message_thread` (`source: 'thread_message'`,
-    `authority: 'bot'`, background Turn, not re-forwardable) relays instructions
-    or context; `forward_to_thread` quotes whole owner inputs with optional
-    `note` (never excerpting, preserving `min(forwarder, author)` authority).
-    `ask_user` and confirmation cards belong to the initiating worker thread and
-    notify `main` via report so `main` surfaces them with a thread link.
-  - Deterministic routing dispatches direct thread input, `@thread`, question
-    answers and report replies to their target thread. Remaining owner input to
-    `main` is routed by `main` using its ContextPack `threads` overview (all
-    `needs_you` threads plus most recently active open threads, up to 16
-    entries — shared with `BOT_ACTIVE_THREADS_MAX` and shared target enum for
-    `forward_to_thread`, `message_thread`, `retitle_thread` and
-    `retarget_thread`; each entry holds title, status/reason, opening
-    request, latest report summary and current `provider`, trimming summaries
-    first under budget). Multi-topic owner messages are forwarded whole with a
-    per-thread `note` or paraphrased via `message_thread` (never excerpted).
-    Ambiguous messages use `ask_user` (`single_choice` over candidate threads
-    plus opening a new thread, with required `recommended` and optional
-    `consequence`). Every dispatch replies in `main` with a link to the target
-    thread.
-- **Owner API and thread actions.**
-  - `openThread(botId, { requestId, title, provider? })` idempotently creates an
-    `owner` thread without inserting a Turn (defaulting `provider` to the first
-    entry in the Bot's effective available enum by user priority order).
-    `closeThread(threadId)` applies the ADR-057 D7 disposition (queued Turns
-    cancelled; running Turn finishes while new Turns, threads, messages and
-    forwards are refused `thread_closed`; running external-effect cards abort
-    via `cancelCard` as outcome unknown; pending cards expire; unanswered
-    questions close; open `InputBatch` drops with visible refusal;
-    `action_result` is recorded without starting a Turn; the thread's session
-    moves to the cleanup, so its pin is released and any thread git worktree is
-    cleaned up). `main` refuses `closeThread`
-    with `main_thread` and active routine threads refuse with `routine_open`. `reopenThread(threadId)`
-    restores `open` and restarts the idle clock; the next Turn starts a fresh
-    session with `sessionReset: 'reopen'` and a `threadDigest` built from the
-    Turns the closed thread retained (its last `contextTurnLimit` ended Turns,
-    after any `thread.clear`). The desktop composer stays on a closed thread:
-    an owner message runs `thread.reopen` and then `thread.send` as two owner
-    commands, while other K8 input to a closed thread stays refused
-    `thread_closed`.
-    `renameThread(threadId, title)` renames non-`main` threads.
-    `markThreadViewed(threadId)` records the ledger sequence compared by
-    `ready_for_review`; the view that moves a thread from `ready_for_review` to
-    `idle` starts its idle clock, and views of an idle thread never restart it. `forward(ref, { botId, threadId, note?, body? })` quotes
-    one message by reference `forwardedFrom { turnId, inputId? }`, deduplicated
-    per `(ref, thread)` (forwarding a Bot reply verifies `contentHash` and runs
-    at `bot` authority).
-  - Split per-root budgets: `open_thread` at most 4 per root
-    (`THREAD_OPEN_LIMIT = 4`, `thread_budget_exhausted`), `message_thread` at
-    most 8 per root (`THREAD_MESSAGE_LIMIT = 8`,
-    `thread_message_budget_exhausted`), `continue_thread` at most 4
-    per thread (`THREAD_CONTINUATION_LIMIT = 4`) and 16 per root
-    (`ROOT_CONTINUATION_LIMIT = 16`) with a user-adjustable per-root cost and
-    duration budget (`BotOptions.rootBudget` / `BotCollaboration.setRootBudget`;
-    `RootBudgetPolicy { maxCost?, maxDurationMs? }`; default
-    `DEFAULT_ROOT_MAX_DURATION_MS` = 2 h, no cost cap; refusal
-    `budget_exhausted`, ADR-0083); `forward_to_thread` is bounded by 4 per
-    owner Turn without spending `open_thread` budget; active-thread cap refusal
-    uses `bot_active_thread_limit`; unavailable provider refusal uses
-    `provider_unavailable`.
-  - `react` is offered whenever the Turn's thread has live human (owner `user`,
-    non-forwarded) inputs, enumerating up to 16 newest `messageRef`s
-    (`REACT_TARGETS_MAX`, excluding cleared turns in external history mode).
-    Reactions apply at Turn end into
-    `ThreadsState.reactions[reactionMessageKey(ref)]` in insertion order
-    (idempotent add, at most 3 per Turn and 8 per message
-    `REACTION_MAX_PER_MESSAGE`; refusals `not_reactable`, `invalid_emoji`,
-    `reaction_limit`, `thread_closed`), append `[reacted: …]` in
-    `ContextPack.history`, and drop with Turn retention.
-  - History, `Rejection`, questions and cards are isolated per `(botId, threadId)`;
-    an external `history` port reads `{ botId, threadId, turnId }` and rejects
-    cross-thread rows; a new `bot` thread's first Turn carries up to 8 recent
-    Turns from its opener as `background` (trimmed first).
-- **Status and lifecycle.** Pure `threadStatus(thread, facts)` and
-  `BotCollaboration.threadStatus(threadId, viewer?, runtime?)` compute
-  `resolved` > `needs_you` > `working` > `waiting` > `ready_for_review` > `idle`
-  with a structured reason and side-by-side facts (`unread`, `memoryWarning`,
-  `sessionReset`, all omitted on `resolved`); status is never stored or cached.
-  `needs_you` covers unanswered `ask_user`, pending cards, live tool approvals
-  (`{ kind: 'tool_approval', taskId, approvalId }` from `pendingApprovalId` on a
-  running reader Turn), `blocked` Turns, `provider_exhausted`, and `failed`
-  (last ended Turn failed with no later success; owner-cancelled Turns with
-  `cancelReason !== 'expired'` return to `idle`). `working` covers running Turns
-  and running external-effect cards (`{ kind: 'action', cardId }`). `waiting`
-  covers `concurrency_full` (`{ kind: 'concurrency_full', turnId, scope? }`),
-  queued Turns and open batches.
-  `ready_for_review` applies to non-`main` threads only when
-  `endSeq > lastViewedSeq`; **`main` never enters `ready_for_review`** (setting
-  `unread: true` only). `idle` covers everything else (including routine next
-  run, watch status or `status_note` when no structural reason applies).
-  The desktop owner inbox groups unread `ready_for_review` results from
-  `owner` and `bot` threads after three days, across all listed
-  Bots, independent of the 16-entry model overview. The owner's choice is
-  checked against the result's `endSeq` and eligibility at commit. Close
-  runs the regular close. Later defers that result for 24 hours. Park
-  suppresses reminders, idle expiry and reader-session pinning until a
-  new direct owner message or explicit resume. It survives views, including
-  Mark all as read, and leaves blockers and approvals visible. These are
-  owner commands only. The inbox adds no model Turns or push notifications.
-  Only the owner and the Host close a thread. Unparked `owner` and `bot`
-  threads in `idle` are closed by the Host 7 days
-  (`THREAD_AUTO_CLOSE_MS`) after the later of their last Turn's `endedAt` and
-  `Thread.idleFrom` (set by a real reopen, an explicit resume from Park or the view that ends
-  `ready_for_review`), applying the D7 disposition and scheduling cleanup via
-  `ThreadCleanupIntent`. A thread with no ended Turn, and every `main`,
-  `routine` and `watch` thread, never auto-closes.
-- **Autonomy, decision cards, IM notifications and Main Bot / Captain.**
-  - Default autonomy is direct execution (`auto`): Bot-initiated threads
-    run directly, while external write effects follow per-tool
-    permissions and confirmation cards (ADR-058). `observe` remains an
-    owner-selectable conservative mode where autonomous Bot-initiated actions
-    (autonomous `open_thread` and `create_routine`) are
-    recorded as Suggested (would-do) rows while
-    owner-input-triggered `open_thread` still runs directly.
-  - Decision cards (`ask_user.single_choice`) require `recommended` matching an
-    option `id` and support optional per-option `consequence` (≤ 200 code
-    points).
-  - IM channels carry `main` conversation and questions. Group messages are
-    unsupported and audited as `group_unsupported`. No per-Turn thread
-    notifications are sent; worker progress and conclusions reach IM naturally
-    via `main`'s replies to reports. Only when a worker thread enters `needs_you`
-    does IM send a single notification with the thread's title, reason and
-    in-app link; answers and approvals happen in-app.
-  - Main Bot (`mainBot`, `setMainBot`, `set_main_bot`, `requireMain`) retains
-    `team_note` on owner-authority `main` Turns.
-    On first run, the Host creates **Captain**, the initial Main Bot with a
-    general coordinator persona. The user can rename it and define more Bots.
-- **Format and versions.** Outcome contract `bot-turn-outcome.v4`. Removing
-  direct Main Bot management actions (`create_bot`, `update_bot`, `delete_bot`,
-  #3021), SDK group-chat execution (#3048), and cross-Bot delegation (#3049 /
-  ADR-0083) sets the K8 ledger to format 11, the hosted example store to version
-  10, and the owner switch export to version 6, starting fresh stores without
-  migration. See
-  [K8 model profiles and provider selection](#k8-model-profiles-and-provider-selection-adr-064)
-  for provider selection and quota rules.
+- **One Bot, one home.** A Bot is one Agent with one home, one persona and one
+  memory (`MEMORY.md`, `notes/`). Its **main** thread talks with the owner,
+  directs the other threads and is the only one that saves to the memory. The
+  other threads work side by side as `homeAccess: 'memory-reader'`, each in its
+  own run directory. A turn on content from outside is the exception, see
+  Authority.
+- **The main thread coordinates.** Its offers carry `coordinator: true`. For
+  them, `'tools-off'` adapters (Claude Code, ordinary Pi, Codex, and `agy` on
+  macOS) switch native write tools off and put MCP servers behind a read-only
+  `McpLoopbackGateway`. `'prompt-only'` adapters (`agy` on Linux and Windows)
+  rely on the prompt and on the audit of `agentHomeMemoryChange`. They take only
+  a coordinator that may save to the memory, so no turn from outside. A runtime
+  without `RuntimeAdapterDescriptor.coordinator` cannot run a main thread. A
+  product can let the main thread work itself with
+  `Product.mainUsesTaskTools`, after the owner allowed it.
+- **Rows.** Everything is a row in the store of the Host (`extension_rows`,
+  `extension_places`): Bots, threads, turns and their ends, questions, cards,
+  rules, roots, slots, routines, nights, deliveries, receipts. A command reads a
+  few rows, decides with a pure rule and writes the result in one commit. The
+  commit that starts a run also writes the turn that it belongs to. The same
+  code runs on SQLite and on Postgres.
+- **Turns.** A thread works on one turn at a time and keeps up to 64
+  (`QUEUE_MAX`) waiting. Messages that arrive within 10 seconds join one turn
+  (`DEFAULT_COALESCE`: 8 messages, 8192 bytes). Turns that the owner asked for
+  go before turns that a Bot gave itself. A running turn is never interrupted by
+  a new message.
+- **Authority.** Every turn is `owner`, `bot` or `outside`, and work that
+  follows never gets more than the turn that caused it. Content of other
+  systems, and a message with only words of somebody else, are `outside`: such a
+  turn can answer and ask the owner, and nothing else. In every thread, its offer
+  carries `coordinator: true`, so the device takes the tools away as for the main
+  thread. Such a run has the home of the Bot for itself: outside of the main
+  thread it waits while another run writes there, and the main thread waits for
+  it. It never continues a session that had these tools, and no turn with tools
+  continues its session. When the owner writes
+  something himself beside quoted words, the message is `owner`, and the Bot reads
+  the quoted words as data. A forward keeps the authority of its author: an answer
+  of a Bot has at most `bot`.
+- **Room.** 8 worker threads of a Bot run at the same time (`WORKERS_PER_BOT`),
+  as many as a device takes readers of one home. The Host also keeps to
+  `Place.deviceLimit`, of which one place is only for main threads
+  (`SLOTS_FOR_MAIN`). A main thread takes no place of the workers. A turn
+  without room waits in its thread and is never offered, so
+  `agent_home_reader_busy` is a fault of the Host. A Bot with 16 threads that
+  work or wait for the owner opens no more (`ACTIVE_THREADS_MAX`).
+- **Roots and budgets.** The first turn of a request is its root, and all work
+  that follows is charged to it. For one root the main thread opens at most 4
+  threads and sends them 8 messages. A thread continues by itself 4 times, all
+  threads of the root 16 times. The default limit is 2 hours of work and no
+  limit of tokens. `Place.limits` and the command `set_limits` change it.
+- **Reports.** When another thread ends work, the main thread gets a turn about
+  it within 3 seconds (`REPORT_MS`). Results of the same root come together.
+  Threads never talk to each other.
+- **Sessions.** A thread continues its session while model, account, sign-in,
+  introduction, tools, skills and actions stay the same. Otherwise the next
+  turn starts a new one, with up to 12 earlier turns in at most 40 KiB. When
+  the device no longer has the session (`reader_session_unavailable`), the turn
+  is offered once more with a new session. A turn of a routine always has a new
+  session. Clearing the main thread starts a new session there and keeps the
+  other threads and all messages.
+- **Status.** `threadStatus(thread, live)` computes `resolved`, `needs_you`,
+  `working`, `acting`, `waiting`, `ready_for_review` or `idle` from the row and
+  from facts of the moment (`Live`: an open tool approval, the quota, a missing
+  slot, the next time of the routine). No status is stored. The main thread is
+  never `ready_for_review`, and a failed turn of it needs the owner like that of
+  any other thread.
+- **End of a thread.** The owner closes a thread. The Host closes one that was
+  idle for 7 days (`AUTO_CLOSE_MS`), but never a main thread and never the
+  thread of an open routine. A result that nobody read for 3 days
+  (`REVIEW_AFTER_MS`) waits for a decision of the owner: close, park, later. A
+  parked thread stays until the owner writes in it or resumes it.
+- **Pause and stop.** `set_standing` ends the waiting and running work of a Bot.
+  Questions and cards stay, and the owner can still answer them. What the Bot
+  wanted by itself before the stop does not happen later. `archived` is final.
+- **Observe.** In the mode `observe` a Bot does what the owner asks. What it
+  would start by itself it only suggests: the end of the turn lists it, and
+  `Views.observed` finds these turns.
+- **Questions.** `ask_user` ends the turn, and the answer starts the next one. A
+  choice needs `recommended`, and can name an answer that counts when the owner
+  says nothing for 5 minutes to 7 days.
+- **Reading.** `Views` gives pages of Bots, threads, turns, open cards, rules and
+  routines for one person. It answers `not_found` for everything that belongs to
+  somebody else.
+- **Chat platforms.** `Messaging` sends what a Bot says through the `Platform`
+  of the product, and takes messages from the owner only. A Bot writes by itself
+  only to an address that the owner allowed. An answer without a way to the
+  owner is kept and can be sent later. See
+  [the IM adapter guide](host-im-adapter.md).
+- **Outcome contract.** `bot-turn-outcome.v4`, see
+  [Bot turn outcome fragments](#bot-turn-outcome-fragments-and-routine-time-points).
+
+Resource folders reach a reader through `DaemonOfferOptions.resourceFolders` (up
+to 32 entries of `{ path, access: 'read' | 'write' }`, absolute and outside the
+Agent home) on adapters with `RuntimeAdapterDescriptor.readerResourceFolders:
+true`: Claude Code via `--add-dir`, Codex via writable roots and
+`additionalDirectories`, ordinary Pi via its reader home guard, and agy with the
+first writable Git worktree as its `cwd` and `--add-dir` for the others, which is
+no file system boundary there. Other adapters decline before claim with
+`unsupported_input`. Runtimes get only the writable roots natively, so the daemon
+names the read-only folders (canonical paths, one JSON line) before the
+instruction of every reader turn. For a writable folder that is a Git
+repository the daemon makes one detached worktree inside the run directory at
+`<runDir>/.byok-resource-worktrees/<sha256(source)>` with `core.hooksPath` off,
+keeps it across resumes and removes it with
+`reclaimReleasedReaderWorktrees`. A reader has no `memory_save`. When it still
+changed the memory, the turn does not fail: `TurnEnd.memoryChanged` names the
+files, and the main thread hears of it.
 
 ## Runtime accounts (ADR-066)
 
@@ -3659,30 +3238,15 @@ its single default sign-in.
 - Quota reads take an account: `accountUsage({ configDir })`,
   `daemon.accounts.usage(runtime, accountId)` and the `runtimes.usage` control
   method's `accountId`.
-- Bot threads (K8): main still picks only the provider. A subscription
-  provider's account pool is the default sign-in when it supports subscription
-  selection, then each managed account that is not paused
-  (`BotRuntimeAccess.accounts`). At a thread's first offer the Host
-  picks the pool's least used account (lowest highest-window `usedRatio` among
-  accounts that can take work, ties in pool order), records it as
-  `Thread.account` (null = default sign-in) and sends it as `target.account`;
-  later Turns stay on it while it can take work, else move to the least used
-  one. `ThreadSession.account` records where a session ran, so a move starts
-  `fresh` with `sessionReset: 'account_changed'` and the thread digest. Quota is
-  read hourly per account and quota marks are per (provider, account); an
-  account-scope failure marks that account for every subscription model of the
-  same runtime. A provider is exhausted only when every account in its pool is.
-  An executor Turn that fails with `failure.class === 'quota'` while another
-  account of its provider can take work is resubmitted there under intent key
-  `<turnId>[:fresh]:account-<n>` (`Turn.accountRetries`); only when none can
-  does the Turn fail and the thread show `needs_you (provider_exhausted)`
-  (owner decision on #2885). On the Bot's device, main uses its coordinator's
-  least used eligible account, with unread subscription accounts last. It
-  keeps that account while eligible. The Host reads subscription coordinator
-  accounts hourly even if the model is unclassified or disabled for threads.
-  On quota failure, main retries the same Turn on the next eligible account
-  with its ContextPack and fails when none remain. A new main Turn with no
-  eligible account tries the default sign-in (#2932).
+- Bot threads: the product decides on which sign-in a turn runs (`Place.account`),
+  and the thread keeps it with its session. A session goes on only on the same
+  sign-in. The desktop Host takes the pool of a subscription provider (the
+  default sign-in when it supports subscription selection, then each managed
+  account that is not paused), and picks the account with the most quota left. A
+  thread stays on its account while that one can take work. The Host reads the
+  quota of each account once an hour, and keeps what a failed turn said about it.
+  A turn that failed for quota ends with that reason. The next message uses
+  another account of the same provider when one has quota.
 
 ## Task-scoped host MCP toolsets
 
@@ -4221,7 +3785,7 @@ an SDK-reserved name.
 reloaded, so a relative command name never reaches admission or a runtime
 `start()`. For user stdio servers the [registry](../packages/device/src/daemon/toolset-registry.ts)
 accepts only `command`, `args`, `approveTools` and `taskContext`.
-For K8 Bots, tool execution permissions are governed by the single per-tool
+For Bots, tool execution permissions are governed by the single per-tool
 `allow` / `ask` / `deny` policy in Host (see
 [K8 per-tool permissions, default external tools, and native CLI authentication](#k8-per-tool-permissions-default-external-tools-and-native-cli-authentication-adr-058)),
 while `main` coordinator Turns expose read-only tools only.
@@ -4298,7 +3862,7 @@ require a literal `artifacts/` directory or parse/index projects, PDFs, images,
 notes, memory, or profile schema.
 
 Agent dispatch requires an explicit device and its durable authenticated
-`agent-home-contract` declaration before task creation or mailbox enqueue.
+`agent-home-contract` declaration before anything of the run is stored.
 Claim, decline, and every terminal message echo exact AgentRef. Resume requires
 exact agentId, profileRevision, sessionRef, runtime and canonical cwd; mismatch
 fails closed. A session's ledger is kept at least until its last append
@@ -4321,13 +3885,13 @@ session ledgers immediately; ambiguous names also require the terminal-evidence
 TTL to expire. Within one daemon process, a canonical Agent home runs at most
 one writer Attempt and at most `maxConcurrentReaderAttemptsPerAgentHome`
 reader Attempts (default 8, `DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME = 8`,
-matching K8 `BOT_THREAD_CONCURRENCY = 8`), counted apart, across every lane and every
+matching `WORKERS_PER_BOT = 8` of the Bots), counted apart, across every lane and every
 session. An Agent offer without `homeAccess` is the writer and runs in the
 canonical home, which is why the writer limit is fixed at one: a second writer
-would co-write `MEMORY.md`, `notes/` and `.git`. In K8, one Bot keeps one home,
-one persona, one memory and one writer (`main`, dreaming and persona
-projection), while all worker-thread Turns run concurrently as
-`homeAccess: 'memory-reader'` and may select different runtimes and models per
+would co-write `MEMORY.md`, `notes/` and `.git`. A Bot keeps one home,
+one persona, one memory and one writer (`main`, dreaming and its
+introduction, or a turn on content from outside in any thread), while the other
+turns of its other threads run concurrently as `homeAccess: 'memory-reader'` and may select different runtimes and models per
 thread (ADR-046 D2, ADR-057 D3). An offer with
 `homeAccess: 'memory-reader'` runs in its own run directory,
 `<home>/.byok/runs/<taskId>/`, so reader cwds never overlap; the home stays an
@@ -4338,8 +3902,8 @@ Codex otherwise looks for `.agents/skills` only up to a Git root. A device adver
 `agent-home-readers`, and server and cloud refuse a reader offer to a device
 without it before task creation. A further offer for a home already at its
 limit is declined retryably before adapter preparation, claim, workspace or
-process side effects, and its reason carries counts only (K8 bounds concurrent
-worker Turns before submission so `agent_home_reader_busy` is never used as a
+process side effects, and its reason carries counts only (a Host with Bots keeps
+to the limit before it offers, so `agent_home_reader_busy` is never used as a
 queue). The slot is
 surrendered only when the Attempt is terminal and its runtime session closed;
 a failed disposal keeps the home busy. The removed
@@ -4361,16 +3925,13 @@ it counts as on. Read-only turns and Pi skip that check, and a read-only resume
 keeps the recorded value. A Codex session whose record has no value never
 resumes, read-only turns included: Codex would drop the instructions of the
 Agent home until it next compacts the thread. While
-the daemon enforces exact resume fail-closed, K8 sends K8-visible breakpoints
-(`retarget`, `runtime_changed`, `profile_changed`) straight to `fresh`,
-resubmits a device-side `reader_session_unavailable` decline once as `fresh`
-under `<turnId>:fresh` (`sessionReset: 'resume_failed'`), starts routine
-occurrences `fresh`, and supplies `ContextPack.threadDigest` (recent
-conclusions and open items; ADR-057 D4). Run directories stay after the
+the daemon enforces exact resume fail-closed, a Host with Bots starts a new
+session when model, account, introduction or tools changed, offers a turn once
+more with a new session after a `reader_session_unavailable` decline, and gives
+the new session the earlier turns ([K8 Bot threads](#k8-bot-threads-2712),
+ADR-057 D4). Run directories stay after the
 terminal; an embedded Host pins live reader sessions via
-`Daemon.pinReaderSessions(agentRef, sessionRefs)` (K8 pins at most
-`BOT_ACTIVE_THREADS_MAX = 16` live threads per Bot, strictly below the 32-run
-window). Unified startup/periodic retention, under the same base home lease,
+`Daemon.pinReaderSessions(agentRef, sessionRefs)`. Unified startup/periodic retention, under the same base home lease,
 skips active and pinned run directories, removes the oldest unpinned directories
 beyond 32 per home and those older than 7 days, and keeps any directory whose
 reader handoff was updated within 7 days. Unpinned directories (such as after
@@ -4380,12 +3941,11 @@ session ledgers themselves expire under the `session-ledger` class above, and
 `-task-` terminal evidence under `terminal-evidence` (also 30 days by last
 append). Each reader terminal carries `agentHomeMemoryChange` (`unchanged`,
 `reader-attributed`, `unattributed` when a writer overlapped, or `unmeasured`)
-with the changed paths; K8 pairs runtime sandbox isolation with treating
-`reader-attributed` as an audit warning (`memoryWarning` + report to `main`)
-rather than failing the Turn. A task-free projection still needs the base lease,
-so it waits while any reader or writer runs: K8 pauses submitting new
-worker-thread Turns while a persona projection is pending so running readers
-drain without starving persona updates, the daemon waits for finalizing
+with the changed paths; a Host with Bots keeps them with the end of the turn
+(`TurnEnd.memoryChanged`), tells the main thread and does not fail the turn. A task-free projection still needs the base lease,
+so it waits while any reader or writer runs: a Host with Bots starts no turn of
+a Bot whose device has not taken its new introduction, so running readers
+drain without starving it, the daemon waits for finalizing
 (post-terminal, pre-lease-release) executions on that home before calling
 `agentHomeManager.project()`, and retryable mailbox redelivery covers active
 in-flight executions (`AgentHomeBusyError`). Agent content reads never open `.byok`, so a host cannot read
@@ -4420,11 +3980,9 @@ not provided. Another Agent home remains independent. Crash residue is
 reclaimable only by the same stable daemon owner identity.
 
 Agent ids are also portable Windows path segments: reserved device names and
-trailing dot/space are rejected before any path or row is created. Hosted
-cloud atomically reserves each strict Agent task id once; a duplicate or retry
-with the same task id fails closed and cannot append a second mailbox offer or
-execute against a terminal attempt. Task-attempt stores never attach or
-overwrite AgentRef through lifecycle updates.
+trailing dot/space are rejected before any path or row is created. Each
+attempt has its own task id, is offered once and never runs again after its
+terminal. No report of a device changes the AgentRef of an attempt.
 
 Daemon startup materializes and write-probes the canonical Agent root before
 advertising `agent-home-contract`. The Agent home is the only durable
@@ -4434,9 +3992,9 @@ Profile projection is a separate task-free control. A daemon advertises
 `agent-home-projection` only when the host supplied an opaque projection hook.
 Cloud admission binds one request to the authenticated tenant, exact device,
 exact AgentRef/profile revision, request id, projection hash, and a JSON value
-bounded to 64 KiB. The durable desired receipt is written before the exact
-device mailbox row; enqueue means `pending`, never “locally synced.” An old
-daemon or missing capability is rejected before either fact is allocated.
+bounded to 64 KiB. `Runs.giveHome` writes the text and the message for the device
+in one commit; the text is `pending` until the device answers, never “locally synced.” A
+daemon without the capability is refused before anything is stored.
 
 The client handles `agent.home.projection` before the task runner or hosted
 task journal. Before acquiring the canonical Agent-home lease, the daemon calls
@@ -4447,7 +4005,7 @@ home, the wait returns immediately so `agentHomeManager.project()` fails with
 `AgentHomeBusyError` and leaves the cursor unacknowledged for redelivery. Under
 the canonical Agent-home lease it initializes/preserves
 `MEMORY.md` and `notes/`, applies only a higher revision, and fsyncs the SDK
-ordering record at `.byok/agent-home-projection.json`. The revision is the
+ordering record at `.byok/applied-projection.json`. The revision is the
 pair `(profileRevision, hostRevision)`, where the optional Host-owned
 `hostRevision` is 0 when absent and is written to the record only when the
 applied payload carried it. Equal revision/equal hash is idempotent, equal
@@ -4626,12 +4184,10 @@ two cannot disagree. The terminal does not report which mode ran. Prepared
 offers do not accept either `*-if-admitted` value. The offers are strict, so
 the field is a gated wire addition: a daemon with an Agent home advertises
 `agent-memory-selection`, `agent-memory-read-if-admitted` and
-`agent-memory-read-write-if-admitted` whatever its admission, and server and
-cloud refuse the field (or a `*-if-admitted` value) to a device without the
-matching flag before task creation or mailbox append. The reference server
-takes it on `executions.submit` and on `dispatch` with an explicit `agentRef`,
-and both refuse `read-write` and `read-write-if-admitted` for a
-`memory-reader` before the task exists.
+`agent-memory-read-write-if-admitted` whatever its admission. `Runs.submit`
+refuses the field (or a `*-if-admitted` value) for a device without the
+matching flag, and `read-write` and `read-write-if-admitted` for a
+`memory-reader`, before anything is stored.
 `AGENT_MEMORY_MCP_SERVER_NAME` from `@byok-sdk/runtime` is the reserved name of
 the SDK memory MCP server, so Host tests and diagnostics need no literal name.
 
@@ -4645,15 +4201,14 @@ refuses the field to a device without it. A `memory-reader` Attempt and durable 
 do not support it. See [the protocol](protocol.md#22-task-free-agent-home-projection).
 
 Host enqueue inputs also accept `agentMemoryCommit: 'on-success-if-advertised'`
-(#1506). The shared cloud and embedded-server enqueue path reads the device's
-durable capability declaration: it sends `on-success` when
+(#1506). `Runs.submit` reads the device's
+durable capability declaration: it offers `on-success` when
 `agent-memory-commit-on-success` is advertised, otherwise it omits the field
 and writes retain their ordinary behavior. This option does not require the
 commit capability; literal `on-success` still does. The device wire is unchanged.
-K4 templates retain the Host option as given. Task offer readback contains the
-resolved wire value, and frozen replay accepts either recorded resolution for
-the conditional option without reading current capabilities. Every other field
-and a literal `on-success` input still compare exactly.
+`Runs.offer` contains the resolved wire value. The same work under the same run id is a replay with
+either recorded resolution, whatever the device can do now. Every other field and a literal
+`on-success` input still compare exactly.
 
 A fresh instruction task whose effective mode is `read` or `read-write`, on a
 daemon that admits the memory MCP, carries `MEMORY.md`
@@ -4899,17 +4454,10 @@ wire v4 the two facts are the required `session` of the one `task.offer`:
   `sessionRef` plus its canonical handoff. There is no fresh fallback for a
   missing or mismatched resume.
 
-The host APIs preserve the same distinction: hosted composition uses
-`submitAgentExecution(tenant, input)` (and `submitSealedAgentExecution` for
-sealed offers), and the reference server uses `executions.submit(input)`. The
-Host persists its complete `AgentExecutionInput` first, including its own
-taskId, exact deviceId, explicit runtime, `session` (`{ mode: 'fresh' }`, or
-`{ mode: 'resume', sessionRef }` when `homeAccess === 'memory-reader'`), and
-terminal projection. Writer offers require `session: { mode: 'fresh' }` on this
-lane; Agent writer resume calls (`dispatch({ agentRef, sessionRef })`,
-`enqueueAgentOffer`) require the exact session; omitting `sessionRef` is
-refused and does not select fresh execution. The wire `session` is required, so
-no offer is read as fresh for lack of a reference.
+`Runs.submit` preserves the same distinction. `Work.offer` has the explicit runtime, `session`
+(`{ mode: 'fresh' }`, or `{ mode: 'resume', sessionRef }`) and the terminal projection, and
+`Work.installation` names the device. A writer offer on this lane has `session: { mode: 'fresh' }`.
+The wire `session` is required, so no offer is read as fresh for lack of a reference.
 
 The fresh trace is `claim` → start the runtime without resume arguments → runtime
 issues its real session → SDK fsyncs the exact AgentRef/runtime/cwd/session
@@ -5035,14 +4583,9 @@ owner/stop boundary, clears
 the OS authority first, and leaves enrollment observable and fail-closed if
 that clearance cannot be confirmed.
 
-Before `clearDeviceEnrollment`, a Host can call `inspectDeviceEnrollmentClear`
-with the same options (#2398). The inspection observes published store owner
-and reclaim markers and checks whether the OS entry holds another store's
-enrollment or staged pairing attempt. It takes no lease and changes no files
-or credentials. `ok: true` can occur while the store path gate is held before
-an owner marker is published, even if the store mutex has already bound. Treat
-the inspection as a point-in-time hint. Clear still acquires the store lease
-and checks the binding again under the productId gate before deletion.
+There is no read-only precheck of a clear. `clearDeviceEnrollment` itself
+refuses with `store_owned` or `store_not_bound` before it deletes anything: it
+acquires the store lease and checks the binding under the productId gate.
 
 `clearDeviceEnrollment` ordinarily refuses to clear another store's OS entry.
 With explicit `replaceOtherStore: true` (#2917), it clears the productId's
@@ -5089,82 +4632,42 @@ unknown field that fails validation.
 
 ## Cloud maintenance contract
 
-`ByokCloud.runMaintenance({ tenant, now, policy, limit })` runs a closed sequence
-of ten tenant-first `collectExpired` ports: mailbox, receipts, nonces, pairing
-codes, presence, activity, approvals, device assertion replay, quota and
-objects, with the `tasks` archive step (below) between mailbox and receipts. Every step has one batch budget, returns removed/expired counts,
-released bigint bytes and an eligible-remainder flag, and commits independently.
-Failures retain confirmed `committed` counts and `failedRows`; step faults use
-`failedRows: 0`. Unknown counts and `more` are omitted. A remainder-probe fault
-cannot erase prior committed counts. Observers receive the same report.
-An eleventh step sweeps the ephemeral Agent message draft snapshots with
-`sweepExpired(now)`. This sweep is global. Its success report has no row or
-byte counts because that port returns no counts.
-A twelfth step, `proofReceipts`, deletes the receipts of used device-proof
-request ids recorded more than `proofReceiptRetentionMs` before `now`. The
-deployment sets that value once in `ByokCloudOptions.proofReceiptRetention`
-(default 24h); it is not part of the per-tenant policy. Construction refuses a
-value below 15 minutes: a receipt recorded at R binds a proof issued no later
-than R + 5 min of clock skew, and the verifier refuses that proof after
-R + 10 min. Within the retention a `requestId` is single-use. The option is
-required (#1120): every composition prunes, and there is no unpruned mode.
+Two calls remove what a Host no longer needs. The product decides how long content stays; there is
+no default that keeps everything.
 
-The `tasks` step archives terminal tasks (#1120). A task is eligible once its
-`archive_after` instant (its terminal instant; for a task that ended before
-migration 0032, its last update) is older than `terminalTaskArchiveMs`
-(default 90 days, at least the unacked plus dead-letter windows, so no
-archived task has a delivery the mailbox could replay). One store transaction
-per task replaces every stored body with the redaction tombstone (offer and
-terminal receipts, Agent message admission, acked and expired mailbox
-bodies), fences an absent terminal receipt, clears the free-text cause and
-cancel reason, deletes the ephemeral rows and the task's object references,
-and sets `archived_at`. Orphan GC then reclaims the objects. The board item is
-removed after the transaction, then `settle` deletes any task rows the store
-keeps outside that transaction (the embedded server's process-local
-draft row, which a rollback could not restore) and records settlement; a task
-archived but not yet settled is listed again until it is. Archived tasks leave
-the board. The task row and the
-tombstoned receipts are the task's identity fence and are never deleted;
-only tenant deletion removes them. A replay of a stored body compares equal to
-its tombstone and a different body is still a conflict, so every device and
-Host answer stays what it was. A claim or `daemon_interrupted` recovery report
-needs the offer, which is now a tombstone; the inbound gate answers it from
-the retained fence instead: a claimed task's immutable claim snapshot, or for
-an unclaimed task the terminal receipt, which only an exact replay of the
-recorded recovery matches. An explicitly redacted task, which holds a redaction
-receipt, still refuses both. Content reads of an archived task fail with
-`task_content_redacted`; status reads stay. The step reports `archived`,
-`settled`, `refused` and `more`.
+**`Runs.clean(keepMs, now, page?)`** takes the runs of all tenants that ended at least `keepMs` ago
+(seven days or more). It removes the request, the result, the texts of messages, steers and reasons, and lets go of the blobs
+of the run. The text of an approval is gone since the end of its attempt. The run with its conclusion, its attempts and the
+SHA-256 of its request stay for good: a repeated submission is still a replay, other work under
+the id is still refused, and a late report of the device still changes nothing.
+`Runs.redact(tenant, run)` does this at once for one run that ended.
+`Runs.prunePreparations(keepMs, now)` does it for prepared inputs.
 
-The reference server always schedules one non-overlapping pass every five
-minutes with ±20% jitter, defaults to 500 rows/objects per step, and exposes
-`maintenance.runNow()` to join an in-flight pass. Shutdown awaits collection
-before releasing SQLite. Hosted schedulers invoke the same kernel with their
-stored policy. Retention durations are positive bigint milliseconds: acked
-mailbox 24h, unacked mailbox 7d, dead letters 30d after expiry, request
-receipts 24h, orphan grace 24h and terminal-task archive 90d.
-There is no disable value or missing-policy substitution.
+**`App.runMaintenance({ tenant, now, limit?, objectOrphanGraceMs? })`** takes what a tenant has
+beside its runs. It has one step for each kind: `nonces`, `pairingCodes`, `presence`,
+`agentMessageDraft`, `deviceAssertionReplay`, `quota`, `objects` and `proofReceipts`. Each step
+removes at most `limit` rows (500 by default), commits on its own and reports its counts and whether
+more is left (`more`). A step that fails stops no other one, and the report keeps what it had
+committed. The sweep of drafts covers all tenants and has no counts. The observer gets the report.
 
-Acked mailbox rows may be deleted; unacked rows become dead letters, which stay
-queryable for the dead-letter window and are then deleted, except each device's
-highest-seq dead letter, kept so `recoverableFrom` never moves back (#1115).
-Mailbox quota counts only pending rows. Mailbox collection reports zero released bytes and never touches a
-usage counter. The sole receipt classification table protects all 11 SDK
-families and unknown keys as identity; the request projection is empty.
-Redeemed pairing code rows remain reachable identity fences. Committed reservation rows remain accounting/replay identity; only expired/aborted settled rows are GC candidates. Task identity
-fences, egress, truth, memory and profile do not expire; terminal task
-content and board items expire through the `tasks` step.
-Objects need no references or live reservation and must pass orphan grace;
-physical byte deletion and accounted settlement are one protected unit. PG
-holds the manifest row through physical deletion, and SQLite commits its SQL
-and process-local ledger release without an asynchronous gap.
+- `proofReceipts` deletes the receipts of used request ids of device proofs that were recorded more
+  than `proofReceiptRetentionMs` ago. The deployment sets that value once in
+  `AppOptions.proofReceiptRetention` (24 hours by default). A value below 15 minutes is refused: a
+  receipt recorded at R binds a proof issued no later than R + 5 min of clock skew, and the verifier
+  refuses that proof after R + 10 min. Within the retention a `requestId` is single-use (#1120).
+- `objects` deletes bytes that no run, record or reservation names and that are older than
+  `objectOrphanGraceMs` (24 hours by default). The deletion of the bytes and of their size in the
+  usage are one protected unit.
+- `quota` removes reservations that expired or were given back. Committed ones stay, because they
+  are the usage.
 
-The old mailbox façade, `collectRetired`, replay `deleteExpired`, public
-`expireReservations` and Postgres `runTenant` are removed. The Host owns its
-retention policy and passes it to `runMaintenance`. Operator
-dead-letter, reconciliation and usage-rebuild APIs remain. Installed
-`cleanup_job` rows are historical; no current code writes them. Client artifact
-retention retains its own ownership boundary.
+The messages for a device are removed with their run, or when the device has them. A pairing code
+that was used stays as a fence. Egress events, truth records and board items without a run stay
+until the tenant goes or the product removes them.
+
+`openEmbeddedHost` does all of this every five minutes with ±20% jitter, never twice at a time, and
+on `maintain()`. `close()` waits for it. A hosted Host calls it on its own timer, see the
+[runbook](../deploy/runbooks/cloud-cleanup.md). Client artifact retention has its own owner.
 
 ## Durable execution recovery
 
@@ -5273,7 +4776,7 @@ selection against that inventory before reserving the attempt. For `auto`, the
 daemon picks an advertised executor that accepts device defaults.
 
 The first claim binds the actual executor to the original offer and the
-device's inventory. It records `claimedExecutor.id` once. After claim, a
+device's inventory. It records the executor of the claim once. After claim, a
 terminal echoes that identity. Hosts choose the device and the target. The
 [wire v9 Host checklist](releases/host-upgrade-0.49.0.md#wire-v9-2780)
 covers draining and rebuilding the stores. Wire v9 projects an optional
@@ -5294,9 +4797,9 @@ offer's requested harness is not evidence of automatic adapter selection.
 Restart reports carry `task.fail.recovery = { kind: 'daemon_interrupted',
 offerId }`, `reason: 'daemon_interrupted'`, and `retryable: false`. The cloud
 verifies the exact immutable offer receipt, tenant, target device and AgentRef,
-plus any explicit runtime/harness selection. Before cloud ownership exists,
+plus any explicit runtime/harness selection. Before a claim exists,
 this is a local interruption observation: it may report the locally admitted
-custom harness but never writes `ownerDeviceId` or `claimedHarnessId`. After
+custom harness but records no executor. After
 claim, the exact claimed harness comparison still applies. Mutable inventory
 cannot reconstruct historical admission. The terminal read model preserves
 `recovery`, so the host can distinguish this observation from a cloud claim.
@@ -5305,175 +4808,38 @@ side effects did or did not occur before a crash. No automatic re-execution.
 
 ## Host exact Agent message disposition readback
 
-Cloud `readTaskAgentMessage(tenant, deviceId, taskId, agentRef)` and embedded
-`tasks.agentMessage(taskId, deviceId, agentRef)` discover the one SDK-owned
-first-message reservation from a frozen execution binding. Hosts need not have
-accepted or received its payload. The result contains the received payload,
-server-held context and, when finalized, the exact immutable disposition.
-A reservation with no disposition is pending; undefined means no message for
-that matching identity, not proof that the execution never started. Wrong
-identity reveals no message; malformed persisted payload/binding/receipt throws.
-This uses the existing admission row, including after cancel/terminal, without
-a new wire field, message store, notification dependency or automatic retry.
+`Runs.agentMessage(tenant, attempt)` gives the one message that the Agent of an attempt sent, as the
+device sent it, and the decision about it once there is one. Without a decision the message is
+pending. `null` says that no message is stored for this attempt, not that the attempt never started.
+The payload is pinned before the consumer hears of it, and the decision and the message that tells
+the device about it are one commit, so both can be read after a crash, a cancellation or the terminal.
 
-The payload is untrusted transmission evidence, not transcript authoring or
-product acceptance. Body/hash/byteCount remain sender claims: a consumer may
-have refused because those claims were invalid, and readback must preserve that
-refusal. The Host validates integrity, frozen context and first-acceptance rules
-before any product body write. Neither discovery nor held/refused rewrites a
-previously accepted body, clears retained local evidence or proves home release.
-`TaskAttemptStore.readTaskAgentMessage` and `TaskAttemptStore.recordFirstOutput`
-(#980) are required for Postgres, SQLite and custom compositions on this
-breaking train; absent adapters fail validation
-instead of silently losing observations.
+The payload is evidence of what was sent, not a text that the product accepted. `body`, hash and
+byte count remain claims of the sender. A decision `held` or `refused` changes no text that was
+accepted before and says nothing about the home of the Agent.
 
-The Cloud `readAgentMessageDisposition(tenant, deviceId, taskId, payload)` reads
-the SDK-owned immutable message decision through a typed public interface. The
-lookup binds the full protocol-validated payload and exact tenant/device/task.
-It does not infer acceptance from consumer return, task result or cancellation.
-Missing and pending admission return undefined; malformed or identity-conflicting
-persisted disposition evidence throws. Accepted, held and refused remain distinct.
-Exact historical decisions remain readable after task cancellation or terminal.
-Hosts do not parse the store's terminalBody representation. This adds no wire
-field, release receipt, Conversation storage or automatic execution retry.
+`Runs.terminal(tenant, attempt)` gives the terminal message of the device with the time when it was
+stored. It keeps the difference between a decline and a failure and the original payload. A
+cancellation alone has no terminal of a device. A decline because the home is busy carries the
+optional `code`, a closed enum of `agent_home_writer_busy` and `agent_home_reader_busy`, chosen from
+the home access of the declined attempt (#496). Capacity rejection and every pre-claim
+`AgentHomeBusyError` decline carry it; other declines omit it. A failure carries its class in
+`failure` (#869). A product decides by these fields and never by the text of `reason`. The Host
+does not decide a retry by the code: it tries a declined run again, within its delays and its
+waiting time, only when the device sent `retryable: true`.
 
-The embedded server exposes the same decision as
-`tasks.messageDisposition(taskId, deviceId, payload)`, with tenant fixed by the
-server composition. It delegates to Cloud and does not maintain another
-receipt authority. Fresh and exact-resume execution use the same readback
-identity; this API does not convert either execution mode.
+`Runs.attempt` and `Runs.facts` give the state of an attempt and when it was offered, claimed, first
+said something and ended. None of this proves that a native session was closed or that the home of an
+Agent is free.
 
-For recurring execution reconciliation, Cloud `readDeviceTerminal` and embedded
-`tasks.deviceTerminal` return the canonical device terminal envelope plus its
-receipt recordedAt. The discriminated envelope preserves decline versus fail
-and the original payload. Home-busy `task.decline` carries optional `code`,
-a closed enum of `agent_home_writer_busy` and `agent_home_reader_busy` selected
-from the rejected Attempt's requested home access. Capacity rejection and
-every pre-claim `AgentHomeBusyError` decline carry it; other declines omit it.
-Cloud `readTaskResult` and the embedded `TaskResult` (`tasks.get().result`,
-`handle.result()`) copy the code verbatim (#496). If the code is absent, these
-projections omit it. Hosts classify busy through this code on the cloud result,
-the embedded `TaskResult` or the canonical `tasks.deviceTerminal` envelope.
-Hosts never parse `reason` for classification. The execution core does not
-decide a retry by the code: a pre-claim decline runs again, within the attempts,
-delays and deadline of its intent, only when the device sent `retryable: true`.
-A failed task's runtime
-failure class is copied the same way, as `TerminalResult.failure` and
-`TaskResult.failure` (#869). The `task.decline.code` field
-landed as an additive optional field on wire v2 and is carried unchanged on
-wires v3 and v4.
-Host cancellation alone returns no device terminal.
-A terminal stored under a different task key or with a non-terminal type is an
-error. This observation does not prove native Session.close or home release.
-
-Unprepared Agent execution submission uses one public
-`AgentExecutionInputSchema` (and `SealedAgentExecutionInputSchema` for sealed
-offers) for both Cloud `submitAgentExecution(tenant, input)` /
-`submitSealedAgentExecution(tenant, input)` and embedded
-`executions.submit(input)`. The Host persists the validated input before
-dispatch: taskId, exact deviceId, payload with explicit runtime, AgentRef,
-`session` (`{ mode: 'fresh' }`, or `{ mode: 'resume', sessionRef }` when
-`homeAccess === 'memory-reader'`), egress policy and terminal projection.
-messageEgress is optional; selecting it requires server-held
-agentMessageContext and a registered Agent message consumer. Writer `resume`,
-`preparation`, and unknown fields are rejected. The input may
-carry the existing instruction blob reference; this does not waive Host context
-budgets or blob retention. No task identity, target or execution mode is inferred.
-Submission returns the existing EnqueuedOffer; recovery reads the same durable
-task/offer rather than a process-owned TaskHandle. Resubmitting a taskId whose
-offer is already delivered fails with `agent_task_already_exists` and creates no
-new execution; the Host recovers through exact `tasks.offer(taskId)` (Cloud
-`readTaskOffer(tenant, taskId)`) readback. Delivered means durably enqueued, not
-received: a registered device that is offline is enqueued normally.
-
-Submission with messageEgress requires a registered Agent message consumer before
-any admission side effect; without one the cloud throws `ByokCloudError`
-`agent_message_consumer_missing`. An unavailable consumer after restart blocks that
-submission until registration is restored; it does not clear persisted
-cancellation or message evidence. A result-document execution without messageEgress
-needs neither that consumer nor message context. Context without messageEgress is
-rejected. Offer acceptance commits the task attempt, offer receipt, optional
-Agent message binding, sealed ciphertext reference, and mailbox row in one atomic
-store transaction; a refusal or pre-commit failure rolls back completely with no
-partial attempt or receipt left behind, while after an uncertain commit error
-where the transaction may already have committed, a retry sees
-`agent_task_already_exists` and recovers via `tasks.offer(taskId)`
-(`readTaskOffer(tenant, taskId)`). This does not authorize a new execution after
-an already-committed submission.
-
-### Embedded per-task event feed
-
-Embedded `tasks.events(taskId, { after?, from?, signal? })` hands a Host one
-task's state, Agent progress, plaintext artifacts, and approval requests (with
-the `approvalId` that `tasks.approve`/`reject` take), so a submitted task
-without a `TaskHandle` can be followed. It projects three sources (#1113,
-ADR-0018, ADR-0019): canonical durable task state (`tasks.get`), durable
-`HeadApproval` (`tasks.approval`), and the process-local bounded
-`LiveProgressBuffer` (0 DB writes). It adds no wire message or persistent
-activity table. `TaskHandle.events()` reads the same feed without cursors.
-
-- Each read window yields the pending approval request when it is new, the
-  state when it changed, then the in-memory `LiveProgressBuffer` entries in
-  revision order: each event of a progress batch as an `agent` entry and each
-  plaintext artifact as an `artifact` entry. Durable facts are read before the
-  live ring, so a terminal state is yielded after reading the live buffer and
-  ends the feed. The window order is not a causal order across sources that
-  never shared one.
-- State is the current fact, coalesced, not a journal of transitions: a reader
-  that was not reading while a task moved through several states sees only its
-  present state. `ByokServer.events.subscribe()` still announces each
-  transition this instance observed.
-- Each entry carries an opaque cursor naming what the reader consumed of each
-  source: the in-memory ring generation and revision with an offset inside a
-  batch, the approval id/revision, and the last state. Resuming inside a
-  progress batch yields the rest of that batch within the same server process.
-  Across a server restart, durable task state and `HeadApproval` persist in
-  SQLite while `LiveProgressBuffer` starts empty: a reader holding an earlier
-  cursor observes one `{ kind: 'error', reason: 'events_truncated' }` entry and
-  continues from durable state.
-- A read starts after `after`; with `from: 'state'`, at the pending request
-  and the current state, followed only by live progress buffered from then on;
-  otherwise at the current state followed by all retained in-memory entries.
-- Progress dropped by the in-memory bounds (`16` entries / `64 KiB` per task,
-  `16 MiB` / `4,096` tasks globally with LRU eviction prioritizing closed
-  tasks) or cleared by a restart is replaced by one `{ kind: 'error', reason:
-  'events_truncated' }` entry whose cursor resumes at the start of what is
-  retained. A terminal task reads as its terminal state once its in-memory ring
-  is evicted or cleared.
-- Refusals are thrown by the first `next()`, before any entry: `after` and
-  `from` together are a `TypeError`; an unknown task is `task_not_found`; a
-  cursor this server did not hand out for this task, including one from the
-  pre-#1113 relay, is `TaskEventsUnavailableError` `cursor_unknown`. Terminal
-  is judged by the `tasks.get` projection, so an accepted Host cancellation is
-  terminal even while the attempt reads `cancel_requested`.
-- Readers wait on `taskEventsWake`: durable task state and `HeadApproval`
-  commits as well as in-memory `LiveProgressBuffer` pushes wake waiting
-  readers. A wake may cause an extra read, never an event. A reader no hint
-  reached reads again within the wake's five-second fallback. Wakes are
-  in-process; the embedded server has one storage owner.
-- The embedded server refuses sealed dispatch, so its live buffer holds no
-  sealed progress; a sealed entry is refused rather than dropped. A sealed
-  approval request moves the state to `AwaitApproval` without a plaintext
-  summary. Hosted sealed progress is validated and relayed to
-  `observer.onInboundCommitted` without persisting rows.
-- Authorization is by `taskId` within the server's one tenant, as for
-  `tasks.get`, `approve`, `reject`, and `cancel`. The feed carries raw tool
-  input and output; the Host authenticates users and redacts before any browser
-  sees it, as in the hosted boundary above.
-
-Live progress and approval admission close at the task's first terminal or
-accepted Host cancellation (`task_settled_by_cloud`). The hosted `ByokCloud`
-gains no stream: a hosted Host reads durable approvals via
-`readApproval(tenant, taskId)` and receives live progress frames via
-`observer.onInboundCommitted`.
-
-Embedded `tasks.attempt(taskId)` returns the same canonical durable TaskAttempt
-as Cloud `readTaskAttempt(tenant, taskId)`, including the independent cancellation
-record. `tasks.get` remains a product snapshot with cancellation precedence and
-must not be used to reconstruct that record. Missing attempts return undefined;
-store read failures propagate. An attempt, including its cancellation or terminal
-status, is not evidence of mailbox delivery or physical Agent-home release.
-
+`Runs.submit` checks the offer with the schemas `HostOfferPlainPayloadSchema` and
+`HostOfferSealedPayloadSchema`: the explicit runtime, the AgentRef, the session, the egress policy
+and the terminal projection. Unknown fields are refused. An instruction can be a blob. An offer with
+`messageEgress` needs a `messageContext`, which the device never sees, and a context without
+`messageEgress` is refused. Without a consumer for sealed messages an offer that seals its message is
+refused with `agent_message_sealed_consumer_missing`. A plaintext message that arrives at a Host
+without a consumer is decided as `held` with `consumer_unavailable`, and this decision stays. A device that is away gets the offer when it comes
+back within the waiting time of the run.
 
 ### Explicit internal result projection under Agent egress
 
@@ -5508,10 +4874,9 @@ This is an execution/result primitive. Host owns semantic outcome acceptance, Su
 
 ### Fresh Agent execution Host composition requirements
 
-Device-local Hosts can use the embedded wake queue for the one-shot clock;
-periodic rules, occurrence dedup and execution settlement remain Host-owned.
-User input, routine and Bot triggers use the same executions.submit contract;
-the SDK does not own the Host FIFO, generation or periodic rule.
+The Host wakes a run or a row at its stored time; the rules of a routine remain with the product.
+User input, routine and Bot triggers use the same `Runs.submit` and wait in the same queue of an
+Agent.
 
 The [Conversation-turn Fresh MVP PRD](researches/2026-09-09_conversation-turn-fresh-mvp-prd.md)
 defines the approved Host composition below this SDK product authority. Recurring
@@ -5691,7 +5056,7 @@ these optional fields.
 ## Agent message draft lane
 
 The draft lane is display-only. The accepted Agent message is the only product
-truth. Draft frames do not enter the reliable spool, mailbox or activity tail.
+truth. Draft frames do not enter the reliable spool or the messages for a device.
 The lane is a gated wire addition, not a wire major. A daemon sends
 `agent.message.draft` only when the server advertises `agent-message-draft`. `RuntimeCapabilities.messageDraft` is
 optional discovery and claim data. A runtime without this capability sends no
@@ -5722,32 +5087,22 @@ text and applies the optional overflow marker. Gap and overflow stop appends
 for that revision. A higher revision starts again. Gap, stale and overflow are
 accepted observations. They do not produce a reliable acknowledgement.
 
-Every applied frame refreshes the 10 minute activity TTL. The Postgres store
+Every applied frame starts the 10 minutes anew after which a draft expires. The Postgres store
 and the process-local store of a SQLite Host share this contract. Maintenance
-sweeps expired drafts on the activity cadence. A device complete, fail, cancel
+sweeps expired drafts. A device complete, fail, cancel
 or decline deletes the row. A refused message disposition also deletes it.
 Host cancellation alone is not a device terminal.
 
-`cloud.readTaskAgentMessageDraft(tenant, deviceId, taskId, agentRef, cursor?)`
-returns `{ revision, offset, text, byteCount, state }`. Wrong identity returns
-undefined. A cursor with the current revision selects the suffix at its UTF-8
-byte offset. Another revision selects the full text at offset zero. A cursor
-inside a UTF-8 code point is invalid.
+`App.messageDraft(tenant, attempt, { after?, signal? })` shows the draft. It emits non-empty `append`
+events with revision and byte offset, `overflow` with revision and byte count or `gap` with revision,
+once per revision, and then `ended` or `discarded`, after which it completes. A cursor (`after`) with
+the current revision continues at its UTF-8 byte offset, any other revision starts at offset zero.
+A cursor inside a UTF-8 code point is invalid.
 
-Readback reads the terminal receipt, then the message admission, then the draft
-row, and derives state with the following priority. A published
-message whose disposition is not refused ends the lane, including a pending
-or held admission. A device terminal without a published message, or a refused
-disposition, discards the lane. An absent live row gives revision and offset
-zero, empty text, zero bytes and open state. Otherwise the row supplies state.
-
-`server.tasks.messageDraft(taskId, deviceId, agentRef, { after?, signal? })`
-reads that snapshot. It emits non-empty `append` events with revision and byte
-offset. It emits `overflow` with revision and byte count, or `gap` with revision,
-once per revision. It emits `ended` or `discarded` and then completes. Wrong
-identity gives an empty iterable. Each read waits for a relay wake or 250 ms.
-The relay retains no draft content or subscriber event queue. A Host BFF can
-poll the cloud read API. With no draft producer, only a terminal marker appears.
+The end has this priority. A published message whose decision is not refused ends the lane, also
+while the decision is pending or held. A device terminal without a published message, or a refused
+decision, discards the lane. The watch wakes when its own process applies a frame and reads again
+after 250 ms for the frames of another process. A product authorizes its user before it shows a draft.
 
 ## Pi subagents
 
@@ -6364,8 +5719,8 @@ product meter. Downstream Hosts supply those extensions through
   the key's sessions. The newest 500 calls retain only the defined metadata
   columns. The Host store owns both tables.
 - Usage reads quota through the runtime adapter and passes validated product
-  meter rows to the renderer. The Turn sink reads SDK device terminal evidence
-  during K8 projection delivery. Sinks deduplicate retries by task ID.
+  meter rows to the renderer. The Host reads the device's terminal evidence of
+  each turn that ended. Sinks deduplicate retries by task ID.
 - Reserved product toolsets are read-only bridge rows. `permissions.view`
   returns the revision, locked product toolsets and current per-tool decisions.
   `permissions.setToolDecision` atomically stores owner overrides in
@@ -6382,291 +5737,127 @@ product meter. Downstream Hosts supply those extensions through
   `permissions.setRunWithoutAsking` stores the owner's yes or no to agents that
   run without asking in `host/run-without-asking.json`, a file that older
   versions ignore. The Host reads the answer for each offer as
-  `DaemonConfig.runWithoutAsking`, and a saved change runs one K8 pass. A missing
+  `DaemonConfig.runWithoutAsking`, and a saved change tries the waiting turns again. A missing
   or damaged file is off, and only a missing one makes the window ask. A restore
   removes the file, so the window asks again. Only the desktop window can call
   this method and `permissions.runWithoutAsking`, which reads the answer.
-- [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
-  origin from K8 input, batching, Turn projections, offer admission and usage
-  reports. K8 ledger format 10, hosted scope version 9 and switch export
-  version 5 reject previous formats under ADR-057's zero-migrator policy.
 
 ## K8 model profiles and provider selection (ADR-064)
 
 [ADR-064](adr/ADR-0064-model-profiles-and-provider-selection.md) defines model
-profiles, the Host provider whitelist, hourly quota reads and coordinator
-provider selection without hardcoding any provider in the SDK or Host.
+profiles and the choice of a provider. `@byok-sdk/bot-collaboration` knows
+neither a model nor a vendor: it asks the product.
 
-- **Whitelist = enabled Host `models` templates.** The provider whitelist for
-  worker threads is the set of enabled entries in the Host `models` template
-  table (`Record<string, BotExecutionTemplate>`). `open_thread.provider` and
-  `retarget_thread.provider` name keys from that table. When no usable executor
-  template is enabled, `main`'s provider enum is empty and the UI prompts the
-  user to enable a provider in Settings.
-- **Built-in logical model profiles.** The desktop Host
-  (`examples/desktop-bot-app/src/host/keys/model-profiles.ts`) has a read-only
-  pure-data catalog (`MODEL_PROFILES`, merged via `mergeModelProfile`) keyed by
-  logical model `id`, carrying `family` (`anthropic` | `google` | `openai` |
-  `zhipu` | `deepseek`), `quotaAccount` (`claude` | `chatgpt` | `agy_gemini` |
-  `agy_other` | `antigravity_acp` | `api_key`), per-runtime `routes`
-  (`runtimeId`, native `model`, optional `effort`), `tier` (`fast` | `deep`), a
-  closed `capabilities` subset (`coding`, `frontend`, `vision`, `long_context`,
-  `reasoning`, `tool_reliability`), `relativeSpeed`, `relativeCost` and
-  `bestFor`. Host templates link to a profile via optional `logicalModelId`.
-  Templates pointing outside the built-in catalog default to `unclassified` and
-  stay excluded from `main`'s enum until the user assigns a `tier` and
-  capability tags in Settings (no SDK release required).
-- **User preferences stored as overlays.** Host persists only deltas
-  (`ProviderConfiguration` / `ProviderSettings` / `ModelProfileOverlay`, updated
-  via `BotCollaboration.setProviderConfiguration`) over the built-in catalog:
-  enable toggles, priority order, `tier` overrides, `addCapabilities` /
-  `removeCapabilities`, custom `note`, new-model classifications and manual
-  unavailability flags (notably for API-key models without quota windows).
-  App-level defaults live in `Settings › Providers` and Bot-level overrides live
-  in Edit Bot. When constructing `main`'s ContextPack, Host merges built-in
-  profiles with user overlays and labels provenance (SDK built-in vs user
-  preference).
-- **Available enumeration, selection and re-validation.** On each `main` Turn
-  offer, Host enumerates at most `PROVIDER_ENUM_MAX = 16` currently available
-  templates (truncated by user priority order above 16 so 16 providers plus 16
-  thread summaries fit within `RESULT_SCHEMA_MAX_BYTES = 32 KiB`). Runtime
-  introspection comes through `BotRuntimeAccess` (`describe`, `turnAdmitted`,
-  optional `accounts`, optional `accountUsage`, optional `pinReaderSessions`). Templates are
-  excluded when disabled, `unclassified`, unauthenticated/unpaired
-  (`reauth_required` / `unavailable`), `exhausted`, manually marked unavailable,
-  failing `turnAdmitted(template)`, or backed by an adapter without
-  `readerResourceFolders: true`, `capabilities.resume: true` and
-  `!capabilities.durableLane` (excluding durable Pi, dsh, Grok and
-  OpenCode v2). ContextPack provides a compact summary per option (template key,
-  logical model id, merged tier/tags/`bestFor`/user note with provenance,
-  sanitized quota state + read timestamp + known `resetsAt`, active thread count
-  and user priority rank). `open_thread` and `retarget_thread` require
-  `provider` and non-blank `reason` (≤ 80 code points), displayed on the thread
-  card; user order is advisory. At `applyOutcome`, Host re-checks availability
-  and refuses unavailable choices with `provider_unavailable` without silently
-  substituting another provider. A provider that waits only for the user of the
-  device to let agents run without asking (`BotRuntimeAccess.turnWithheld`) has a
-  reason of its own, the device's code `tool_authorization_unsupported`: an
-  owner's `openThread` that names it is refused with that code, and a Turn of a
-  thread bound to it, or of a thread that has no other provider, is blocked with
-  that `blockedReason` until a pass after the change. A `main` Turn whose
-  coordinator is `prompt-only` and withheld is blocked with that same
-  `blockedReason` (instead of failing enqueue because the runtime is omitted
-  from `harnesses` while off), while a `tools-off` coordinator (`agy` on macOS)
-  keeps running. Threads not opened by `open_thread`
-  (`routine`, `watch`, and `owner` when `provider` is omitted)
-  select the first entry of the Bot's effective available enum by user priority
-  order and can be changed later with `retarget_thread`.
-  `BotCollaboration.threadProviders(botId)` reads, without the 16-entry cut,
-  the same list `open_thread` checks an owner's pin against, in binding order.
-  The desktop Host's `board.view` carries it for the selected Bot as
-  `bot.threadProviders: { key, label }[]`, plus `providerLabels` for every
-  model key it lists. Remote and phone clients pin from it through
-  `thread.open` and label `ThreadSummary.provider` and
-  `provider_exhausted.provider` without raw keys (#3270).
-- **Native CLI defaults.** For a confirmed non-subscription default sign-in,
-  the desktop Host offers the runtime-named `device-default` template it uses
-  for main. It carries no built-in model classification or subscription quota
-  window and goes through the same whitelist, runtime and exhaustion checks.
-  Model-specific subscription routes can still use managed accounts with quota.
-  The owner's thread status displays a plain admission decline reason when the
-  device supplied one.
-- **Hourly quota tracking and runtime exhaustion.** Host polls each account of
-  each enabled subscription runtime once per hour through
-  `BotRuntimeAccess.accountUsage` (per-account pools: see Runtime accounts)
-  (calling `RuntimeAdapter.accountUsage()` directly or over the daemon
-  `runtime.usage` / `requestRuntimeUsage` control path; no separate quota
-  reader). Only sanitized quota summaries (availability/exhaustion, window
-  ratio, `resetsAt`, read timestamp) enter ContextPack; private account fields
-  (`email`, `displayName`, `plan`, credentials) never enter model context or
-  ledger. `rateLimited === true` or `usedRatio >= 1` marks `exhausted` until
-  the reset of the exhausted window. A throttle without such a deadline gets a
-  30-second retry delay from the observation. Partial windows do not supply a
-  throttle deadline. Unread or failed usage reads keep the account eligible
-  after accounts with observed capacity. `reauth_required` / `unavailable`
-  excludes the template; `unsupported` (API-key models) stays eligible without a
-  quota window. K8 `SyncFacts` carries structured
-  `failure: { class, resetsAt?, scope? }`: a Turn failing with
-  `failure.class === 'quota'` immediately marks that provider `exhausted` on the
-  account it ran on (and every same-device subscription template of the same
-  runtime on that account when `scope === 'account'`) until a future `resetsAt` or for
-  30 seconds when none is supplied (also for
-  unpolled `api_key`/`unsupported` templates; clearable via
-  `BotCollaboration.clearProviderExhaustion`), puts the thread into
-  `needs_you (provider_exhausted)` and reports to `main`, which can call
-  `retarget_thread` so the next Turn starts fresh with `threadDigest`.
-- **Coordinator (`main`) model.** Use the first configured Host `models` key
-  in this order: Bot override, App default, the Bot's own `model`. The selected
-  adapter must declare `RuntimeAdapterDescriptor.coordinator`
-  (`'tools-off'` on Claude Code, ordinary Pi, Codex, and agy on macOS;
-  `'prompt-only'` on agy on Linux and Windows). The Host checks capability at
-  configuration and at Turn freeze when runtime descriptors are available.
-  Hosted scopes without descriptors rely on device admission. K8 records a
-  `coordinator_unsupported` decline as `blocked` with `Unavailable coordinator runtime`.
+- **`Product.choice`** gives the models from which a Bot chooses when it opens a
+  thread, the models that wait for the user of the device (`withheld`), and what
+  replaced the model that the owner picked (`replaces`). **`Product.place`**
+  gives the model of the next turn, or `nowhere` with a reason for the owner.
+  Both name the rows they looked at (`basis`), and the commit of the start
+  checks them.
+- A thread keeps its model. The main thread can change that of another thread
+  with `retarget_thread`. A model that is not in the choice any more is refused
+  with `provider_unavailable`, and nobody picks another one silently. When the
+  owner's picked model cannot work, `Thread.replaces` says which one it was and
+  why.
+
+What the desktop Host (`examples/desktop-bot-app/src/host/bots/providers.ts`)
+does with it:
+
+- **Profiles.** `MODEL_PROFILES` (`src/host/keys/model-profiles.ts`) is a
+  read-only catalog by logical model `id`, with `family`, `quotaAccount`,
+  `routes` per runtime, `tier` (`fast` | `deep`), `capabilities`,
+  `relativeSpeed`, `relativeCost` and `bestFor`. A model outside of it is
+  `unclassified` and is not offered to a Bot before the user gives it a tier in
+  Settings.
+- **Settings of the user** are stored as differences to the catalog: on or off,
+  order, tier, capabilities, a note. There are defaults for the app and
+  overrides for a Bot.
+- **What can take work.** At most 16 models. Left out are models that are
+  switched off, unclassified, signed out, without quota, refused by
+  `turnAdmitted`, or on an adapter without `readerResourceFolders: true` and
+  `capabilities.resume: true` or with `capabilities.durableLane` (durable Pi,
+  dsh, Grok, OpenCode v2). A model that only waits for the user to let agents
+  run without asking has the reason `tool_authorization_unsupported`.
+- **Quota.** The Host reads each account of each enabled subscription runtime
+  once an hour. A model without a reading stays usable. A turn that fails for
+  quota marks its account, and with `scope: 'account'` all models of the runtime
+  on it, until `resetsAt`, or for 30 seconds when nobody says how long. The
+  thread then needs the owner (`quota`), and the main thread hears of it. Private
+  fields of an account (`email`, `displayName`, `plan`, credentials) reach
+  neither a model nor a row.
+- **Main thread.** Its model is the first one of: the Bot's own coordinator, the
+  default of the app, the model of the Bot. The adapter must declare
+  `RuntimeAdapterDescriptor.coordinator`.
+- **Native defaults.** For a confirmed default sign-in that is no subscription,
+  the Host also offers the runtime's own default model. It has no built-in class
+  and no quota window.
 
 ## K8 confirmation card connector (ADR-058 D2)
 
-Per-tool `ask` approvals (ADR-058 D1) and confirmed `confirmable_action` cards
-(Watch management branches, Cloudflare write cards, `send_message`, etc.) share
-this single confirmation card surface. Confirmed `confirmable_action` cards
-reach the Host connector in two steps, so an external effect of unknown length
-never holds the K8 pass ([ADR-058](adr/ADR-0058-external-effect-tools.md) D2, #2720).
+What a Bot changes outside of the conversation is an action of the Host
+extensions (`@byok-sdk/host/extensions`, [ADR-058](adr/ADR-0058-external-effect-tools.md)
+D2). The product adds it to a `Registry` with `check`, `run` and `find`, and
+names it in `Place.actions` for the Bots that may propose it.
 
-- A local Host can provide `connector.validateDraft(action, draft)` (#2837).
-  K8 calls it synchronously after checking the frozen schema and before
-  creating or projecting the card. A returned reason rejects the action and
-  goes into the Bot's next Turn on the same thread.
-- Each `ConfirmableSpec` carries a required `runDeadlineMs`, 1 second to 15
-  minutes. It is Host policy and never enters the frozen schema. The default
-  `send_message` branch runs for at most 30 seconds. K8's own `watch_*`
-  branches ([K8 watches](#k8-watches-adr-059)) run for 60 seconds
-  (`WATCH_RUN_DEADLINE_MS`), and a watch card's successful `settleCard` writes
-  its watch row in the same transaction.
-- The Host claims a confirmed card's one connector start in a ledger write
-  (`Card.run.deadlineAt` is the claim time plus the branch's `runDeadlineMs`),
-  then calls `connector.start(card, signal)` outside that write and outside the
-  Host queue. `start` returns within `connectorStartTimeoutMs` (default 5
-  seconds) once it has taken the card over; a throw fails the card with its
-  error.
-- The connector reports the effect's end with the Host's `settleCard(cardId,
-  { result } | { error })`. One atomic write transaction commits the settled
-  card, its projection, and its `action_result` Turn under the root of the
-  card's Turn (no delayed `decisionReported` scan).
-- The owner's `cancelCard(cardId)` (keyless `cancel_card` command) ends a
-  running card and records its `action_result` Turn in one commit. A confirmed
-  card that has not started fails with no start. An approved card not started
-  within 24 hours (`CARD_APPROVAL_START_MS`) expires `not_run` (`too_late`) and
-  never starts.
-- A running card ends with `CONNECTOR_OUTCOME_UNKNOWN` and a `runEnd` of
-  `deadline`, `cancelled`, `start_timeout` or, on the local Host, `restart`:
-  the first pass of a new Host process ends every running card it did not
-  start, because the effects process ended with the old one. The start signal
-  aborts at `cancelled`/`start_timeout`/`restart` (a `deadline` timeout leaves
-  the in-flight effect observable by `CardConnector.find`). A late `settleCard`
-  is refused with `card_not_running`; instead, an optional `CardConnector.find`
-  may record the first late outcome (`recordCardLaterOutcome`) within 24 hours
-  (`CARD_UNKNOWN_FIND_MS`) without creating a new Turn, after which an
-  unresolved `unknown` card closes as `not_found_out`.
-- A running card makes its thread `working` (`{ kind: 'action', cardId }`), and
-  `closeThread` ends it as `cancelled` like `cancelCard`; the closed thread
-  starts no `action_result` Turn for it.
-- A card starts at most once; no exactly-once external effect is claimed. The
-  synchronous `connector(id, action, draft, signal)` contract and
-  `connectorTimeoutMs` are removed in the local Host and the hosted example.
-- Host execution ledgers, K8 Bot collaboration state (including standing rules
-  keyed by `(owner, scope, action, actionDigest, target)`), and the hosted
-  example store persist row-by-row in `extension_rows` / `extension_places` /
-  `runs` / `requests` / `queues` under `K4_FORMAT = 2`, `K8_FORMAT = 13`, and
-  `STORE_VERSION = 12` (#3524); earlier formats fail closed at open with no
-  migrator.
-- The local Host replaces its outcome offer at run time with
-  `setOffer(offer)` (#2714), for example when the owner connects or disconnects
-  an external connector. It checks the offer as the
-  constructor does and refuses a bad one with no change. The offer applies to
-  Turns frozen after it; a frozen schema never changes. A card claims its run
-  deadline from the current offer, so a confirmed card whose action the offer
-  no longer has fails with no start.
-- `BotOptions.draftChoices(botId)` (#2714, #3021) allows a Host to supply per-Bot
-  dynamic string `enum` choices on top-level `confirmable_action` draft
-  properties when a Turn's outcome schema freezes. A choice names an offered
-  action and either a top-level string `enum` property (replacing `enum`) or a
-  top-level `type: 'array'` property whose `items` is a string `enum`
-  (replacing `items.enum`; an empty list `[]` is allowed when the array has no
-  positive `minItems` and narrows it to `maxItems: 0`), with 1 to 16
-  (`DRAFT_CHOICE_VALUES_MAX`, or 0 to 16 for an optional-empty array) distinct
-  strings of 1 to 64 characters (`applyDraftChoices`); anything else is a Host
-  error that fails the pass. The frozen schema is composed with the choices, so
-  a draft over its 16 KiB cap is a Host error too, and a schema over budget
-  blocks its Turn with `schema_over_budget` as before. The hosted example passes
-  no choices.
+- A thread beside the main one proposes it with `confirmable_action`. The draft
+  has the input schema of the action. `check` can refuse it at once, with words
+  for the Bot. Otherwise the owner gets a **card** with the summary and the
+  draft.
+- An approval names the digest of the whole proposal and the contract of the
+  action, so it never holds for something else. A card that nobody decides ends
+  after 24 hours, and an approved one that has not started within 24 hours ends
+  as `not_run`.
+- `run` is called at most once for a card, in every process and after every
+  restart. The commit before it says that it started, and the commit after it
+  how it ended. The time limit is `ActionDefinition.limitMs`, 1 second to 15
+  minutes.
+- When the answer got lost, the card ends as `unknown`, and `find` looks for the
+  effect for up to a day. What it finds becomes the later result of the card.
+  Nothing is repeated.
+- The end of a card starts a turn that tells the Bot, on the same root. A closed
+  thread gets none.
+- An action with `repeatable: true` can be allowed for good on one account: for
+  one Bot with "always" on a card or with a `propose_rule` card, and for one or
+  all Bots of the owner with the command `allow`. `revoke` takes the rule back,
+  also for what it approved and what has not started.
+- `Product.outcomeOffer` narrows a turn: which actions it can take, which time
+  zones, and the values that a field of a draft can have
+  (`draftChoices`, at most 16 values of 64 characters). A schema that the wire
+  does not take blocks the turn with an `OfferError`. Check the schemas of
+  others with `checkDraft` before the Host opens.
 
 ## K8 Bot dreaming (#1475)
 
-A dream is a background writer task (sharing the single-writer Agent home with
-`main` and persona projection) that checks and tidies an Agent's memory
-against the turns a Host holds across all threads of the Bot, keeping forwarded
-messages and Bot replies marked as data rather than owner instructions
-(ADR-057 D7). [ADR-049](adr/ADR-0049-host-owned-bot-dreaming.md)
-records the decision, and the
-[K8 README](../packages/bot-collaboration/README.md#dreaming-1475) holds the
-operating details.
+Once a night a Bot can tidy its memory files, with what it did since the last
+night that succeeded. [ADR-049](adr/ADR-0049-host-owned-bot-dreaming.md) records
+the decision.
 
-Dreaming belongs to the Host layer. The SDK schedules nothing, stores no history
-and adds no wire field. `@byok-sdk/bot-collaboration` exports the pure function
-`buildDreamInstruction`, and a Host calls it on its own data and offers the text
-as a fresh task.
+- **Off by default.** `Dreaming.enable(tenant, by, bot, { hour, minute, tz },
+  now)` turns it on for one Bot, at an hour of its own in its own time zone. The
+  usual hour is 03:00.
+- A night is a turn of source `dream` on the main thread, with a session of its
+  own and the only writer of the home. It has no tools of the Host, asks nobody
+  and opens no thread. It changes only `MEMORY.md` and files below `notes/`, and
+  its answer is a short report. `Dreaming.lastRecord` gives the report and how
+  the night ended.
+- The night reads the turns of all threads since the last one that succeeded, at
+  most 40 KiB. Words from outside are marked as data. The mark moves on only
+  after a success.
+- A night without new turns is left out (`no_new_turns`), and so is one without
+  a place. Nobody has to act for that.
+- There is at most one night for each date in the zone of the Bot. After the
+  Host was down, only the latest missed one runs, when it is not older than 12
+  hours.
+- A night that no device has taken yet makes room when the owner writes, answers,
+  forwards or clears the context. One that a device has taken runs to its end, at
+  most `DreamPlacement.maxDurationMs`, and the message waits.
+- `Product.dreamPlacement` chooses device, model and time limit. Without it a
+  night runs where the main thread runs, for 15 minutes.
 
-K8 Bots have dreaming **off by default** (ADR-049 D2, #3524). Omitting
-`dreaming` or passing `dreaming: false` disables dreaming for the whole Host and
-ends any open dream routines. Passing `{}` or `DreamingOptions` enables daily
-dreaming for each unarchived Bot with a usable template, at 03:00 in
-`dreaming.timeZone`, or in the process's local zone when the routine is created.
-A routine runs only when the Bot completed a Turn since
-its last successful dream. The first dream window starts when dreaming was set
-up for the Bot; older Turns of an upgraded ledger still go into its pack. The pack
-holds whole Turns, oldest first, as many as fit; the dream's mark advances only
-through them, and the rest wait for the next dream. Only an oldest Turn over the
-room by itself is cut. Each Turn carries the time it ended, taken from `endedAt`; a
-history row without one stays undated, and the dream may not infer its day. The
-instruction asks the dream to date the facts it writes,
-keep a replaced value under a `Changed` heading while a later task might meet it,
-never let older evidence override a fact dated later, and fix broken links last.
-
-A dream runs on the Bot's own device, because its memory home is there. Its
-template is the first name in `dreaming.models` that exists and is on that device,
-else the Bot's own template. When neither exists, K8 skips that occurrence and
-records `model_unavailable`. Only the list decides what is cheap: K8 infers nothing
-from a runtime name. `snapshot().dreams` records the outcome, the template and
-whether it was a fallback. `nextDream(botId)` gives when the Bot's next occurrence
-is due (the reserved slot of its open dream routine), or `undefined` while it has
-none; that occurrence dreams only if the Bot finished a Turn since its last dream.
-
-A dream is a fresh writer with `agentMemory: 'none'` and no `agentMemoryCommit`, on
-every platform. It is the write task that
-[protocol.md §2.2](protocol.md#22-task-free-agent-home-projection) names as the
-repair of a home over its memory limits. It is not a `homeAccess` task, so its cwd
-is the Bot's home and `MEMORY.md` and `notes/` in the instruction resolve from the
-cwd. In `none` mode the device injects no `MEMORY.md` and no memory guidance. Its
-writes have no rollback, so the instruction orders each step to leave usable
-memory.
-
-K8's occurrence hook `bot-dream` records the occurrence, and the K8 sync skips it
-or promotes it into the Bot's FIFO. K4 owns the FIFO position, supersede and
-deadline. User input goes ahead of a dream that has not been claimed by its
-device, and a running dream is not interrupted, so that input waits at most
-`maxDurationMs` (#2334):
-
-- A Turn that is not autonomous (any source other than `thread_open`,
-  `thread_message`, `forward`, `routine` and `watch`)
-  and freezes while its Bot has a submitted dream waits `maxDurationMs` of that
-  dream's offer plus the usual 5 minutes. Without a submitted dream it waits
-  the usual 5 minutes. The wait is frozen with the Turn's intent.
-- While a submitted dream has no observed claim and its Bot has a Turn that is
-  not autonomous and is queued or frozen (`processing`), the Host asks the SDK to cancel the dream task only if
-  no device has claimed it, in one step against the claim. If the cancel wins,
-  the dream's intent concludes `cancelled` and `snapshot().dreams` records
-  outcome `cancelled` with reason `user_input`, read from the cancellation that
-  the stored attempt carries. If the claim wins, the dream runs on and is not
-  interrupted. A Turn whose intent has concluded still reads `processing` until
-  the next sync records it, so in that window an unclaimed dream can yield to
-  input that has already finished. Its only cost is one dream deferred to the
-  next occurrence, counted in `userInputCancels`; claimed work is never
-  affected.
-- A yielded dream's occurrence is concluded. The next routine occurrence (the
-  next 03:00) dreams over the same window, because `since` is not advanced.
-- `userInputCancels` on the Bot's dream record counts the dreams in a row that
-  ended with reason `user_input`. Any other outcome clears it. It is visible
-  only: nothing enforces a limit on it.
-
-The hosted example runs the same dreaming rules through K8 package exports
-(#1516, #3524). Each scope's Host config controls `dreaming`, off by default
-(pass `{}` or `DreamingOptions` to enable). Its scope
-transaction persists the occurrence and promotion; a later sync records the
-intent conclusion, advancing the mark only on success. An open dream retains
-its compaction veto until that result syncs. H also uses K8's `userFirst` rule
-and autonomous intent set for queued, never-submitted work; device slot
-reservation remains outside this hosted change. Dreaming from device-native
-sessions is a separate workstream.
+The device gives such a run `agentMemory: 'none'` and no rollback, so the
+instruction orders each step to leave a memory that can be used. It is the write
+task that [protocol.md §2.2](protocol.md#22-task-free-agent-home-projection)
+names as the repair of a home over its memory limits.
 
 ## Dynamic report layout (#2704, #3216)
 
@@ -7040,29 +6231,13 @@ stay on widgets and reports.
 
 ## Hosted mailbox hold (#410)
 
-`ByokCloudOptions` and `CloudRootStores` require `MailboxWake`. Held
-`GET /byok/events` requests have one mode: subscribe through the tenant-bound
-mailbox facade before the first read, scan durable rows, and wait for a hint or
-the port's fallback interval before reading again. Every live empty response
-follows a final read and replay-floor check. Reading is not acknowledgement;
-the incoming cursor remains the only acknowledgement and a lost cursor fails
-closed with 409. Abort stops further reads and every exit closes the subscription.
-`longPollIntervalMs` and `DEFAULT_LONG_POLL_INTERVAL_MS` are removed.
+A `GET /byok/events` that finds no message is held for at most `longPollHoldMs` (50 seconds by
+default). The Host listens for news of the device before it reads, so a message that is written
+between the read and the wait is not missed. It hears at once of what its own process commits, and
+reads again after at most `rereadMs` (5 seconds by default) for what another process wrote. There is
+no `NOTIFY` and no hint between processes. An empty answer always follows a last read.
 
-Wake signals contain no delivery authority. Duplicate hints coalesce, lost
-hints delay delivery by at most the configured fallback interval (5 seconds by
-default), and a hint between an empty read and the wait is retained. The facade
-signals only after committed append or a cancellation result containing a
-mailbox message. Handlers retain no cross-request subscription state.
-
-SQLite Hosts use an in-process wake.
-Postgres Hosts use one too. Migration 0024's pending-outbox insert trigger
-emits a hint at commit for append, cancellation and dead-letter replay, but the
-SDK ships no listener for it, so a write from another process reaches a hold
-within the fallback interval. Workers Hosts compose one in-process wake per
-invocation and choose their fallback latency because Hyperdrive does not carry
-LISTEN/NOTIFY. The client and frozen
-wire contracts do not change.
+A read is no acknowledgement; the cursor of the next poll is. The client and the wire do not change.
 
 ### Client intermediate retention (#399)
 
@@ -7091,9 +6266,8 @@ and integrity-verified official Koffi addon; it never downloads in a runtime.
 files. `reservedHelperKinds` is exactly the set that
 `runSdkReservedHelperCommand` accepts. A product passes an absolute `nativeAssetRoot` to SDK-created adapters via
 `DaemonConfig`, or to each custom adapter constructor. The daemon's Windows
-credential store uses the same `DaemonConfig` value. `readDeviceEnrollmentStatus`,
-`readDeviceEnrollmentIdentity` and `createStoredDeviceProofSigner` run without a
-daemon, so they take it as an option. An explicit root is scoped
+credential store uses the same `DaemonConfig` value. `readDeviceEnrollmentStatus`
+runs without a daemon, so it takes it as an option. An explicit root is scoped
 to that adapter's owned process trees and that credential read, and fails closed on missing or modified
 bytes without searching installed dependencies. Omission keeps installed behavior.
 For Darwin the copier delegates to the existing memory-helper release copier.
@@ -7124,29 +6298,10 @@ unchanged.
 
 ### Embedded Agent-home projection completion waiting
 
-`ByokServer.awaitAgentHomeProjection(deviceId, agentRef, requestId, { signal })`
-returns the same durable readback as `readAgentHomeProjection`, once its status
-is `applied`, `idempotent`, `stale`, or `conflict`. Unknown requests return
-`undefined`; enqueue must precede waiting. It never treats enqueue as completion
-and does not poll. The waiter subscribes before its initial read and reads again
-on exact tenant/device/AgentRef/request completion hints, closing the
-read-to-wait race. Concurrent waiters are independent.
-
-The cloud completion observer runs only after the durable receipt is recorded,
-including exact replay. Authentication, capability admission, exact receipt
-matching, and first-terminal-wins rules remain authoritative. Observer exceptions
-cannot change the recorded result or HTTP response. Hints carry no additional
-permission and are never substituted for durable readback.
-
-Abort rejects with the signal reason and removes the subscription, including
-while a store read is in flight. Server close rejects pending and future waits,
-removes subscriptions, and drains already-started reads before closing storage.
-The caller chooses an offline deadline with its AbortSignal. There is no default
-timeout or timer. Notification scope is the same embedded ByokServer instance:
-a completion (or exact replay) must reach that instance to wake a pending wait.
-Writes by another process to a shared store do not provide distributed wakeups.
-Already-completed durable records remain readable immediately after restart.
-
+`Follower.home` hears of the answer of a device about the text of a home, in the commit that stores
+the answer, so a product that waits for it writes its next step there. `Runs.giveHome` with the same text sends
+nothing again and returns the state: `Home.isThere` when the device has the text, `Home.waitsSince`
+while it owes the answer. The `observer` also hears of an answer, but can miss it.
 
 ## Tool authorization: `auto` and `all` (#1061)
 
@@ -7232,7 +6387,7 @@ it never runs ungated, and no third mode exists. Current coverage:
 
 An embedded Host can use `DaemonConfig.resolveOfferOptions` to supply MCP
 rules and resource folders for a task. The resolver receives the task and
-Agent identities.
+Agent identities and `homeAccess`, so it can give folders to readers only.
 
 Classification is one function (`classifyToolCall`) used by both modes. The
 precedence is **Always Ask > sensitive-path floor > Allow without Asking >
@@ -7351,7 +6506,11 @@ still reach any file, network or local resource the OS user can.
   read-only `McpLoopbackGateway`. `agy` declares `'prompt-only'` on Linux and
   Windows. The daemon declines before claim with non-retryable
   `coordinator_unsupported` when the selected adapter omits `coordinator`
-  (ADR-057 D2, ADR-064 D6).
+  (ADR-057 D2, ADR-064 D6). It declines a `'prompt-only'` adapter in the same way
+  for a coordinator that may change nothing: one whose `agentMemory` is `none`,
+  `read` or `read-if-admitted`. Without `agentMemory` a coordinator may save to
+  the memory. For `lane: 'auto'` the daemon picks among the adapters that can
+  take the offer.
 - **Resource folders and runtime-native sandboxes (ADR-057 D2).** Bot resource
   folders are supplied per reader offer via `DaemonOfferOptions.resourceFolders`
   (up to 32 entries of `{ path, access: 'read' | 'write' }` with absolute paths
@@ -7391,11 +6550,11 @@ injected adapters directly. Host-only options (`hostReservedToolsets`,
 `readerToolsetDefaults`, `resolveOfferOptions`, `resolveMcpConnection`) are accepted
 only in embedded Hosts and refused in CLI config files: `readerToolsetDefaults`
 attaches only to ordinary `memory-reader` offers. `resolveOfferOptions`
-receives `taskId` and `agentRef` and can return per-offer MCP tool rules
+receives `taskId`, `agentRef` and `homeAccess` and can return per-offer MCP tool rules
 (ADR-065 D4a–D4b). Default concurrency
 limits are `DEFAULT_MAX_CONCURRENT_TASKS = 16` (`DEVICE_CONCURRENCY = 16`) per
 daemon and `DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME = 8` per Agent
-home (matching `BOT_THREAD_CONCURRENCY = 8`; ADR-057 D3). An embedded Host pins
+home (matching `WORKERS_PER_BOT = 8`; ADR-057 D3). An embedded Host pins
 live reader run directories against retention cleanup via
 `Daemon.pinReaderSessions(agentRef, sessionRefs)` (ADR-057 D4) and can request
 live task tool approval through
