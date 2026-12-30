@@ -20,8 +20,6 @@ export type {
   AuthenticatedAssertion,
   AuthenticatedDeviceAssertion,
   AuthenticatedTaskAssertion,
-  DeviceAssertionAuthorityRow,
-  DeviceAssertionExpectedBinding,
 } from './device-assertion-auth.js';
 export { declareReadToolset, inspectOperation, logicalId } from './extension-preview.js';
 export type {
@@ -41,7 +39,6 @@ export type {
   OperationSource,
   ReadToolsetDeclaration,
 } from './extension-preview.js';
-export { MAX_DEVICE_PROOF_HEADER_BYTES } from './handlers/device-proof-request.js';
 export type { ByokCloudObserver, InboundCommitted, InboundRefused } from './observer.js';
 export type { InboundRefusalReason } from './refusals.js';
 export type { RouteClass, RouteDescriptor, RouteMethod } from './router/registry.js';

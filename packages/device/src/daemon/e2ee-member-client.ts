@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel/internal';
-import { DEVICE_PROOF_HEADER } from '@byok-sdk/wire';
+import { DEVICE_PROOF_HEADER, deviceProof } from '@byok-sdk/wire';
 import type {
   MemberChainEntryV1,
   MemberBundle,
@@ -278,7 +278,7 @@ export class E2eeMemberClient {
     const proof = await this.options.signer.sign({ method: 'POST', path, operation, resource: path, requestId: randomUUID(), body });
     const response = await fetch(new URL(path, this.#base), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', [DEVICE_PROOF_HEADER]: Buffer.from(JSON.stringify(proof), 'utf8').toString('base64url') },
+      headers: { 'content-type': 'application/json', [DEVICE_PROOF_HEADER]: deviceProof.encodeHeader(proof) },
       body,
       ...this.#signal(signal),
     });

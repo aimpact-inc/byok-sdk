@@ -260,7 +260,9 @@ function embeddedPackages(file, owner) {
     const at = parts.lastIndexOf('node_modules');
     if (at < 0) return [];
     const [scope, name] = parts.slice(at + 1);
-    return [scope.startsWith('@') ? `${scope}/${name}` : scope];
+    const embedded = scope?.startsWith('@') ? name && `${scope}/${name}` : scope;
+    assert.ok(embedded, `License gate: ${map} names no package in ${JSON.stringify(source)}`);
+    return [embedded];
   });
   return [...new Set(names)].filter(name => name !== owner);
 }

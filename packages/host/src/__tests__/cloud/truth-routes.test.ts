@@ -2,8 +2,7 @@ import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { type ContentHash, type TenantId, contentHash, tenantId } from '@byok-sdk/kernel';
 import { type TruthRecord } from '@byok-sdk/store';
 import type { TruthStore } from '../../../../store/src/truth.js';
-import { type DeviceProofProtectedClaims } from '@byok-sdk/wire';
-import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
+import { deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from '../../capabilities';
 import { App } from '../../app/app';
@@ -422,7 +421,7 @@ describe('proof-only truth routes', () => {
     body: Uint8Array,
     requestId: string,
   ): Promise<string> {
-    const claims: DeviceProofProtectedClaims = {
+    const claims: DeviceProofClaims = {
       version: 1,
       tenantId: TENANT,
       productId: 'product-a',
@@ -439,7 +438,7 @@ describe('proof-only truth routes', () => {
       issuedAt: NOW,
     };
     const envelope = {
-      schema: DEVICE_PROOF_SCHEMA_ID,
+      schema: deviceProof.schema,
       algorithm: 'ed25519' as const,
       protected: claims,
       signature: signClaims(claims, keys.privateKey),
@@ -452,8 +451,8 @@ describe('proof-only truth routes', () => {
   }
 });
 
-function signClaims(claims: DeviceProofProtectedClaims, privateKey: KeyObject): string {
-  return sign(null, deviceProofSigningInput(claims), privateKey).toString('base64url');
+function signClaims(claims: DeviceProofClaims, privateKey: KeyObject): string {
+  return sign(null, deviceProof.signingInput(claims), privateKey).toString('base64url');
 }
 
 function jsonBytes(value: unknown): Uint8Array {

@@ -1,31 +1,14 @@
 import { freshTestAgentRef, testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 import { createTestDeviceStore } from '../../../device/src/__tests__/fixtures/device-credentials';
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
-import { createPublicKey, generateKeyPairSync, sign as edSign, verify as edVerify } from 'node:crypto';
+import { generateKeyPairSync, sign as edSign, verify as edVerify } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentRefSchema, ToolsetIdSchema, createEnvelope } from '@byok-sdk/wire';
-import {
-  DEVICE_ASSERTION_MAX_TTL_MS,
-  DEVICE_ASSERTION_SCHEMA_ID,
-  type DeviceAssertionDeviceRow,
-  type DeviceAssertionVerifier,
-  deviceAssertionSigningInput,
-} from '@byok-sdk/wire';
-import {
-  DeviceAssertionClaimsSchema,
-  TaskAssertionClaimsSchema,
-  parseDeviceAssertionEnvelope,
-  verifyDeviceAssertion,
-} from '@byok-sdk/wire/internal';
-import { DEVICE_PROOF_DOMAIN_PREFIX } from '../../../wire/src/attestation.js';
-import {
-  DEVICE_ASSERTION_DOMAIN_PREFIX,
-  TASK_ASSERTION_DOMAIN_PREFIX,
-  TaskAssertionAgentRefSchema,
-} from '../../../wire/src/device-assertion.js';
+import { DEVICE_ASSERTION_MAX_TTL_MS, deviceAssertion, deviceProof, taskAssertion } from '@byok-sdk/wire';
+import { TaskAssertionAgentRefSchema } from '../../../wire/src/device-assertion.js';
 import {
   type Daemon,
   type DaemonConfig,
@@ -55,6 +38,7 @@ import { DaemonObserver } from '../../../device/src/daemon/observer.js';
 import type { DaemonScope } from '../../../device/src/daemon/create-daemon/scope.js';
 import { performControlShutdown } from '../../../device/src/daemon/create-daemon/shutdown.js';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { verifiedClaims } from '../../../device/src/__tests__/fixtures/verified-claims';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
@@ -85,26 +69,9 @@ async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
-/** The real Ed25519 verification core deliberately does not contain. */
-const nodeVerifier: DeviceAssertionVerifier = {
-  verify: ({ algorithm, publicKey, signature, signingInput }) => {
-    if (algorithm !== 'ed25519') return Promise.resolve(false);
-    const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: publicKey }, format: 'jwk' });
-    return Promise.resolve(edVerify(null, signingInput, key, Buffer.from(signature, 'base64url')));
-  },
-};
-
 async function readDeviceRecord(storeDir: string): Promise<{ deviceId: string; devicePublicKey: string }> {
   const raw = await fs.readFile(path.join(storeDir, 'device.json'), 'utf8');
   return JSON.parse(raw) as { deviceId: string; devicePublicKey: string };
-}
-
-/** A lookup port that resolves the on-disk device row — the shape core's verifier now requires. */
-function lookupFromStore(storeDir: string): (deviceId: string) => Promise<DeviceAssertionDeviceRow | undefined> {
-  return async () => {
-    const record = await readDeviceRecord(storeDir);
-    return { publicKeyJwkX: record.devicePublicKey, revoked: false };
-  };
 }
 
 describe('device assertion broker: assertion.issue', () => {
@@ -217,23 +184,18 @@ describe('device assertion broker: assertion.issue', () => {
     const client = await control(built.storeDir, built.config.productId);
 
     const result = await client.request<AssertionIssueResult>('assertion.issue', { audience: ALLOWED_AUDIENCE });
-    const envelope = parseDeviceAssertionEnvelope(result.assertion);
+    const envelope = deviceAssertion.decode(result.assertion);
     const record = await readDeviceRecord(built.storeDir);
 
-    const claims = await verifyDeviceAssertion(envelope, {
-      verifier: nodeVerifier,
-      lookupDevice: lookupFromStore(built.storeDir),
-      now: new Date(envelope.protected.issuedAt),
-    });
+    const claims = await verifiedClaims(deviceAssertion, envelope, record.devicePublicKey);
 
     expect(built.signer.count).toBe(1);
-    expect(claims).toBeDefined();
-    expect(claims?.audience).toBe(ALLOWED_AUDIENCE);
+    expect(claims.audience).toBe(ALLOWED_AUDIENCE);
     // The deviceId comes from the on-disk record, never from anything the
     // caller said.
-    expect(claims?.deviceId).toBe(record.deviceId);
-    expect(claims?.productId).toBe('acme-assert-ok');
-    expect(claims?.issuer).toBe(new URL(server.url).origin);
+    expect(claims.deviceId).toBe(record.deviceId);
+    expect(claims.productId).toBe('acme-assert-ok');
+    expect(claims.issuer).toBe(new URL(server.url).origin);
     expect(result.expiresAt).toBe(envelope.protected.expiresAt);
     // Default TTL, and no caller influence over it.
     expect(Date.parse(envelope.protected.expiresAt) - Date.parse(envelope.protected.issuedAt)).toBe(120_000);
@@ -252,7 +214,7 @@ describe('device assertion broker: assertion.issue', () => {
 
     const nextClient = await control(built.storeDir, built.config.productId);
     const result = await nextClient.request<AssertionIssueResult>('assertion.issue', params);
-    expect(parseDeviceAssertionEnvelope(result.assertion).protected.audience).toBe(ALLOWED_AUDIENCE);
+    expect(deviceAssertion.decode(result.assertion).protected.audience).toBe(ALLOWED_AUDIENCE);
     expect(built.signer.count).toBe(2);
   });
 
@@ -307,7 +269,7 @@ describe('device assertion broker: assertion.issue', () => {
       const nextClient = await control(storeDir, productId);
       expect(await nextClient.request<ControlStatusResult>('status')).toMatchObject({ lifecycle: { phase: 'running' } });
       const result = await nextClient.request<AssertionIssueResult>('assertion.issue', params);
-      expect(parseDeviceAssertionEnvelope(result.assertion).protected.audience).toBe(ALLOWED_AUDIENCE);
+      expect(deviceAssertion.decode(result.assertion).protected.audience).toBe(ALLOWED_AUDIENCE);
       expect(built.signer.count).toBe(2);
       expect(livenessAtRebind).toEqual([false]);
       expect(tokenPresentAtPublish).toEqual([true]);
@@ -371,7 +333,7 @@ describe('device assertion broker: assertion.issue', () => {
     const client = await control(built.storeDir, built.config.productId);
 
     const result = await client.request<AssertionIssueResult>('assertion.issue', { audience: ALLOWED_AUDIENCE });
-    const envelope = parseDeviceAssertionEnvelope(result.assertion);
+    const envelope = deviceAssertion.decode(result.assertion);
     expect(Date.parse(envelope.protected.expiresAt) - Date.parse(envelope.protected.issuedAt)).toBe(30_000);
 
     // A caller asking for a longer one is a `bad_request` (unknown key), not a
@@ -430,7 +392,7 @@ describe('device assertion broker: assertion.issue', () => {
 
     for (const audience of ['a-api', 'b-api']) {
       const result = await client.request<AssertionIssueResult>('assertion.issue', { audience });
-      expect(parseDeviceAssertionEnvelope(result.assertion).protected.audience).toBe(audience);
+      expect(deviceAssertion.decode(result.assertion).protected.audience).toBe(audience);
     }
     expect((await expectControlError(client.request('assertion.issue', { audience: 'c-api' }))).code).toBe(
       'audience_denied',
@@ -850,7 +812,7 @@ describe('device assertion broker: assertion.issue', () => {
     const jtis = new Set<string>();
     for (let i = 0; i < 25; i += 1) {
       const result = await client.request<AssertionIssueResult>('assertion.issue', { audience: ALLOWED_AUDIENCE });
-      const { jti } = parseDeviceAssertionEnvelope(result.assertion).protected;
+      const { jti } = deviceAssertion.decode(result.assertion).protected;
       expect(jti).toMatch(/^[A-Za-z0-9_-]{22}$/);
       jtis.add(jti);
     }
@@ -868,16 +830,11 @@ describe('device assertion broker: assertion.issue', () => {
       client.request<AssertionIssueResult>('assertion.issue', { audience: ALLOWED_AUDIENCE }),
     ]);
 
-    const envelopes = [parseDeviceAssertionEnvelope(first.assertion), parseDeviceAssertionEnvelope(second.assertion)];
+    const envelopes = [deviceAssertion.decode(first.assertion), deviceAssertion.decode(second.assertion)];
     expect(envelopes[0]!.protected.jti).not.toBe(envelopes[1]!.protected.jti);
+    const { devicePublicKey } = await readDeviceRecord(built.storeDir);
     for (const envelope of envelopes) {
-      await expect(
-        verifyDeviceAssertion(envelope, {
-          verifier: nodeVerifier,
-          lookupDevice: lookupFromStore(built.storeDir),
-          now: new Date(envelope.protected.issuedAt),
-        }),
-      ).resolves.toBeDefined();
+      await expect(verifiedClaims(deviceAssertion, envelope, devicePublicKey)).resolves.toBeDefined();
     }
     expect(built.signer.count).toBe(2);
   });
@@ -895,7 +852,7 @@ describe('device assertion broker: assertion.issue', () => {
     const client = await control(built.storeDir, built.config.productId);
 
     const issued = await client.request<AssertionIssueResult>('assertion.issue', { audience: ALLOWED_AUDIENCE });
-    const envelope = parseDeviceAssertionEnvelope(issued.assertion);
+    const envelope = deviceAssertion.decode(issued.assertion);
     const deniedAudience = 'super-secret-internal-audience-name';
     await expectControlError(client.request('assertion.issue', { audience: deniedAudience }));
 
@@ -995,9 +952,9 @@ describe('device assertion broker: assertion.issue', () => {
 describe('domain separation across all four signing domains (falsifier)', () => {
   const DOMAINS: readonly (readonly [string, string])[] = [
     ['nonce', NONCE_SIGNING_DOMAIN],
-    ['device proof', DEVICE_PROOF_DOMAIN_PREFIX],
-    ['device assertion', DEVICE_ASSERTION_DOMAIN_PREFIX],
-    ['task assertion', TASK_ASSERTION_DOMAIN_PREFIX],
+    ['device proof', deviceProof.domainPrefix],
+    ['device assertion', deviceAssertion.domainPrefix],
+    ['task assertion', taskAssertion.domainPrefix],
   ];
 
   it('keeps the four production prefixes pairwise distinct and pairwise non-prefix', () => {
@@ -1097,7 +1054,15 @@ describe('domain separation across all four signing domains (falsifier)', () => 
       42,
     ];
     for (const candidate of toolsetCandidates) {
-      const mirrored = TaskAssertionClaimsSchema.safeParse({
+      const accepts = (input: unknown) => {
+        try {
+          taskAssertion.claims(input);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const mirrored = accepts({
         version: 1,
         issuer: 'https://api.example.com',
         productId: 'product-a',
@@ -1109,7 +1074,7 @@ describe('domain separation across all four signing domains (falsifier)', () => 
         taskId: 'task-1',
         agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
         toolsetId: candidate,
-      }).success;
+      });
       expect(mirrored, `toolsetId verdict drift: ${JSON.stringify(candidate)}`).toBe(
         ToolsetIdSchema.safeParse(candidate).success,
       );
@@ -1120,7 +1085,7 @@ describe('domain separation across all four signing domains (falsifier)', () => 
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
     const publicKeyJwkX = (publicKey.export({ format: 'jwk' }) as { x: string }).x;
 
-    const claims = DeviceAssertionClaimsSchema.parse({
+    const claims = deviceAssertion.claims({
       version: 1,
       issuer: 'https://api.example.com',
       productId: 'product-a',
@@ -1138,20 +1103,17 @@ describe('domain separation across all four signing domains (falsifier)', () => 
       privateKey,
     ).toString('base64url');
 
-    await expect(
-      verifyDeviceAssertion(
-        { schema: DEVICE_ASSERTION_SCHEMA_ID, algorithm: 'ed25519', protected: claims, signature: nonceSignature },
-        {
-          verifier: nodeVerifier,
-          lookupDevice: () => ({ publicKeyJwkX, revoked: false }),
-          now: new Date(claims.issuedAt),
-        },
-      ),
-    ).resolves.toBeUndefined();
+    const envelope = deviceAssertion.decode({
+      schema: 'byok-device-assertion-v1',
+      algorithm: 'ed25519',
+      protected: claims,
+      signature: nonceSignature,
+    });
+    await expect(verifiedClaims(deviceAssertion, envelope, publicKeyJwkX)).rejects.toMatchObject({ code: 'signature' });
 
     // And the reverse: a genuine assertion signature does not verify over the
     // nonce domain's own bytes.
-    const assertionSignature = Buffer.from(edSign(null, deviceAssertionSigningInput(claims), privateKey));
+    const assertionSignature = Buffer.from(edSign(null, deviceAssertion.signingInput(claims), privateKey));
     expect(
       edVerify(null, Buffer.from(NONCE_SIGNING_DOMAIN + 'some-challenge-nonce', 'utf8'), publicKey, assertionSignature),
     ).toBe(false);

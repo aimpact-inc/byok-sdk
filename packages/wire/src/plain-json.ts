@@ -160,3 +160,12 @@ export function canonicalizePlainJson(value: unknown, maxBytes: number, maxDepth
 
   return { ok: true, bytes, canonical };
 }
+
+/** Freezes plain JSON data in depth. */
+export function frozen<T>(value: T): T {
+  if (value !== null && typeof value === 'object') {
+    for (const member of Object.values(value)) frozen(member);
+    Object.freeze(value);
+  }
+  return value;
+}

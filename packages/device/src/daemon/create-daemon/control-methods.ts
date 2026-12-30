@@ -404,8 +404,8 @@ function deviceAssertionControlMethods(daemonScope: DaemonScope): ControlMethods
      * are only HALF of revocation. They make this daemon stop minting
      * promptly, but an assertion already in a caller's hands is not recalled
      * by any of them. The other half is the host's own recheck at exchange
-     * time, which is why core's `verifyDeviceAssertion` makes the device
-     * row's `revoked` state a REQUIRED parameter. Nothing here entitles
+     * time, which is why `deviceAssertion.verify` takes the device row with
+     * its `revoked` state. Nothing here entitles
      * anyone to claim this daemon delivers synchronous invalidation on its
      * own.
      */

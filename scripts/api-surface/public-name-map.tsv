@@ -663,15 +663,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	ApprovalRefusedError	class	host	byok_host::runs::ApprovalError	all	-	new shape	done	packages/host/src/__tests__/cloud/approval-control.test.ts#ApprovalRefusedError	-	Carries the Refusal of the approval. Rust also wraps a wrong id, a missing attempt and an error of the store, which are errors of their own here.
 @byok-sdk/host	ApprovalRequest	type	host	-	-	-	TypeScript only	-	-	-	What a device asks, as the payload of the wire. Rust has the same payload in PendingApproval.
 @byok-sdk/host	AttemptFacts	interface	host	-	-	-	TypeScript only	-	-	-	Times and capabilities of one attempt. Rust keeps no such facts.
-@byok-sdk/host	AuthenticateDeviceAssertionDeps	interface	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	open	-	-	Also the verifier, the look-up of the row, the replay authority, the time and the longest lifetime. Rust passes these beside an ExpectedBinding.
-@byok-sdk/host	AuthenticatedAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	open	-	-	What the results for a device and for a task share. Rust Valid<T> is a checked claim set with canonical_json and signing input.
-@byok-sdk/host	AuthenticatedDeviceAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	open	-	-	result after lookup and replay check (lane, device, audit fields); Rust Valid<T> is a checked claim set with canonical_json and signing input
-@byok-sdk/host	AuthenticatedTaskAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	open	-	-	as the device one, plus taskId, agentRef and toolsetId; Rust Valid<T> is a checked claim set with canonical_json and signing input
+@byok-sdk/host	AuthenticateDeviceAssertionDeps	interface	host	-	-	-	TypeScript only	-	-	-	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
+@byok-sdk/host	AuthenticatedAssertion	interface	host	-	-	-	TypeScript only	-	-	-	What the results for a device and for a task share.
+@byok-sdk/host	AuthenticatedDeviceAssertion	interface	host	-	-	-	TypeScript only	-	-	-	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
+@byok-sdk/host	AuthenticatedTaskAssertion	interface	host	-	-	-	TypeScript only	-	-	-	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
 @byok-sdk/host	ByokCloudObserver	interface	host	-	-	-	TypeScript only	-	-	-	Told about messages, projections and maintenance. Rust has no observer.
 @byok-sdk/host	CLOUD_CAPABILITIES	const	host	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/host	Cleaned	interface	store	byok_store::runs::Cleaned	all	-	new shape	done	packages/host/src/runs/runs.ts#Cleaned	-	next and failed, for runs only. Rust has one type for runs and rows.
-@byok-sdk/host	DeviceAssertionAuthorityRow	interface	wire	byok_wire::proof::DeviceKeyRow	all	-	new shape	open	-	-	The tenant, the product, the device, publicKeyJwkX and revoked. Without the id and the epoch of the proof key.
-@byok-sdk/host	DeviceAssertionExpectedBinding	interface	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	done	packages/host/src/device-assertion-auth.ts#DeviceAssertionExpectedBinding	-	issuer, productId and audience, compared exactly, as in ExpectedBinding
 @byok-sdk/host	DeviceTerminal	interface	kernel	byok_kernel::attempt::Report	all	-	behavior first	open	-	salesko	The wire envelope with recordedAt. Rust Report is a union of 5 variants with reason, retryable and a result digest.
 @byok-sdk/host	EgressRecord	interface	host	-	-	-	TypeScript only	-	-	-	What an agent sent out through the egress of the wire, with its receipt. The Rust Host refuses such a message.
 @byok-sdk/host	Failure	interface	host	-	-	-	TypeScript only	-	-	-	Name for the pair (Due, RunError) that Rust gives as a tuple.
@@ -680,16 +678,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	GivenHome	interface	host	-	-	-	TypeScript only	-	-	-	Name for the pair (Home, RowCheck) that Rust gives as a tuple.
 @byok-sdk/host	Home	class	host	byok_host::runs::Home	all	-	new shape	done	packages/conformance/src/rules/app-message-rules.ts#Home	-	The same facts and afterRun, and fits as a static function. The message to the device is not public, because Runs sends it.
 @byok-sdk/host	HostEvidence	interface	host	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
-@byok-sdk/host	HostMcpTaskAssertionError	class	wire	byok_wire::proof::VerifyError	all	-	new shape	open	-	aiphabee	9 lane codes (task_context_disabled, assertion_replayed, ...); Rust VerifyError has 24 causes (Audience, KeyEpoch, Expired, ...)
-@byok-sdk/host	HostMcpTaskAssertionErrorCode	type	wire	byok_wire::proof::VerifyError	all	-	new shape	open	-	-	The 9 codes of HostMcpTaskAssertionError. Rust VerifyError has 24 causes.
-@byok-sdk/host	HostedDeviceAssertionAuthDeps	interface	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	open	-	-	bundles devices, crypto, replay, clock, expected and maxLifetimeMs; Rust passes an ExpectedBinding, the row, the time and the limit
-@byok-sdk/host	HostedTaskAssertionAuthDeps	type	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	open	-	salesko	bundles devices, crypto, replay, clock, expected and maxLifetimeMs; Rust passes an ExpectedBinding, the row, the time and the limit
+@byok-sdk/host	HostMcpTaskAssertionError	class	host	-	-	-	TypeScript only	-	-	aiphabee	the refusals of App.verifyTaskAssertion; the causes of the signature check are ProofRefusal
+@byok-sdk/host	HostMcpTaskAssertionErrorCode	type	host	-	-	-	TypeScript only	-	-	-	The 9 codes of HostMcpTaskAssertionError.
+@byok-sdk/host	HostedDeviceAssertionAuthDeps	interface	host	-	-	-	TypeScript only	-	-	-	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
+@byok-sdk/host	HostedTaskAssertionAuthDeps	type	host	-	-	-	TypeScript only	-	-	salesko	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
 @byok-sdk/host	InboundCommitted	interface	host	-	-	-	TypeScript only	-	-	-	Told to the ByokCloudObserver of a product. Rust has no observer.
 @byok-sdk/host	InboundRefusalReason	type	host	-	-	-	TypeScript only	-	-	-	The codes that a ByokCloudObserver and AgentMessageRefusedError give. Rust has no observer.
 @byok-sdk/host	InboundRefused	interface	host	-	-	-	TypeScript only	-	-	-	Told to the ByokCloudObserver of a product. Rust has no observer.
 @byok-sdk/host	Join	type	host	byok_host::runs::Join	all	-	new shape	done	packages/host/src/runs/runs.ts#Join	-	A function. It throws JoinRefusedError where Rust returns JoinError.
 @byok-sdk/host	LiveOutput	type	host	byok_host::http::Step	all	-	new shape	open	-	-	The whole envelope of a progress or an artifact. Rust has the attempt and the progress, and no artifact.
-@byok-sdk/host	MAX_DEVICE_PROOF_HEADER_BYTES	const	wire	byok_wire::proof::MAX_DEVICE_PROOF_HEADER_BYTES	all	-	rename	-	-	-	proof: both equal 16384 (16 KiB)
 @byok-sdk/host	MachineInfo	interface	host	-	-	-	TypeScript only	-	-	-	What App.listMachines gives: the devices, with whether they are there and what runs on them. The Rust Host lists no devices.
 @byok-sdk/host	MaintenanceInput	interface	host	-	-	-	TypeScript only	-	-	-	The tenant, the time and the limits of App.runMaintenance. Rust has no such call.
 @byok-sdk/host	Members	class	host	-	-	-	TypeScript only	-	-	-	App.members: the chain, the keys and the pairing MACs of the members of a tenant. The Rust Host serves them over HTTP and through its MemberStore.
@@ -728,9 +725,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	WaitingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	done	packages/host/src/runs/approvals.ts#WaitingApproval	-	The attempt, the request and the time. The id of the approval is in the request; Rust also has it beside.
 @byok-sdk/host	Waking	interface	host	-	-	-	TypeScript only	-	-	-	What Alarm calls: nextWake and advance. In Rust each type has the two methods, and no trait names them.
 @byok-sdk/host	Work	interface	host	byok_host::runs::Work	all	-	new shape	done	packages/host/src/runs/work.ts#Work	-	Also a context for a message of the agent, which stays on the Host. The other members are the same.
-@byok-sdk/host	authenticateDeviceAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	open	-	-	looks up the row, burns the jti and returns undefined for every refusal; Rust verify takes binding and row and returns a typed VerifyError
-@byok-sdk/host	authenticateHostedDeviceAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	open	-	salesko	looks up the row, burns the jti and returns undefined for every refusal; Rust verify takes binding and row and returns a typed VerifyError
-@byok-sdk/host	authenticateHostedTaskAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	open	-	salesko	looks up the row, burns the jti and returns undefined for every refusal; Rust verify takes binding and row and returns a typed VerifyError
+@byok-sdk/host	authenticateDeviceAssertion	function	host	-	-	-	TypeScript only	-	-	-	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
+@byok-sdk/host	authenticateHostedDeviceAssertion	function	host	-	-	-	TypeScript only	-	-	salesko	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
+@byok-sdk/host	authenticateHostedTaskAssertion	function	host	-	-	-	TypeScript only	-	-	salesko	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
 @byok-sdk/host	createHmacTokenSigner	function	store	byok_store::devices::AccessToken	all	-	new shape	open	-	-	Signs a JWT with claims. Rust stores the hash of a random token with expires_at (AccessToken).
 @byok-sdk/host	createWebCrypto	function	host	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/host	declareReadToolset	function	host	-	-	-	TypeScript only	-	-	aiphabee	Names tools of an MCP server for inspectOperation. The toolsets of Rust are in Registry of ./extensions.
@@ -1911,6 +1908,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	AgentRef	type	wire	byok_wire::v9::common::AgentRef	all	-	rename	-	-	salesko	proof: same 2 wire fields (agent_id, profile_revision)
 @byok-sdk/wire	AgentRefSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AskUserAction	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	AssertionKind	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	done	packages/wire/src/proof.ts#AssertionKind	-	verify against binding, row, time and lifetime limit
 @byok-sdk/wire	BYOK_CAPABILITIES_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BYOK_CHALLENGE_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BYOK_PAIR_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -1934,17 +1932,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	CreateRoutineAction	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	DEFAULT_MAX_INLINE_EVENT_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	DEVICE_ASSERTION_MAX_TTL_MS	const	wire	byok_wire::proof::DEVICE_ASSERTION_MAX_TTL_MS	all	-	rename	-	-	-	proof: both equal 300000
-@byok-sdk/wire	DEVICE_ASSERTION_SCHEMA_ID	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	DEVICE_PROOF_HEADER	const	wire	byok_wire::proof::DEVICE_PROOF_HEADER	all	-	rename	-	-	-	proof: both equal "x-byok-device-proof"
+@byok-sdk/wire	DEVICE_PROOF_KEY	const	wire	byok_wire::proof::DEVICE_PROOF_KEY	all	-	new shape	done	packages/wire/src/protocol-values.ts#DEVICE_PROOF_KEY	-	{ id, epoch }; Rust has the tuple ("identity", 0)
 @byok-sdk/wire	DefaultModelSelectionMode	type	wire	byok_wire::v9::conn::DefaultModelMode	all	-	new shape	done	packages/wire/src/messages-conn.ts#DefaultModelSelectionMode	-	the same 3 values: byok, adapter-model, byok-profile
 @byok-sdk/wire	DeviceAssertionClaims	type	wire	byok_wire::proof::DeviceAssertionClaims	all	-	rename	-	-	-	proof: same 8 wire assertion claim fields
-@byok-sdk/wire	DeviceAssertionDeviceRow	interface	wire	byok_wire::proof::DeviceKeyRow	all	-	new shape	open	-	-	only publicKeyJwkX and revoked; missing tenant, product, device, proof key id and epoch
-@byok-sdk/wire	DeviceAssertionEnvelopeV1	type	wire	byok_wire::proof::Envelope	all	-	new shape	open	-	-	plain data (schema, algorithm, protected, signature); Rust has one generic Envelope with sign, encode, decode and verify against binding and row
-@byok-sdk/wire	DeviceAssertionVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	open	-	-	port for the raw signature check only; Rust verify also checks binding, row, time and limits
+@byok-sdk/wire	DeviceKeyRow	interface	wire	byok_wire::proof::DeviceKeyRow	all	-	rename	-	-	-	proof: same 7 fields
 @byok-sdk/wire	DeviceNotRegisteredResponse	type	wire	byok_wire::v9::http::DeviceNotRegisteredResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields (code, error)
-@byok-sdk/wire	DeviceProofEnvelopeV1	type	wire	byok_wire::proof::Envelope	all	-	new shape	open	-	-	plain data (schema, algorithm, protected, signature); Rust has one generic Envelope with sign, verify, encode_header and decode_header
-@byok-sdk/wire	DeviceProofProtectedClaims	type	wire	byok_wire::proof::DeviceProofClaims	all	-	new shape	done	packages/wire/src/attestation.ts#DeviceProofProtectedClaims	-	the same 17 claims and one request binding
-@byok-sdk/wire	DeviceProofVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	open	-	-	port for the raw signature check only; Rust verify also checks binding, row, time and limits
+@byok-sdk/wire	DeviceProofClaims	type	wire	byok_wire::proof::DeviceProofClaims	all	-	rename	-	-	-	proof: the same 17 claims and one request binding
+@byok-sdk/wire	DeviceProofKind	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	done	packages/wire/src/proof.ts#DeviceProofKind	-	verify against request, row, time and limits; encodeHeader and decodeHeader
 @byok-sdk/wire	E2eeClientPairingMac	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeKeyPackageAvailablePayload	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeMemberChainEntry	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -1957,6 +1952,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	EventsPollResponse	type	wire	byok_wire::v9::http::EventsPollResponse	all	-	rename	-	-	-	proof: same 3 wire HTTP fields (cursor, events, ingress)
 @byok-sdk/wire	ExecutionTarget	type	wire	byok_wire::v9::offer::ExecutionTarget	all	-	rename	-	-	-	proof: same 2 wire variants (auto/harness)
 @byok-sdk/wire	ExecutionTargetSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	ExpectedBinding	interface	wire	byok_wire::proof::ExpectedBinding	all	-	rename	-	-	-	proof: same 3 fields (issuer, productId, audience)
 @byok-sdk/wire	HARNESS_TODO_TOOLS	const	wire	byok_wire::v9::event::HARNESS_TODO_TOOLS	all	-	rename	-	-	-	proof: both equal ["todo","TodoWrite","update_plan"]
 @byok-sdk/wire	HarnessInfo	type	wire	byok_wire::v9::conn::HarnessInfo	all	-	rename	-	-	-	proof: same 6 wire conn.hello harness fields
 @byok-sdk/wire	HarnessSelection	type	wire	byok_wire::v9::offer::HarnessSelection	all	-	rename	-	-	-	proof: same 5 wire variants
@@ -1985,6 +1981,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	MAX_APPENDED_ENTRIES	const	wire	byok_wire::member::http::MAX_APPENDED_ENTRIES	all	-	rename	-	-	-	proof: both equal 64
 @byok-sdk/wire	MAX_BODY	const	wire	byok_wire::v9::http::MessagesSendRequest::MAX_BODY	all	-	rename	-	-	-	proof: both equal 2097152 (2 MiB)
 @byok-sdk/wire	MAX_CHAIN_ENTRY_BYTES	const	wire	byok_wire::member::MAX_CHAIN_ENTRY_BYTES	all	-	rename	-	-	-	proof: both equal 65536
+@byok-sdk/wire	MAX_DEVICE_PROOF_HEADER_BYTES	const	wire	byok_wire::proof::MAX_DEVICE_PROOF_HEADER_BYTES	all	-	rename	-	-	-	proof: both equal 16384 (16 KiB)
 @byok-sdk/wire	MAX_MESSAGES	const	wire	byok_wire::v9::http::MessagesSendRequest::MAX_MESSAGES	all	-	rename	-	-	-	proof: both equal 256
 @byok-sdk/wire	MEMBER_KEY_PATH	const	wire	byok_wire::member::http::MEMBER_KEY_PATH	all	-	rename	-	-	-	proof: both equal "/byok/e2ee/member-key"
 @byok-sdk/wire	MOST_RESIDENT_BYTES	const	wire	-	-	-	internal	-	-	-	-
@@ -2004,6 +2001,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	PayloadError	class	wire	byok_wire::v9::PayloadError	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	Only ResultSchema throws it, with the place and the rule in the message; Rust has path and rule. The other payloads are read with zod schemas
 @byok-sdk/wire	PlainOfferResult	type	wire	-	-	-	TypeScript only	-	-	-	the result of plainOffer
 @byok-sdk/wire	PlainSteerResult	type	wire	-	-	-	TypeScript only	-	-	-	the result of plainSteer
+@byok-sdk/wire	ProofEnvelope	interface	wire	byok_wire::proof::Envelope	all	-	new shape	done	packages/wire/src/proof.ts#ProofEnvelope	-	plain data that only decode or sign makes; the methods of Rust Envelope are on the kind, which the caller names
+@byok-sdk/wire	ProofKind	interface	wire	byok_wire::proof::Claims	all	-	new shape	done	packages/wire/src/proof.ts#ProofKind	-	schema, domainPrefix and check of one claim set, with sign and decode of Envelope and signing_input of Valid
+@byok-sdk/wire	ProofLimits	interface	wire	byok_wire::proof::ProofLimits	all	-	new shape	done	packages/wire/src/proof.ts#ProofLimits	-	an absent member has the value of Rust Default
+@byok-sdk/wire	ProofRefusal	type	wire	byok_wire::proof::VerifyError	all	-	new shape	done	packages/wire/src/proof.ts#ProofRefusal	-	the 23 causes of VerifyError; Canonical has no case, since decoded claims always have a canonical form
+@byok-sdk/wire	ProofRequest	interface	wire	byok_wire::proof::ProofRequest	all	-	rename	-	-	-	proof: same 5 fields (method, path, operation, resource, body)
+@byok-sdk/wire	ProofVerifyError	class	wire	byok_wire::proof::VerifyError	all	-	new shape	done	packages/wire/src/proof.ts#ProofVerifyError	-	carries the cause in code
 @byok-sdk/wire	ProtocolError	class	wire	byok_wire::v9::DecodeError	all	-	new shape	open	-	-	base class with a message; no typed cause as in Rust DecodeError
 @byok-sdk/wire	ProtocolNegotiationError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ProviderModelCapability	type	wire	byok_wire::v9::common::ProviderModelCapability	all	-	rename	-	-	-	proof: same wire capability enum (image_input)
@@ -2034,19 +2037,16 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	SEALED_PAYLOAD_MAX_CONTENT_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	The max_bytes that byok_device gives to Sealer::seal and Verified::open. A client member needs the same limit.
 @byok-sdk/wire	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	-	-	proof: both equal "skill-selection"
 @byok-sdk/wire	SealedPayloadCategory	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SealingPublicJwkSchema	const	wire	byok_wire::provider_secret::SealingKeyClaim	all	-	new shape	open	-	-	only the public JWK; Rust SealingKeyClaim has epoch, key, a key_id check and canonical JSON (SealingKeyClaimV1 is nearer)
 @byok-sdk/wire	SelectionMode	type	wire	byok_wire::v9::conn::SelectionMode	all	-	rename	-	-	-	proof: same 5 wire selection modes
 @byok-sdk/wire	SessionSelection	type	wire	byok_wire::v9::offer::SessionSelection	all	-	rename	-	-	-	proof: same 2 wire variants (fresh/resume)
 @byok-sdk/wire	SkillId	type	wire	byok_wire::v9::common::SkillId	all	-	rename	-	-	-	proof: same wire skill identifier newtype
 @byok-sdk/wire	SkillIdSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	SteerRefusalReason	type	wire	byok_wire::v9::lifecycle::SteerRefusalReason	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#SteerRefusalReason	-	The 3 reasons and UnrecognizedToken
 @byok-sdk/wire	SteerRefusalReasonReading	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	TASK_ASSERTION_SCHEMA_ID	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	TaskApprovalResolvedPayload	type	wire	byok_wire::v9::lifecycle::ApprovalResolved	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#TaskApprovalResolvedPayload	-	approvalId, decision, resolvedBy local and at; plain string for Timestamp
 @byok-sdk/wire	TaskArtifactPayload	type	wire	byok_wire::v9::lifecycle::Artifact	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#TaskArtifactPayload	-	Same members: plain name, contentType, inline, blobRef; sealed name, contentType, artifactId, sealed
-@byok-sdk/wire	TaskAssertionAgentRef	type	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire	TaskAssertionAgentRef	type	wire	byok_wire::proof::AgentRef	all	-	rename	-	-	-	proof: same 2 wire fields (agentId, profileRevision)
 @byok-sdk/wire	TaskAssertionClaims	type	wire	byok_wire::proof::TaskAssertionClaims	all	-	rename	-	-	-	proof: same 11 wire task assertion claim fields
-@byok-sdk/wire	TaskAssertionEnvelopeV1	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	TaskClaimPayload	type	wire	byok_wire::v9::lifecycle::Claim	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#TaskClaimPayload	-	Same members: deviceId (plain string in Rust too), agentRef, executor, capabilities, admission
 @byok-sdk/wire	TaskDeclineCode	type	wire	byok_wire::v9::lifecycle::DeclineCode	all	-	new shape	done	packages/wire/src/__tests__/task-decline-code.test.ts#readDeclineCode	-	The same codes and UnrecognizedToken
 @byok-sdk/wire	TaskDeclineCodeReading	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -2080,7 +2080,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	collidingMcpToolsetServerName	function	wire	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/wire	createEnvelope	function	wire	byok_wire::v9::Envelope::new	all	-	new shape	open	-	salesko	Fills id and ts from random and clock and takes the type as its own argument; Rust takes a Header and a Payload, which gives the type
 @byok-sdk/wire	decodeEnvelope	function	wire	byok_wire::v9::Envelope::decode	all	-	new shape	open	-	salesko	Decodes frame and payload at once; Rust decodes the frame, version first, and keeps the payload as the received bytes
-@byok-sdk/wire	deviceAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire	deviceAssertion	const	wire	byok_wire::proof::Envelope	all	-	new shape	done	packages/wire/src/proof.ts#deviceAssertion	-	Envelope<DeviceAssertionClaims>
+@byok-sdk/wire	deviceProof	const	wire	byok_wire::proof::Envelope	all	-	new shape	done	packages/wire/src/proof.ts#deviceProof	-	Envelope<DeviceProofClaims>
 @byok-sdk/wire	encodeEnvelope	function	wire	byok_wire::v9::Envelope::encode	all	-	new shape	open	-	salesko	Serializes the payload again and adds a newline; Rust returns the frame with the received payload bytes and no newline
 @byok-sdk/wire	nextRoutineOccurrence	function	host	byok_host::schedule::Schedule::next	all	-	new shape	open	-	-	Same times in the shared cases, but takes unchecked fields and throws for now outside 2000-2200. No checked Schedule type.
 @byok-sdk/wire	pairDeviceDigest	function	wire	-	-	-	TypeScript only	-	-	-	A custom DeviceDirectory computes the registration fence with it; docs/hosted-host-contract.md
@@ -2090,7 +2091,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	redactSecrets	function	wire	-	-	-	TypeScript only	-	-	aiphabee	removes credentials from a text that is no failure reason, without a cut. A failure reason gets both when its message is made or read, as FailureReason::new does
 @byok-sdk/wire	requiredReceiverCapabilities	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	sealedAgentMessageMaxContentLength	function	wire	-	-	-	TypeScript only	-	-	-	The limit of a sealed Agent message from the maxBytes of the task. A client member needs the same limit.
-@byok-sdk/wire	taskAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire	taskAssertion	const	wire	byok_wire::proof::Envelope	all	-	new shape	done	packages/wire/src/proof.ts#taskAssertion	-	Envelope<TaskAssertionClaims>
 @byok-sdk/wire	tokensOfTerminalUsage	function	wire	byok_wire::v9::terminal::InferenceUsage::tokens	all	-	new shape	done	packages/wire/src/__tests__/terminal-inference-usage.test.ts#tokensOfTerminalUsage	-	Same rule; undefined when there is no number
 @byok-sdk/wire/agent-memory	AgentMemoryError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	AgentMemoryExport	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -2105,6 +2106,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/constants	AGENT_MESSAGE_EGRESS_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	AgentMemoryStartRefusal	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	CapabilityFlag	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire/constants	DEVICE_PROOF_KEY	const	wire	byok_wire::proof::DEVICE_PROOF_KEY	all	-	new shape	done	packages/wire/src/protocol-values.ts#DEVICE_PROOF_KEY	-	{ id, epoch }; Rust has the tuple ("identity", 0)
 @byok-sdk/wire/constants	INPUT_PREPARATION_WIRE_VERSION	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	MAX_AHEAD	const	wire	byok_wire::v9::http::EventsPollQuery::MAX_AHEAD	all	-	rename	-	-	-	proof: both equal 4096
 @byok-sdk/wire/constants	RuntimeUnavailableCause	type	wire	byok_wire::v9::common::RuntimeUnavailableCause	all	-	new shape	done	packages/wire/src/protocol-values.ts#RuntimeUnavailableCause	-	The 13 causes and UnrecognizedToken. needs_user_consent is extra: a cause of 0.58 that the Rust pin reads as Unrecognized
@@ -3070,26 +3072,23 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	wire	byok_wire::member::http::is_scope_id	all	-	Rust only	-	-	-	language
 -	-	function	wire	byok_wire::member::http::read_list	all	-	Rust only	-	-	-	language
 -	-	function	wire	byok_wire::member::http::write_list	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::proof::AgentRef	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::proof::CanonicalError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::proof::ClaimError	all	-	Rust only	-	-	-	language
--	-	trait	wire	byok_wire::proof::Claims	all	-	Rust only	-	-	-	language
--	-	constant	wire	byok_wire::proof::DEVICE_PROOF_KEY	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::proof::DecodeError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::proof::DeviceSigningKey	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::proof::DeviceSigningKey	all	-	Rust only	-	-	-	TypeScript signs with a WebCrypto key, which WebCrypto makes, imports and exports.
 -	-	enum	wire	byok_wire::proof::HeaderError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::proof::ProofLimits	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::proof::ProofRequest	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::proof::Valid	all	-	Rust only	-	-	-	language
 -	-	function	wire	byok_wire::proof::is_audience	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::provider_secret::ExpectedProfile	all	-	Rust only	-	-	-	#3609
--	-	constant	wire	byok_wire::provider_secret::MAX_SECRET_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::provider_secret::ExpectedProfile	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
+-	-	constant	wire	byok_wire::provider_secret::MAX_SECRET_BYTES	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
 -	-	struct	wire	byok_wire::provider_secret::ModelConfig	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::provider_secret::ProviderScope	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::provider_secret::ProviderSecret	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::provider_secret::ProvisioningConfig	all	-	Rust only	-	-	-	#3609
+-	-	enum	wire	byok_wire::provider_secret::ProvisioningConfig	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
 -	-	enum	wire	byok_wire::provider_secret::ProvisioningError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::provider_secret::ProvisioningHeader	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::provider_secret::ProvisioningRequest	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::provider_secret::ProvisioningHeader	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
+-	-	struct	wire	byok_wire::provider_secret::ProvisioningRequest	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
+-	-	struct	wire	byok_wire::provider_secret::SealingKeyClaim	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
 -	-	struct	wire	byok_wire::sealed::BlobSeal	all	-	Rust only	-	-	-	No TypeScript caller seals a blob inside a content, so sealed-blob.ts is internal.
 -	-	enum	wire	byok_wire::sealed::IdentityValue	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::sealed::OpenError	all	-	Rust only	-	-	-	language

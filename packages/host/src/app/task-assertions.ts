@@ -23,7 +23,7 @@ export interface TaskAssertionContext {
   readonly issuedAfterMs?: number;
 }
 
-type Options = Pick<AppOptions, 'taskContext' | 'instanceProductId' | 'deviceAssertionReplay' | 'runs' | 'stores' | 'crypto' | 'clock' | 'signal'>;
+type Options = Pick<AppOptions, 'taskContext' | 'instanceProductId' | 'deviceAssertionReplay' | 'runs' | 'stores' | 'clock' | 'signal'>;
 
 export type VerifyTaskAssertion = (input: VerifyHostMcpTaskAssertionInput) => Promise<AuthenticatedTaskAssertion>;
 
@@ -38,7 +38,6 @@ export function taskAssertionVerifier(options: Options): VerifyTaskAssertion {
     tenant: taskContext.tenant,
     productId: instanceProductId,
     devices: options.stores.devices,
-    crypto: options.crypto,
     clock: options.clock,
     replay: deviceAssertionReplay,
     ...(taskContext.issuedAfterMs === undefined ? {} : { serverStartedAtMs: taskContext.issuedAfterMs }),

@@ -1,15 +1,10 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store/internal';
-import { type DeviceProofProtectedClaims } from '@byok-sdk/wire';
-import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
+import { deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  DEFAULT_DEVICE_PROOF_CLOCK_SKEW_MS,
-  MAX_DEVICE_PROOF_CLOCK_SKEW_MS,
-  MAX_DEVICE_PROOF_MAX_LIFETIME_MS,
-  authenticateDeviceProof,
-} from '../../auth/device-proof';
+import { authenticateDeviceProof } from '../../auth/device-proof';
+import { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from '@byok-sdk/store/internal';
 import { PROOF_RECEIPT_RETENTION_FLOOR_MS } from '../../../../store/src/maintenance.js';
 import { createWebCrypto } from '../../auth/web-crypto';
 import type { DeviceDirectory } from '@byok-sdk/store';
@@ -19,6 +14,10 @@ const TENANT = tenantId('tenant-a');
 const BODY = new TextEncoder().encode('{"value":"truth"}');
 const PATH = '/byok/records/memory/profile';
 const NOW = '2026-08-09T00:00:00.000Z';
+const MAX_LIFETIME_MS = 15 * 60_000;
+
+/** The header of any value, a malformed one included. */
+const headerOf = (proof: unknown) => Buffer.from(JSON.stringify(proof)).toString('base64url');
 
 function keyPair() {
   const pair = generateKeyPairSync('ed25519');
@@ -50,8 +49,8 @@ describe('device proof authentication (I3)', () => {
   });
 
   function claims(
-    overrides: Partial<DeviceProofProtectedClaims> = {},
-  ): DeviceProofProtectedClaims {
+    overrides: Partial<DeviceProofClaims> = {},
+  ): DeviceProofClaims {
     return {
       version: 1,
       tenantId: TENANT,
@@ -71,12 +70,12 @@ describe('device proof authentication (I3)', () => {
     };
   }
 
-  function envelope(protectedClaims: DeviceProofProtectedClaims = claims()) {
+  function envelope(protectedClaims: DeviceProofClaims = claims()) {
     return {
-      schema: DEVICE_PROOF_SCHEMA_ID,
+      schema: deviceProof.schema,
       algorithm: 'ed25519' as const,
       protected: protectedClaims,
-      signature: sign(null, deviceProofSigningInput(protectedClaims), keys.privateKey).toString(
+      signature: sign(null, deviceProof.signingInput(protectedClaims), keys.privateKey).toString(
         'base64url',
       ),
     };
@@ -93,7 +92,7 @@ describe('device proof authentication (I3)', () => {
     }> = {},
   ) {
     return authenticateDeviceProof(
-      proof,
+      headerOf(proof),
       {
         method: 'PUT',
         path: PATH,
@@ -102,7 +101,7 @@ describe('device proof authentication (I3)', () => {
         body: BODY,
         ...requestOverrides,
       },
-      { devices, crypto, clock },
+      { devices, clock },
     );
   }
 
@@ -158,7 +157,7 @@ describe('device proof authentication (I3)', () => {
 
   it('rejects clock skew, invalid expiry ordering and excessive proof lifetime', async () => {
     const outsideSkew = new Date(
-      Date.parse(NOW) - DEFAULT_DEVICE_PROOF_CLOCK_SKEW_MS - 1,
+      Date.parse(NOW) - 60_000 - 1,
     ).toISOString();
     await expect(verify(envelope(claims({ issuedAt: outsideSkew })))).resolves.toBeUndefined();
     await expect(
@@ -173,17 +172,19 @@ describe('device proof authentication (I3)', () => {
   it('refuses, at the proof receipt retention floor, every proof a receipt recorded at NOW can bind', async () => {
     const at = (ms: number) => new Date(Date.parse(NOW) + ms).toISOString();
     const latest = envelope(claims({ issuedAt: at(MAX_DEVICE_PROOF_CLOCK_SKEW_MS) }));
-    const longest = envelope(claims({ issuedAt: at(MAX_DEVICE_PROOF_CLOCK_SKEW_MS), expiresAt: at(MAX_DEVICE_PROOF_CLOCK_SKEW_MS + MAX_DEVICE_PROOF_MAX_LIFETIME_MS) }));
-    const deps = { devices, crypto, clock, clockSkewMs: MAX_DEVICE_PROOF_CLOCK_SKEW_MS, maxLifetimeMs: MAX_DEVICE_PROOF_MAX_LIFETIME_MS };
+    const longest = envelope(claims({ issuedAt: at(MAX_DEVICE_PROOF_CLOCK_SKEW_MS), expiresAt: at(MAX_DEVICE_PROOF_CLOCK_SKEW_MS + MAX_LIFETIME_MS) }));
+    const deps = { devices, clock, clockSkewMs: MAX_DEVICE_PROOF_CLOCK_SKEW_MS, maxLifetimeMs: MAX_LIFETIME_MS };
     const request = { method: 'PUT', path: PATH, operation: 'truth.write', resource: 'memory/profile', body: BODY };
     clock.set(new Date(at(2 * MAX_DEVICE_PROOF_CLOCK_SKEW_MS)));
-    await expect(authenticateDeviceProof(latest, request, deps)).resolves.toBeDefined();
-    await expect(authenticateDeviceProof(longest, request, deps)).resolves.toBeDefined();
+    // The floor counts on this bound of the store being the one the verifier refuses above.
+    await expect(authenticateDeviceProof(headerOf(latest), request, { ...deps, clockSkewMs: MAX_DEVICE_PROOF_CLOCK_SKEW_MS + 1 })).resolves.toBeUndefined();
+    await expect(authenticateDeviceProof(headerOf(latest), request, deps)).resolves.toBeDefined();
+    await expect(authenticateDeviceProof(headerOf(longest), request, deps)).resolves.toBeDefined();
     clock.set(new Date(at(2 * MAX_DEVICE_PROOF_CLOCK_SKEW_MS + 1)));
-    await expect(authenticateDeviceProof(latest, request, deps)).resolves.toBeUndefined();
-    await expect(authenticateDeviceProof(longest, request, deps)).resolves.toBeUndefined();
+    await expect(authenticateDeviceProof(headerOf(latest), request, deps)).resolves.toBeUndefined();
+    await expect(authenticateDeviceProof(headerOf(longest), request, deps)).resolves.toBeUndefined();
     clock.set(new Date(at(Number(PROOF_RECEIPT_RETENTION_FLOOR_MS))));
-    await expect(authenticateDeviceProof(latest, request, deps)).resolves.toBeUndefined();
+    await expect(authenticateDeviceProof(headerOf(latest), request, deps)).resolves.toBeUndefined();
   });
 
   it('rejects malformed canonical values before row lookup or verification', async () => {
@@ -201,7 +202,7 @@ describe('device proof authentication (I3)', () => {
     const operationBound = {
       ...withoutRequestLine,
       operationId: 'truth.writeMemory',
-    } as DeviceProofProtectedClaims;
+    } as DeviceProofClaims;
     await expect(verify(envelope(operationBound))).resolves.toBeUndefined();
   });
 
@@ -215,7 +216,7 @@ describe('device proof authentication (I3)', () => {
 
   it('accepts insertion-order permutations because verification rebuilds canonical bytes', async () => {
     const base = claims();
-    const reversed = Object.fromEntries(Object.entries(base).reverse()) as DeviceProofProtectedClaims;
+    const reversed = Object.fromEntries(Object.entries(base).reverse()) as DeviceProofClaims;
     await expect(verify(envelope(reversed))).resolves.toBeDefined();
   });
 });

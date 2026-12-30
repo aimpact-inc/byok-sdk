@@ -1,5 +1,10 @@
-import { type DeviceAssertionEnvelopeV1, type TaskAssertionEnvelopeV1 } from '@byok-sdk/wire';
-import { parseDeviceAssertionEnvelope, parseTaskAssertionEnvelope } from '@byok-sdk/wire/internal';
+import {
+  type DeviceAssertionClaims,
+  type ProofEnvelope,
+  type TaskAssertionClaims,
+  deviceAssertion,
+  taskAssertion,
+} from '@byok-sdk/wire';
 import { connectControlClient } from './control-client.js';
 import {
   ControlError,
@@ -62,7 +67,7 @@ export type RequestDeviceAssertionErrorCode =
   | (string & {});
 
 export type RequestDeviceAssertionResult =
-  | { ok: true; assertion: DeviceAssertionEnvelopeV1; expiresAt: string }
+  | { ok: true; assertion: ProofEnvelope<DeviceAssertionClaims>; expiresAt: string }
   | { ok: false; code: RequestDeviceAssertionErrorCode; reason: string };
 
 /**
@@ -112,7 +117,7 @@ export async function requestDeviceAssertion(
     }
     // Parsed, not trusted: the caller is about to present this to a cloud, so
     // a shape that could not possibly verify is caught here rather than there.
-    const assertion = parseDeviceAssertionEnvelope(result.assertion);
+    const assertion = deviceAssertion.decode(result.assertion);
     return { ok: true, assertion, expiresAt: result.expiresAt };
   } catch (err) {
     if (err instanceof ControlError) return { ok: false, code: err.code, reason: err.message };
@@ -172,7 +177,7 @@ export type RequestTaskAssertionErrorCode =
   | (string & {});
 
 export type RequestTaskAssertionResult =
-  | { ok: true; assertion: TaskAssertionEnvelopeV1; expiresAt: string }
+  | { ok: true; assertion: ProofEnvelope<TaskAssertionClaims>; expiresAt: string }
   | { ok: false; code: RequestTaskAssertionErrorCode; reason: string };
 
 /**
@@ -186,7 +191,7 @@ export type RequestTaskAssertionResult =
  *
  * A device assertion is NOT an acceptable answer here and cannot become one:
  * this calls `task_assertion.issue`, and the envelope is parsed with
- * `parseTaskAssertionEnvelope`, which rejects a device envelope outright rather
+ * `taskAssertion.decode`, which rejects a device envelope outright rather
  * than passing it on to a caller who would then present it as task authority.
  */
 export async function requestTaskAssertion(
@@ -213,7 +218,7 @@ export async function requestTaskAssertion(
     if (result === null || typeof result !== 'object' || typeof result.expiresAt !== 'string') {
       return { ok: false, code: 'bad_response', reason: 'daemon returned a malformed task_assertion.issue result' };
     }
-    const assertion = parseTaskAssertionEnvelope(result.assertion);
+    const assertion = taskAssertion.decode(result.assertion);
     return { ok: true, assertion, expiresAt: result.expiresAt };
   } catch (err) {
     if (err instanceof ControlError) return { ok: false, code: err.code, reason: err.message };

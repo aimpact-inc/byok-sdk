@@ -1,7 +1,8 @@
 /**
- * Device proof envelope and canonical signing bytes (§12.6.3, sprint §S6.2).
+ * The claims of a device proof and the canonical JSON under every device
+ * signature.
  *
- * Three things live here and nothing else:
+ * Two things live here; `proof.ts` signs and verifies:
  *
  * 1. **The protected-claims schema.** Every field a signature must cover so the
  *    proof binds a *specific request*: tenant, product, device, key + epoch,
@@ -16,9 +17,6 @@
  *    non-safe integers, `NaN`, `Infinity`, `undefined`, `bigint`, dates and
  *    class instances throw instead of being coerced — a signature over a value
  *    whose serialization is implementation-defined is not a signature.
- * 3. **The verify port.** An interface, never an implementation: core is
- *    Node-free and Workers-safe, and `node:crypto` and WebCrypto disagree about
- *    key handling. The composition brings its own verifier.
  *
  * Claims are **untrusted input**. `tenantId` here is a plain string, not a
  * branded `TenantId`, because a device asserting a tenant proves nothing: the
@@ -41,9 +39,9 @@ export const DEVICE_PROOF_DOMAIN_PREFIX = 'byok-device-proof-v1\n';
 
 export const DEVICE_PROOF_VERSION = 1;
 
-/** Signature algorithms this envelope version admits. */
-export const DEVICE_PROOF_ALGORITHMS = ['ed25519'] as const;
-export type DeviceProofAlgorithm = (typeof DEVICE_PROOF_ALGORITHMS)[number];
+export const MAX_DEVICE_PROOF_CLOCK_SKEW_MS = 5 * 60_000;
+export const MAX_DEVICE_PROOF_LIFETIME_MS = 15 * 60_000;
+export const MAX_DEVICE_PROOF_HEADER_BYTES = 16 * 1024;
 
 /**
  * HTTP header carrying the base64url device-proof envelope on a truth-route
@@ -53,7 +51,6 @@ export type DeviceProofAlgorithm = (typeof DEVICE_PROOF_ALGORITHMS)[number];
  */
 export const DEVICE_PROOF_HEADER = 'x-byok-device-proof';
 
-const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 const HTTP_METHOD_PATTERN = /^[A-Z]+$/;
 
 // ---------------------------------------------------------------------------
@@ -168,7 +165,7 @@ export function canonicalizeJsonBytes(value: JsonValue): Uint8Array {
  * would create two different canonical byte strings for one request; allowing
  * neither would drop the operation binding the whole design rests on.
  */
-export const DeviceProofProtectedClaimsSchema = z
+export const DeviceProofClaimsSchema = z
   .strictObject({
     version: z.literal(DEVICE_PROOF_VERSION),
     tenantId: z.string().min(1),
@@ -212,106 +209,4 @@ export const DeviceProofProtectedClaimsSchema = z
     }
   });
 
-export type DeviceProofProtectedClaims = z.infer<typeof DeviceProofProtectedClaimsSchema>;
-
-export const DeviceProofEnvelopeV1Schema = z.strictObject({
-  schema: z.literal(DEVICE_PROOF_SCHEMA_ID),
-  algorithm: z.enum(DEVICE_PROOF_ALGORITHMS),
-  protected: DeviceProofProtectedClaimsSchema,
-  /** base64url, unpadded. */
-  signature: z.string().regex(BASE64URL_PATTERN),
-});
-
-export type DeviceProofEnvelopeV1 = z.infer<typeof DeviceProofEnvelopeV1Schema>;
-
-/**
- * Parses an envelope fail-closed.
- *
- * @throws {ByokCoreError} code `proof_envelope_invalid`.
- */
-export function parseDeviceProofEnvelope(input: unknown): DeviceProofEnvelopeV1 {
-  const result = DeviceProofEnvelopeV1Schema.safeParse(input);
-  if (!result.success) {
-    throw new ByokCoreError(
-      'proof_envelope_invalid',
-      `Invalid device proof envelope: ${result.error.issues
-        .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
-        .join('; ')}`,
-      { cause: result.error },
-    );
-  }
-  return result.data;
-}
-
-/**
- * Projects claims into the exact JSON object that gets canonicalized.
- *
- * Built field by field rather than by spreading the parsed object: an absent
- * optional must be an *absent key*, never a key holding `undefined`, or
- * `{nonce: undefined}` and `{}` would be the same request with two different
- * signatures. The canonicalizer refuses `undefined` outright, so this
- * projection is where absence is decided.
- */
-export function deviceProofCanonicalClaims(claims: DeviceProofProtectedClaims): JsonObject {
-  const canonical: Record<string, JsonValue> = {
-    version: claims.version,
-    tenantId: claims.tenantId,
-    productId: claims.productId,
-    deviceId: claims.deviceId,
-    keyId: claims.keyId,
-    keyEpoch: claims.keyEpoch,
-    requestId: claims.requestId,
-    operation: claims.operation,
-    resource: claims.resource,
-    bodySha256: claims.bodySha256,
-    bodySize: claims.bodySize,
-    issuedAt: claims.issuedAt,
-  };
-  if (claims.method !== undefined) canonical['method'] = claims.method;
-  if (claims.path !== undefined) canonical['path'] = claims.path;
-  if (claims.operationId !== undefined) canonical['operationId'] = claims.operationId;
-  if (claims.expiresAt !== undefined) canonical['expiresAt'] = claims.expiresAt;
-  if (claims.nonce !== undefined) canonical['nonce'] = claims.nonce;
-  return canonical;
-}
-
-/** Canonical JSON text of the protected claim set, without the domain prefix. */
-export function deviceProofCanonicalJson(claims: DeviceProofProtectedClaims): string {
-  return canonicalizeJson(deviceProofCanonicalClaims(claims));
-}
-
-/**
- * The exact bytes a device signs and a verifier reconstructs:
- * `byok-device-proof-v1\n` followed by the canonical claim JSON, UTF-8 encoded.
- *
- * Frozen by `src/__tests__/golden/device-proof-v1.canonical.json`.
- */
-export function deviceProofSigningInput(claims: DeviceProofProtectedClaims): Uint8Array {
-  return new TextEncoder().encode(
-    DEVICE_PROOF_DOMAIN_PREFIX + deviceProofCanonicalJson(claims),
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Verify port
-// ---------------------------------------------------------------------------
-
-export interface DeviceProofVerifyInput {
-  readonly algorithm: DeviceProofAlgorithm;
-  /** Raw public key, base64url — the JWK `x` encoding the device registry stores. */
-  readonly publicKey: string;
-  readonly signature: string;
-  readonly signingInput: Uint8Array;
-}
-
-/**
- * Injected signature verification.
- *
- * Not a store port, so it has no tenant parameter: it answers a pure
- * cryptographic question about bytes. Deciding *which* key to check against is
- * the caller's tenant-scoped device-row lookup, and keeping that out of here is
- * what stops a verifier from becoming a second authority on device identity.
- */
-export interface DeviceProofVerifier {
-  verify(input: DeviceProofVerifyInput): Promise<boolean>;
-}
+export type DeviceProofClaims = z.infer<typeof DeviceProofClaimsSchema>;

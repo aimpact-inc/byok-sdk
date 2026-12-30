@@ -1,18 +1,12 @@
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
-import { createPublicKey, verify as edVerify } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
-import {
-  DEVICE_ASSERTION_SCHEMA_ID,
-  type DeviceAssertionDeviceRow,
-  type DeviceAssertionVerifier,
-  TASK_ASSERTION_SCHEMA_ID,
-} from '@byok-sdk/wire';
-import { parseTaskAssertionEnvelope, verifyTaskAssertion } from '@byok-sdk/wire/internal';
+import { taskAssertion } from '@byok-sdk/wire';
+import { verifiedClaims } from '../../../device/src/__tests__/fixtures/verified-claims';
 import { type Daemon, type DaemonConfig, buildDaemonWithAdapters } from '../../../device/src/daemon/create-daemon';
 import * as agentMemory from '../../../device/src/daemon/agent-memory';
 import * as deviceAssertionSigner from '../../../device/src/daemon/device-assertion-signer';
@@ -73,25 +67,9 @@ async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
-/** The real Ed25519 verification core deliberately does not contain. */
-const nodeVerifier: DeviceAssertionVerifier = {
-  verify: ({ algorithm, publicKey, signature, signingInput }) => {
-    if (algorithm !== 'ed25519') return Promise.resolve(false);
-    const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: publicKey }, format: 'jwk' });
-    return Promise.resolve(edVerify(null, signingInput, key, Buffer.from(signature, 'base64url')));
-  },
-};
-
 async function readDeviceRecord(storeDir: string): Promise<{ deviceId: string; devicePublicKey: string }> {
   const raw = await fs.readFile(path.join(storeDir, 'device.json'), 'utf8');
   return JSON.parse(raw) as { deviceId: string; devicePublicKey: string };
-}
-
-function lookupFromStore(storeDir: string): (deviceId: string) => Promise<DeviceAssertionDeviceRow | undefined> {
-  return async () => {
-    const record = await readDeviceRecord(storeDir);
-    return { publicKeyJwkX: record.devicePublicKey, revoked: false };
-  };
 }
 
 describe('task assertion broker: task_assertion.issue', () => {
@@ -344,22 +322,17 @@ describe('task assertion broker: task_assertion.issue', () => {
       contextToken: tokens[READ_SERVER],
       audience: ALLOWED_AUDIENCE,
     });
-    const envelope = parseTaskAssertionEnvelope(result.assertion);
-    expect(envelope.schema).toBe(TASK_ASSERTION_SCHEMA_ID);
+    const envelope = taskAssertion.decode(result.assertion);
+    expect(envelope.schema).toBe('byok-task-assertion-v1');
 
-    const claims = await verifyTaskAssertion(envelope, {
-      verifier: nodeVerifier,
-      lookupDevice: lookupFromStore(built.storeDir),
-      now: new Date(envelope.protected.issuedAt),
-    });
-    expect(claims).toBeDefined();
-    expect(claims?.taskId).toBe('task-ok');
-    expect(claims?.agentRef).toEqual({ agentId: AGENT_ID, profileRevision: PROFILE_REVISION });
-    expect(claims?.toolsetId).toBe(READ_TOOLSET);
-    expect(claims?.audience).toBe(ALLOWED_AUDIENCE);
-    expect(claims?.deviceId).toBe(record.deviceId);
-    expect(claims?.productId).toBe(built.config.productId);
-    expect(claims?.issuer).toBe(new URL(server.url).origin);
+    const claims = await verifiedClaims(taskAssertion, envelope, record.devicePublicKey);
+    expect(claims.taskId).toBe('task-ok');
+    expect(claims.agentRef).toEqual({ agentId: AGENT_ID, profileRevision: PROFILE_REVISION });
+    expect(claims.toolsetId).toBe(READ_TOOLSET);
+    expect(claims.audience).toBe(ALLOWED_AUDIENCE);
+    expect(claims.deviceId).toBe(record.deviceId);
+    expect(claims.productId).toBe(built.config.productId);
+    expect(claims.issuer).toBe(new URL(server.url).origin);
     expect(result.expiresAt).toBe(envelope.protected.expiresAt);
     // TTL inherited from the device lane's configured default, not a second formula.
     expect(Date.parse(envelope.protected.expiresAt) - Date.parse(envelope.protected.issuedAt)).toBe(120_000);
@@ -369,7 +342,7 @@ describe('task assertion broker: task_assertion.issue', () => {
       contextToken: tokens[PROPOSE_SERVER],
       audience: ALLOWED_AUDIENCE,
     });
-    expect(parseTaskAssertionEnvelope(other.assertion).protected.toolsetId).toBe(PROPOSE_TOOLSET);
+    expect(taskAssertion.decode(other.assertion).protected.toolsetId).toBe(PROPOSE_TOOLSET);
     expect(built.signer.count).toBe(2);
   });
 
@@ -379,7 +352,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     const firstClient = await control(built.storeDir, built.config.productId);
     const oldRequest = { contextToken: firstTokens[READ_SERVER], audience: ALLOWED_AUDIENCE };
     const first = await firstClient.request<TaskAssertionIssueResult>('task_assertion.issue', oldRequest);
-    expect(parseTaskAssertionEnvelope(first.assertion).protected.taskId).toBe('task-before-restart');
+    expect(taskAssertion.decode(first.assertion).protected.taskId).toBe('task-before-restart');
     firstClient.close();
     await built.daemon.stop();
 
@@ -392,7 +365,7 @@ describe('task assertion broker: task_assertion.issue', () => {
       contextToken: nextTokens[READ_SERVER],
       audience: ALLOWED_AUDIENCE,
     });
-    expect(parseTaskAssertionEnvelope(next.assertion).protected.taskId).toBe('task-after-restart');
+    expect(taskAssertion.decode(next.assertion).protected.taskId).toBe('task-after-restart');
     expect((await expectControlError(nextClient.request('task_assertion.issue', oldRequest))).code).toBe('context_token_invalid');
     expect(built.signer.count).toBe(2);
   });
@@ -402,13 +375,13 @@ describe('task assertion broker: task_assertion.issue', () => {
     const tokens = await offerAgentTask(built, 'task-fresh');
     const client = await control(built.storeDir, built.config.productId);
 
-    const first = parseTaskAssertionEnvelope(
+    const first = taskAssertion.decode(
       (await client.request<TaskAssertionIssueResult>('task_assertion.issue', {
         contextToken: tokens[READ_SERVER],
         audience: ALLOWED_AUDIENCE,
       })).assertion,
     );
-    const second = parseTaskAssertionEnvelope(
+    const second = taskAssertion.decode(
       (await client.request<TaskAssertionIssueResult>('task_assertion.issue', {
         contextToken: tokens[READ_SERVER],
         audience: ALLOWED_AUDIENCE,
@@ -661,10 +634,10 @@ describe('task assertion broker: task_assertion.issue', () => {
       contextToken,
       audience: ALLOWED_AUDIENCE,
     });
-    expect((device.assertion as { schema: string }).schema).toBe(DEVICE_ASSERTION_SCHEMA_ID);
-    expect((task.assertion as { schema: string }).schema).toBe(TASK_ASSERTION_SCHEMA_ID);
+    expect((device.assertion as { schema: string }).schema).toBe('byok-device-assertion-v1');
+    expect((task.assertion as { schema: string }).schema).toBe('byok-task-assertion-v1');
     // A device envelope is not a degraded task envelope.
-    expect(() => parseTaskAssertionEnvelope(device.assertion)).toThrow();
+    expect(() => taskAssertion.decode(device.assertion)).toThrow();
   });
 
   // -------------------------------------------------------------------------
@@ -689,7 +662,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     await expectControlError(client.request('task_assertion.issue', { contextToken: 'c'.repeat(43), audience: ALLOWED_AUDIENCE }));
     unsubscribe();
 
-    const envelope = parseTaskAssertionEnvelope(issued.assertion);
+    const envelope = taskAssertion.decode(issued.assertion);
     const assertionEvents = events.filter((event) => event.kind === 'device-assertion');
     expect(assertionEvents.length).toBeGreaterThanOrEqual(2);
     for (const event of assertionEvents) {
@@ -945,7 +918,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     const client = await control(built.storeDir, built.config.productId);
 
     const device = await client.request<AssertionIssueResult>('assertion.issue', { audience: ALLOWED_AUDIENCE });
-    expect((device.assertion as { schema: string }).schema).toBe(DEVICE_ASSERTION_SCHEMA_ID);
+    expect((device.assertion as { schema: string }).schema).toBe('byok-device-assertion-v1');
   });
 
   // -------------------------------------------------------------------------

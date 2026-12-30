@@ -797,7 +797,9 @@ makes at install time, not something this SDK can constrain from inside.
 
 ### 5. Local device-assertion broker (`assertion.issue`)
 
-`packages/wire/src/device-assertion.ts` (envelope + verifier),
+`packages/wire/src/device-assertion.ts` (claims),
+`packages/wire/src/proof.ts` (envelope, signing and `verify`),
+`packages/host/src/device-assertion-auth.ts` (lookup and single use),
 `packages/device/src/daemon/device-assertion-signer.ts` (signing),
 `create-daemon.ts`'s `assertion.issue` control method (gates),
 `daemon/assertion-client.ts` (`requestDeviceAssertion`, the one public entry
@@ -848,27 +850,29 @@ the signature — there is no check-then-await-then-sign gap). They do **not**
 recall an assertion already in a caller's hands. Nothing in this SDK provides
 synchronous invalidation on its own, and no documentation, release note, or
 sales claim may say otherwise. The other half is the host's own recheck at
-exchange time. `authenticateDeviceAssertion` of `@byok-sdk/host` verifies through
-`verifyDeviceAssertion`, which structures that recheck so it cannot be skipped:
-instead of accepting a pre-fetched revocation boolean (which a caller could
-satisfy with a literal `false` and never look the row up), it takes a
-**lookup port** — `lookupDevice(deviceId) => { publicKeyJwkX, revoked } |
-undefined`. The verifier reads `deviceId` from the claims, calls the port
-itself, rejects on a missing or revoked row, and checks the signature against
-**the row's** key. There is no way to invoke a verification without supplying
-the means to resolve the current row, and both the key and the revocation
-state come from that one lookup — so "forgot to check the current row" is not
-an expressible mistake, and neither is "checked revocation but verified
-against an envelope-supplied key".
+exchange time. `authenticateDeviceAssertion` of `@byok-sdk/host` structures
+that recheck so it cannot be skipped: instead of accepting a pre-fetched
+revocation boolean (which a caller could satisfy with a literal `false` and
+never look the row up), it takes a **lookup port** —
+`lookupDevice(deviceId) => DeviceKeyRow | undefined`. It reads `deviceId` from
+the claims, calls the port itself, and hands that row to
+`deviceAssertion.verify` of `@byok-sdk/wire`, which refuses a revoked row and
+checks the signature against **the row's** key. The key and the revocation
+state come from that one lookup, and never from the envelope.
+
+`deviceAssertion.verify`, `taskAssertion.verify` and `deviceProof.verify`
+themselves take the row as an argument, as `byok_wire::proof` does. Code that
+calls them directly owns the lookup, and also the single use of `jti` or
+`requestId`: use the host functions unless you have your own directory.
 
 **Signed bytes and domain separation.** The signing input is
 `byok-device-assertion-v1\n` followed by RFC 8785-subset canonical claim
 JSON, frozen by `packages/wire/src/__tests__/golden/device-assertion-v1.canonical.json`.
 That prefix is pairwise distinct from — and pairwise non-prefix with — the
-other two domains this same Ed25519 key signs under, `byok-nonce-v1\n`
-(challenge/token renewal) and `byok-device-proof-v1\n` (request-bound
-proof), so no signature made under one domain can be reinterpreted under
-another. This is not JWS: a JWS `typ` header is not required to be checked by
+other three domains this same Ed25519 key signs under, `byok-nonce-v1\n`
+(challenge/token renewal), `byok-device-proof-v1\n` (request-bound proof)
+and `byok-task-assertion-v1\n` (task assertion), so no signature made under
+one domain can be reinterpreted under another. This is not JWS: a JWS `typ` header is not required to be checked by
 any verifier, which is a fail-open shape for exactly this problem.
 
 **What the claims deliberately omit**, and why each omission is load-bearing:
@@ -882,7 +886,7 @@ any verifier, which is a fail-open shape for exactly this problem.
 
 **TTL.** Default 120s, hard ceiling 300s, never caller-selectable. The
 ceiling is enforced twice: at daemon construction (an out-of-range `ttlMs` is
-a construction error, never a clamp) and again inside `verifyDeviceAssertion`,
+a construction error, never a clamp) and again inside `deviceAssertion.verify`,
 which rejects any envelope whose own `issuedAt`→`expiresAt` span exceeds it
 regardless of who minted it. There is no clock-skew tolerance: the short
 window is the entire safety margin, and a tolerance knob is that window
@@ -903,14 +907,25 @@ exactly, and consumes `jti`. The caller provides what the call cannot know:
 
 - The verifier's OWN device directory. `authenticateDeviceAssertion` takes it as
   a `lookupDevice` port that resolves the row by the `deviceId` it is given and
-  returns that row's tenant, product, device id, public key and current
-  `revoked` state (never anything from the envelope); the hosted call takes the
-  `devices` directory itself.
+  returns that row's tenant, product, device id, public key, proof key id and
+  epoch, and current `revoked` state (never anything from the envelope); the
+  hosted call takes the `devices` directory itself.
 - `expected`: the audience the verifier actually serves, and the issuer and
   product of its own deployment.
 - A durable `replay` authority that every instance of the exchange shares, so one
   assertion cannot be presented twice.
 - TLS. This envelope is a bearer credential in transit.
+
+An exchange that calls `deviceAssertion.verify` directly looks up the row and
+consumes `jti` itself: `verify` makes every other check above. It takes the
+object that `decode` gave and refuses a copy, because the claims of a copy could
+change after the check.
+
+**Public keys of small order.** byok-rust verifies with `verify_strict`, which
+refuses them. WebCrypto has no such check, so a Host of this SDK would accept
+one that its own directory holds. The key comes from the enrollment of the
+device and never from the envelope: a device can only weaken its own identity
+this way, not take the place of another one.
 
 **Audit boundary.** One `device-assertion` `DaemonEvent` kind covers both
 outcomes. The signature and the envelope bytes are not fields of that event

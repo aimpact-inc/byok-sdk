@@ -6,15 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { serve } from '@hono/node-server';
-import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wire/internal';
+import { deviceProof } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it } from 'vitest';
 // Sibling source by relative path, test-only (see fixtures/real-cloud.ts): the
 // client package gains no dependency on the hosted surface.
 import { authenticateDeviceProof } from '../../../host/src/auth/device-proof.js';
-import {
-  DEVICE_IDENTITY_PROOF_KEY_EPOCH,
-  DEVICE_IDENTITY_PROOF_KEY_ID,
-} from '../../../host/src/auth/plane.js';
 import { tenantId } from '@byok-sdk/kernel';
 import { createSqliteApp, type SqliteApp } from '../../../host/src/__tests__/cloud/support/sqlite-cloud';
 import {
@@ -29,8 +25,6 @@ import {
 } from '../daemon/store';
 import { AuthManager } from '../daemon/auth-manager';
 import {
-  DEVICE_ENROLLMENT_PROOF_KEY_EPOCH,
-  DEVICE_ENROLLMENT_PROOF_KEY_ID,
   DeviceStore,
   type DeviceRecord,
 } from '../daemon/store';
@@ -123,11 +117,6 @@ async function signerFailure(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('readDeviceEnrollmentIdentity', () => {
-  it('projects the local proof key from the same contract the cloud writes into the device row', () => {
-    expect(DEVICE_ENROLLMENT_PROOF_KEY_ID).toBe(DEVICE_IDENTITY_PROOF_KEY_ID);
-    expect(DEVICE_ENROLLMENT_PROOF_KEY_EPOCH).toBe(DEVICE_IDENTITY_PROOF_KEY_EPOCH);
-  });
-
   it('matches the real cloud device row after pairing', async () => {
     const cloud = await startCloud();
     const storeDir = await tmpDir('byok-host-identity-pair-');
@@ -196,11 +185,11 @@ describe('createStoredDeviceProofSigner', () => {
     });
     const body = REGISTER_BODY;
     const request = registerRequest(body, { path: `/api/agent/devices/${record.deviceId}/host-key` });
-    const envelope = await signer.sign(request);
+    const header = deviceProof.encodeHeader(await signer.sign(request));
 
-    const deps = { devices: cloud.hosted.stores.devices, crypto: cloud.hosted.crypto, clock: cloud.hosted.clock };
+    const deps = { devices: cloud.hosted.stores.devices, clock: cloud.hosted.clock };
     const binding = { method: request.method, path: request.path, operation: request.operation, resource: request.resource, body };
-    const authenticated = await authenticateDeviceProof(envelope, binding, deps);
+    const authenticated = await authenticateDeviceProof(header, binding, deps);
     expect(authenticated).toMatchObject({
       device: { tenantId: TENANT, productId: PRODUCT, deviceId: record.deviceId },
       operation: REGISTER_OPERATION,
@@ -211,9 +200,9 @@ describe('createStoredDeviceProofSigner', () => {
     // Any change to the bound body or request line is rejected by the verifier.
     const tampered = new Uint8Array(body);
     tampered[tampered.length - 2] = (tampered[tampered.length - 2] ?? 0) ^ 1;
-    expect(await authenticateDeviceProof(envelope, { ...binding, body: tampered }, deps)).toBeUndefined();
-    expect(await authenticateDeviceProof(envelope, { ...binding, path: `${binding.path}x` }, deps)).toBeUndefined();
-    expect(await authenticateDeviceProof(envelope, { ...binding, operation: 'truth.write' }, deps)).toBeUndefined();
+    expect(await authenticateDeviceProof(header, { ...binding, body: tampered }, deps)).toBeUndefined();
+    expect(await authenticateDeviceProof(header, { ...binding, path: `${binding.path}x` }, deps)).toBeUndefined();
+    expect(await authenticateDeviceProof(header, { ...binding, operation: 'truth.write' }, deps)).toBeUndefined();
   });
 
   it('verifies with the device public key and never exposes the private key', async () => {
@@ -228,7 +217,7 @@ describe('createStoredDeviceProofSigner', () => {
       clock: () => new Date('2026-09-28T08:00:00.000Z'),
     });
     const body = REGISTER_BODY;
-    const envelope = parseDeviceProofEnvelope(await signer.sign(registerRequest(body)));
+    const envelope = deviceProof.decode(await signer.sign(registerRequest(body)));
 
     expect(envelope.protected).toMatchObject({
       tenantId: TENANT,
@@ -243,9 +232,9 @@ describe('createStoredDeviceProofSigner', () => {
       bodySize: body.byteLength,
       issuedAt: '2026-09-28T08:00:00.000Z',
     });
-    expect(verify(null, deviceProofSigningInput(envelope.protected), publicKey, Buffer.from(envelope.signature, 'base64url'))).toBe(true);
+    expect(verify(null, deviceProof.signingInput(envelope.protected), publicKey, Buffer.from(envelope.signature, 'base64url'))).toBe(true);
     const devicePublicKey = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: record.devicePublicKey }, format: 'jwk' });
-    expect(verify(null, deviceProofSigningInput(envelope.protected), devicePublicKey, Buffer.from(envelope.signature, 'base64url'))).toBe(true);
+    expect(verify(null, deviceProof.signingInput(envelope.protected), devicePublicKey, Buffer.from(envelope.signature, 'base64url'))).toBe(true);
 
     // The signer object is only its frozen allowlist and a sign function.
     expect(Object.isFrozen(signer)).toBe(true);

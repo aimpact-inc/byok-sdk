@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { requestTaskAssertion } from '@byok-sdk/device';
 import { serveMcpOverStdio } from '@byok-sdk/device/mcp-server';
-import { TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
+import { taskAssertion } from '@byok-sdk/wire';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { DESKTOP_SESSION, DESKTOP_TOOLSET_ID, EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE, OBSERVATION_MAX_BYTES } from '../protocol.ts';
 import { runEffectsMcpProxy } from './mcp-proxy.ts';
@@ -78,17 +78,17 @@ const repliedTo = (backend: FakeBackend, tool: string) => backend.log().some(ent
 it('sends a fresh task assertion with each effects MCP call', async () => {
   const issuer = 'http://127.0.0.1:43123';
   const expiresAt = '2026-12-07T08:01:00.000Z';
-  const assertion = {
-    schema: TASK_ASSERTION_SCHEMA_ID,
+  const assertion = taskAssertion.decode({
+    schema: taskAssertion.schema,
     algorithm: 'ed25519',
     protected: {
       version: 1, issuer, productId: 'test', deviceId: 'device', audience: EFFECTS_TOOLSET_AUDIENCE,
-      jti: 'first-assertion', issuedAt: '2026-12-07T08:00:00.000Z', expiresAt,
+      jti: 'first-assertion-aaaaaa', issuedAt: '2026-12-07T08:00:00.000Z', expiresAt,
       taskId: 'reader', agentRef: { agentId: 'bot', profileRevision: 'rev' }, toolsetId: DESKTOP_TOOLSET_ID,
     },
-    signature: 'test-signature',
-  } as const;
-  const nextAssertion = { ...assertion, protected: { ...assertion.protected, jti: 'second-assertion' } };
+    signature: 'A'.repeat(86),
+  });
+  const nextAssertion = taskAssertion.decode({ ...assertion, protected: { ...assertion.protected, jti: 'second-assertion-aaaaa' } });
   const issue = vi.mocked(requestTaskAssertion)
     .mockResolvedValueOnce({ ok: true, assertion, expiresAt })
     .mockResolvedValueOnce({ ok: true, assertion: nextAssertion, expiresAt });

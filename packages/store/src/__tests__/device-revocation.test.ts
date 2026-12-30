@@ -16,7 +16,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { agentId, installationId, runId, tenantId } from '@byok-sdk/kernel';
-import { DEVICE_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
+import { deviceAssertion } from '@byok-sdk/wire';
 import { createMutableClock } from '../clock.js';
 import { createWebCrypto } from '@byok-sdk/host';
 import { pairDeviceDigest } from '@byok-sdk/wire';
@@ -97,7 +97,7 @@ async function fixture(pool: ByokPool): Promise<Fixture> {
       });
       await nonces.issue(tenantBrand, deviceId);
       await replay.consume({
-        schema: DEVICE_ASSERTION_SCHEMA_ID,
+        schema: deviceAssertion.schema,
         tenantId: tenantBrand,
         issuer: 'https://api.example.com',
         productId: PRODUCT,

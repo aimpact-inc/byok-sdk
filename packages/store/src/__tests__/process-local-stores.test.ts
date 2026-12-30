@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { contentHash, tenantId } from '@byok-sdk/kernel';
-import { DEVICE_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
+import { deviceAssertion } from '@byok-sdk/wire';
 import { createMutableClock } from '../clock.js';
 import { ProcessLocalDeviceAssertionReplayAuthority } from '../stores/process-local/device-assertion-replay';
 import { ProcessLocalStorageLedger } from '../stores/process-local/storage-ledger';
@@ -42,7 +42,7 @@ it('frees a spent assertion only when its expiry is collected', async () => {
   const replay = new ProcessLocalDeviceAssertionReplayAuthority();
   const expiresAt = '2026-08-12T04:47:00.000Z';
   const input = {
-    schema: DEVICE_ASSERTION_SCHEMA_ID, tenantId: tenantId('tenant-a'), issuer: 'https://api.example.com',
+    schema: deviceAssertion.schema, tenantId: tenantId('tenant-a'), issuer: 'https://api.example.com',
     productId: 'product-a', deviceId: 'device-1', audience: 'host-api', jti: 'AAAAAAAAAAAAAAAAAAAAAA', expiresAt,
   } as const;
   expect(await replay.consume(input)).toBe(true);

@@ -117,7 +117,7 @@ try {
   writeFileSync(
     path.join(smokeDir, 'migrate-smoke.mjs'),
     `import assert from 'node:assert/strict';\n` +
-      `import { DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';\n` +
+      `import { deviceAssertion, taskAssertion } from '@byok-sdk/wire';\n` +
       `import { createByokPool, PostgresDeviceAssertionReplayAuthority } from '@byok-sdk/store/postgres';\n` +
       `import { migrate, migrationsDir, MigrationStateMismatchError, verifyMigrations } from '@byok-sdk/store/postgres/migrate';\n` +
       `const expected = ${JSON.stringify(expected)};\n` +
@@ -180,10 +180,10 @@ try {
       `  const runTables = await emptyPool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('runs', 'requests', 'queues', 'mailbox', 'streams', 'extension_rows', 'extension_places') ORDER BY table_name");\n` +
       `  assert.deepEqual(runTables.rows.map((r) => r.table_name), ['extension_places', 'extension_rows', 'mailbox', 'queues', 'requests', 'runs', 'streams'], 'the tables of the runs and of the extensions must exist');\n` +
       `  const replay = new PostgresDeviceAssertionReplayAuthority(emptyPool);\n` +
-      `  const replayInput = { tenantId: 'tenant-empty', issuer: 'https://api.example.com', productId: 'product-empty', deviceId: 'device-empty', audience: 'connector-binding', schema: DEVICE_ASSERTION_SCHEMA_ID, jti: 'AAAAAAAAAAAAAAAAAAAAAA', expiresAt: '2099-01-01T00:00:00.000Z' };\n` +
+      `  const replayInput = { tenantId: 'tenant-empty', issuer: 'https://api.example.com', productId: 'product-empty', deviceId: 'device-empty', audience: 'connector-binding', schema: deviceAssertion.schema, jti: 'AAAAAAAAAAAAAAAAAAAAAA', expiresAt: '2099-01-01T00:00:00.000Z' };\n` +
       `  const replayResults = await Promise.all(Array.from({ length: 64 }, () => replay.consume(replayInput)));\n` +
       `  assert.equal(replayResults.filter(Boolean).length, 1, 'exactly one concurrent replay consume must win');\n` +
-      `  const taskReplayInput = { ...replayInput, schema: TASK_ASSERTION_SCHEMA_ID };\n` +
+      `  const taskReplayInput = { ...replayInput, schema: taskAssertion.schema };\n` +
       `  const taskReplayResults = await Promise.all(Array.from({ length: 64 }, () => replay.consume(taskReplayInput)));\n` +
       `  assert.equal(taskReplayResults.filter(Boolean).length, 1, 'task assertion lane must stay independent');\n` +
       `\n` +
