@@ -13,7 +13,7 @@ import { resolveOpenCodeBin } from '../adapters/opencode/resolve-bin';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../adapters/runtime-executable';
-import { validateRuntimeDetectResult } from '@byok-sdk/runtime';
+import { validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { npmNodeShim } from './fixtures/npm-node-shim';
 

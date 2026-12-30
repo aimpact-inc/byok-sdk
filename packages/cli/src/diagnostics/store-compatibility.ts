@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { StoreCompatibility } from '@byok-sdk/store';
 import { SqliteSnapshotError, copySqliteStoreFiles } from '@byok-sdk/store/sqlite';
-import { JournalCorruptError, JournalUnavailableError } from '@byok-sdk/device';
-import { JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { JournalCorruptError, JournalUnavailableError } from '@byok-sdk/device/internal';
+import { SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { JOURNAL_DB_FILENAME } from '@byok-sdk/device/internal';
 import { loadSqliteModule, sqliteFileProbe } from '@byok-sdk/store/sqlite';
-import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime';
-import { isReplicaWriterLock } from '@byok-sdk/runtime';
-import { durableReplicaFiles } from '@byok-sdk/worker';
-import { checkExistingDurableReplica } from '@byok-sdk/worker';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime/internal';
+import { isReplicaWriterLock } from '@byok-sdk/runtime/internal';
+import { durableReplicaFiles } from '@byok-sdk/worker/internal';
+import { checkExistingDurableReplica } from '@byok-sdk/worker/internal';
 
 export interface InspectDaemonStoresInput {
   /** The daemon's resolved store directory (`DaemonConfig.storeDir` or its default). */

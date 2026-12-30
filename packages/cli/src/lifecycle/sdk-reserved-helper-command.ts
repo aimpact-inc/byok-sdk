@@ -1,9 +1,9 @@
 import { BYOK_SDK_HELPER_SUBCOMMAND, type SdkReservedHelperKind } from '@byok-sdk/platform';
 import { sdkReservedHelperKinds } from '@byok-sdk/platform/internal';
-import { sdkReservedHelperArgumentCount } from '@byok-sdk/device';
+import { sdkReservedHelperArgumentCount } from '@byok-sdk/device/internal';
 import { runSdkReservedHelper } from '../bin/sdk-reserved-helper-runners.js';
-import { runNpmChild } from '@byok-sdk/worker';
-import { runBundledSubagentCommand } from '@byok-sdk/worker';
+import { runNpmChild } from '@byok-sdk/worker/internal';
+import { runBundledSubagentCommand } from '@byok-sdk/worker/internal';
 
 const RESERVED_HELPER_KIND_SET: ReadonlySet<string> = new Set(sdkReservedHelperKinds);
 

@@ -20,7 +20,7 @@ import {
   type JournalFaultStep,
   openJournalWithFaultsForTests,
 } from '../../../../device/src/daemon/journal/sqlite-journal.js';
-import { CursorStore } from '@byok-sdk/device';
+import { CursorStore } from '@byok-sdk/device/internal';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { waitForDaemonOpen } from '../../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import {

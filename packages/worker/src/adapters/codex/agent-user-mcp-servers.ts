@@ -1,5 +1,5 @@
 import { objectRecord as record } from '../shared-rules.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { CodexOpenStepRequest } from './transport.js';
 
 type JsonRecord = Record<string, unknown>;

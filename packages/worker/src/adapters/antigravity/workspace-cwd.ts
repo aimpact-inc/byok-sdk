@@ -1,1 +1,1 @@
-export { agyWorkspaceCwd } from '@byok-sdk/runtime';
+export { agyWorkspaceCwd } from '@byok-sdk/runtime/internal';

@@ -2,7 +2,7 @@ import type { DaemonConfig } from '@byok-sdk/device';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { formatRuntimeLines, formatRunWithoutAsking } from '../../diagnostics/format.js';
 import { probeRuntimes } from '../../diagnostics/runtime-probe.js';
-import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker';
+import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 
 export interface RuntimesDeps {
   log?: (line: string) => void;

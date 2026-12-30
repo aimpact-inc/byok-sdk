@@ -16,7 +16,8 @@ import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/
 import { testExecutionScratch, testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeStartupDisposalFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime';
+import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
 import * as driver from '../adapters/opencode/opencode-driver';
 import type { RawAcpSession } from '../adapters/acp-types';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
@@ -30,7 +31,7 @@ import { npmNodeShim } from './fixtures/npm-node-shim';
 import { check, defineRuntimeCases } from './runtime-contract/contract';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { captureProcessIdentity, expectProcessNotLive, type ProcessIdentity } from '../../../platform/src/__tests__/support/process-liveness';
-import { validateRuntimeDetectResult } from '@byok-sdk/runtime';
+import { validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
 
 const OPENCODE_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } } as const;

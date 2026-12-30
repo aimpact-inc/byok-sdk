@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { TERMINAL_INFERENCE_USAGE_MAX_STEPS } from '@byok-sdk/wire/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';

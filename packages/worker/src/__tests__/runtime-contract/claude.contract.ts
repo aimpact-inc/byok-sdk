@@ -10,7 +10,7 @@ import { memoryClaude } from '../fixtures/memory-claude';
 import { MINIMUM_CLAUDE_VERSION } from '../../adapters/claude/claude-version';
 import { CLAUDE_ABSENT_ISOLATION_SOURCES } from '../../adapters/claude/claude-capabilities';
 import { objectRecord } from '../../adapters/shared-rules';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
 import {
   baseEnv, check, contractTarget, createSandbox, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth,
   expectDetectedVersion, fileEgress, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer, type TurnEvent,

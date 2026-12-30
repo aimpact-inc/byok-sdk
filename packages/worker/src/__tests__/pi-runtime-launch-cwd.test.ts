@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { SpawnFn } from '../adapters/pi/rpc-client';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolvePinnedPiRuntimeIdentity, createPiInputPreparationCompiler } from '../adapters/pi/input-preparation';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
 import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 

@@ -25,7 +25,7 @@ import {
   UnpairNotConfirmedError,
   UnpairUnknownDaemonStateError,
 } from '../bin/commands/unpair';
-import { auditLogPath } from '@byok-sdk/device';
+import { auditLogPath } from '@byok-sdk/device/internal';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 

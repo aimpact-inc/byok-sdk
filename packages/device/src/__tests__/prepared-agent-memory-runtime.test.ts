@@ -10,13 +10,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectPiMcpEnvironment } from '../../../worker/src/adapters/pi/mcp-environment.js';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import type { SpawnFn } from '@byok-sdk/worker';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
 import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '../agent-memory/mcp-server';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime';
-import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/runtime';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
+import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { openPreparedMemoryCall } from '../../../worker/src/bin/pi-prepared-host.js';
-import { McpStdioClient } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
 
 const TIMING_HOST = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/prepared-response-timing-host.mjs', import.meta.url));
 const cleanups: (() => Promise<void>)[] = [];

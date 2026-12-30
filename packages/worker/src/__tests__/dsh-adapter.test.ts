@@ -14,11 +14,11 @@ import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version';
 import { minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
 import {
   type MessageDraftDelta,
-  PolicyUnsupportedError,
   type RuntimeTaskInput,
   type Session,
 } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import * as processTree from '../../../platform/src/platform/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';

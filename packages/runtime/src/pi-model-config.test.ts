@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PI_MODEL_FIXTURE } from './fixtures/pi-model-config';
 import { parseModelProviderProfile } from './provider-profile';
 import { exactProviderProfileBinding, assertExactProviderProfileBinding } from './provider-profile-binding';
-import {
-  assertPiLaunchArgs,
-  buildPiProviderArgs,
-  buildPiProviderProjection,
-} from '@byok-sdk/worker';
+import { buildPiProviderProjection } from '@byok-sdk/worker';
+import { assertPiLaunchArgs, buildPiProviderArgs } from '@byok-sdk/worker/internal';
 import { assertPiPreparedProviderProfile } from '@byok-sdk/cli';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';

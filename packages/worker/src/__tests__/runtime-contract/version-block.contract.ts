@@ -13,7 +13,7 @@ import {
   type RuntimeVersionPolicy,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields } from '@byok-sdk/runtime';
+import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields } from '@byok-sdk/runtime/internal';
 import { runtimeVersionVerdict } from '../../../../runtime/src/runtime-version-policy.js';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
 import { TestServer } from '../../../../device/src/__tests__/fixtures/test-server';

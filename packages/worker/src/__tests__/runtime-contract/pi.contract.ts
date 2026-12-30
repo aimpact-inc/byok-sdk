@@ -7,7 +7,7 @@ import { PI_ABSENT_ISOLATION_SOURCES } from '../../adapters/pi/pi-capabilities';
 import { testExecutionScratch } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import { bindFileScopeGate } from '../../file-scope-gate-binding';
 import { resolveFileScopeGrant } from '../../file-scope-guard';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
 import {
   absent, baseEnv, check, contractMode, createSandbox, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth,
   expectDetectedVersion, fileEgress, observeServers, once, readReceipt, runTurn, skip, skipRuntimeContract, writeSubmitResultServer,

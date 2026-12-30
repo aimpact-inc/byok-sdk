@@ -8,7 +8,7 @@ import {
 } from '../daemon/daemon-record';
 import type { DaemonEvent } from '../daemon/observer';
 import { MAX_TRACKED_TASKS } from '../daemon/observer';
-import { parseRuntimeObservations } from '@byok-sdk/runtime';
+import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
 
 const SENTINEL = 'SENTINEL-395';
 

@@ -1,6 +1,6 @@
 import { testRuntimeEnvironment } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
-import { unmeasuredRetentionSnapshot } from '@byok-sdk/device';
+import { unmeasuredRetentionSnapshot } from '@byok-sdk/device/internal';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { renameSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-
 
 const auditRead = vi.hoisted(() => ({ fail: false }));
 vi.mock('../../../device/src/daemon/audit-log', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@byok-sdk/device')>();
+  const actual = await importOriginal<typeof import('../../../device/src/daemon/audit-log')>();
   const guard = <A extends unknown[], R>(read: (...args: A) => Promise<R>) => (...args: A): Promise<R> =>
     auditRead.fail ? Promise.reject(new Error('EIO')) : read(...args);
   return {
@@ -36,10 +36,10 @@ import {
   MAX_QUARANTINE_ENTRIES,
   quarantineCorruptOperationalHealth,
 } from '../diagnostics/diagnostics';
-import { MAX_OPERATIONAL_HEALTH_FILE_BYTES, OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device';
+import { MAX_OPERATIONAL_HEALTH_FILE_BYTES, OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device/internal';
 import { OperationalHealthTracker } from '../../../device/src/daemon/operational-health.js';
 import { loadSqliteModule } from '@byok-sdk/store/sqlite';
-import { stableAgentHomeOwnerId } from '@byok-sdk/device';
+import { stableAgentHomeOwnerId } from '@byok-sdk/device/internal';
 import { currentAgentHomeLeaseWriter } from '../../../device/src/agent-home-writer.js';
 import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js';

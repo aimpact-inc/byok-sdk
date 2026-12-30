@@ -14,10 +14,9 @@ import path from 'node:path';
 import { acpCapabilities, NpmAcpTransport } from '../npm-acp/transport.js';
 import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/runtime';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import type { McpEventIdentities } from '@byok-sdk/runtime';
+import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
 import {
   type MessageDraftDelta,
-  PolicyUnsupportedError,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -27,9 +26,9 @@ import {
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
-  offerSelection,
 } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure, runtimeFailureClassOf } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure, runtimeFailureClassOf } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
 import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord } from '../acp-types.js';
@@ -42,7 +41,7 @@ import {
   runtimeNativeVersionRefusal,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { AcpBaseSession, startSessionWithCleanup, verifyAdapterDetection } from '../acp-dialect.js';
 import { objectRecord, toOarMcpServers } from '../shared-rules.js';
 import { comparablePath } from '@byok-sdk/platform/internal';
@@ -53,7 +52,7 @@ import { agyPermissionDecision, type AgyReaderScope } from './permissions.js';
 import { agyWorkspaceCwd } from './workspace-cwd.js';
 import { acquireAgySessionRetention, brandAgySessionStore } from '../../util/agy-session-retention.js';
 import { classifyDetectError, probeRuntimeVersion, probeTimeouts } from '../detect-outcome.js';
-import { bindVerifiedDetection, registerAdmissionDetect } from '@byok-sdk/runtime';
+import { bindVerifiedDetection, registerAdmissionDetect } from '@byok-sdk/runtime/internal';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 import { DirectoryNoSymlinkError } from '@byok-sdk/platform';

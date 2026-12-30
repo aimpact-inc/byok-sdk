@@ -4,14 +4,13 @@ import {
   RuntimeExecutionFailure,
   isRuntimeExecutionFailure,
   runtimeFailureClassOf,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputOptions } from '@byok-sdk/runtime';
-import { SteerUnsupportedError } from '@byok-sdk/runtime';
+import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import type { AcpRecord } from '../acp-types.js';
 import {
-  PolicyUnsupportedError,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -20,15 +19,15 @@ import {
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
-  isMcpHttpServerConfig,
 } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError, isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import {
   resolveRuntimeVersionPolicy,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { classifyDetectError, probeRuntimeVersion } from '../detect-outcome.js';
-import { bindVerifiedDetection } from '@byok-sdk/runtime';
+import { bindVerifiedDetection } from '@byok-sdk/runtime/internal';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
 import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
@@ -37,7 +36,7 @@ import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-l
 import { oarCancelAccepted, raceDeadline } from '../session-kit.js';
 import { AcpBaseSession, AcpProjection, startSessionWithCleanup, verifyAdapterDetection, type AcpTurnOutcome } from '../acp-dialect.js';
 import { objectRecord as object, toOarMcpServers, type OarMcpServerInput } from '../shared-rules.js';
-import { mcpEventIdentities } from '@byok-sdk/runtime';
+import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 import { agentPersona } from '../agent-persona.js';
 import { OPENCODE_RUNTIME_CAPABILITIES } from './opencode-capabilities.js';

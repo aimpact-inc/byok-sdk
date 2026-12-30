@@ -11,10 +11,10 @@ import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/r
 import type { ConnectControlResult } from '../../../device/src/daemon/control-client.js';
 import { runSupportBundleCommand } from '../bin/commands/support-bundle';
 import { runDoctorCommand } from '../bin/commands/doctor';
-import { auditLogPath } from '@byok-sdk/device';
+import { auditLogPath } from '@byok-sdk/device/internal';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { DAEMON_RECORD_KINDS } from '../../../device/src/daemon/daemon-record.js';
-import { unmeasuredRetentionSnapshot } from '@byok-sdk/device';
+import { unmeasuredRetentionSnapshot } from '@byok-sdk/device/internal';
 import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device/internal/cli-control';
 import { OperationalHealthTracker } from '../../../device/src/daemon/operational-health.js';
 import {
@@ -360,7 +360,7 @@ describe('outbound rejection diagnostics #397', () => {
   });
 
   it('projects rejection audit to tasks without retaining payload fields', async () => {
-    const { readAuditRecords } = await import('@byok-sdk/device');
+    const { readAuditRecords } = await import('@byok-sdk/device/internal');
     const { deriveTasksFromRecords } = await import('../diagnostics/tasks-view');
     const { formatTaskLine } = await import('../diagnostics/format');
     const dir = await tempDir();

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime';
+import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime/internal';
 
 describe('rpc-frame', () => {
   test('the limit is the 8 MiB bound the retired fork host enforced', () => {

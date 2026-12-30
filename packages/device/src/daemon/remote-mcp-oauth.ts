@@ -18,7 +18,7 @@ import {
 } from '@modelcontextprotocol/client';
 import { z } from 'zod';
 import { OsCredentialEntry, type DeviceCredentialConfig } from './device-credential-store.js';
-import { MCP_DEFAULT_REQUEST_TIMEOUT_MS, McpStdioClient } from '@byok-sdk/runtime';
+import { MCP_DEFAULT_REQUEST_TIMEOUT_MS, McpStdioClient } from '@byok-sdk/runtime/internal';
 import { listenForMcpOAuthCallback } from '../mcp/oauth-loopback.js';
 
 const AUTHORIZATION_TIMEOUT_MS = 5 * 60_000;

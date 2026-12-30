@@ -9,20 +9,17 @@ import { ClaudeNativeArtifacts } from '../adapters/claude/native-artifacts';
 import { ClaudeToolAuthorizationBridge } from '../adapters/claude/tool-authorization';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import {
-  type ToolAuthorizationGate,
-  type ToolCall,
-  createAutoToolAuthorizationGate,
-} from '@byok-sdk/runtime';
+import { type ToolAuthorizationGate, type ToolCall } from '@byok-sdk/runtime';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { AGENT_MEMORY_RECALL_TOOL_NAME } from '@byok-sdk/runtime';
 import {
   AGENT_MEMORY_MCP_SERVER_NAME,
-  AGENT_MEMORY_RECALL_TOOL_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_MESSAGE_TOOL_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
   AGENT_RESULT_TOOL_NAME,
   SDK_RESERVED_MCP_TOOL_NAMES,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { AgentEvent } from '@byok-sdk/wire';
 import type {
   McpStdioServerConfig,

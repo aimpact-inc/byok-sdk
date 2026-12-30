@@ -34,13 +34,19 @@ import {
   type CounterReservationInput,
   type InputPreparationArtifact,
 } from '../daemon/input-preparation-store';
-import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime';
+import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime/internal';
 import { createPreparedToolSurfaceAssembler, fingerprintPreparedToolSurface } from '../daemon/prepared-tool-surface';
 import { admitPreparedOffer } from '../daemon/prepared-offer-admission';
-import { type PreparedAgentMemoryState, preparedMemoryProjection } from '@byok-sdk/runtime';
+import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import { preparedMemoryProjection } from '@byok-sdk/runtime/internal';
 import * as preparedAgentMemory from '../daemon/observe-prepared-memory';
 import * as agentMemory from '../daemon/agent-memory';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
+import {
+  type InputPreparationModelV1,
+  type InputPreparationRuntimeIdentityV1,
+  validateInputPreparationLimits,
+} from '@byok-sdk/runtime';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_VERSION,
@@ -48,19 +54,16 @@ import {
   type InputPreparationArtifactSummaryV1,
   type InputPreparationBindingV1,
   type InputPreparationCounterEvidenceV1,
-  type InputPreparationModelV1,
-  type InputPreparationRuntimeIdentityV1,
   inputPreparationRuntimeIdentityString,
   preparedToolBindingDigest,
-  validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { McpToolsetConfig, RuntimeCapabilities } from '@byok-sdk/runtime';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
 import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '../agent-memory/mcp-server';
-import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/runtime';
+import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';

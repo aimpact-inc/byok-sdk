@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { claudeAgentUserContextSettings } from '../adapters/claude/agent-user-context';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 const lease = (canonicalHome: string) => ({ leaseId: 'lease-1', canonicalHome });
 const unusedHomedir = () => { throw new Error('homedir fallback must not be read'); };

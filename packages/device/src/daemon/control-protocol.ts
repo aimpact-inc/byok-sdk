@@ -17,9 +17,6 @@ import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
 import type { RuntimeEnvironmentReport } from '@byok-sdk/runtime';
 import type { LocalAgentReleaseIdentity } from '../release-identity.js';
 import type {
-  ControlSkillEntryStatus,
-  ControlSkillRegistryStatus,
-  ControlSkillReloadReceipt,
   McpToolsetConfig,
   McpToolsetRegistryStatus,
   RuntimeExecutableSource,
@@ -29,21 +26,28 @@ import type {
   SkillReloadReceipt,
   SkillSource,
 } from '@byok-sdk/runtime';
+import type {
+  ControlSkillEntryStatus,
+  ControlSkillRegistryStatus,
+  ControlSkillReloadReceipt,
+} from '@byok-sdk/runtime/internal';
 import type { AgentHomeExecutionStatus } from '../agent-home.js';
 import type {
-  InputPreparationAccountingPolicyRefV1,
-  InputPreparationCancelParamsV1,
-  InputPreparationLookupParamsV1,
   InputPreparationMessageV1,
   InputPreparationModelV1,
   InputPreparationOptionsV1,
   InputPreparationPromptSnapshotV1,
-  InputPreparationReceiptV1,
-  InputPreparationRequestV1,
   InputPreparationScopeClaimV1,
   InputPreparationSnapshotV1,
 } from '@byok-sdk/runtime';
-import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime';
+import type {
+  InputPreparationAccountingPolicyRefV1,
+  InputPreparationCancelParamsV1,
+  InputPreparationLookupParamsV1,
+  InputPreparationReceiptV1,
+  InputPreparationRequestV1,
+} from '@byok-sdk/runtime/internal';
+import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
 
 
 /**

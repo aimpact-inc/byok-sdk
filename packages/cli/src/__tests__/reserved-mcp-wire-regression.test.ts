@@ -34,7 +34,7 @@ import {
   serveAgentMemoryMcpOverStdio,
 } from '@byok-sdk/device/agent-memory';
 import { serveAgentResultMcpOverStdio } from '../bin/agent-result-mcp-server';
-import { AGENT_MESSAGE_TOOL_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
+import { AGENT_MESSAGE_TOOL_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
 
 /** The commit the frozen bytes below were captured from: `codex/c07-g4b-merge`, not `main`. */
 const BASELINE_CAPTURE_SHA = '5fd5e503';

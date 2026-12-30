@@ -12,7 +12,7 @@ import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
 import { checkDaemonConfig } from '../daemon/config-schema/check';
-import { validateDaemonConfig } from '@byok-sdk/device';
+import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import {
   type ControlStatusResult,
@@ -38,7 +38,8 @@ import {
   projectResolvedSkills,
 } from '../../../device/src/daemon/skill-projection.js';
 import { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from '@byok-sdk/device';
-import type { ControlSkillReloadReceipt, SkillSource } from '@byok-sdk/runtime';
+import type { SkillSource } from '@byok-sdk/runtime';
+import type { ControlSkillReloadReceipt } from '@byok-sdk/runtime/internal';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_DAEMON_EGRESS } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';

@@ -6,23 +6,25 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  INPUT_PREPARATION_REQUEST_FORMAT,
-  INPUT_PREPARATION_VERSION,
-  type InputPreparationAccountingPolicyRefV1,
   type InputPreparationAuthorityResolver,
   type InputPreparationCounterAdapter,
   type InputPreparationCounterProviderEvidenceV1,
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
-  type InputPreparationRequestV1,
-  canonicalInputPreparationJson,
   validateInputPreparationLimits,
 } from '@byok-sdk/runtime';
+import {
+  INPUT_PREPARATION_REQUEST_FORMAT,
+  INPUT_PREPARATION_VERSION,
+  type InputPreparationAccountingPolicyRefV1,
+  type InputPreparationRequestV1,
+  canonicalInputPreparationJson,
+} from '@byok-sdk/runtime/internal';
 import {
   type InputPreparationCounterRequestV1,
   InputPreparationPolicyError,
 } from '../../../runtime/src/input-preparation.js';
-import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime';
+import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
 import {
   createInputPreparationService,
   InputPreparationRequestError,
@@ -32,17 +34,19 @@ import { recordingToolSurface, type RecordingToolSurface } from './fixtures/prep
 import {
   type CompilePreparedInputRequest,
   type CompiledPreparedInput,
-  InputPreparationCompileError,
   type InputPreparationCompiler,
+} from '@byok-sdk/runtime';
+import {
+  InputPreparationCompileError,
   InputPreparationRuntimeIdentityError,
   PREPARED_PROMPT_COMMAND_ID,
   SUPPORTED_PREPARED_COMPILER_VERSION,
   buildPreparedPromptCommand,
   preparedRequestContentIsTextOnly,
-} from '@byok-sdk/runtime';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+} from '@byok-sdk/runtime/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
 import { verifyCompiledPreparedInput } from '../../../worker/src/adapters/pi/input-preparation.js';
-import { RPC_MAX_FRAME_BYTES, rpcFrameByteLength } from '@byok-sdk/runtime';
+import { RPC_MAX_FRAME_BYTES, rpcFrameByteLength } from '@byok-sdk/runtime/internal';
 
 /**
  * B-P2 §10.5 for the orchestration layer: auth/isolation, purity of the

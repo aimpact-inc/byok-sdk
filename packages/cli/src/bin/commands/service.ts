@@ -9,7 +9,7 @@ import { agentHomeLeaseRelease, agentServiceDefinition, agentServiceInstallation
 import { createServiceInstallation, releaseStoreLeasesForUninstall, ServiceInstallationError, type ServiceInstallation } from '../../lifecycle/service-installation.js';
 import { readServiceInstallationRecord } from '@byok-sdk/platform/internal';
 import type { ManagedService } from '@byok-sdk/platform';
-import { readLastLifecycleRecord } from '@byok-sdk/device';
+import { readLastLifecycleRecord } from '@byok-sdk/device/internal';
 import { argValue, hasFlag, resolveStoreDir } from '../config.js';
 import { formatLifecycle, formatLifecycleRemedy } from '../../diagnostics/format.js';
 

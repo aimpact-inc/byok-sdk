@@ -18,7 +18,7 @@ export default defineConfig([
     },
   },
   {
-    entry: ["src/index.ts","src/testing/stub-runtime-descriptor.ts"],
+    entry: ["src/index.ts","src/internal.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'node',
@@ -26,8 +26,8 @@ export default defineConfig([
     dts: false,
     sourcemap: true,
     clean: false,
-    splitting: false,
-    treeshake: { moduleSideEffects: id => !id.startsWith('@byok-sdk/') },
+    splitting: true,
+    treeshake: { moduleSideEffects: id => !(/(?:^|\/)chunk-[^/]+\.js$/.test(id) || id.startsWith('@byok-sdk/')) },
     minifyWhitespace: true,
     esbuildPlugins: [{
       name: 'shared-neutral-modules',
@@ -46,6 +46,23 @@ export default defineConfig([
         });
       },
     }],
+    esbuildOptions(options) {
+      options.legalComments = 'inline';
+    },
+  },
+  {
+    entry: ["src/testing/stub-runtime-descriptor.ts"],
+    outDir: "dist/testing",
+    format: ['esm'],
+    target: 'es2022',
+    platform: 'node',
+    removeNodeProtocol: false,
+    dts: false,
+    sourcemap: true,
+    clean: false,
+    splitting: false,
+    treeshake: { moduleSideEffects: id => !id.startsWith('@byok-sdk/') },
+    minifyWhitespace: true,
     esbuildOptions(options) {
       options.legalComments = 'inline';
     },

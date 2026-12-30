@@ -11,4 +11,4 @@ export const AGY_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_AGY_VERSION,
 });
 
-export { agyVersionToken } from '@byok-sdk/runtime';
+export { agyVersionToken } from '@byok-sdk/runtime/internal';

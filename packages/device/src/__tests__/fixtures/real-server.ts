@@ -6,7 +6,7 @@ import { serve } from '@hono/node-server';
 import { type EmbeddedHost, type EmbeddedHostOptions, openEmbeddedHost } from '@byok-sdk/host/node';
 import type { MachineInfo } from '@byok-sdk/host';
 import type { PairingCodeInfo } from '@byok-sdk/store';
-import { taskRuntimeTarget } from '@byok-sdk/runtime';
+import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
 import { expect, vi } from 'vitest';
 import type { StubRuntimeAdapter, StubSession } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
 import { type AgentRunInput, type SubmittedRun, submitAgentRun, waitForConclusion, waitForTerminal } from './agent-run';

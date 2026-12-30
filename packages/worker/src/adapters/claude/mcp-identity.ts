@@ -1,5 +1,6 @@
-import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime';
-import { type McpServerConfig, isMcpHttpServerConfig } from '@byok-sdk/runtime';
+import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime/internal';
+import { type McpServerConfig } from '@byok-sdk/runtime';
+import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 
 /**
  * Claude's own runtime name part for an MCP server or tool name. Observed in

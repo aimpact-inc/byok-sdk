@@ -12,7 +12,7 @@ import { runUpgradeFromCheckCommand, runUpgradeStoreCheckCommand, UPGRADE_CHECK_
 import { checkUpgradeFrom, type UpgradeFromReport } from '../lifecycle/upgrade-from';
 import { isSqliteAvailable, sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { SqliteLocalTaskJournal } from '@byok-sdk/device';
-import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime/internal';
 import {
   acquireReplicaLock,
   admitReplica,

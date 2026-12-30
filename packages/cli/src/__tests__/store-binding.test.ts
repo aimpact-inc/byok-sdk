@@ -28,7 +28,7 @@ import {
 } from '@byok-sdk/platform';
 import { createTestDeviceStore, InMemoryDeviceCredentialBackend } from '../../../device/src/__tests__/fixtures/device-credentials';
 import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
-import { DeviceMemberRecords } from '@byok-sdk/device';
+import { DeviceMemberRecords } from '@byok-sdk/device/internal';
 import { DeviceMemberKeyStore } from '../../../device/src/daemon/device-member-custody.js';
 import { InMemoryDeviceMemberStateStore, testDeviceCredentials, testDeviceMemberCustody } from '../../../platform/src/__tests__/fixtures/credential-backend';
 import { DeviceEnrollmentClearError, clearDeviceEnrollment } from '@byok-sdk/device';

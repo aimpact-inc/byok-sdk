@@ -14,21 +14,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  INPUT_PREPARATION_ARTIFACT_FORMAT,
-  INPUT_PREPARATION_VERSION,
   type InputPreparationCompiledPromptSnapshotV1,
   type InputPreparationModelV1,
   type InputPreparationToolV1,
 } from '@byok-sdk/runtime';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
 import {
   type RuntimePreparedLaunchV1,
   type Session,
   sealRuntimeOperationManifest,
 } from '@byok-sdk/runtime';
-import {
-  type McpToolsetServerObservation,
-  bindMcpToolsetServerObservation,
-} from '@byok-sdk/runtime';
+import { type McpToolsetServerObservation } from '@byok-sdk/runtime';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
 import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
 import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
 import {

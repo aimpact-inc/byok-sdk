@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { AGENT_HOME_PROJECTION_STATE_FILE, AgentHomeManager, createAgentHomeProjectionConsumer } from '../agent-home';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';

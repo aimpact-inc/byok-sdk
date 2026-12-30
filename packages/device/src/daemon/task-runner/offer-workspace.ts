@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { TerminalAgentHomeProjection } from '@byok-sdk/wire';
 import { AgentHomeBusyError, AgentHomeReaderRunMissingError, AgentHomeResolutionError, type AgentHomeExecutionBinding, type AgentHomeManager } from '../../agent-home.js';
 import { digestAgentHomeMemory } from '../../agent-home-readers.js';
-import { agyWorkspaceCwd } from '@byok-sdk/runtime';
+import { agyWorkspaceCwd } from '@byok-sdk/runtime/internal';
 import type { RuntimeSessionLease } from '@byok-sdk/runtime';
 import { PathMutationGateBusyError } from '@byok-sdk/platform';
 import { AgentSessionHandoffMismatchError, type AgentSessionHandoff } from '../agent-session-handoff-store.js';

@@ -1,4 +1,5 @@
-import type { RuntimeCapabilities, RuntimeIsolationAbsentSources } from '@byok-sdk/runtime';
+import type { RuntimeCapabilities } from '@byok-sdk/runtime';
+import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
 
 /** Native user configuration and transcripts are inherited. */
 export const OPENCODE_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({

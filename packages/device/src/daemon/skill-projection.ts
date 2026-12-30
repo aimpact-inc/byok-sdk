@@ -11,7 +11,7 @@ import {
 } from '../local-skill.js';
 import type { ProjectedSkill } from '@byok-sdk/runtime';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
-import { compareCodeUnits } from '@byok-sdk/runtime';
+import { compareCodeUnits } from '@byok-sdk/runtime/internal';
 import { sameContent } from '@byok-sdk/platform/internal';
 import type { PinnedSkillFile, ResolvedSkillSnapshot } from './skill-registry.js';
 

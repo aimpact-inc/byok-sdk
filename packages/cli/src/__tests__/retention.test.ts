@@ -12,7 +12,7 @@ import {
   acquirePiSessionRetention,
   acquirePiSessionWriter,
 } from '@byok-sdk/platform/internal';
-import type { RetentionLimits } from '@byok-sdk/device';
+import type { RetentionLimits } from '@byok-sdk/device/internal';
 import {
   RETENTION_LIMITS,
   runtimeReclaimedBytes,
@@ -40,7 +40,7 @@ import { ScratchRoot, defaultScratchRoot, validateScratchRoot } from '@byok-sdk/
 import { createRetentionRegistry } from '../../../device/src/daemon/retention/producers.js';
 import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
 import { StoragePressure } from '../../../device/src/daemon/retention/pressure.js';
-import { resolveStorageConfig } from '@byok-sdk/device';
+import { resolveStorageConfig } from '@byok-sdk/device/internal';
 import {
   LocalStorageConfigError,
   type StorageBudgetInput,

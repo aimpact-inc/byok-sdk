@@ -10,14 +10,16 @@ import {
   type InputPreparationCompletionRequest,
 } from '@byok-sdk/wire';
 import {
-  INPUT_PREPARATION_REQUEST_FORMAT,
-  INPUT_PREPARATION_VERSION,
   type InputPreparationAuthorityResolver,
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
-  type InputPreparationRequestV1,
   validateInputPreparationLimits,
 } from '@byok-sdk/runtime';
+import {
+  INPUT_PREPARATION_REQUEST_FORMAT,
+  INPUT_PREPARATION_VERSION,
+  type InputPreparationRequestV1,
+} from '@byok-sdk/runtime/internal';
 import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
 import {
   createInputPreparationService,
@@ -39,7 +41,7 @@ import type {
 } from '@byok-sdk/runtime';
 import * as preparedAgentMemory from '../daemon/observe-prepared-memory';
 import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
 import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '../agent-memory/mcp-server';
 
 /**

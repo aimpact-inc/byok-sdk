@@ -1,5 +1,5 @@
-import type { ToolFileScope } from '@byok-sdk/runtime';
-import type { MemoryFileScope } from '@byok-sdk/runtime';
+import type { ToolFileScope } from '@byok-sdk/runtime/internal';
+import type { MemoryFileScope } from '@byok-sdk/runtime/internal';
 import {
   FileScopeGuardError,
   resolveFileScopeGrant,

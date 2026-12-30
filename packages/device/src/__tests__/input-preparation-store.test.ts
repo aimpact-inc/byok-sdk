@@ -16,14 +16,14 @@ import {
   type InputPreparationRecordKey,
   type ReserveInput,
 } from '../daemon/input-preparation-store';
+import { type InputPreparationModelV1 } from '@byok-sdk/runtime';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECORD_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationArtifactSummaryV1,
   type InputPreparationBindingV1,
-  type InputPreparationModelV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 /**
  * B-P2 §10.5 "Artifact equality/drift" and the durability half of

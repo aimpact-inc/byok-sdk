@@ -17,7 +17,7 @@ import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execu
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import type { BlobResolver } from '../daemon/blob-client';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used in this test'); },

@@ -12,7 +12,7 @@ import { providerHeaders, requiredProviderSecret } from './headers.js';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { type ModelProviderProfile, parseModelProviderProfile } from '@byok-sdk/runtime';
 import type { ModelProviderClientOptions } from './openai-client.js';
-import { isLoopbackProviderUrl } from '@byok-sdk/runtime';
+import { isLoopbackProviderUrl } from '@byok-sdk/runtime/internal';
 
 /** One Anthropic message. `content` is `unknown` so block arrays pass through. */
 export interface AnthropicMessage {

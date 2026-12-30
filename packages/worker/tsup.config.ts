@@ -10,7 +10,30 @@ if (typeof manifest.version !== 'string') throw new Error('packages/worker/packa
 
 export default defineConfig([
   {
-    entry: ["src/index.ts","src/adapters/claude/claude-adapter.ts","src/adapters/claude/npm-driver.ts","src/adapters/codex/codex-adapter.ts","src/adapters/codex/npm-driver.ts","src/adapters/pi/pi-adapter.ts","src/adapters/antigravity/agy-adapter.ts","src/adapters/opencode/opencode-adapter.ts","src/adapters/opencode/npm-driver.ts","src/adapters/npm-reader-worker.ts","src/adapters/npm-child-roles.ts","src/adapters/opencode/relay-entry.mjs","src/adapters/dsh/dsh-adapter.ts","src/adapters/dsh/npm-driver.ts","src/adapters/grok/grok-adapter.ts","src/adapters/npm-acp/driver.ts","src/adapters/npm-acp/relay-entry.ts","src/adapters/pi/mcp-extension.ts","src/testing/index.ts","src/bin/pi-runtime-host.ts","src/runtime/acp-terminal.ts"],
+    entry: ["src/index.ts","src/internal.ts"],
+    format: ['esm'],
+    target: 'es2022',
+    platform: 'node',
+    removeNodeProtocol: false,
+    dts: false,
+    sourcemap: true,
+    clean: false,
+    splitting: true,
+    treeshake: { moduleSideEffects: id => !(/(?:^|\/)chunk-[^/]+\.js$/.test(id) || id.startsWith('@byok-sdk/')) },
+    minifyWhitespace: true,
+    noExternal: [/^@byok-sdk\//, "@botiverse/oar/suggested-versions"],
+    esbuildPlugins: [workspaceExternals()],
+    external: ["#byok-npm-acp", "#byok-npm-child", "#byok-npm-claude", "#byok-npm-codex", "#byok-npm-dsh", "#byok-npm-opencode", "#byok-pi-runtime-host", "#byok-pi-todo-runtime", /^typebox(?:\/|$)/, "undici"],
+    define: {
+      __BYOK_CLIENT_PACKAGE_VERSION__: JSON.stringify(manifest.version),
+    },
+    esbuildOptions(options) {
+      options.legalComments = 'inline';
+      options.preserveSymlinks = true;
+    },
+  },
+  {
+    entry: ["src/adapters/claude/claude-adapter.ts","src/adapters/claude/npm-driver.ts","src/adapters/codex/codex-adapter.ts","src/adapters/codex/npm-driver.ts","src/adapters/pi/pi-adapter.ts","src/adapters/antigravity/agy-adapter.ts","src/adapters/opencode/opencode-adapter.ts","src/adapters/opencode/npm-driver.ts","src/adapters/npm-reader-worker.ts","src/adapters/npm-child-roles.ts","src/adapters/opencode/relay-entry.mjs","src/adapters/dsh/dsh-adapter.ts","src/adapters/dsh/npm-driver.ts","src/adapters/grok/grok-adapter.ts","src/adapters/npm-acp/driver.ts","src/adapters/npm-acp/relay-entry.ts","src/adapters/pi/mcp-extension.ts","src/testing/index.ts","src/bin/pi-runtime-host.ts","src/runtime/acp-terminal.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'node',

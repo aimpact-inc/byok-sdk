@@ -42,7 +42,7 @@ import {
   ROUTINE_CLAUDE_SYSTEM_SUBTYPES,
   type ClaudeStreamMessage,
 } from '../adapters/claude/projection';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { createControlledClaudeRelay, memoryClaude } from './fixtures/memory-claude';

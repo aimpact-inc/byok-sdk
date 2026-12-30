@@ -28,7 +28,7 @@ import {
   parseInputPreparationLookupParams,
   parseInputPreparationRequestParams,
 } from '../daemon/control-protocol';
-import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime';
+import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
 
 describe('control-protocol: endpoint path derivation', () => {
   it('controlSocketPath uses <storeDir>/control.sock when comfortably short', () => {

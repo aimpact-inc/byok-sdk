@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { type ToolAuthorizationVerdict, formatToolAuthorizationDenial } from '@byok-sdk/runtime';
+import { type ToolAuthorizationVerdict } from '@byok-sdk/runtime';
+import { formatToolAuthorizationDenial } from '@byok-sdk/runtime/internal';
 import type { Tool } from '@modelcontextprotocol/client';
 import {
   createMcpHttpServer,
@@ -10,7 +11,8 @@ import {
 import { McpServerToolError } from '../mcp-server/index.js';
 import type { McpServerToolDefinition, McpServerToolHandler } from '../mcp-server/types.js';
 import type { McpHttpServerConfig, McpRemoteClient, McpToolsetConnection } from '@byok-sdk/runtime';
-import { type McpServerSpec, McpStdioClient } from '@byok-sdk/runtime';
+import { type McpServerSpec } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
 import type { McpLoopbackFrontBinding, McpLoopbackFrontLease } from './loopback-fronts.js';
 import { normalizeMcpToolSchemaForGemini } from './schema-normalizer.js';
 

@@ -4,7 +4,7 @@ import {
   AGENT_MESSAGE_TOOL_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
   AGENT_RESULT_TOOL_NAME,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { probeMcpServerTools } from './mcp-tools-probe.js';
 
 export const AGENT_MESSAGE_MCP_PREFLIGHT_TIMEOUT_MS = 10_000;

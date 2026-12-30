@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mapPiMessageToAgentEvent, ROUTINE_PI_EVENT_TYPES } from '../adapters/pi/events';
 import type { PiRpcMessage } from '../adapters/pi/rpc-client';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 describe('mapPiMessageToAgentEvent', () => {
   it('recognizes host readiness without mapping it to task output', () => {

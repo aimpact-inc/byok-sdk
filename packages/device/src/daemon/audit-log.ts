@@ -10,7 +10,7 @@ import type { ServiceEnvironmentRecord, ServiceEnvironmentStatus } from '@byok-s
 import { parseEnvironmentRecord } from './daemon-record.js';
 export { parseEnvironmentRecord } from './daemon-record.js';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
-import { parseRuntimeObservations } from '@byok-sdk/runtime';
+import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
 
 /**
  * `audit.jsonl`: the durable record of what a running `byok-agent start`

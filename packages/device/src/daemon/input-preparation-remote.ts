@@ -9,16 +9,15 @@ import {
   type InputPreparationRejectionReason,
 } from '@byok-sdk/wire';
 import { type InputPreparationReadinessReason, type InputPreparationReceiptSummary } from '@byok-sdk/wire/internal';
+import { type InputPreparationLimitsPolicyV1, type InputPreparationMessageV1 } from '@byok-sdk/runtime';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationErrorCodeV1,
-  type InputPreparationLimitsPolicyV1,
-  type InputPreparationMessageV1,
   type InputPreparationReadinessReasonV1,
   type InputPreparationReceiptV1,
   type InputPreparationRequestV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import {
   InputPreparationRequestError,
   type InputPreparationService,

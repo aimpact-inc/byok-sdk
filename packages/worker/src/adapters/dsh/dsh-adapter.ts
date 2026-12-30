@@ -14,7 +14,6 @@ import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failur
 import type { AgentEvent, TaskFailure } from '@byok-sdk/runtime';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import {
-  PolicyUnsupportedError,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -24,7 +23,8 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import { sessionCredentialRedactor, type CredentialRedactor } from '../../runtime/credential-redactor.js';
@@ -34,14 +34,14 @@ import {
   runtimeNativeVersionRefusal,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { comparablePath } from '@byok-sdk/platform/internal';
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
-import { bindVerifiedDetection, takeVerifiedDetection } from '@byok-sdk/runtime';
+import { bindVerifiedDetection, takeVerifiedDetection } from '@byok-sdk/runtime/internal';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
 import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
-import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/runtime';
+import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/runtime/internal';
 import { AcpBaseSession, startSessionWithCleanup } from '../acp-dialect.js';
 import { objectRecord, toOarMcpServers } from '../shared-rules.js';
 import { agentPersona } from '../agent-persona.js';
@@ -53,7 +53,7 @@ import type { RawDshSession } from './npm-driver.js';
 import { DshProjection, type DshRecord, type DshTurnOutcome } from './projection.js';
 import { resolveDshBin } from './resolve-bin.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
-import { offerSelection } from '@byok-sdk/runtime';
+import { offerSelection } from '@byok-sdk/runtime/internal';
 
 const dshDriver = () => import('#byok-npm-dsh');
 

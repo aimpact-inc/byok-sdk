@@ -1,4 +1,4 @@
-import { toolAuthorizationMode } from '@byok-sdk/runtime';
+import { toolAuthorizationMode } from '@byok-sdk/runtime/internal';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { DaemonConfig } from '../create-daemon.js';
 import type { DaemonEffectiveRuntime } from './effective.js';

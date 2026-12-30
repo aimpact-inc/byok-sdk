@@ -1,8 +1,8 @@
-import { parseTerminalProjectionSelection } from '@byok-sdk/runtime';
+import { parseTerminalProjectionSelection } from '@byok-sdk/runtime/internal';
 import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/runtime';
 // The level set is Pi's own; this reader restates only the value checks.
 import { MODEL_THINKING_LEVELS as THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
-import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
+import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
 import { PI_PROJECTED_KEY_ENV } from '../adapters/provider-credential-environment.js';
 import { extractPiConfigDigest, readPiHostConfig } from '../adapters/pi/runtime-host-binding.js';
 import { applyPiHostNetworkDefaults } from './pi-host-network-defaults.js';
@@ -16,10 +16,8 @@ import {
   runRpcMode,
   type AgentSessionServices,
 } from '@earendil-works/pi-coding-agent';
-import {
-  type InputPreparationModelV1,
-  inputPreparationRuntimeIdentityString,
-} from '@byok-sdk/runtime';
+import { type InputPreparationModelV1 } from '@byok-sdk/runtime';
+import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
 import { resolvePinnedPiRuntimeIdentity, verifyPreparedPiInput, type PreparedPiInputV1 } from '../adapters/pi/input-preparation.js';
 import {
   canonicalPreparedValue,
@@ -40,7 +38,7 @@ import {
   type PreparedPromptResponseV1,
   type PreparedRunRefusalFrame,
 } from '../adapters/pi/prepared-prompt-frame.js';
-import { RPC_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
+import { RPC_MAX_FRAME_BYTES } from '@byok-sdk/runtime/internal';
 import {
   McpServerPool,
   parseMcpServerSpec,
@@ -51,15 +49,17 @@ import {
   assemblePreparedPiToolSurface,
   type PreparedPiServerBinding,
 } from '../adapters/pi/prepared-tools.js';
-import { McpStdioClient } from '@byok-sdk/runtime';
-import { MCP_OBSERVATION_MAX_STDOUT_BYTES, type McpStdioServerSpec } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
+import { type McpStdioServerSpec } from '@byok-sdk/runtime';
+import { MCP_OBSERVATION_MAX_STDOUT_BYTES } from '@byok-sdk/runtime/internal';
 import { parseToolAuthorizationIpcConfig, type ToolAuthorizationIpcConfig } from '../tool-authorization-ipc.js';
 import {
   canonicalPreparedAgentMemoryJson,
   parsePreparedAgentMemoryMode,
   validatePreparedAgentMemoryObservation,
-} from '@byok-sdk/runtime';
-import { type PreparedAgentMemoryState, parsePreparedMemoryState } from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import { parsePreparedMemoryState } from '@byok-sdk/runtime/internal';
 
 /**
  * The SDK-owned prepared launch entry for the pi runtime, on official Pi.

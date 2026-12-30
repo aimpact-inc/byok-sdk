@@ -6,7 +6,7 @@ import { PiAdapter } from '@byok-sdk/worker/pi';
 import { startPreparedOperation } from '../../../worker/src/__tests__/fixtures/prepared-operation';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import { buildPiProviderArgs } from '@byok-sdk/worker';
+import { buildPiProviderArgs } from '@byok-sdk/worker/internal';
 import { parsePiProviderLauncherOptions, buildPiProviderChildEnvironment } from '../pi-provider-launcher-core';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
 

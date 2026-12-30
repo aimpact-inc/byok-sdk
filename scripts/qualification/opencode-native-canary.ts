@@ -8,7 +8,7 @@ import os from 'node:os';
 // which BYOK has already declined, so its session log cannot prove refusal.
 export async function recordPermissions(root: string, bin: string, env: NodeJS.ProcessEnv) {
   const { npmNodeShim } = await import('../../packages/worker/src/__tests__/fixtures/npm-node-shim');
-  const { resolveRuntimeInvocation, runtimeInvocationHost } = await import('../../packages/worker/dist/index.js');
+  const { resolveRuntimeInvocation, runtimeInvocationHost } = await import('../../packages/worker/dist/internal.js');
   const { command, args } = resolveRuntimeInvocation(bin, runtimeInvocationHost(env));
   const receipt = path.join(root, 'permission.jsonl');
   const script = path.join(root, 'record.cjs');

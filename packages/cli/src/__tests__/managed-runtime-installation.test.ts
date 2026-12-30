@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { managedBinaryPath, npmInstallInvocation, uninstallManagedRuntime, upgradeRuntime } from '../lifecycle/runtime-installation';
-import { runtimeUpgradeAdvice } from '@byok-sdk/runtime';
-import { managedRuntimeDirectory, resolveManagedRuntime } from '@byok-sdk/worker';
+import { runtimeUpgradeAdvice } from '@byok-sdk/runtime/internal';
+import { managedRuntimeDirectory, resolveManagedRuntime } from '@byok-sdk/worker/internal';
 import { resolveRuntimeCommand } from '../../../worker/src/adapters/runtime-executable.js';
 import { MINIMUM_CLAUDE_VERSION } from '../../../worker/src/adapters/claude/claude-version.js';
 

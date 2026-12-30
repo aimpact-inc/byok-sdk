@@ -1,20 +1,22 @@
 import type { LocalAgentReleaseIdentity } from '@byok-sdk/device';
 import { DaemonConfigInvalidError, type DaemonConfigIssue } from '@byok-sdk/runtime';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { AgentEgressPolicyError, resolveAgentEgressPolicy } from '@byok-sdk/device';
-import { resolveDaemonConfig } from '@byok-sdk/device';
-import { resolveDaemonOperationalConfig } from '@byok-sdk/device';
-import { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from '@byok-sdk/device';
-import { buildRuntimeAdapters } from '@byok-sdk/worker';
-import { runtimeEnvironmentPolicyIssues } from '@byok-sdk/runtime';
+import { AgentEgressPolicyError, resolveAgentEgressPolicy } from '@byok-sdk/device/internal';
+import { resolveDaemonConfig } from '@byok-sdk/device/internal';
+import { resolveDaemonOperationalConfig } from '@byok-sdk/device/internal';
+import { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from '@byok-sdk/device/internal';
+import { buildRuntimeAdapters } from '@byok-sdk/worker/internal';
+import { runtimeEnvironmentPolicyIssues } from '@byok-sdk/runtime/internal';
 import type { DaemonConfig } from '@byok-sdk/device';
-import { resolveStorageConfig } from '@byok-sdk/device';
+import { resolveStorageConfig } from '@byok-sdk/device/internal';
 import { ScratchRootPathError } from '@byok-sdk/platform';
 import { DeviceStore } from '@byok-sdk/device';
-import { type DaemonEffectiveConfig, describeEffectiveDaemonConfig } from '@byok-sdk/device';
-import { toolAuthorizationIssues } from '@byok-sdk/device';
-import { type DaemonConfigSource, validateDaemonConfig } from '@byok-sdk/device';
-import { versionPolicyConfigIssues } from '@byok-sdk/device';
+import { type DaemonEffectiveConfig } from '@byok-sdk/device';
+import { describeEffectiveDaemonConfig } from '@byok-sdk/device/internal';
+import { toolAuthorizationIssues } from '@byok-sdk/device/internal';
+import { type DaemonConfigSource } from '@byok-sdk/device';
+import { validateDaemonConfig } from '@byok-sdk/device/internal';
+import { versionPolicyConfigIssues } from '@byok-sdk/device/internal';
 import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, isPairingText } from '@byok-sdk/wire/internal';
 
 export interface DaemonConfigCheckOptions {

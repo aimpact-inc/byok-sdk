@@ -2,14 +2,16 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import type { ToolFileAccess } from '@byok-sdk/runtime';
 import type {
-  FileScopeAttempt,
-  FileScopeAudit,
   FileScopeGrant,
-  FileScopeGuardCode,
-  FileScopeGuardReason,
   FileScopeIdentity,
   FileScopeRootGrant,
 } from '@byok-sdk/runtime';
+import type {
+  FileScopeAttempt,
+  FileScopeAudit,
+  FileScopeGuardCode,
+  FileScopeGuardReason,
+} from '@byok-sdk/runtime/internal';
 import { FileScopeGuardError } from '@byok-sdk/platform';
 import {
   type FileScopeIo,
@@ -25,16 +27,18 @@ import {
 } from '@byok-sdk/platform/internal';
 
 export {
+  type FileScopeGrant,
+  type FileScopeIdentity,
+  type FileScopeRootGrant,
+} from '@byok-sdk/runtime';
+export {
   FILE_SCOPE_GUARD_CODES,
   FILE_SCOPE_GUARD_REASONS,
   type FileScopeAttempt,
   type FileScopeAudit,
-  type FileScopeGrant,
   type FileScopeGuardCode,
   type FileScopeGuardReason,
-  type FileScopeIdentity,
-  type FileScopeRootGrant,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 export { FileScopeGuardError } from '@byok-sdk/platform';
 export {
   type FileScopeIo,

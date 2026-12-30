@@ -1,5 +1,5 @@
 import { type RuntimeObservation, observeRuntimeDetection } from '@byok-sdk/runtime';
-import { projectRuntimeObservationWithUpgrade } from '@byok-sdk/runtime';
+import { projectRuntimeObservationWithUpgrade } from '@byok-sdk/runtime/internal';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 
 /** Covers Claude's worst case (10 s version + 25 s auth status, #2468), so a slow login read reports the adapter's own outcome. */

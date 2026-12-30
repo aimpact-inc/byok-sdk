@@ -1,13 +1,13 @@
 import type { AgentEvent, RuntimeFailureClass } from '@byok-sdk/runtime';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime';
-import { takeVerifiedDetection } from '@byok-sdk/runtime';
+import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime/internal';
+import { takeVerifiedDetection } from '@byok-sdk/runtime/internal';
+import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import {
   RuntimeExecutionFailure,
-  RuntimeStartupDisposalFailure,
   isRuntimeExecutionFailure,
   runtimeFailureClassOf,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import type { AcpRecord, RawAcpSession } from './acp-types.js';
 import type {

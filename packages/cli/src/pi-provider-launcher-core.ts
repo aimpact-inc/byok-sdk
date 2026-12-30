@@ -3,25 +3,28 @@ import path from 'node:path';
 import { promises as fs, type Dirent } from 'node:fs';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
-import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime';
+import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime/internal';
 import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform/internal';
 import { runCommand } from '@byok-sdk/platform';
 import { type CommandRunner } from '@byok-sdk/platform/internal';
-import { configurationPendingError, withConfigurationLock } from '@byok-sdk/device';
+import { configurationPendingError, withConfigurationLock } from '@byok-sdk/device/internal';
 import { ByokKeysError } from '@byok-sdk/platform';
-import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/runtime';
+import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/runtime/internal';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import {
   PI_LAUNCHER_RUNTIME_ENTRIES,
-  PI_PROJECTED_KEY_ENV,
   type PiLauncherRuntimeEntry,
+  buildPiProviderProjection,
+} from '@byok-sdk/worker';
+import {
+  PI_PROJECTED_KEY_ENV,
   assertPiLaunchArgs,
   buildPiPreparedArgs,
   buildPiProviderArgs,
-  buildPiProviderProjection,
   piProjectionProviderId,
-} from '@byok-sdk/worker';
-import { bindProviderCredentialStore, modelProviderSecretName } from '@byok-sdk/device';
+} from '@byok-sdk/worker/internal';
+import { modelProviderSecretName } from '@byok-sdk/device';
+import { bindProviderCredentialStore } from '@byok-sdk/device/internal';
 import type { ProviderProfileStore } from '@byok-sdk/device';
 import {
   type ModelProviderProfile,
@@ -29,11 +32,8 @@ import {
   type ProviderProfileRef,
   ProviderProfileRefSchema,
 } from '@byok-sdk/runtime';
-import {
-  type ExactProviderProfileBinding,
-  assertProviderProfileIdentity,
-  exactProviderProfileBinding,
-} from '@byok-sdk/runtime';
+import { type ExactProviderProfileBinding, exactProviderProfileBinding } from '@byok-sdk/runtime';
+import { assertProviderProfileIdentity } from '@byok-sdk/runtime/internal';
 import type { KeyStore } from '@byok-sdk/platform';
 import { secretStoreCall } from '@byok-sdk/platform/internal';
 

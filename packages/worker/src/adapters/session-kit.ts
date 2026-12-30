@@ -1,4 +1,4 @@
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { RawAcpSession } from './acp-types.js';
 
 function failure(reason: string): RuntimeExecutionFailure {

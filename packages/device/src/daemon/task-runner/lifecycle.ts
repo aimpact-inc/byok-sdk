@@ -3,9 +3,9 @@ import { type InputImageBlobRef, type SteerRefusalReason, type UnrecognizedToken
 import { steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { isRuntimeExecutionFailure } from '@byok-sdk/runtime';
-import { isSteerNotDeliveredError } from '@byok-sdk/runtime';
-import { SteerUnsupportedError } from '@byok-sdk/runtime';
+import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { isSteerNotDeliveredError } from '@byok-sdk/runtime/internal';
+import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 import { BlobIntegrityError } from '../blob-client.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';

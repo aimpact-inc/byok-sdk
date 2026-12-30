@@ -1,6 +1,6 @@
 import type { AgentSessionRuntime, CreateAgentSessionOptions, CreateAgentSessionServicesOptions, ExtensionFactory, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { createScopedFileTools, type ScopedFileToolOptions } from '../file-scope-tools.js';
-import { SCOPED_FILE_TOOL_NAMES, isScopedFileToolName } from '@byok-sdk/runtime';
+import { SCOPED_FILE_TOOL_NAMES, isScopedFileToolName } from '@byok-sdk/runtime/internal';
 import type { PiToolLoadoutSession } from './pi-session-runtime.js';
 
 import { PI_MEMORY_LANE } from '@byok-sdk/runtime';

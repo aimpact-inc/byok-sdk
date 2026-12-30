@@ -4,9 +4,9 @@ export {
   buildPreparedPromptCommand,
   parsePreparedPromptCommand,
   readFirstJsonlFrame,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 export type {
   PreparedGateRefusalCode,
   PreparedPromptResponseV1,
   PreparedRunRefusalFrame,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';

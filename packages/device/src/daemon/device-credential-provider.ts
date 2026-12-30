@@ -1,7 +1,7 @@
 import { DeviceCredentialStore, DeviceCredentialStoreError, type DeviceCredentialConfig } from './device-credential-store.js';
 import { OsDeviceMemberCustody, type DeviceMemberCustodyBackend } from './device-member-custody.js';
 import { SqliteDeviceMemberStateStore, type DeviceMemberStateStore } from './device-member-state-store.js';
-import { pickPlainDataProperties } from '@byok-sdk/runtime';
+import { pickPlainDataProperties } from '@byok-sdk/runtime/internal';
 
 interface CredentialProviderOptions {
   productId: string;

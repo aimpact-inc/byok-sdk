@@ -1,5 +1,5 @@
 import type { DaemonConfig, DaemonEvent } from '@byok-sdk/device';
-import { readAuditRecords } from '@byok-sdk/device';
+import { readAuditRecords } from '@byok-sdk/device/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
 import { formatDaemonEventLine, formatTaskListLines } from '../../diagnostics/format.js';

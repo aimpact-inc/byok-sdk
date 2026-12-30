@@ -22,7 +22,7 @@ import {
   disposeDurableShellGroups,
 } from '../../../worker/src/adapters/pi-durable/process-groups.js';
 import { isLiveProcessState, processSignalState, readProcessGroupRows } from '../util/process-signal-state';
-import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device/internal';
 import { OWNED_PROCESSES_DIRECTORY } from '../../../device/src/daemon/owned-process-ledger.js';
 import { readProcessTable, type ProcessEntry } from '../runtime/process-table.js';
 

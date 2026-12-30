@@ -15,7 +15,7 @@ import {
   type ScopedFileDenial,
   type ScopedFileToolName,
   isScopedFileToolName,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { ToolFileAccess } from '@byok-sdk/runtime';
 import { folderEntries, folderListing } from '@byok-sdk/platform/internal';
 
@@ -24,7 +24,7 @@ export {
   type ScopedFileDenial,
   type ScopedFileToolName,
   isScopedFileToolName,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 const MAX_READ_BYTES = 1_000_000;
 const MAX_EDIT_BYTES = 10_000_000;

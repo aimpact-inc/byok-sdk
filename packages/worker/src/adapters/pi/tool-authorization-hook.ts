@@ -1,6 +1,6 @@
 import { record } from '../shared-rules.js';
 import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
-import { formatToolAuthorizationDenial } from '@byok-sdk/runtime';
+import { formatToolAuthorizationDenial } from '@byok-sdk/runtime/internal';
 import { requestToolAuthorization, type ToolAuthorizationIpcConfig } from '../../tool-authorization-ipc.js';
 
 /** pi-subagents' hidden workflow-child approval tool; it starts nothing itself. */

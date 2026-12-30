@@ -10,7 +10,7 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
-import { taskRuntimeTarget } from '@byok-sdk/runtime';
+import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
 import { adoptOwnedProcessTree, disposeOwnedProcessTree, withOwnedProcessTree } from '@byok-sdk/platform/internal';
 import {
   OWNED_TREE_OBSERVE_MS,

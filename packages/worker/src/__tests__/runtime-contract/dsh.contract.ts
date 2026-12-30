@@ -6,7 +6,7 @@ import { beforeAll, expect } from 'vitest';
 import { captureProcessIdentity, isProcessLive } from '../../../../platform/src/__tests__/support/process-liveness';
 import { DshAdapter, type DshAdapterOptions, type DshModelSelection } from '../../adapters/dsh/dsh-adapter';
 import { OWNED_TREE_OBSERVE_MS } from '../../../../platform/src/platform/process-tree.js';
-import { classifyToolCall } from '@byok-sdk/runtime';
+import { classifyToolCall } from '@byok-sdk/runtime/internal';
 import { dshAgentsHome, dshEnvironment } from '../../adapters/dsh/dsh-profile';
 import { MINIMUM_DSH_VERSION } from '../../adapters/dsh/dsh-version';
 import { DSH_ABSENT_ISOLATION_SOURCES } from '../../adapters/dsh/dsh-capabilities';

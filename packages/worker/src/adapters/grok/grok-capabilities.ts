@@ -1,4 +1,5 @@
-import type { RuntimeCapabilities, RuntimeIsolationAbsentSources } from '@byok-sdk/runtime';
+import type { RuntimeCapabilities } from '@byok-sdk/runtime';
+import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
 
 /**
  * Best-case Grok capabilities under its adapter options. The descriptor

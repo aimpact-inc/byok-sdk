@@ -11,7 +11,7 @@ import {
 import { providerHeaders, requiredProviderSecret } from './headers.js';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { type ModelProviderProfile, parseModelProviderProfile } from '@byok-sdk/runtime';
-import { isLoopbackProviderUrl } from '@byok-sdk/runtime';
+import { isLoopbackProviderUrl } from '@byok-sdk/runtime/internal';
 
 /** One chat message. `content` is `unknown` so multimodal block arrays pass through. */
 export interface ChatMessage {

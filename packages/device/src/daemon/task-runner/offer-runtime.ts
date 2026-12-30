@@ -5,20 +5,17 @@ import { harnessSelectionNeedsModel, harnessSupportsTarget } from '@byok-sdk/wir
 import { AccountRulesSyncError, syncAccountUserRules } from '../../accounts/account-rules.js';
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
 import { startMcpLoopbackGateway, type McpLoopbackGatewayUpstream } from '../../mcp/loopback-gateway.js';
-import {
-  GRANTABLE_TOOL_NAME,
-  type McpToolsetServerObservation,
-  bindMcpToolsetServerObservation,
-} from '@byok-sdk/runtime';
+import { GRANTABLE_TOOL_NAME, type McpToolsetServerObservation } from '@byok-sdk/runtime';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
 import type { McpServerToolCall } from '../../mcp-server/index.js';
-import { accountEnvironment } from '@byok-sdk/runtime';
-import { detectedRuntimeCapabilities, observeAdmissionDetection } from '@byok-sdk/runtime';
+import { accountEnvironment } from '@byok-sdk/runtime/internal';
+import { detectedRuntimeCapabilities, observeAdmissionDetection } from '@byok-sdk/runtime/internal';
 import {
   AGENT_USER_CONTEXT_WINDOWS_REMEDY,
   runtimeUnavailableForDetection,
   runtimeUnavailableRetryable,
-} from '@byok-sdk/runtime';
-import { AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationVerdict } from '@byok-sdk/runtime';
 import {
   type McpServerConfig,
@@ -26,8 +23,8 @@ import {
   type RuntimeAdapter,
   type RuntimeAdapterDescriptor,
   freezeRuntimeAdapterDescriptor,
-  isMcpHttpServerConfig,
 } from '@byok-sdk/runtime';
+import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import { awaitAdmission } from '../admission-wait.js';
 import { MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, McpAuthorityError, probeMcpServer } from '../mcp-tools-probe.js';
 import { outboundErrorMessage } from '../outbound-error.js';

@@ -6,51 +6,25 @@
 // entry @byok-sdk/worker
 //   CopyPiRuntimeAssetsOptions -> dist/adapters/pi/runtime-assets.d.ts
 //   CopySdkNativeAssetsOptions -> dist/sdk-native-assets.d.ts
-//   ManagedRuntimeId -> dist/adapters/managed-runtime-path.d.ts
-//   ManagedRuntimePointer -> dist/adapters/managed-runtime-path.d.ts
-//   ManagedRuntimeUnavailableError -> dist/adapters/managed-runtime-path.d.ts
 //   PI_LAUNCHER_RUNTIME_ENTRIES -> dist/pi-provider-projection.d.ts
 //   PI_PACKAGE_NAME -> dist/adapters/pi/resolve-bin.d.ts
-//   PI_PROJECTED_KEY_ENV -> dist/adapters/provider-credential-environment.d.ts
 //   PI_WORKER_IMAGE_MODELS -> dist/pi-image-models.d.ts
 //   PiLauncherRuntimeEntry -> dist/pi-provider-projection.d.ts
 //   PiRuntimeAssetForm -> dist/adapters/pi/runtime-assets.d.ts
 //   RuntimeAdaptersConfig -> dist/adapters/runtime-adapters.d.ts
-//   RuntimeInvocationHost -> dist/adapters/runtime-invocation.d.ts
 //   SdkDistributionBin -> dist/sdk-native-assets.d.ts
 //   SdkDistributionBinRole -> dist/sdk-native-assets.d.ts
 //   SdkPackagingFormat -> dist/sdk-native-assets.d.ts
 //   SpawnFn -> dist/adapters/pi/rpc-client.d.ts
-//   assertPiLaunchArgs -> dist/pi-provider-projection.d.ts
-//   buildPiPreparedArgs -> dist/pi-provider-projection.d.ts
-//   buildPiProviderArgs -> dist/pi-provider-projection.d.ts
 //   buildPiProviderProjection -> dist/pi-provider-projection.d.ts
-//   buildRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
 //   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
-//   checkExistingDurableReplica -> dist/pi-replica-check.d.ts
 //   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
 //   copySdkNativeAssets -> dist/sdk-native-assets.d.ts
-//   createPiInputPreparationCompiler -> dist/adapters/pi/input-preparation.d.ts
 //   createRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
-//   durableReplicaFiles -> dist/adapters/pi-durable/replica.d.ts
-//   findRuntimeCommandOnPath -> dist/adapters/runtime-invocation.d.ts
-//   managedRuntimeDirectory -> dist/adapters/managed-runtime-path.d.ts
-//   piProjectionProviderId -> dist/pi-provider-projection.d.ts
-//   probeRuntimeVersion -> dist/adapters/detect-outcome.d.ts
-//   resolveManagedRuntime -> dist/adapters/managed-runtime-path.d.ts
-//   resolvePiByokLauncher -> dist/adapters/runtime-adapters.d.ts
-//   resolvePinnedPiRuntimeIdentity -> dist/adapters/pi/input-preparation.d.ts
-//   resolveRuntimeInvocation -> dist/adapters/runtime-invocation.d.ts
-//   runBundledSubagentCommand -> dist/adapters/pi/bundled-subagent-runtime.d.ts
-//   runNpmChild -> dist/adapters/npm-child.d.ts
-//   runtimeInvocationHost -> dist/adapters/runtime-invocation.d.ts
-//   runtimeRelease -> dist/runtime/runtime-releases.d.ts
 //   sdkDistributionManifest -> dist/sdk-native-assets.d.ts
 //   sdkNativeAssetTargets -> dist/sdk-native-assets.d.ts
 //   sdkPackagingAssetLayout -> dist/sdk-native-assets.d.ts
 //   sdkPackagingFormats -> dist/sdk-native-assets.d.ts
-//   sdkPackagingTarget -> dist/sdk-native-assets.d.ts
-//   withoutProviderCredentials -> dist/adapters/provider-credential-environment.d.ts
 // entry @byok-sdk/worker/agy
 //   AgyAdapter -> dist/adapters/antigravity/agy-adapter.d.ts
 //   AgyAdapterOptions -> dist/adapters/antigravity/agy-adapter.d.ts
@@ -266,19 +240,6 @@ export interface ResolvedBin {
     command: string;
     source: 'env' | 'path';
 }
-// ==== @byok-sdk/worker dist/adapters/detect-outcome.d.ts ====
-import type { RuntimeDetectResult } from '@byok-sdk/runtime';
-// support
-type ProbeFailure = Exclude<RuntimeDetectResult, {
-    kind: 'available';
-}>;
-// support
-type VersionProbeResult = ProbeFailure | {
-    kind: 'available';
-    stdout: string;
-    stderr: string;
-};
-export declare function probeRuntimeVersion(command: string, timeoutMs: number, env: Readonly<Record<string, string>>, prefixArgs?: readonly string[], signal?: AbortSignal): Promise<VersionProbeResult>;
 // ==== @byok-sdk/worker dist/adapters/dsh/dsh-adapter.d.ts ====
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type spawn as nodeSpawn } from 'node:child_process';
@@ -357,24 +318,6 @@ export declare class GrokAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private start;
 }
-// ==== @byok-sdk/worker dist/adapters/managed-runtime-path.d.ts ====
-export type ManagedRuntimeId = 'claude' | 'codex' | 'dsh' | 'opencode';
-export declare function managedRuntimeDirectory(installRoot: string, id: ManagedRuntimeId): string;
-export interface ManagedRuntimePointer {
-    readonly generation: string;
-    readonly executable: string;
-    readonly version: string;
-}
-export declare class ManagedRuntimeUnavailableError extends Error {
-    constructor();
-}
-export declare function resolveManagedRuntime(installRoot: string | undefined, id: ManagedRuntimeId): {
-    command: string;
-    source: 'managed';
-    version: string;
-} | undefined;
-// ==== @byok-sdk/worker dist/adapters/npm-child.d.ts ====
-export declare function runNpmChild(): Promise<void>;
 // ==== @byok-sdk/worker dist/adapters/opencode/opencode-adapter.d.ts ====
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
@@ -405,15 +348,7 @@ export declare class OpenCodeAdapter implements RuntimeAdapter {
     private start;
 }
 // ==== @byok-sdk/worker dist/adapters/pi-durable/replica.d.ts ====
-export type { SqliteFileProbe } from '@byok-sdk/runtime';
-export declare function durableReplicaFiles(names: readonly string[]): string[];
-// ==== @byok-sdk/worker dist/adapters/pi/bundled-subagent-runtime.d.ts ====
-export declare function runBundledSubagentCommand(argv: readonly string[]): Promise<boolean>;
-// ==== @byok-sdk/worker dist/adapters/pi/input-preparation.d.ts ====
-import type { InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
-import { type InputPreparationCompiler } from '@byok-sdk/runtime';
-export declare function resolvePinnedPiRuntimeIdentity(): InputPreparationRuntimeIdentityV1;
-export declare function createPiInputPreparationCompiler(runtime: InputPreparationRuntimeIdentityV1): InputPreparationCompiler;
+export type { SqliteFileProbe } from '@byok-sdk/runtime/internal';
 // ==== @byok-sdk/worker dist/adapters/pi/jiti-seed.d.mts ====
 // support
 export type PiJitiSeedGroup = 'parent' | 'runner' | 'host-peers';
@@ -477,15 +412,11 @@ export interface CopyPiRuntimeAssetsOptions {
     readonly form: PiRuntimeAssetForm;
 }
 export declare function copyPiRuntimeAssets(options: CopyPiRuntimeAssetsOptions): Promise<readonly string[]>;
-// ==== @byok-sdk/worker dist/adapters/provider-credential-environment.d.ts ====
-export declare const PI_PROJECTED_KEY_ENV = "PI_PROVIDER_API_KEY";
-export declare function withoutProviderCredentials(env: Readonly<Record<string, string>>): Record<string, string>;
-export declare function withoutProviderCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 // ==== @byok-sdk/worker dist/adapters/runtime-adapters.d.ts ====
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import { type CodexSandboxSetting, type DaemonRuntimesConfig, type PiByokLauncherConfig, type RuntimeAdaptersRuntimes } from '@byok-sdk/runtime';
+import { type CodexSandboxSetting, type PiByokLauncherConfig, type RuntimeAdaptersRuntimes } from '@byok-sdk/runtime';
 export interface RuntimeAdaptersConfig {
     runtimeInstallRoot?: string;
     nativeAssetRoot?: string;
@@ -496,30 +427,7 @@ export interface RuntimeAdaptersConfig {
     piByokLauncher?: PiByokLauncherConfig;
     codexSandbox?: CodexSandboxSetting;
 }
-// support
-export interface DaemonRuntimeAdaptersConfig extends RuntimeAdaptersConfig {
-    runtimes?: DaemonRuntimesConfig;
-}
 export declare function createRuntimeAdapters(config: RuntimeAdaptersConfig): RuntimeAdapter[];
-export declare function buildRuntimeAdapters(config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): RuntimeAdapter[];
-export declare function resolvePiByokLauncher(config: Pick<RuntimeAdaptersConfig, 'piByokLauncher'>): PiByokLauncherConfig | undefined;
-// ==== @byok-sdk/worker dist/adapters/runtime-invocation.d.ts ====
-// support
-export interface RuntimeInvocation {
-    readonly command: string;
-    readonly args: readonly string[];
-    readonly executable: string;
-}
-export interface RuntimeInvocationHost {
-    platform: NodeJS.Platform;
-    env: Readonly<Record<string, string | undefined>>;
-    isFile(file: string): boolean;
-    isExecutable(file: string): boolean;
-    readFile(file: string): string;
-}
-export declare function runtimeInvocationHost(env: Readonly<Record<string, string | undefined>>): RuntimeInvocationHost;
-export declare function findRuntimeCommandOnPath(command: string, host: RuntimeInvocationHost): string | undefined;
-export declare function resolveRuntimeInvocation(command: string, host: RuntimeInvocationHost): RuntimeInvocation;
 // ==== @byok-sdk/worker dist/bin/pi-durable-host.d.ts ====
 import { type SqliteFileProbe } from '../adapters/pi-durable/replica.js';
 export declare function runPiDurableHost(argv: readonly string[], sqliteProbe: SqliteFileProbe): Promise<void>;
@@ -533,29 +441,17 @@ export { runPiPreparedHost } from './pi-prepared-host.js';
 export { runPiDurableHost } from './pi-durable-host.js';
 export { usePiJitiSeed } from '../adapters/pi/jiti-seed.mjs';
 // ==== @byok-sdk/worker dist/index.d.ts ====
-export { probeRuntimeVersion } from './adapters/detect-outcome.js';
-export { ManagedRuntimeUnavailableError, managedRuntimeDirectory, resolveManagedRuntime, } from './adapters/managed-runtime-path.js';
-export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
-export { runNpmChild } from './adapters/npm-child.js';
-export { durableReplicaFiles } from './adapters/pi-durable/replica.js';
-export { runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
-export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './adapters/pi/input-preparation.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
 export type { SpawnFn } from './adapters/pi/rpc-client.js';
 export { copyPiRuntimeAssets } from './adapters/pi/runtime-assets.js';
 export type { CopyPiRuntimeAssetsOptions, PiRuntimeAssetForm } from './adapters/pi/runtime-assets.js';
-export { PI_PROJECTED_KEY_ENV, withoutProviderCredentials } from './adapters/provider-credential-environment.js';
-export { buildRuntimeAdapters, createRuntimeAdapters, resolvePiByokLauncher } from './adapters/runtime-adapters.js';
+export { createRuntimeAdapters } from './adapters/runtime-adapters.js';
 export type { RuntimeAdaptersConfig } from './adapters/runtime-adapters.js';
-export { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost, } from './adapters/runtime-invocation.js';
-export type { RuntimeInvocationHost } from './adapters/runtime-invocation.js';
 export { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
-export { PI_LAUNCHER_RUNTIME_ENTRIES, assertPiLaunchArgs, buildPiPreparedArgs, buildPiProviderArgs, buildPiProviderProjection, piProjectionProviderId, } from './pi-provider-projection.js';
+export { PI_LAUNCHER_RUNTIME_ENTRIES, buildPiProviderProjection } from './pi-provider-projection.js';
 export type { PiLauncherRuntimeEntry } from './pi-provider-projection.js';
-export { checkExistingDurableReplica } from './pi-replica-check.js';
 export { buildRuntimeEnvironment } from './runtime/environment.js';
-export { runtimeRelease } from './runtime/runtime-releases.js';
-export { copySdkNativeAssets, sdkDistributionManifest, sdkNativeAssetTargets, sdkPackagingAssetLayout, sdkPackagingFormats, sdkPackagingTarget, } from './sdk-native-assets.js';
+export { copySdkNativeAssets, sdkDistributionManifest, sdkNativeAssetTargets, sdkPackagingAssetLayout, sdkPackagingFormats, } from './sdk-native-assets.js';
 export type { CopySdkNativeAssetsOptions, SdkDistributionBin, SdkDistributionBinRole, SdkPackagingFormat, } from './sdk-native-assets.js';
 // ==== @byok-sdk/worker dist/pi-image-models.d.ts ====
 import type { PiModelApi } from '@byok-sdk/runtime';
@@ -564,62 +460,11 @@ export declare const PI_WORKER_IMAGE_MODELS: Readonly<Record<string, Readonly<Pa
 import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/runtime';
 export declare const PI_LAUNCHER_RUNTIME_ENTRIES: readonly ['pi-rpc', 'pi-prepared', 'pi-durable'];
 export type PiLauncherRuntimeEntry = (typeof PI_LAUNCHER_RUNTIME_ENTRIES)[number];
-export declare function piProjectionProviderId(profile: ModelProviderProfile): string;
 export declare function buildPiProviderProjection(profile: ModelProviderProfile, runtimeEntry: PiLauncherRuntimeEntry, modelId?: string, requiredCapabilities?: readonly ProviderModelCapability[]): object;
-export declare function assertPiLaunchArgs(profile: ModelProviderProfile, modelId?: string): void;
-export declare function buildPiProviderArgs(profile: ModelProviderProfile, delegatedArgs: readonly string[], modelId?: string): string[];
-export declare function buildPiPreparedArgs(delegatedArgs: readonly string[]): string[];
-// ==== @byok-sdk/worker dist/pi-replica-check.d.ts ====
-import type { SqliteFileProbe } from '@byok-sdk/runtime';
-export declare function checkExistingDurableReplica(file: string, probe: SqliteFileProbe): Promise<void>;
 // ==== @byok-sdk/worker dist/runtime/environment.d.ts ====
 import { type RuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 export { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 export declare function buildRuntimeEnvironment(policy: RuntimeEnvironmentPolicy, conflicts?: RuntimeEnvironmentConflictRule): Promise<RuntimeEnvironment>;
-// ==== @byok-sdk/worker dist/runtime/runtime-releases.d.ts ====
-import { type UpgradeableRuntimeId } from '@byok-sdk/runtime';
-// support
-declare const RUNTIME_RELEASES: {
-    readonly claude: {
-        readonly kind: 'managed';
-        readonly package: string;
-        readonly token: (output: string) => string | undefined;
-        readonly minimumVersion: "2.1.336";
-    };
-    readonly codex: {
-        readonly kind: 'managed';
-        readonly package: string;
-        readonly token: (output: string) => string | undefined;
-        readonly minimumVersion: "0.175.0";
-    };
-    readonly dsh: {
-        readonly kind: 'managed';
-        readonly package: string;
-        readonly token: (output: string) => string | undefined;
-        readonly minimumVersion: "0.2.2-rc.1";
-    };
-    readonly opencode: {
-        readonly kind: 'managed';
-        readonly package: string;
-        readonly token: (output: string) => string | undefined;
-        readonly minimumVersion: "1.19.5";
-    };
-    readonly agy: {
-        readonly kind: 'vendor';
-        readonly token: (output: string) => string | undefined;
-        readonly command: string;
-        readonly reason: string;
-        readonly minimumVersion: "1.6.1";
-    };
-    readonly grok: {
-        readonly kind: 'vendor';
-        readonly token: (output: string) => string | undefined;
-        readonly command: string;
-        readonly reason: string;
-        readonly minimumVersion: "1.0.112";
-    };
-};
-export declare function runtimeRelease(id: string): (typeof RUNTIME_RELEASES)[UpgradeableRuntimeId] | undefined;
 // ==== @byok-sdk/worker dist/sdk-native-assets.d.ts ====
 import type { SdkReservedHelperKind } from './sdk-reserved-helper-host.js';
 export declare const sdkNativeAssetTargets: Readonly<{
@@ -677,18 +522,6 @@ export declare const sdkPackagingAssetLayout: Readonly<{
     readonly native: 'native';
     readonly agentMemoryHelper: "native/agent-memory-fs";
 }>;
-// support
-export interface SdkPackagingTarget {
-    readonly piPackageDir: typeof sdkPackagingAssetLayout.pi;
-    readonly native?: {
-        readonly platform: 'win32' | 'darwin';
-        readonly arch: 'x64' | 'arm64';
-    };
-    readonly nativeAssetRoot?: typeof sdkPackagingAssetLayout.native;
-    readonly agentMemoryHelperAssetRoot?: typeof sdkPackagingAssetLayout.agentMemoryHelper;
-    readonly requiredFiles: readonly string[];
-}
-export declare function sdkPackagingTarget(platform: string, arch: string): SdkPackagingTarget;
 export declare const sdkDistributionManifest: Readonly<{
     version: 1;
     piRuntimePin: string;

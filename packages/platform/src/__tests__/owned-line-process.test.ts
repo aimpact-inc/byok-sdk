@@ -5,7 +5,7 @@ import { sessionCredentialRedactor } from '../../../worker/src/runtime/credentia
 import { __hostExitBackstopForTests, attachOwnedProcessGroupLedger } from '../adapters/process-tree';
 import { createOwnedTerminalSpawn } from '../../../worker/src/adapters/owned-terminal-spawn.js';
 import { PiRpcClient } from '../../../worker/src/adapters/pi/rpc-client.js';
-import { McpStdioClient } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
 import { spawnStartError } from '../system-tool.js';
 import { createSessionKernel } from '@botiverse/oar/kernel';
 type SpawnLineProcess = typeof spawnOwnedLineProcess;

@@ -2,10 +2,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { HarnessSelection } from '@byok-sdk/runtime';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime';
-import { mcpEventIdentities } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
-import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/runtime';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
+import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
 import type { ToolAuthorizationGate } from '@byok-sdk/runtime';
 import {
@@ -15,8 +15,8 @@ import {
   type RuntimeOperationManifest,
   type RuntimePreparedLaunchV1,
   type Session,
-  isMcpHttpServerConfig,
 } from '@byok-sdk/runtime';
+import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import { resolveSdkReservedHelperBin } from '../../sdk-reserved-helper-host.js';
 import { authorityFailure, disposePiStartup, errorMessage, startupExit } from './pi-config.js';
 import { PiSession, piTransportRetry } from './pi-session.js';

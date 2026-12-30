@@ -8,12 +8,9 @@ import {
 import { serveAgentMessageMcpOverStdio, type AgentMessageMcpDeps } from './agent-message-mcp-server.js';
 import { serveAgentResultMcpOverStdio, type AgentResultMcpDeps } from './agent-result-mcp-server.js';
 import { type AgentMemoryMcpDeps, serveAgentMemoryMcpOverStdio } from '@byok-sdk/device/agent-memory';
-import { parsePreparedAgentMemoryMode } from '@byok-sdk/runtime';
+import { parsePreparedAgentMemoryMode } from '@byok-sdk/runtime/internal';
 import type { SdkReservedHelperKind } from '@byok-sdk/platform';
-import {
-  readMcpContextFile,
-  sdkReservedHelperArgumentCount,
-} from '@byok-sdk/device';
+import { readMcpContextFile, sdkReservedHelperArgumentCount } from '@byok-sdk/device/internal';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 
 

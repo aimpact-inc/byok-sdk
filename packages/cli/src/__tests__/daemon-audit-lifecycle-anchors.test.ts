@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { auditLogPath, readAuditRecords } from '@byok-sdk/device';
+import { auditLogPath, readAuditRecords } from '@byok-sdk/device/internal';
 import {
   AUDIT_LOG_TRIM_TARGET_LINES,
   MAX_AUDIT_LOG_BYTES,

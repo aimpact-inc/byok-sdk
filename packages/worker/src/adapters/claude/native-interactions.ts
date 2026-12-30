@@ -1,13 +1,13 @@
 import { record } from '../shared-rules.js';
 import {
-  NativeInteractionController,
   type NativeInteractionEndReason,
   NativeInteractionError,
   type NativeInteractionOptions,
   type NativeInteractionResponse,
   type NativeQuestion,
 } from '@byok-sdk/runtime';
-import { snapshotPlainData } from '@byok-sdk/runtime';
+import { NativeInteractionController } from '@byok-sdk/runtime/internal';
+import { snapshotPlainData } from '@byok-sdk/runtime/internal';
 import type { ClaudeStreamMessage } from './projection.js';
 
 /** Questions only: the user's own rules and the consent to run without asking decide tool permission. */

@@ -8,18 +8,20 @@ import type {
 import {
   type CompilePreparedInputRequest,
   type CompiledPreparedInput,
-  InputPreparationCompileError,
   type InputPreparationCompiler,
-  InputPreparationRuntimeIdentityError,
   PREPARED_ENVELOPE_FORMAT,
   PREPARED_REQUEST_FORMAT,
   type PreparedPiBindingV1,
-  type PreparedPiExpectedV1,
   type PreparedPiInputV1,
   type PreparedPiProviderRequestV1,
   type PreparedPiToolManifestV1,
-  SUPPORTED_PREPARED_COMPILER_VERSION,
 } from '@byok-sdk/runtime';
+import {
+  InputPreparationCompileError,
+  InputPreparationRuntimeIdentityError,
+  type PreparedPiExpectedV1,
+  SUPPORTED_PREPARED_COMPILER_VERSION,
+} from '@byok-sdk/runtime/internal';
 import { resolvePiRuntimeIdentity } from './resolve-bin.js';
 import {
   buildPreparedTranscriptMessages,
@@ -41,28 +43,30 @@ export {
   type ToolExecutorsRequest,
   type ToolExecutorsResult,
   buildToolExecutorsFromObservation,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 export {
   type CompilePreparedInputRequest,
   type CompiledPreparedInput,
-  InputPreparationCompileError,
   type InputPreparationCompiler,
-  InputPreparationRuntimeIdentityError,
-  type McpToolFingerprintInput,
-  type NativeToolFingerprintInput,
   PREPARED_ENVELOPE_FORMAT,
   PREPARED_REQUEST_FORMAT,
   type PreparedPiBindingV1,
-  type PreparedPiExpectedV1,
   type PreparedPiInputV1,
   type PreparedPiProviderRequestV1,
   type PreparedPiToolManifestV1,
+} from '@byok-sdk/runtime';
+export {
+  InputPreparationCompileError,
+  InputPreparationRuntimeIdentityError,
+  type McpToolFingerprintInput,
+  type NativeToolFingerprintInput,
+  type PreparedPiExpectedV1,
   SUPPORTED_PREPARED_COMPILER_VERSION,
   mcpToolObservationFingerprint,
   nativeToolObservationFingerprint,
   preparedRequestContentIsTextOnly,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 /**
  * The prepared-input compiler bound to the official Pi release the SDK pins.

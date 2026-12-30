@@ -1,17 +1,17 @@
 import type { DaemonConfig } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
-import { createDeviceCredentialStore } from '@byok-sdk/device';
+import { createDeviceCredentialStore } from '@byok-sdk/device/internal';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import {
   auditLogPath,
   parseEnvironmentRecord,
   readAuditRecords,
   readLastEnvironmentRecord,
-} from '@byok-sdk/device';
-import { parseControlStatusRuntimes } from '@byok-sdk/runtime';
+} from '@byok-sdk/device/internal';
+import { parseControlStatusRuntimes } from '@byok-sdk/runtime/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
-import { serviceLogDir } from '@byok-sdk/device';
+import { serviceLogDir } from '@byok-sdk/device/internal';
 import { inspectServiceLogs } from '@byok-sdk/platform/internal';
 import { formatLiveStatusLines, formatStatusLines, type StatusView } from '../../diagnostics/format.js';
 import { deriveTasksFromRecords, lastLifecycle, tallyTaskStates } from '../../diagnostics/tasks-view.js';

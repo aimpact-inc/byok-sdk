@@ -2,7 +2,7 @@ import { promises as fs, type Dir, type Dirent, type Stats } from 'node:fs';
 import path from 'node:path';
 import type { AgentHomeManager } from '../../agent-home.js';
 import { AGENT_HOME_READER_RUN_MAX_RETAINED } from '../../agent-home-readers.js';
-import { acquireReplicaLock, resetReplica } from '@byok-sdk/runtime';
+import { acquireReplicaLock, resetReplica } from '@byok-sdk/runtime/internal';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { sessionFileName, type AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
 import type { InputPreparationService } from '../input-preparation-service.js';

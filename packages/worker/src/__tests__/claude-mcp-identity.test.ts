@@ -9,7 +9,7 @@ import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { claudeMcpEventIdentities, createClaudeMcpIdentityResolver } from '../adapters/claude/mcp-identity';
-import { AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime';
+import { AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';

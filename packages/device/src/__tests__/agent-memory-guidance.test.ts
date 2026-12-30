@@ -418,7 +418,7 @@ describe('per-task Agent memory selection', () => {
   const emptyMemoryBlock = `Agent memory (data): ${JSON.stringify({ path: 'MEMORY.md', revision: sha256Revision(''), byteCount: 0, content: '' })}`;
 
   it('exports the reserved name of the memory server in the task MCP servers', async () => {
-    const { AGENT_MEMORY_MCP_SERVER_NAME } = await import('@byok-sdk/runtime');
+    const { AGENT_MEMORY_MCP_SERVER_NAME } = await import('@byok-sdk/runtime/internal');
     expect(AGENT_MEMORY_MCP_SERVER_NAME).toBe('byokagentmemory');
   });
 

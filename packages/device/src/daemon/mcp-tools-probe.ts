@@ -1,5 +1,5 @@
 import type { McpServerConfig } from '@byok-sdk/runtime';
-import { McpAuthorityError } from '@byok-sdk/runtime';
+import { McpAuthorityError } from '@byok-sdk/runtime/internal';
 import { observeMcpServer } from '../mcp/observe-server.js';
 import type { McpServerObservation } from '@byok-sdk/runtime';
 

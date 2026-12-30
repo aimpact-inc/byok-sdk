@@ -1,7 +1,7 @@
 import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { RuntimeOperationManifest } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { sameContent, sameFile } from '@byok-sdk/platform/internal';
 
 // Session-local instructions have their own read budget, independent of model context size.

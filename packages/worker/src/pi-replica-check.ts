@@ -1,4 +1,4 @@
-import type { SqliteFileProbe } from '@byok-sdk/runtime';
+import type { SqliteFileProbe } from '@byok-sdk/runtime/internal';
 import { closeLocalDurableStorage, openExistingLocalDurableStorage } from './adapters/pi-durable/storage.js';
 
 /** Verify a disposable copy without exposing the Pi storage handle to the Host. */

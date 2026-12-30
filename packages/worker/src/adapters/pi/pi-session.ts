@@ -1,21 +1,20 @@
 import type { AgentEvent, HarnessSelection } from '@byok-sdk/runtime';
-import { boundRuntimeFailureReason } from '@byok-sdk/runtime';
+import { boundRuntimeFailureReason } from '@byok-sdk/runtime/internal';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import type { McpEventIdentities } from '@byok-sdk/runtime';
+import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
 import {
   RuntimeExecutionFailure,
   type RuntimeRetryDisposition,
   isRuntimeExecutionFailure,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import {
-  PolicyUnsupportedError,
   type RuntimeInputOptions,
   type RuntimeTaskInput,
   type Session,
   type SessionEvidence,
-  offerSelection,
 } from '@byok-sdk/runtime';
-import { SteerNotDeliveredError } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/runtime/internal';
+import { SteerNotDeliveredError } from '@byok-sdk/runtime/internal';
 import { requireImageInput } from '../input-images.js';
 import { isPiModelUnavailable, mapPiContextUsage, mapPiMessageToAgentEvent, piAssistantError, PI_MODEL_UNAVAILABLE_REASON, ROUTINE_PI_EVENT_TYPES } from './events.js';
 import { abortPiRpcAndSettle } from './interrupt-settlement.js';

@@ -2,8 +2,8 @@ import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/runtime';
 import { isAbsolute } from 'node:path';
 import { ByokKeysError } from '@byok-sdk/platform';
-import { modelApiUrl } from '@byok-sdk/runtime';
-import { piApiOf } from '@byok-sdk/runtime';
+import { modelApiUrl } from '@byok-sdk/runtime/internal';
+import { piApiOf } from '@byok-sdk/runtime/internal';
 import { PiModelConfigSchema } from '@byok-sdk/runtime';
 import { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
 

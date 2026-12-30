@@ -7,7 +7,7 @@
 // `answer`.
 import { randomUUID } from 'node:crypto';
 import { createEnvelope } from '@byok-sdk/wire';
-import { NON_INTERACTIVE_REFUSAL } from '@byok-sdk/runtime';
+import { NON_INTERACTIVE_REFUSAL } from '@byok-sdk/runtime/internal';
 import type { ApprovalDecision, ApprovalKind, ApprovalOrigin } from '../approvals.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel/internal';

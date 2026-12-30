@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { RuntimeAccountUsage } from '@byok-sdk/runtime';
-import { accountEnvironment } from '@byok-sdk/runtime';
+import { accountEnvironment } from '@byok-sdk/runtime/internal';
 import { ACCOUNT_IDENTITY_READERS, sameAccount, type AccountIdentityReader } from './account-identity.js';
 import { RuntimeAccountStore, RuntimeAccountStoreError, type RuntimeAccount } from './account-store.js';
 import { SIGN_IN_ARGS, SignInSessions, type SignInChange, type SignInSpawn, type SignInView } from './account-sign-in.js';

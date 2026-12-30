@@ -28,7 +28,7 @@ import {
   isControlDaemonGone,
 } from '@byok-sdk/device/internal/cli-control';
 import * as controlServer from '../../../device/src/daemon/control-server';
-import { auditLogPath, createAuditAppender } from '@byok-sdk/device';
+import { auditLogPath, createAuditAppender } from '@byok-sdk/device/internal';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { formatDaemonEventLine } from '../diagnostics/format';
 import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';

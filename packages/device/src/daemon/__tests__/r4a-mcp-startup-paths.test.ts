@@ -17,7 +17,7 @@ import { FRESH_OFFER, freshOfferEgressDeps } from '../../__tests__/fixtures/fres
 import { StubRuntimeAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter.js';
 import { freshTestAgentRef, testAgentHomeDeps } from '../../__tests__/fixtures/test-agent.js';
 import { advertiseEveryDeviceFlag } from '../../__tests__/support/advertised-capabilities.js';
-import { McpStdioClient } from '@byok-sdk/runtime';
+import { McpStdioClient } from '@byok-sdk/runtime/internal';
 import { startMcpLoopbackGateway, type McpLoopbackGateway } from '../../mcp/loopback-gateway.js';
 import {
   type McpRemoteClient,

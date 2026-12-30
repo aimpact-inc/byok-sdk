@@ -5,18 +5,20 @@ import path from 'node:path';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { DurableJsonlFile } from '@byok-sdk/platform/internal';
 import {
+  type InputPreparationModelV1,
+  type InputPreparationProjectionV1,
+  type InputPreparationResidualKeyV1,
+} from '@byok-sdk/runtime';
+import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECORD_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationArtifactSummaryV1,
   type InputPreparationBindingV1,
   type InputPreparationCounterEvidenceV1,
-  type InputPreparationModelV1,
   type InputPreparationPinV1,
-  type InputPreparationProjectionV1,
-  type InputPreparationResidualKeyV1,
   type InputPreparationStateV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 
 /**
  * Durable request / receipt / artifact persistence for the B-P2 local

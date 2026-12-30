@@ -14,13 +14,12 @@ import { createGrokAgentHome, grokUserInstructionsRefusal } from '../adapters/gr
 import { HELD_LOGIN_RESOLUTION } from '../adapters/grok/held-login';
 import {
   type McpToolsetToolObservation,
-  PolicyUnsupportedError,
   type RuntimeAdapter,
   type Session,
-  SteerUnsupportedError,
 } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import * as processTree from '../../../platform/src/platform/process-tree';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
@@ -29,7 +28,7 @@ import { GrokProjection } from '../adapters/grok/projection';
 import { AgyAdapter, agyProbeTimeouts, type AgyAdapterOptions } from '../adapters/antigravity/agy-adapter';
 import { agyAdapterWithEndpoint } from '../adapters/antigravity/agy-endpoint';
 import { agyMcpEventIdentities } from '../adapters/antigravity/projection';
-import { observeAdmissionDetection } from '@byok-sdk/runtime';
+import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
 import {
   projectReaderResourceFolders,
   removeReaderResourceWorktrees,

@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createPreparedToolSurfaceAssembler } from '../daemon/prepared-tool-surface';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
-import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
+import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
 import { preparedCompileRequest } from '../../../runtime/src/__tests__/fixtures/prepared-compile-snapshot';
 
 describe('memory-only preparation through the real descriptor process and compiler', () => {

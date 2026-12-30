@@ -11,14 +11,14 @@ import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
   type ToolCall,
-  createAutoToolAuthorizationGate,
 } from '@byok-sdk/runtime';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import { readToolAuthorizationGateEnv, requestToolAuthorization, startToolAuthorizationIpc, TOOL_AUTHORIZATION_GATE_ENV } from '../tool-authorization-ipc';
 import { createPiToolAuthorizationHook } from '../adapters/pi/tool-authorization-hook';
 import { createPiUnattendedGate } from '../adapters/pi/unattended-gate';
 import { folderEntries, folderListing } from '@byok-sdk/platform/internal';
-import { classifyToolCall } from '@byok-sdk/runtime';
+import { classifyToolCall } from '@byok-sdk/runtime/internal';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant } from '../file-scope-guard';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';

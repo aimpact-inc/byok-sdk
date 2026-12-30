@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { GROK_HOME_DIRECTORY } from './held-login.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { createOwnedRuntimeHome } from '../owned-runtime-home.js';
 import { objectRecord as record } from '../shared-rules.js';
 

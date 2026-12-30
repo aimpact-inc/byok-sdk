@@ -1,5 +1,5 @@
 import { validateHeaderValue } from 'node:http';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 type RuntimeWithHostCredential = 'claude' | 'dsh' | 'agy';
 type RuntimeKeySource = RuntimeWithHostCredential | `Claude ${'ANTHROPIC_API_KEY' | 'ANTHROPIC_AUTH_TOKEN'}`;

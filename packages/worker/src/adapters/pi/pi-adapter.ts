@@ -4,7 +4,7 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, sdkLaneReport,
 import { PI_DURABLE_RUNTIME_CAPABILITIES, PI_RUNTIME_CAPABILITIES } from './pi-capabilities.js';
 import { parsePiAgentResources, INHERITED_PI_AGENT_RESOURCES, type PiAgentResources } from './agent-resources.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import { brandInputPreparationCompiler, offerSelection } from '@byok-sdk/runtime';
+import { brandInputPreparationCompiler, offerSelection } from '@byok-sdk/runtime/internal';
 import { startDurablePi } from '../pi-durable/session.js';
 import { parsePiMcpEnvironment, projectPiMcpEnvironment } from './mcp-environment.js';
 import { PI_PREPARED_ENV_ALLOW, resolvePiRuntimeLaunch, type PiRuntimeLaunchResources } from './runtime-launch.js';
@@ -23,21 +23,21 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { clientPackageRoot, readClientPiRuntimePin } from './client-manifest.js';
 import { PI_VERSION_POLICY } from './pi-version.js';
 import {
   resolveRuntimeVersionPolicy,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { locateBundledPiAssets } from './todo-locale-assets.js';
 import { BYOK_SDK_HELPER_SUBCOMMAND, resolveSdkReservedHelperBin, type SdkHelperHostConfig } from '../../sdk-reserved-helper-host.js';
 import { resolvePiBin, type ResolvedBin } from './resolve-bin.js';
 import { runtimeExecutableFields } from '../runtime-executable.js';
 import { PI_MODEL_UNAVAILABLE_REASON } from './events.js';
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
-import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime';
+import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime/internal';
 import { type SpawnFn } from './rpc-client.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { probePiAuthPresent } from './auth-presence.js';

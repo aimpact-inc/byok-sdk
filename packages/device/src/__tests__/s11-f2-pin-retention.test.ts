@@ -4,12 +4,12 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { validateInputPreparationLimits } from '@byok-sdk/runtime';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationRequestV1,
-  validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
 import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
@@ -19,10 +19,9 @@ import { recordingToolSurface } from './fixtures/prepared-tool-surface';
 import {
   type CompilePreparedInputRequest,
   type CompiledPreparedInput,
-  InputPreparationCompileError,
   type InputPreparationCompiler,
-  SUPPORTED_PREPARED_COMPILER_VERSION,
 } from '@byok-sdk/runtime';
+import { InputPreparationCompileError, SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime/internal';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 

@@ -34,17 +34,14 @@ import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatLiveStatusLines } from '../diagnostics/format';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
-import { CursorStore } from '@byok-sdk/device';
+import { CursorStore } from '@byok-sdk/device/internal';
 import { journalHash } from '@byok-sdk/device';
 import type {
   JournalIdentity,
   ReceivedEnvelopeRecord,
 } from '../../../device/src/daemon/journal/journal.js';
-import {
-  JOURNAL_DB_FILENAME,
-  JOURNAL_QUARANTINE_DIRNAME,
-  SqliteLocalTaskJournal,
-} from '@byok-sdk/device';
+import { SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME } from '@byok-sdk/device/internal';
 import {
   DEFAULT_JOURNAL_BUSY_TIMEOUT_MS,
   type JournalFaultStep,

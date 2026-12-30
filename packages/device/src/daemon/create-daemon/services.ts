@@ -1,4 +1,4 @@
-import { inputPreparationCompilerOf } from '@byok-sdk/runtime';
+import { inputPreparationCompilerOf } from '@byok-sdk/runtime/internal';
 import { createInputPreparationService, type InputPreparationService, InputPreparationRequestError } from '../input-preparation-service.js';
 import type { InputPreparationResult } from '../control-protocol.js';
 import { ControlError } from '../control-protocol.js';

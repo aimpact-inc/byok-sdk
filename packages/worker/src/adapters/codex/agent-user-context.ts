@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { createOwnedRuntimeHome } from '../owned-runtime-home.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
 const PREFIX = 'codex Agent user context exclusion refused';
 const refuse = (reason: string) => new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: `${PREFIX}: ${reason}` });

@@ -1,4 +1,4 @@
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import type { RuntimeInputImage } from '@byok-sdk/runtime';
 
 export function requireImageInput(images: readonly RuntimeInputImage[] | undefined, supported: boolean): void {

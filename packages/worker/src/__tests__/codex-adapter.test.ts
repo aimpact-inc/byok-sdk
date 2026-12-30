@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { CodexAdapter, codexProbeTimeouts } from '../adapters/codex/codex-adapter';
-import { observeAdmissionDetection } from '@byok-sdk/runtime';
+import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
 import { createCodexAgentHome } from '../adapters/codex/agent-user-context';
 import * as ownedRuntimeHome from '../adapters/owned-runtime-home';
 import {
@@ -16,11 +16,8 @@ import {
   sealRuntimeOperationManifest,
 } from '@byok-sdk/runtime';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import {
-  RuntimeExecutionFailure,
-  RuntimeStartupDisposalFailure,
-  projectRuntimeBoundaryFailure,
-} from '@byok-sdk/runtime';
+import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
 import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { TASK_FAIL_REASON_MAX_BYTES } from '../../../wire/src/failure-reason.js';
 import {

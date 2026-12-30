@@ -6,15 +6,16 @@ import {
   AGENT_MEMORY_MCP_SERVER_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
-} from '@byok-sdk/runtime';
-import { type ToolAuthorizationMode, toolAuthorizationMode } from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
+import { type ToolAuthorizationMode } from '@byok-sdk/runtime';
+import { toolAuthorizationMode } from '@byok-sdk/runtime/internal';
 import type { RuntimeAdapter, RuntimeVersionPolicy, SkillRegistryStatus } from '@byok-sdk/runtime';
 import { serviceLogDir } from '../host-layout.js';
 import { scratchRootSocketBudget } from '@byok-sdk/platform/internal';
 import { SkillRegistry } from '../skill-registry.js';
 import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
 import { DAEMON_CONFIG_SCHEMA_VERSION } from './schema.generated.js';
-import { CODEX_SANDBOX_WITHOUT_ASKING, runtimeEnvironmentFor } from '@byok-sdk/runtime';
+import { CODEX_SANDBOX_WITHOUT_ASKING, runtimeEnvironmentFor } from '@byok-sdk/runtime/internal';
 import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 
 /**
