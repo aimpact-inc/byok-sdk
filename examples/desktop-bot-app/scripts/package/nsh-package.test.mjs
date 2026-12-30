@@ -903,6 +903,13 @@ it('stages gen-ui-host WASM beside the bundled Host, passes the license gate, an
     localLicenses: new Map([['.', path.resolve(desktopRoot, '../../LICENSE')]]),
   });
   assert.ok(notices.includes(`${genUiEntry.name}@${genUiEntry.version}\nLicense: Apache-2.0`));
+  // The minified entry of minimatch holds these packages, which are no inputs of the bundle.
+  for (const [name, license, text] of [['balanced-match', 'MIT', 'Permission is hereby granted, free of charge'],
+    ['brace-expansion', 'MIT', 'Permission is hereby granted, free of charge'],
+    ['@isaacs/nonrecursive-glob-match', 'BlueOak-1.0.0', 'Blue Oak Model License']]) {
+    const [, section] = notices.split(`\n${name} (embedded in minimatch@`);
+    assert.ok(section?.split(`\n${'='.repeat(80)}\n`, 2).join('\n').match(new RegExp(`License: ${license}\\n[\\s\\S]*${text}`)), name);
+  }
 
   // Bundled CJS Host loads WASM cleanly and lists all 4 model tools; removing the WASM fails closed.
   const probeInput = [

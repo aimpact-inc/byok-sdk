@@ -199,6 +199,7 @@ byok-bot-collaboration	byok_bot_collaboration::dream::DreamRecord::fallback	fiel
 byok-bot-collaboration	byok_bot_collaboration::dream::DreamRecord::occurrence_key	field	occurrence_key	pub byok_bot_collaboration::dream::DreamRecord::occurrence_key: alloc::string::String	all	-
 byok-bot-collaboration	byok_bot_collaboration::dream::DreamRecord::outcome	field	outcome	pub byok_bot_collaboration::dream::DreamRecord::outcome: byok_bot_collaboration::rules::dream::DreamOutcome	all	-
 byok-bot-collaboration	byok_bot_collaboration::dream::DreamRecord::reason	field	reason	pub byok_bot_collaboration::dream::DreamRecord::reason: core::option::Option<byok_bot_collaboration::rules::dream::DreamReason>	all	-
+byok-bot-collaboration	byok_bot_collaboration::dream::DreamRecord::report	field	report	pub byok_bot_collaboration::dream::DreamRecord::report: core::option::Option<alloc::string::String>	all	-
 byok-bot-collaboration	byok_bot_collaboration::dream::DreamRecord::template	field	template	pub byok_bot_collaboration::dream::DreamRecord::template: core::option::Option<alloc::string::String>	all	-
 byok-bot-collaboration	byok_bot_collaboration::dream::Dreaming	struct	Dreaming	pub struct byok_bot_collaboration::dream::Dreaming	all	-
 byok-bot-collaboration	byok_bot_collaboration::dream::Dreaming::advance	method	advance	pub async fn byok_bot_collaboration::dream::Dreaming::advance(&self, u64) -> core::result::Result<alloc::vec::Vec<(byok_store::runs::WakingRow, byok_bot_collaboration::dream::Error)>, byok_store::StoreError>	all	-
@@ -983,6 +984,7 @@ byok-bot-collaboration	byok_bot_collaboration::rules::Gone	enum	Gone	pub enum by
 byok-bot-collaboration	byok_bot_collaboration::rules::Gone::HostRestarted	variant	HostRestarted	pub byok_bot_collaboration::rules::Gone::HostRestarted	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Gone::StartTimeout	variant	StartTimeout	pub byok_bot_collaboration::rules::Gone::StartTimeout	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Holder	enum	Holder	pub enum byok_bot_collaboration::rules::Holder	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::Holder::Main	variant	Main	pub byok_bot_collaboration::rules::Holder::Main(byok_bot_collaboration::ThreadId)	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Holder::Run	variant	Run	pub byok_bot_collaboration::rules::Holder::Run(byok_kernel::ids::RunId)	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Holder::Thread	variant	Thread	pub byok_bot_collaboration::rules::Holder::Thread(byok_bot_collaboration::ThreadId)	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Idle	enum	Idle	pub enum byok_bot_collaboration::rules::Idle	all	-
@@ -1230,9 +1232,15 @@ byok-bot-collaboration	byok_bot_collaboration::rules::PlanConflict::actual_revis
 byok-bot-collaboration	byok_bot_collaboration::rules::PlanConflict::expected_revision	field	expected_revision	pub byok_bot_collaboration::rules::PlanConflict::expected_revision: alloc::string::String	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::PlanConflict::path	field	path	pub byok_bot_collaboration::rules::PlanConflict::path: alloc::string::String	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::PlanConflict::reason	field	reason	pub byok_bot_collaboration::rules::PlanConflict::reason: alloc::string::String	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::PromotionConfirmation	struct	PromotionConfirmation	pub struct byok_bot_collaboration::rules::PromotionConfirmation	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::PromotionConfirmation::anchor	field	anchor	pub byok_bot_collaboration::rules::PromotionConfirmation::anchor: byok_bot_collaboration::rules::memory::MemoryOriginAnchor	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::PromotionConfirmation::by	field	by	pub byok_bot_collaboration::rules::PromotionConfirmation::by: byok_bot_collaboration::PersonId	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::PromotionConfirmation::partition	field	partition	pub byok_bot_collaboration::rules::PromotionConfirmation::partition: byok_bot_collaboration::rules::memory::MemoryPartition	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::PromotionConfirmation::text_sha256	field	text_sha256	pub byok_bot_collaboration::rules::PromotionConfirmation::text_sha256: [u8; 32]	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::PromotionDecision	enum	PromotionDecision	pub enum byok_bot_collaboration::rules::PromotionDecision	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::PromotionDecision::Confirmed	variant	Confirmed	pub byok_bot_collaboration::rules::PromotionDecision::Confirmed	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::PromotionDecision::NeedsConfirmation	variant	NeedsConfirmation	pub byok_bot_collaboration::rules::PromotionDecision::NeedsConfirmation	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::PromotionDecision::UnverifiedCandidate	variant	UnverifiedCandidate	pub byok_bot_collaboration::rules::PromotionDecision::UnverifiedCandidate(alloc::string::String)	all	-
-byok-bot-collaboration	byok_bot_collaboration::rules::PromotionDecision::VerifiedOwner	variant	VerifiedOwner	pub byok_bot_collaboration::rules::PromotionDecision::VerifiedOwner	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Prompt	struct	Prompt	pub struct byok_bot_collaboration::rules::Prompt(_)	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Prompt::MAX_CHARS	assoc_const	MAX_CHARS	pub const byok_bot_collaboration::rules::Prompt::MAX_CHARS: usize	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::Prompt::as_str	method	as_str	pub fn byok_bot_collaboration::rules::Prompt::as_str(&self) -> &str	all	-
@@ -1727,7 +1735,7 @@ byok-bot-collaboration	byok_bot_collaboration::rules::attention	function	attenti
 byok-bot-collaboration	byok_bot_collaboration::rules::build_consolidation_plan	function	build_consolidation_plan	pub fn byok_bot_collaboration::rules::build_consolidation_plan(byok_bot_collaboration::rules::dream::Night, &byok_bot_collaboration::rules::memory::MemoryPartition, &[byok_bot_collaboration::rules::memory::MemoryEntryRef], core::option::Option<(&str, &str)>) -> byok_bot_collaboration::rules::dream::ConsolidationPlan	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::build_owner_anchor	function	build_owner_anchor	pub fn byok_bot_collaboration::rules::build_owner_anchor(byok_kernel::ids::TenantId, byok_bot_collaboration::BotId, &byok_bot_collaboration::rules::Turn, &str, usize, usize) -> core::result::Result<byok_bot_collaboration::rules::memory::MemoryOriginAnchor, byok_bot_collaboration::rules::memory::AnchorError>	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::can_auto_merge	function	can_auto_merge	pub fn byok_bot_collaboration::rules::can_auto_merge(&byok_bot_collaboration::rules::memory::MemoryEntryRef, &byok_bot_collaboration::rules::memory::MemoryEntryRef) -> byok_bot_collaboration::rules::memory::DedupDecision	all	-
-byok-bot-collaboration	byok_bot_collaboration::rules::can_auto_promote_global	function	can_auto_promote_global	pub fn byok_bot_collaboration::rules::can_auto_promote_global(core::option::Option<&byok_bot_collaboration::rules::memory::MemoryOriginAnchor>, &byok_kernel::ids::TenantId, &byok_bot_collaboration::BotId, &byok_bot_collaboration::rules::Turn) -> byok_bot_collaboration::rules::memory::PromotionDecision	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::can_promote	function	can_promote	pub fn byok_bot_collaboration::rules::can_promote(&byok_bot_collaboration::rules::memory::MemoryPartition, &str, core::option::Option<&byok_bot_collaboration::rules::memory::MemoryOriginAnchor>, &byok_bot_collaboration::rules::Turn, &byok_bot_collaboration::PersonId, core::option::Option<&byok_bot_collaboration::rules::memory::PromotionConfirmation>) -> byok_bot_collaboration::rules::memory::PromotionDecision	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::check_admission	function	check_admission	pub fn byok_bot_collaboration::rules::check_admission(byok_bot_collaboration::rules::work::AdmissionInput<'_>) -> byok_bot_collaboration::rules::work::CollaborationAdmission	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::decide	function	decide	pub fn byok_bot_collaboration::rules::decide(byok_bot_collaboration::rules::Command<'_>, u64) -> core::result::Result<byok_bot_collaboration::rules::Decision, byok_bot_collaboration::rules::Refusal>	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::decide_once	function	decide_once	pub fn byok_bot_collaboration::rules::decide_once(byok_bot_collaboration::rules::Request<'_>, byok_bot_collaboration::rules::Command<'_>, u64) -> core::result::Result<byok_bot_collaboration::rules::Decision, byok_bot_collaboration::rules::Refusal>	all	-
@@ -1805,6 +1813,7 @@ byok-bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord::fallba
 byok-bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord::occurrence_key	field	occurrence_key	pub byok_bot_collaboration::rules::dream::DreamRecord::occurrence_key: alloc::string::String	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord::outcome	field	outcome	pub byok_bot_collaboration::rules::dream::DreamRecord::outcome: byok_bot_collaboration::rules::dream::DreamOutcome	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord::reason	field	reason	pub byok_bot_collaboration::rules::dream::DreamRecord::reason: core::option::Option<byok_bot_collaboration::rules::dream::DreamReason>	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord::report	field	report	pub byok_bot_collaboration::rules::dream::DreamRecord::report: core::option::Option<alloc::string::String>	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord::template	field	template	pub byok_bot_collaboration::rules::dream::DreamRecord::template: core::option::Option<alloc::string::String>	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::dream::Night	struct	Night	pub struct byok_bot_collaboration::rules::dream::Night(_)	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::dream::Night::as_str	method	as_str	pub fn byok_bot_collaboration::rules::dream::Night::as_str(&self) -> &str	all	-
@@ -1901,9 +1910,15 @@ byok-bot-collaboration	byok_bot_collaboration::rules::memory::MemoryScope::Threa
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::MemoryScope::label	method	label	pub fn byok_bot_collaboration::rules::memory::MemoryScope::label(&self) -> alloc::string::String	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::MemoryScope::notes_prefix	method	notes_prefix	pub fn byok_bot_collaboration::rules::memory::MemoryScope::notes_prefix(&self) -> core::option::Option<alloc::string::String>	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::MemoryScope::project	method	project	pub fn byok_bot_collaboration::rules::memory::MemoryScope::project(impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, byok_bot_collaboration::rules::memory::ScopeError>	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionConfirmation	struct	PromotionConfirmation	pub struct byok_bot_collaboration::rules::memory::PromotionConfirmation	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionConfirmation::anchor	field	anchor	pub byok_bot_collaboration::rules::memory::PromotionConfirmation::anchor: byok_bot_collaboration::rules::memory::MemoryOriginAnchor	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionConfirmation::by	field	by	pub byok_bot_collaboration::rules::memory::PromotionConfirmation::by: byok_bot_collaboration::PersonId	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionConfirmation::partition	field	partition	pub byok_bot_collaboration::rules::memory::PromotionConfirmation::partition: byok_bot_collaboration::rules::memory::MemoryPartition	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionConfirmation::text_sha256	field	text_sha256	pub byok_bot_collaboration::rules::memory::PromotionConfirmation::text_sha256: [u8; 32]	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionDecision	enum	PromotionDecision	pub enum byok_bot_collaboration::rules::memory::PromotionDecision	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionDecision::Confirmed	variant	Confirmed	pub byok_bot_collaboration::rules::memory::PromotionDecision::Confirmed	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionDecision::NeedsConfirmation	variant	NeedsConfirmation	pub byok_bot_collaboration::rules::memory::PromotionDecision::NeedsConfirmation	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionDecision::UnverifiedCandidate	variant	UnverifiedCandidate	pub byok_bot_collaboration::rules::memory::PromotionDecision::UnverifiedCandidate(alloc::string::String)	all	-
-byok-bot-collaboration	byok_bot_collaboration::rules::memory::PromotionDecision::VerifiedOwner	variant	VerifiedOwner	pub byok_bot_collaboration::rules::memory::PromotionDecision::VerifiedOwner	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::ReviewCandidate	struct	ReviewCandidate	pub struct byok_bot_collaboration::rules::memory::ReviewCandidate	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::ReviewCandidate::entry_revisions	field	entry_revisions	pub byok_bot_collaboration::rules::memory::ReviewCandidate::entry_revisions: alloc::vec::Vec<alloc::string::String>	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::ReviewCandidate::kind	field	kind	pub byok_bot_collaboration::rules::memory::ReviewCandidate::kind: byok_bot_collaboration::rules::memory::ReviewCandidateKind	all	-
@@ -1918,7 +1933,7 @@ byok-bot-collaboration	byok_bot_collaboration::rules::memory::VerifiedOrigin::No
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::VerifiedOrigin::RealOwnerMessage	variant	RealOwnerMessage	pub byok_bot_collaboration::rules::memory::VerifiedOrigin::RealOwnerMessage	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::build_owner_anchor	function	build_owner_anchor	pub fn byok_bot_collaboration::rules::memory::build_owner_anchor(byok_kernel::ids::TenantId, byok_bot_collaboration::BotId, &byok_bot_collaboration::rules::Turn, &str, usize, usize) -> core::result::Result<byok_bot_collaboration::rules::memory::MemoryOriginAnchor, byok_bot_collaboration::rules::memory::AnchorError>	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::can_auto_merge	function	can_auto_merge	pub fn byok_bot_collaboration::rules::memory::can_auto_merge(&byok_bot_collaboration::rules::memory::MemoryEntryRef, &byok_bot_collaboration::rules::memory::MemoryEntryRef) -> byok_bot_collaboration::rules::memory::DedupDecision	all	-
-byok-bot-collaboration	byok_bot_collaboration::rules::memory::can_auto_promote_global	function	can_auto_promote_global	pub fn byok_bot_collaboration::rules::memory::can_auto_promote_global(core::option::Option<&byok_bot_collaboration::rules::memory::MemoryOriginAnchor>, &byok_kernel::ids::TenantId, &byok_bot_collaboration::BotId, &byok_bot_collaboration::rules::Turn) -> byok_bot_collaboration::rules::memory::PromotionDecision	all	-
+byok-bot-collaboration	byok_bot_collaboration::rules::memory::can_promote	function	can_promote	pub fn byok_bot_collaboration::rules::memory::can_promote(&byok_bot_collaboration::rules::memory::MemoryPartition, &str, core::option::Option<&byok_bot_collaboration::rules::memory::MemoryOriginAnchor>, &byok_bot_collaboration::rules::Turn, &byok_bot_collaboration::PersonId, core::option::Option<&byok_bot_collaboration::rules::memory::PromotionConfirmation>) -> byok_bot_collaboration::rules::memory::PromotionDecision	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::exact_dedup_key	function	exact_dedup_key	pub fn byok_bot_collaboration::rules::memory::exact_dedup_key(&str) -> alloc::string::String	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::origin_of	function	origin_of	pub fn byok_bot_collaboration::rules::memory::origin_of(core::option::Option<&byok_bot_collaboration::rules::memory::MemoryOriginAnchor>, &byok_kernel::ids::TenantId, &byok_bot_collaboration::BotId, &byok_bot_collaboration::rules::Turn) -> byok_bot_collaboration::rules::memory::VerifiedOrigin	all	-
 byok-bot-collaboration	byok_bot_collaboration::rules::memory::verify_owner_anchor	function	verify_owner_anchor	pub fn byok_bot_collaboration::rules::memory::verify_owner_anchor(&byok_bot_collaboration::rules::memory::MemoryOriginAnchor, &byok_kernel::ids::TenantId, &byok_bot_collaboration::BotId, &byok_bot_collaboration::rules::Turn) -> core::result::Result<(), byok_bot_collaboration::rules::memory::AnchorError>	all	-
@@ -2502,6 +2517,7 @@ byok-bot-collaboration	byok_bot_collaboration::turns::Product	trait	Product	pub 
 byok-bot-collaboration	byok_bot_collaboration::turns::Product::choice	method	choice	pub fn byok_bot_collaboration::turns::Product::choice<'life0, 'life1, 'life2, 'async_trait>(&'life0 self, &'life1 byok_kernel::ids::TenantId, &'life2 byok_bot_collaboration::BotId) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<byok_bot_collaboration::turns::Choice, byok_store::StoreError>> + core::marker::Send + 'async_trait)>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait	all	-
 byok-bot-collaboration	byok_bot_collaboration::turns::Product::dream_placement	method	dream_placement	pub fn byok_bot_collaboration::turns::Product::dream_placement<'life0, 'life1, 'life2, 'life3, 'async_trait>(&'life0 self, &'life1 byok_kernel::ids::TenantId, &'life2 byok_bot_collaboration::rules::Thread, core::option::Option<&'life3 byok_bot_collaboration::TurnId>) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<byok_bot_collaboration::dream::DreamPlacement, byok_store::StoreError>> + core::marker::Send + 'async_trait)>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait, 'life3: 'async_trait	all	-
 byok-bot-collaboration	byok_bot_collaboration::turns::Product::lead_answer	method	lead_answer	pub fn byok_bot_collaboration::turns::Product::lead_answer<'life0, 'life1, 'life2, 'async_trait>(&'life0 self, byok_bot_collaboration::store::Ended<'life1>, &'life2 [byok_bot_collaboration::rules::Row]) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<byok_bot_collaboration::store::LeadAnswer, byok_store::StoreError>> + core::marker::Send + 'async_trait)>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait	all	-
+byok-bot-collaboration	byok_bot_collaboration::turns::Product::main_uses_task_tools	method	main_uses_task_tools	pub fn byok_bot_collaboration::turns::Product::main_uses_task_tools(&self, &byok_bot_collaboration::turns::Place) -> bool	all	-
 byok-bot-collaboration	byok_bot_collaboration::turns::Product::message_egress	method	message_egress	pub fn byok_bot_collaboration::turns::Product::message_egress<'life0, 'life1, 'life2, 'life3, 'async_trait>(&'life0 self, &'life1 byok_kernel::ids::TenantId, &'life2 byok_bot_collaboration::rules::Thread, &'life3 byok_bot_collaboration::rules::Turn) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<core::option::Option<byok_wire::v9::offer::MessageEgress>, byok_store::StoreError>> + core::marker::Send + 'async_trait)>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait, 'life3: 'async_trait	all	-
 byok-bot-collaboration	byok_bot_collaboration::turns::Product::outcome_offer	method	outcome_offer	pub fn byok_bot_collaboration::turns::Product::outcome_offer<'life0, 'life1, 'life2, 'life3, 'async_trait>(&'life0 self, &'life1 byok_kernel::ids::TenantId, &'life2 byok_bot_collaboration::rules::Thread, &'life3 byok_bot_collaboration::rules::Turn) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<core::option::Option<byok_bot_collaboration::content::OutcomeOffer>, byok_store::StoreError>> + core::marker::Send + 'async_trait)>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait, 'life3: 'async_trait	all	-
 byok-bot-collaboration	byok_bot_collaboration::turns::Product::place	method	place	pub fn byok_bot_collaboration::turns::Product::place<'life0, 'life1, 'life2, 'async_trait>(&'life0 self, &'life1 byok_kernel::ids::TenantId, &'life2 byok_bot_collaboration::rules::Thread) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<byok_bot_collaboration::turns::Placed, byok_store::StoreError>> + core::marker::Send + 'async_trait)>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait	all	-
@@ -2711,8 +2727,8 @@ byok-device	byok_device::accounts::sign_in_url	function	sign_in_url	pub fn byok_
 byok-device	byok_device::admission	module	admission	pub mod byok_device::admission	all	-
 byok-device	byok_device::admission::TaskAdmission	struct	TaskAdmission	pub struct byok_device::admission::TaskAdmission	all	-
 byok-device	byok_device::admission::TaskAdmission::new	method	new	pub fn byok_device::admission::TaskAdmission::new(byok_device::runtimes::Runtimes, alloc::collections::btree::map::BTreeMap<std::ffi::os_str::OsString, std::ffi::os_str::OsString>, bool, alloc::sync::Arc<dyn byok_device::blobs::Download>, alloc::sync::Arc<byok_device::tasks::TaskOutbox>) -> Self	all	-
-byok-device	byok_device::admission::TaskAdmission::with_consent	method	with_consent	pub fn byok_device::admission::TaskAdmission::with_consent(self, tokio::sync::watch::Receiver<bool>) -> Self	all	-
 byok-device	byok_device::admission::TaskAdmission::with_preparations	method	with_preparations	pub fn byok_device::admission::TaskAdmission::with_preparations(self, alloc::sync::Arc<byok_device::preparations::Preparations>) -> Self	all	-
+byok-device	byok_device::admission::TaskAdmission::with_search_gate	method	with_search_gate	pub fn byok_device::admission::TaskAdmission::with_search_gate(self, alloc::sync::Arc<dyn byok_runtime::ToolGate>) -> Self	all	-
 byok-device	byok_device::admission::TaskAdmission::with_skills	method	with_skills	pub fn byok_device::admission::TaskAdmission::with_skills(self, byok_device::skills::Skills) -> Self	all	-
 byok-device	byok_device::admission::TaskAdmission::with_toolsets	method	with_toolsets	pub fn byok_device::admission::TaskAdmission::with_toolsets(self, byok_device::toolsets::Toolsets) -> Self	all	-
 byok-device	byok_device::assertions	module	assertions	pub mod byok_device::assertions	all	-
@@ -2794,6 +2810,7 @@ byok-device	byok_device::executions::Executions::offer	method	offer	pub async fn
 byok-device	byok_device::executions::Executions::open	method	open	pub async fn byok_device::executions::Executions::open(byok_device::home::Homes, alloc::sync::Arc<dyn byok_store::journal::Journal>, alloc::sync::Arc<dyn byok_device::executions::Workspaces>, alloc::sync::Arc<dyn byok_device::executions::Outbox>) -> core::result::Result<Self, byok_store::StoreError>	all	-
 byok-device	byok_device::executions::Executions::report_answered	method	report_answered	pub fn byok_device::executions::Executions::report_answered(&self, &byok_kernel::ids::AttemptId)	all	-
 byok-device	byok_device::executions::Executions::report_too_early	method	report_too_early	pub fn byok_device::executions::Executions::report_too_early(&self, &byok_kernel::ids::AttemptId)	all	-
+byok-device	byok_device::executions::Executions::request_mcp_approval	method	request_mcp_approval	pub async fn byok_device::executions::Executions::request_mcp_approval(&self, &byok_kernel::ids::AttemptId, &str) -> byok_runtime::Verdict	all	-
 byok-device	byok_device::executions::Executions::steer	method	steer	pub async fn byok_device::executions::Executions::steer(&self, &byok_kernel::ids::AttemptId, byok_device::executions::Steer) -> core::result::Result<(), byok_device::executions::Unacknowledged>	all	-
 byok-device	byok_device::executions::Executions::stop	method	stop	pub async fn byok_device::executions::Executions::stop(&self)	all	-
 byok-device	byok_device::executions::Executions::trouble	method	trouble	pub fn byok_device::executions::Executions::trouble(&self) -> tokio::sync::watch::Receiver<alloc::string::String>	all	-
@@ -2869,6 +2886,7 @@ byok-device	byok_device::executions::Work::images	field	images	pub byok_device::
 byok-device	byok_device::executions::Work::launch	field	launch	pub byok_device::executions::Work::launch: byok_runtime::Launch	all	-
 byok-device	byok_device::executions::Work::memory	field	memory	pub byok_device::executions::Work::memory: core::option::Option<alloc::sync::Arc<byok_device::memory::AgentMemory>>	all	-
 byok-device	byok_device::executions::Work::message	field	message	pub byok_device::executions::Work::message: core::option::Option<usize>	all	-
+byok-device	byok_device::executions::Work::own_rules	field	own_rules	pub byok_device::executions::Work::own_rules: bool	all	-
 byok-device	byok_device::executions::Work::prepared_pin	field	prepared_pin	pub byok_device::executions::Work::prepared_pin: core::option::Option<byok_store::journal::PreparationEntry>	all	-
 byok-device	byok_device::executions::Work::prompt	field	prompt	pub byok_device::executions::Work::prompt: alloc::string::String	all	-
 byok-device	byok_device::executions::Work::result	field	result	pub byok_device::executions::Work::result: core::option::Option<byok_wire::v9::result_schema::contract::ResultContract>	all	-
@@ -2965,6 +2983,7 @@ byok-device	byok_device::gateway::RemoteError::NothingToKeep	variant	NothingToKe
 byok-device	byok_device::gateway::RemoteError::OAuth	variant	OAuth	pub byok_device::gateway::RemoteError::OAuth(alloc::string::String)	all	-
 byok-device	byok_device::gateway::RemoteError::Protocol	variant	Protocol	pub byok_device::gateway::RemoteError::Protocol(alloc::string::String)	all	-
 byok-device	byok_device::gateway::RemoteError::Random	variant	Random	pub byok_device::gateway::RemoteError::Random	all	-
+byok-device	byok_device::gateway::RemoteError::ServerRejected	variant	ServerRejected	pub byok_device::gateway::RemoteError::ServerRejected	all	-
 byok-device	byok_device::gateway::RemoteError::Storage	variant	Storage	pub byok_device::gateway::RemoteError::Storage(&'static str, core::io::error::Error)	all	-
 byok-device	byok_device::gateway::RemoteError::TooLong	variant	TooLong	pub byok_device::gateway::RemoteError::TooLong	all	-
 byok-device	byok_device::gateway::RemoteError::Transport	variant	Transport	pub byok_device::gateway::RemoteError::Transport(alloc::string::String)	all	-
@@ -2984,6 +3003,8 @@ byok-device	byok_device::gateway::RemoteMcpStore::put_server	method	put_server	p
 byok-device	byok_device::gateway::RemoteMcpStore::remove_server	method	remove_server	pub fn byok_device::gateway::RemoteMcpStore::remove_server(&self, &str) -> core::result::Result<bool, byok_device::gateway::RemoteError>	all	-
 byok-device	byok_device::gateway::RemoteMcpStore::revoke	method	revoke	pub fn byok_device::gateway::RemoteMcpStore::revoke(&self, &str, &str) -> core::result::Result<bool, byok_device::gateway::RemoteError>	all	-
 byok-device	byok_device::gateway::RemoteMcpStore::revoke_url	method	revoke_url	pub fn byok_device::gateway::RemoteMcpStore::revoke_url(&self, &str) -> core::result::Result<bool, byok_device::gateway::RemoteError>	all	-
+byok-device	byok_device::gateway::RemoteMcpStore::supports_dynamic_registration	method	supports_dynamic_registration	pub async fn byok_device::gateway::RemoteMcpStore::supports_dynamic_registration(&str) -> core::result::Result<bool, byok_device::gateway::RemoteError>	all	-
+byok-device	byok_device::gateway::RemoteMcpStore::with_server_info_check	method	with_server_info_check	pub fn byok_device::gateway::RemoteMcpStore::with_server_info_check(self, impl core::ops::function::Fn(core::option::Option<&str>) -> bool + core::marker::Send + core::marker::Sync + 'static) -> Self	all	-
 byok-device	byok_device::gateway::RemotePermission	struct	RemotePermission	pub struct byok_device::gateway::RemotePermission	all	-
 byok-device	byok_device::gateway::RemotePermission::new	method	new	pub fn byok_device::gateway::RemotePermission::new(byok_device::gateway::RemoteMcpStore, alloc::sync::Arc<byok_device::gateway::RemoteServer>, core::option::Option<alloc::sync::Arc<dyn byok_device::gateway::RemoteApprover>>) -> (byok_device::gateway::GrantHolder, Self)	all	-
 byok-device	byok_device::gateway::RemotePermission::with_grant	method	with_grant	pub fn byok_device::gateway::RemotePermission::with_grant(byok_device::gateway::RemoteMcpStore, alloc::sync::Arc<byok_device::gateway::RemoteServer>, core::option::Option<alloc::sync::Arc<dyn byok_device::gateway::RemoteApprover>>, byok_device::gateway::Grant) -> Self	all	-
@@ -3014,6 +3035,7 @@ byok-device	byok_device::gateway::RemoteSpec::name	field	name	pub byok_device::g
 byok-device	byok_device::gateway::RemoteSpec::url	field	url	pub byok_device::gateway::RemoteSpec::url: alloc::string::String	all	-
 byok-device	byok_device::gateway::RemoteToolRequest	struct	RemoteToolRequest	pub struct byok_device::gateway::RemoteToolRequest	all	-
 byok-device	byok_device::gateway::RemoteToolRequest::arguments	field	arguments	pub byok_device::gateway::RemoteToolRequest::arguments: alloc::string::String	all	-
+byok-device	byok_device::gateway::RemoteToolRequest::attempt	field	attempt	pub byok_device::gateway::RemoteToolRequest::attempt: core::option::Option<byok_kernel::ids::AttemptId>	all	-
 byok-device	byok_device::gateway::RemoteToolRequest::full_name	field	full_name	pub byok_device::gateway::RemoteToolRequest::full_name: alloc::string::String	all	-
 byok-device	byok_device::gateway::RemoteToolRequest::server	field	server	pub byok_device::gateway::RemoteToolRequest::server: alloc::string::String	all	-
 byok-device	byok_device::gateway::RemoteToolRequest::server_url	field	server_url	pub byok_device::gateway::RemoteToolRequest::server_url: alloc::string::String	all	-
@@ -3064,6 +3086,7 @@ byok-device	byok_device::home::HomeError::InvalidAgent	variant	InvalidAgent	pub 
 byok-device	byok_device::home::HomeError::InvalidRun	variant	InvalidRun	pub byok_device::home::HomeError::InvalidRun	all	-
 byok-device	byok_device::home::HomeError::Io	variant	Io	pub byok_device::home::HomeError::Io(core::io::error::Error)	all	-
 byok-device	byok_device::home::HomeError::NoSession	variant	NoSession	pub byok_device::home::HomeError::NoSession	all	-
+byok-device	byok_device::home::HomeError::OtherTenant	variant	OtherTenant	pub byok_device::home::HomeError::OtherTenant	all	-
 byok-device	byok_device::home::HomeError::Unsupported	variant	Unsupported	pub byok_device::home::HomeError::Unsupported(byok_device::home::Access)	all	-
 byok-device	byok_device::home::HomeLease	struct	HomeLease	pub struct byok_device::home::HomeLease(_)	all	-
 byok-device	byok_device::home::HomeLease::directory	method	directory	pub fn byok_device::home::HomeLease::directory(&self) -> core::option::Option<&byok_platform::directory::Directory>	all	-
@@ -3129,6 +3152,7 @@ byok-device	byok_device::identity::IdentityError::Canonical	variant	Canonical	pu
 byok-device	byok_device::identity::IdentityError::Claim	variant	Claim	pub byok_device::identity::IdentityError::Claim(byok_wire::proof::claim::ClaimError)	all	-
 byok-device	byok_device::identity::IdentityError::CodeRejected	variant	CodeRejected	pub byok_device::identity::IdentityError::CodeRejected	all	-
 byok-device	byok_device::identity::IdentityError::Entry	variant	Entry	pub byok_device::identity::IdentityError::Entry	all	-
+byok-device	byok_device::identity::IdentityError::Homes	variant	Homes	pub byok_device::identity::IdentityError::Homes(core::io::error::Error)	all	-
 byok-device	byok_device::identity::IdentityError::Http	variant	Http	pub byok_device::identity::IdentityError::Http(byok_device::http::HttpError)	all	-
 byok-device	byok_device::identity::IdentityError::InstalledElsewhere	variant	InstalledElsewhere	pub byok_device::identity::IdentityError::InstalledElsewhere(alloc::string::String)	all	-
 byok-device	byok_device::identity::IdentityError::KeyStore	variant	KeyStore	pub byok_device::identity::IdentityError::KeyStore(byok_platform::key_store::KeyStoreError)	all	-
@@ -3547,6 +3571,7 @@ byok-device	byok_device::providers::ProviderError::KeyStore	variant	KeyStore	pub
 byok-device	byok_device::providers::ProviderError::NothingToKeep	variant	NothingToKeep	pub byok_device::providers::ProviderError::NothingToKeep	all	-
 byok-device	byok_device::providers::ProviderError::Random	variant	Random	pub byok_device::providers::ProviderError::Random	all	-
 byok-device	byok_device::providers::ProviderError::Refused	variant	Refused	pub byok_device::providers::ProviderError::Refused(byok_device::providers::Refusal)	all	-
+byok-device	byok_device::providers::ProviderError::Temperature	variant	Temperature	pub byok_device::providers::ProviderError::Temperature(&'static str)	all	-
 byok-device	byok_device::providers::ProviderError::Tokens	variant	Tokens	pub byok_device::providers::ProviderError::Tokens	all	-
 byok-device	byok_device::providers::ProviderError::TooLong	variant	TooLong	pub byok_device::providers::ProviderError::TooLong	all	-
 byok-device	byok_device::providers::ProviderKey	use	ProviderKey	pub use byok_runtime::ProviderKey	all	-
@@ -3593,7 +3618,13 @@ byok-device	byok_device::runtimes::Candidate::executable	field	executable	pub by
 byok-device	byok_device::runtimes::Candidate::runtime	field	runtime	pub byok_device::runtimes::Candidate::runtime: alloc::sync::Arc<dyn byok_runtime::Runtime>	all	-
 byok-device	byok_device::runtimes::Chosen	struct	Chosen	pub struct byok_device::runtimes::Chosen	all	-
 byok-device	byok_device::runtimes::Chosen::launch	field	launch	pub byok_device::runtimes::Chosen::launch: byok_runtime::Launch	all	-
+byok-device	byok_device::runtimes::Chosen::own_rules	field	own_rules	pub byok_device::runtimes::Chosen::own_rules: bool	all	-
 byok-device	byok_device::runtimes::Chosen::runtime	field	runtime	pub byok_device::runtimes::Chosen::runtime: alloc::sync::Arc<dyn byok_runtime::Runtime>	all	-
+byok-device	byok_device::runtimes::Consent	enum	Consent	pub enum byok_device::runtimes::Consent	all	-
+byok-device	byok_device::runtimes::Consent::Everybody	variant	Everybody	pub byok_device::runtimes::Consent::Everybody	all	-
+byok-device	byok_device::runtimes::Consent::Nobody	variant	Nobody	pub byok_device::runtimes::Consent::Nobody	all	-
+byok-device	byok_device::runtimes::Consent::Only	variant	Only	pub byok_device::runtimes::Consent::Only(alloc::collections::btree::set::BTreeSet<byok_kernel::ids::Executor>)	all	-
+byok-device	byok_device::runtimes::Consent::covers	method	covers	pub fn byok_device::runtimes::Consent::covers(&self, &byok_kernel::ids::Executor) -> bool	all	-
 byok-device	byok_device::runtimes::Refusal	struct	Refusal	pub struct byok_device::runtimes::Refusal	all	-
 byok-device	byok_device::runtimes::Refusal::cause	field	cause	pub byok_device::runtimes::Refusal::cause: core::option::Option<byok_wire::v9::common::RuntimeUnavailableCause>	all	-
 byok-device	byok_device::runtimes::Refusal::code	field	code	pub byok_device::runtimes::Refusal::code: core::option::Option<byok_wire::v9::lifecycle::DeclineCode>	all	-
@@ -3610,7 +3641,9 @@ byok-device	byok_device::runtimes::Runtimes::resolve_search_tool	method	resolve_
 byok-device	byok_device::runtimes::Runtimes::scan	method	scan	pub async fn byok_device::runtimes::Runtimes::scan(&self, &byok_device::home::Homes, alloc::collections::btree::map::BTreeMap<std::ffi::os_str::OsString, std::ffi::os_str::OsString>, bool) -> core::io::error::Result<byok_device::runtimes::Scan>	all	-
 byok-device	byok_device::runtimes::Runtimes::search_tool	method	search_tool	pub async fn byok_device::runtimes::Runtimes::search_tool(&self, &byok_runtime::Descriptor, bool, core::option::Option<alloc::sync::Arc<dyn byok_device::gateway::Permission>>) -> core::result::Result<core::option::Option<alloc::sync::Arc<byok_device::search::SearchPoolTools>>, byok_device::runtimes::Refusal>	all	-
 byok-device	byok_device::runtimes::Runtimes::with_accounts	method	with_accounts	pub fn byok_device::runtimes::Runtimes::with_accounts(self, alloc::sync::Arc<byok_device::accounts::Accounts>) -> Self	all	-
+byok-device	byok_device::runtimes::Runtimes::with_consent	method	with_consent	pub fn byok_device::runtimes::Runtimes::with_consent(self, tokio::sync::watch::Receiver<byok_device::runtimes::Consent>) -> Self	all	-
 byok-device	byok_device::runtimes::Runtimes::with_device_accounts	method	with_device_accounts	pub fn byok_device::runtimes::Runtimes::with_device_accounts(self, &byok_device::home::Homes) -> core::result::Result<Self, byok_device::accounts::AccountError>	all	-
+byok-device	byok_device::runtimes::Runtimes::with_own_rules	method	with_own_rules	pub fn byok_device::runtimes::Runtimes::with_own_rules(self, alloc::collections::btree::set::BTreeSet<byok_kernel::ids::Executor>) -> Self	all	-
 byok-device	byok_device::runtimes::Runtimes::with_search	method	with_search	pub fn byok_device::runtimes::Runtimes::with_search(self, alloc::sync::Arc<byok_device::search::Search>) -> Self	all	-
 byok-device	byok_device::runtimes::Scan	struct	Scan	pub struct byok_device::runtimes::Scan	all	-
 byok-device	byok_device::runtimes::Scan::unavailable	field	unavailable	pub byok_device::runtimes::Scan::unavailable: alloc::vec::Vec<byok_wire::v9::conn::UnavailableHarness>	all	-
@@ -3898,6 +3931,7 @@ byok-device	byok_device::workspaces::AgentWorkspaces::new	method	new	pub fn byok
 byok-device	byok_device::workspaces::HomeUse	struct	HomeUse	pub struct byok_device::workspaces::HomeUse	all	-
 byok-device	byok_device::workspaces::HomeUse::is_reader	field	is_reader	pub byok_device::workspaces::HomeUse::is_reader: bool	all	-
 byok-device	byok_device::workspaces::HomeUse::memory	field	memory	pub byok_device::workspaces::HomeUse::memory: core::option::Option<byok_device::memory::MemoryAccess>	all	-
+byok-device	byok_device::workspaces::HomeUse::project	field	project	pub byok_device::workspaces::HomeUse::project: core::option::Option<alloc::string::String>	all	-
 byok-device	byok_device::workspaces::HomeUse::resume	field	resume	pub byok_device::workspaces::HomeUse::resume: core::option::Option<byok_runtime::SessionRef>	all	-
 byok-device	byok_device::workspaces::Place	struct	Place	pub struct byok_device::workspaces::Place	all	-
 byok-device	byok_device::workspaces::Place::home	field	home	pub byok_device::workspaces::Place::home: std::path::PathBuf	all	-
@@ -5380,6 +5414,7 @@ byok-runtime	byok_runtime::Descriptor::id	field	id	pub byok_runtime::Descriptor:
 byok-runtime	byok_runtime::Descriptor::images	field	images	pub byok_runtime::Descriptor::images: bool	all	-
 byok-runtime	byok_runtime::Descriptor::instructions	field	instructions	pub byok_runtime::Descriptor::instructions: bool	all	-
 byok-runtime	byok_runtime::Descriptor::mcp_servers	field	mcp_servers	pub byok_runtime::Descriptor::mcp_servers: bool	all	-
+byok-runtime	byok_runtime::Descriptor::only_without_asking	field	only_without_asking	pub byok_runtime::Descriptor::only_without_asking: bool	all	-
 byok-runtime	byok_runtime::Descriptor::prepare_input	field	prepare_input	pub byok_runtime::Descriptor::prepare_input: bool	all	-
 byok-runtime	byok_runtime::Descriptor::provider	field	provider	pub byok_runtime::Descriptor::provider: bool	all	-
 byok-runtime	byok_runtime::Descriptor::provider_key	field	provider_key	pub byok_runtime::Descriptor::provider_key: bool	all	-
@@ -5534,6 +5569,7 @@ byok-runtime	byok_runtime::Provider::cache_retention	field	cache_retention	pub b
 byok-runtime	byok_runtime::Provider::check_ca_cert	method	check_ca_cert	pub fn byok_runtime::Provider::check_ca_cert(&self) -> core::result::Result<(), &'static str>	all	-
 byok-runtime	byok_runtime::Provider::check_headers	method	check_headers	pub fn byok_runtime::Provider::check_headers(&self, core::option::Option<&byok_runtime::ProviderKey>) -> core::result::Result<(), &'static str>	all	-
 byok-runtime	byok_runtime::Provider::check_secrets	method	check_secrets	pub fn byok_runtime::Provider::check_secrets<'a>(&self, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> core::result::Result<(), &'static str>	all	-
+byok-runtime	byok_runtime::Provider::check_temperature	method	check_temperature	pub fn byok_runtime::Provider::check_temperature(&self) -> core::result::Result<(), &'static str>	all	-
 byok-runtime	byok_runtime::Provider::context_tokens	field	context_tokens	pub byok_runtime::Provider::context_tokens: u64	all	-
 byok-runtime	byok_runtime::Provider::headers	field	headers	pub byok_runtime::Provider::headers: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>	all	-
 byok-runtime	byok_runtime::Provider::is_lan_host	method	is_lan_host	pub fn byok_runtime::Provider::is_lan_host(&str) -> bool	all	-
@@ -5541,6 +5577,7 @@ byok-runtime	byok_runtime::Provider::model	field	model	pub byok_runtime::Provide
 byok-runtime	byok_runtime::Provider::output_tokens	field	output_tokens	pub byok_runtime::Provider::output_tokens: u64	all	-
 byok-runtime	byok_runtime::Provider::plan	field	plan	pub byok_runtime::Provider::plan: core::option::Option<alloc::string::String>	all	-
 byok-runtime	byok_runtime::Provider::protocol	field	protocol	pub byok_runtime::Provider::protocol: byok_runtime::Protocol	all	-
+byok-runtime	byok_runtime::Provider::temperature	field	temperature	pub byok_runtime::Provider::temperature: core::option::Option<f64>	all	-
 byok-runtime	byok_runtime::Provider::vendor	field	vendor	pub byok_runtime::Provider::vendor: core::option::Option<alloc::string::String>	all	-
 byok-runtime	byok_runtime::ProviderAccess	enum	ProviderAccess	pub enum byok_runtime::ProviderAccess	all	-
 byok-runtime	byok_runtime::ProviderAccess::Api	variant	Api	pub byok_runtime::ProviderAccess::Api	all	-
@@ -5732,6 +5769,7 @@ byok-runtime	byok_runtime::Verdict	enum	Verdict	pub enum byok_runtime::Verdict	a
 byok-runtime	byok_runtime::Verdict::Allow	variant	Allow	pub byok_runtime::Verdict::Allow	all	-
 byok-runtime	byok_runtime::Verdict::Deny	variant	Deny	pub byok_runtime::Verdict::Deny	all	-
 byok-runtime	byok_runtime::Verdict::Deny::reason	field	reason	pub byok_runtime::Verdict::Deny::reason: alloc::string::String	all	-
+byok-runtime	byok_runtime::WITHOUT_ASKING	constant	WITHOUT_ASKING	pub const byok_runtime::WITHOUT_ASKING: &str	all	-
 byok-runtime	byok_runtime::WebSearch	struct	WebSearch	pub struct byok_runtime::WebSearch	all	-
 byok-runtime	byok_runtime::WebSearch::credential_slots	method	credential_slots	pub fn byok_runtime::WebSearch::credential_slots(&self) -> alloc::vec::Vec<(alloc::string::String, bool)>	all	-
 byok-runtime	byok_runtime::WebSearch::max_searches	field	max_searches	pub byok_runtime::WebSearch::max_searches: core::option::Option<u32>	all	-

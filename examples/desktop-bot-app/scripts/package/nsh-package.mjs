@@ -17,7 +17,7 @@ import { bundleHost, hostLicenseInventory, seaNodeLicense } from './bundle-host.
 import { checkNshTsxLicenses, checkRustLicenses, licenseReport } from './license-gate.mjs';
 import { auditLinuxLinks, buildAppImage, buildDeb, stageLinuxInstall } from './nsh-linux.mjs';
 import { finishMac, finishWindows, injectHost, verifyKoffi } from './nsh-sign.mjs';
-import { noticesText } from './notices.mjs';
+import { noticeHeading, noticesText } from './notices.mjs';
 import { embeddedNshPackageNotices, embeddedRustNotices } from './rust-embedded-notices.mjs';
 
 const TARGETS = { darwin: 'macos', win32: 'windows', linux: 'linux' };
@@ -153,7 +153,7 @@ async function assemble({ root, config, target, platform, signing, runtime, runt
   console.log(table);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### NSH Mixed Host licenses ${target}\n\n${table}\n\n`);
   if (refused.length > 0) {
-    throw new Error(`License gate: refused Host npm packages: ${refused.map(pkg => `${pkg.name}@${pkg.version} ${JSON.stringify(pkg.license)}`).join(', ')}`);
+    throw new Error(`License gate: refused Host npm packages: ${refused.map(pkg => `${noticeHeading(pkg)} ${JSON.stringify(pkg.license)}`).join(', ')}`);
   }
   const systemLibraries = platform === 'linux' ? auditLinuxLinks([runner, path.join(stage, 'host')], run) : [];
   const hostDir = path.relative(root, stage).split(path.sep).join('/');
