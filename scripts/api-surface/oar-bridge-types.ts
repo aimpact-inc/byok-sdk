@@ -4,9 +4,9 @@ import type { buildRuntimeEnvironment } from '../../packages/worker/src/runtime/
 import type { CodexProjection, CodexRecord } from '../../packages/worker/src/adapters/codex/projection.js';
 import type * as NpmCodexDriver from '../../packages/worker/src/adapters/codex/npm-driver.js';
 import type { RuntimeInputOptions } from '../../packages/runtime/src/types.js';
+import type { RuntimeFailureClass } from '../../packages/runtime/src/runtime-contract/types.js';
 import type * as AcpTypes from '../../packages/worker/src/adapters/acp-types.js';
 import type * as OarStartErrors from '../../packages/worker/src/adapters/runtime-start-failure.js';
-import type { RuntimeFailureClass } from '../../packages/wire/src/index.js';
 import type { ClaudeStreamSessionOptions } from '../../packages/worker/src/adapters/claude/stream-session.js';
 import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/runtime/src/runtime/runtime-reader-types.js';
 import type { RawDshSession } from '../../packages/worker/src/adapters/dsh/npm-driver.js';

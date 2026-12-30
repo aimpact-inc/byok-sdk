@@ -9,6 +9,7 @@ import {
   type AgentMessagePublishPlainPayload,
   type AgentRef,
   type Envelope,
+  type UnrecognizedToken,
   createEnvelope,
   pairDeviceDigest,
 } from '@byok-sdk/wire';
@@ -56,7 +57,7 @@ const event = (eventId: string, cursor = 1, payload: unknown = { text: 'event' }
   agentRef: AGENT, sessionRef: 'session', policyRevision: 'policy', eventId, cursor, payload: payload as never, contentHash: SHA, byteCount: 16,
 });
 async function refusedSteer(attempt: string, steerMessageId: string, reason = 'turn_over', id?: string): Promise<Envelope> {
-  return { ...about('task.steer_refused', attempt, { steerMessageId, reason }), id: id ?? await steerRefusalEnvelopeId(steerMessageId) } as Envelope;
+  return { ...about('task.steer_refused', attempt, { steerMessageId, reason: reason as UnrecognizedToken }), id: id ?? await steerRefusalEnvelopeId(steerMessageId) } as Envelope;
 }
 const types = (poll: Poll) => poll.body.events.map(({ type }) => type);
 

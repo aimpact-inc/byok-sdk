@@ -19,6 +19,7 @@ import {
   type SkillId as WireSkillId,
   type TaskDeclineCode as WireTaskDeclineCode,
   type TaskFailure as WireTaskFailure,
+  type UnrecognizedToken,
   type TerminalProjectionSelection as WireTerminalProjectionSelection,
   TerminalProjectionSelectionSchema,
 } from '@byok-sdk/wire';
@@ -322,14 +323,14 @@ describe('runtime contract wire parity and device offer mapping', () => {
     expectTypeOf<ExecutionTarget>().toEqualTypeOf<WireExecutionTarget>();
     expectTypeOf<AgentEvent>().toEqualTypeOf<WireAgentEvent>();
     expectTypeOf<HarnessTodoTool>().toEqualTypeOf<WireHarnessTodoTool>();
-    expectTypeOf<RuntimeFailureClass>().toEqualTypeOf<WireRuntimeFailureClass>();
+    expectTypeOf<Exclude<RuntimeFailureClass, 'quota'>>().toEqualTypeOf<WireRuntimeFailureClass>();
     expectTypeOf<RuntimeQuotaScope>().toEqualTypeOf<WireRuntimeQuotaScope>();
     expectTypeOf<TaskFailure>().toExtend<WireTaskFailure>();
-    expectTypeOf<RuntimeUnavailableCause>().toEqualTypeOf<WireRuntimeUnavailableCause>();
+    expectTypeOf<RuntimeUnavailableCause | UnrecognizedToken>().toEqualTypeOf<WireRuntimeUnavailableCause>();
     expectTypeOf<RuntimeVersionPolicyProjection>().toEqualTypeOf<WireRuntimeVersionPolicyProjection>();
     expectTypeOf<PreparedAgentMemoryMode>().toEqualTypeOf<WirePreparedAgentMemoryMode>();
     expectTypeOf<TerminalProjectionSelection>().toEqualTypeOf<WireTerminalProjectionSelection>();
-    expectTypeOf<TaskDeclineCode>().toEqualTypeOf<WireTaskDeclineCode>();
+    expectTypeOf<TaskDeclineCode | UnrecognizedToken>().toEqualTypeOf<WireTaskDeclineCode>();
   });
 
   it('bounds failure reasons identically to protocol boundFailureReason', () => {

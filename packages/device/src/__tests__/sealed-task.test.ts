@@ -57,24 +57,37 @@ class GatedKeyring implements SealedScopeKeyring {
 }
 
 describe('SealedTasks input', () => {
-  it('declines an offer whose sender is certain with sealed_key_unavailable when it holds no key to open it', async () => {
-    const keyring = new GatedKeyring();
+  async function sealedInput(keyring: GatedKeyring, categories: TaskSealing['categories'], plaintext: Parameters<typeof sealParts>[0]['plaintext']) {
     const blobs = { download: async () => { throw new Error('unused'); }, upload: async () => { throw new Error('unused'); } };
     const agentRef = freshTestAgentRef();
-    const sealing = { scopeId: 'scope-a', epoch: 1, categories: ['task-input' as const] };
+    const sealing = { scopeId: 'scope-a', epoch: 1, categories };
     const { header, ciphertext } = await sealParts({
       scopeKey: keyring.scopeKey, scope: { id: 'scope-a', epoch: 1 }, chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` }, sender: SIGNER,
-      category: 'task-input', plaintext: { instruction: 'sealed instruction' }, maxContentLength: 1024,
+      category: 'task-input', plaintext, maxContentLength: 1024,
       binding: { tenantId: 'tenant-test', family: 'task.offer', direction: 'server-to-daemon', identity: { taskId: 'no-key' }, deviceId: 'dev_1',
         agentRef: { agentId: agentRef.agentId, profileRevision: agentRef.profileRevision }, categories: sealing.categories, notAfter: null },
     });
     const offer = createEnvelope('task.offer', {
       target: { lane: 'auto' }, agentRef, ...FRESH_OFFER, sealing, sealed: { ...header, ciphertext: Buffer.from(ciphertext).toString('base64url') },
     } as never, { taskId: 'no-key', seq: 1 });
-    const open = () => new SealedTasks({ keyring, tenantId: 'tenant-test', deviceId: 'dev_1', blobs }).openOffer(offer);
+    return () => new SealedTasks({ keyring, tenantId: 'tenant-test', deviceId: 'dev_1', blobs }).openOffer(offer);
+  }
+
+  it('declines an offer whose sender is certain with sealed_key_unavailable when it holds no key to open it', async () => {
+    const keyring = new GatedKeyring();
+    const open = await sealedInput(keyring, ['task-input'], { instruction: 'sealed instruction' });
     expect(await open()).toMatchObject({ ok: true, offer: { payload: { instruction: 'sealed instruction' } } });
     keyring.noOpeningKey = true;
     expect(await open()).toEqual({ ok: false, code: 'sealed_key_unavailable' });
+  });
+
+  it('checks the content of an offer before the key that seals its output', async () => {
+    const keyring = new GatedKeyring();
+    keyring.lost = true;
+    const instruction = 'sealed instruction';
+    expect(await (await sealedInput(keyring, ['task-input', 'task-output'], { instruction }))()).toEqual({ ok: false, code: 'sealed_key_unavailable' });
+    expect(await (await sealedInput(keyring, ['task-input', 'task-output'], { instruction, foreign: true }))()).toEqual({ ok: false, code: 'sealed_open_failed' });
+    expect(await (await sealedInput(keyring, ['task-input', 'task-output'], { instruction: 1 }))()).toEqual({ ok: false, code: 'sealed_open_failed' });
   });
 });
 
