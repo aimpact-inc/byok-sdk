@@ -21,15 +21,16 @@ import {
 import {
   type AgentId,
   type AttemptId,
+  type Digest,
   type InstallationId,
   type Lane,
   type RunId,
 } from './ids.js';
+import type { Keep } from './retention.js';
 
 export const MAX_RUN_TIME = 9_223_372_036_854_775_807n;
 const MAX_U64 = 18_446_744_073_709_551_615n;
 const MAX_U32 = 4_294_967_295;
-export const MIN_RUN_KEEP_MS = 7n * 24n * 60n * 60n * 1000n;
 
 export type Home =
   | { readonly access: 'writer' }
@@ -61,7 +62,7 @@ export interface Submission {
 }
 
 export type Conclusion =
-  | { readonly kind: 'completed'; readonly result: string }
+  | { readonly kind: 'completed'; readonly result: Digest }
   | { readonly kind: 'failed'; readonly reason: string }
   | { readonly kind: 'declined'; readonly reason: string }
   | { readonly kind: 'cancelled'; readonly reason: string | null }
@@ -82,7 +83,7 @@ export interface Run {
   readonly attempts: number;
   readonly phase: Phase;
   readonly ended: bigint | null;
-  readonly forgotten: string | null;
+  readonly forgotten: Digest | null;
 }
 
 export interface Queue {
@@ -485,19 +486,15 @@ function withoutReason(phase: Phase): Phase {
 }
 
 /** Returns the run marked with forgotten content digest once retention expires, or `null`. */
-export function forgetRun(run: Run, content: string, keepMs: bigint, now: bigint): Run | null {
+export function forgetRun(run: Run, content: Digest, keep: Keep, now: bigint): Run | null {
   assertU64(now, 'now');
-  assertU64(keepMs, 'keepMs');
-  if (keepMs < MIN_RUN_KEEP_MS) {
-    throw new RangeError(`keepMs (${keepMs}) must be at least ${MIN_RUN_KEEP_MS} ms (7 days)`);
-  }
   if (run.ended === null) return null;
   assertU64(run.ended, 'run.ended');
-  return saturatingAddU64(run.ended, keepMs) <= now ? forgetEndedRun(run, content) : null;
+  return saturatingAddU64(run.ended, keep) <= now ? forgetEndedRun(run, content) : null;
 }
 
 /** Like {@link forgetRun}, but at any time after the end: a user asked for it. */
-export function forgetEndedRun(run: Run, content: string): Run | null {
+export function forgetEndedRun(run: Run, content: Digest): Run | null {
   return run.ended === null || run.forgotten !== null
     ? null
     : { ...run, phase: withoutReason(run.phase), forgotten: content };
@@ -547,7 +544,7 @@ export function deserializeRun(body: string): Run {
       | { phase: 'waiting'; until: string | number }
       | { phase: 'ended'; conclusion: Conclusion };
     ended: string | number | null;
-    forgotten: string | null;
+    forgotten: Digest | null;
   };
   return {
     submission: {

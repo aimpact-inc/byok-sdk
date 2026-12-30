@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
 import {
   type AttemptId,
+  DEFAULT_KEEP,
   type InstallationId,
   type Queue,
   type QueueKey,
@@ -16,12 +17,15 @@ import {
   type TenantId,
   attemptId,
   contentHash,
+  digest,
   installationId,
+  keep,
   runId,
   runQueueKey,
   tenantId,
 } from '@byok-sdk/kernel';
 import { reportRun, runAttemptId } from '@byok-sdk/kernel/internal';
+import { forgetRunStep } from '@byok-sdk/store/internal';
 import {
   type CoreStores,
   type Delivery,
@@ -38,7 +42,6 @@ import {
   StoreNotRegisteredError,
   StoreNulByteError,
   executeRunStep,
-  forgetRunStep,
   reportRunStep,
   submitRunStep,
   tellExtensionRow,
@@ -372,7 +375,7 @@ export function runRunStoreConformance(
     }, 60_000);
 
     it('forgets every run.json retention case identically through forgetRunStep()', async () => {
-      const digest = `sha256:${createHash('sha256').update('forget-req-body').digest('hex')}`;
+      const requested = `sha256:${createHash('sha256').update('forget-req-body').digest('hex')}`;
       const problems: string[] = [];
       for (const [index, entry] of table.forgets.entries()) {
         const tenant = tenantId(`run-forget-${index}`);
@@ -383,7 +386,7 @@ export function runRunStoreConformance(
           attempts: 1,
           phase: entry.ended === null
             ? { phase: 'offered' }
-            : { phase: 'ended', conclusion: { kind: 'completed', result: 'digest-a' } },
+            : { phase: 'ended', conclusion: { kind: 'completed', result: digest('digest-a') } },
           ended: entry.ended,
           forgotten: entry.forgotten,
         };
@@ -396,7 +399,7 @@ export function runRunStoreConformance(
           handle.store,
           tenant,
           run.submission.id,
-          entry.keep,
+          keep(entry.keep),
           entry.now,
         );
         const after = await handle.store.loadRun(tenant, run.submission.id);
@@ -405,8 +408,8 @@ export function runRunStoreConformance(
           if (forgot || after?.forgotten !== entry.forgotten) {
             problems.push(`forget ${index}: expected no-op, got forgot=${forgot} forgotten=${String(after?.forgotten)}`);
           }
-        } else if (!forgot || after?.forgotten !== digest || req !== null) {
-          problems.push(`forget ${index}: expected forgotten=${digest} + request deleted, got forgot=${forgot} forgotten=${String(after?.forgotten)} req=${String(req)}`);
+        } else if (!forgot || after?.forgotten !== requested || req !== null) {
+          problems.push(`forget ${index}: expected forgotten=${requested} + request deleted, got forgot=${forgot} forgotten=${String(after?.forgotten)} req=${String(req)}`);
         }
       }
       expect(problems).toEqual([]);
@@ -571,7 +574,7 @@ export function runRunStoreConformance(
 
       expect(await executeRunStep(handle.store, tenant, submission.id, { type: 'cancel', reason: 'owner' }, 200n)).toBe('committed');
       await reportRunStep(handle.store, tenant, attempt, { type: 'settle', by: installation, executor: null, report: { kind: 'cancelled' } }, 300n);
-      expect(await forgetRunStep(handle.store, tenant, submission.id, 604_800_000n, 604_800_300n)).toBe(true);
+      expect(await forgetRunStep(handle.store, tenant, submission.id, DEFAULT_KEEP, 604_800_300n)).toBe(true);
       expect(await all()).toEqual(messages.slice(3));
       await handle.store.dropAcknowledged(tenant, installation, 5);
       expect(await all()).toEqual([]);
@@ -641,9 +644,9 @@ export function runRunStoreConformance(
         await executeRunStep(handle.store, tenant, runId(id), { type: 'retire', cause: 'device_revoked' }, 200n);
       }
       expect(await references()).toBe(2);
-      expect(await forgetRunStep(handle.store, tenant, runId('held-1'), 604_800_000n, 604_800_200n)).toBe(true);
+      expect(await forgetRunStep(handle.store, tenant, runId('held-1'), DEFAULT_KEEP, 604_800_200n)).toBe(true);
       expect(await references()).toBe(1);
-      expect(await forgetRunStep(handle.store, tenant, runId('held-2'), 604_800_000n, 604_800_200n)).toBe(true);
+      expect(await forgetRunStep(handle.store, tenant, runId('held-2'), DEFAULT_KEEP, 604_800_200n)).toBe(true);
       expect(await references()).toBe(0);
     });
 
@@ -678,7 +681,7 @@ export function runRunStoreConformance(
       });
       expect(await references()).toEqual([2, 2]);
       await executeRunStep(handle.store, tenant, submission.id, { type: 'retire', cause: 'device_revoked' }, 200n);
-      expect(await forgetRunStep(handle.store, tenant, submission.id, 604_800_000n, 604_800_200n)).toBe(true);
+      expect(await forgetRunStep(handle.store, tenant, submission.id, DEFAULT_KEEP, 604_800_200n)).toBe(true);
       expect(await references()).toEqual([1, 1]);
 
       await handle.store.writeRows(tenant, { rows: [turn(3, [second])] });

@@ -7,14 +7,14 @@
  */
 
 import { sha256Hex } from './execution-core/canonical.js';
-import type { AgentId, AttemptId, Executor, InstallationId, RunId } from './ids.js';
+import type { AgentId, AttemptId, Digest, Executor, InstallationId, RunId } from './ids.js';
 
 /** The most commits that can follow an offer: claim, start, cancel, settle. */
 export const MAX_COMMITS = 4;
 
 /** The terminal statement of an installation. */
 export type Report =
-  | { readonly kind: 'completed'; readonly result: string }
+  | { readonly kind: 'completed'; readonly result: Digest }
   | { readonly kind: 'failed'; readonly reason: string; readonly retryable: boolean }
   | { readonly kind: 'declined'; readonly reason: string; readonly retryable: boolean }
   | { readonly kind: 'cancelled' }
@@ -61,7 +61,7 @@ export interface Attempt {
 
 /** The outcome that every reader sees. Once present it never changes. */
 export type Outcome =
-  | { readonly status: 'completed'; readonly result: string }
+  | { readonly status: 'completed'; readonly result: Digest }
   | { readonly status: 'failed'; readonly reason: string; readonly retryable: boolean }
   | { readonly status: 'cancelled'; readonly reason: string | null };
 

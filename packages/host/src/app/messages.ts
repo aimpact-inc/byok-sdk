@@ -7,7 +7,6 @@
 import { type AttemptId, type Executor, attemptId, executor, isCoreConflictError, isCoreError, runConclusion } from '@byok-sdk/kernel';
 import type { Refusal as ApprovalRefusal } from '@byok-sdk/kernel/approval';
 import { type Attempt, type AttemptAdmission, type Command, admits_calls, admits_output, decide, forgottenReport } from '@byok-sdk/kernel/attempt';
-import { sha256Hex } from '@byok-sdk/kernel/internal';
 import type { Refusal } from '@byok-sdk/kernel/run';
 import {
   type ActivityBounds,
@@ -471,14 +470,12 @@ function offerAllowsExecutor(target: ExecutionTarget, { id }: ClaimedExecutor): 
 async function settled(deps: MessagesDeps, caller: Caller, attempt: Attempt, envelope: DeviceTerminal['envelope']): Promise<Command> {
   const { tenant, installation } = caller;
   const { payload } = envelope;
-  const said = reportOf(envelope);
   const echoed = envelope.type === 'task.decline' ? undefined : envelope.payload.executor;
   const command: Command = {
     type: 'settle',
     by: installation,
     executor: echoed === undefined ? null : executorOf(echoed.id),
-    // The digest stays when the content of the run goes.
-    report: said.kind === 'completed' ? { kind: 'completed', result: `sha256:${sha256Hex(said.result)}` } : said,
+    report: reportOf(envelope),
   };
   const recovery = envelope.type === 'task.fail' ? envelope.payload.recovery : undefined;
   if (recovery !== undefined && envelope.type === 'task.fail'

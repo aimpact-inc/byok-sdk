@@ -85,7 +85,7 @@ function toRecord(row: DeviceRow): DeviceRecord {
   return {
     tenantId: row.tenant_id as TenantId,
     productId: row.product_id,
-    deviceId: row.device_id,
+    deviceId: row.device_id as InstallationId,
     deviceName: row.device_name,
     devicePublicKey: row.device_public_key,
     proofKeyId: row.proof_key_id,

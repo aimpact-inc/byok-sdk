@@ -81,7 +81,7 @@ async function fixture(pool: ByokPool): Promise<Fixture> {
       const tenantBrand = tenantId(tenant);
       await devices.register(tenantBrand, {
         productId: PRODUCT,
-        deviceId,
+        deviceId: installationId(deviceId),
         deviceName: deviceId,
         devicePublicKey: `${deviceId}-public-key`,
         proofKeyId: 'identity',
@@ -199,7 +199,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
       const tenant = tenantId('tenant-revoke-race');
       const devices = new PostgresDeviceDirectory(scope.pool, createMutableClock());
       const registration = {
-        productId: 'p', deviceId: 'dev-race', deviceName: 'Race', devicePublicKey: 'k',
+        productId: 'p', deviceId: installationId('dev-race'), deviceName: 'Race', devicePublicKey: 'k',
         proofKeyId: 'proof-1', proofKeyEpoch: 1, expectedDeviceDigest: null,
       };
       await devices.register(tenant, registration);
@@ -277,7 +277,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
 
       await devices.register(TENANT_A, {
         productId: PRODUCT,
-        deviceId: 'second-device',
+        deviceId: installationId('second-device'),
         deviceName: 'second-device',
         devicePublicKey: 'second-device-public-key',
         proofKeyId: 'identity',
@@ -318,7 +318,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
       // supersession of itself: the row is replaced, nothing is superseded.
       await devices.register(TENANT_A, {
         productId: PRODUCT,
-        deviceId: 'stable-device',
+        deviceId: installationId('stable-device'),
         deviceName: 'stable-device',
         devicePublicKey: 'stable-device-rotated-key',
         proofKeyId: 'identity',

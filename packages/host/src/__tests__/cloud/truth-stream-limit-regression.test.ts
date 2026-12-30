@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store/internal';
 import { deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,7 +74,7 @@ describe('truth PUT raw streaming byte ceiling (F03-1)', () => {
       truthObjectDownloads: { getDownloadUrl: async () => undefined },
     });
     await composition.stores.devices.register(TENANT, {
-      productId: 'product-a', deviceId: 'device-a', deviceName: 'test',
+      productId: 'product-a', deviceId: installationId('device-a'), deviceName: 'test',
       devicePublicKey: keys.publicKey.export({ format: 'jwk' }).x!,
       proofKeyId: 'identity', proofKeyEpoch: 0,
       expectedDeviceDigest: null,

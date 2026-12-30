@@ -2248,7 +2248,7 @@ export declare function prependAgentMemoryGuidance(instruction: string): string;
 // ==== @byok-sdk/device dist/daemon/observer.d.ts ====
 import type { RetentionClassId, RetentionTrigger, SweepReport } from './retention/registry.js';
 import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/runtime';
-import { type TaskState } from '@byok-sdk/kernel';
+import { type TaskState } from './task-state.js';
 import { type AgentEvent, type BlobRef, type OfferAdmissionTimings } from '@byok-sdk/wire';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { ExecutionRecord } from './execution-record.js';
@@ -2868,6 +2868,11 @@ export interface DaemonTaskSettlement {
     readonly delivery: 'accepted' | 'rejected' | 'not-required';
     readonly disposal: 'disposed' | 'failed' | 'none';
 }
+// ==== @byok-sdk/device dist/daemon/task-state.d.ts ====
+// support
+export declare const TASK_STATES: readonly ['Offered', 'Claimed', 'Running', 'AwaitApproval', 'Complete', 'Failed', 'Cancelled'];
+// support
+export type TaskState = (typeof TASK_STATES)[number];
 // ==== @byok-sdk/device dist/daemon/toolset-registry.d.ts ====
 import { type ToolsetId } from '@byok-sdk/wire';
 import { type HostReservedToolsetConfig, type HostReservedToolsetServerConfig, type McpToolsetConfig, type McpToolsetConnectionRef, type McpToolsetConnectionResolver, type McpToolsetObservation, type McpToolsetRegistryStatus, type McpToolsetReloadReceipt } from '@byok-sdk/runtime';

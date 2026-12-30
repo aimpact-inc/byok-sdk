@@ -117,7 +117,7 @@ describeSqlite('SQLite RunStore', () => {
     const stores = createSqliteEmbeddedStores({ path }, { clock: createMutableClock(), crypto: createWebCrypto() });
     await stores.cloud.devices.register(tenant, {
       productId: 'fault',
-      deviceId: 'dev-1',
+      deviceId: installationId('dev-1'),
       deviceName: 'Fault device',
       devicePublicKey: 'public-key',
       proofKeyId: 'proof-1',

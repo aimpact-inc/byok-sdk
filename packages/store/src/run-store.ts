@@ -24,7 +24,7 @@ import type {
 } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
 import type { Command, Refusal } from '@byok-sdk/kernel/run';
-import { forgetEndedRun, forgetRun, runQueueKey, submitRun } from '@byok-sdk/kernel';
+import { type Digest, type Keep, digest, forgetEndedRun, forgetRun, runQueueKey, submitRun } from '@byok-sdk/kernel';
 import { decideRun, reportRun, sameRunSubmission } from '@byok-sdk/kernel/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 
@@ -497,9 +497,9 @@ async function createRunChange(
 }
 
 /** What stays of a request when its content goes, as `sha256:<hex>`. */
-export async function requestDigest(content: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
-  return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+export async function requestDigest(content: string): Promise<Digest> {
+  const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+  return digest(`sha256:${Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')}`);
 }
 
 async function hasRequestContent(
@@ -656,18 +656,18 @@ export function reportRunStep(
 }
 
 /**
- * Lets go of the content of a run that ended at least `keepMs` ago, with the changes of `rows`. They
+ * Lets go of the content of a run that ended at least `keep` ago, with the changes of `rows`. They
  * are read again after a lost race. Returns whether something was written.
  */
 export function forgetRunStep(
   store: RunStore,
   tenant: TenantId,
   runId: RunId,
-  keepMs: bigint,
+  keep: Keep,
   now: bigint,
   rows?: (run: Run) => Promise<readonly RowChange[]>,
 ): Promise<boolean> {
-  return forgetStep(store, tenant, runId, (run, content) => forgetRun(run, content, keepMs, now), rows);
+  return forgetStep(store, tenant, runId, (run, content) => forgetRun(run, content, keep, now), rows);
 }
 
 /** Like {@link forgetRunStep}, but at any time after the end of the run. */
@@ -684,7 +684,7 @@ async function forgetStep(
   store: RunStore,
   tenant: TenantId,
   runId: RunId,
-  forget: (run: Run, content: string) => Run | null,
+  forget: (run: Run, content: Digest) => Run | null,
   rows: (run: Run) => Promise<readonly RowChange[]> = async () => [],
 ): Promise<boolean> {
   for (let attempt = 0; attempt < RUN_STORE_MAX_CONFLICTS; attempt += 1) {

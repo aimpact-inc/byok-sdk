@@ -426,7 +426,7 @@ export interface UploadInputImage {
     readonly contentType: InputImageBlobRef['mediaType'];
 }
 // ==== @byok-sdk/host dist/embedded.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
+import { type TenantId } from '@byok-sdk/kernel';
 import type { MaintenanceReport, PairingCodeInfo, RateLimiterOptions, RunStore } from '@byok-sdk/store';
 import { type InputImageBlobRef } from '@byok-sdk/wire';
 import { type Waking } from './alarm.js';
@@ -984,7 +984,7 @@ export type PayloadOf<T extends Envelope['type']> = Extract<Envelope, {
 import { type AgentId, type AttemptId, type Change, type InstallationId, type Run, type RunId, type TenantId } from '@byok-sdk/kernel';
 import type { Verdict } from '@byok-sdk/kernel/approval';
 import { type Attempt, type Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
-import { type Command } from '@byok-sdk/kernel/run';
+import type { Command } from '@byok-sdk/kernel/run';
 import { type AgentMessageDraftStore, type Applied, type CoreStores, type DeviceDirectory, type Due, type RowChange, type RowCheck, type RunStore, type Step as StoredStep } from '@byok-sdk/store';
 import { type AgentContentReadPayload, type AgentContentReceiptPayload, type AgentEgressReliablePayload, type AgentHomeProjectionCompletionRequest, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentRef, type BlobRef, type E2eeKeyPackageAvailablePayload, type Envelope, type InputPreparationCompletionRequest, type InputPreparationReadback, type TaskOfferPayload } from '@byok-sdk/wire';
 import { type AgentMessage, type AgentMessageConsumers } from './agent-messages.js';

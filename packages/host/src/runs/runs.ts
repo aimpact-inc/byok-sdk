@@ -7,11 +7,12 @@ import {
   type Run,
   type RunId,
   type TenantId,
+  keep,
 } from '@byok-sdk/kernel';
 import type { Verdict } from '@byok-sdk/kernel/approval';
 import { type Attempt, type Command as AttemptCommand, admits_output, withoutReasons } from '@byok-sdk/kernel/attempt';
 import { runAttemptIds } from '@byok-sdk/kernel/internal';
-import { type Command, MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
+import type { Command } from '@byok-sdk/kernel/run';
 import {
   type AgentMessageDraftStore,
   type Applied,
@@ -28,9 +29,8 @@ import {
   type RunStore,
   type Step as StoredStep,
   applyRunStep,
-  forgetRunStep,
 } from '@byok-sdk/store';
-import { forgetEndedRunStep, requestDigest, RUN_ATTEMPT_EXTENSION_AREA } from '@byok-sdk/store/internal';
+import { forgetEndedRunStep, forgetRunStep, requestDigest, RUN_ATTEMPT_EXTENSION_AREA } from '@byok-sdk/store/internal';
 import {
   type AgentContentReadPayload,
   type AgentContentReceiptPayload,
@@ -444,15 +444,15 @@ export class Runs {
    * run in the step that ended it.
    */
   async clean(keepMs: bigint, now: bigint, options: { readonly after?: Due; readonly limit?: number } = {}): Promise<Cleaned> {
-    if (keepMs < MIN_RUN_KEEP_MS) throw new RangeError(`keepMs (${keepMs}) must be at least ${MIN_RUN_KEEP_MS} (7 days)`);
+    const kept = keep(keepMs);
     const limit = options.limit ?? PAGE;
-    const ended = await this.store.ended(now - keepMs, { ...options, limit });
+    const ended = await this.store.ended(now - kept, { ...options, limit });
     const failed: Failure[] = [];
     for (const due of ended) {
       try {
         // Before the run, because nothing finds the item after it.
         await this.#board.remove(due.tenantId, due.runId);
-        await forgetRunStep(this.store, due.tenantId, due.runId, keepMs, now, (run) => this.#forgotten(due.tenantId, run));
+        await forgetRunStep(this.store, due.tenantId, due.runId, kept, now, (run) => this.#forgotten(due.tenantId, run));
       } catch (error) {
         failed.push({ due, error });
       }

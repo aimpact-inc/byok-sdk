@@ -1,7 +1,7 @@
 import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_IDS, type RetentionClassId, type RetentionTrigger } from './retention/registry.js';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
-import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
+import { TASK_STATES, type TaskState } from './task-state.js';
 import { type OutboundRefusalReason } from '@byok-sdk/wire';
 import { OUTBOUND_REFUSAL_REASONS } from '@byok-sdk/wire/internal';
 import { parseDaemonLifecycle, type DaemonLifecycle } from './daemon-lifecycle.js';

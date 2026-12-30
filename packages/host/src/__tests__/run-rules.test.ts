@@ -1,11 +1,14 @@
 import { runRunRulesConformance } from '@byok-sdk/conformance';
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_KEEP,
   type Run,
   type Submission,
   agentId,
+  digest,
   forgetRun,
   installationId,
+  keep,
   lane,
   runConclusion,
   runId,
@@ -20,7 +23,7 @@ import {
   runAttemptIds,
   runQueuedAt,
 } from '@byok-sdk/kernel/internal';
-import { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
+import { DEFAULT_RUN_RETRY, MAX_RUN_TIME } from '@byok-sdk/kernel/run';
 
 runRunRulesConformance(
   'kernel',
@@ -29,7 +32,7 @@ runRunRulesConformance(
     decide: decideRun,
     report: reportRun,
     wake: runWake,
-    forget: forgetRun,
+    forget: (run, content, keepMs, now) => forgetRun(run as Run, digest(content), keep(keepMs), now),
   },
   console.info,
 );
@@ -72,7 +75,7 @@ describe('run-decide helpers and domain bounds', () => {
 
     const ended: Run = {
       ...offered,
-      phase: { phase: 'ended', conclusion: { kind: 'completed', result: 'digest-a' } },
+      phase: { phase: 'ended', conclusion: { kind: 'completed', result: digest('digest-a') } },
       ended: 50n,
     };
     expect(runAttemptId(ended)).toBeNull();
@@ -84,7 +87,8 @@ describe('run-decide helpers and domain bounds', () => {
     expect(submitted.decision).toBe('commit');
     if (submitted.decision !== 'commit') return;
     const ended: Run = { ...submitted.change.runs[0]!, phase: { phase: 'ended', conclusion: { kind: 'expired' } }, ended: 20n };
-    expect(() => forgetRun(ended, 'digest-a', MIN_RUN_KEEP_MS - 1n, MIN_RUN_KEEP_MS + 20n)).toThrow(RangeError);
+    expect(() => keep(DEFAULT_KEEP - 1n)).toThrow(RangeError);
+    expect(() => forgetRun(ended, digest('digest-a'), DEFAULT_KEEP, -1n)).toThrow(RangeError);
     expect(() => submitRun(baseSubmission, { holder: null, last: 0n }, -1n)).toThrow(RangeError);
     expect(submitRun({ ...baseSubmission, wait: MAX_RUN_TIME }, { holder: null, last: 0n }, 0n).decision).toBe('commit');
     expect(submitRun({ ...baseSubmission, wait: MAX_RUN_TIME }, { holder: null, last: 0n }, 1n)).toEqual({

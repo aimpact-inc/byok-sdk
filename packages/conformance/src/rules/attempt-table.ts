@@ -1,9 +1,9 @@
-import type { AgentId, AttemptId, Executor, InstallationId } from '@byok-sdk/kernel';
+import type { AgentId, AttemptId, Digest, Executor, InstallationId } from '@byok-sdk/kernel';
 import { readRules } from './rules-file';
 
 /** The parts of `attempt.json`; its README in byok-rust explains them. */
 export type Report =
-  | { readonly kind: 'completed'; readonly result: string }
+  | { readonly kind: 'completed'; readonly result: Digest }
   | { readonly kind: 'failed' | 'declined'; readonly reason: string; readonly retryable: boolean }
   | { readonly kind: 'cancelled' | 'interrupted' };
 
@@ -22,7 +22,7 @@ export type Phase =
     };
 
 export type Outcome =
-  | { readonly status: 'completed'; readonly result: string }
+  | { readonly status: 'completed'; readonly result: Digest }
   | { readonly status: 'failed'; readonly reason: string; readonly retryable: boolean }
   | { readonly status: 'cancelled'; readonly reason: string | null };
 

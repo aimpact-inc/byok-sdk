@@ -73,7 +73,7 @@ export interface StoredHarnessInfo {
 export interface DeviceRecord {
   readonly tenantId: TenantId;
   readonly productId: string;
-  readonly deviceId: string;
+  readonly deviceId: InstallationId;
   readonly deviceName: string;
   /** Ed25519 public key, base64url-encoded (JWK `x` form). */
   readonly devicePublicKey: string;
@@ -107,7 +107,7 @@ export interface DeviceRecord {
 /** Everything `POST /byok/pair` knows at registration time. `tenantId` is the store's first parameter; `revoked` is the store's own to set (always `false`). */
 export interface DeviceRegistration {
   readonly productId: string;
-  readonly deviceId: string;
+  readonly deviceId: InstallationId;
   readonly deviceName: string;
   readonly devicePublicKey: string;
   readonly proofKeyId: string;
@@ -262,7 +262,7 @@ export interface PairingCodeStore {
  */
 export interface PairingEnrollmentInput {
   readonly pairingCode: string;
-  readonly deviceId: string;
+  readonly deviceId: InstallationId;
   readonly deviceName: string;
   readonly devicePublicKey: string;
   readonly proofKeyId: string;

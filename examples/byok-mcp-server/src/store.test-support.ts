@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Runs, type Work, createWebCrypto } from '@byok-sdk/host';
-import { attemptId, executor, installationId, runId, tenantId } from '@byok-sdk/kernel';
+import { attemptId, digest, executor, installationId, runId, tenantId } from '@byok-sdk/kernel';
 import type { RunStore } from '@byok-sdk/store';
 import { composeFacadeStores } from '@byok-sdk/store/sqlite';
 import type { AgentRef, HostOfferPlainPayload } from '@byok-sdk/wire';
@@ -38,7 +38,7 @@ export async function openStore(path: string, wrap: (store: RunStore) => RunStor
     maxBlobSizeBytes: 1024 * 1024, presenceTtlMs: 60_000, onRateLimited: () => undefined });
   const { devices, agentMessageDraft: drafts } = opened.cloud;
   const runs = new Runs(wrap(opened.runs), { devices, drafts, board: opened.core.board });
-  for (const deviceId of ['dev-a', 'dev-b']) {
+  for (const deviceId of ['dev-a', 'dev-b'].map(installationId)) {
     if (await devices.get(TENANT, deviceId)) continue;
     await devices.register(TENANT, { productId: 'mcp-test', deviceId, deviceName: deviceId, devicePublicKey: `${deviceId}-key`,
       proofKeyId: `${deviceId}-proof`, proofKeyEpoch: 1, expectedDeviceDigest: null });
@@ -52,7 +52,7 @@ export async function openStore(path: string, wrap: (store: RunStore) => RunStor
     claim: (run: string) => runs.report(TENANT, attemptId(`${run}.1`), { type: 'claim', by: installationId('dev-a'), executor: pi }, BigInt(Date.now())),
     /** The device says how the first attempt ended. */
     finish: (run: string, kind: 'completed' | 'cancelled' = 'completed') => runs.report(TENANT, attemptId(`${run}.1`), { type: 'settle', by: installationId('dev-a'),
-      executor: pi, report: kind === 'completed' ? { kind, result: '' } : { kind } }, BigInt(Date.now())),
+      executor: pi, report: kind === 'completed' ? { kind, result: digest('sha256:a') } : { kind } }, BigInt(Date.now())),
   };
 }
 export type OpenStore = Awaited<ReturnType<typeof openStore>>;

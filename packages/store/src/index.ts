@@ -41,7 +41,6 @@ export {
   StoreNulByteError,
   applyRunStep,
   executeRunStep,
-  forgetRunStep,
   reportRunStep,
   submitRunStep,
   tellExtensionRow,

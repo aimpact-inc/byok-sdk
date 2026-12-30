@@ -36,11 +36,6 @@ describe('Portable SDK entries under hardened QuickJS', () => {
     }
   });
 
-  test('loads the task state rules without a Node runtime', () => {
-    expect(kernel.TASK_TRANSITIONS.Offered).toEqual(['Claimed', 'Cancelled', 'Failed']);
-    expect(kernel.TASK_TRANSITIONS.Complete).toEqual([]);
-  });
-
   test('canonicalizes and hashes JSON deterministically under Policy::harden', () => {
     const canonical = kernel.canonical({ b: 2, a: 1 });
     expect(canonical).toBe('{"a":1,"b":2}');

@@ -8,7 +8,7 @@
  * self-hosted one against the same attack — which is exactly the failure this
  * slice exists to make impossible.
  */
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { type Clock } from '@byok-sdk/store';
 import { type ChallengeResponse, type PairResponse, type TokenResponse } from '@byok-sdk/wire';
 import { pairDeviceDigest } from '@byok-sdk/wire';
@@ -304,7 +304,7 @@ describe('token renewal (§6.2)', () => {
     const device = {
       tenantId: TENANT_A,
       productId: PRODUCT_ID,
-      deviceId: 'dev_atomic-nonce',
+      deviceId: installationId('dev_atomic-nonce'),
       deviceName: 'atomic-nonce',
       devicePublicKey: 'test-key',
       proofKeyId: 'identity',

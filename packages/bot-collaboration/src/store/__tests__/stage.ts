@@ -1,6 +1,6 @@
 /** One tenant with a device and a Bot, and two processes of a Host that work on it at the same time. Test data only. */
 import { Runs, type Work } from '@byok-sdk/host';
-import { type ContentHash, type InstallationId, type TenantId, attemptId, contentHash, executor, installationId, runId, tenantId } from '@byok-sdk/kernel';
+import { type ContentHash, type InstallationId, type TenantId, attemptId, contentHash, digest, executor, installationId, runId, tenantId } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand, Report } from '@byok-sdk/kernel/attempt';
 import {
   type CoreStores, type DeviceDirectory, type RowChange, type RunStore, StoreConflictError, type WakingRow, writeExtensionRows,
@@ -239,7 +239,7 @@ export class Host implements Listener {
     return this.#report(run, { type: 'claim', by: this.device, executor: CODEX }, now);
   }
 
-  ended(run: string, says: Heard | null, now = 1, report: Report = { kind: 'completed', result: 'sha256:a' }) {
+  ended(run: string, says: Heard | null, now = 1, report: Report = { kind: 'completed', result: digest('sha256:a') }) {
     this.says = says;
     return this.#report(run, { type: 'settle', by: this.device, executor: report.kind === 'declined' ? null : CODEX, report }, now);
   }

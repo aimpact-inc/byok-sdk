@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { type DeviceAssertionReplayAuthority } from '@byok-sdk/store';
 import { deviceAssertion, type DeviceAssertionClaims, taskAssertion, type TaskAssertionClaims } from '@byok-sdk/wire';
 import { CapabilityDeclarationSchema } from '@byok-sdk/wire/internal';
@@ -27,7 +27,7 @@ describe('hosted device assertion authentication', () => {
     devices = createSqliteStores(clock).cloud.devices;
     await devices.register(TENANT, {
       productId: 'product-a',
-      deviceId: 'device-a',
+      deviceId: installationId('device-a'),
       deviceName: 'connector host',
       devicePublicKey: publicJwk.x!,
       proofKeyId: 'identity',
@@ -91,7 +91,7 @@ describe('hosted device assertion authentication', () => {
     devices = createSqliteStores(clock).cloud.devices;
     await devices.register(TENANT, {
       productId: 'product-b',
-      deviceId: 'device-a',
+      deviceId: installationId('device-a'),
       deviceName: 'wrong product',
       devicePublicKey: publicJwk.x!,
       proofKeyId: 'identity',
@@ -148,7 +148,7 @@ describe('hosted task assertion authentication', () => {
     devices = createSqliteStores(clock).cloud.devices;
     await devices.register(TENANT, {
       productId: 'product-a',
-      deviceId: 'device-a',
+      deviceId: installationId('device-a'),
       deviceName: 'connector host',
       devicePublicKey: publicJwk.x!,
       proofKeyId: 'identity',

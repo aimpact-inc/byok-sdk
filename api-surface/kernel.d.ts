@@ -18,6 +18,7 @@
 //   ControlPlanePrincipal -> dist/principals.d.ts
 //   CoreConflictError -> dist/errors.d.ts
 //   CoreErrorCode -> dist/errors.d.ts
+//   DEFAULT_KEEP -> dist/retention.d.ts
 //   DEVICE_MAX_WAITING_APPROVALS -> dist/daemon/task-runner/device-machine.d.ts
 //   DEVICE_SEALED_KEY_UNAVAILABLE -> dist/daemon/task-runner/device-machine.d.ts
 //   DeviceDecision -> dist/daemon/task-runner/device-machine.d.ts
@@ -30,11 +31,13 @@
 //   DevicePrincipal -> dist/principals.d.ts
 //   DeviceReport -> dist/daemon/task-runner/device-machine.d.ts
 //   DeviceVerdict -> dist/daemon/task-runner/device-machine.d.ts
+//   Digest -> dist/ids.d.ts
 //   Executor -> dist/ids.d.ts
 //   HeadApproval -> dist/approval.d.ts
 //   Home -> dist/run.d.ts
 //   Idle -> dist/approval.d.ts
 //   InstallationId -> dist/ids.d.ts
+//   Keep -> dist/retention.d.ts
 //   Lane -> dist/ids.d.ts
 //   MAX_COMMITS -> dist/attempt.d.ts
 //   MAX_SETTLED_HISTORY -> dist/approval.d.ts
@@ -50,9 +53,6 @@
 //   Settlement -> dist/attempt.d.ts
 //   State -> dist/run.d.ts
 //   Submission -> dist/run.d.ts
-//   TASK_STATES -> dist/task-state.d.ts
-//   TASK_TRANSITIONS -> dist/task-state.d.ts
-//   TaskState -> dist/task-state.d.ts
 //   TenantId -> dist/tenant.d.ts
 //   Verdict -> dist/approval.d.ts
 //   admits_calls -> dist/attempt.d.ts
@@ -64,6 +64,7 @@
 //   contentHash -> dist/digest.d.ts
 //   decideDevice -> dist/daemon/task-runner/device-machine.d.ts
 //   decide_with_history -> dist/approval.d.ts
+//   digest -> dist/ids.d.ts
 //   executionReport -> dist/daemon/task-runner/device-machine.d.ts
 //   executor -> dist/ids.d.ts
 //   forgetEndedRun -> dist/run.d.ts
@@ -75,6 +76,7 @@
 //   isCoreError -> dist/errors.d.ts
 //   isTenantId -> dist/tenant.d.ts
 //   is_closed -> dist/approval.d.ts
+//   keep -> dist/retention.d.ts
 //   lane -> dist/ids.d.ts
 //   offer -> dist/attempt.d.ts
 //   outcome -> dist/attempt.d.ts
@@ -133,7 +135,6 @@
 //   Decision -> dist/run.d.ts
 //   Home -> dist/run.d.ts
 //   MAX_RUN_TIME -> dist/run.d.ts
-//   MIN_RUN_KEEP_MS -> dist/run.d.ts
 //   Phase -> dist/run.d.ts
 //   Queue -> dist/run.d.ts
 //   QueueKey -> dist/run.d.ts
@@ -219,11 +220,11 @@ export declare function decide(attempt: Attempt, state: HeadApproval, command: C
 export declare function decide_with_history(attempt: Attempt, state: HeadApproval, settled: readonly string[], command: Command): Decision;
 export declare function remember_settled(history: readonly string[], previous: HeadApproval, next: HeadApproval): readonly string[];
 // ==== @byok-sdk/kernel dist/attempt.d.ts ====
-import type { AgentId, AttemptId, Executor, InstallationId, RunId } from './ids.js';
+import type { AgentId, AttemptId, Digest, Executor, InstallationId, RunId } from './ids.js';
 export declare const MAX_COMMITS = 4;
 export type Report = {
     readonly kind: 'completed';
-    readonly result: string;
+    readonly result: Digest;
 } | {
     readonly kind: 'failed';
     readonly reason: string;
@@ -282,7 +283,7 @@ export interface Attempt {
 }
 export type Outcome = {
     readonly status: 'completed';
-    readonly result: string;
+    readonly result: Digest;
 } | {
     readonly status: 'failed';
     readonly reason: string;
@@ -641,6 +642,10 @@ export type Lane = string & {
     readonly __byokLane: unique symbol;
 };
 export declare function lane(value: string): Lane;
+export type Digest = string & {
+    readonly __byokDigest: unique symbol;
+};
+export declare function digest(value: string): Digest;
 // ==== @byok-sdk/kernel dist/index.d.ts ====
 export { Idle, MAX_SETTLED_HISTORY, decide_with_history, is_closed, remember_settled, same_decision, should_close, waiting_id, } from './approval.js';
 export type { HeadApproval, Verdict } from './approval.js';
@@ -653,15 +658,13 @@ export type { ContentHash } from './digest.js';
 export { ByokCoreError, CoreConflictError, isCoreConflictError, isCoreError } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
 export { canonical, hash } from './execution-core/canonical.js';
-export { agentId, attemptId, executor, installationId, lane, runId, } from './ids.js';
-export type { AgentId, AttemptId, Executor, InstallationId, Lane, RunId, } from './ids.js';
+export { agentId, attemptId, digest, executor, installationId, lane, runId, } from './ids.js';
+export type { AgentId, AttemptId, Digest, Executor, InstallationId, Lane, RunId, } from './ids.js';
 export type { ControlPlanePrincipal, DevicePrincipal, Principal } from './principals.js';
-export { CollectExpiredFailure, assertCollectExpiredInput } from './retention.js';
-export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult } from './retention.js';
+export { CollectExpiredFailure, DEFAULT_KEEP, assertCollectExpiredInput, keep } from './retention.js';
+export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult, Keep } from './retention.js';
 export { forgetEndedRun, forgetRun, runConclusion, runQueueKey, runWake, submitRun, } from './run.js';
 export type { Change, Home, Queue, QueueKey, Retry, Run, State, Submission, } from './run.js';
-export { TASK_STATES, TASK_TRANSITIONS } from './task-state.js';
-export type { TaskState } from './task-state.js';
 export { isTenantId, tenantId } from './tenant.js';
 export type { TenantId } from './tenant.js';
 // ==== @byok-sdk/kernel dist/principals.d.ts ====
@@ -680,6 +683,11 @@ export interface ControlPlanePrincipal {
 export type Principal = DevicePrincipal | ControlPlanePrincipal;
 // ==== @byok-sdk/kernel dist/retention.d.ts ====
 import { ByokCoreError } from './errors.js';
+export type Keep = bigint & {
+    readonly __byokKeep: unique symbol;
+};
+export declare const DEFAULT_KEEP: Keep;
+export declare function keep(ms: bigint): Keep;
 export interface CollectExpiredInput {
     readonly now: string;
     readonly limit: number;
@@ -701,9 +709,9 @@ export declare class CollectExpiredFailure extends ByokCoreError {
 }
 // ==== @byok-sdk/kernel dist/run.d.ts ====
 import { type Attempt, type Command as AttemptCommand, type Message, type Refusal as AttemptRefusal } from './attempt.js';
-import { type AgentId, type AttemptId, type InstallationId, type Lane, type RunId } from './ids.js';
+import { type AgentId, type AttemptId, type Digest, type InstallationId, type Lane, type RunId } from './ids.js';
+import type { Keep } from './retention.js';
 export declare const MAX_RUN_TIME = 9223372036854775807n;
-export declare const MIN_RUN_KEEP_MS: bigint;
 export type Home = {
     readonly access: 'writer';
 } | {
@@ -730,7 +738,7 @@ export interface Submission {
 }
 export type Conclusion = {
     readonly kind: 'completed';
-    readonly result: string;
+    readonly result: Digest;
 } | {
     readonly kind: 'failed';
     readonly reason: string;
@@ -765,7 +773,7 @@ export interface Run {
     readonly attempts: number;
     readonly phase: Phase;
     readonly ended: bigint | null;
-    readonly forgotten: string | null;
+    readonly forgotten: Digest | null;
 }
 export interface Queue {
     readonly holder: RunId | null;
@@ -821,14 +829,10 @@ export declare function runWake(run: Run): bigint | null;
 export declare function submitRun(submission: Submission, queue: Queue, now: bigint): RunSubmitDecision;
 export declare function reportRun(state: State, command: AttemptCommand, now: bigint): Decision;
 export declare function decideRun(state: State, command: Command, now: bigint): Decision;
-export declare function forgetRun(run: Run, content: string, keepMs: bigint, now: bigint): Run | null;
-export declare function forgetEndedRun(run: Run, content: string): Run | null;
+export declare function forgetRun(run: Run, content: Digest, keep: Keep, now: bigint): Run | null;
+export declare function forgetEndedRun(run: Run, content: Digest): Run | null;
 export declare function serializeRun(run: Run): string;
 export declare function deserializeRun(body: string): Run;
-// ==== @byok-sdk/kernel dist/task-state.d.ts ====
-export declare const TASK_STATES: readonly ['Offered', 'Claimed', 'Running', 'AwaitApproval', 'Complete', 'Failed', 'Cancelled'];
-export type TaskState = (typeof TASK_STATES)[number];
-export declare const TASK_TRANSITIONS: Readonly<Record<TaskState, readonly TaskState[]>>;
 // ==== @byok-sdk/kernel dist/tenant.d.ts ====
 export type TenantId = string & {
     readonly __byokTenantId: unique symbol;

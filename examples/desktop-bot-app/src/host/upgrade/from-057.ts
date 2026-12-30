@@ -15,6 +15,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
+import { installationId } from '@byok-sdk/kernel';
 import { botId } from '@byok-sdk/bot-collaboration';
 import { createWebCrypto } from '@byok-sdk/host';
 import { composeFacadeStores, copySqliteStoreFiles, inspectSqliteStore, readSqliteFileUnchanged, serverTenantId, sqliteOpenPath } from '@byok-sdk/store/sqlite';
@@ -514,7 +515,7 @@ async function makeHost(file: string, productId: string, device: z.infer<typeof 
   });
   try {
     const { outcome } = await stores.cloud.devices.register(tenant, {
-      productId: device.product_id, deviceId: device.device_id, deviceName: device.device_name, devicePublicKey: device.device_public_key,
+      productId: device.product_id, deviceId: installationId(device.device_id), deviceName: device.device_name, devicePublicKey: device.device_public_key,
       proofKeyId: device.proof_key_id, proofKeyEpoch: device.proof_key_epoch, expectedDeviceDigest: null,
       ...(device.machine_id === null ? {} : { machineId: device.machine_id }),
     });

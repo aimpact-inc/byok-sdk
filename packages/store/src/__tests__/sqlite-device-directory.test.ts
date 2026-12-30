@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { TenantId } from '@byok-sdk/kernel';
+import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { createWebCrypto } from '@byok-sdk/host';
 import { pairDeviceDigest } from '@byok-sdk/wire';
@@ -13,7 +13,7 @@ import { createSqliteEmbeddedStores } from '../stores/sqlite/index';
 const tenant = 'tenant-a' as TenantId;
 const other = 'tenant-b' as TenantId;
 const registration = (deviceId: string, productId = 'product', machineId?: string, expectedDeviceDigest: string | null = null) => ({
-  deviceId, productId, deviceName: 'fixture', devicePublicKey: 'test-key',
+  deviceId: deviceId as InstallationId, productId, deviceName: 'fixture', devicePublicKey: 'test-key',
   proofKeyId: 'proof-key', proofKeyEpoch: 1, ...(machineId === undefined ? {} : { machineId }), expectedDeviceDigest,
 });
 const fence = (deviceId: string) => pairDeviceDigest({ tenantId: tenant, productId: 'product', deviceId });

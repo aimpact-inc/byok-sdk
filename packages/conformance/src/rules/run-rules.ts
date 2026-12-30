@@ -6,6 +6,7 @@
  * every `forget` case is executed directly with frozen inputs and compared
  * with zero allowed differences.
  */
+import { type Digest, digest } from '@byok-sdk/kernel';
 import { isDeepStrictEqual as same } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { Command as AttemptCommand, Message } from './attempt-table';
@@ -47,7 +48,7 @@ export interface RunRulesKernel {
   decide(state: RunState, command: Exclude<RunRuleCommand, { readonly type: 'report' }>, now: bigint): RunKernelDecision;
   report(state: RunState, command: AttemptCommand, now: bigint): RunKernelDecision;
   wake(run: RunRecord): bigint | null;
-  forget(run: RunRecord, content: string, keepMs: bigint, now: bigint): RunRecord | null;
+  forget(run: RunRecord, content: Digest, keepMs: bigint, now: bigint): RunRecord | null;
 }
 
 export interface RunRulesComparison {
@@ -215,7 +216,7 @@ export function compareRunForgets(table: RunTable, kernel: RunRulesKernel): RunR
       attempts: 1,
       phase: entry.ended === null
         ? { phase: 'offered' }
-        : { phase: 'ended', conclusion: { kind: 'completed', result: 'digest-a' } },
+        : { phase: 'ended', conclusion: { kind: 'completed', result: digest('digest-a') } },
       ended: entry.ended,
       forgotten: entry.forgotten,
     });

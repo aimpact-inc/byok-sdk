@@ -65,3 +65,11 @@ export type Lane = string & { readonly __byokLane: unique symbol };
 export function lane(value: string): Lane {
   return checked('Lane', value, 128) as Lane;
 }
+
+/** The digest of content that is stored elsewhere: at most `sha256:` and 64 digits. */
+export type Digest = string & { readonly __byokDigest: unique symbol };
+
+/** @throws {ByokCoreError} code `id_invalid`. */
+export function digest(value: string): Digest {
+  return checked('Digest', value, 71) as Digest;
+}

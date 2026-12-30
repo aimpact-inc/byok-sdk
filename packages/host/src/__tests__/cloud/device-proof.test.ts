@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { tenantId } from '@byok-sdk/kernel';
+import { installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store/internal';
 import { deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +39,7 @@ describe('device proof authentication (I3)', () => {
     devices = createSqliteStores(clock).cloud.devices;
     await devices.register(TENANT, {
       productId: 'product-a',
-      deviceId: 'device-a',
+      deviceId: installationId('device-a'),
       deviceName: 'daemon',
       devicePublicKey: keys.publicKey,
       proofKeyId: 'identity',
@@ -144,7 +144,7 @@ describe('device proof authentication (I3)', () => {
     devices = createSqliteStores(clock).cloud.devices;
     await devices.register(TENANT, {
       productId: 'product-a',
-      deviceId: 'device-a',
+      deviceId: installationId('device-a'),
       deviceName: 'daemon',
       devicePublicKey: keys.publicKey,
       proofKeyId: 'identity',
@@ -227,7 +227,7 @@ describe('device retirement cleanup (#2237)', () => {
     const { devices, nonces } = createSqliteStores(clock).cloud;
     vi.spyOn(nonces, 'deleteDevice').mockRejectedValueOnce(new Error('injected nonce cleanup failure'));
     await devices.register(TENANT, {
-      productId: 'product-1', deviceId: 'device-1', deviceName: 'device-1',
+      productId: 'product-1', deviceId: installationId('device-1'), deviceName: 'device-1',
       devicePublicKey: 'pk-device-1', proofKeyId: 'identity', proofKeyEpoch: 0,
       expectedDeviceDigest: null,
     });

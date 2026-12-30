@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { type ContentHash, type TenantId, contentHash, tenantId } from '@byok-sdk/kernel';
+import { type ContentHash, type TenantId, contentHash, installationId, tenantId } from '@byok-sdk/kernel';
 import { type TruthRecord } from '@byok-sdk/store';
 import type { TruthStore } from '../../../../store/src/truth.js';
 import { deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
@@ -139,7 +139,7 @@ describe('proof-only truth routes', () => {
     downloads.blobs = composition.stores.blobs;
     await composition.stores.devices.register(TENANT, {
       productId: 'product-a',
-      deviceId: 'device-a',
+      deviceId: installationId('device-a'),
       deviceName: 'daemon',
       devicePublicKey: publicKey,
       proofKeyId: 'identity',
