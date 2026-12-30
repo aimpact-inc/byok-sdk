@@ -4,11 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectControlClient } from '../daemon/control-client';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import type { DaemonEvent } from '../daemon/observer';
 import { TaskRunner } from '../daemon/task-runner';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -47,7 +48,7 @@ describe('shutdown-complete fires even when TaskRunner.shutdownActiveTasks throw
     server = await TestServer.start();
     const adapter = new StubRuntimeAdapter();
     const storeDir = await tmpDir('byok-shutdown-hardening-store-');
-    const built = createDaemonWithAdapters(
+    const built = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-shutdown-hardening', serverUrl: server.url, storeDir },
       [adapter],
     );

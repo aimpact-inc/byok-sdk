@@ -9,7 +9,7 @@ import { TERMINAL_INFERENCE_USAGE_MAX_STEPS } from '@byok-sdk/wire/internal';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
@@ -17,6 +17,7 @@ import { TestServer } from './fixtures/test-server';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -240,7 +241,7 @@ describe('TaskRunner terminal inference usage projection', () => {
     let daemon: Daemon | undefined;
     try {
       const adapter = new StubRuntimeAdapter('codex');
-      daemon = createDaemonWithAdapters(
+      daemon = createTestDaemonWithAdapters(
         { storage: { scratchRoot: testScratchRoot() },
           localAgentRelease: { version: '0.6.0' },
           productName: 'Terminal usage composition test',

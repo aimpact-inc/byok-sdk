@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -27,7 +27,7 @@ for (const phase of ['detect', 'prepare'] as const) {
       const root = await mkdtemp(path.join(os.tmpdir(), 'byok-admission-'));
       cleanup.push(() => rm(root, { recursive: true, force: true }));
       const adapter = new StubRuntimeAdapter('acme-harness');
-      const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+      const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
         productId: `admission-${path.basename(root)}`, productName: 'Admission', localAgentRelease: { version: '0.0.0-test' },
         serverUrl: server.url, storeDir: path.join(root, 'store'),
         agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, startupTimeoutMs: action === 'deadline' ? 250 : 5000,

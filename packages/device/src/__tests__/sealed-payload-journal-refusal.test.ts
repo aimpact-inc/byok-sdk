@@ -14,13 +14,14 @@ import path from 'node:path';
 import { type Envelope, type MessageType, VERSION, encodeEnvelope, SEALED_INLINE_MAX_PADDED_LENGTH } from '@byok-sdk/wire';
 import { EnvelopeSchema, SEALED_SPLIT_TABLE, isServerToDaemonType } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { JournalRecordTooLargeError, journalHash, type JournalIdentity } from '../daemon/journal/journal';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, DEFAULT_MAX_RECORD_BYTES, JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
@@ -110,7 +111,7 @@ describe('a sealed envelope at the inline maximum, on a daemon with the default 
     const root = await tmp();
     server = await TestServer.start();
     const storeDir = path.join(root, 'store');
-    daemon = createDaemonWithAdapters({
+    daemon = createTestDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Sealed journal test', productId: 'sealed-journal-test',
       serverUrl: server.url, storeDir,

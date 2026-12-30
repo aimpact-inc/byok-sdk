@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { detectRuntimes } from '../daemon/create-daemon/support';
 import { PresencePublisher } from '../daemon/presence-publisher';
 import type { AuthManager } from '../daemon/auth-manager';
@@ -15,6 +15,7 @@ import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { TestServer } from './fixtures/test-server';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import * as timerDelay from '../../../platform/src/util/timer-delay';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const ALLOW = { state: 'allow' as const, minimumVersion: '1.8.0' };
 const ALLOW_GROK = { state: 'allow' as const, minimumVersion: '1.0.100' };
@@ -144,7 +145,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
   async function startDaemon(): Promise<Daemon> {
     const storeDir = await tmpDir('byok-hello-presence-store-');
     dirs.push(storeDir);
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {
         storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
@@ -202,7 +203,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
       const adapter = new StubRuntimeAdapter('fixture');
       const storeDir = await tmpDir('byok-rescan-');
       dirs.push(storeDir);
-      daemon = createDaemonWithAdapters({
+      daemon = createTestDaemonWithAdapters({
         storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Rescan', productId: 'rescan', serverUrl: server.url, storeDir,
@@ -250,7 +251,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
       const adapter = new StubRuntimeAdapter('fixture', { kind: 'not-found' });
       const storeDir = await tmpDir('byok-rescan-images-');
       dirs.push(storeDir);
-      daemon = createDaemonWithAdapters({
+      daemon = createTestDaemonWithAdapters({
         storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Rescan Images', productId: 'rescan-images', serverUrl: server.url, storeDir,

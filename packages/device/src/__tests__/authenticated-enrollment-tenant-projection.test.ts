@@ -7,12 +7,13 @@ import path from 'node:path';
 import { createEnvelope } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthManager } from '../daemon/auth-manager';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import type { JournalReceipt, LocalTaskJournal, ReceivedEnvelopeRecord } from '../daemon/journal/journal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -120,7 +121,7 @@ describe('authenticated enrollment tenant projection', () => {
       devicePrivateKeyPem: 'legacy-pem',
       devicePublicKey: 'legacy-public-key',
     }));
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Enrollment repair test',
@@ -164,7 +165,7 @@ describe('authenticated enrollment tenant projection', () => {
       .rejects.toThrow(/re-pair required/);
     expect(JSON.parse(await fs.readFile(filePath, 'utf8'))).toEqual(legacy);
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Legacy authority refusal test',
@@ -292,7 +293,7 @@ describe('authenticated enrollment tenant projection', () => {
     server.setPairingTenantId('active-replacement-code', 'tenant-active-replacement');
     const storeDir = await tmpDir('byok-enrollment-active-store-');
     const hostStorageRoot = await tmpDir('byok-enrollment-active-agent-home-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Enrollment active test',
@@ -339,7 +340,7 @@ describe('authenticated enrollment tenant projection', () => {
       leaseId: 'enrollment-egress-lease',
     });
     const journal = new CapturingJournal();
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Enrollment test',

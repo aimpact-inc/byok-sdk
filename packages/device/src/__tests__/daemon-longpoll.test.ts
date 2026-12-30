@@ -5,12 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -30,7 +31,7 @@ describe('long-poll lifecycle (protocol §8)', () => {
     const slow = new StubRuntimeAdapter('codex');
     const other = new StubRuntimeAdapter('pi');
     const release = slow.blockStart();
-    daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },  localAgentRelease: { version: '0.0.0-test' },
+    daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },  localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test', productId: 'test-product', serverUrl: server.url,
       storeDir: await tmpDir('byok-independent-store-'),
       agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
@@ -64,7 +65,7 @@ describe('long-poll lifecycle (protocol §8)', () => {
     const storeDir = await tmpDir('byok-client-store-');
     const adapter = new StubRuntimeAdapter();
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
       [adapter],
       {

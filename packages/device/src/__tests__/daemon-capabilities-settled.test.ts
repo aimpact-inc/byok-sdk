@@ -127,7 +127,7 @@ import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, TASK_CONTEXT_CAPABILITY } fr
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AuthManager } from '../daemon/auth-manager';
 import { ConnectionManager, type AcceptedHelloSnapshot } from '../daemon/connection-manager';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { agentMemoryBackendProofState, initializeAgentMemoryBackend } from '../daemon/create-daemon/services';
 import type { DaemonScope } from '../daemon/create-daemon/scope';
 import { AgentHomeLayout } from '../agent-home';
@@ -141,6 +141,7 @@ import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-
 import { testAgentHomeConfig } from './fixtures/test-agent';
 import { TestServer } from './fixtures/test-server';
 import { setPosixGateRootForTests } from '../../../platform/src/util/path-mutation-gate.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
 const archDescriptor = Object.getOwnPropertyDescriptor(process, 'arch')!;
@@ -268,7 +269,7 @@ async function createPairedDaemon(
 ): Promise<{ daemon: Daemon; deviceId: string }> {
   const { omitAgentHome, ...configOverrides } = overrides;
   const storeDir = await tmpDir('byok-cap-settled-store-');
-  const daemon = createDaemonWithAdapters(
+  const daemon = createTestDaemonWithAdapters(
     {
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-cap-settled-test' },

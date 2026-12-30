@@ -116,7 +116,7 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
 import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform/internal';
@@ -137,7 +137,7 @@ describe('Agent memory helper P1 regressions', () => {
   it('rejects helper configuration even when the Linux descriptor backend is available', async () => {
     await withPlatform('linux', () => {
       expect(isAgentMemorySecureFilesystemAvailable(true)).toBe(true);
-      expect(() => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Agent memory Linux helper regression guard',
         productId: 'agent-memory-linux-helper-regression-guard',

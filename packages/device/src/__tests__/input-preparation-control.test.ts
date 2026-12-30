@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_INPUT_PREPARATION_CAPABILITY, createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import {
@@ -42,6 +42,7 @@ import { testRuntimeEnvironment } from './fixtures/runtime-env';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * One real stdio MCP server, configured as a device toolset.
@@ -216,7 +217,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     await server.close();
   });
 
-  async function start(options: { enabled: boolean; productId: string; adapters?: Parameters<typeof createDaemonWithAdapters>[1] }): Promise<{ storeDir: string; config: DaemonConfig }> {
+  async function start(options: { enabled: boolean; productId: string; adapters?: Parameters<typeof createTestDaemonWithAdapters>[1] }): Promise<{ storeDir: string; config: DaemonConfig }> {
     const storeDir = await tmpDir(`byok-prep-${options.productId}-store-`);
     const config: DaemonConfig = {
       localAgentRelease: { version: '0.0.0-test' },
@@ -228,7 +229,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
       mcpToolsets: { ...TOOLSETS },
       ...(options.enabled ? { inputPreparation: { limits: LIMITS, authorityResolver, counter } } : {}),
     };
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, ...config },
       options.adapters ?? [new StubRuntimeAdapter('pi')],
       options.adapters ? undefined : { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },
@@ -265,7 +266,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     await fs.writeFile(logPath, leftover, { mode: 0o600 });
 
     const adapter = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Acme',
       productId,
@@ -324,7 +325,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
   it('refuses a daemon whose configured limits policy is invalid, at construction', async () => {
     const storeDir = await tmpDir('byok-prep-badpolicy-store-');
     expect(() =>
-      createDaemonWithAdapters(
+      createTestDaemonWithAdapters(
         { storage: { scratchRoot: testScratchRoot() },
           localAgentRelease: { version: '0.0.0-test' },
           productName: 'Acme',
@@ -420,7 +421,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
       ...JSON.parse(line), artifactExpiresAt: new Date(0).toISOString(), recordExpiresAt: new Date(1).toISOString(),
     }));
     await fs.writeFile(logPath, lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, ...config },
       [new StubRuntimeAdapter('pi')],
       { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },

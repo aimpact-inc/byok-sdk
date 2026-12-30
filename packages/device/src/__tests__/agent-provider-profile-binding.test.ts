@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type ProviderProfileBinding, createEnvelope } from '@byok-sdk/wire';
 
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import type { RuntimeAdapterPrepareInput } from '@byok-sdk/runtime';
 import { TestServer } from './fixtures/test-server';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
@@ -136,7 +136,7 @@ describe('Agent provider profile binding admission', () => {
         throw new Error('provider profile hash mismatch');
       },
     });
-    const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Provider binding test',
       productId: 'provider-binding-test',

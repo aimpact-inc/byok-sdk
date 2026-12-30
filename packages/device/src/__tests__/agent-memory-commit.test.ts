@@ -10,7 +10,7 @@ import { AGENT_MEMORY_RECOVERY } from '../daemon/agent-memory-start-record';
 import { createAgentMemoryCommitStore, type AgentMemoryCommitHome } from '../daemon/agent-memory-commit';
 import { helperAgentMemoryBackend, NATIVE_AGENT_MEMORY_BACKEND } from '../daemon/agent-memory-backend';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import type { DaemonScope } from '../daemon/create-daemon/scope';
 import { agentMemoryBackendProof, initializeAgentMemoryBackend, recoverAgentMemoryBackend } from '../daemon/create-daemon/services';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
@@ -18,6 +18,7 @@ import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execut
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { StubRuntimeAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /** #1440: a writer Attempt's memory writes stay only when its task ends in `task.complete`. */
 
@@ -242,7 +243,7 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     const storeDir = await temp('byok-commit-daemon-store-');
     const hostStorageRoot = await temp('byok-commit-daemon-home-');
     const pi = new StubRuntimeAdapter('pi', undefined, capabilities);
-    daemon = createDaemonWithAdapters({
+    daemon = createTestDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Commit',

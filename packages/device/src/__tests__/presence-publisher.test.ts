@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthManager } from '../daemon/auth-manager';
 import { DeviceRevokedError } from '../daemon/auth-manager';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { PresencePublisher } from '../daemon/presence-publisher';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { agentWork, now, submitAgentRun, waitForConclusion } from './fixtures/agent-run';
@@ -17,6 +17,7 @@ import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -361,7 +362,7 @@ describe('daemon presence wiring against a real Host', () => {
   ): Promise<{ daemon: Daemon; adapter: StubRuntimeAdapter; deviceId: string }> {
     const storeDir = await tmpDir('byok-presence-store-');
     const adapter = new StubRuntimeAdapter();
-    const started = createDaemonWithAdapters(
+    const started = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
         productId: 'test-product',
@@ -492,7 +493,7 @@ describe('daemon presence wiring against a real Host', () => {
 
     let consent = false;
     const storeDir = await tmpDir('byok-presence-consent-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {
         storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
@@ -585,7 +586,7 @@ describe('daemon presence wiring against a real Host', () => {
     const sequence: Array<'true' | 'throw'> = ['true', 'throw', 'true'];
     let consumed = 0;
     const storeDir = await tmpDir('byok-presence-consent-transient-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {
         storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
@@ -694,7 +695,7 @@ describe('presence re-discovery on reconnect', () => {
 
   async function startDaemon(url: string): Promise<Daemon> {
     const storeDir = await tmpDir('byok-presence-reconnect-store-');
-    const started = createDaemonWithAdapters(
+    const started = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
         productId: 'test-product',

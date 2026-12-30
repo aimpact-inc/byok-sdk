@@ -16,7 +16,7 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { TestServer } from './fixtures/test-server';
@@ -376,7 +376,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
     // deadline races stay covered by the runner-level cases in this suite.
     const c = await setup(runtime, 'tool', { interruptTimeoutMs: 5_000 });
     const server = await TestServer.start();
-    const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       productName: 'T1 cancellation integration', productId: 't1-native-host', serverUrl: server.url,
       storeDir: path.join(c.dir, 'host-store'),
       agentHome: testAgentHomeConfig(),

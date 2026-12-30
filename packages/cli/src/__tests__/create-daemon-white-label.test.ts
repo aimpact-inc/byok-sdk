@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
-import { createDaemon } from '../lifecycle/create-daemon';
+import { type Daemon } from '@byok-sdk/device';
+import { createTestDaemon, createTestDaemonWithAdapters } from './fixtures/test-device';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
@@ -53,7 +53,7 @@ describe('DaemonConfig.branding', () => {
     const storeDir = await tmpDir('byok-branding-store-');
     const branding = { displayName: 'Acme Coder', supportUrl: 'https://acme.example/support', accent: '#336699' };
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-product', serverUrl: server.url, storeDir, branding },
       [new StubRuntimeAdapter('pi')],
     );
@@ -66,7 +66,7 @@ describe('DaemonConfig.branding', () => {
   it('is undefined when the config configures none (no over-eager default)', async () => {
     const storeDir = await tmpDir('byok-branding-store-');
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-product-nobrand', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter('pi')],
     );
@@ -120,7 +120,7 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
   it('runtimeAllowlist: ["claude", "codex"] advertises exactly those two runtimes, never pi', async () => {
     const storeDir = await tmpDir('byok-allowlist-store-');
 
-    daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+    daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
       productId: 'test-product-claude-codex',
       serverUrl: server.url,
@@ -140,7 +140,7 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
   it('advertises the usable default executors including native Pi without a launcher', async () => {
     const storeDir = await tmpDir('byok-allowlist-store-');
 
-    daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+    daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
       productId: 'test-product-default',
       serverUrl: server.url,
@@ -186,7 +186,7 @@ describe('runtimeAllowlist enforcement regression (TaskRunner.pickAdapter, uncha
     const claude = new StubRuntimeAdapter('claude');
     const storeDir = await tmpDir('byok-allowlist-enforce-store-');
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
         productId: 'test-product-enforce',

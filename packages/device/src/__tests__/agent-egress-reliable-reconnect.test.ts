@@ -7,11 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import type { AgentReliableEgressRecord } from '../daemon/agent-egress-spool';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { LongPollClient } from '../daemon/long-poll-transport';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * Issue #698: each reconnect opens the session again, and the daemon then
@@ -53,7 +54,7 @@ describe('one pending copy of each held reliable record across reconnects (#698)
   it('keeps one queued copy per record while a flapping route reconnects, then retires each on its ack', async () => {
     server = await TestServer.start();
     const adapter = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-reconnect-egress-test' },
         productName: 'Reconnect egress test',

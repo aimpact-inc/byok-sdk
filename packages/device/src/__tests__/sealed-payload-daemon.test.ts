@@ -42,7 +42,7 @@ import {
 } from '@byok-sdk/wire/internal';
 import { TASK_FAIL_REASON_MAX_BYTES } from '../../../wire/src/failure-reason.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { journalHash } from '../daemon/journal/journal';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
@@ -55,6 +55,7 @@ import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-
 import { TestServer } from './fixtures/test-server';
 import { resetTestDeviceCredentials } from '../../../platform/src/__tests__/fixtures/credential-backend';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const BUDGET_MS = 4_000;
 const TENANT = 'tenant-test';
@@ -136,7 +137,7 @@ async function start(options: {
     ...(options.shutdown === undefined ? {} : { shutdownGraceMs: options.shutdown.graceMs }),
   };
   server.setCapabilityDeclaration(options.e2ee === false ? NO_E2EE_DECLARATION : options.e2ee === 'no-kem-epoch' ? NO_KEM_EPOCH_DECLARATION : E2EE_DECLARATION);
-  daemon = createDaemonWithAdapters(config, [adapter],
+  daemon = createTestDaemonWithAdapters(config, [adapter],
     options.shutdown === undefined ? {} : { shutdown: { taskInterruptTimeoutMs: options.shutdown.taskInterruptTimeoutMs } });
   const web = await E2eeWebClient.create(server.e2ee);
   const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
@@ -412,7 +413,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     server.setCapabilityDeclaration(E2EE_DECLARATION);
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-sealed-daemon-'));
     dirs.push(root);
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),
+    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Sealed daemon test', productId: 'sealed-daemon-test',
       serverUrl: server.url, storeDir: path.join(root, 'store'),

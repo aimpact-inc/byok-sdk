@@ -10,7 +10,7 @@ import type {
   RuntimeListModelsOptions,
   RuntimeReadOptions,
 } from '@byok-sdk/runtime';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { RUNTIMES_ENVIRONMENT_METHOD } from '../daemon/control-protocol';
 import type { RuntimeEnvironment } from '@byok-sdk/runtime';
@@ -18,6 +18,7 @@ import { composeRuntimeEnvironment } from '../../../worker/src/runtime/environme
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * #1095: `runtimes.environment` builds every adapter's environment on demand
@@ -61,7 +62,7 @@ it('answers each adapter build as names and sources, a capture failure as its co
   const failed = new StubRuntimeAdapter('pi');
   failed.runtimeEnvironment = async () => { throw new Error('failed-message-sentinel'); };
 
-  daemon = createDaemonWithAdapters({
+  daemon = createTestDaemonWithAdapters({
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir,
   }, [built, unavailable, failed]);
@@ -117,7 +118,7 @@ it('sends only name and source, name and rule, whatever else a custom adapter pu
   const rich: RuntimeEnvironment = { env: { ACME_API_KEY: 'NAME_VALUE_SENTINEL' }, report: { names, removed, lanes } };
   const adapter = new StubRuntimeAdapter('claude');
   adapter.runtimeEnvironment = async () => rich;
-  daemon = createDaemonWithAdapters({
+  daemon = createTestDaemonWithAdapters({
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir,
   }, [adapter]);
@@ -150,7 +151,7 @@ it('forwards on-demand catalog and usage reads on a paired host and keeps them o
     async listModels(options: RuntimeListModelsOptions) { calls.push({ operation: 'models', ...options }); return catalog; },
     async accountUsage(options: RuntimeReadOptions) { calls.push({ operation: 'usage', ...options }); return usage; },
   });
-  daemon = createDaemonWithAdapters({
+  daemon = createTestDaemonWithAdapters({
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir,
   }, [adapter]);

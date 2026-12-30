@@ -7,11 +7,12 @@ import { afterEach, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 // The built package: its reserved helpers resolve to the shipped dist/bin scripts.
 import { CodexAdapter } from '@byok-sdk/worker/codex';
-import { type Daemon, createDaemonWithAdapters } from '../daemon/create-daemon.js';
+import { type Daemon } from '../daemon/create-daemon.js';
 import { TestServer } from './fixtures/test-server';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * Topology H smoke (#468): a CLI daemon and the shipped result helper, no
@@ -47,7 +48,7 @@ async function run(outcome: unknown) {
   const server = await TestServer.start(); cleanup.push(() => server.close());
   // The built adapter's base is the real login shell, not the unit snapshot: the
   // node-script fake and the FAKE_CODEX_* set above reach it through pass.
-  const daemon: Daemon = createDaemonWithAdapters({
+  const daemon: Daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-result-smoke' }, productName: 'Result smoke', productId: 'result-smoke',
     serverUrl: server.url, storeDir: path.join(root, 'store'),

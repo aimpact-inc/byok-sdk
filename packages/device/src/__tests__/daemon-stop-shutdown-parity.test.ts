@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { acquireDaemonOwner, DaemonOwnerActiveError, storeMutexEndpoint } from '../util/daemon-owner';
 import { controlEndpointPath, controlSocketPath, controlTokenPath } from '../daemon/control-protocol';
 import { RetentionSweeper } from '../daemon/retention/sweeper';
@@ -27,6 +27,7 @@ import { defaultScratchRoot, privateDirectory } from '@byok-sdk/platform/interna
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
 import { TestServer } from './fixtures/test-server';
 import { nextEvent, until } from './fixtures/until';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -105,7 +106,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
   ): Promise<{ daemon: Daemon; config: DaemonConfig; storeDir: string }> {
     const storeDir = await tmpDir(`byok-stop-parity-${productId}-store-`);
     const config: DaemonConfig = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId, serverUrl: server.url, storeDir };
-    const built = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } }, ...(config) }, [adapter]);
+    const built = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } }, ...(config) }, [adapter]);
     await built.pair('pairing-code');
     await built.start();
     return { daemon: built, config, storeDir };
@@ -247,7 +248,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
       agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,
       storeDir,
     };
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } }, ...(config) }, [new StubRuntimeAdapter('pi')]);
+    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } }, ...(config) }, [new StubRuntimeAdapter('pi')]);
     await daemon.pair('pairing-code');
     await daemon.start();
 
@@ -271,7 +272,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
   it('single-flights concurrent stops and retains ownership until a timed-out late task writer settles', async () => {
     const adapter = new StubRuntimeAdapter('pi');
     const storeDir = await tmpDir('byok-stop-concurrent-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-stop-concurrent',
@@ -567,7 +568,7 @@ describe('daemon restart through a Windows name alias of the store (#1030)', () 
     const offer = (taskId: string) => server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), instruction: taskId, ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
 
     const first = new LaunchingAdapter('pi');
-    daemon = createDaemonWithAdapters(config, [first]);
+    daemon = createTestDaemonWithAdapters(config, [first]);
     await daemon.pair('pairing-code');
     await daemon.start();
     offer('alias-first');
@@ -587,7 +588,7 @@ describe('daemon restart through a Windows name alias of the store (#1030)', () 
 
     // A startup exec-sdk sweep failure is fatal; this one must remove the residue through the folded root.
     const second = new LaunchingAdapter('pi');
-    daemon = createDaemonWithAdapters(config, [second]);
+    daemon = createTestDaemonWithAdapters(config, [second]);
     await daemon.start();
     expect(await fileGone(residue)).toBe(true);
     expect(await fileGone(path.join(exec, '1'))).toBe(true);

@@ -34,7 +34,7 @@ import path from 'node:path';
 import { type Envelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import type { AttemptId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { AuthManager } from '../daemon/auth-manager';
 import { journalHash, type JournalIdentity, type ReceivedEnvelopeRecord } from '../daemon/journal/journal';
 import {
@@ -49,6 +49,7 @@ import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-
 import { submitAgentRun, terminalBytes, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const IDENTITY: JournalIdentity = { tenantId: 'tenant-a', productId: 'test-product', deviceId: 'dev_1' };
 
@@ -288,7 +289,7 @@ describe('S3.4 crash matrix, points 1-6', () => {
       // outlive the daemon that used it, which is the whole point of a crash.
       journal = new SqliteLocalTaskJournal({ storeDir });
 
-      daemon = createDaemonWithAdapters(
+      daemon = createTestDaemonWithAdapters(
         { storage: { scratchRoot: testScratchRoot() },
           localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
           productId: 'test-product',

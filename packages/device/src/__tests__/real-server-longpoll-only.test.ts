@@ -5,11 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { agentWork, now, submitAgentRun, waitForConclusion, waitForPhase, waitForTerminal } from './fixtures/agent-run';
 import { type RealServerHandle, findMachine, startRealServer, waitForConnected } from './fixtures/real-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -72,7 +73,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     const storeDir = await tmpDir('byok-coldstart-store-');
     const adapter = new StubRuntimeAdapter();
     const traffic = recordTraffic();
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapter],
     );
@@ -108,7 +109,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     // The second poll fails; the session drops back to connecting and reconnects.
     const traffic = recordTraffic((index) => (index === 1 ? new Response('unavailable', { status: 503 }) : undefined));
     const lifecycles: unknown[] = [];
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [new StubRuntimeAdapter()],
       { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },
@@ -143,7 +144,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
       helloAnsweredAt = Date.now();
       return response;
     }) as typeof fetch);
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test',
@@ -182,7 +183,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
       return nativeFetch(input, init);
     }) as typeof fetch);
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapter],
       {
@@ -211,7 +212,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     const storeDir = await tmpDir('byok-e2e-store-');
     const adapter = new StubRuntimeAdapter();
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapter],
       {
@@ -257,7 +258,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     const hostStorageRoot = await tmpDir('byok-agent-longpoll-home-');
     const adapter = new StubRuntimeAdapter('pi');
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test',

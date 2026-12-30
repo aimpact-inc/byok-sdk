@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runRuntimesCommand } from '../bin/commands/runtimes';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { projectRuntimeObservation } from '@byok-sdk/runtime';
@@ -17,6 +17,7 @@ import { validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -65,7 +66,7 @@ it('real daemon registration does not advertise a refused runtime', async () => 
   const server = await TestServer.start(); servers.push(server);
   cfg.serverUrl = server.url;
   const adapter = refusingAdapter();
-  const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]);
+  const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]);
   daemons.push(daemon);
   await daemon.pair('pairing-code'); await daemon.start();
   const hello = await server.waitFor(e => e.type === 'conn.hello');
@@ -77,7 +78,7 @@ it('real daemon registration does not advertise a refused runtime', async () => 
 it.each(['explicit', 'automatic'] as const)('real TaskRunner %s selection declines a refused runtime without starting it', async mode => {
   const cfg = await config(); const server = await TestServer.start(); servers.push(server); cfg.serverUrl = server.url;
   const adapter = new StubRuntimeAdapter('codex');
-  const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
+  const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
   await daemon.pair('pairing-code'); await daemon.start();
   await server.waitFor(e => e.type === 'conn.hello');
   const detect = vi.spyOn(adapter, 'detect').mockResolvedValue({ kind: 'refused', reason: 'app_server_unavailable' });
@@ -95,7 +96,7 @@ it.each(['explicit', 'automatic'] as const)('real TaskRunner %s selection declin
 it('maps every explicit detection failure to its typed cause and retryable default', async () => {
   const cfg = await config(); const server = await TestServer.start(); servers.push(server); cfg.serverUrl = server.url;
   const adapter = new StubRuntimeAdapter('codex');
-  const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
+  const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
   await daemon.pair('pairing-code'); await daemon.start();
   const cases = [
     [{ kind: 'not-found' } as const, 'not_installed', true],
@@ -128,7 +129,7 @@ it('types allowlist and unknown-runtime declines without changing their text or 
   const cfg = await config(); cfg.runtimeAllowlist = ['codex', 'claude'];
   const server = await TestServer.start(); servers.push(server); cfg.serverUrl = server.url;
   const adapter = new StubRuntimeAdapter('codex');
-  const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
+  const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
   await daemon.pair('pairing-code'); await daemon.start();
   const cases = [
     ['pi', 'runtime_not_allowed', 'is not in this device\'s runtime allowlist'],
@@ -147,7 +148,7 @@ it('types allowlist and unknown-runtime declines without changing their text or 
 it('reports none_available when automatic selection exhausts every candidate', async () => {
   const cfg = await config(); const server = await TestServer.start(); servers.push(server); cfg.serverUrl = server.url;
   const adapter = new StubRuntimeAdapter('codex', { kind: 'not-found' });
-  const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
+  const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...(cfg) }, [adapter]); daemons.push(daemon);
   await daemon.pair('pairing-code'); await daemon.start();
   server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'no start', target: { lane: 'auto' } }, { taskId: 'auto-none', seq: server.nextSeq() }));
   const declined = await server.waitFor(e => e.type === 'task.decline' && e.task_id === 'auto-none');

@@ -12,12 +12,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Envelope, type TaskOfferPayload, createEnvelope } from '@byok-sdk/wire';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { SealedTasks } from '../daemon/sealed-task';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 type Json = Record<string, unknown>;
 
@@ -106,7 +107,7 @@ describe('task.offer self-check: a daemon declines an offer whose gates name a f
     const storeDir = await tmpDir('byok-offer-self-check-store-');
     const hostStorageRoot = await tmpDir('byok-offer-self-check-home-');
     const adapter = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {
         storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-offer-self-check' },

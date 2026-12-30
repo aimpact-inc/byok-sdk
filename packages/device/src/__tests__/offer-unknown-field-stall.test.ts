@@ -13,12 +13,13 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VERSION, createEnvelope } from '@byok-sdk/wire';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const roots: string[] = [];
 let server: TestServer | undefined;
@@ -44,7 +45,7 @@ describe('task.offer with a field this build does not know', () => {
     const storeDir = await tmpDir('byok-offer-future-gate-store-');
     const hostStorageRoot = await tmpDir('byok-offer-future-gate-home-');
     const adapter = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {
         storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-offer-future-gate' },
@@ -100,7 +101,7 @@ describe('task.offer with a field this build does not know', () => {
     const storeDir = await tmpDir('byok-offer-native-rule-store-');
     const stub = new StubRuntimeAdapter('pi');
     const adapter = Object.create(stub, { descriptor: { value: { ...stub.descriptor, memoryLane: PI_MEMORY_LANE } } }) as StubRuntimeAdapter;
-    daemon = createDaemonWithAdapters({
+    daemon = createTestDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-offer-native-rule' },
       productName: 'Offer native rule test', productId: 'offer-native-rule-test', serverUrl: server.url, storeDir,
       agentHome: { hostStorageRoot: await tmpDir('byok-offer-native-rule-home-') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },

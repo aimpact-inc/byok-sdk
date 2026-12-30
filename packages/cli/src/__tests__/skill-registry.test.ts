@@ -32,7 +32,7 @@ import {
   randomNonceHex,
   toControlSkillRegistryStatus,
 } from '../../../device/src/daemon/control-protocol.js';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
 import {
   SkillProjectionIntegrityError,
   projectResolvedSkills,
@@ -46,6 +46,7 @@ import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecy
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const tempDirs: string[] = [];
 const activeDaemons: Daemon[] = [];
@@ -554,7 +555,7 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
       storage: { scratchRoot: testScratchRoot() },
       skills: { alpha: { path: dirA } },
     };
-    const daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')]);
+    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')]);
     activeDaemons.push(daemon);
 
     expect(daemon.status().skills.configuredSkills).toEqual(['alpha']);
@@ -684,7 +685,7 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
       agentEgress: FRESH_DAEMON_EGRESS,
       storage: { scratchRoot: testScratchRoot() },
     };
-    const daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')]);
+    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')]);
     activeDaemons.push(daemon);
     await daemon.pair('pairing-code');
     await daemon.start();

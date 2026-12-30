@@ -1,4 +1,4 @@
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { DaemonConfigInvalidError } from '../daemon-config-invalid-error';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { describe, expect, it } from 'vitest';
@@ -33,9 +33,9 @@ describe('storage configuration and protected authority', () => {
   });
   it('rejects removed configuration and old journal ports instead of silently disabling retention', () => {
     const config = { localAgentRelease: { version: '0.0.0-test' }, productName:'Retention',productId:'retention-policy',serverUrl:'http://127.0.0.1:1',storeDir:testScratchRoot(),storage:{scratchRoot:testScratchRoot()} };
-    expect(() => createDaemonWithAdapters({ ...config, hostedJournal: { mode:'sqlite',storagePolicy:BASE } } as never,[new StubRuntimeAdapter()])).toThrow(DaemonConfigInvalidError);
-    expect(() => createDaemonWithAdapters(config,[new StubRuntimeAdapter()],{hostedJournal:{pressureEngine:{}}} as never)).toThrow(new TypeError('overrides.hostedJournal is not a DaemonOverrides field'));
-    expect(() => createDaemonWithAdapters(config,[new StubRuntimeAdapter()],{journal:{} as never})).toThrow(/confirmed-retention ports/);
+    expect(() => createTestDaemonWithAdapters({ ...config, hostedJournal: { mode:'sqlite',storagePolicy:BASE } } as never,[new StubRuntimeAdapter()])).toThrow(DaemonConfigInvalidError);
+    expect(() => createTestDaemonWithAdapters(config,[new StubRuntimeAdapter()],{hostedJournal:{pressureEngine:{}}} as never)).toThrow(new TypeError('overrides.hostedJournal is not a DaemonOverrides field'));
+    expect(() => createTestDaemonWithAdapters(config,[new StubRuntimeAdapter()],{journal:{} as never})).toThrow(/confirmed-retention ports/);
   });
   it('has no type-level deletion spelling for protected classes', () => {
     const protectedId: ProtectedClassId = 'quarantine';

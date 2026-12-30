@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
 import type { EmbeddedPairingServer } from '../../../device/src/daemon/create-daemon.js';
 import { DaemonHaltError } from '@byok-sdk/device';
 import { readDeviceEnrollmentStatus } from '@byok-sdk/device';
@@ -40,6 +40,7 @@ import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 vi.mock('../../../platform/src/util/path-mutation-gate', async (importOriginal) => {
@@ -81,7 +82,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
   }
 
   function daemonFor(config: DaemonConfig): Daemon {
-    const daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter()]);
+    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()]);
     daemons.push(daemon);
     return daemon;
   }
@@ -742,7 +743,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
     it('Daemon.unpair reports a credential that cannot be deleted as clear_failed and stays paired', async () => {
       const config = await storeConfig();
       const credentials = new InMemoryDeviceCredentialBackend();
-      const daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
+      const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
       daemons.push(daemon);
       const { deviceId } = await daemon.pair('pairing-code');
       const providerError = new Error('provider refused');

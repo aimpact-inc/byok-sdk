@@ -13,7 +13,7 @@ import {
   decodeEnvelope,
   encodeEnvelope,
 } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
+import { type DaemonConfig } from '../daemon/create-daemon';
 import { AuthManager } from '../daemon/auth-manager';
 import { SqliteLocalTaskJournal, openJournalWithFaultsForTests } from '../daemon/journal/sqlite-journal';
 import { journalHash, type LocalTerminalRecord } from '../daemon/journal/journal';
@@ -23,6 +23,7 @@ import { TestServer } from './fixtures/test-server';
 import { now, submitAgentRun, terminalBytes, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud } from './fixtures/real-cloud';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const cleanup: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const fn of cleanup.reverse()) await fn(); cleanup.length = 0; });
@@ -75,7 +76,7 @@ describe('terminal durability and actual harness boundaries', () => {
     const candidates: LocalTerminalRecord[] = [];
     const write = journal.recordTerminal.bind(journal);
     vi.spyOn(journal, 'recordTerminal').mockImplementation(async record => { candidates.push(record); return write(record); });
-    const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter], { journal, longPoll: { retryDelayMs: 10, idleDelayMs: 10 } });
+    const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter], { journal, longPoll: { retryDelayMs: 10, idleDelayMs: 10 } });
     cleanup.push(async () => { fail = false; await daemon.stop(); await journal.close(); });
     await daemon.pair('pairing-code');
     const record = (await createTestDeviceStore(cfg.storeDir!, undefined, cfg.productId).credentials.read())!;
@@ -116,7 +117,7 @@ describe('terminal durability and actual harness boundaries', () => {
     const candidates: LocalTerminalRecord[] = [];
     const write = journal.recordTerminal.bind(journal);
     vi.spyOn(journal, 'recordTerminal').mockImplementation(async record => { candidates.push(record); return write(record); });
-    const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter], { journal, longPoll: { retryDelayMs: 10, idleDelayMs: 10 } });
+    const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter], { journal, longPoll: { retryDelayMs: 10, idleDelayMs: 10 } });
     cleanup.push(async () => { fail = false; await daemon.stop().catch(() => undefined); await journal.close(); });
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -146,7 +147,7 @@ describe('terminal durability and actual harness boundaries', () => {
         const cloud = await startRealCloud({ productId: 'terminal-boundaries' }); cleanup.push(() => cloud.close());
         const cfg = await config(cloud.url);
         const adapter = new StubRuntimeAdapter('acme-harness');
-        const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter]); cleanup.push(() => daemon.stop());
+        const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter]); cleanup.push(() => daemon.stop());
         const pairing = await cloud.createPairingCode();
         await daemon.pair(pairing.code);
         const device = (await createTestDeviceStore(cfg.storeDir!, undefined, cfg.productId).credentials.read())!;
@@ -187,7 +188,7 @@ describe('terminal durability and actual harness boundaries', () => {
     const cloud = await startRealCloud({ productId: 'terminal-boundaries' }); cleanup.push(() => cloud.close());
     const cfg = await config(cloud.url);
     const adapter = new StubRuntimeAdapter('acme-harness');
-    const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter]); cleanup.push(() => daemon.stop());
+    const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter]); cleanup.push(() => daemon.stop());
     const device = await daemon.pair((await cloud.createPairingCode()).code); await daemon.start();
     await vi.waitFor(async () => expect((await cloud.app.listDevices(cloud.tenant))[0]?.harnesses?.[0]?.id).toBe('acme-harness'));
     const { run, attempt } = await submitAgentRun(cloud, { deviceId: device.deviceId, instruction: 'large result', harness: 'acme-harness' });
@@ -213,7 +214,7 @@ it('R1/R6: committed decline settles its failed receipt after cancellation filte
   const candidates: LocalTerminalRecord[] = [];
   const recordTerminal = journal.recordTerminal.bind(journal);
   vi.spyOn(journal, 'recordTerminal').mockImplementation(async record => { candidates.push(record); return recordTerminal(record); });
-  const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter], { journal, longPoll: { retryDelayMs: 5, idleDelayMs: 5 } });
+  const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter], { journal, longPoll: { retryDelayMs: 5, idleDelayMs: 5 } });
   cleanup.push(async () => { fail = false; await daemon.stop(); await journal.close(); });
   const device = await daemon.pair((await cloud.createPairingCode()).code);
   // Both offers precede the daemon's first poll, so the capability snapshot fresh Agent admission reads is posted by hand.

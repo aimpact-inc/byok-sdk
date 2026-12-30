@@ -16,11 +16,12 @@ import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { submitAgentRun, waitForConclusion, waitForTerminal } from './fixtures/agent-run';
 import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const RESETS_AT_SECONDS = 1_792_832_400;
@@ -76,7 +77,7 @@ async function failedTask(runtime: keyof typeof ADAPTERS, providerError?: string
   real = await startRealServer({ productId, longPollHoldMs: 50 });
   const server = real;
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-failure-class-'));
-  daemon = createDaemonWithAdapters({
+  daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' },
     productName: 'Failure class test', productId, serverUrl: server.url,
     storeDir: path.join(root, 'store'),

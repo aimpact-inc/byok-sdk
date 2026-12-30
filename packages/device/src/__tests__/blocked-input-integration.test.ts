@@ -18,7 +18,7 @@ import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { EmbeddedHost } from '@byok-sdk/host/node';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
-import { createDaemonWithAdapters } from '../daemon/create-daemon.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
@@ -47,7 +47,7 @@ async function withHarness(
     agentMessage: { consume: async ({ taskId }: { taskId: string }) => { accepted.push(taskId); return { outcome: 'accepted' as const }; } },
   });
   const adapter = new StubRuntimeAdapter('pi');
-  const daemon = createDaemonWithAdapters({
+  const daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-blocked-input-test' }, productName: 'blocked input test', productId: PRODUCT_ID,
     serverUrl: real.url, storeDir: path.join(root, 'store'),

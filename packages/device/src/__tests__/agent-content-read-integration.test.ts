@@ -7,9 +7,10 @@ import { type AgentEgressPolicy, type Envelope, createEnvelope } from '@byok-sdk
 import { AgentHomeLayout } from '../agent-home';
 import { AgentContentAuditStore } from '../daemon/agent-content-audit-store';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const roots: string[] = [];
 let server: TestServer | undefined;
@@ -144,7 +145,7 @@ async function startDaemon(
       },
     },
   };
-  daemon = createDaemonWithAdapters(
+  daemon = createTestDaemonWithAdapters(
     { storage: { scratchRoot: testScratchRoot() }, ...(config) },
     [new StubRuntimeAdapter('pi')],
     longPoll

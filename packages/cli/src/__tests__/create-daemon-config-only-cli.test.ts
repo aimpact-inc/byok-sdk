@@ -11,7 +11,7 @@ import { loadConfig } from '../bin/config';
 import { runConfigCheckCommand } from '../bin/commands/config-check';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
 import { checkDaemonConfig } from '../daemon/config-schema/check';
-import { createDaemon } from '../lifecycle/create-daemon';
+import { createTestDaemon } from './fixtures/test-device';
 
 /**
  * #1094 acceptance: a Acme-shaped `byok-agent` config file sets the
@@ -112,7 +112,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
     const config = loadConfig(file);
     expect(config.localAgentRelease).toEqual(OFFICIAL_LOCAL_AGENT_RELEASE);
 
-    const daemon = createDaemon(config);
+    const daemon = createTestDaemon(config);
     const effective = daemon.status().config;
     expect(effective.runtimes).toEqual([
       { id: 'pi', source: 'sdk-built', toolAuthorizationAuto: true, isolation: { agentUserContext: 'excluded' }, versionPolicy: { minimumVersion: '1.9.1' }, runtimeEnvironment: { base: 'login-shell' } },
@@ -133,7 +133,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
 
   it('byok-agent config check reports the same effective values with no issues', async () => {
     const { file } = await acme();
-    const daemon = createDaemon(loadConfig(file));
+    const daemon = createTestDaemon(loadConfig(file));
     const { $schema: _schema, ...input } = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
     const check = checkDaemonConfig(input, { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
     expect(check).toEqual({ ok: true, issues: [], effective: daemon.status().config });
@@ -153,7 +153,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
       input.runtimes = { codex: { agentUserMcpServers: 'excluded', agentUserContext: 'excluded' } };
       input.toolAuthorization = { default: 'all' };
     });
-    const daemon = createDaemon(loadConfig(file));
+    const daemon = createTestDaemon(loadConfig(file));
     const effective = daemon.status().config;
     expect(effective.toolAuthorization).toEqual({ mode: 'static', byRuntime: { codex: 'all' }, localToolApproval: 'host-only' });
     expect(constructed.codex).toEqual([expect.objectContaining({ agentUserMcpServers: 'excluded', agentUserContext: 'excluded' })]);
@@ -170,7 +170,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
       input.runtimes = { grok: { compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded', versionPolicy } };
       input.toolAuthorization = { default: 'all' };
     });
-    const daemon = createDaemon(loadConfig(file));
+    const daemon = createTestDaemon(loadConfig(file));
     const effective = daemon.status().config;
     expect(effective.runtimes).toEqual([{
       id: 'grok', source: 'sdk-built', toolAuthorizationAuto: false, onlyWithoutAsking: true, runtimeEnvironment: { base: 'login-shell' },
@@ -193,7 +193,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
       input.runtimes = { grok: { compatInstructions: 'disabled' } };
       input.toolAuthorization = { default: 'all' };
     });
-    const daemon = createDaemon(loadConfig(file));
+    const daemon = createTestDaemon(loadConfig(file));
     expect(daemon.status().config.runtimes.map((runtime) => runtime.id)).toEqual(['pi', 'claude', 'codex', 'agy']);
     expect(constructed.grok).toEqual([]);
   });

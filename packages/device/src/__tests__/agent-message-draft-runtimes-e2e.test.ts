@@ -9,13 +9,14 @@ import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
-import { type Daemon, createDaemonWithAdapters } from '../daemon/create-daemon.js';
+import { type Daemon } from '../daemon/create-daemon.js';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { submitAgentRun, waitForTerminal } from './fixtures/agent-run';
 import { type AgentMessageDraftEvent, startRealServer, type RealServerHandle } from './fixtures/real-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const agentRef = { agentId: 'draft-runtime-agent', profileRevision: '1' };
@@ -96,7 +97,7 @@ async function setup(runtime: RuntimeCase) {
     }
     return originalFetch(input, init);
   }) as typeof fetch;
-  daemon = createDaemonWithAdapters({
+  daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-draft-test' },
     productName: 'Draft runtime test', productId, serverUrl: server.url,
     storeDir: path.join(root, 'store'),

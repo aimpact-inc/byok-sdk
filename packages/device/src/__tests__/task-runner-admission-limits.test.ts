@@ -6,9 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * `limits.maxDurationMs` is the only offer limit (wire v7 removed
@@ -36,7 +37,7 @@ describe('task.offer admission gates (M5 batch-3)', () => {
   async function setup(configOverrides: Partial<DaemonConfig> = {}): Promise<{ daemon: Daemon; adapter: StubRuntimeAdapter }> {
     const adapter = new StubRuntimeAdapter('pi');
     const storeDir = await tmpDir('byok-admission-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
         productId: 'test-product-admission',

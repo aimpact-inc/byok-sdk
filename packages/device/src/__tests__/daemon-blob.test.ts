@@ -9,12 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type InputImageBlobRef, createEnvelope } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const FAKE_CLAUDE_PATH = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
 
@@ -37,7 +38,7 @@ describe('blob client (protocol §7)', () => {
 
   async function setupDaemon(...adapters: RuntimeAdapter[]): Promise<Daemon> {
     const storeDir = await tmpDir('byok-client-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
       adapters,
     );

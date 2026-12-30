@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
@@ -16,6 +16,7 @@ import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const dirs: string[] = [];
 async function directory(): Promise<string> {
@@ -62,7 +63,7 @@ describe('#1103 runtime executable on local status and doctor', () => {
     };
     const appender = createAuditAppender(storeDir);
     const projector = createDaemonRecordProjector();
-    daemon = createDaemonWithAdapters(config, adapters());
+    daemon = createTestDaemonWithAdapters(config, adapters());
     daemon.subscribe((event) => { for (const record of projector.project(event)) appender.append(record); });
     await daemon.pair('pairing-code');
     await daemon.start();

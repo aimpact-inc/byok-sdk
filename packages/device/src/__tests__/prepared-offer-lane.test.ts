@@ -1,5 +1,5 @@
 import { testScratchOwner, testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { TestServer } from './fixtures/test-server';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import * as mcpProbe from '../daemon/mcp-tools-probe';
@@ -1854,7 +1854,6 @@ describe('ordinary offers are untouched by the prepared lane', () => {
   });
 });
 
-
 describe('prepared continuation terminal authority', () => {
   it('daemon projection emits exactly one task.fail for a typed Pi refusal, without completing or retrying', async () => {
     const built = await lane();
@@ -2138,7 +2137,6 @@ function declineReasonOrNone(sent: readonly Envelope[]): string | undefined {
   return declined?.type === 'task.decline' && declined.payload.sealed === undefined ? declined.payload.reason : undefined;
 }
 
-
 it('the real daemon sends prepared Agent egress to the Host as the runtime produced it', async () => {
   // Synthetic preparation authority only: reuse the durable ready record.
   // Runner, daemon routing and transport all execute normally.
@@ -2149,7 +2147,7 @@ it('the real daemon sends prepared Agent egress to the Host as the runtime produ
     runtime: RUNTIME, compile: async () => { throw new Error('fixture is already prepared'); },
   } as never;
   vi.spyOn(mcpProbe, 'probeMcpServer').mockImplementation(async () => built.observation[SERVER_NAME]!);
-  const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+  const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Prepared egress', productId: 'prepared-egress-transport',
     serverUrl: server.url, storeDir: built.storeDir,
     agentHome: { hostStorageRoot: await tempDir('prepared-wire-home-') },

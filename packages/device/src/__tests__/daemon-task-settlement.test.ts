@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { TASK_CONTEXT_CAPABILITY, isSealedTaskPlainOutput } from '@byok-sdk/wire/internal';
-import { createDaemonWithAdapters, type Daemon, type DaemonOverrides } from '../daemon/create-daemon';
+import { type Daemon, type DaemonOverrides } from '../daemon/create-daemon';
 import { createDeviceOffer, encodePersistedDeviceExecution } from '../daemon/task-runner/host';
 import { DaemonTaskUnknownError, TaskSettlementRegistry, hasTaskCancellation, type DaemonTaskSettlement } from '../daemon/task-settlement';
 import { LocalStorageEmergencyError } from '../daemon/retention/pressure';
@@ -23,6 +23,7 @@ import { E2eeWebClient } from './fixtures/e2ee-web-client';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 describe('Daemon.whenTaskSettled', () => {
   let server: TestServer;
@@ -36,7 +37,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   function build(adapter: StubRuntimeAdapter, storeDir: string, overrides: DaemonOverrides = {}): Daemon {
-    daemon = createDaemonWithAdapters({
+    daemon = createTestDaemonWithAdapters({
       agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-settlement',
       serverUrl: server.url, storeDir,
