@@ -2658,7 +2658,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::plugins::PluginSkill	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::plugins::Plugins	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	device	byok_device::preparations::DEFAULT_ARTIFACT_TTL	all	-	Rust only	-	-	-	not in TypeScript
--	-	constant	device	byok_device::preparations::INPUT_PREPARATION_CAPABILITY	all	-	Rust only	-	-	-	A capability constant of wire has the value.
+-	-	constant	device	byok_device::preparations::INPUT_PREPARATION_CAPABILITY	all	-	Rust only	-	-	-	AGENT_INPUT_PREPARATION_CAPABILITY of wire has the value.
 -	-	enum	device	byok_device::preparations::PreparationError	all	-	Rust only	-	-	-	language
 -	-	trait	device	byok_device::preparations::PreparationReceipts	all	-	Rust only	-	-	-	#3610
 -	-	enum	device	byok_device::preparations::PreparationUploadError	all	-	Rust only	-	-	-	language
