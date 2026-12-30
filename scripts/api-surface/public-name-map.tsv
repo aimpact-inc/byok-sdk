@@ -56,7 +56,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration	Place	interface	bot-collaboration	byok_bot_collaboration::turns::Place	all	-	new shape	done	packages/bot-collaboration/src/turns/product.ts#Place	-	The same members. deviceLimit is a number that Turns checks, where Rust has DeviceLimit. toolsets and skills are lists of strings that the offer checks.
 @byok-sdk/bot-collaboration	Placed	type	bot-collaboration	byok_bot_collaboration::turns::Placed	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration	Platform	interface	bot-collaboration	byok_bot_collaboration::messaging::Platform	all	-	new shape	open	-	aiphabee	No retract and no supports_retract (#3602).
-@byok-sdk/bot-collaboration	Product	interface	bot-collaboration	byok_bot_collaboration::turns::Product	all	-	new shape	open	-	aiphabee	No lead_answer (#3602). dreamPlacement can be left out. mainUsesTaskTools is not in the pinned Rust yet.
+@byok-sdk/bot-collaboration	Product	interface	bot-collaboration	byok_bot_collaboration::turns::Product	all	-	new shape	open	-	aiphabee	No lead_answer (#3602). dreamPlacement can be left out.
 @byok-sdk/bot-collaboration	Profile	interface	bot-collaboration	byok_bot_collaboration::turns::Profile	all	-	rename	-	-	-	proof: same 4 members
 @byok-sdk/bot-collaboration	QuestionId	type	bot-collaboration	byok_bot_collaboration::QuestionId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/bot-collaboration	QuestionStepById	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	Makes the intents about a question from OnQuestion. Rust writes each variant of Intent out.
@@ -142,7 +142,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	Dream	interface	bot-collaboration	byok_bot_collaboration::rules::dream::Dream	all	-	new shape	done	packages/bot-collaboration/src/rules/dream.ts#Dream	-	Plain data: bot, state, last. Rust keeps them private and gives them through methods.
 @byok-sdk/bot-collaboration/rules	DreamDue	type	bot-collaboration	byok_bot_collaboration::rules::dream::Come	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	DreamOutcome	type	bot-collaboration	byok_bot_collaboration::rules::dream::DreamOutcome	all	-	rename	-	-	-	proof: same 7 variants
-@byok-sdk/bot-collaboration/rules	DreamRecord	interface	bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord	all	-	new shape	open	-	aiphabee	reason can also be no_new_turns and no_place: a night without them is skipped, kept by ADR-0094 section 6. report is not in the pinned Rust yet.
+@byok-sdk/bot-collaboration/rules	DreamRecord	interface	bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord	all	-	new shape	open	-	aiphabee	reason can also be no_new_turns and no_place: a night without them is skipped, kept by ADR-0094 section 6.
 @byok-sdk/bot-collaboration/rules	DreamSkip	type	bot-collaboration	byok_bot_collaboration::rules::dream::DreamReason	all	-	new shape	open	-	-	Also no_new_turns and no_place, kept by ADR-0094 section 6. superseded is only in DreamRecord.
 @byok-sdk/bot-collaboration/rules	DreamState	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	The type of Dream.state, which Rust keeps private.
 @byok-sdk/bot-collaboration/rules	ERROR_MAX_CHARS	const	bot-collaboration	byok_bot_collaboration::rules::ERROR_MAX_CHARS	all	-	rename	-	-	-	proof: both equal 1024
@@ -153,7 +153,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	Forwarded	type	bot-collaboration	byok_bot_collaboration::rules::Forwarded	all	-	rename	-	-	-	proof: same 3 variants
 @byok-sdk/bot-collaboration/rules	Full	type	bot-collaboration	byok_bot_collaboration::rules::Full	all	-	rename	-	-	-	proof: same 3 variants
 @byok-sdk/bot-collaboration/rules	Gone	type	bot-collaboration	byok_bot_collaboration::rules::Gone	all	-	rename	-	-	-	proof: same 2 variants
-@byok-sdk/bot-collaboration/rules	Holder	type	bot-collaboration	byok_bot_collaboration::rules::Holder	all	-	new shape	done	packages/bot-collaboration/src/rules/slots.ts#Holder	-	Also main, for the slot of a main thread. Rust has it as Main after the pinned commit.
+@byok-sdk/bot-collaboration/rules	Holder	type	bot-collaboration	byok_bot_collaboration::rules::Holder	all	-	rename	-	-	-	proof: same 3 variants
 @byok-sdk/bot-collaboration/rules	IMAGES_PER_TURN	const	bot-collaboration	byok_bot_collaboration::rules::Coalesce::MAX_IMAGES	all	-	rename	-	-	-	proof: both equal 16
 @byok-sdk/bot-collaboration/rules	Idle	type	bot-collaboration	byok_bot_collaboration::rules::Idle	all	-	rename	-	-	-	proof: same 3 variants
 @byok-sdk/bot-collaboration/rules	LATER_MS	const	bot-collaboration	byok_bot_collaboration::rules::LATER_MS	all	-	rename	-	-	-	proof: both equal 86400000 (24h)
@@ -2420,6 +2420,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::OutputDecision	all	-	Rust only	-	-	-	#3602
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::OutputKind	all	-	Rust only	-	-	-	#3602
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::PlanConflict	all	-	Rust only	-	-	-	not in TypeScript
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::PromotionConfirmation	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::PromotionDecision	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::PromptError	all	-	Rust only	-	-	-	language
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::ReviewCandidate	all	-	Rust only	-	-	-	not in TypeScript
@@ -2439,7 +2440,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::build_consolidation_plan	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::build_owner_anchor	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::can_auto_merge	all	-	Rust only	-	-	-	not in TypeScript
--	-	function	bot-collaboration	byok_bot_collaboration::rules::can_auto_promote_global	all	-	Rust only	-	-	-	not in TypeScript
+-	-	function	bot-collaboration	byok_bot_collaboration::rules::can_promote	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::check_admission	all	-	Rust only	-	-	-	#3603
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::decide_output	all	-	Rust only	-	-	-	#3602
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::dream::Became	all	-	Rust only	-	-	-	PassedNight uses BecameOfStart, which has the same variants.
@@ -2465,6 +2466,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryOriginAnchor	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryPartition	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::MemoryScope	all	-	Rust only	-	-	-	not in TypeScript
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::PromotionConfirmation	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::PromotionDecision	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::memory::ReviewCandidate	all	-	Rust only	-	-	-	not in TypeScript
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::ReviewCandidateKind	all	-	Rust only	-	-	-	not in TypeScript
@@ -2472,7 +2474,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::memory::VerifiedOrigin	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::build_owner_anchor	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::can_auto_merge	all	-	Rust only	-	-	-	not in TypeScript
--	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::can_auto_promote_global	all	-	Rust only	-	-	-	not in TypeScript
+-	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::can_promote	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::exact_dedup_key	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::origin_of	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::verify_owner_anchor	all	-	Rust only	-	-	-	not in TypeScript
@@ -2677,6 +2679,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	device	byok_device::restart::Stuck	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	device	byok_device::runtimes::Candidate	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::runtimes::Chosen	all	-	Rust only	-	-	-	#3610
+-	-	enum	device	byok_device::runtimes::Consent	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::runtimes::Refusal	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::sealed::Custody	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::sealed::Keyring	all	-	Rust only	-	-	-	#3610
@@ -2976,6 +2979,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	runtime	byok_runtime::TurnEnd	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::Unavailable	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::UserInput	all	-	Rust only	-	-	-	#3610
+-	-	constant	runtime	byok_runtime::WITHOUT_ASKING	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::WebSearch	all	-	Rust only	-	-	-	not in TypeScript
 -	-	function	runtime	byok_runtime::open	all	-	Rust only	-	-	-	#3610
 -	-	function	runtime	byok_runtime::open_unless	all	-	Rust only	-	-	-	language
