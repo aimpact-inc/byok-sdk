@@ -317,6 +317,40 @@ describe('Identity', () => {
       await srv.close();
     }
   });
+
+  it('marks unmarked homes as unknown when forget is called without origin', async () => {
+    const srv = await startPairServer({ tenantId: 'tenant-no-origin', deviceId: 'dev-no-origin' });
+    const rootPath = path.join(tempRoot, 'id-forget-no-origin');
+    const creds = new InMemoryDeviceCredentialBackend();
+    const root = await DeviceRoot.open(rootPath);
+    try {
+      const identity = await Identity.open(
+        root,
+        { serverUrl: srv.url, productId: 'prod-no', deviceName: 'devbox' },
+        creds,
+      );
+      await identity.pair('GOOD-CODE');
+      await fs.mkdir(path.join(rootPath, 'agents', 'agent-unmarked'), { recursive: true });
+      await forget(root, 'prod-no', creds);
+      expect(await fs.readFile(path.join(rootPath, 'homes-tenant'), 'utf8')).toBe('unknown');
+      await identity.stop();
+    } finally {
+      await root.close();
+    }
+
+    const nextTenant = tenantKeyFor(srv.url, 'tenant-next');
+    const root2 = await DeviceRoot.open(rootPath);
+    root2.setTenant(nextTenant);
+    const homes2 = await root2.recover();
+    try {
+      const lease = await homes2.acquire('agent-unmarked', 'writer');
+      await lease.release();
+      expect(await fs.readFile(path.join(rootPath, 'homes-tenant'), 'utf8')).toBe(nextTenant);
+    } finally {
+      await homes2.close();
+      await srv.close();
+    }
+  });
 });
 
 describe('Providers', () => {
@@ -504,6 +538,12 @@ describe('Profiles', () => {
     })).rejects.toMatchObject({ code: 'record' });
     profiles.forget('att-1');
     expect(profiles.of('att-1')).toBeUndefined();
+
+    // Replay into an empty ProfileStore after disk already applied the projection.
+    const emptyStore = new InMemoryProfileStore();
+    const replayed = new Profiles(emptyStore, { complete: async () => {} }, { homeManager });
+    expect(await replayed.take(makePush('2', '00000000-0000-4000-8000-000000000099', 'You are Bot V2.', 1))).toBe('idempotent');
+    expect((await replayed.brief({ agentId: 'bot-1', profileRevision: '2' })).instructions).toBe('You are Bot V2.');
   });
 });
 

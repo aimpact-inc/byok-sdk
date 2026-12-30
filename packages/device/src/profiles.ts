@@ -295,21 +295,24 @@ export class Profiles {
         return push.requestId === existing.requestId ? 'applied' : 'idempotent';
       }
     }
+    let outcome: AgentHomeProjectionOutcome = 'applied';
     if (this.#homeManager !== undefined && this.#consumer !== undefined) {
       const homeManager = new (this.#homeManager.constructor as typeof AgentHomeManager)({
         hostStorageRoot: this.#homeManager.layout.hostRootInput(),
         projection: this.#consumer,
         leaseManager: this.#homeManager.leaseManager,
       });
-      const outcome = await homeManager.project(push);
-      if (outcome !== 'applied') return outcome;
+      outcome = await homeManager.project(push);
+      if (outcome !== 'applied' && !(outcome === 'idempotent' && existing === undefined)) {
+        return outcome;
+      }
     }
     try {
       await this.#store.putProfile(push.agentRef.agentId, push);
     } catch (error) {
       throw new ProjectionError('store', 'the profiles of this device cannot be used', { cause: error });
     }
-    return 'applied';
+    return outcome;
   }
 
   #serialize<T>(operation: () => Promise<T>): Promise<T> {

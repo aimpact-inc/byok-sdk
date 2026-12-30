@@ -241,7 +241,9 @@ export async function forget(
   const record = current.state === 'paired' ? current.record : undefined;
   const origin = options?.origin ?? '';
   if (record !== undefined) {
-    const tenant = origin.length > 0 ? tenantKeyFor(origin, record.tenantId) : record.tenantId;
+    // Without the Host origin we cannot derive a tenant key, so mark unmarked
+    // homes as 'unknown' rather than writing a raw tenantId that readTenantMark rejects.
+    const tenant = origin.length > 0 ? tenantKeyFor(origin, record.tenantId) : undefined;
     try {
       await root.keepHomes(tenant);
     } catch (error) {
