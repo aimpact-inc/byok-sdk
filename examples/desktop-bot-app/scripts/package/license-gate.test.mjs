@@ -78,6 +78,33 @@ describe('license gate', () => {
     assert.throws(() => licenseInventory(options), /stage\/host\/native\/addon.node ships in no package/);
   });
 
+  it('lists each package that an input embeds, without a version, and fails when its license is not installed', () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-embedded-')));
+    roots.push(root);
+    write(root, 'node_modules/glob/package.json', { name: 'glob', version: '3.0.0', license: 'ISC' });
+    write(root, 'node_modules/glob/LICENSE', 'Glob license');
+    write(root, 'node_modules/glob/index.min.js', '');
+    write(root, 'node_modules/glob/index.min.js.map', { sources: ['../src/index.ts', '../node_modules/braces/src/index.ts',
+      '../node_modules/.store/@scope+match@1.0.0/node_modules/@scope/match/a.js', '../node_modules/.store/@scope+match@1.0.0/node_modules/@scope/match/b.js'] });
+    // The installed version is not the embedded one, so neither the inventory nor the notices may name it.
+    write(root, 'node_modules/braces/package.json', { name: 'braces', version: '9.9.9', license: 'MIT' });
+    write(root, 'node_modules/braces/LICENSE', 'Braces license');
+    write(root, 'node_modules/@scope/match/package.json', { name: '@scope/match', version: '9.9.9', license: 'GPL-3.0-only' });
+    write(root, 'node_modules/@scope/match/LICENSE', 'Match license');
+    const inventory = () => licenseInventory({ root, metafiles: [{ inputs: { 'node_modules/glob/index.min.js': {} } }], manifests: [], copiedRoots: [], unpackaged: {} });
+    const { packages, reviewed } = inventory();
+    assert.deepEqual(packages.map(({ name, version, embeddedIn }) => ({ name, version, embeddedIn })), [
+      { name: '@scope/match', version: undefined, embeddedIn: 'glob@3.0.0' }, { name: 'braces', version: undefined, embeddedIn: 'glob@3.0.0' },
+      { name: 'glob', version: '3.0.0', embeddedIn: undefined }]);
+    assert.deepEqual(licenseReport({ packages, reviewed }).refused.map(entry => entry.name), ['@scope/match']);
+    const node = { version: 'v24.0.0', licenseFile: write(root, 'node/LICENSE', 'Node license') };
+    const text = noticesText({ root, packages, node, firstParty: [], nsh: { crates: [], systemLibraries: [], embedded: [] } });
+    assert.match(text, /\nbraces \(embedded in glob@3\.0\.0\)\nLicense: MIT\n[^=]*=+\n--- LICENSE ---\nBraces license\n/);
+    assert.ok(!text.includes('9.9.9'));
+    rmSync(path.join(root, 'node_modules/braces'), { recursive: true });
+    assert.throws(inventory, /braces is not resolvable from .*index\.min\.js/);
+  });
+
   it('accepts only named, private workspace directories and checks their dependencies', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'byok-workspace-'));
     roots.push(dir);

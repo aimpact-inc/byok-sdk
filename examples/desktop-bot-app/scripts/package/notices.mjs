@@ -30,7 +30,7 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 };
 
 /** The heading line of a package's section; package-smoke.mjs looks for it. */
-export const noticeHeading = entry => `${entry.name}@${entry.version}`;
+export const noticeHeading = entry => entry.embeddedIn ? `${entry.name} (embedded in ${entry.embeddedIn})` : `${entry.name}@${entry.version}`;
 
 /** The heading line of the Host SEA's Node runtime section; package-smoke.mjs looks for it. */
 export const nodeHeading = version => `Node.js ${version}`;
@@ -159,7 +159,8 @@ export function noticesText({ root, packages, node, firstParty, nsh, localLicens
       const author = authorOf(JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')));
       licenses.push(`--- ${entry.license} (the package publishes no license file; standard text) ---\n${author ? `Author (package.json): ${author}\n\n` : ''}${held}`);
     }
-    return [RULE, noticeHeading(entry), `License: ${entry.license}`, RULE, ...licenses, ...names.filter(name => NOTICE_FILE.test(name)).map(read), ''].join('\n');
+    const origin = entry.embeddedIn ? ['The license text is that of the installed package; the embedded version can be another one.'] : [];
+    return [RULE, noticeHeading(entry), `License: ${entry.license}`, ...origin, RULE, ...licenses, ...names.filter(name => NOTICE_FILE.test(name)).map(read), ''].join('\n');
   });
   if (missing.length > 0) throw new Error(`Third-party notices: no license file and no held text for ${missing.join(', ')}`);
   const runtime = [RULE, nodeHeading(node.version), 'The runtime inside the Host executable (resources/host/). Its LICENSE includes the licenses of the code Node bundles.', RULE,

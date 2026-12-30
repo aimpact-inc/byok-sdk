@@ -1,14 +1,16 @@
 // The license gate of the packaged app (#1499 3.1): every npm package the app
 // ships declares a permissive license. What ships is every package esbuild
-// bundled into the Host and every package copied into resources/host/ (the Pi
-// asset root). A copied file outside those packages fails
-// the gate unless the caller names it as a reviewed file without a package
-// manifest. A reviewed file that carries third-party code names the package it
-// comes from, which joins the inventory; the others are first-party.
+// bundled into the Host, every package already built into one of those inputs,
+// and every package copied into resources/host/ (the Pi asset root). A copied
+// file outside those packages fails the gate unless the caller names it as a
+// reviewed file without a package manifest. A reviewed file that carries
+// third-party code names the package it comes from, which joins the inventory;
+// the others are first-party.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -233,6 +235,26 @@ function owningPackage(file) {
   }
 }
 
+// Resolve the source packages as the SDK does, including packages that do not export package.json.
+export function manifestOf(from, name) {
+  const found = createRequire(from).resolve.paths(name).map(dir => path.join(dir, name, 'package.json')).find(file => existsSync(file));
+  if (!found) throw new Error(`License gate: ${name} is not resolvable from ${from}`);
+  return realpathSync(found);
+}
+
+/**
+ * The other packages built into a bundled file, by the `node_modules/` sources of the source map beside it.
+ * A file that ships no source map is taken as its package's own code: nothing else records what it embeds.
+ */
+function embeddedPackages(file, owner) {
+  const map = `${file}.map`;
+  if (!existsSync(map)) return [];
+  const names = readJson(map).sources.filter(source => source?.includes('node_modules/'))
+    .map(source => source.slice(source.lastIndexOf('node_modules/')).split('/'))
+    .map(([, scope, name]) => scope.startsWith('@') ? `${scope}/${name}` : scope);
+  return [...new Set(names)].filter(name => name !== owner);
+}
+
 function files(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
 }
@@ -261,12 +283,14 @@ function rustWasmNotice(owner, file) {
 
 /**
  * The shipped packages, by `name@version`: the owner of each input of the esbuild
- * metafiles (paths relative to `root`, the builds' working directory), each of
- * `manifests`, and each named package.json under `copiedRoots`. Every other file
+ * metafiles (paths relative to `root`, the builds' working directory), each package
+ * such an input embeds, each of `manifests`, and each named package.json under `copiedRoots`. Every other file
  * under `copiedRoots` must lie in one of those copied packages or be a key of
  * `unpackaged` (`/`-separated, relative to `root`, mapped to `{ provenance, source? }`);
  * an `unpackaged` key wins over the package around it. `source`, the package.json
  * of the package a reviewed file comes from, adds that package to the inventory.
+ * An embedded package has `embeddedIn` (the package that ships it) and no `version`: its embedder chose the version.
+ * Its license and `where` are those of the installed package of that name; without one the gate fails.
  */
 export function licenseInventory({ root, metafiles, manifests, copiedRoots, unpackaged, firstPartyPackages = {} }) {
   const firstParty = new Map();
@@ -279,6 +303,11 @@ export function licenseInventory({ root, metafiles, manifests, copiedRoots, unpa
     const file = path.resolve(root, input);
     const { pkg, dir } = owningPackage(file);
     const where = slashed(path.relative(root, dir)) || '.';
+    for (const name of embeddedPackages(file, pkg.name)) {
+      const manifest = manifestOf(file, name);
+      const embeddedIn = `${pkg.name}@${pkg.version}`;
+      inventory.set(`${name} in ${embeddedIn}`, { name, embeddedIn, license: readJson(manifest).license, where: slashed(path.relative(root, path.dirname(manifest))) });
+    }
     if (file.endsWith('.wasm')) wasmNotices.set(file, rustWasmNotice(pkg.name, file));
     // Match both the name and exact directory. A first-party package's dependencies still pass the gate.
     if (Object.hasOwn(firstPartyPackages, pkg.name) && firstPartyPackages[pkg.name] === where) {
@@ -308,7 +337,8 @@ export function licenseInventory({ root, metafiles, manifests, copiedRoots, unpa
       else if (!packageDirs.some(dir => file.startsWith(dir))) throw new Error(`License gate: ${file} ships in no package and is not a reviewed file`);
     }
   }
-  return { packages: [...inventory.values()].sort((a, b) => compare(a.name, b.name) || compare(String(a.version), String(b.version))), reviewed,
+  return { packages: [...inventory.values()].sort((a, b) => compare(a.name, b.name) || compare(String(a.version), String(b.version))
+    || compare(a.embeddedIn ?? '', b.embeddedIn ?? '')), reviewed,
     firstPartyPackages: [...firstParty.values()].sort((a, b) => compare(a.name, b.name)), wasmNotices: [...wasmNotices.values()] };
 }
 
@@ -317,7 +347,7 @@ export function licenseReport({ packages, reviewed, firstPartyPackages = [] }) {
   const refused = packages.filter(entry => !permissive(entry.license));
   const table = ['| Package | Version | License | Shipped from |', '| --- | --- | --- | --- |',
     ...firstPartyPackages.map(entry => `| ${entry.name} | workspace | first-party | ${entry.where} |`),
-    ...packages.map(entry => `| ${entry.name} | ${entry.version} | ${JSON.stringify(entry.license ?? null)}${refused.includes(entry) ? ' **refused**' : ''} | ${entry.where} |`),
+    ...packages.map(entry => `| ${entry.name} | ${entry.version ?? 'not stated'} | ${JSON.stringify(entry.license ?? null)}${refused.includes(entry) ? ' **refused**' : ''} | ${entry.embeddedIn ? `embedded in ${entry.embeddedIn}` : entry.where} |`),
     '', 'Shipped without a package manifest:', '', '| File | Provenance | Licensed as |', '| --- | --- | --- |',
     ...reviewed.map(entry => `| ${entry.file} | ${entry.provenance} | ${entry.package ?? 'first-party, not checked'} |`)].join('\n');
   return { table, refused };

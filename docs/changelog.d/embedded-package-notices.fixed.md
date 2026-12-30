@@ -1,0 +1,1 @@
+- **Fixed (desktop).** `THIRD_PARTY_NOTICES.txt` and the license inventory list the packages that a bundled file already contains, for example `brace-expansion`, `balanced-match` and `@isaacs/nonrecursive-glob-match` in the minified entry of `minimatch`. The package build fails when no installed package gives the license of such a package.
