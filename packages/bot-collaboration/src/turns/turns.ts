@@ -446,8 +446,8 @@ export class Turns {
     const { tenantId: tenant } = room.row;
     for await (const { thread } of paged<At, At>(after => this.bots.waiting(room, who, after), at => at)) {
       try {
-        // Who waits for something else says nothing about the others here.
-        if (await this.#starts.start(tenant, thread, now) === room.full) return true;
+        // Who waits somewhere else, for example on another device, says nothing about the others here.
+        if (await this.#starts.start(tenant, thread, now) === room.row.key) return true;
       } catch (error) {
         failed.push({ tenant, what: `thread ${thread}`, error });
       }

@@ -9,10 +9,10 @@ import {
 import { type BotId, type CardId, type PersonId, type QuestionId, type ThreadId, type TurnId, threadId } from '../ids.js';
 import {
   type Bot, type Card, type CardEnd, type CommandOf, type Decision, type Effect, type Full, type Limits, type Plan, type Question,
-  type QuestionEnd, type Reactions, Refused, type Replaced, type Reply, type Root, type Rule, type Scope, type Setup, type Slots, type Thread,
+  type QuestionEnd, type Reactions, Refused, type Replaced, type Reply, type Root, type Rule, type Scope, type Setup, type Thread,
   type Turn, type TurnEnd, decide, decideOnce, isMain, nextTurn,
 } from '../rules/index.js';
-import { slotsKey, writesHome } from '../rules/slots.js';
+import { writesHome } from '../rules/slots.js';
 import { unblockNext } from '../rules/thread.js';
 import { BotError, toBotError } from './error.js';
 import { type ActionToClaim, type Intent, claimOf, commandOf } from './intent.js';
@@ -20,7 +20,7 @@ import { untoldNews } from './news.js';
 import { type CleanedReceipts, cleanReceipts } from './retention.js';
 import {
   BOTS, CARDS, CARD_ENDS, EFFECTS, FREED, type Find, type Index, QUESTIONS, QUESTION_ENDS, REACTIONS, RECEIPTS, ROOTS, RULES, Rows, SLOTS, THREADS, TURNS,
-  TURN_ENDS, TURN_RUNS, type TurnRun, WAITS, WAITS_MAIN, deadlines, earliest, fullIn, indexOf, readySince, roomOfHome, roomOfIntroduction, ruleKey,
+  TURN_ENDS, TURN_RUNS, type TurnRun, WAITS, WAITS_MAIN, deadlines, earliest, fullIn, indexOf, readySince, roomOf, roomOfIntroduction, ruleKey,
 } from './rows.js';
 import { PAGE, type Table, change, isUnchanged, load, untilWritten, write } from './table.js';
 
@@ -297,7 +297,7 @@ export class Bots extends Reader {
       // Whoever frees a slot or a home writes one of these rows, so he sees this thread, or this commit fails.
       rows.replace(SLOTS, device);
       if (full === 'bot') rows.replace(SLOTS, workers);
-      rows.wait(thread, roomOf(full, workers, device, submission), next.since, null, at);
+      rows.wait(thread, roomOf(full, thread.bot, start.device), next.since, null, at);
       await this.store.writeRows(tenant, rows.finish(basis));
       return { kind: 'waits', full };
     }
@@ -490,14 +490,6 @@ function isExhaustedIn({ rows }: Extract<Decision, { readonly kind: 'commit' }>,
     const next = kind === 'thread' ? nextTurn(row) : null;
     return next?.turn === turn && next.block?.kind === 'budget_exhausted';
   });
-}
-
-function roomOf(full: Full, workers: Slots, device: Slots, { installation, agent }: Submission): string {
-  switch (full) {
-    case 'bot': return slotsKey(workers.of);
-    case 'device': return slotsKey(device.of);
-    case 'home': return roomOfHome(installation, agent);
-  }
 }
 
 /**

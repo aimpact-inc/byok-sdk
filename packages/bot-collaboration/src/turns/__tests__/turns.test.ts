@@ -1,4 +1,5 @@
 /** From a message of the owner to the answer in its thread. */
+import { runId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { botId, threadId, turnId } from '../../index.js';
 import { DEFAULT_LIMITS, DIRECT_OWNER, REPORT_MS, asksOf, queueOf, spentBy, toTitle } from '../../rules/index.js';
@@ -175,6 +176,30 @@ describe('a conversation', () => {
     await stage.declines(outside, { code: 'coordinator_unsupported' });
     expect((await stage.offer()).text).toContain('two');
     expect((await stage.thread('Work')).last?.ending).toEqual({ kind: 'failed', failure: { kind: 'declined', code: 'coordinator_unsupported' } });
+  });
+
+  it('wakes the main thread for a home that a thread before it left for another device', async () => {
+    stage = await Stage.open();
+    await stage.says('one');
+    const first = await stage.offer();
+    await stage.completes(first, 'answer one');
+    await stage.commands(opensThread('Work'));
+    const other = await stage.pairsAnother();
+    // The product itself works in the homes of the Bot on both devices.
+    const { runs } = stage.host;
+    for (const installation of [stage.device, other]) {
+      const run = runId(`product on ${installation}`);
+      await runs.submit(TENANT, { run, installation, offer: first.offer, home: { access: 'writer' }, wait: BigInt(DAY_MS), retry: { delays: [], failures: false } }, stage.now);
+    }
+    await stage.says('', { thread: 'Work', quoted: ['words of others'] });
+    await stage.advance();
+    await stage.says('two');
+    await stage.offers();
+    expect([queueOf(await stage.thread('Work')).length, queueOf(await stage.thread()).length]).toEqual([1, 1]);
+
+    stage.settings.moved = { thread: threadId('Work'), device: other };
+    await runs.cancel(TENANT, runId(`product on ${stage.device}`), 'x', stage.now);
+    expect((await stage.offer()).text).toContain('two');
   });
 
   it('gives a message that joins its turn while it starts to the agent', async () => {
