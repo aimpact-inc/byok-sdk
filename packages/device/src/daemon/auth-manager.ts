@@ -481,6 +481,11 @@ export class AuthManager {
     return this.renew();
   }
 
+  /** Drops the cached token only if it matches `token`, so the next read renews unless another caller already did. */
+  rejectToken(token: string): void {
+    if (this.token?.accessToken === token) this.token = undefined;
+  }
+
   async stop(): Promise<void> {
     this.stopped = true;
     if (this.proactiveTimer) clearTimeout(this.proactiveTimer);

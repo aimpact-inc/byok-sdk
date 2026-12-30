@@ -97,6 +97,10 @@ export class Assertions {
     this.#audiences = allowed;
   }
 
+  knows(audience: string): boolean {
+    return this.#audiences.has(audience);
+  }
+
   /** Issues a fresh device assertion envelope for an allowlisted `audience`. */
   async device(audience: string): Promise<ProofEnvelope<DeviceAssertionClaims>> {
     if (!this.#audiences.has(audience)) {

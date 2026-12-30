@@ -268,6 +268,10 @@ describe('Identity', () => {
       expect(cold.unfinished).toBeUndefined();
 
       expect(await identity.accessToken()).toBe('tok-initial');
+      identity.rejectToken('tok-stale');
+      expect(await identity.accessToken()).toBe('tok-initial');
+      identity.rejectToken('tok-initial');
+      expect(await identity.accessToken()).toBe('tok-renewed');
       await identity.unpair();
       expect(identity.installation()).toBeUndefined();
 
@@ -567,6 +571,8 @@ describe('Assertions', () => {
       expect(() => new Assertions(identity, [' padded '])).toThrow(BadAudienceError);
 
       const assertions = new Assertions(identity, ['api.example']);
+      expect(assertions.knows('api.example')).toBe(true);
+      expect(assertions.knows('unknown')).toBe(false);
       await expect(assertions.device('unknown')).rejects.toMatchObject({ code: 'audience' });
       await expect(assertions.device('api.example')).rejects.toMatchObject({ code: 'identity' });
 

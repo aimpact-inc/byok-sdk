@@ -30,7 +30,7 @@ import {
   type HostLayoutPlatform,
 } from './daemon/host-layout.js';
 import { OwnedProcessLedger, OwnedProcessResidueError } from './daemon/owned-process-ledger.js';
-import { isLoopbackProviderUrl } from '@byok-sdk/runtime';
+import { isLoopbackProviderUrl } from '@byok-sdk/runtime/internal';
 import {
   DaemonOwnerActiveError,
   DaemonOwnerReclaimingError,

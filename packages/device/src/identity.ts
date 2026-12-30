@@ -460,15 +460,9 @@ export class Identity {
     }
   }
 
-  async rejectToken(_token: string): Promise<string> {
-    if (this.#current === undefined) {
-      throw new IdentityError('unpaired', 'the installation is not paired');
-    }
-    try {
-      return await this.#auth.handleUnauthorized();
-    } catch (error) {
-      throw mapIdentityError(error, 'http');
-    }
+  /** Drops the held access token only if it matches `token`, matching Rust `Identity::reject_token`. */
+  rejectToken(token: string): void {
+    this.#auth.rejectToken(token);
   }
 
   async unpair(options?: { readonly replaceOtherStore?: boolean }): Promise<void> {

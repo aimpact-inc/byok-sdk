@@ -190,6 +190,12 @@ export function directoryLayer(pkg, file) {
     return 0;
   }
   if (pkg === 'device') {
+    if (file === 'open-device.ts') return 4;
+    if ([
+      'admission.ts', 'assertions.ts', 'blobs.ts', 'connection.ts', 'executions.ts',
+      'gateway.ts', 'homes.ts', 'identity.ts', 'memory.ts', 'profiles.ts',
+      'providers.ts', 'runtimes.ts', 'skills.ts', 'tasks.ts', 'toolsets.ts',
+    ].includes(file)) return 3;
     if (dir === 'daemon') return 2;
     if (['accounts', 'agent-memory', 'mcp', 'mcp-server'].includes(dir)) return 1;
     return 0;
