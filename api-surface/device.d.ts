@@ -13,12 +13,17 @@
 //   AgentHomeLeaseManager -> dist/agent-home.d.ts
 //   AgentHomeManager -> dist/agent-home.d.ts
 //   AgentMemoryFilesystem -> dist/daemon/agent-memory-filesystem.d.ts
+//   AllowlistEntry -> dist/gateway.d.ts
+//   ApprovalDecision -> dist/gateway.d.ts
 //   AssertionError -> dist/assertions.d.ts
 //   AssertionErrorCode -> dist/assertions.d.ts
 //   Assertions -> dist/assertions.d.ts
 //   BadAudienceError -> dist/assertions.d.ts
+//   BadToolset -> dist/toolsets.d.ts
+//   BadToolsetCode -> dist/toolsets.d.ts
 //   BlobClient -> dist/daemon/blob-client.d.ts
 //   CacheRetention -> dist/providers.d.ts
+//   DEFAULT_GATEWAY_LIMITS -> dist/gateway.d.ts
 //   Daemon -> dist/daemon/create-daemon.d.ts
 //   DaemonBranding -> dist/daemon/create-daemon.d.ts
 //   DaemonConfig -> dist/daemon/create-daemon.d.ts
@@ -34,6 +39,7 @@
 //   DaemonTaskInfo -> dist/daemon/observer.d.ts
 //   DaemonTaskMcpObservation -> dist/daemon/task-mcp-observations.d.ts
 //   DaemonTaskMcpObservations -> dist/daemon/task-mcp-observations.d.ts
+//   Definition -> dist/gateway.d.ts
 //   DesktopHostExtensions -> dist/host-extensions.d.ts
 //   DeviceCredentialStore -> dist/daemon/device-credential-store.d.ts
 //   DeviceEnrollmentClearError -> dist/daemon/enrollment-clear.d.ts
@@ -44,6 +50,11 @@
 //   DeviceStore -> dist/daemon/store.d.ts
 //   DiscoveredModel -> dist/model-discovery.d.ts
 //   EmbeddedPairingError -> dist/daemon/daemon-errors.d.ts
+//   GatePermission -> dist/gateway.d.ts
+//   Gateway -> dist/gateway.d.ts
+//   GatewayToolCall -> dist/gateway.d.ts
+//   Grant -> dist/gateway.d.ts
+//   GrantHolder -> dist/gateway.d.ts
 //   HomeError -> dist/homes.d.ts
 //   HomeErrorCode -> dist/homes.d.ts
 //   HomeLease -> dist/homes.d.ts
@@ -57,6 +68,7 @@
 //   HostMcpToolCallContext -> dist/daemon/create-daemon.d.ts
 //   HostReadOperationDeclaration -> dist/host-extensions.d.ts
 //   HostReportDeclaration -> dist/host-extensions.d.ts
+//   HostTools -> dist/toolsets.d.ts
 //   Identity -> dist/identity.d.ts
 //   IdentityError -> dist/identity.d.ts
 //   IdentityErrorCode -> dist/identity.d.ts
@@ -67,22 +79,32 @@
 //   KeyChange -> dist/providers.d.ts
 //   KeyState -> dist/providers.d.ts
 //   LIFETIME_MS -> dist/assertions.d.ts
+//   Limits -> dist/gateway.d.ts
+//   Listed -> dist/gateway.d.ts
 //   LocalAgentReleaseIdentity -> dist/release-identity.d.ts
 //   MCP_SCHEMA_1_1_0 -> dist/plugins/reader.d.ts
 //   McpAuthorizationEvent -> dist/daemon/remote-mcp-oauth.d.ts
 //   McpLoopbackGateway -> dist/mcp/loopback-gateway.d.ts
+//   McpObservation -> dist/gateway.d.ts
+//   McpObservations -> dist/gateway.d.ts
 //   McpRemoteAuthRequirement -> dist/daemon/remote-mcp-oauth.d.ts
 //   McpRemoteConnectionState -> dist/daemon/remote-mcp-oauth.d.ts
 //   McpRemoteOAuth -> dist/daemon/remote-mcp-oauth.d.ts
+//   McpServer -> dist/gateway.d.ts
 //   McpToolsetDefinitionRevisionConflictError -> dist/daemon/toolset-registry.d.ts
 //   McpToolsetRefusalCode -> dist/daemon/toolset-registry.d.ts
 //   McpToolsetRevisionConflictError -> dist/daemon/toolset-registry.d.ts
 //   McpToolsetValidationError -> dist/daemon/toolset-registry.d.ts
 //   ModelProviderSecretName -> dist/provider-credential-store.d.ts
+//   OAuthAuthorizationRequest -> dist/gateway.d.ts
+//   OAuthLoginOptions -> dist/gateway.d.ts
+//   OAuthOpener -> dist/gateway.d.ts
 //   OperationalHealthFileInspection -> dist/daemon/operational-health.d.ts
 //   OutboundStatus -> dist/daemon/outbound-settlement.d.ts
 //   PLUGIN_SCHEMA_1_1_0 -> dist/plugins/reader.d.ts
 //   PendingApproval -> dist/daemon/approvals.d.ts
+//   Permission -> dist/gateway.d.ts
+//   PinnedSkill -> dist/skills.d.ts
 //   Place -> dist/providers.d.ts
 //   ProductReservedToolsetSpec -> dist/host-extensions.d.ts
 //   Profile -> dist/providers.d.ts
@@ -104,6 +126,19 @@
 //   ProvidersOpenOptions -> dist/providers.d.ts
 //   Receipts -> dist/profiles.d.ts
 //   RefusalKind -> dist/providers.d.ts
+//   RemoteApprover -> dist/gateway.d.ts
+//   RemoteAuth -> dist/gateway.d.ts
+//   RemoteError -> dist/gateway.d.ts
+//   RemoteErrorCode -> dist/gateway.d.ts
+//   RemoteMcpStore -> dist/gateway.d.ts
+//   RemotePermission -> dist/gateway.d.ts
+//   RemoteSecret -> dist/gateway.d.ts
+//   RemoteSecretChange -> dist/gateway.d.ts
+//   RemoteServer -> dist/gateway.d.ts
+//   RemoteServerRecord -> dist/gateway.d.ts
+//   RemoteSpec -> dist/gateway.d.ts
+//   RemoteToolRequest -> dist/gateway.d.ts
+//   RemoteToolset -> dist/toolsets.d.ts
 //   Resolved -> dist/providers.d.ts
 //   RestartNeeded -> dist/homes.d.ts
 //   RetentionSnapshot -> dist/daemon/retention/sweeper.d.ts
@@ -116,25 +151,42 @@
 //   SKILL_PACK_FILE_MAX_BYTES -> dist/local-skill.d.ts
 //   SKILL_PACK_MAX_BYTES -> dist/local-skill.d.ts
 //   SKILL_PACK_MAX_FILES -> dist/local-skill.d.ts
+//   SKILL_SELECTION_CAPABILITY -> @byok-sdk/wire#SKILL_SELECTION_CAPABILITY
 //   Secrets -> dist/identity.d.ts
+//   Serving -> dist/gateway.d.ts
 //   Settings -> dist/identity.d.ts
 //   SignInChange -> dist/accounts/account-sign-in.d.ts
 //   SignInError -> dist/accounts/account-sign-in.d.ts
 //   SignInPhase -> dist/accounts/account-sign-in.d.ts
 //   SignInView -> dist/accounts/account-sign-in.d.ts
+//   SkillError -> dist/skills.d.ts
+//   SkillErrorCode -> dist/skills.d.ts
 //   SkillRegistry -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryError -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryErrorCode -> dist/daemon/skill-registry.d.ts
 //   SkillRevisionConflictError -> dist/daemon/skill-registry.d.ts
+//   Skills -> dist/skills.d.ts
 //   SnapshotSource -> dist/host-extensions.d.ts
 //   SqliteLocalTaskJournal -> dist/daemon/journal/sqlite-journal.d.ts
 //   SqliteProviderProfileStore -> dist/sqlite-profile-store.d.ts
+//   StdioServer -> dist/gateway.d.ts
+//   StdioSpec -> dist/gateway.d.ts
+//   StdioToolset -> dist/toolsets.d.ts
 //   StillRunning -> dist/homes.d.ts
 //   Stored -> dist/identity.d.ts
 //   StoredPairing -> dist/identity.d.ts
 //   StoredReadOptions -> dist/identity.d.ts
+//   TASK_CONTEXT_CAPABILITY -> @byok-sdk/wire/internal#TASK_CONTEXT_CAPABILITY
 //   TaskAssertions -> dist/assertions.d.ts
+//   TaskMcpObservationReader -> dist/gateway.d.ts
+//   ToolAnswer -> dist/gateway.d.ts
 //   ToolAssertions -> dist/assertions.d.ts
+//   ToolAuthorizationRequester -> dist/gateway.d.ts
+//   ToolGateLike -> dist/gateway.d.ts
+//   Tools -> dist/gateway.d.ts
+//   Toolset -> dist/toolsets.d.ts
+//   Toolsets -> dist/toolsets.d.ts
+//   ToolsetsPluginsLike -> dist/toolsets.d.ts
 //   checkAddress -> dist/providers.d.ts
 //   checkCaCert -> dist/providers.d.ts
 //   checkHeaders -> dist/providers.d.ts
@@ -147,6 +199,8 @@
 //   createDaemonRecordProjector -> dist/daemon/daemon-record.d.ts
 //   createDaemonWithAdapters -> dist/daemon/create-daemon.d.ts
 //   createHomeProfileConsumer -> dist/profiles.d.ts
+//   createHostMcpPermissions -> dist/daemon/task-runner/host-mcp-permissions.d.ts
+//   createListed -> dist/gateway.d.ts
 //   createReceiptsClient -> dist/profiles.d.ts
 //   discoverProviderModels -> dist/model-discovery.d.ts
 //   exportPrivateKeyPem -> dist/daemon/device-keys.d.ts
@@ -156,6 +210,7 @@
 //   isLanHost -> dist/providers.d.ts
 //   isSkillPackPathSafe -> dist/local-skill.d.ts
 //   journalHash -> dist/daemon/journal/journal.d.ts
+//   listedFromMcpTools -> dist/gateway.d.ts
 //   mcpToolApprovalSummary -> dist/daemon/task-runner/host-mcp-permissions.d.ts
 //   modelProviderSecretName -> dist/provider-credential-store.d.ts
 //   pluginIssue -> dist/plugins/stage.d.ts
@@ -163,9 +218,11 @@
 //   randomHexId -> dist/identity.d.ts
 //   readDeviceEnrollmentStatus -> dist/daemon/store.d.ts
 //   readPluginPackage -> dist/plugins/reader.d.ts
+//   readTaskMcpObservations -> dist/gateway.d.ts
 //   refusalCode -> dist/providers.d.ts
 //   requestDeviceAssertion -> dist/daemon/assertion-client.d.ts
 //   requestTaskAssertion -> dist/daemon/assertion-client.d.ts
+//   requestToolAuthorization -> dist/gateway.d.ts
 //   resolveHostLayout -> dist/daemon/host-layout.d.ts
 //   serverIssue -> dist/plugins/stage.d.ts
 //   stagePluginPackage -> dist/plugins/stage.d.ts
@@ -174,6 +231,7 @@
 //   tenantKeyFor -> dist/homes.d.ts
 //   validateDesktopHostExtensions -> dist/host-extensions.d.ts
 //   validateHostCompositionExtensions -> dist/host-extensions.d.ts
+//   validateMcpServerName -> dist/gateway.d.ts
 //   withinRoot -> dist/plugins/copy.d.ts
 // entry @byok-sdk/device/agent-memory
 //   AGENT_MEMORY_GUIDANCE -> dist/daemon/memory-guidance.d.ts
@@ -2540,7 +2598,15 @@ export type DaemonTaskMcpObservations = {
     readonly status: 'unavailable';
 };
 // ==== @byok-sdk/device dist/daemon/task-runner/host-mcp-permissions.d.ts ====
+import { type HostMcpToolRule, type ToolAuthorizationVerdict } from '@byok-sdk/runtime';
 export declare function mcpToolApprovalSummary(server: string, tool: string): string;
+export declare function createHostMcpPermissions(rules: readonly HostMcpToolRule[], readOnly: boolean, request: (summary: string, signal: AbortSignal) => Promise<{
+    approved: boolean;
+    reason?: string;
+}>, readerDefaultContextServers: ReadonlySet<string>): {
+    expose(server: string, tool: string): boolean;
+    authorize(server: string, tool: string, args: Record<string, unknown>, cwd: string, signal: AbortSignal, liveCheck?: () => Promise<ToolAuthorizationVerdict | undefined>): Promise<ToolAuthorizationVerdict>;
+};
 // ==== @byok-sdk/device dist/daemon/task-settlement.d.ts ====
 // support
 export type DaemonTaskTerminal = 'complete' | 'failed' | 'cancelled' | 'declined';
@@ -2578,6 +2644,354 @@ export declare class McpToolsetDefinitionRevisionConflictError extends Error {
     constructor(toolsetId: string, expectedRevision: string, actualRevision: string);
 }
 export type McpToolsetRefusalCode = McpToolsetValidationErrorCode | McpToolsetRevisionConflictError['code'] | McpToolsetDefinitionRevisionConflictError['code'];
+// ==== @byok-sdk/device dist/gateway.d.ts ====
+import { inspect } from 'node:util';
+import { type AttemptId, type Digest } from '@byok-sdk/kernel';
+import type { ToolsetId } from '@byok-sdk/wire';
+import { createHostMcpPermissions } from './daemon/task-runner/host-mcp-permissions.js';
+import type { DaemonTaskMcpObservations } from './daemon/task-mcp-observations.js';
+import { type McpHttpServer } from './mcp-server/http.js';
+import { type McpLoopbackFrontLease } from './mcp/loopback-fronts.js';
+import type { DeviceRoot, Homes } from './homes.js';
+import type { Secrets } from './identity.js';
+export { createHostMcpPermissions };
+export interface GatewayToolCall {
+    readonly name: string;
+    readonly arguments: string;
+}
+export interface ToolGateLike {
+    ask(call: GatewayToolCall): Promise<{
+        readonly decision: 'allow';
+    } | {
+        readonly decision: 'deny';
+        readonly reason: string;
+    }>;
+}
+export interface McpServer {
+    readonly name: string;
+    readonly url: string;
+}
+export interface Definition {
+    readonly name: string;
+    readonly description: string;
+    readonly inputSchema: Readonly<Record<string, unknown>>;
+    readonly onlyReads: boolean;
+    readonly isHarmless: boolean;
+}
+export interface Listed {
+    readonly server: string;
+    readonly tools: string;
+    readonly digest: Digest;
+}
+export interface ToolAnswer {
+    readonly text: string;
+    readonly structuredContent?: Readonly<Record<string, unknown>>;
+}
+export interface Tools {
+    listed(): Listed;
+    needsArguments?(): boolean;
+    trustsReadOnlyHint?(): boolean;
+    isForReadOnly?(tool: string): boolean;
+    attempted?(): void;
+    call(tool: string, args: string): Promise<string>;
+    callResult?(tool: string, args: string): Promise<ToolAnswer>;
+    close?(): Promise<void>;
+}
+export interface Permission {
+    ask(call: GatewayToolCall): Promise<Grant>;
+}
+export interface Limits {
+    readonly requestBytes: number;
+    readonly answerBytes: number;
+    readonly calls: number;
+    readonly timeMs: number;
+}
+export declare const DEFAULT_GATEWAY_LIMITS: Limits;
+export declare class GrantHolder {
+    private readonly controller;
+    constructor(controller: AbortController);
+    revoke(): void;
+}
+export declare class Grant {
+    readonly signal: AbortSignal;
+    private constructor();
+    static create(): {
+        readonly holder: GrantHolder;
+        readonly grant: Grant;
+    };
+    isOver(): boolean;
+}
+export declare class GatePermission implements Permission {
+    private readonly gate;
+    private readonly grant;
+    private constructor();
+    static create(gate: ToolGateLike): {
+        readonly holder: GrantHolder;
+        readonly permission: GatePermission;
+    };
+    static withGrant(gate: ToolGateLike, grant: Grant): GatePermission;
+    ask(call: GatewayToolCall): Promise<Grant>;
+}
+export interface StdioSpec {
+    readonly name: string;
+    readonly program: string;
+    readonly args?: readonly string[];
+    readonly env?: Readonly<Record<string, string>>;
+    readonly cwd: string;
+}
+export type RemoteAuth = {
+    readonly mode: 'none';
+} | {
+    readonly mode: 'bearer-token';
+} | {
+    readonly mode: 'api-key';
+    readonly header: string;
+} | {
+    readonly mode: 'oauth';
+    readonly clientId?: string;
+    readonly scopes?: readonly string[];
+};
+export declare class RemoteSecret {
+    #private;
+    constructor(value: string);
+    expose(): string;
+    toString(): string;
+    toJSON(): string;
+    [inspect.custom](): string;
+}
+export type RemoteSecretChange = {
+    readonly kind: 'set';
+    readonly secret: RemoteSecret;
+} | {
+    readonly kind: 'keep';
+} | {
+    readonly kind: 'clear';
+};
+export interface RemoteSpec {
+    readonly name: string;
+    readonly url: string;
+    readonly auth: RemoteAuth;
+    readonly headers?: Readonly<Record<string, string>>;
+}
+export interface RemoteServerRecord {
+    readonly id: string;
+    readonly name: string;
+    readonly url: string;
+    readonly auth: RemoteAuth;
+    readonly hasSecret: boolean;
+}
+export interface AllowlistEntry {
+    readonly serverUrl: string;
+    readonly tool: string;
+}
+export type RemoteErrorCode = 'server_rejected' | 'invalid_id' | 'invalid_server_name' | 'invalid_tool_name' | 'invalid_url' | 'invalid_auth_header' | 'fixed_headers' | 'invalid_secret' | 'unexpected_secret' | 'nothing_to_keep' | 'missing_secret' | 'unknown_server' | 'invalid_key_store_entry' | 'too_long' | 'storage' | 'random' | 'key_store' | 'oauth' | 'transport' | 'protocol';
+export declare class RemoteError extends Error {
+    readonly code: RemoteErrorCode;
+    readonly file: string | undefined;
+    constructor(code: RemoteErrorCode, message: string, options?: {
+        readonly file?: string;
+        readonly cause?: unknown;
+    });
+}
+export interface RemoteToolRequest {
+    readonly attempt?: AttemptId;
+    readonly server: string;
+    readonly serverUrl: string;
+    readonly tool: string;
+    readonly fullName: string;
+    readonly arguments: string;
+}
+export type ApprovalDecision = {
+    readonly decision: 'allow_once';
+} | {
+    readonly decision: 'always_allow';
+} | {
+    readonly decision: 'deny';
+    readonly reason: string;
+};
+export interface RemoteApprover {
+    decide(request: RemoteToolRequest): Promise<ApprovalDecision>;
+}
+export interface OAuthAuthorizationRequest {
+    readonly serverId: string;
+    readonly serverUrl: string;
+    readonly authorizationUrl: string;
+    readonly redirectUri: string;
+}
+export interface OAuthOpener {
+    open(request: OAuthAuthorizationRequest): Promise<void>;
+}
+export interface OAuthLoginOptions {
+    readonly timeoutMs?: number;
+    readonly clientName?: string;
+    readonly clientSecret?: RemoteSecret;
+}
+export interface McpObservation {
+    readonly toolsetId: ToolsetId;
+    readonly server: string;
+    readonly tool: string;
+    readonly arguments: string;
+    readonly answer: ToolAnswer;
+}
+export type McpObservations = {
+    readonly status: 'active';
+    readonly calls: readonly McpObservation[];
+} | {
+    readonly status: 'incomplete';
+};
+export interface ToolAuthorizationRequester {
+    requestToolAuthorization(taskId: string, summary: string, signal?: AbortSignal): Promise<{
+        readonly approved: boolean;
+        readonly reason?: string;
+    }>;
+}
+export interface TaskMcpObservationReader {
+    readTaskMcpObservations(taskId: string): DaemonTaskMcpObservations;
+}
+export declare function requestToolAuthorization(requester: ToolAuthorizationRequester, taskId: string, summary: string, signal?: AbortSignal): Promise<{
+    readonly approved: boolean;
+    readonly reason?: string;
+}>;
+export declare function readTaskMcpObservations(reader: TaskMcpObservationReader, taskId: string): DaemonTaskMcpObservations;
+export declare function validateMcpServerName(name: string): void;
+export declare function createListed(server: string, definitions: readonly Definition[]): Listed;
+export declare function listedFromMcpTools(server: string, rawTools: readonly unknown[]): Listed;
+// support
+type ServerInfoCheck = (serverName: string | undefined) => boolean;
+export declare class StdioServer implements Tools {
+    private readonly serverName;
+    private readonly listedValue;
+    private readonly client;
+    private closed;
+    private constructor();
+    static start(_homes: Pick<Homes, 'path'>, spec: StdioSpec, limits: Limits): Promise<StdioServer>;
+    listed(): Listed;
+    call(tool: string, args: string): Promise<string>;
+    callResult(tool: string, args: string): Promise<ToolAnswer>;
+    close(): Promise<void>;
+}
+// support
+interface RemoteConnectOptions {
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly getToken?: () => Promise<string>;
+    readonly onUnauthorized?: (observedToken: string) => Promise<string>;
+    readonly check?: ServerInfoCheck;
+    readonly onDisconnect?: () => void;
+}
+export declare class RemoteServer implements Tools {
+    private readonly serverName;
+    private readonly serverUrl;
+    private readonly listedValue;
+    private readonly client;
+    private readonly transport;
+    private readonly limits;
+    private closedReason;
+    private readonly disconnectWaiters;
+    private closingPromise;
+    private constructor();
+    static connect(spec: RemoteSpec, secret: RemoteSecret | undefined, limits: Limits): Promise<RemoteServer>;
+    static connectWithOptions(serverName: string, serverUrl: URL, limits: Limits, options: RemoteConnectOptions): Promise<RemoteServer>;
+    name(): string;
+    url(): string;
+    sessionId(): string | undefined;
+    isClosed(): boolean;
+    closedMessage(): string | undefined;
+    markDisconnected(reason: string): void;
+    waitDisconnected(): Promise<string>;
+    listed(): Listed;
+    trustsReadOnlyHint(): boolean;
+    call(tool: string, args: string): Promise<string>;
+    callResult(tool: string, args: string): Promise<ToolAnswer>;
+    close(): Promise<void>;
+    [inspect.custom](): string;
+}
+export declare class RemoteMcpStore {
+    private readonly shared;
+    private readonly serverInfoCheck;
+    private constructor();
+    static open(root: Pick<DeviceRoot, 'path'>, secrets: Secrets): RemoteMcpStore;
+    static supportsDynamicRegistration(url: string): Promise<boolean>;
+    withServerInfoCheck(check: ServerInfoCheck): RemoteMcpStore;
+    putServer(id: string, spec: RemoteSpec, secretChange: RemoteSecretChange): Promise<RemoteServerRecord>;
+    getServerIdentity(id: string): {
+        readonly name: string;
+        readonly url: string;
+    } | undefined;
+    getServer(id: string): Promise<RemoteServerRecord | undefined>;
+    listServers(): Promise<readonly RemoteServerRecord[]>;
+    removeServer(id: string): Promise<boolean>;
+    loginOAuth(id: string, options: OAuthLoginOptions, opener: OAuthOpener): Promise<RemoteServerRecord>;
+    connect(id: string, limits?: Limits): Promise<RemoteServer>;
+    disconnect(id: string): Promise<void>;
+    isAllowed(serverUrl: string, tool: string): boolean;
+    allow(serverUrl: string, tool: string): void;
+    revoke(serverUrl: string, tool: string): boolean;
+    revokeUrl(serverUrl: string): boolean;
+    listAllowlist(): readonly AllowlistEntry[];
+    private place;
+    private markLiveDisconnected;
+    private recordOf;
+    private readStaticSecret;
+    private readOAuthTokens;
+    private commitOAuthTokens;
+    private persistRefreshedOAuth;
+    private writeSecret;
+    private deleteSecret;
+}
+export declare class RemotePermission implements Permission {
+    private readonly store;
+    private readonly server;
+    private readonly approver;
+    private readonly grant;
+    private readonly attempt;
+    private constructor();
+    static create(store: RemoteMcpStore, server: RemoteServer, approver?: RemoteApprover, attempt?: AttemptId): {
+        readonly holder: GrantHolder;
+        readonly permission: RemotePermission;
+    };
+    static withGrant(store: RemoteMcpStore, server: RemoteServer, approver: RemoteApprover | undefined, grant: Grant, attempt?: AttemptId): RemotePermission;
+    ask(call: GatewayToolCall): Promise<Grant>;
+}
+export declare class Serving {
+    private readonly serverAddress;
+    private readonly listedDigest;
+    private readonly holder;
+    private readonly lease;
+    private readonly httpServer;
+    private readonly tools;
+    private readonly activeCalls;
+    private readonly onDispose;
+    private closingPromise;
+    constructor(init: {
+        readonly address: McpServer;
+        readonly digest: Digest;
+        readonly holder: GrantHolder;
+        readonly lease: McpLoopbackFrontLease;
+        readonly httpServer: McpHttpServer;
+        readonly tools: Tools;
+        readonly activeCalls: Set<Promise<void>>;
+        readonly onDispose: () => void;
+    });
+    address(): McpServer;
+    digest(): Digest;
+    close(): Promise<void>;
+    [inspect.custom](): string;
+}
+export declare class Gateway {
+    private readonly frontHost;
+    private readonly limits;
+    private readonly homes;
+    private readonly sessions;
+    private closed;
+    private constructor();
+    static open(limits?: Partial<Limits>): Promise<Gateway>;
+    static openIn(homes: Pick<Homes, 'path'>, limits?: Partial<Limits>): Promise<Gateway>;
+    serveStdio(spec: StdioSpec, permission: Permission, readOnly: boolean): Promise<Serving>;
+    serveRemote(store: RemoteMcpStore, id: string, approver: RemoteApprover | undefined, readOnly: boolean): Promise<Serving>;
+    serve(tools: Tools, permission: Permission, readOnly: boolean): Serving;
+    private serveWithGrant;
+    close(): Promise<void>;
+}
 // ==== @byok-sdk/device dist/homes.d.ts ====
 import { type AgentRef } from '@byok-sdk/wire';
 import { AgentHomeManager, type AgentHomeExecutionBinding } from './agent-home.js';
@@ -2921,6 +3335,12 @@ export { InMemoryProfileStore, Profiles, ProjectionError, createHomeProfileConsu
 export type { ProfileBrief, ProfileStore, ProfilesOptions, ProjectionErrorCode, Receipts, } from './profiles.js';
 export { ProviderError, Providers, checkAddress, checkCaCert, checkHeaders, checkTemperature, isLanHost, refusalCode, } from './providers.js';
 export type { CacheRetention, KeyChange, KeyState, Place, Profile, Protocol, Provider, ProviderErrorCode, ProvidersOpenOptions, RefusalKind, Resolved, } from './providers.js';
+export { DEFAULT_GATEWAY_LIMITS, GatePermission, Gateway, Grant, GrantHolder, RemoteError, RemoteMcpStore, RemotePermission, RemoteSecret, RemoteServer, Serving, StdioServer, createHostMcpPermissions, createListed, listedFromMcpTools, readTaskMcpObservations, requestToolAuthorization, validateMcpServerName, } from './gateway.js';
+export type { AllowlistEntry, ApprovalDecision, Definition, GatewayToolCall, Limits, Listed, McpObservation, McpObservations, McpServer, OAuthAuthorizationRequest, OAuthLoginOptions, OAuthOpener, Permission, RemoteApprover, RemoteAuth, RemoteErrorCode, RemoteSecretChange, RemoteServerRecord, RemoteSpec, RemoteToolRequest, StdioSpec, TaskMcpObservationReader, ToolAnswer, ToolAuthorizationRequester, ToolGateLike, Tools, } from './gateway.js';
+export { SKILL_SELECTION_CAPABILITY, SkillError, Skills } from './skills.js';
+export type { PinnedSkill, SkillErrorCode } from './skills.js';
+export { BadToolset, HostTools, TASK_CONTEXT_CAPABILITY, Toolsets } from './toolsets.js';
+export type { BadToolsetCode, RemoteToolset, StdioToolset, Toolset, ToolsetsPluginsLike } from './toolsets.js';
 // ==== @byok-sdk/device dist/local-skill.d.ts ====
 export declare const SKILL_PACK_FILE_MAX_BYTES = 262144;
 export declare const SKILL_PACK_MAX_BYTES = 4194304;
@@ -3553,6 +3973,39 @@ export interface LocalAgentReleaseIdentity {
     version: string;
     buildId?: string;
 }
+// ==== @byok-sdk/device dist/skills.d.ts ====
+import type { ContentHash } from '@byok-sdk/kernel';
+import { SKILL_SELECTION_CAPABILITY, type SkillId } from '@byok-sdk/wire';
+import { type ResolvedSkillSnapshot } from './daemon/skill-registry.js';
+export { SKILL_SELECTION_CAPABILITY };
+export type SkillErrorCode = 'invalid_path' | 'symlink' | 'hardlink' | 'unsupported_file_type' | 'unsafe_path' | 'missing_entry' | 'frontmatter' | 'too_many_files' | 'file_too_large' | 'skill_too_large' | 'too_many_skills' | 'invalid_id' | 'changed' | 'io';
+export interface PinnedSkill {
+    readonly id: SkillId;
+    readonly name: string;
+    readonly description: string;
+    readonly contentHash: ContentHash;
+    readonly files: number;
+    readonly bytes: number;
+}
+export declare class SkillError extends Error {
+    readonly code: SkillErrorCode;
+    readonly skillId: string | undefined;
+    readonly file: string | undefined;
+    constructor(code: SkillErrorCode, message: string, options?: {
+        readonly skillId?: string;
+        readonly file?: string;
+        readonly cause?: unknown;
+    });
+}
+export declare class Skills {
+    private readonly records;
+    static fromRoot(root: string): Skills;
+    pin(id: SkillId | string, dirPath: string): PinnedSkill;
+    remove(id: SkillId | string): boolean;
+    contains(id: SkillId | string): boolean;
+    list(): readonly PinnedSkill[];
+    snapshot(): ReadonlyMap<SkillId, ResolvedSkillSnapshot>;
+}
 // ==== @byok-sdk/device dist/sqlite-profile-store.d.ts ====
 import { type ProviderConfigurationLock, type ProviderCustodyCommit, type ProviderCustodyPending } from './custody.js';
 import { type ProviderProfileStore } from './profile-store.js';
@@ -3582,6 +4035,91 @@ export declare class SqliteProviderProfileStore implements ProviderProfileStore 
 // ==== @byok-sdk/device dist/store-compatibility.d.ts ====
 import type { StoreCompatibility } from '@byok-sdk/store';
 export declare function inspectProviderProfileStore(path: string): Promise<StoreCompatibility>;
+// ==== @byok-sdk/device dist/toolsets.d.ts ====
+import { type ToolsetId } from '@byok-sdk/wire';
+import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
+import { type Listed, type RemoteApprover, type RemoteMcpStore, type ToolGateLike } from './gateway.js';
+import type { Assertions } from './assertions.js';
+import type { Homes } from './homes.js';
+import { type StagePluginOptions, type StagePluginResult } from './plugins/stage.js';
+export { TASK_CONTEXT_CAPABILITY };
+export type BadToolsetCode = 'id' | 'server' | 'audience' | 'path' | 'absolute' | 'stdio_not_enabled' | 'remote';
+export declare class BadToolset extends Error {
+    readonly code: BadToolsetCode;
+    readonly value: string | undefined;
+    constructor(code: BadToolsetCode, message: string, options?: {
+        readonly value?: string;
+        readonly cause?: unknown;
+    });
+}
+export interface Toolset {
+    readonly id: ToolsetId;
+    readonly listed: Listed;
+    readonly audience: string;
+    readonly path: string;
+}
+export interface StdioToolset {
+    readonly id: ToolsetId;
+    readonly server: string;
+    readonly program: string;
+    readonly args?: readonly string[];
+    readonly env?: Readonly<Record<string, string>>;
+    readonly cwd?: string;
+    readonly gate?: ToolGateLike;
+}
+export interface RemoteToolset {
+    readonly id: ToolsetId;
+    readonly approver?: RemoteApprover;
+    readonly gate?: ToolGateLike;
+}
+export interface ToolsetsPluginsLike {
+    readonly remoteMcp: RemoteMcpStore;
+    remoteServerIds(): readonly ToolsetId[];
+    hasRemoteServer(id: string): string | undefined;
+    reserveToolset(id: string, mcpServerName: string): void;
+    unreserveToolset(id: string, mcpServerName: string): void;
+}
+export declare class HostTools {
+    readonly toolsetId: ToolsetId;
+    readonly server: string;
+    readonly audience: string;
+    readonly path: string;
+    private closed;
+    private readonly onClose;
+    constructor(spec: {
+        readonly toolsetId: ToolsetId;
+        readonly server: string;
+        readonly audience: string;
+        readonly path: string;
+        readonly onClose?: () => Promise<void> | void;
+    });
+    close(): Promise<void>;
+}
+export declare class Toolsets {
+    private readonly entries;
+    private readonly servers;
+    private idList;
+    private assertions;
+    private stdioEnabled;
+    private pluginAttachment;
+    private constructor();
+    static create(assertions: Pick<Assertions, 'knows'>, toolsets: readonly Toolset[]): Toolsets;
+    static stdio(homes: Pick<Homes, 'path'>, toolsets: readonly StdioToolset[]): Toolsets;
+    static remote(store: RemoteMcpStore, toolsets: readonly RemoteToolset[]): Toolsets;
+    static plugins(plugins: ToolsetsPluginsLike, approver?: RemoteApprover, gate?: ToolGateLike): Toolsets;
+    withStdio(homes: Pick<Homes, 'path'>, toolsets: readonly StdioToolset[]): this;
+    addStdio(toolset: StdioToolset): readonly ToolsetId[];
+    withRemote(store: RemoteMcpStore, toolsets: readonly RemoteToolset[]): this;
+    addRemote(store: RemoteMcpStore, toolset: RemoteToolset): readonly ToolsetId[];
+    withPlugins(plugins: ToolsetsPluginsLike, approver?: RemoteApprover, gate?: ToolGateLike): this;
+    remove(id: string): boolean;
+    ids(): readonly ToolsetId[];
+    activeIds(): readonly ToolsetId[];
+    stagePlugin(folderPath: string, createCopyDir: (pluginName: string) => string | Promise<string>, options?: StagePluginOptions): Promise<StagePluginResult>;
+    hasHostToolsets(): boolean;
+    private insertStdio;
+    private insertRemote;
+}
 // ==== @byok-sdk/device dist/util/daemon-owner.d.ts ====
 // support
 export interface DaemonOwnerLease {

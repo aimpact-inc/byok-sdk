@@ -33,9 +33,9 @@ import {
   readTaskMcpObservations,
   requestToolAuthorization,
   type RemoteToolRequest,
-  type SecretsLike,
   type Tools,
 } from '../gateway.js';
+import type { Secrets } from '../identity.js';
 import { createMcpHttpServer } from '../mcp-server/http.js';
 import { SKILL_SELECTION_CAPABILITY, SkillError, Skills } from '../skills.js';
 import { BadToolset, TASK_CONTEXT_CAPABILITY, Toolsets } from '../toolsets.js';
@@ -63,11 +63,11 @@ function writeSkillDir(root: string, id: string, opts?: { name?: string; descrip
   return dir;
 }
 
-function createMemorySecrets(fileLabel?: string): SecretsLike & { map: Map<string, Uint8Array> } {
+function createMemorySecrets(fileLabel?: string): Secrets & { map: Map<string, Uint8Array> } {
   const map = new Map<string, Uint8Array>();
   return {
     map,
-    file: () => fileLabel,
+    ...(fileLabel === undefined ? {} : { file: fileLabel }),
     async read(key) {
       const value = map.get(key);
       return value === undefined ? undefined : new Uint8Array(value);
@@ -321,18 +321,18 @@ describe('Toolsets', () => {
 
     expect(() => reg.remove('crm')).toThrowError(expect.objectContaining({ code: 'id' }));
 
-    expect(() => Toolsets.stdio({ rootDir }, [
+    expect(() => Toolsets.stdio({ path: rootDir }, [
       { id: 'local' as ToolsetId, server: 'local', program: 'echo' },
     ])).toThrowError(expect.objectContaining({ code: 'absolute' }));
 
-    expect(() => Toolsets.stdio({ rootDir }, [
+    expect(() => Toolsets.stdio({ path: rootDir }, [
       { id: 'local' as ToolsetId, server: 'local', program: '/bin/echo', cwd: 'rel' },
     ])).toThrowError(expect.objectContaining({ code: 'absolute' }));
 
     expect(() => reg.addRemote(store, { id: 'missing' as ToolsetId }))
       .toThrowError(expect.objectContaining({ code: 'remote' }));
 
-    expect(() => Toolsets.stdio({ rootDir }, [
+    expect(() => Toolsets.stdio({ path: rootDir }, [
       { id: 'one' as ToolsetId, server: 'my-tool', program: '/bin/echo' },
       { id: 'two' as ToolsetId, server: 'MY_TOOL', program: '/bin/echo' },
     ])).toThrowError(expect.objectContaining({ code: 'server' }));
@@ -342,7 +342,7 @@ describe('Toolsets', () => {
       server: `srv_${i}`,
       program: '/bin/echo',
     }));
-    expect(() => Toolsets.stdio({ rootDir }, overflow)).toThrowError(expect.objectContaining({ code: 'id' }));
+    expect(() => Toolsets.stdio({ path: rootDir }, overflow)).toThrowError(expect.objectContaining({ code: 'id' }));
 
     const err = new BadToolset('remote', 'boom', { value: 'x' });
     expect(err.code).toBe('remote');
@@ -516,7 +516,7 @@ rl.on('line', (line) => {
     chmodSync(script, 0o700);
     process.env.BYOK_TEST_AMBIENT = 'must-not-leak';
     try {
-      const gw = await Gateway.openIn({ rootDir: dir });
+      const gw = await Gateway.openIn({ path: dir });
       const { grant } = Grant.create();
       try {
         const serving = await gw.serveStdio(

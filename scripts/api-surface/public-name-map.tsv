@@ -421,12 +421,17 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	AgentHomeLeaseManager	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	AgentHomeManager	class	device	byok_device::home::Homes	all	-	behavior first	open	-	salesko	prepare/acquireExecution/project/withIdleHomeLease and layout; no acquire(agent, access), read(agent, run, session), isOfReader or restartNeeded
 @byok-sdk/device	AgentMemoryFilesystem	interface	device	byok_device::memory::AgentMemory	all	-	new shape	open	-	-	File primitives (read, replace, walk, observe); Rust AgentMemory is the tool server of one task with RECALL, SAVE and access()
+@byok-sdk/device	AllowlistEntry	interface	device	byok_device::gateway::AllowlistEntry	all	-	new shape	done	packages/device/src/gateway.ts#AllowlistEntry	-	serverUrl and tool bound to canonical URL.
+@byok-sdk/device	ApprovalDecision	type	device	byok_device::gateway::ApprovalDecision	all	-	new shape	done	packages/device/src/gateway.ts#ApprovalDecision	-	Discriminated union allow_once, always_allow and deny.
 @byok-sdk/device	AssertionError	class	device	byok_device::assertions::AssertionError	all	-	new shape	done	packages/device/src/assertions.ts#AssertionError	-	Error class with code union covering the four Rust variants (audience, task_over, other_pairing, identity).
 @byok-sdk/device	AssertionErrorCode	type	device	-	-	-	TypeScript only	-	-	-	Union of the four codes of AssertionError.
 @byok-sdk/device	Assertions	class	device	byok_device::assertions::Assertions	all	-	new shape	done	packages/device/src/assertions.ts#Assertions	-	device, forTask and knows; async device because credential reads are async in TS.
 @byok-sdk/device	BadAudienceError	class	device	byok_device::assertions::BadAudience	all	-	rename	-	-	-	proof: Error class carrying the rejected audience string; Rust struct BadAudience(String).
+@byok-sdk/device	BadToolset	class	device	byok_device::toolsets::BadToolset	all	-	new shape	done	packages/device/src/toolsets.ts#BadToolset	-	Error class covering all 7 Rust variants (id, server, audience, path, absolute, stdio_not_enabled, remote).
+@byok-sdk/device	BadToolsetCode	type	device	-	-	-	TypeScript only	-	-	-	Union of the seven codes of BadToolset.
 @byok-sdk/device	BlobClient	class	device	byok_device::blobs::Blobs	all	-	new shape	open	-	-	resolveInstruction/downloadBlob/uploadArtifact with a server URL and AuthManager; Rust Blobs is behind Download.fetch(blob, most) and Upload.upload
 @byok-sdk/device	CacheRetention	type	device	byok_device::providers::CacheRetention	all	-	new shape	done	packages/device/src/providers.ts#CacheRetention	-	String union short, long and off.
+@byok-sdk/device	DEFAULT_GATEWAY_LIMITS	const	device	-	-	-	TypeScript only	-	-	-	Default gateway limits matching Rust Limits::default().
 @byok-sdk/device	Daemon	interface	device	byok_device::tasks::Tasks	all	-	behavior first	open	-	aiphabee,salesko	One interface with 23 members from pairing to toolsets and approvals; Rust Tasks only takes Host messages, Identity, Connection and others do the rest
 @byok-sdk/device	DaemonBranding	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonConfig	interface	device	byok_device::identity::Settings	all	-	new shape	open	-	aiphabee,salesko	About 50 options for the whole daemon; Rust Settings has only serverUrl, productId and deviceName
@@ -442,6 +447,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	DaemonTaskInfo	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DaemonTaskMcpObservation	type	device	byok_device::gateway::McpObservation	all	-	new shape	open	-	aiphabee	Separate tool_use and tool_result events, failures too; Rust has one successful call with toolsetId, server, tool, arguments text and answer
 @byok-sdk/device	DaemonTaskMcpObservations	type	device	byok_device::gateway::McpObservations	all	-	new shape	open	-	aiphabee	Active also has revision and toolsetServers, entries are single events, and there is an extra status unavailable; Rust has Active(calls) and Incomplete
+@byok-sdk/device	Definition	interface	device	byok_device::gateway::Definition	all	-	new shape	done	packages/device/src/gateway.ts#Definition	-	name, description, inputSchema, onlyReads and isHarmless.
 @byok-sdk/device	DesktopHostExtensions	type	host	byok_host::extensions::Registry	all	-	new shape	open	-	aiphabee	Static lists plus runArgvRole and createExtensions. No Registry with add_toolset, add_action, add_connector, tools, action.
 @byok-sdk/device	DeviceCredentialStore	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DeviceEnrollmentClearError	class	device	byok_device::identity::IdentityError	all	-	new shape	open	-	aiphabee	Codes store_owned, store_not_bound, clear_failed; not the IdentityError union (KeyStore, Slot, Entry, PairingElsewhere, Status and others)
@@ -452,6 +458,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	DeviceStore	class	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	DiscoveredModel	interface	runtime	byok_runtime::DiscoveredModel	all	-	new shape	open	-	-	only id and name; missing contextWindow, maxTokens, supportsTools, inputModalities, supportsReasoning, nativeApis, recommended; name is optional in Rust
 @byok-sdk/device	EmbeddedPairingError	class	device	byok_device::identity::IdentityError	all	-	new shape	open	-	aiphabee	Four reasons of embedded pairing only; Rust enum also has CodeRejected, PairingBusy, Refused/Status with retryAfter, Revoked, KeyStore, Http, ShutDown and more
+@byok-sdk/device	GatePermission	class	device	byok_device::gateway::GatePermission	all	-	new shape	done	packages/device/src/gateway.ts#GatePermission	-	create and withGrant adapting ToolGateLike into Permission.
+@byok-sdk/device	Gateway	class	device	byok_device::gateway::Gateway	all	-	new shape	done	packages/device/src/gateway.ts#Gateway	-	open, openIn, serve, serveStdio, serveRemote and close over single loopback listener.
+@byok-sdk/device	GatewayToolCall	interface	device	-	-	-	TypeScript only	-	-	-	Minimal name and raw JSON arguments call shape matching Rust byok_runtime::ToolCall.
+@byok-sdk/device	Grant	class	device	byok_device::gateway::Grant	all	-	new shape	done	packages/device/src/gateway.ts#Grant	-	create and isOver backed by AbortSignal.
+@byok-sdk/device	GrantHolder	class	device	byok_device::gateway::GrantHolder	all	-	new shape	done	packages/device/src/gateway.ts#GrantHolder	-	Revokes its paired Grant when revoke() is called.
 @byok-sdk/device	HomeError	class	device	byok_device::home::HomeError	all	-	new shape	done	packages/device/src/homes.ts#HomeError	-	Error class with code union covering all eight Rust variants including other_tenant and optional access.
 @byok-sdk/device	HomeErrorCode	type	device	-	-	-	TypeScript only	-	-	-	Union of the eight codes of HomeError.
 @byok-sdk/device	HomeLease	class	device	byok_device::home::HomeLease	all	-	new shape	done	packages/device/src/homes.ts#HomeLease	-	agentId, isReader, path, runPath, remember, releaseUnused and release over AgentHomeManager.acquireExecution.
@@ -465,6 +476,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	HostMcpToolCallContext	interface	device	byok_device::gateway::RemoteToolRequest	all	-	behavior first	open	-	aiphabee	Has taskId, agentRef and signal, arguments as an object; lacks serverUrl and fullName, and Rust arguments are the raw JSON text
 @byok-sdk/device	HostReadOperationDeclaration	interface	host	byok_host::extensions::Tool	all	-	new shape	open	-	aiphabee	Only names a server and a tool. Rust Tool has definition and call.
 @byok-sdk/device	HostReportDeclaration	interface	device	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
+@byok-sdk/device	HostTools	class	device	byok_device::toolsets::HostTools	all	-	new shape	done	packages/device/src/toolsets.ts#HostTools	-	Opaque handle for one Host toolset of one task with close().
 @byok-sdk/device	Identity	class	device	byok_device::identity::Identity	all	-	new shape	done	packages/device/src/identity.ts#Identity	-	open, pair, pairEmbedded, unpair, stored, installation, pairing, tenant, origin, hasUnfinishedPairing, isRevoked, accessToken, rejectToken, sign and stop over 0.57.1 device.json and AuthManager.
 @byok-sdk/device	IdentityError	class	device	byok_device::identity::IdentityError	all	-	new shape	done	packages/device/src/identity.ts#IdentityError	-	Error class with code union covering all nineteen Rust variants including homes.
 @byok-sdk/device	IdentityErrorCode	type	device	-	-	-	TypeScript only	-	-	-	Union of the nineteen codes of IdentityError.
@@ -475,22 +487,32 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	KeyChange	type	device	byok_device::providers::KeyChange	all	-	new shape	done	packages/device/src/providers.ts#KeyChange	-	Discriminated union set, keep, missing and not_needed.
 @byok-sdk/device	KeyState	type	device	byok_device::providers::KeyState	all	-	new shape	done	packages/device/src/providers.ts#KeyState	-	String union stored, missing and not_needed.
 @byok-sdk/device	LIFETIME_MS	const	device	byok_device::assertions::LIFETIME	all	-	new shape	done	packages/device/src/assertions.ts#LIFETIME_MS	-	120000 milliseconds matching Rust Duration::from_secs(120).
+@byok-sdk/device	Limits	interface	device	byok_device::gateway::Limits	all	-	new shape	done	packages/device/src/gateway.ts#Limits	-	requestBytes, answerBytes, calls and timeMs.
+@byok-sdk/device	Listed	interface	device	byok_device::gateway::Listed	all	-	new shape	done	packages/device/src/gateway.ts#Listed	-	Canonical server, tools JSON and SHA-256 Digest.
 @byok-sdk/device	LocalAgentReleaseIdentity	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	MCP_SCHEMA_1_1_0	const	device	byok_device::plugins::MCP_SCHEMA_1_1_0	all	-	rename	-	-	-	Stage E aligned export matching Rust item
 @byok-sdk/device	McpAuthorizationEvent	type	device	byok_device::gateway::OAuthAuthorizationRequest	all	-	new shape	open	-	aiphabee	Progress union, its challenge has only authorizationUrl; Rust request has serverId, serverUrl, authorizationUrl and redirectUri
 @byok-sdk/device	McpLoopbackGateway	interface	device	byok_device::gateway::Gateway	all	-	behavior first	open	-	-	port, servers, revokeServer, close; one gateway per server set, without open/openIn(homes) and serve/serveStdio/serveRemote that return a Serving
+@byok-sdk/device	McpObservation	interface	device	byok_device::gateway::McpObservation	all	-	new shape	done	packages/device/src/gateway.ts#McpObservation	-	toolsetId, server, tool, arguments and answer.
+@byok-sdk/device	McpObservations	type	device	byok_device::gateway::McpObservations	all	-	new shape	done	packages/device/src/gateway.ts#McpObservations	-	Discriminated union active(calls) and incomplete.
 @byok-sdk/device	McpRemoteAuthRequirement	type	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	McpRemoteConnectionState	type	device	byok_device::gateway::RemoteServer	all	-	new shape	open	-	aiphabee	Stored OAuth state none/connected/expired; Rust RemoteServer is a live connection with connect, close, isClosed, name, url, sessionId
 @byok-sdk/device	McpRemoteOAuth	class	device	byok_device::gateway::OAuthOpener	all	-	new shape	open	-	aiphabee	Whole OAuth client (status, probe, authorize, connect, disconnect); Rust OAuthOpener only opens the address, the login is in RemoteMcpStore
+@byok-sdk/device	McpServer	interface	runtime	byok_runtime::McpServer	all	-	rename	-	-	-	proof: same 2 fields name and url as strings.
 @byok-sdk/device	McpToolsetDefinitionRevisionConflictError	class	device	byok_device::toolsets::BadToolset	all	-	new shape	open	-	aiphabee	Revision conflict of one toolset; Rust BadToolset has no revisions: Id, Server, Audience, Path, Absolute, StdioNotEnabled, Remote
 @byok-sdk/device	McpToolsetRefusalCode	type	device	byok_device::toolsets::BadToolset	all	-	new shape	open	-	aiphabee	16 mcp_toolset_* codes with revision conflicts; Rust BadToolset has 7 variants with a text, among them Audience, Path, StdioNotEnabled and Remote
 @byok-sdk/device	McpToolsetRevisionConflictError	class	device	byok_device::toolsets::BadToolset	all	-	new shape	open	-	aiphabee	Compare-and-set conflict of the whole registry; Rust Toolsets adds and removes single toolsets and BadToolset has no revision variant
 @byok-sdk/device	McpToolsetValidationError	class	device	byok_device::toolsets::BadToolset	all	-	new shape	open	-	aiphabee	code of 14 values and a message; Rust variants Audience, Path, StdioNotEnabled and Remote are missing, codes for observation and revision are extra
 @byok-sdk/device	ModelProviderSecretName	type	platform	byok_platform::key_store::KeyStore	all	-	new shape	open	-	aiphabee,salesko	a template for the name of a key; Rust KeyStore has read, write, delete, open and open_file
+@byok-sdk/device	OAuthAuthorizationRequest	interface	device	byok_device::gateway::OAuthAuthorizationRequest	all	-	new shape	done	packages/device/src/gateway.ts#OAuthAuthorizationRequest	-	serverId, serverUrl, authorizationUrl and redirectUri.
+@byok-sdk/device	OAuthLoginOptions	interface	device	byok_device::gateway::OAuthLoginOptions	all	-	new shape	done	packages/device/src/gateway.ts#OAuthLoginOptions	-	timeoutMs, clientName and clientSecret.
+@byok-sdk/device	OAuthOpener	interface	device	byok_device::gateway::OAuthOpener	all	-	new shape	done	packages/device/src/gateway.ts#OAuthOpener	-	Async open(request) interface matching the Rust trait.
 @byok-sdk/device	OperationalHealthFileInspection	type	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	OutboundStatus	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	PLUGIN_SCHEMA_1_1_0	const	device	byok_device::plugins::PLUGIN_SCHEMA_1_1_0	all	-	rename	-	-	-	Stage E aligned export matching Rust item
 @byok-sdk/device	PendingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	open	-	-	No attempt and no full AwaitApproval request; approval ID is a plain string, asked time is text. Rust has a typed AttemptId.
+@byok-sdk/device	Permission	interface	device	byok_device::gateway::Permission	all	-	new shape	done	packages/device/src/gateway.ts#Permission	-	Async ask(call) returning Grant or throwing reason.
+@byok-sdk/device	PinnedSkill	interface	device	byok_device::skills::PinnedSkill	all	-	new shape	done	packages/device/src/skills.ts#PinnedSkill	-	id, name, description, contentHash, files and bytes.
 @byok-sdk/device	Place	type	device	byok_device::providers::Place	all	-	new shape	done	packages/device/src/providers.ts#Place	-	Discriminated union system and file.
 @byok-sdk/device	ProductReservedToolsetSpec	interface	host	byok_host::extensions::ListedToolset	all	-	new shape	open	-	aiphabee	A toolset config with label and attachment. Rust ListedToolset has name, the tools as JSON text and their digest.
 @byok-sdk/device	Profile	interface	device	byok_device::providers::Profile	all	-	new shape	done	packages/device/src/providers.ts#Profile	-	binding, provider and key; ModelProviderProfile stays in @byok-sdk/runtime.
@@ -512,6 +534,19 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	ProvidersOpenOptions	interface	device	-	-	-	TypeScript only	-	-	-	Options for Providers.open.
 @byok-sdk/device	Receipts	interface	device	byok_device::profiles::Receipts	all	-	new shape	done	packages/device/src/profiles.ts#Receipts	-	Async complete(completion) interface matching the Rust trait.
 @byok-sdk/device	RefusalKind	type	device	byok_device::providers::Refusal	all	-	new shape	done	packages/device/src/providers.ts#RefusalKind	-	String union of the six Rust refusal variants.
+@byok-sdk/device	RemoteApprover	interface	device	byok_device::gateway::RemoteApprover	all	-	new shape	done	packages/device/src/gateway.ts#RemoteApprover	-	Async decide(request) returning ApprovalDecision.
+@byok-sdk/device	RemoteAuth	type	device	byok_device::gateway::RemoteAuth	all	-	new shape	done	packages/device/src/gateway.ts#RemoteAuth	-	Discriminated union none, bearer-token, api-key and oauth.
+@byok-sdk/device	RemoteError	class	device	byok_device::gateway::RemoteError	all	-	new shape	done	packages/device/src/gateway.ts#RemoteError	-	Error class covering all 20 Rust variants including server_rejected (63597647).
+@byok-sdk/device	RemoteErrorCode	type	device	-	-	-	TypeScript only	-	-	-	Union of the twenty codes of RemoteError.
+@byok-sdk/device	RemoteMcpStore	class	device	byok_device::gateway::RemoteMcpStore	all	-	new shape	done	packages/device/src/gateway.ts#RemoteMcpStore	-	open, supportsDynamicRegistration, withServerInfoCheck, put/get/list/removeServer, getServerIdentity, loginOAuth, connect, disconnect and URL-bound allowlist.
+@byok-sdk/device	RemotePermission	class	device	byok_device::gateway::RemotePermission	all	-	new shape	done	packages/device/src/gateway.ts#RemotePermission	-	create and withGrant enforcing URL-bound allowlist and RemoteApprover.
+@byok-sdk/device	RemoteSecret	class	device	byok_device::gateway::RemoteSecret	all	-	new shape	done	packages/device/src/gateway.ts#RemoteSecret	-	Redacted secret wrapper exposing value only via expose().
+@byok-sdk/device	RemoteSecretChange	type	device	byok_device::gateway::RemoteSecretChange	all	-	new shape	done	packages/device/src/gateway.ts#RemoteSecretChange	-	Discriminated union set, keep and clear.
+@byok-sdk/device	RemoteServer	class	device	byok_device::gateway::RemoteServer	all	-	new shape	done	packages/device/src/gateway.ts#RemoteServer	-	connect, name, url, sessionId, isClosed, listed, trustsReadOnlyHint (false), call, callResult and close.
+@byok-sdk/device	RemoteServerRecord	interface	device	byok_device::gateway::RemoteServerRecord	all	-	new shape	done	packages/device/src/gateway.ts#RemoteServerRecord	-	id, name, url, auth and hasSecret.
+@byok-sdk/device	RemoteSpec	interface	device	byok_device::gateway::RemoteSpec	all	-	new shape	done	packages/device/src/gateway.ts#RemoteSpec	-	name, url, auth and headers (rejected when non-empty).
+@byok-sdk/device	RemoteToolRequest	interface	device	byok_device::gateway::RemoteToolRequest	all	-	new shape	done	packages/device/src/gateway.ts#RemoteToolRequest	-	Optional attempt (63597647), server, serverUrl, tool, fullName and raw JSON arguments.
+@byok-sdk/device	RemoteToolset	interface	device	byok_device::toolsets::RemoteToolset	all	-	new shape	done	packages/device/src/toolsets.ts#RemoteToolset	-	id with optional approver and gate.
 @byok-sdk/device	Resolved	interface	device	byok_device::providers::Resolved	all	-	new shape	done	packages/device/src/providers.ts#Resolved	-	provider, key and seesImages.
 @byok-sdk/device	RestartNeeded	interface	device	byok_device::restart::RestartNeeded	all	-	new shape	done	packages/device/src/homes.ts#RestartNeeded	-	Object with kind home_lost and agentId; Rust also has ExecutionStuck and WorkerLost.
 @byok-sdk/device	RetentionSnapshot	interface	device	-	-	-	internal	-	-	-	-
@@ -524,25 +559,42 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	SKILL_PACK_FILE_MAX_BYTES	const	device	-	-	-	internal	-	-	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/device	SKILL_PACK_MAX_BYTES	const	device	-	-	-	internal	-	-	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/device	SKILL_PACK_MAX_FILES	const	device	-	-	-	internal	-	-	-	local skill library validation retained per ADR-0094 §3
+@byok-sdk/device	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	-	-	proof: both equal "skill-selection"
 @byok-sdk/device	Secrets	interface	device	byok_device::identity::Secrets	all	-	new shape	done	packages/device/src/identity.ts#Secrets	-	Async byte-store interface with read, write, delete and optional file.
+@byok-sdk/device	Serving	class	device	byok_device::gateway::Serving	all	-	new shape	done	packages/device/src/gateway.ts#Serving	-	address(), digest(), close() and redacted inspect.
 @byok-sdk/device	Settings	interface	device	byok_device::identity::Settings	all	-	new shape	done	packages/device/src/identity.ts#Settings	-	serverUrl, productId and deviceName.
 @byok-sdk/device	SignInChange	type	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/device	SignInError	type	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/device	SignInPhase	type	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/device	SignInView	interface	device	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/device	SkillError	class	device	byok_device::skills::SkillError	all	-	new shape	done	packages/device/src/skills.ts#SkillError	-	Error class covering all 14 Rust variants including changed and too_many_skills.
+@byok-sdk/device	SkillErrorCode	type	device	-	-	-	TypeScript only	-	-	-	Union of the fourteen codes of SkillError.
 @byok-sdk/device	SkillRegistry	class	device	byok_device::skills::Skills	all	-	new shape	open	-	aiphabee	Replaces the whole set with reload(skills, expectedRevision); Rust pins and removes one skill: fromRoot, pin, remove, contains, list
 @byok-sdk/device	SkillRegistryError	class	device	byok_device::skills::SkillError	all	-	new shape	open	-	aiphabee	code, message, skillId; lacks Changed and TooManySkills and the name of the file as a member, has extra invalid_config, invalid_revision, path_not_found
 @byok-sdk/device	SkillRegistryErrorCode	type	device	byok_device::skills::SkillError	all	-	new shape	open	-	aiphabee	12 codes match a Rust variant; Changed and TooManySkills are missing, invalid_config, invalid_revision and path_not_found are extra
 @byok-sdk/device	SkillRevisionConflictError	class	device	byok_device::skills::SkillError	all	-	new shape	open	-	aiphabee	Compare-and-set conflict of the registry revision; Rust has none, and SkillError.Changed means a file changed while it was read
+@byok-sdk/device	Skills	class	device	byok_device::skills::Skills	all	-	new shape	done	packages/device/src/skills.ts#Skills	-	fromRoot, pin, remove, contains, list and snapshot over SkillRegistry.
 @byok-sdk/device	SnapshotSource	interface	device	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/device	SqliteLocalTaskJournal	class	store	byok_store::SqliteJournal	all	sqlite	behavior first	open	-	-	20 methods on envelopes, transitions and terminals. Rust Journal: executions, load, commit, remove, session tools, preparations.
 @byok-sdk/device	SqliteProviderProfileStore	class	store	byok_store::SqliteProfileStore	all	sqlite	new shape	open	-	aiphabee,salesko	Implements model provider profiles. Rust SqliteProfileStore keeps profiles and sessions per agent in a file of its own.
+@byok-sdk/device	StdioServer	class	device	byok_device::gateway::StdioServer	all	-	new shape	done	packages/device/src/gateway.ts#StdioServer	-	start, listed, call, callResult and close with explicit env only.
+@byok-sdk/device	StdioSpec	interface	device	byok_device::gateway::StdioSpec	all	-	new shape	done	packages/device/src/gateway.ts#StdioSpec	-	name, program, args, env and cwd.
+@byok-sdk/device	StdioToolset	interface	device	byok_device::toolsets::StdioToolset	all	-	new shape	done	packages/device/src/toolsets.ts#StdioToolset	-	id, server, program, args, env, cwd and gate.
 @byok-sdk/device	StillRunning	interface	runtime	byok_runtime::StillRunning	all	-	new shape	done	packages/device/src/homes.ts#StillRunning	-	Object carrying message instead of Rust tuple struct StillRunning(String).
 @byok-sdk/device	Stored	interface	device	byok_device::identity::Stored	all	-	new shape	done	packages/device/src/identity.ts#Stored	-	paired and unfinished using undefined for absent values.
 @byok-sdk/device	StoredPairing	interface	device	byok_device::identity::StoredPairing	all	-	rename	-	-	-	proof: same 3 fields origin, productId and installation.
 @byok-sdk/device	StoredReadOptions	interface	device	-	-	-	TypeScript only	-	-	-	Options for standalone stored() cold read over 0.57.1 device.json and credential backend.
+@byok-sdk/device	TASK_CONTEXT_CAPABILITY	re-export	device	byok_device::toolsets::TASK_CONTEXT_CAPABILITY	all	-	rename	-	-	-	proof: both equal "host-mcp-task-context"
 @byok-sdk/device	TaskAssertions	class	device	byok_device::assertions::TaskAssertions	all	-	new shape	done	packages/device/src/assertions.ts#TaskAssertions	-	toolset, close, Symbol.dispose and isOver; explicit close/dispose instead of Rust Drop.
+@byok-sdk/device	TaskMcpObservationReader	interface	device	-	-	-	TypeScript only	-	-	-	Structural interface preserving readTaskMcpObservations for products per #3610.
+@byok-sdk/device	ToolAnswer	interface	device	byok_device::gateway::ToolAnswer	all	-	new shape	done	packages/device/src/gateway.ts#ToolAnswer	-	text and optional structuredContent.
 @byok-sdk/device	ToolAssertions	class	device	byok_device::assertions::ToolAssertions	all	-	new shape	done	packages/device/src/assertions.ts#ToolAssertions	-	toolset getter and async issue(audience).
+@byok-sdk/device	ToolAuthorizationRequester	interface	device	-	-	-	TypeScript only	-	-	-	Structural interface preserving requestToolAuthorization for products per #3610.
+@byok-sdk/device	ToolGateLike	interface	device	-	-	-	TypeScript only	-	-	-	Structural gate interface matching Rust byok_runtime::ToolGate until PR 4 merges.
+@byok-sdk/device	Tools	interface	device	byok_device::gateway::Tools	all	-	new shape	done	packages/device/src/gateway.ts#Tools	-	listed, needsArguments, trustsReadOnlyHint, isForReadOnly, attempted, call, callResult and close.
+@byok-sdk/device	Toolset	interface	device	byok_device::toolsets::Toolset	all	-	new shape	done	packages/device/src/toolsets.ts#Toolset	-	id, listed, audience and path.
+@byok-sdk/device	Toolsets	class	device	byok_device::toolsets::Toolsets	all	-	new shape	done	packages/device/src/toolsets.ts#Toolsets	-	create, stdio, remote, plugins, withStdio, addStdio, withRemote, addRemote, withPlugins, remove, ids, activeIds, stagePlugin and hasHostToolsets.
+@byok-sdk/device	ToolsetsPluginsLike	interface	device	-	-	-	TypeScript only	-	-	-	Structural plugin registry interface used by Toolsets.plugins/withPlugins.
 @byok-sdk/device	checkAddress	function	device	byok_device::providers::check_address	all	-	new shape	done	packages/device/src/providers.ts#checkAddress	-	Throws ProviderError(base_url) on invalid, credentialed, unspecified, private or plaintext non-loopback/non-LAN URLs.
 @byok-sdk/device	checkCaCert	function	device	-	-	-	TypeScript only	-	-	-	Validates optional PEM CA certificate path matching Provider::check_ca_cert.
 @byok-sdk/device	checkHeaders	function	device	-	-	-	TypeScript only	-	-	-	Validates custom HTTP headers matching Provider::check_headers.
@@ -555,6 +607,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	createDaemonRecordProjector	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	createDaemonWithAdapters	function	device	byok_device::tasks::Tasks::new	all	-	behavior first	open	-	aiphabee,salesko	Builds a whole Daemon from config and RuntimeAdapter[]; Rust Tasks.new takes Executions and a TaskOutbox, and neither exists in TS
 @byok-sdk/device	createHomeProfileConsumer	function	device	-	-	-	TypeScript only	-	-	-	Wraps createBotPersonaProjection and createAgentHomeProjectionConsumer for 0.57.1 home layout.
+@byok-sdk/device	createHostMcpPermissions	function	device	-	-	-	TypeScript only	-	-	-	Preserves ADR-0094 §2 argument-based asking and single-tool deny.
+@byok-sdk/device	createListed	function	device	byok_device::gateway::Listed::new	all	-	new shape	done	packages/device/src/gateway.ts#createListed	-	Builds canonically sorted Listed with SHA-256 Digest.
 @byok-sdk/device	createReceiptsClient	function	device	-	-	-	TypeScript only	-	-	-	Wraps AgentHomeProjectionCompletionClient as a Receipts transport.
 @byok-sdk/device	discoverProviderModels	function	runtime	byok_runtime::DiscoveredModel	all	-	new shape	open	-	-	returns only id and name; a row in Rust has 9 fields
 @byok-sdk/device	exportPrivateKeyPem	function	device	-	-	-	internal	-	-	-	-
@@ -564,6 +618,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	isLanHost	function	device	-	-	-	TypeScript only	-	-	-	Matches private LAN, Tailscale CGNAT/.ts.net and mDNS .local hosts matching Provider::is_lan_host.
 @byok-sdk/device	isSkillPackPathSafe	function	device	-	-	-	internal	-	-	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/device	journalHash	function	device	-	-	-	internal	-	-	-	-
+@byok-sdk/device	listedFromMcpTools	function	device	-	-	-	TypeScript only	-	-	-	Validates and canonically sorts discovered MCP tools into Listed.
 @byok-sdk/device	mcpToolApprovalSummary	function	device	byok_device::gateway::RemotePermission	all	-	behavior first	open	-	aiphabee	Only the text of the question; Rust RemotePermission checks the stored allowlist, asks the RemoteApprover and holds a Grant
 @byok-sdk/device	modelProviderSecretName	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	pluginIssue	const	device	-	-	-	internal	-	-	-	-
@@ -571,9 +626,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	randomHexId	function	device	-	-	-	TypeScript only	-	-	-	Generates random lowercase hex slot identifiers.
 @byok-sdk/device	readDeviceEnrollmentStatus	function	device	byok_device::identity::stored	all	-	new shape	open	-	salesko	Takes productId and storeDir options and gives only state and deviceId; Rust stored(root, secrets) also gives origin, product, tenant and an unfinished pairing
 @byok-sdk/device	readPluginPackage	function	device	-	-	-	internal	-	-	-	-
+@byok-sdk/device	readTaskMcpObservations	function	device	-	-	-	TypeScript only	-	-	-	Preserves product-used readTaskMcpObservations capability per #3610.
 @byok-sdk/device	refusalCode	function	device	-	-	-	TypeScript only	-	-	-	Maps RefusalKind to its wire refusal code string matching Refusal::code.
 @byok-sdk/device	requestDeviceAssertion	function	device	byok_device::assertions::Assertions::device	all	-	new shape	open	-	salesko	Client of the control socket of a running daemon with an ok/code result; Rust Assertions.device(audience) signs in the process of the device
 @byok-sdk/device	requestTaskAssertion	function	device	byok_device::assertions::ToolAssertions::issue	all	-	new shape	open	-	salesko	Client of the control socket that needs a context file; Rust ToolAssertions.issue(audience) signs for one task in the process of the device
+@byok-sdk/device	requestToolAuthorization	function	device	-	-	-	TypeScript only	-	-	-	Preserves product-used requestToolAuthorization capability per #3610.
 @byok-sdk/device	resolveHostLayout	function	device	byok_device::home::DeviceRoot	all	-	new shape	open	-	aiphabee	Pure path calculation; Rust DeviceRoot opens and locks the root, recover() proves old workers ended and gives Homes, orphans() reports the rest
 @byok-sdk/device	serverIssue	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	stagePluginPackage	function	device	-	-	-	internal	-	-	-	-
@@ -582,6 +639,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	tenantKeyFor	function	device	-	-	-	TypeScript only	-	-	-	Computes the 32-hex tenant mark key matching Rust home/tenants.rs.
 @byok-sdk/device	validateDesktopHostExtensions	function	host	byok_host::extensions::Registry	all	-	new shape	open	-	aiphabee	Checks static lists. Rust refuses with Unfit when something is added to the Registry.
 @byok-sdk/device	validateHostCompositionExtensions	function	host	byok_host::extensions::Registry	all	-	new shape	open	-	aiphabee	Checks static lists. Rust refuses with Unfit when something is added to the Registry.
+@byok-sdk/device	validateMcpServerName	function	device	-	-	-	TypeScript only	-	-	-	Validates MCP server name length and ASCII character set.
 @byok-sdk/device	withinRoot	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device/agent-memory	AGENT_MEMORY_GUIDANCE	const	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device/agent-memory	AGENT_MEMORY_RECALL_TOOL_NAME	const	device	byok_device::memory::AgentMemory::RECALL	all	-	new shape	open	-	-	Bare name "memory_recall"; Rust RECALL is the full name "mcp__byokagentmemory__memory_recall" that the model sees
@@ -2316,22 +2374,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	device	byok_device::executions::Usage	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::executions::Work	all	-	Rust only	-	-	-	#3610
 -	-	trait	device	byok_device::executions::Workspaces	all	-	Rust only	-	-	-	#3610
--	-	enum	device	byok_device::gateway::ApprovalDecision	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::GatePermission	all	-	Rust only	-	-	-	language
--	-	struct	device	byok_device::gateway::Grant	all	-	Rust only	-	-	-	language
--	-	struct	device	byok_device::gateway::GrantHolder	all	-	Rust only	-	-	-	language
--	-	struct	device	byok_device::gateway::OAuthLoginOptions	all	-	Rust only	-	-	-	#3610
--	-	trait	device	byok_device::gateway::RemoteApprover	all	-	Rust only	-	-	-	#3610
--	-	enum	device	byok_device::gateway::RemoteAuth	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::RemoteMcpStore	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::RemoteSecret	all	-	Rust only	-	-	-	language
--	-	enum	device	byok_device::gateway::RemoteSecretChange	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::RemoteServerRecord	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::RemoteSpec	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::StdioServer	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::StdioSpec	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::gateway::SubmitResult	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::gateway::ToolAnswer	all	-	Rust only	-	-	-	MCP results carry text and structured content without a standalone TS SDK answer type.
 -	-	struct	device	byok_device::http::Answer	all	-	Rust only	-	-	-	language
 -	-	enum	device	byok_device::http::Ask	all	-	Rust only	-	-	-	language
 -	-	struct	device	byok_device::http::Client	all	-	Rust only	-	-	-	language
@@ -2439,10 +2482,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	device	byok_device::tasks::capabilities	all	-	Rust only	-	-	-	#3610
 -	-	function	device	byok_device::tasks::capabilities_with_prepared	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::toolsets::RemoteTaskTools	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::toolsets::RemoteToolset	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::toolsets::StdioTaskTools	all	-	Rust only	-	-	-	#3610
--	-	struct	device	byok_device::toolsets::StdioToolset	all	-	Rust only	-	-	-	#3610
--	-	constant	device	byok_device::toolsets::TASK_CONTEXT_CAPABILITY	all	-	Rust only	-	-	-	TASK_CONTEXT_CAPABILITY of wire, internal, has the value.
 -	-	struct	device	byok_device::toolsets::TaskRight	all	-	Rust only	-	-	-	language
 -	-	struct	device	byok_device::toolsets::TaskTools	all	-	Rust only	-	-	-	#3610
 -	-	struct	device	byok_device::worker::WorkerRuntime	all	-	Rust only	-	-	-	not in TypeScript
@@ -2656,7 +2696,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	runtime	byok_runtime::Launch	all	-	Rust only	-	-	-	#3610
 -	-	constant	runtime	byok_runtime::MAX_TOOL_TEXT	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::MagpieSearch	all	-	Rust only	-	-	-	not in TypeScript
--	-	struct	runtime	byok_runtime::McpServer	all	-	Rust only	-	-	-	#3610
 -	-	enum	runtime	byok_runtime::OpenError	all	-	Rust only	-	-	-	language
 -	-	struct	runtime	byok_runtime::PrepareInput	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::PreparedHistoryMessage	all	-	Rust only	-	-	-	#3610

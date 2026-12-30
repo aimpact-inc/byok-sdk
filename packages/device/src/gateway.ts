@@ -18,10 +18,12 @@ import { MAX_SECRET_BYTES } from '@byok-sdk/platform';
 import {
   GRANTABLE_MCP_SERVER_NAME,
   MCP_MAX_FRAME_BYTES,
+} from '@byok-sdk/runtime';
+import {
   McpStdioClient,
   compareCodeUnits,
   qualifiedMcpToolName,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import type { ToolsetId } from '@byok-sdk/wire';
 import {
   Client,
@@ -55,6 +57,8 @@ import {
   type McpLoopbackFrontLease,
 } from './mcp/loopback-fronts.js';
 import { listenForMcpOAuthCallback } from './mcp/oauth-loopback.js';
+import type { DeviceRoot, Homes } from './homes.js';
+import type { Secrets } from './identity.js';
 
 // Note: `serveMcpOverStdio` stays in `@byok-sdk/device/mcp-server` (documented difference in #3610).
 export { createHostMcpPermissions, mcpToolApprovalSummary };
@@ -227,21 +231,6 @@ export class GatePermission implements Permission {
     }
     return this.grant;
   }
-}
-
-export interface GatewayHomesLike {
-  readonly rootDir?: string;
-}
-
-export interface DeviceRootLike {
-  readonly path: string;
-}
-
-export interface SecretsLike {
-  file?(): string | undefined;
-  read(key: string): Promise<Uint8Array | undefined>;
-  write(key: string, value: Uint8Array): Promise<void>;
-  delete(key: string): Promise<void>;
 }
 
 export interface StdioSpec {
@@ -983,7 +972,7 @@ export class StdioServer implements Tools {
     this.client = client;
   }
 
-  static async start(_homes: GatewayHomesLike, spec: StdioSpec, limits: Limits): Promise<StdioServer> {
+  static async start(_homes: Pick<Homes, 'path'>, spec: StdioSpec, limits: Limits): Promise<StdioServer> {
     validateMcpServerName(spec.name);
     if (!path.isAbsolute(spec.program) || !path.isAbsolute(spec.cwd)) {
       throw new Error('stdio MCP server program and cwd must be absolute paths');
@@ -1332,14 +1321,14 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal, timeoutMessage: 
 
 interface RemoteStoreInner {
   readonly rootPath: string;
-  readonly secrets: SecretsLike;
+  readonly secrets: Secrets;
   readonly liveHandles: Map<string, Set<RemoteServer>>;
   readonly generations: Map<string, number>;
 }
 
 /**
  * Device-local registry of remote `streamable-http` MCP servers, URL-bound
- * secrets (in `SecretsLike`), and the ADR-0013 URL-bound tool allowlist.
+ * secrets (in `Secrets`), and the ADR-0013 URL-bound tool allowlist.
  */
 export class RemoteMcpStore {
   private readonly shared: RemoteStoreInner;
@@ -1350,7 +1339,7 @@ export class RemoteMcpStore {
     this.serverInfoCheck = serverInfoCheck;
   }
 
-  static open(root: DeviceRootLike, secrets: SecretsLike): RemoteMcpStore {
+  static open(root: Pick<DeviceRoot, 'path'>, secrets: Secrets): RemoteMcpStore {
     return new RemoteMcpStore({
       rootPath: root.path,
       secrets,
@@ -1810,7 +1799,7 @@ export class RemoteMcpStore {
   }
 
   private place(): string {
-    return this.shared.secrets.file?.() ?? 'system';
+    return this.shared.secrets.file ?? 'system';
   }
 
   private markLiveDisconnected(id: string, reason: string): RemoteServer[] {
@@ -2136,11 +2125,11 @@ async function readBoundedRequestBody(
 export class Gateway {
   private readonly frontHost: McpLoopbackFrontHost;
   private readonly limits: Limits;
-  private readonly homes: GatewayHomesLike | undefined;
+  private readonly homes: Pick<Homes, 'path'> | undefined;
   private readonly sessions = new Set<Serving>();
   private closed = false;
 
-  private constructor(frontHost: McpLoopbackFrontHost, limits: Limits, homes?: GatewayHomesLike) {
+  private constructor(frontHost: McpLoopbackFrontHost, limits: Limits, homes?: Pick<Homes, 'path'>) {
     this.frontHost = frontHost;
     this.limits = limits;
     this.homes = homes;
@@ -2153,7 +2142,7 @@ export class Gateway {
   }
 
   /** Opens a gateway wired to the device's `Homes` so `serveStdio` is enabled. */
-  static async openIn(homes: GatewayHomesLike, limits?: Partial<Limits>): Promise<Gateway> {
+  static async openIn(homes: Pick<Homes, 'path'>, limits?: Partial<Limits>): Promise<Gateway> {
     const resolved = normalizeLimits(limits);
     const frontHost = await startMcpLoopbackFrontHost();
     return new Gateway(frontHost, resolved, homes);

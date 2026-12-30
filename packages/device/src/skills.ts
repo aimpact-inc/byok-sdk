@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import type { ContentHash } from '@byok-sdk/kernel';
-import { compareCodeUnits } from '@byok-sdk/runtime';
+import { compareCodeUnits } from '@byok-sdk/runtime/internal';
 import {
   CONFIGURED_SKILLS_MAX_ITEMS,
   SKILL_SELECTION_CAPABILITY,

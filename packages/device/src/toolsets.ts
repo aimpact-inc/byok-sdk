@@ -1,11 +1,11 @@
 import path from 'node:path';
+import { isReservedMcpServerName } from '@byok-sdk/runtime';
 import {
   AGENT_MEMORY_MCP_SERVER_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
   compareCodeUnits,
-  isReservedMcpServerName,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/internal';
 import { CONFIGURED_TOOLSETS_MAX_ITEMS, ToolsetIdSchema, type ToolsetId } from '@byok-sdk/wire';
 import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import {
@@ -15,6 +15,8 @@ import {
   type ToolGateLike,
   validateMcpServerName,
 } from './gateway.js';
+import type { Assertions } from './assertions.js';
+import type { Homes } from './homes.js';
 import {
   stagePluginPackage,
   type StagePluginOptions,
@@ -73,16 +75,6 @@ export interface RemoteToolset {
   readonly id: ToolsetId;
   readonly approver?: RemoteApprover;
   readonly gate?: ToolGateLike;
-}
-
-/** Structural contract satisfied by `Assertions` without coupling Wave 1 modules. */
-export interface ToolsetsAssertionsLike {
-  knows(audience: string): boolean;
-}
-
-/** Structural contract satisfied by `Homes` without coupling Wave 1 modules. */
-export interface ToolsetsHomesLike {
-  readonly rootDir?: string;
 }
 
 /** Structural contract for installed plugin remote MCP registries. */
@@ -215,14 +207,14 @@ export class Toolsets {
   private readonly entries = new Map<string, ToolsetEntry>();
   private readonly servers = initialReservedServers();
   private idList: ToolsetId[] = [];
-  private assertions: ToolsetsAssertionsLike | undefined;
+  private assertions: Pick<Assertions, 'knows'> | undefined;
   private stdioEnabled = false;
   private pluginAttachment: PluginAttachment | undefined;
 
   private constructor() {}
 
   /** Creates a registry initialized with static product Host toolsets. */
-  static create(assertions: ToolsetsAssertionsLike, toolsets: readonly Toolset[]): Toolsets {
+  static create(assertions: Pick<Assertions, 'knows'>, toolsets: readonly Toolset[]): Toolsets {
     const registry = new Toolsets();
     registry.assertions = assertions;
     const seen = new Set<string>();
@@ -263,7 +255,7 @@ export class Toolsets {
   }
 
   /** Creates a registry containing local stdio MCP servers supervised under `homes`. */
-  static stdio(homes: ToolsetsHomesLike, toolsets: readonly StdioToolset[]): Toolsets {
+  static stdio(homes: Pick<Homes, 'path'>, toolsets: readonly StdioToolset[]): Toolsets {
     return new Toolsets().withStdio(homes, toolsets);
   }
 
@@ -278,7 +270,7 @@ export class Toolsets {
   }
 
   /** Enables stdio supervision via `homes` and atomically registers `toolsets`. */
-  withStdio(homes: ToolsetsHomesLike, toolsets: readonly StdioToolset[]): this {
+  withStdio(homes: Pick<Homes, 'path'>, toolsets: readonly StdioToolset[]): this {
     void homes;
     this.insertStdio(true, toolsets);
     return this;
