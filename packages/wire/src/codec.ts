@@ -1,4 +1,4 @@
-import type { ZodError, z } from 'zod';
+import type { ZodError, core, z } from 'zod';
 import { EnvelopeSchema, type Envelope } from './envelope.js';
 import { MESSAGE_TYPES, MESSAGE_PAYLOAD_SCHEMAS, type MessageType } from './messages.js';
 import { VERSION } from './version.js';
@@ -10,35 +10,52 @@ function decodeText(input: string | Uint8Array): string {
   return typeof input === 'string' ? input : new TextDecoder('utf-8').decode(input);
 }
 
-/** The first rule that `data` breaks, in the order of `byok_wire`: the version, the type, the frame, the payload. */
+/** The members that only the sealed form of a payload has. */
+const SEALED_FORM_MEMBERS: readonly PropertyKey[] = ['sealing', 'sealed', 'contentMac'];
+
+/** The first broken rule of a payload. Of a payload with a clear and a sealed form, it is one of the form that the sender used. */
+function brokenRule(payload: unknown, issue: core.$ZodIssue): core.$ZodIssue {
+  if (issue.code !== 'invalid_union' || issue.path.length > 1) return issue;
+  const given = (typeof payload === 'object' && payload !== null ? payload : {}) as Readonly<Record<PropertyKey, unknown>>;
+  const isSealed = SEALED_FORM_MEMBERS.some((member) => given[member] !== undefined);
+  // The clear form refuses a member of the sealed one with `never`, and the sealed form misses its own.
+  const isOtherForm = ({ path, ...rule }: core.$ZodIssue) => path.length === 1 && SEALED_FORM_MEMBERS.includes(path[0]!)
+    && (!isSealed || (rule.code === 'invalid_type' && rule.expected === 'never'));
+  const [first] = issue.errors.find((issues) => !issues.some(isOtherForm)) ?? [];
+  return first ? { ...first, path: [...issue.path, ...first.path] } : issue;
+}
+
+/**
+ * The first rule that `data` breaks, in the order of `byok_wire`: the version, the type, the shape of the frame, its
+ * rules, the payload. The messages hold no text of the payload; the `cause` has the details.
+ */
 function refusalOf(data: unknown, cause: ZodError): DecodeError | PayloadError {
   const refuse = (code: DecodeCause, message: string) => new DecodeError(code, message, { cause });
-  const frame: Readonly<Record<string, unknown>> = typeof data === 'object' && data !== null ? { ...data } : {};
-  const { v, type, id, ts, task_id: taskId, seq } = frame;
-  if (typeof v !== 'number') return refuse('json', 'The value is not a frame of the wire protocol');
-  if (v !== VERSION) return refuse('version', `Unsupported protocol version ${v}`);
+  const frame = (typeof data === 'object' && data !== null ? data : {}) as Readonly<Record<string, unknown>>;
+  const { v, type } = frame;
+  if (!Number.isInteger(v) || (v as number) < 0) return refuse('json', 'The value is not a frame of the wire protocol');
+  if (v !== VERSION) return refuse('version', `Unsupported protocol version ${String(v)}`);
   if (typeof type !== 'string') return refuse('json', '`type` is not a text');
   if (!MESSAGE_TYPE_SET.has(type)) return refuse('type', `Unknown message type: ${type}`);
 
+  const { id, ts, task_id: taskId, session_ref: sessionRef, seq, payload } = frame;
+  if (typeof id !== 'string') return refuse('json', '`id` is not a text');
+  if (typeof ts !== 'string') return refuse('json', '`ts` is not a text');
+  if (taskId !== undefined && typeof taskId !== 'string') return refuse('json', '`task_id` is not a text');
+  if (sessionRef !== undefined && typeof sessionRef !== 'string') return refuse('json', '`session_ref` is not a text');
+  if (seq !== undefined && !Number.isInteger(seq)) return refuse('json', '`seq` is not an integer');
+  if (payload === undefined) return refuse('json', 'The frame has no `payload`');
+
   const issueOf = (field: string) => cause.issues.find(({ path }) => path[0] === field);
-  if (issueOf('id') && typeof id === 'string') return refuse('id', '`id` is not a UUID');
-  if (issueOf('ts') && typeof ts === 'string') return refuse('timestamp', '`ts` is not an ISO 8601 date-time with an offset');
+  if (issueOf('id')) return refuse('id', '`id` is not a UUID');
+  if (issueOf('ts')) return refuse('timestamp', '`ts` is not an ISO 8601 date-time with an offset');
   const taskIdIssue = issueOf('task_id');
   if (taskIdIssue?.code === 'invalid_type' && taskIdIssue.expected === 'never') return refuse('task_id_forbidden', `\`${type}\` must not carry \`task_id\``);
-  if (taskIdIssue && (taskId === undefined || taskId === '')) return refuse('task_id_missing', `\`${type}\` requires \`task_id\``);
-  if (issueOf('seq') && seq === undefined) return refuse('seq_missing', `\`${type}\` requires \`seq\``);
-  if (issueOf('seq') && Number.isInteger(seq)) return refuse('seq_range', '`seq` is not a safe integer');
+  if (taskIdIssue) return refuse('task_id_missing', `\`${type}\` requires \`task_id\``);
+  if (issueOf('seq')) return seq === undefined ? refuse('seq_missing', `\`${type}\` requires \`seq\``) : refuse('seq_range', '`seq` is not a safe integer');
 
-  const first = cause.issues[0]!;
-  const [field, ...within] = first.path;
-  if (field !== 'payload' || !('payload' in frame)) return refuse('json', `\`${String(field)}\` is not what the frame needs: ${first.message}`);
-  // A payload in the clear and a sealed one are two members of a union. The other member refuses `sealed` itself.
-  const member = first.code === 'invalid_union' && within.length === 0
-    ? first.errors.find((issues) => !issues.some(({ path }) => path.length === 1 && path[0] === 'sealed'))
-    : undefined;
-  const issue = member?.[0] ?? { path: within, message: first.message };
-  const place = issue.path.map(String).join('.');
-  return new PayloadError(`${place === '' ? 'the payload' : `\`${place}\``} of \`${type}\`: ${issue.message}`, { cause, path: place });
+  const broken = brokenRule(payload, issueOf('payload')!);
+  return new PayloadError(`The payload of \`${type}\` breaks a rule (${broken.code})`, { cause, path: broken.path.slice(1).map(String).join('.') });
 }
 
 /**
