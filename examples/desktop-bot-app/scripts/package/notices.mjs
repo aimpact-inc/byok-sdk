@@ -163,7 +163,8 @@ export function noticesText({ root, packages, node, firstParty, nsh, localLicens
     if (licenses.length === 0 && localLicenses.has(entry.where)) {
       licenses.push(licenseText(localLicenses.get(entry.where)));
     }
-    if (licenses.length === 0) {
+    const published = licenses.length > 0;
+    if (!published) {
       const held = HELD_TEXTS[entry.license];
       if (held === undefined) {
         missing.push(`${noticeHeading(entry)} ${JSON.stringify(entry.license ?? null)}`);
@@ -172,7 +173,7 @@ export function noticesText({ root, packages, node, firstParty, nsh, localLicens
       const author = authorOf(JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')));
       licenses.push(`--- ${entry.license} (the package publishes no license file; standard text) ---\n${author ? `Author (package.json): ${author}\n\n` : ''}${held}`);
     }
-    const origin = entry.embeddedIn ? ['The license text is that of the installed package; the embedded version can be another one.'] : [];
+    const origin = entry.embeddedIn ? [`The ${published ? 'license text' : 'declared license'} is that of the installed package; the embedded version can be another one.`] : [];
     return [RULE, noticeHeading(entry), `License: ${entry.license}`, ...origin, RULE, ...licenses, ...names.filter(name => NOTICE_FILE.test(name)).map(read), ''].join('\n');
   });
   if (missing.length > 0) throw new Error(`Third-party notices: no license file and no held text for ${missing.join(', ')}`);

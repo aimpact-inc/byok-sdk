@@ -130,6 +130,7 @@
 //   MessagesSendResponse -> dist/http-api.d.ts
 //   Mismatch -> dist/result-schema.d.ts
 //   OfferAdmissionTimings -> dist/messages-task-lifecycle.d.ts
+//   OpenedSteer -> dist/opened-payload.d.ts
 //   OutboundRefusalReason -> dist/http-api.d.ts
 //   PAIRING_MAC_PATH -> dist/http-api.d.ts
 //   PUT_OPERATION -> dist/e2ee-member.d.ts
@@ -138,6 +139,8 @@
 //   PairSupersededResponse -> dist/http-api.d.ts
 //   PairingCodeInvalidResponse -> dist/http-api.d.ts
 //   PayloadError -> dist/errors.d.ts
+//   PlainOfferResult -> dist/opened-payload.d.ts
+//   PlainSteerResult -> dist/opened-payload.d.ts
 //   ProtocolError -> dist/errors.d.ts
 //   ProtocolNegotiationError -> dist/errors.d.ts
 //   ProviderModelCapability -> dist/provider-profile-binding.d.ts
@@ -207,6 +210,7 @@
 //   ToolsetIdSchema -> dist/messages-common.d.ts
 //   UnknownContract -> dist/result-schema.d.ts
 //   UnknownMessageTypeError -> dist/errors.d.ts
+//   UnrecognizedToken -> dist/protocol-values.d.ts
 //   UpdateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   VERSION -> dist/version.d.ts
 //   checkRoutineSchedule -> dist/routine-schedule.d.ts
@@ -218,10 +222,13 @@
 //   nextRoutineOccurrence -> dist/routine-schedule.d.ts
 //   pairDeviceDigest -> dist/pair-device-digest.d.ts
 //   parseMessage -> dist/codec.d.ts
+//   plainOffer -> dist/opened-payload.d.ts
+//   plainSteer -> dist/opened-payload.d.ts
 //   redactSecrets -> dist/failure-reason.d.ts
 //   requiredReceiverCapabilities -> dist/wire-additions.d.ts
 //   sealedAgentMessageMaxContentLength -> dist/sealed-payload.d.ts
 //   taskAssertionSigningInput -> dist/device-assertion.d.ts
+//   tokensOfTerminalUsage -> dist/terminal-usage.d.ts
 // entry @byok-sdk/wire/agent-memory
 //   AgentMemoryError -> dist/agent-memory.d.ts
 //   AgentMemoryExport -> dist/agent-memory.d.ts
@@ -241,6 +248,7 @@
 //   MAX_AHEAD -> dist/version.d.ts
 //   RuntimeUnavailableCause -> dist/protocol-values.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
+//   UnrecognizedToken -> dist/protocol-values.d.ts
 //   VERSION -> dist/version.d.ts
 //   collidingMcpToolsetServerName -> dist/protocol-values.d.ts
 //   redactSecrets -> dist/failure-reason.d.ts
@@ -1079,7 +1087,7 @@ export declare function createEnvelope<T extends MessageType>(type: T, payload: 
 }>;
 // ==== @byok-sdk/wire dist/constants.d.ts ====
 export { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY, collidingMcpToolsetServerName, INPUT_PREPARATION_WIRE_VERSION, MAX_AHEAD, redactSecrets, SKILL_SELECTION_CAPABILITY, VERSION, } from './protocol-values.js';
-export type { AgentMemoryStartRefusal, CapabilityFlag, RuntimeUnavailableCause } from './protocol-values.js';
+export type { AgentMemoryStartRefusal, CapabilityFlag, RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 // ==== @byok-sdk/wire dist/crypto.d.ts ====
 export { HPKE_AEAD_TAG_BYTES, PUBLIC_KEY_BYTES, hpkeOpenBase, hpkeSealBase } from './hpke.js';
 export { deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generateEcdhP256KeyPair, generateEcdhP256PrivateJwk, generateEcdsaP256KeyPair, generateEcdsaP256PrivateJwk, generateEd25519KeyPair, hmacSha256Sign, hmacSha256Verify, importEcdhP256PrivateKeyJwk, importEcdsaP256PrivateKeyJwk, importEd25519PrivateKeyPkcs8, randomBytes, sha256, signEcdsaP256, signEd25519, verifyEcdsaP256, verifyEd25519, } from './webcrypto.js';
@@ -2237,9 +2245,11 @@ export { ExecutionTargetSchema, RequiredSkillsSchema, RequiredToolsetsSchema } f
 export type { AgentHomeAccess, AgentMemoryCommit, AgentMemorySelection, ExecutionTarget, HarnessSelection, ReasoningEffort, SessionSelection, TaskOfferPayload, TaskOfferPlainPayload, TaskOfferSealedPayload, } from './messages-task-offer.js';
 export type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailPayload, TaskFailure, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalAgentHomeProjection, TerminalInferenceUsage, TerminalInferenceUsageStep, TerminalPreparedObservation, TerminalResidentMemoryOverLimit, } from './messages-task-terminal.js';
 export type { MessageType } from './messages.js';
+export { plainOffer, plainSteer } from './opened-payload.js';
+export type { OpenedSteer, PlainOfferResult, PlainSteerResult } from './opened-payload.js';
 export { pairDeviceDigest } from './pair-device-digest.js';
 export { DEFAULT_MAX_INLINE_EVENT_BYTES, MOST_RESIDENT_BYTES, RUNTIME_IDS, collidingMcpToolsetServerName, } from './protocol-values.js';
-export type { RuntimeUnavailableCause } from './protocol-values.js';
+export type { RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
@@ -2256,6 +2266,7 @@ export { MAX_AHEAD, VERSION } from './version.js';
 export type { CapabilityFlag } from './version.js';
 export { requiredReceiverCapabilities } from './wire-additions.js';
 export { SEALED_INLINE_MAX_PADDED_LENGTH } from './wire-scalars.js';
+export { tokensOfTerminalUsage } from './terminal-usage.js';
 // ==== @byok-sdk/wire dist/input-preparation.d.ts ====
 import { z } from 'zod';
 export declare const InputPreparationModelSchema: z.ZodObject<{
@@ -2847,7 +2858,7 @@ export declare const AgentContentReceiptPayloadSchema: z.ZodDiscriminatedUnion<[
         "target-missing": "target-missing";
         "text-decode-failed": "text-decode-failed";
         "text-not-allowlisted": "text-not-allowlisted";
-    }>, z.ZodString]>;
+    }>, z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>]>;
 }, z.core.$strict>], "decision">;
 export type AgentContentReceiptPayload = z.infer<typeof AgentContentReceiptPayloadSchema>;
 export declare const AgentHomeProjectionPayloadSchema: z.ZodObject<{
@@ -3151,7 +3162,7 @@ export declare const RuntimeUnavailableEntrySchema: z.ZodObject<{
         runtime_not_allowed: "runtime_not_allowed";
         runtime_not_configured: "runtime_not_configured";
         version_blocked: "version_blocked";
-    }>, z.ZodString]>;
+    }>, z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>]>;
     retryable: z.ZodBoolean;
 }, z.core.$strip>;
 export type RuntimeUnavailableEntry = z.infer<typeof RuntimeUnavailableEntrySchema>;
@@ -3230,7 +3241,7 @@ export declare const ConnHelloPayloadSchema: z.ZodObject<{
             runtime_not_allowed: "runtime_not_allowed";
             runtime_not_configured: "runtime_not_configured";
             version_blocked: "version_blocked";
-        }>, z.ZodString]>;
+        }>, z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>]>;
         retryable: z.ZodBoolean;
     }, z.core.$strip>>>;
     configuredToolsets: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -3239,6 +3250,7 @@ export declare const ConnHelloPayloadSchema: z.ZodObject<{
 export type ConnHelloPayload = z.infer<typeof ConnHelloPayloadSchema>;
 // ==== @byok-sdk/wire dist/messages-task-lifecycle.d.ts ====
 import { z } from 'zod';
+import { type UnrecognizedToken } from './protocol-values.js';
 // support
 export declare const TaskApprovePayloadSchema: z.ZodObject<{
     approvalId: z.ZodString;
@@ -3389,9 +3401,11 @@ export type TaskClaimPayload = z.infer<typeof TaskClaimPayloadSchema>;
 export declare const TaskStartedPayloadSchema: z.ZodObject<{}, z.core.$strip>;
 // support
 export declare const DECLINE_CODES: readonly ["agent_home_writer_busy", "agent_home_reader_busy", "sealed_key_unavailable", "sealed_open_failed", "sealed_content_mac_mismatch", "sealing_policy_mismatch", "native_sessions_unsupported", "agent_memory_selection_invalid", "native_sessions_selection_invalid", "invalid_request", "model_unavailable", "runtime_unavailable", "offer_capability_missing", "preparation_store_unavailable", "agent_memory_commit_unavailable", "agent_memory_unavailable", "tool_authorization_unsupported", "file_scope_conflicts_with_all", "file_scope_unsupported", "result_contract_unknown", "preparation_lane_unconfigured", "preparation_result_schema_mismatch", "preparation_not_found", "preparation_not_ready", "preparation_device_mismatch", "preparation_agent_mismatch", "preparation_profile_revision_mismatch", "preparation_policy_revision_mismatch", "preparation_request_digest_mismatch", "preparation_artifact_digest_mismatch", "agent_memory_mismatch", "preparation_runtime_identity_mismatch", "preparation_tool_set_mismatch", "preparation_tool_binding_digest_mismatch", "preparation_observation_digest_mismatch", "preparation_tool_surface_unfingerprintable", "preparation_already_pinned", ...("authority_unavailable" | "bad_request" | "cancelled" | "context_hash_mismatch" | "context_unresolvable" | "counter_interrupted" | "counter_unavailable" | "deadline_elapsed" | "durable_write_failed" | "input_preparation_record_log_unsupported" | "input_preparation_unconfigured" | "limit_exceeded" | "not_found" | "observation_drift" | "policy_revision_mismatch" | "request_conflict" | "rpc_frame_too_large" | "runtime_identity_unavailable" | "scope_denied" | "toolsets_unobservable" | "unsupported_input")[], "reader_session_unavailable", "coordinator_unsupported"];
-export type TaskDeclineCode = (typeof DECLINE_CODES)[number];
+// support
+type KnownDeclineCode = (typeof DECLINE_CODES)[number];
+export type TaskDeclineCode = KnownDeclineCode | UnrecognizedToken;
 export type TaskDeclineCodeReading = {
-    readonly code: TaskDeclineCode;
+    readonly code: KnownDeclineCode;
 } | {
     readonly code: 'unknown';
     readonly reportedCode: string;
@@ -3467,7 +3481,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         tool_authorization_unsupported: "tool_authorization_unsupported";
         toolsets_unobservable: "toolsets_unobservable";
         unsupported_input: "unsupported_input";
-    }>, z.ZodString]>>;
+    }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>>;
     runtimeUnavailable: z.ZodOptional<z.ZodObject<{
         cause: z.ZodUnion<readonly [z.ZodEnum<{
             acp_unavailable: "acp_unavailable";
@@ -3484,7 +3498,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
             runtime_not_allowed: "runtime_not_allowed";
             runtime_not_configured: "runtime_not_configured";
             version_blocked: "version_blocked";
-        }>, z.ZodString]>;
+        }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>;
         code: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>;
     admission: z.ZodOptional<z.ZodObject<{
@@ -3518,7 +3532,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
             runtime_not_allowed: "runtime_not_allowed";
             runtime_not_configured: "runtime_not_configured";
             version_blocked: "version_blocked";
-        }>, z.ZodString]>;
+        }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>;
         code: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>;
     admission: z.ZodOptional<z.ZodObject<{
@@ -3585,7 +3599,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         tool_authorization_unsupported: "tool_authorization_unsupported";
         toolsets_unobservable: "toolsets_unobservable";
         unsupported_input: "unsupported_input";
-    }>, z.ZodString]>>;
+    }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>>;
     sealed: z.ZodObject<{
         v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
@@ -3835,7 +3849,9 @@ export declare const TaskAwaitApprovalPayloadSchema: z.ZodUnion<readonly [z.ZodO
 }, z.core.$strict>]>;
 // support
 export declare const STEER_REFUSAL_REASONS: readonly ['input_too_large', 'steer_unsupported', 'task_not_active'];
-export type SteerRefusalReason = (typeof STEER_REFUSAL_REASONS)[number];
+// support
+type KnownSteerRefusalReason = (typeof STEER_REFUSAL_REASONS)[number];
+export type SteerRefusalReason = KnownSteerRefusalReason | UnrecognizedToken;
 // support
 export declare const TaskSteerRefusedPayloadSchema: z.ZodObject<{
     steerMessageId: z.ZodUUID;
@@ -3843,11 +3859,11 @@ export declare const TaskSteerRefusedPayloadSchema: z.ZodObject<{
         input_too_large: "input_too_large";
         steer_unsupported: "steer_unsupported";
         task_not_active: "task_not_active";
-    }>, z.ZodString]>;
+    }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>;
 }, z.core.$strict>;
 export type TaskSteerRefusedPayload = z.infer<typeof TaskSteerRefusedPayloadSchema>;
 export type SteerRefusalReasonReading = {
-    readonly reason: SteerRefusalReason;
+    readonly reason: KnownSteerRefusalReason;
 } | {
     readonly reason: 'unknown';
     readonly reportedReason: string;
@@ -4847,7 +4863,7 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
     }, z.core.$strict>;
 }, z.core.$strict>]>;
 // support
-export declare const RuntimeFailureClassSchema: z.ZodEnum<{
+declare const RuntimeFailureClassSchema: z.ZodEnum<{
     auth: "auth";
     billing: "billing";
     input_too_large: "input_too_large";
@@ -4857,7 +4873,6 @@ export declare const RuntimeFailureClassSchema: z.ZodEnum<{
     output_schema: "output_schema";
     overloaded: "overloaded";
     provider: "provider";
-    quota: "quota";
     rate_limited: "rate_limited";
     runtime_exited: "runtime_exited";
     unknown: "unknown";
@@ -4903,7 +4918,7 @@ export declare const TaskFailureSchema: z.ZodUnion<readonly [z.ZodObject<{
         agent_memory_snapshot_refused: "agent_memory_snapshot_refused";
     }>;
 }, z.core.$strict>, z.ZodObject<{
-    class: z.ZodString;
+    class: z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>;
 }, z.core.$loose>]>;
 export type TaskFailure = z.infer<typeof TaskFailureSchema>;
 export type TaskFailureReading = {
@@ -4911,7 +4926,7 @@ export type TaskFailureReading = {
     readonly resetsAt?: string;
     readonly scope?: RuntimeQuotaScope;
 } | {
-    readonly class: Exclude<RuntimeFailureClass, 'quota' | 'unknown'>;
+    readonly class: Exclude<RuntimeFailureClass, 'unknown'>;
 } | {
     readonly class: AgentMemoryStartRefusal;
 } | {
@@ -4964,7 +4979,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
             agent_memory_snapshot_refused: "agent_memory_snapshot_refused";
         }>;
     }, z.core.$strict>, z.ZodObject<{
-        class: z.ZodString;
+        class: z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>;
     }, z.core.$loose>]>>;
     usage: z.ZodOptional<z.ZodObject<{
         runtime: z.ZodEnum<{
@@ -5071,7 +5086,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
             agent_memory_snapshot_refused: "agent_memory_snapshot_refused";
         }>;
     }, z.core.$strict>, z.ZodObject<{
-        class: z.ZodString;
+        class: z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>;
     }, z.core.$loose>]>>;
     usage: z.ZodOptional<z.ZodObject<{
         runtime: z.ZodEnum<{
@@ -5355,6 +5370,33 @@ export declare const MESSAGE_PAYLOAD_SCHEMAS: {
     readonly 'agent.content.receipt': typeof AgentContentReceiptPayloadSchema;
 };
 export type MessageType = keyof typeof MESSAGE_PAYLOAD_SCHEMAS;
+// ==== @byok-sdk/wire dist/opened-payload.d.ts ====
+import { type InputImageBlobRef } from './messages-common.js';
+import { type TaskOfferPlainPayload, type TaskOfferSealedPayload } from './messages-task-offer.js';
+// support
+type Opened = {
+    readonly [field: string]: unknown;
+};
+export type PlainOfferResult = {
+    readonly ok: true;
+    readonly offer: TaskOfferPlainPayload;
+} | {
+    readonly ok: false;
+    readonly code: 'sealed_open_failed' | 'sealing_policy_mismatch';
+};
+export interface OpenedSteer {
+    readonly text: string;
+    readonly images?: readonly InputImageBlobRef[];
+}
+export type PlainSteerResult = {
+    readonly ok: true;
+    readonly steer: OpenedSteer;
+} | {
+    readonly ok: false;
+    readonly code: 'sealed_open_failed';
+};
+export declare function plainOffer(sealedOffer: TaskOfferSealedPayload, opened?: Opened): PlainOfferResult;
+export declare function plainSteer(opened: Opened): PlainSteerResult;
 // ==== @byok-sdk/wire dist/pair-device-digest.d.ts ====
 // support
 export interface PairDeviceDigestInput {
@@ -5372,7 +5414,12 @@ export declare const MOST_RESIDENT_BYTES: number;
 export declare const RUNTIME_IDS: readonly ["pi", "claude", "codex", "agy"];
 // support
 export declare const RUNTIME_UNAVAILABLE_CAUSES: readonly ["not_installed", "not_executable", "probe_timeout", "probe_failed", "app_server_unavailable", "acp_unavailable", "platform_unsupported", "environment_unavailable", "version_blocked", "runtime_not_configured", "runtime_not_allowed", "none_available", "agent_user_context_unavailable", "needs_user_consent"];
-export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number];
+// support
+declare const unrecognized: unique symbol;
+export type UnrecognizedToken = string & {
+    readonly [unrecognized]: true;
+};
+export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number] | UnrecognizedToken;
 export declare function collidingMcpToolsetServerName(serverNamesByToolset: Iterable<readonly string[]>): string | undefined;
 // ==== @byok-sdk/wire dist/provider-profile-binding.d.ts ====
 import { z } from 'zod';
@@ -5984,6 +6031,9 @@ export declare const TerminalProjectionSelectionSchema: z.ZodDiscriminatedUnion<
     schema: z.ZodType<ResultSchemaJson, ResultSchemaJson, z.core.$ZodTypeInternals<ResultSchemaJson, ResultSchemaJson>>;
 }, z.core.$strict>], "mode">;
 export type TerminalProjectionSelection = z.infer<typeof TerminalProjectionSelectionSchema>;
+// ==== @byok-sdk/wire dist/terminal-usage.d.ts ====
+import type { TerminalInferenceUsage } from './messages-task-terminal.js';
+export declare function tokensOfTerminalUsage(usage: TerminalInferenceUsage): number | undefined;
 // ==== @byok-sdk/wire dist/version.d.ts ====
 export declare const MAX_AHEAD = 4096;
 export declare const VERSION = 9;

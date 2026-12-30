@@ -370,8 +370,8 @@ export const TaskCompletePayloadSchema = z.union([
   TaskCompleteSealedPayloadSchema as typeof TaskCompleteSealedPayloadSchema,
 ]);
 
-/** A runtime failure class this version knows (#869). `unknown` means the runtime gave no structured evidence. */
-export const RuntimeFailureClassSchema = z.enum(RUNTIME_FAILURE_CLASSES);
+/** A runtime failure class this version knows (#869), except `quota`, which has details. `unknown` means the runtime gave no structured evidence. */
+const RuntimeFailureClassSchema = z.enum(RUNTIME_FAILURE_CLASSES).exclude(['quota']);
 export type RuntimeFailureClass = z.infer<typeof RuntimeFailureClassSchema>;
 
 /** Whether a `quota` limit covers the whole account or one model (#1271). */
@@ -396,7 +396,7 @@ const KNOWN_FAILURE_CLASSES: readonly string[] = [...RUNTIME_FAILURE_CLASSES, ..
  */
 export const TaskFailureSchema = z.union([
   z.object({ class: z.literal('quota'), resetsAt: z.iso.datetime().optional(), scope: RuntimeQuotaScopeSchema.optional() }).strict(),
-  z.object({ class: RuntimeFailureClassSchema.exclude(['quota']) }).strict(),
+  z.object({ class: RuntimeFailureClassSchema }).strict(),
   z.object({ class: z.enum(AGENT_MEMORY_START_REFUSALS) }).strict(),
   z.looseObject({ class: unrecognizedToken(KNOWN_FAILURE_CLASSES) }),
 ]);
@@ -405,7 +405,7 @@ export type TaskFailure = z.infer<typeof TaskFailureSchema>;
 /** A {@link TaskFailure} as this version understands it: a class it does not know reads as `unknown`, its raw token kept. */
 export type TaskFailureReading =
   | { readonly class: 'quota'; readonly resetsAt?: string; readonly scope?: RuntimeQuotaScope }
-  | { readonly class: Exclude<RuntimeFailureClass, 'quota' | 'unknown'> }
+  | { readonly class: Exclude<RuntimeFailureClass, 'unknown'> }
   | { readonly class: AgentMemoryStartRefusal }
   | { readonly class: 'unknown'; readonly reportedClass?: string };
 

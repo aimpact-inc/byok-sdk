@@ -3,7 +3,8 @@ import { type Added, type Followed, type Follower, Home, readRequest } from '@by
 import { ExtensionError, type Offered as OfferedAction, type Registry } from '@byok-sdk/host/extensions';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { RowChange, RunStore } from '@byok-sdk/store';
-import type { Envelope, TaskFailure, TerminalInferenceUsage } from '@byok-sdk/wire';
+import { type Envelope, type TaskFailure, tokensOfTerminalUsage } from '@byok-sdk/wire';
+import { readTaskFailure } from '@byok-sdk/wire/internal';
 import { type Asked, type Proposed, data, digestOf, readAnswer } from '../content/index.js';
 import { messagesOf } from '../messaging/out.js';
 import {
@@ -112,7 +113,7 @@ async function heardOf(product: Product, registry: Registry, ended: Ended, end: 
     session,
     text,
     unfit,
-    used: end.usage === undefined ? null : usageOf(end.usage),
+    used: end.usage === undefined ? null : { ms: end.usage.durationMs ?? null, tokens: tokensOfTerminalUsage(end.usage) ?? 0 },
     // Of any other change nobody can say that this turn made it.
     memoryChanged: memory?.outcome === 'reader-attributed' ? memory.paths : [],
     offered: {
@@ -168,26 +169,9 @@ export function kindOf({ definition, contract }: OfferedAction): ActionKind {
 }
 
 function failureOf(failure: TaskFailure | undefined, reason: string | null): Failure {
-  if (failure?.class !== 'quota') return { kind: 'run', class: failure?.class ?? 'unknown', reason };
-  const { resetsAt, scope } = failure;
-  return { kind: 'quota', quota: { resetsAt: typeof resetsAt === 'string' ? resetsAt : null, scope: typeof scope === 'string' ? scope : null } };
-}
-
-/**
- * All tokens of a run. The numbers beside the steps are those of its last request only. Only Claude counts its input
- * without the cache.
- */
-function usageOf({ runtime, steps = [], durationMs, ...last }: TerminalInferenceUsage): Usage {
-  const cached = (...counts: readonly (number | undefined)[]) => runtime === 'claude' ? counts : [];
-  const ofSteps = totalOf(steps.map(step => step.totalTokens
-    ?? totalOf([step.inputTokens, step.outputTokens, ...cached(step.cachedInputTokens, step.cacheWriteInputTokens)])));
-  return { ms: durationMs ?? null, tokens: ofSteps ?? totalOf([last.promptTokens, last.completionTokens, ...cached(last.cachedInputTokens)]) ?? 0 };
-}
-
-/** `undefined` when none of the numbers is there. */
-function totalOf(counts: readonly (number | undefined)[]): number | undefined {
-  const known = counts.filter(count => count !== undefined);
-  return known.length === 0 ? undefined : known.reduce((sum, count) => sum + count, 0);
+  const read = failure && readTaskFailure(failure);
+  if (read?.class === 'quota') return { kind: 'quota', quota: { resetsAt: read.resetsAt ?? null, scope: read.scope ?? null } };
+  return { kind: 'run', class: failure?.class ?? 'unknown', reason };
 }
 
 /**
