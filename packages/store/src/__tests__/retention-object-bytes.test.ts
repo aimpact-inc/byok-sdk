@@ -1,5 +1,6 @@
 import type { BodyInit } from 'undici';
 import { describe, expect, it, vi } from 'vitest';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { contentHash, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
@@ -170,7 +171,12 @@ describe.skipIf(SKIP_DATAPLANE)('PG and independent S3 physical object retention
   });
   it('aborts the maintenance HTTP boundary at its configured request timeout', async () => {
     const config = (await createObjectStorageScope()).config;
-    const storage = new R2ObjectMaintenanceStore({ ...config, maxAttempts: 1, requestTimeoutMs: 20, fetch: request => new Promise((_resolve, reject) => { request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true }); }) });
+    // As a real `fetch`, it keeps the request until the end: the signal of a request that was garbage collected never aborts.
+    const never = async (request: Request): Promise<Response> => {
+      while (!request.signal.aborted) await sleep(5);
+      throw request.signal.reason;
+    };
+    const storage = new R2ObjectMaintenanceStore({ ...config, maxAttempts: 1, requestTimeoutMs: 20, fetch: never });
     await expect(storage.deleteObject(tenant, contentHash('sha256:' + 'a'.repeat(64)))).rejects.toMatchObject({ attempts: 1 });
   });
 });

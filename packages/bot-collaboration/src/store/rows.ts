@@ -178,6 +178,15 @@ export function roomOfHome(installation: InstallationId, agent: AgentId): string
   return `home/${installation}/${agent}`;
 }
 
+/** Where a thread of this Bot waits when this is full on that device. */
+export function roomOf(full: Full, bot: BotId, device: InstallationId): string {
+  switch (full) {
+    case 'bot': return slotsKey({ kind: 'bot', bot });
+    case 'device': return slotsKey({ kind: 'device', device });
+    case 'home': return roomOfHome(device, bot);
+  }
+}
+
 /** Until the device has the introduction of the Bot. */
 export function roomOfIntroduction(installation: InstallationId, agent: AgentId): string {
   return `introduction/${installation}/${agent}`;
