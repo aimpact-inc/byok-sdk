@@ -474,7 +474,7 @@ AAD 不含 envelope 的 `id`、`seq` 和 `ts`。dead-letter 重放会用新 `seq
 
 按 freeze rule 的路径 2（gated addition），两个方向都要声明：
 
-- 门按整个 type 设，不按字段设。不认识这个 type 的解码器整条拒绝（`UnknownMessageTypeError`），不会悄悄丢掉 `sealed`。
+- 门按整个 type 设，不按字段设。不认识这个 type 的解码器整条拒绝（`DecodeError`，`code` 是 `type`），不会悄悄丢掉 `sealed`。
 - server → daemon：offer、steer、输入准备、key package 通知，以及回显 `contentMac` 的 Agent 消息 disposition。门是设备能力 `sealed-content-v2`。Host 在建 task、写 receipt 和写 mailbox 之前检查它。
 - daemon → server：终态、进度、artifact、审批、Agent 消息、egress 和记忆投影。门是 Host 能力 `sealed-content-v2`，`advertisedBy: 'server'`（`packages/protocol/src/wire-additions.ts:47` 已支持）。设备必须先看到 Host 的声明。
 - 加密 type 继承明文 type 的全部门，被加密或不带的字段的门除外。例如 `task.offer_for_agent_sealed` 还要 `agent-home-contract`。加密不能去掉任何门。

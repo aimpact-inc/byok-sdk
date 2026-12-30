@@ -74,6 +74,8 @@
 //   DEVICE_ASSERTION_MAX_TTL_MS -> dist/device-assertion.d.ts
 //   DEVICE_PROOF_HEADER -> dist/attestation.d.ts
 //   DEVICE_PROOF_KEY -> dist/protocol-values.d.ts
+//   DecodeCause -> dist/errors.d.ts
+//   DecodeError -> dist/errors.d.ts
 //   DefaultModelSelectionMode -> dist/messages-conn.d.ts
 //   DeviceAssertionClaims -> dist/device-assertion.d.ts
 //   DeviceKeyRow -> dist/proof.d.ts
@@ -87,8 +89,6 @@
 //   E2eeScopeKeyPackage -> dist/e2ee-member.d.ts
 //   E2eeScopeKeyPackageSchema -> dist/e2ee-member.d.ts
 //   Envelope -> dist/envelope.d.ts
-//   EnvelopeParseError -> dist/errors.d.ts
-//   EnvelopeValidationError -> dist/errors.d.ts
 //   EventsPollResponse -> dist/http-api.d.ts
 //   ExecutionTarget -> dist/messages-task-offer.d.ts
 //   ExecutionTargetSchema -> dist/messages-task-offer.d.ts
@@ -147,7 +147,6 @@
 //   ProofRefusal -> dist/proof.d.ts
 //   ProofRequest -> dist/proof.d.ts
 //   ProofVerifyError -> dist/proof.d.ts
-//   ProtocolError -> dist/errors.d.ts
 //   ProtocolNegotiationError -> dist/errors.d.ts
 //   ProviderModelCapability -> dist/provider-profile-binding.d.ts
 //   ProviderProfileBinding -> dist/provider-profile-binding.d.ts
@@ -212,7 +211,6 @@
 //   ToolsetId -> dist/messages-common.d.ts
 //   ToolsetIdSchema -> dist/messages-common.d.ts
 //   UnknownContract -> dist/result-schema.d.ts
-//   UnknownMessageTypeError -> dist/errors.d.ts
 //   UnrecognizedToken -> dist/protocol-values.d.ts
 //   UpdateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   VERSION -> dist/version.d.ts
@@ -1517,25 +1515,18 @@ type EnvelopeShape<T extends MessageType, TaskId extends z.ZodTypeAny, Seq exten
 export declare const EnvelopeSchema: z.ZodDiscriminatedUnion<[EnvelopeShape<"conn.hello", z.ZodOptional<z.ZodString>, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.offer", z.ZodString, z.ZodNumber>, EnvelopeShape<"agent.egress.ack", z.ZodOptional<z.ZodString>, z.ZodNumber>, EnvelopeShape<"agent.message.disposition", z.ZodString, z.ZodNumber>, EnvelopeShape<"agent.content.read", z.ZodOptional<z.ZodString>, z.ZodNumber>, EnvelopeShape<"agent.home.projection", z.ZodOptional<z.ZodNever>, z.ZodNumber>, EnvelopeShape<"agent.input.preparation", z.ZodOptional<z.ZodNever>, z.ZodNumber>, EnvelopeShape<"provider.provisioning.available", z.ZodOptional<z.ZodNever>, z.ZodNumber>, EnvelopeShape<"agent.memory.intent.available", z.ZodOptional<z.ZodNever>, z.ZodNumber>, EnvelopeShape<"task.approve", z.ZodString, z.ZodNumber>, EnvelopeShape<"task.reject", z.ZodString, z.ZodNumber>, EnvelopeShape<"task.cancel", z.ZodString, z.ZodNumber>, EnvelopeShape<"task.steer", z.ZodString, z.ZodNumber>, EnvelopeShape<"e2ee.key_package.available", z.ZodOptional<z.ZodNever>, z.ZodNumber>, EnvelopeShape<"task.claim", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.started", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.decline", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.progress", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.artifact", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.await_approval", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.complete", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.fail", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.cancelled", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.approval_resolved", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"task.steer_refused", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"agent.egress.reliable", z.ZodOptional<z.ZodString>, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"agent.message.draft", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"agent.message.publish", z.ZodString, z.ZodOptional<z.ZodNumber>>, EnvelopeShape<"agent.content.receipt", z.ZodOptional<z.ZodString>, z.ZodOptional<z.ZodNumber>>], "type">;
 export type Envelope = z.infer<typeof EnvelopeSchema>;
 // ==== @byok-sdk/wire dist/errors.d.ts ====
-import type { ZodError } from 'zod';
-export declare class ProtocolError extends Error {
-    constructor(message: string, options?: ErrorOptions);
+export type DecodeCause = 'json' | 'version' | 'type' | 'id' | 'timestamp' | 'task_id_missing' | 'task_id_forbidden' | 'seq_missing' | 'seq_range';
+export declare class DecodeError extends Error {
+    readonly code: DecodeCause;
+    constructor(code: DecodeCause, message: string, options?: ErrorOptions);
 }
 export declare class PayloadError extends Error {
-    constructor(message: string, options?: ErrorOptions);
+    readonly path: string;
+    constructor(message: string, options?: ErrorOptions & {
+        readonly path?: string;
+    });
 }
-export declare class EnvelopeParseError extends ProtocolError {
-    constructor(message: string, cause?: unknown);
-}
-export declare class UnknownMessageTypeError extends ProtocolError {
-    readonly type: unknown;
-    constructor(type: unknown);
-}
-export declare class EnvelopeValidationError extends ProtocolError {
-    readonly issues: ZodError;
-    constructor(message: string, issues: ZodError);
-}
-export declare class ProtocolNegotiationError extends ProtocolError {
+export declare class ProtocolNegotiationError extends Error {
     readonly code: 'protocol_negotiation_failed';
     readonly localVersion: number;
     readonly peerVersion: number | undefined;
@@ -2132,7 +2123,8 @@ export type { AssertionKind, DeviceKeyRow, DeviceProofKind, ExpectedBinding, Pro
 export { APPEND_OPERATION, E2eeScopeKeyPackageSchema, MAX_APPENDED_ENTRIES, MAX_CHAIN_ENTRY_BYTES, PUT_OPERATION, REGISTER_OPERATION, } from './e2ee-member.js';
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export type { Envelope } from './envelope.js';
-export { EnvelopeParseError, EnvelopeValidationError, PayloadError, ProtocolError, ProtocolNegotiationError, UnknownMessageTypeError, } from './errors.js';
+export { DecodeError, PayloadError, ProtocolNegotiationError } from './errors.js';
+export type { DecodeCause } from './errors.js';
 export { redactSecrets } from './failure-reason.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
 export { AgentHomeProjectionReadbackSchema, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, CHAIN_PATH, InputPreparationReadbackSchema, KEY_PACKAGES_PATH, MAX_BODY, MAX_MESSAGES, MEMBER_KEY_PATH, MessagesSendRequestSchema, PAIRING_MAC_PATH, } from './http-api.js';

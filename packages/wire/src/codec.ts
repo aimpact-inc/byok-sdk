@@ -1,8 +1,8 @@
-import type { z } from 'zod';
+import type { ZodError, z } from 'zod';
 import { EnvelopeSchema, type Envelope } from './envelope.js';
 import { MESSAGE_TYPES, MESSAGE_PAYLOAD_SCHEMAS, type MessageType } from './messages.js';
 import { VERSION } from './version.js';
-import { EnvelopeParseError, EnvelopeValidationError, UnknownMessageTypeError } from './errors.js';
+import { type DecodeCause, DecodeError, PayloadError } from './errors.js';
 
 const MESSAGE_TYPE_SET = new Set<string>(MESSAGE_TYPES);
 
@@ -10,46 +10,58 @@ function decodeText(input: string | Uint8Array): string {
   return typeof input === 'string' ? input : new TextDecoder('utf-8').decode(input);
 }
 
-/**
- * Validate an already-parsed JS value as an {@link Envelope}, narrowing
- * `payload` by `type`. Throws {@link UnknownMessageTypeError} when `type`
- * isn't a recognized message type (safe for the caller to skip/ignore), or
- * {@link EnvelopeValidationError} when a recognized type fails schema
- * validation.
- */
-export function parseMessage(data: unknown): Envelope {
-  const result = EnvelopeSchema.safeParse(data);
-  if (result.success) {
-    return result.data;
-  }
+/** The first rule that `data` breaks, in the order of `byok_wire`: the version, the type, the frame, the payload. */
+function refusalOf(data: unknown, cause: ZodError): DecodeError | PayloadError {
+  const refuse = (code: DecodeCause, message: string) => new DecodeError(code, message, { cause });
+  const frame: Readonly<Record<string, unknown>> = typeof data === 'object' && data !== null ? { ...data } : {};
+  const { v, type, id, ts, task_id: taskId, seq } = frame;
+  if (typeof v !== 'number') return refuse('json', 'The value is not a frame of the wire protocol');
+  if (v !== VERSION) return refuse('version', `Unsupported protocol version ${v}`);
+  if (typeof type !== 'string' || !MESSAGE_TYPE_SET.has(type)) return refuse('type', `Unknown message type: ${String(type)}`);
 
-  const typeValue =
-    typeof data === 'object' && data !== null && !Array.isArray(data)
-      ? (data as Record<string, unknown>).type
-      : undefined;
+  const issueOf = (field: string) => cause.issues.find(({ path }) => path[0] === field);
+  if (issueOf('id') && typeof id === 'string') return refuse('id', '`id` is not a UUID');
+  if (issueOf('ts') && typeof ts === 'string') return refuse('timestamp', '`ts` is not an ISO 8601 date-time with an offset');
+  const taskIdIssue = issueOf('task_id');
+  if (taskIdIssue?.code === 'invalid_type' && taskIdIssue.expected === 'never') return refuse('task_id_forbidden', `\`${type}\` must not carry \`task_id\``);
+  if (taskIdIssue && (taskId === undefined || taskId === '')) return refuse('task_id_missing', `\`${type}\` requires \`task_id\``);
+  if (issueOf('seq') && seq === undefined) return refuse('seq_missing', `\`${type}\` requires \`seq\``);
+  if (issueOf('seq') && Number.isInteger(seq)) return refuse('seq_range', '`seq` is not a safe integer');
 
-  if (typeof typeValue !== 'string' || !MESSAGE_TYPE_SET.has(typeValue)) {
-    throw new UnknownMessageTypeError(typeValue);
-  }
-
-  throw new EnvelopeValidationError(
-    `Envelope failed validation for type "${typeValue}"`,
-    result.error,
-  );
+  const first = cause.issues[0]!;
+  const [field, ...within] = first.path;
+  if (field !== 'payload' || !('payload' in frame)) return refuse('json', `\`${String(field)}\` is not what the frame needs: ${first.message}`);
+  // A payload in the clear and a sealed one are two members of a union. The other member refuses `sealed` itself.
+  const member = first.code === 'invalid_union' && within.length === 0
+    ? first.errors.find((issues) => !issues.some(({ path }) => path.length === 1 && path[0] === 'sealed'))
+    : undefined;
+  const issue = member?.[0] ?? { path: within, message: first.message };
+  const place = issue.path.map(String).join('.');
+  return new PayloadError(`${place === '' ? 'the payload' : `\`${place}\``} of \`${type}\`: ${issue.message}`, { cause, path: place });
 }
 
 /**
- * Decode a single NDJSON line into a validated {@link Envelope}. Accepts a
- * string or raw bytes (e.g. a binary transport frame) — isomorphic, no
- * stream handling required of the caller.
+ * The envelope that an already parsed value is.
+ *
+ * @throws {DecodeError} when the frame is not one of this wire major. With the
+ * code `type` the sender can be newer than this version, so a receiver skips
+ * the message.
+ * @throws {PayloadError} when the payload breaks a rule of its message type.
  */
+export function parseMessage(data: unknown): Envelope {
+  const result = EnvelopeSchema.safeParse(data);
+  if (!result.success) throw refusalOf(data, result.error);
+  return result.data;
+}
+
+/** {@link parseMessage} of one line of JSON, as text or as bytes. */
 export function decodeEnvelope(line: string | Uint8Array): Envelope {
   const text = decodeText(line).replace(/[\r\n]+$/, '');
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch (cause) {
-    throw new EnvelopeParseError('Envelope line is not valid JSON', cause);
+    throw new DecodeError('json', 'Envelope line is not valid JSON', { cause });
   }
   return parseMessage(json);
 }
@@ -75,8 +87,7 @@ export function encodeEnvelope(env: Envelope): string {
 // required/optional per `T` from this map (`RequiredKeys`/`CreateEnvelopeArgs`
 // below), so a call site missing a required field is a compile error, not a
 // runtime surprise. The constructed envelope is also validated against
-// {@link EnvelopeSchema} before being returned, throwing
-// {@link EnvelopeValidationError} on failure — a second, runtime-level net
+// {@link EnvelopeSchema} before being returned — a second, runtime-level net
 // for whatever the type system can't catch (e.g. a payload widened via `as`).
 // ---------------------------------------------------------------------------
 
@@ -138,8 +149,9 @@ type PayloadOf<T extends MessageType> = z.infer<(typeof MESSAGE_PAYLOAD_SCHEMAS)
  * Build a well-formed {@link Envelope}, filling `v`/`id`/`ts` with defaults.
  * `opts` (`taskId`/`seq`) is required or optional depending on `type` — see
  * the module doc above — and the constructed envelope is validated against
- * {@link EnvelopeSchema} before being returned, throwing
- * {@link EnvelopeValidationError} if it doesn't satisfy the schema.
+ * {@link EnvelopeSchema} before being returned.
+ *
+ * @throws {DecodeError | PayloadError} as {@link parseMessage} does.
  */
 export function createEnvelope<T extends MessageType>(
   type: T,
@@ -165,8 +177,6 @@ export function createEnvelope<T extends MessageType>(
   };
 
   const result = EnvelopeSchema.safeParse(envelope);
-  if (!result.success) {
-    throw new EnvelopeValidationError(`createEnvelope built an invalid envelope for type "${type}"`, result.error);
-  }
+  if (!result.success) throw refusalOf(envelope, result.error);
   return result.data as Extract<Envelope, { type: T }>;
 }

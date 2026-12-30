@@ -70,14 +70,8 @@ export type {
   E2eeScopeKeyPackage,
 } from './e2ee-member.js';
 export type { Envelope } from './envelope.js';
-export {
-  EnvelopeParseError,
-  EnvelopeValidationError,
-  PayloadError,
-  ProtocolError,
-  ProtocolNegotiationError,
-  UnknownMessageTypeError,
-} from './errors.js';
+export { DecodeError, PayloadError, ProtocolNegotiationError } from './errors.js';
+export type { DecodeCause } from './errors.js';
 export { redactSecrets } from './failure-reason.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
 export {

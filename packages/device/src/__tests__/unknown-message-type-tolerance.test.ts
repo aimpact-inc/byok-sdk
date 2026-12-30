@@ -30,7 +30,7 @@ async function tmpDir(prefix: string): Promise<string> {
  * M4 Phase 4 version-negotiation drill, item 2: "unknown NEW message type ->
  * the documented ignore/skip behavior." `packages/protocol`'s own
  * freeze-guard.test.ts already proves `parseMessage`/`decodeEnvelope` throw a
- * distinctly-catchable {@link UnknownMessageTypeError} for a `type` outside
+ * `DecodeError` with the cause `type` for a `type` outside
  * the frozen `MESSAGE_TYPES` set — "distinctly skippable from a validation
  * failure" is that test's own framing. What it does NOT prove is what a REAL
  * client transport actually does with that thrown error: does it really
@@ -237,8 +237,8 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
     server.pushRawLongPollEvent(malformed);
 
     // Generous real-time window (several retry cycles) — prove the cursor
-    // NEVER reaches 2, not just "hasn't yet". `EnvelopeValidationError` is
-    // not `UnknownMessageTypeError`, so `onSkippedSeq` must not be called
+    // NEVER reaches 2, not just "hasn't yet". A `PayloadError` is
+    // not the cause `type`, so `onSkippedSeq` must not be called
     // for it at all.
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(await cursorStore.load(server.url, record.deviceId)).toBe(1);
@@ -287,7 +287,7 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
       type: 'task.offer', // recognized type ...
       task_id: 'r1-bad',
       seq: 2,
-      payload: {}, // ... missing required fields -> EnvelopeValidationError
+      payload: {}, // ... missing required fields -> PayloadError
     };
     const validAfter = createEnvelope(
       'task.offer',

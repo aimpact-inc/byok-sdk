@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from '../codec';
 import { EnvelopeSchema } from '../envelope';
-import { EnvelopeValidationError, ProtocolError, UnknownMessageTypeError } from '../errors';
+import { DecodeError, PayloadError } from '../errors';
 import { MessagesSendRequestSchema } from '../http-api';
 import {
   TASK_STEER_TEXT_MAX_BYTES,
@@ -19,8 +19,8 @@ describe('malformed payload rejection', () => {
       reason: 'same task contract',
     }, { taskId: 'version-gate', seq: 1 });
     const unsupported = { ...supported, v };
-    expect(() => parseMessage(unsupported)).toThrow(EnvelopeValidationError);
-    expect(() => decodeEnvelope(JSON.stringify(unsupported))).toThrow(EnvelopeValidationError);
+    expect(() => parseMessage(unsupported)).toThrow(expect.objectContaining({ code: 'version' }));
+    expect(() => decodeEnvelope(JSON.stringify(unsupported))).toThrow(expect.objectContaining({ code: 'version' }));
     expect(EnvelopeSchema.safeParse(unsupported).success).toBe(false);
     // Wire v7: the frame carries an entry of another positive major, answered protocol_version_unsupported on its own.
     expect(MessagesSendRequestSchema.safeParse({ messages: [unsupported] }).success).toBe(v > 0);
@@ -37,58 +37,43 @@ describe('malformed payload rejection', () => {
       seq: 1,
       payload: { text: 42 }, // should be string
     };
-    expect(() => parseMessage(raw)).toThrow(EnvelopeValidationError);
+    expect(() => parseMessage(raw)).toThrow(expect.objectContaining({ name: 'PayloadError', path: 'text' }));
   });
 
-  it('rejects an envelope with a non-uuid id', () => {
-    const raw = {
-      v: VERSION,
-      id: 'not-a-uuid',
-      ts: new Date().toISOString(),
-      type: 'task.approve',
-      task_id: 'task-1',
-      seq: 1,
-      payload: { approvalId: 'approval-1' },
-    };
-    expect(() => parseMessage(raw)).toThrow(EnvelopeValidationError);
+  const approve = createEnvelope('task.approve', { approvalId: 'approval-1' }, { taskId: 'task-1', seq: 1 });
+  const without = (field: string) => Object.fromEntries(Object.entries(approve).filter(([name]) => name !== field));
+
+  /** The cases of `golden_v9.rs`, and the ones for a type that only this decoder names. */
+  it.each([
+    ['json', []],
+    ['json', without('v')],
+    ['json', without('payload')],
+    ['json', { ...approve, id: 7 }],
+    ['json', { ...approve, session_ref: null }],
+    ['json', { ...approve, seq: 1.5 }],
+    ['id', { ...approve, id: 'not-a-uuid' }],
+    ['timestamp', { ...approve, ts: 'yesterday' }],
+    ['timestamp', { ...approve, ts: '2026-01-01T00:00:00' }],
+    ['task_id_missing', without('task_id')],
+    ['task_id_missing', { ...approve, task_id: '' }],
+    ['task_id_forbidden', { ...approve, type: 'provider.provisioning.available', payload: { requestId: approve.id } }],
+    ['seq_missing', without('seq')],
+    ['seq_range', { ...approve, seq: 2 ** 53 }],
+    // The version comes first, then the type, then the frame, and the payload is last.
+    ['version', { ...approve, v: 10, type: 'task.teleport', id: 'not-a-uuid' }],
+    ['type', { ...approve, type: 'task.teleport', id: 'not-a-uuid' }],
+    ['id', { ...approve, id: 'not-a-uuid', payload: {} }],
+  ] as const)('refuses a frame with the cause %s (case %#)', (code, raw) => {
+    expect(() => parseMessage(raw)).toThrow(expect.objectContaining({ name: 'DecodeError', code }));
+    expect(() => decodeEnvelope(JSON.stringify(raw))).toThrow(expect.objectContaining({ code }));
   });
 
-  it('rejects an envelope with a non-ISO-8601 timestamp', () => {
-    const raw = {
-      v: VERSION,
-      id: '11111111-1111-4111-8111-111111111111',
-      ts: 'yesterday',
-      type: 'task.approve',
-      task_id: 'task-1',
-      seq: 1,
-      payload: { approvalId: 'approval-1' },
-    };
-    expect(() => parseMessage(raw)).toThrow(EnvelopeValidationError);
-  });
-
-  it('rejects decodeEnvelope input that is not valid JSON at all', () => {
-    expect(() => decodeEnvelope('{not valid json')).toThrow();
-  });
-
-  it('EnvelopeValidationError carries the zod issues for diagnostics', () => {
-    const raw = {
-      v: VERSION,
-      id: 'not-a-uuid',
-      ts: new Date().toISOString(),
-      type: 'task.approve',
-      task_id: 'task-1',
-      seq: 1,
-      payload: { approvalId: 'approval-1' },
-    };
-    try {
-      parseMessage(raw);
-      throw new Error('expected parseMessage to throw');
-    } catch (err) {
-      expect(err).toBeInstanceOf(EnvelopeValidationError);
-      expect(err).toBeInstanceOf(ProtocolError);
-      const validationError = err as EnvelopeValidationError;
-      expect(validationError.issues.issues.length).toBeGreaterThan(0);
-    }
+  it('refuses a text that is no JSON, and names the place of a broken payload', () => {
+    expect(() => decodeEnvelope('{not valid json')).toThrow(expect.objectContaining({ name: 'DecodeError', code: 'json' }));
+    expect(() => parseMessage({ ...approve, payload: 'text' })).toThrow(expect.objectContaining({ name: 'PayloadError', path: '' }));
+    const claim = createEnvelope('task.claim', { deviceId: 'device-1', agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' }, executor: { id: 'pi' } }, { taskId: 'task-1' });
+    const broken = { ...claim, payload: { ...claim.payload, agentRef: { agentId: 'agent-1' } } };
+    expect(() => parseMessage(broken)).toThrow(expect.objectContaining({ name: 'PayloadError', path: 'agentRef.profileRevision' }));
   });
 });
 
@@ -111,7 +96,7 @@ describe('unknown-field tolerance (forward-compat)', () => {
 });
 
 describe('unknown message type handling', () => {
-  it('throws UnknownMessageTypeError (not EnvelopeValidationError) for an unrecognized type', () => {
+  it('gives an unrecognized type a cause of its own', () => {
     const raw = {
       v: VERSION,
       id: '11111111-1111-4111-8111-111111111111',
@@ -120,16 +105,7 @@ describe('unknown message type handling', () => {
       payload: { anything: true },
     };
 
-    let caught: unknown;
-    try {
-      parseMessage(raw);
-    } catch (err) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(UnknownMessageTypeError);
-    expect(caught).not.toBeInstanceOf(EnvelopeValidationError);
-    expect((caught as UnknownMessageTypeError).type).toBe('task.teleport');
+    expect(() => parseMessage(raw)).toThrow(expect.objectContaining({ code: 'type', message: 'Unknown message type: task.teleport' }));
   });
 
   it('is distinguishable so a daemon can skip-and-continue instead of crashing', () => {
@@ -143,7 +119,7 @@ describe('unknown message type handling', () => {
         decodeEnvelope(l);
         return 'ok';
       } catch (err) {
-        if (err instanceof UnknownMessageTypeError) return 'skip';
+        if (err instanceof DecodeError && err.code === 'type') return 'skip';
         return 'error';
       }
     }
@@ -154,11 +130,11 @@ describe('unknown message type handling', () => {
 
   it('missing/non-string type is also treated as unknown, not a hard parse error', () => {
     expect(() => parseMessage({ v: VERSION, id: '11111111-1111-4111-8111-111111111111', ts: new Date().toISOString() })).toThrow(
-      UnknownMessageTypeError,
+      expect.objectContaining({ code: 'type' }),
     );
     expect(() =>
       parseMessage({ v: VERSION, id: '11111111-1111-4111-8111-111111111111', ts: new Date().toISOString(), type: 42 }),
-    ).toThrow(UnknownMessageTypeError);
+    ).toThrow(expect.objectContaining({ code: 'type' }));
   });
 });
 

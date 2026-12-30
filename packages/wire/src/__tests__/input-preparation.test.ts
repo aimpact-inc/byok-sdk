@@ -5,7 +5,6 @@ import {
 } from '../capability-constants';
 import { createEnvelope, encodeEnvelope, parseMessage } from '../codec';
 import { EnvelopeSchema } from '../envelope';
-import { UnknownMessageTypeError } from '../errors';
 import {
   BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
   BYOK_INPUT_PREPARATION_STATUS_ROUTE,
@@ -122,10 +121,10 @@ describe('agent.input.preparation envelope', () => {
     expect(EnvelopeSchema.safeParse(withoutSeq).success).toBe(false);
   });
 
-  it('an UNKNOWN envelope type raises UnknownMessageTypeError instead of matching a known branch', () => {
+  it('an UNKNOWN envelope type raises a DecodeError with `type` instead of matching a known branch', () => {
     // This asserts `parseMessage`'s structure, not an older build's behaviour:
     // a type string this build has no branch for answers
-    // `UnknownMessageTypeError` — the distinctly skippable signal the long-poll
+    // the cause `type` — the distinctly skippable signal the long-poll
     // transport freezes its cursor on — rather than matching some other branch
     // with the payload silently stripped away. The argument that an old daemon
     // therefore skips `agent.input.preparation` follows from that structure,
@@ -135,7 +134,7 @@ describe('agent.input.preparation envelope', () => {
       ...JSON.parse(encodeEnvelope(createEnvelope('agent.input.preparation', payload() as never, { seq: 4 }))),
       type: 'agent.input.preparation.v2',
     };
-    expect(() => parseMessage(unknownPeerView)).toThrow(UnknownMessageTypeError);
+    expect(() => parseMessage(unknownPeerView)).toThrow(expect.objectContaining({ code: 'type' }));
 
     // And the reverse: this type's payload is `.strict()`, so a NEWER sender's
     // extra control field is rejected, never stripped and then acted on.

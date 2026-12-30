@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AgentEventSchema } from '../agent-event';
 import { createEnvelope, parseMessage } from '../codec';
 import { EnvelopeSchema } from '../envelope';
-import { EnvelopeValidationError, UnknownMessageTypeError } from '../errors';
+import { PayloadError } from '../errors';
 import { MESSAGE_PAYLOAD_SCHEMAS, MESSAGE_TYPES, type MessageType } from '../messages';
 import { VERSION } from '../version';
 import { KNOWN_AGENT_EVENT_TYPES } from '../agent-event';
@@ -194,7 +194,7 @@ type CodecRequirednessMatrix = {
 // ---------------------------------------------------------------------------
 
 describe('freeze guard: behavior assertions (unknown tolerance vs. fail-closed)', () => {
-  it('an unrecognized message type throws UnknownMessageTypeError — distinctly skippable from a validation failure', () => {
+  it('an unrecognized message type has a cause of its own — distinctly skippable from a validation failure', () => {
     const raw = {
       v: VERSION,
       id: '00000000-0000-4000-8000-000000000101',
@@ -203,7 +203,7 @@ describe('freeze guard: behavior assertions (unknown tolerance vs. fail-closed)'
       task_id: 'task-1',
       payload: {},
     };
-    expect(() => parseMessage(raw)).toThrow(UnknownMessageTypeError);
+    expect(() => parseMessage(raw)).toThrow(expect.objectContaining({ code: 'type' }));
   });
 
   it('an unknown top-level envelope field is silently stripped, not rejected (forward-compat, §1)', () => {
@@ -279,7 +279,7 @@ describe('freeze guard: behavior assertions (unknown tolerance vs. fail-closed)'
 
   it.each([1, 2, 3, 4, 5, 6])('a v%i envelope is REJECTED: there is no v1, v2, v3, v4, v5 or v6 reader', (v) => {
     const envelope = createEnvelope('task.started', {}, { taskId: 'task-1' });
-    expect(() => parseMessage({ ...envelope, v })).toThrow(EnvelopeValidationError);
+    expect(() => parseMessage({ ...envelope, v })).toThrow(expect.objectContaining({ code: 'version' }));
   });
 
   it.each(OFFER_PROBE_VARIANTS)('a strict task.offer (%s variant) whose result-document projection lacks `schema` (the v2 shape) is REJECTED', (variant) => {
@@ -293,7 +293,7 @@ describe('freeze guard: behavior assertions (unknown tolerance vs. fail-closed)'
     const outsideSubset = { ...payload, terminalProjection: { mode: 'result-document', contract: 'example.answer.v1', schema: { ...schema, $defs: {} } } };
     expect(MESSAGE_PAYLOAD_SCHEMAS[type].safeParse(outsideSubset).success).toBe(false);
     const raw = { v: VERSION, id: '00000000-0000-4000-8000-000000000103', ts: '2026-01-01T00:00:00.000Z', type, task_id: 'task-1', seq: 1, payload: v2Shape };
-    expect(() => parseMessage(raw)).toThrow(EnvelopeValidationError);
+    expect(() => parseMessage(raw)).toThrow(PayloadError);
   });
 
   it.each(OFFER_PROBE_VARIANTS)('a strict task.offer (%s variant) that still carries the removed `policy` is REJECTED, not stripped', (variant) => {
@@ -304,7 +304,7 @@ describe('freeze guard: behavior assertions (unknown tolerance vs. fail-closed)'
     const withPolicy = { ...payload, policy: removedPolicy };
     expect(MESSAGE_PAYLOAD_SCHEMAS[type].safeParse(withPolicy).success).toBe(false);
     const raw = { v: VERSION, id: '00000000-0000-4000-8000-000000000102', ts: '2026-01-01T00:00:00.000Z', type, task_id: 'task-1', seq: 1, payload: withPolicy };
-    expect(() => parseMessage(raw)).toThrow(EnvelopeValidationError);
+    expect(() => parseMessage(raw)).toThrow(PayloadError);
   });
 
   it('an agent.input.preparation that still carries the removed `permissionMode` is REJECTED (strict)', () => {
@@ -318,7 +318,7 @@ describe('freeze guard: behavior assertions (unknown tolerance vs. fail-closed)'
     const envelope = createEnvelope('task.started', {}, { taskId: 'task-1' });
     const { task_id: _taskId, ...withoutTaskId } = envelope;
     expect(EnvelopeSchema.safeParse(withoutTaskId).success).toBe(false);
-    expect(() => parseMessage(withoutTaskId)).toThrow(EnvelopeValidationError);
+    expect(() => parseMessage(withoutTaskId)).toThrow(expect.objectContaining({ code: 'task_id_missing' }));
   });
 });
 
