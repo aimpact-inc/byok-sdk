@@ -484,10 +484,9 @@ observability data, but FAIL-CLOSED for control/security data:
   (`[a-z][a-z0-9_-]{0,63}`) it does not know and keeps it verbatim, so the
   report is still recorded. Hosts read it as `unknown` with the raw token
   beside it (`readTaskFailure` → `reportedClass`, `readDeclineCode` →
-  `reportedCode`); an unknown `runtime_unavailable` cause stays its raw token; cloud
-  `readTaskResult` and embedded task results carry those readings. A failure
-  class it does not know may carry fields this version does not know either;
-  they are kept too. Message types, decisions and outcomes that select a
+  `reportedCode`); an unknown `runtime_unavailable` cause stays its raw token.
+  A failure class it does not know may carry fields this version does not know
+  either; they are kept too. Message types, decisions and outcomes that select a
   payload shape stay closed.
 - **Fail-closed (control/security):** `instruction` rejects any shape it
   doesn't recognize outright — there is no passthrough-unknown fallback,
