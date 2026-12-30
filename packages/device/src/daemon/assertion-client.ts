@@ -191,7 +191,7 @@ export type RequestTaskAssertionResult =
  *
  * A device assertion is NOT an acceptable answer here and cannot become one:
  * this calls `task_assertion.issue`, and the envelope is parsed with
- * `parseTaskAssertionEnvelope`, which rejects a device envelope outright rather
+ * `taskAssertion.decode`, which rejects a device envelope outright rather
  * than passing it on to a caller who would then present it as task authority.
  */
 export async function requestTaskAssertion(
