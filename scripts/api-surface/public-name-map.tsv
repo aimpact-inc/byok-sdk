@@ -456,7 +456,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	DeviceRootOpenOptions	interface	device	-	-	-	TypeScript only	-	-	-	Options for DeviceRoot.open (role, processLedger seam, platform override).
 @byok-sdk/device	DeviceRootRecoverOptions	interface	device	-	-	-	TypeScript only	-	-	-	Retry backoff and AbortSignal options for DeviceRoot.recover.
 @byok-sdk/device	DeviceStore	class	device	-	-	-	internal	-	-	-	-
-@byok-sdk/device	DiscoveredModel	interface	runtime	byok_runtime::DiscoveredModel	all	-	new shape	open	-	-	only id and name; missing contextWindow, maxTokens, supportsTools, inputModalities, supportsReasoning, nativeApis, recommended; name is optional in Rust
+@byok-sdk/device	DiscoveredModel	interface	runtime	byok_runtime::DiscoveredModel	all	-	new shape	done	packages/device/src/model-discovery.ts#DiscoveredModel	-	Re-exported from @byok-sdk/runtime with all 9 Rust fields (name optional in type; populated in discoverProviderModels).
 @byok-sdk/device	EmbeddedPairingError	class	device	byok_device::identity::IdentityError	all	-	new shape	open	-	aiphabee	Four reasons of embedded pairing only; Rust enum also has CodeRejected, PairingBusy, Refused/Status with retryAfter, Revoked, KeyStore, Http, ShutDown and more
 @byok-sdk/device	GatePermission	class	device	byok_device::gateway::GatePermission	all	-	new shape	done	packages/device/src/gateway.ts#GatePermission	-	create and withGrant adapting ToolGateLike into Permission.
 @byok-sdk/device	Gateway	class	device	byok_device::gateway::Gateway	all	-	new shape	done	packages/device/src/gateway.ts#Gateway	-	open, openIn, serve, serveStdio, serveRemote and close over single loopback listener.
@@ -610,7 +610,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device	createHostMcpPermissions	function	device	-	-	-	TypeScript only	-	-	-	Preserves ADR-0094 §2 argument-based asking and single-tool deny.
 @byok-sdk/device	createListed	function	device	byok_device::gateway::Listed::new	all	-	new shape	done	packages/device/src/gateway.ts#createListed	-	Builds canonically sorted Listed with SHA-256 Digest.
 @byok-sdk/device	createReceiptsClient	function	device	-	-	-	TypeScript only	-	-	-	Wraps AgentHomeProjectionCompletionClient as a Receipts transport.
-@byok-sdk/device	discoverProviderModels	function	runtime	byok_runtime::DiscoveredModel	all	-	new shape	open	-	-	returns only id and name; a row in Rust has 9 fields
+@byok-sdk/device	discoverProviderModels	function	runtime	byok_runtime::DiscoveredModel	all	-	new shape	done	packages/device/src/model-discovery.ts#discoverProviderModels	-	Parses optional contextWindow, maxTokens, supportsTools, inputModalities, supportsReasoning, nativeApis, and recommended fields when supplied.
 @byok-sdk/device	exportPrivateKeyPem	function	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device	forget	function	device	byok_device::identity::forget	all	-	new shape	done	packages/device/src/identity.ts#forget	-	Async unpair over DeviceRoot, productId and DeviceCredentialBackend; marks unmarked homes unknown when origin is omitted.
 @byok-sdk/device	generateDeviceKeyPair	function	device	-	-	-	internal	-	-	-	-
@@ -1070,27 +1070,45 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform/testing	InMemoryDeviceCredentialBackend	class	platform	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/runtime	AGENT_MEMORY_RECALL_TOOL_NAME	const	device	byok_device::memory::AgentMemory::RECALL	all	-	new shape	open	-	-	Bare name "memory_recall"; Rust RECALL is the full name "mcp__byokagentmemory__memory_recall" that the model sees
 @byok-sdk/runtime	AGENT_MEMORY_SAVE_TOOL_NAME	const	device	byok_device::memory::AgentMemory::SAVE	all	-	new shape	open	-	-	Bare name "memory_save"; Rust SAVE is the full name "mcp__byokagentmemory__memory_save" that the model sees
+@byok-sdk/runtime	AccountConfig	interface	runtime	byok_runtime::AccountConfig	all	-	rename	-	-	-	proof: Multi-account config_dir_env, keychain prefix, login args/origins, usageProbe.
+@byok-sdk/runtime	AccountCredits	interface	runtime	byok_runtime::AccountCredits	all	-	rename	-	-	-	proof: Non-secret account credit balance metadata.
+@byok-sdk/runtime	AccountIdentity	interface	runtime	byok_runtime::AccountIdentity	all	-	rename	-	-	-	proof: Non-secret account identity fields.
+@byok-sdk/runtime	AccountProbeConfig	interface	runtime	-	-	-	TypeScript only	-	-	-	Options object for Runtime.accountStatus/accountUsage.
+@byok-sdk/runtime	AccountStatus	type	runtime	byok_runtime::AccountStatus	all	-	rename	-	-	-	proof: Discriminated union signed_in, signed_out and unknown.
+@byok-sdk/runtime	AccountUsage	type	runtime	byok_runtime::AccountUsage	all	-	rename	-	-	-	proof: Discriminated union available, reauth_required, unavailable and unsupported.
+@byok-sdk/runtime	AccountUsageScope	type	runtime	byok_runtime::AccountUsageScope	all	-	rename	-	-	-	proof: Discriminated union account, model and models.
+@byok-sdk/runtime	AccountUsageWindow	interface	runtime	byok_runtime::AccountUsageWindow	all	-	rename	-	-	-	proof: One quota window reported by a runtime usage probe.
 @byok-sdk/runtime	AgentEvent	type	wire	byok_wire::v9::event::AgentEvent	all	-	rename	-	-	-	proof: same 10 wire v9 agent event variants
 @byok-sdk/runtime	AgentMemoryOperation	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	AgentRef	interface	wire	byok_wire::v9::common::AgentRef	all	-	rename	-	-	-	proof: same 2 wire fields (agent_id, profile_revision)
+@byok-sdk/runtime	CacheRetention	type	runtime	byok_runtime::CacheRetention	all	-	rename	-	-	-	proof: String union short, long and off.
 @byok-sdk/runtime	CodexSandboxSetting	type	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	CompilePreparedInputRequest	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	CompiledPreparedInput	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	Control	interface	runtime	byok_runtime::Control	all	-	new shape	done	packages/runtime/src/runtime.ts#Control	-	Control half of Session with sessionRef, prompt, steer, followUp, interrupt and close.
+@byok-sdk/runtime	ControlError	class	runtime	byok_runtime::ControlError	all	-	new shape	done	packages/runtime/src/runtime.ts#ControlError	-	Error subclass with code matching Rust ControlError variants.
+@byok-sdk/runtime	ControlErrorCode	type	runtime	byok_runtime::ControlError	all	-	new shape	done	packages/runtime/src/runtime.ts#ControlErrorCode	-	String union not_running, busy, closed, unsupported and too_long.
 @byok-sdk/runtime	DaemonConfigInvalidError	class	runtime	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	DaemonConfigIssue	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	DaemonConfigIssueCode	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	DaemonPiRuntimeConfig	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	DaemonRuntimesConfig	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	DefaultModelSelectionMode	type	wire	byok_wire::v9::conn::DefaultModelMode	all	-	new shape	done	packages/runtime/src/runtime-contract/types.ts#DefaultModelSelectionMode	-	the same 3 values: byok, adapter-model, byok-profile
+@byok-sdk/runtime	Descriptor	interface	runtime	byok_runtime::Descriptor	all	-	new shape	done	packages/runtime/src/runtime.ts#Descriptor	-	Flat runtime capability descriptor incl. onlyWithoutAsking; keeps TS actual values per #3610.
+@byok-sdk/runtime	DiscoveredModel	interface	runtime	byok_runtime::DiscoveredModel	all	-	rename	-	-	-	proof: All 9 Rust DiscoveredModel fields.
 @byok-sdk/runtime	DshModelSelection	interface	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	DshSandboxMode	type	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	DurableLifecycle	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	Event	type	runtime	byok_runtime::Event	all	-	new shape	done	packages/runtime/src/runtime.ts#Event	-	Discriminated union text, tool_started, tool_ended, usage and turn_ended.
 @byok-sdk/runtime	ExactProviderProfileBinding	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ExecutionScratch	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ExecutionTarget	type	wire	byok_wire::v9::offer::ExecutionTarget	all	-	rename	-	-	-	proof: same 2 wire variants (auto/harness)
+@byok-sdk/runtime	FailureClass	type	runtime	byok_runtime::FailureClass	all	-	rename	-	-	-	proof: All 13 failure classes with resetsAt on quota.
+@byok-sdk/runtime	FileRoot	interface	runtime	byok_runtime::FileRoot	all	-	rename	-	-	-	proof: path and writable directory grant.
 @byok-sdk/runtime	FileScopeGrant	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	FileScopeIdentity	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	FileScopeRootGrant	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	Found	interface	runtime	byok_runtime::Found	all	-	rename	-	-	-	proof: executable and optional version returned by probe().
 @byok-sdk/runtime	GRANTABLE_MCP_SERVER_NAME	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	GRANTABLE_TOOL_NAME	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	HARNESS_TODO_TOOLS	const	wire	byok_wire::v9::event::HARNESS_TODO_TOOLS	all	-	rename	-	-	-	proof: both equal ["todo","TodoWrite","update_plan"]
@@ -1121,12 +1139,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	InputPreparationSourceAuthorityOutcomeV1	type	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	InputPreparationSourceAuthorityRequestV1	interface	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	InputPreparationToolV1	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	Launch	interface	runtime	byok_runtime::Launch	all	-	new shape	done	packages/runtime/src/runtime.ts#Launch	-	Launch specification for #3610-scoped byok_runtime (without Rust-only SearchKeys/WebSearch).
+@byok-sdk/runtime	MAX_TOOL_TEXT	const	runtime	byok_runtime::MAX_TOOL_TEXT	all	-	rename	-	-	-	proof: 1 MiB UTF-8 byte cap for ToolText whole variant.
 @byok-sdk/runtime	MCP_MAX_FRAME_BYTES	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	MODEL_PROVIDER_ADAPTERS	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/runtime	MODEL_PROVIDER_KINDS	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/runtime	MODEL_PROVIDER_VENDOR_IDS	const	product	-	-	-	TypeScript only	-	-	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/runtime	McpHttpServerConfig	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpRemoteClient	interface	device	byok_device::gateway::RemoteServer	all	-	new shape	open	-	aiphabee	serverInfo, listTools, callTool, close; no connect(spec, secret, limits), name, url, sessionId or isClosed
+@byok-sdk/runtime	McpServer	interface	runtime	byok_runtime::McpServer	all	-	rename	-	-	-	proof: Loopback MCP server name and capability URL.
 @byok-sdk/runtime	McpServerConfig	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpServerObservation	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	McpServerSpec	type	runtime	-	-	-	internal	-	-	-	-
@@ -1167,6 +1188,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	NativeInteractionResponse	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeQuestion	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	NativeQuestionAnswer	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	OpenError	class	runtime	byok_runtime::OpenError	all	-	new shape	done	packages/runtime/src/runtime.ts#OpenError	-	Error subclass with kind matching all 6 Rust OpenError variants.
+@byok-sdk/runtime	OpenErrorKind	type	runtime	byok_runtime::OpenError	all	-	new shape	done	packages/runtime/src/runtime.ts#OpenErrorKind	-	String union unsupported, missing, not_resumable, unavailable, failed and still_running.
 @byok-sdk/runtime	PI_COMPAT_KEYS_BY_API	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PI_MEMORY_LANE	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PI_MODEL_APIS	const	runtime	-	-	-	internal	-	-	-	-
@@ -1184,17 +1207,25 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	PiModelConfigSchema	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/runtime	PiRuntimeConfig	interface	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	PiThinkingLevel	type	wire	byok_wire::v9::input_preparation::ThinkingLevel	all	-	new shape	open	-	aiphabee	extra level off; Rust has 6 levels from minimal to max
+@byok-sdk/runtime	PrepareInput	interface	runtime	byok_runtime::PrepareInput	all	-	new shape	done	packages/runtime/src/runtime.ts#PrepareInput	-	Keyless networkless preparation request shape.
 @byok-sdk/runtime	PreparedAgentMemoryMode	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	PreparedAgentMemoryState	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	PreparedHistoryMessage	interface	runtime	byok_runtime::PreparedHistoryMessage	all	-	rename	-	-	-	proof: role and text preceding the prompt.
+@byok-sdk/runtime	PreparedLaunch	interface	runtime	byok_runtime::PreparedLaunch	all	-	new shape	done	packages/runtime/src/runtime.ts#PreparedLaunch	-	Prepared execution launch binding.
+@byok-sdk/runtime	PreparedOutput	interface	runtime	byok_runtime::PreparedOutput	all	-	rename	-	-	-	proof: Digest and tool surface output from Rust prepare.
 @byok-sdk/runtime	PreparedPiBindingV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedPiInputV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedPiProviderRequestV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedPiToolManifestV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedRequestOptionsV1	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	PreparedRole	type	runtime	byok_runtime::PreparedRole	all	-	rename	-	-	-	proof: String union user and assistant.
 @byok-sdk/runtime	PreparedRuntimeOperation	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	PreparedTranscriptV1	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ProjectedSkill	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	Protocol	type	runtime	byok_runtime::Protocol	all	-	rename	-	-	-	proof: All 4 protocols incl. google-generative-ai (PiModelApi stays 3 Pi APIs).
+@byok-sdk/runtime	Provider	interface	runtime	byok_runtime::Provider	all	-	rename	-	-	-	proof: Model service config incl. finite temperature.
 @byok-sdk/runtime	ProviderAuthMode	type	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	ProviderKey	class	runtime	byok_runtime::ProviderKey	all	-	new shape	done	packages/runtime/src/runtime.ts#ProviderKey	-	Private-field redacted provider key wrapper.
 @byok-sdk/runtime	ProviderModelCapability	type	wire	byok_wire::v9::common::ProviderModelCapability	all	-	rename	-	-	aiphabee	proof: same wire capability enum (image_input)
 @byok-sdk/runtime	ProviderModelCapabilitySchema	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ProviderProfileBinding	interface	wire	byok_wire::v9::common::ProviderProfileBinding	all	-	rename	-	-	salesko	proof: same 4 wire fields (profile_hash, profile_ref, profile_revision, required_capabilities)
@@ -1205,6 +1236,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	RUNTIME_IDS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	RUNTIME_QUOTA_SCOPES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/runtime	RUNTIME_UNAVAILABLE_CAUSES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/runtime	Runtime	interface	runtime	byok_runtime::Runtime	all	-	behavior first	done	packages/runtime/src/runtime.ts#Runtime	-	descriptor, probe, prepare (TS admission semantics), start, accountStatus and accountUsage.
 @byok-sdk/runtime	RuntimeAccountUsage	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeAccountUsageOptions	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	RuntimeAccountUsageUnsupportedReason	type	runtime	-	-	-	internal	-	-	-	-
@@ -1258,11 +1290,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	ServiceEnvironmentUnavailableCode	type	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	Session	interface	runtime	byok_runtime::Session	all	-	behavior first	open	-	aiphabee	one object with events, steer, followUp, interrupt and close; Rust has two parts, control and events
 @byok-sdk/runtime	SessionEvidence	interface	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	SessionRef	type	runtime	byok_runtime::SessionRef	all	-	new shape	done	packages/runtime/src/runtime.ts#SessionRef	-	Opaque native runtime session identifier string.
+@byok-sdk/runtime	Skill	interface	runtime	byok_runtime::Skill	all	-	new shape	done	packages/runtime/src/runtime.ts#Skill	-	id, name, optional description and dir.
 @byok-sdk/runtime	SkillEntryStatus	interface	device	byok_device::skills::PinnedSkill	all	-	new shape	open	-	aiphabee	id, name, description and contentHash match; files and bytes are missing, source and status are extra
 @byok-sdk/runtime	SkillId	type	wire	byok_wire::v9::common::SkillId	all	-	rename	-	-	-	proof: same wire skill identifier newtype
 @byok-sdk/runtime	SkillRegistryStatus	interface	device	byok_device::skills::Skills::list	all	-	new shape	open	-	aiphabee	Object with revision, configuredSkills and skills; Rust list() gives only the PinnedSkill rows, with files and bytes
 @byok-sdk/runtime	SkillReloadReceipt	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	SkillSource	type	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	StillRunning	class	runtime	byok_runtime::StillRunning	all	-	new shape	done	packages/runtime/src/runtime.ts#StillRunning	-	Error proving at least one session process may still run.
 @byok-sdk/runtime	TaskDeclineCode	type	wire	byok_wire::v9::lifecycle::DeclineCode	all	-	new shape	open	-	-	known codes only; the Unrecognized token is in a separate TaskDeclineCodeReading
 @byok-sdk/runtime	TaskFailure	type	wire	byok_wire::v9::terminal::TaskFailure	all	-	new shape	open	-	-	no MemoryStart refusals and no Unrecognized failure
 @byok-sdk/runtime	TerminalProjectionSelection	type	wire	byok_wire::v9::offer::TerminalProjection	all	-	rename	-	-	-	proof: same 2 variants and members
@@ -1274,9 +1309,24 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	ToolAuthorizationVerdict	type	runtime	byok_runtime::Verdict	all	-	behavior first	open	-	aiphabee	extra authorization, granted and denial code; Rust Verdict is Allow or Deny with a reason
 @byok-sdk/runtime	ToolCall	interface	runtime	byok_runtime::ToolCall	all	-	behavior first	open	-	-	toolCallId, input, cwd, agent ids and mcp; Rust has the name and the text of the arguments
 @byok-sdk/runtime	ToolFileAccess	type	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	ToolGate	interface	runtime	byok_runtime::ToolGate	all	-	rename	-	-	-	proof: authorize(call) returning Verdict.
 @byok-sdk/runtime	ToolReminder	interface	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	ToolRiskReason	type	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	ToolText	type	runtime	byok_runtime::ToolText	all	-	rename	-	-	-	proof: whole or cut bounded UTF-8 tool text.
+@byok-sdk/runtime	TurnEnd	type	runtime	byok_runtime::TurnEnd	all	-	new shape	done	packages/runtime/src/runtime.ts#TurnEnd	-	completed, interrupted or failed (omits Rust-only Evidence field).
+@byok-sdk/runtime	Unavailable	interface	runtime	byok_runtime::Unavailable	all	-	rename	-	-	-	proof: cause and local reason string.
+@byok-sdk/runtime	UnavailableCause	type	runtime	byok_runtime::UnavailableCause	all	-	rename	-	-	-	proof: 5 local causes distinct from wire RuntimeUnavailableCause.
+@byok-sdk/runtime	UserInput	interface	runtime	byok_runtime::UserInput	all	-	rename	-	-	-	proof: text and image paths.
+@byok-sdk/runtime	Verdict	type	runtime	byok_runtime::Verdict	all	-	rename	-	-	-	proof: allow or deny with reason (internal receipt symbol stays in runtime-bridge.ts).
+@byok-sdk/runtime	WITHOUT_ASKING	const	runtime	byok_runtime::WITHOUT_ASKING	all	-	rename	-	-	-	proof: Constant without_asking reported by OpenError.missing.
+@byok-sdk/runtime	applyAccountEnv	function	runtime	byok_runtime::AccountConfig::apply_env	all	-	new shape	done	packages/runtime/src/runtime.ts#applyAccountEnv	-	Case-insensitive env replacement for isolated configDir.
 @byok-sdk/runtime	assertCodexSandboxSetting	function	runtime	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/runtime	boundToolText	function	runtime	byok_runtime::ToolText::bounded	all	-	new shape	done	packages/runtime/src/runtime.ts#boundToolText	-	UTF-8 boundary-safe 1 MiB truncation helper.
+@byok-sdk/runtime	checkLaunch	function	runtime	byok_runtime::open	all	-	new shape	done	packages/runtime/src/runtime.ts#checkLaunch	-	Launch vs Descriptor validator called by open() and probe().
+@byok-sdk/runtime	checkProviderCaCert	function	runtime	byok_runtime::Provider::check_ca_cert	all	-	new shape	done	packages/runtime/src/runtime.ts#checkProviderCaCert	-	Validates absolute PEM CA path free of control chars.
+@byok-sdk/runtime	checkProviderHeaders	function	runtime	byok_runtime::Provider::check_headers	all	-	new shape	done	packages/runtime/src/runtime.ts#checkProviderHeaders	-	Validates custom headers against an optional ProviderKey.
+@byok-sdk/runtime	checkProviderSecrets	function	runtime	byok_runtime::Provider::check_secrets	all	-	new shape	done	packages/runtime/src/runtime.ts#checkProviderSecrets	-	Validates custom headers against secret values.
+@byok-sdk/runtime	checkProviderTemperature	function	runtime	byok_runtime::Provider::check_temperature	all	-	new shape	done	packages/runtime/src/runtime.ts#checkProviderTemperature	-	Rejects non-finite sampling temperatures.
 @byok-sdk/runtime	delegateAdmissionDetection	function	runtime	byok_runtime::probe	all	-	behavior first	open	-	aiphabee	links a decorator to an inner adapter; Rust probe(runtime, launch) runs the probe and returns Found
 @byok-sdk/runtime	exactProviderProfileBinding	function	wire	byok_wire::v9::common::ProviderProfileBinding	all	-	new shape	open	-	aiphabee	builds the binding from a stored profile and lets repeated capabilities through; the Rust item is the validated wire record
 @byok-sdk/runtime	freezeRuntimeAdapterDescriptor	function	runtime	-	-	-	internal	-	-	-	-
@@ -1284,10 +1334,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime	isRuntimeStartupDisposalFailure	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	normalizeProviderUrl	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	observeRuntimeDetection	function	device	byok_device::runtimes::Runtimes	all	-	behavior first	open	-	aiphabee	Detects one adapter; Rust Runtimes holds the candidates: scan, choose, preparer, accounts, search tool
+@byok-sdk/runtime	open	function	runtime	byok_runtime::open	all	-	rename	-	-	-	proof: Validates launch then calls runtime.start().
 @byok-sdk/runtime	parseModelProviderProfile	function	device	byok_device::providers::Profile	all	-	new shape	open	-	aiphabee	Parses the flat stored TS profile; the Rust Profile {binding, provider, key} does not exist in TS
 @byok-sdk/runtime	piClampThinkingLevel	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	piSupportedThinkingLevels	function	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/runtime	probe	function	runtime	byok_runtime::probe	all	-	rename	-	-	-	proof: Validates launch then calls runtime.probe().
 @byok-sdk/runtime	projectRuntimeObservation	function	runtime	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/runtime	sameAccount	function	runtime	byok_runtime::AccountIdentity::same_account	all	-	new shape	done	packages/runtime/src/runtime.ts#sameAccount	-	ASCII case-insensitive email plus organization equality.
 @byok-sdk/runtime	sealRuntimeOperationManifest	function	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	validateInputPreparationLimits	function	runtime	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime/provider-profile	MODEL_PROVIDER_ADAPTERS	const	runtime	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
@@ -2065,6 +2118,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/worker	copyPiRuntimeAssets	function	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	copySdkNativeAssets	function	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	createRuntimeAdapters	function	worker	-	-	-	TypeScript only	-	-	aiphabee	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/worker	createRuntimes	function	worker	-	-	-	TypeScript only	-	-	-	Builds Rust-aligned Runtime instances for RuntimeAdaptersConfig.
 @byok-sdk/worker	sdkDistributionManifest	const	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	sdkNativeAssetTargets	const	worker	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	sdkPackagingAssetLayout	const	worker	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
@@ -2098,9 +2152,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/worker/pi-runtime-host	usePiJitiSeed	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker/testing	FakeRuntimeAdapterBehavior	interface	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker/testing	FakeRuntimeAdapterId	type	worker	-	-	-	internal	-	-	-	-
+@byok-sdk/worker/testing	FakeRuntimeBehavior	interface	worker	-	-	-	TypeScript only	-	-	-	Behavior configuration for fakeRuntime test double.
 @byok-sdk/worker/testing	InMemoryDeviceCredentialBackend	class	platform	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/worker/testing	LoginShellSnapshot	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/worker/testing	WindowsLogonRegistry	type	platform	-	-	-	internal	-	-	-	-
+@byok-sdk/worker/testing	fakeRuntime	function	worker	-	-	-	TypeScript only	-	-	-	Runtime test double backed by each real adapter flat Descriptor.
 @byok-sdk/worker/testing	fakeRuntimeAdapter	function	worker	-	-	-	internal	-	-	-	-
 @byok-sdk/worker/testing	setLoginShellSnapshotSource	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/worker/testing	setWindowsLogonRegistrySource	function	platform	-	-	-	internal	-	-	-	-
@@ -2678,33 +2734,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	remote	byok_remote::resolve_paired_endpoint	all	-	Rust only	-	-	-	Mobile access is an example in TS. No public TS remote package exists.
 -	-	function	remote	byok_remote::resolve_pairing_endpoint	all	-	Rust only	-	-	-	Mobile access is an example in TS. No public TS remote package exists.
 -	-	function	remote	byok_remote::revocations_path	all	-	Rust only	-	-	-	Mobile access is an example in TS. No public TS remote package exists.
--	-	struct	runtime	byok_runtime::AccountConfig	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::AccountCredits	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::AccountIdentity	all	-	Rust only	-	-	-	#3610
--	-	enum	runtime	byok_runtime::AccountStatus	all	-	Rust only	-	-	-	#3610
--	-	enum	runtime	byok_runtime::AccountUsage	all	-	Rust only	-	-	-	#3610
--	-	enum	runtime	byok_runtime::AccountUsageScope	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::AccountUsageWindow	all	-	Rust only	-	-	-	#3610
 -	-	constant	runtime	byok_runtime::BYOK_WEB_SEARCH_SERVER	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	runtime	byok_runtime::BYOK_WEB_SEARCH_TOOL	all	-	Rust only	-	-	-	not in TypeScript
--	-	enum	runtime	byok_runtime::CacheRetention	all	-	Rust only	-	-	-	#3610
--	-	trait	runtime	byok_runtime::Control	all	-	Rust only	-	-	-	#3610
--	-	enum	runtime	byok_runtime::ControlError	all	-	Rust only	-	-	-	language
--	-	enum	runtime	byok_runtime::Event	all	-	Rust only	-	-	-	#3610
 -	-	enum	runtime	byok_runtime::Evidence	all	-	Rust only	-	-	-	not in TypeScript
--	-	struct	runtime	byok_runtime::FileRoot	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::Launch	all	-	Rust only	-	-	-	#3610
--	-	constant	runtime	byok_runtime::MAX_TOOL_TEXT	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::MagpieSearch	all	-	Rust only	-	-	-	not in TypeScript
--	-	enum	runtime	byok_runtime::OpenError	all	-	Rust only	-	-	-	language
--	-	struct	runtime	byok_runtime::PrepareInput	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::PreparedHistoryMessage	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::PreparedLaunch	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::PreparedOutput	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::PreparedReasoning	all	-	Rust only	-	-	-	TS uses InputPreparationModelV1.thinkingLevelMap and compat settings to prepare the first request.
--	-	enum	runtime	byok_runtime::PreparedRole	all	-	Rust only	-	-	-	#3610
 -	-	enum	runtime	byok_runtime::ProviderAccess	all	-	Rust only	-	-	-	not in TypeScript
--	-	struct	runtime	byok_runtime::ProviderKey	all	-	Rust only	-	-	-	language
 -	-	struct	runtime	byok_runtime::ProviderPreset	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	runtime	byok_runtime::ProviderRoute	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	runtime	byok_runtime::RateLimitWindow	all	-	Rust only	-	-	-	not in TypeScript
@@ -2725,16 +2760,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	runtime	byok_runtime::SearchToolProvider	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	runtime	byok_runtime::SearchToolTarget	all	-	Rust only	-	-	-	not in TypeScript
 -	-	struct	runtime	byok_runtime::SearcherModel	all	-	Rust only	-	-	-	not in TypeScript
--	-	struct	runtime	byok_runtime::SessionRef	all	-	Rust only	-	-	-	language
--	-	struct	runtime	byok_runtime::Skill	all	-	Rust only	-	-	-	#3610
--	-	trait	runtime	byok_runtime::ToolGate	all	-	Rust only	-	-	-	#3610
--	-	enum	runtime	byok_runtime::ToolText	all	-	Rust only	-	-	-	#3610
--	-	enum	runtime	byok_runtime::TurnEnd	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::Unavailable	all	-	Rust only	-	-	-	#3610
--	-	struct	runtime	byok_runtime::UserInput	all	-	Rust only	-	-	-	#3610
--	-	constant	runtime	byok_runtime::WITHOUT_ASKING	all	-	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::WebSearch	all	-	Rust only	-	-	-	not in TypeScript
--	-	function	runtime	byok_runtime::open	all	-	Rust only	-	-	-	#3610
 -	-	function	runtime	byok_runtime::open_unless	all	-	Rust only	-	-	-	language
 -	-	constant	runtime	byok_runtime::pipe::BUILD	all	-	Rust only	-	-	-	not in TypeScript
 -	-	constant	runtime	byok_runtime::pipe::CLOSE_WITHIN	all	-	Rust only	-	-	-	not in TypeScript

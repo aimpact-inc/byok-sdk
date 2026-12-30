@@ -25,6 +25,7 @@ import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/runtim
 import {
   type MessageDraftDelta,
   type PreparedRuntimeOperation,
+  type Runtime,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -34,6 +35,7 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import { runtimeFromAdapter } from '@byok-sdk/runtime/internal';
 import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
 import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import {
@@ -258,6 +260,28 @@ export class CodexAdapter implements RuntimeAdapter {
       throw new TypeError('invalid Codex operation timeout');
     this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(CODEX_VERSION_POLICY, options.versionPolicy);
   }
+  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
+  toRuntime(): Runtime {
+    return runtimeFromAdapter(this, {
+      descriptorOverrides: {
+        toolGate: false,
+        providerKey: false,
+        instructions: true,
+        fileScope: false,
+        readOnly: true,
+        provider: false,
+        usagePerRequest: false,
+        subscription: true,
+        images: true,
+        skills: true,
+        search: false,
+        accounts: { configDirEnv: 'CODEX_HOME', usageProbe: true },
+        prepareInput: false,
+        onlyWithoutAsking: false,
+      },
+    });
+  }
+
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
     return buildRuntimeEnvironment(this.environmentPolicy);
   }

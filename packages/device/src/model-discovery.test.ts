@@ -116,4 +116,31 @@ describe('discoverProviderModels', () => {
     expect(error).toMatchObject({ code: 'MODEL_LIST_INVALID_PAGINATION' });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
+
+  it('preserves all 9 DiscoveredModel fields when the endpoint supplies them', async () => {
+    const fetchImpl = vi.fn<ProviderFetch>(async () => response({
+      data: [{
+        id: 'm1',
+        name: 'Model 1',
+        context_window: 128000,
+        max_tokens: 8192,
+        supports_tools: true,
+        input_modalities: ['text', 'image'],
+        supports_reasoning: true,
+        native_apis: ['openai-chat', 'openai-responses', 'unknown-api'],
+        recommended: 'openai-responses',
+      }],
+    }));
+    await expect(discoverProviderModels(connection, 'secret', fetchImpl)).resolves.toEqual([{
+      id: 'm1',
+      name: 'Model 1',
+      contextWindow: 128000,
+      maxTokens: 8192,
+      supportsTools: true,
+      inputModalities: ['text', 'image'],
+      supportsReasoning: true,
+      nativeApis: ['openai-chat', 'openai-responses'],
+      recommended: 'openai-responses',
+    }]);
+  });
 });

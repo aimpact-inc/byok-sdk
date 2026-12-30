@@ -17,6 +17,7 @@ import type { ExecutionScratch } from '@byok-sdk/platform';
 import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
 import {
   type MessageDraftDelta,
+  type Runtime,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -27,7 +28,7 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, offerSelection, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
 import { RuntimeExecutionFailure, runtimeFailureClassOf } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
@@ -214,6 +215,27 @@ export class AgyAdapter implements RuntimeAdapter {
     this.options = { ...options };
     // Never brand the user's native `~/.gemini/antigravity-cli`: retention only sweeps the SDK-owned BYOK store.
     if (this.byok !== undefined) brandAgySessionStore(this, agyStoreDir(this.byok.root));
+  }
+
+  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
+  toRuntime(): Runtime {
+    return runtimeFromAdapter(this, {
+      descriptorOverrides: {
+        toolGate: false,
+        providerKey: this.byok !== undefined,
+        instructions: true,
+        fileScope: false,
+        readOnly: process.platform === 'darwin',
+        provider: false,
+        usagePerRequest: false,
+        subscription: true,
+        images: false,
+        skills: true,
+        search: false,
+        prepareInput: false,
+        onlyWithoutAsking: true,
+      },
+    });
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {

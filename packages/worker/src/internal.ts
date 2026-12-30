@@ -11,7 +11,7 @@ export { durableReplicaFiles } from './adapters/pi-durable/replica.js';
 export { runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
 export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './adapters/pi/input-preparation.js';
 export { PI_PROJECTED_KEY_ENV, withoutProviderCredentials } from './adapters/provider-credential-environment.js';
-export { buildRuntimeAdapters, resolvePiByokLauncher } from './adapters/runtime-adapters.js';
+export { buildRuntimeAdapters, buildRuntimes, resolvePiByokLauncher } from './adapters/runtime-adapters.js';
 export {
   findRuntimeCommandOnPath,
   resolveRuntimeInvocation,
