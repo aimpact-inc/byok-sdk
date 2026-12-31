@@ -15,13 +15,14 @@ import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { resolveFileScopeGrant } from '../file-scope-guard';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolvePiRuntimeIdentity } from '../adapters/pi/resolve-bin';
-import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/runtime';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { isSteerNotDeliveredError } from '@byok-sdk/runtime/internal';
 import { setLoginShellSnapshotSource } from '@byok-sdk/platform';
 import { TEST_LOGIN_SHELL_SNAPSHOT } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
 const PROFILE_BINDING: ProviderProfileBinding = {
@@ -45,7 +46,7 @@ function fakePiAdapter(): PiAdapter {
   });
 }
 
-async function takeEvents(session: Session, count: number): Promise<Array<AgentEvent | MessageDraftDelta>> {
+async function takeEvents(session: DriverSession, count: number): Promise<Array<AgentEvent | MessageDraftDelta>> {
   const results: Array<AgentEvent | MessageDraftDelta> = [];
   for await (const event of session.events) {
     results.push(event);
@@ -59,7 +60,7 @@ async function makeCtx(env: NodeJS.ProcessEnv = process.env): Promise<PreparedOp
   return { workspaceDir, env };
 }
 
-async function startAdapter(adapter: PiAdapter, task: RuntimeTaskInput, resources: PreparedOperationResources): Promise<Session> {
+async function startAdapter(adapter: PiAdapter, task: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   return startPreparedOperation(adapter, task, resources);
 }
 
@@ -72,12 +73,12 @@ describe('Pi native model selection', () => {
 
   it('advertises native modes for RPC and binds the durable lane to a profile', () => {
     const byokLauncher = { command: process.execPath, profileDbPath: FIXTURE_PATH, sessionDir: path.dirname(FIXTURE_PATH) };
-    expect(new PiAdapter().descriptor.selectionModes).toEqual(['device-default', 'adapter-model']);
-    expect(new PiAdapter({ byokLauncher }).descriptor.selectionModes).toEqual(['device-default', 'adapter-model', 'byok-profile']);
-    expect(new PiAdapter({ byokLauncher, durableLane: true }).descriptor.selectionModes).toEqual(['byok-profile']);
-    expect(new PiAdapter().descriptor.defaultModelModes).toBeUndefined();
+    expect(new PiAdapter().driverDescriptor.selectionModes).toEqual(['device-default', 'adapter-model']);
+    expect(new PiAdapter({ byokLauncher }).driverDescriptor.selectionModes).toEqual(['device-default', 'adapter-model', 'byok-profile']);
+    expect(new PiAdapter({ byokLauncher, durableLane: true }).driverDescriptor.selectionModes).toEqual(['byok-profile']);
+    expect(new PiAdapter().driverDescriptor.defaultModelModes).toBeUndefined();
     for (const durableLane of [false, true]) {
-      expect(new PiAdapter({ byokLauncher, durableLane }).descriptor.defaultModelModes).toEqual(['byok-profile']);
+      expect(new PiAdapter({ byokLauncher, durableLane }).driverDescriptor.defaultModelModes).toEqual(['byok-profile']);
     }
   });
 
@@ -120,7 +121,7 @@ describe('Pi native model selection', () => {
     vi.spyOn(adapter, 'listModels').mockResolvedValue({ kind: 'ok', models: [
       { id: 'one/org/model:high', provider: { id: 'one' } }, { id: 'two/org/model:high', provider: { id: 'two' } },
     ] });
-    const prepare = (modelId?: string) => adapter.prepare({ offer: { target: modelTarget(modelId), instruction: 'hi' }, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+    const prepare = (modelId?: string) => adapter.prepare({ offer: { target: modelTarget(modelId), instruction: 'hi' }, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
     await expect(prepare()).resolves.toMatchObject({ kind: 'reject', code: 'invalid_request' });
     await expect(prepare('one/org/model')).resolves.toMatchObject({ kind: 'reject', code: 'model_unavailable' });
     await expect(prepare('three/org/model:high')).resolves.toMatchObject({ kind: 'reject', code: 'model_unavailable' });
@@ -175,7 +176,7 @@ describe('Pi native model selection', () => {
 });
 
 describe('PiAdapter against the fake-pi fixture', () => {
-  const openSessions: Session[] = [];
+  const openSessions: DriverSession[] = [];
 
   afterEach(async () => {
     vi.unstubAllEnvs();
@@ -189,7 +190,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
       validateProviderProfileBinding: validateProfile,
       byokLauncher:{command:'/opt/byok-pi-provider-launcher',profileDbPath:'/private/providers.sqlite',sessionDir:dir}});
     const task:RuntimeTaskInput={...baseTask,target:PI_PROFILE_TARGET,...(resume?{sessionRef:'fake-session-1'}:{})};
-    let session:Session|undefined;
+    let session:DriverSession|undefined;
     try{
       session=await startAdapter(adapter,task,await makeCtx({...process.env,FAKE_PI_HANG_AFTER_TOOL:'1'}));
       await expect(acquirePiSessionRetention(dir,session.sessionRef)).rejects.toBeInstanceOf(PathMutationGateBusyError);
@@ -206,7 +207,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
       byokLauncher:{command:'/opt/byok-pi-provider-launcher',profileDbPath:'/private/providers.sqlite',sessionDir:dir}});
     const task:RuntimeTaskInput={...baseTask,sessionRef:'fake-session-1',target:PI_PROFILE_TARGET};
     let retained:import('@byok-sdk/runtime').RuntimeSessionLease|undefined;
-    const wrapped:import('@byok-sdk/runtime').RuntimeAdapter={descriptor:adapter.descriptor,runtimeEnvironment:()=>adapter.runtimeEnvironment(),detect:()=>adapter.detect(),prepare:async input=>{
+    const wrapped:import('../adapters/runtime-session.js').DriverHost={driverDescriptor:adapter.driverDescriptor,detect:()=>adapter.detect(),prepare:async input=>{
       const result=await adapter.prepare(input);if(result.kind!=='prepared')return result;
       retained=await result.operation.acquireSessionLease!(task.sessionRef!);
       return {...result,operation:{...result.operation,start:input=>result.operation.start({...input,sessionLease:{sessionRef:task.sessionRef!,release:async()=>{}}})}};
@@ -236,7 +237,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
 
   it('starts direct package RPC through the interpreter, including a spaced script path', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pi package 空間 '));
-    let session: Session | undefined;
+    let session: DriverSession | undefined;
     try {
       const script = path.join(dir, 'entry.mjs');
       const fakePiSource = (await fs.readFile(FIXTURE_PATH, 'utf8')).replace(
@@ -503,7 +504,7 @@ const __executionScratch = await testExecutionScratch();
       const compiled = new PiAdapter({ sdkHelperHost: { mode: 'self-executable', executable: path.join(empty, 'product') } });
       await expect(compiled.detect()).resolves.toEqual({ kind: 'not-found' });
     } finally { await fs.rm(empty, { recursive: true, force: true }); }
-    const prepared = await bundle.prepare({ offer: { target: PI_TARGET, instruction: 'Never sent' }, descriptor: bundle.descriptor, requiredToolsetIds: [] });
+    const prepared = await bundle.prepare({ offer: { target: PI_TARGET, instruction: 'Never sent' }, descriptor: bundle.driverDescriptor, requiredToolsetIds: [] });
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     await expect(prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd: os.tmpdir(), env: {},  }))
       .rejects.toMatchObject({ name: 'RuntimeExecutionFailure', phase: 'start', message: 'pi_bundled_assets_unavailable: an interpreter + bundle product must set runtimes.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root' });
@@ -1041,8 +1042,8 @@ const __executionScratch = await testExecutionScratch();
         onSpawn(args, child);
         return child;
       }) as never });
-    const wrapped: import('@byok-sdk/runtime').RuntimeAdapter = { descriptor: adapter.descriptor,
-      runtimeEnvironment: () => adapter.runtimeEnvironment(), detect: () => adapter.detect(), prepare: async input => {
+    const wrapped: import('../adapters/runtime-session.js').DriverHost = { driverDescriptor: adapter.driverDescriptor,
+      detect: () => adapter.detect(), prepare: async input => {
         const prepared = await adapter.prepare(input);
         if (prepared.kind !== 'prepared') return prepared;
         return { ...prepared, operation: { ...prepared.operation,
@@ -1145,7 +1146,7 @@ const __executionScratch = await testExecutionScratch();
   it('consumes the daemon observation, like every other toolset-capable adapter', () => {
     // Pi registers one tool per observed MCP tool with that tool's real
     // schema, so it needs the observation the daemon takes before admission.
-    expect(fakePiAdapter().descriptor.requiresMcpToolsetToolObservation).toBe(true);
+    expect(fakePiAdapter().driverDescriptor.requiresMcpToolsetToolObservation).toBe(true);
   });
 
   it('rejects an ungrantable projected server name before anything is spawned', async () => {
@@ -1161,7 +1162,7 @@ const __executionScratch = await testExecutionScratch();
     const offer: RuntimeTaskInput = { ...baseTask };
     const rejection = await adapter.prepare({
       offer,
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: ['docs'],
       mcpServers: { 'docs.read.v1': { command: '/opt/docs-mcp' } },
       mcpToolsetTools: observationOf({ 'docs.read.v1': ['search_docs'] }),
@@ -1182,7 +1183,7 @@ const __executionScratch = await testExecutionScratch();
     const offer: RuntimeTaskInput = { ...baseTask };
     const rejection = await adapter.prepare({
       offer,
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: ['docs'],
       mcpServers: { docs: { command: '/opt/docs-mcp' } },
     });
@@ -1197,7 +1198,7 @@ const __executionScratch = await testExecutionScratch();
     const offer: RuntimeTaskInput = { ...baseTask };
     await expect(adapter.prepare({
       offer,
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: ['docs'],
       mcpServers: { docs: { command: '/opt/docs-mcp' } },
       mcpToolsetTools: observationOf({ docs: ['search_docs'] }),
@@ -1212,14 +1213,14 @@ const __executionScratch = await testExecutionScratch();
     };
     await expect(adapter.prepare({
       offer: task,
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [],
     })).resolves.toMatchObject({ kind: 'prepared' });
   });
 
   it('descriptor advertises exactly what the adapter can express', () => {
     const adapter = fakePiAdapter();
-    expect(adapter.descriptor.capabilities).toEqual({
+    expect(adapter.driverDescriptor.capabilities).toEqual({
       steer: true,
       images: true,
       resume: true,

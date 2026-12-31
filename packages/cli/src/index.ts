@@ -16,7 +16,6 @@ export {
 export { inspectDaemonStores } from './diagnostics/store-compatibility.js';
 export type { DiagnosticCheck, DiagnosticStatus, DiagnosticsSnapshot } from './diagnostics/types.js';
 export { agentServiceDefinition, agentServiceInstallation } from './lifecycle/agent-service.js';
-export { createDaemon } from './lifecycle/create-daemon.js';
 export { runSdkReservedHelperCommand } from './lifecycle/sdk-reserved-helper-command.js';
 export { ServiceInstallationError, createServiceInstallation } from './lifecycle/service-installation.js';
 export { checkUpgradeFrom } from './lifecycle/upgrade-from.js';

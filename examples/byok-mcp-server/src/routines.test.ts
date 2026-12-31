@@ -51,13 +51,13 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
 
   await due(firstAt + 1);
   const taskId = `${routineId}-${firstAt}`;
-  await vi.waitFor(() => expect(adapter.starts.map(start => start.manifest.taskId)).toEqual([`${taskId}.1`]), { timeout: 5000 });
+  await vi.waitFor(() => expect(adapter.starts).toHaveLength(1), { timeout: 5000 });
   expect((await host.runs.attempt(host.tenant, attemptId(`${taskId}.1`)))?.installation).toBe(deviceId);
   expect(await host.runs.offer(host.tenant, attemptId(`${taskId}.1`))).toMatchObject({
     target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, instruction: 'Write the daily report.', agentRef: AGENT,
     session: { mode: 'fresh' }, egressPolicy: expect.any(Object),
     terminalProjection: { mode: 'result-document', contract: 'byok-mcp-routine-v1', schema: resultSchema } });
-  await adapter.sessions.get(`${taskId}.1`)!.finish({ text: 'Report sent.' });
+  await adapter.sessionList[0]!.finish({ text: 'Report sent.' });
   const secondAt = nextRoutineOccurrence(schedule, firstAt + 1)!;
   await vi.waitFor(async () => {
     expect((await call(client, 'byok_routine_list')).value.routines[0]).toEqual({ routineId, lifecycle: 'active',
@@ -70,7 +70,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   await due(secondAt + 1);
   const secondTask = `${routineId}-${secondAt}`;
   await vi.waitFor(() => expect(adapter.starts).toHaveLength(2), { timeout: 5000 });
-  expect(adapter.starts[1]!.manifest.taskId).toBe(`${secondTask}.1`);
+  expect((await host.runs.attempt(host.tenant, attemptId(`${secondTask}.1`)))?.installation).toBe(deviceId);
   expect((await call(client, 'byok_routine_list')).value.routines[0].lastOccurrence)
     .toEqual({ plannedAt: new Date(secondAt).toISOString(), trigger: 'scheduled', taskId: secondTask, attempts: 1 });
 
@@ -78,7 +78,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   expect((await call(client, 'byok_routine_cancel', { routineId })).value).toEqual({ routineId, state: 'completed' });
   expect((await call(client, 'byok_routine_cancel', { routineId })).value).toEqual({ routineId, state: 'completed' });
   expect(await routinesNow(client)).toBe(0);
-  await adapter.sessions.get(`${secondTask}.1`)!.finish({ text: 'Second report.' });
+  await adapter.sessionList[1]!.finish({ text: 'Second report.' });
   await vi.waitFor(async () => {
     expect((await call(client, 'byok_routine_list')).value.routines[0].lastOccurrence)
       .toMatchObject({ taskId: secondTask, conclusion: 'completed', document: { text: 'Second report.' } });

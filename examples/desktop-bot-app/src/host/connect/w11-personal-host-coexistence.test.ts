@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
+import { attemptId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { botId } from '@byok-sdk/bot-collaboration';
 import { type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
@@ -344,7 +345,7 @@ async function waitForTask(host: ComposedHost, runtime: DesktopResultRuntime, ta
   return await vi.waitFor(() => {
     const start = runtime.starts[taskIndex];
     const taskId = start?.manifest.taskId;
-    const tasks = host.daemon.tasks();
+    const tasks = host.daemon.tasks.list() as readonly { taskId: string; state: string }[];
     if (!start || !taskId || !tasks.some(t => t.taskId === taskId && t.state === 'Running')) {
       throw new Error(
         `Task #${taskIndex} has not reached Running (starts=${runtime.starts.length}, daemon=${JSON.stringify(tasks.map(t => ({ id: t.taskId, state: t.state })))})`,
@@ -376,7 +377,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
   it('Case 1: verifies shared starter.ts renewals declaration, mounts selectable stdio MCP toolset, allows connected Web relay RPCs, and forbids privileged desktop methods', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
 
     // 1. Evaluate the shared starter.ts renewals declaration via inspectOperation for person / bot / routine grants.
@@ -555,7 +556,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
   it('Case 2: keeps local Personal Host running through relay offline loss, then reads back authoritative state & idempotent replay on reconnect', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
 
     const aiphaBee = createSimulatedAiphaBeeAccount();
@@ -697,13 +698,13 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
   it('Case 3: fails closed on adapterHost after unpair and reauth_required, revokes inbound MCP keys, and keeps personal Host tasks healthy', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
-    Object.defineProperty(runtime, 'descriptor', {
+    Object.defineProperty(runtime, 'driverDescriptor', {
       value: freezeRuntimeAdapterDescriptor({
-        ...runtime.descriptor,
-        capabilities: { ...runtime.descriptor.capabilities, messageDraft: true },
+        ...runtime.driverDescriptor,
+        capabilities: { ...runtime.driverDescriptor.capabilities, messageDraft: true },
       }),
     });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
 
     const aiphaBee = createSimulatedAiphaBeeAccount();
@@ -922,7 +923,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
   it('Case 4: enforces single-execution approval consistency across Web and Desktop (sequential & concurrent race) plus Web cancellation', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
 
     const aiphaBee = createSimulatedAiphaBeeAccount();
@@ -951,7 +952,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
             throw new Error(`Thread ${threadId} has no working taskId yet`);
           }
           const start = runtime.starts.find(s => s.manifest.taskId === working.taskId);
-          const tasks = host.daemon.tasks();
+          const tasks = host.daemon.tasks.list() as readonly { taskId: string; state: string }[];
           if (!start || !tasks.some(t => t.taskId === working.taskId && t.state === 'Running')) {
             throw new Error(
               `Task ${working.taskId} has not reached Running (starts=${runtime.starts.length}, daemon=${JSON.stringify(tasks.map(t => ({ id: t.taskId, state: t.state })))})`,
@@ -980,7 +981,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       const s1 = await handlers['thread.send']({ actionId: 'case4-seq', botId: 'writer', threadId: mainId, text: 'Seq approval' });
       const t1 = await waitForThreadTask('writer', mainId, s1.turnId);
       let seqExecutions = 0;
-      const seqAuth = host.daemon.requestToolAuthorization(t1.taskId, 'Run seq CRM action?', AbortSignal.timeout(10_000))
+      const seqAuth = host.daemon.requestToolAuthorization(attemptId(t1.taskId), 'Run seq CRM action?', AbortSignal.timeout(10_000))
         .then(verdict => {
           if (verdict.approved) seqExecutions += 1;
           return verdict;
@@ -1010,7 +1011,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       const s2 = await handlers['thread.send']({ actionId: 'case4-race-same', botId: 'writer', threadId: mainId, text: 'Concurrent approve' });
       const t2 = await waitForThreadTask('writer', mainId, s2.turnId);
       let raceSameExecutions = 0;
-      const raceSameAuth = host.daemon.requestToolAuthorization(t2.taskId, 'Run concurrent approve?', AbortSignal.timeout(10_000))
+      const raceSameAuth = host.daemon.requestToolAuthorization(attemptId(t2.taskId), 'Run concurrent approve?', AbortSignal.timeout(10_000))
         .then(verdict => {
           if (verdict.approved) raceSameExecutions += 1;
           return verdict;
@@ -1032,7 +1033,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       const s3 = await handlers['thread.send']({ actionId: 'case4-race-conflict', botId: 'writer', threadId: mainId, text: 'Conflict race' });
       const t3 = await waitForThreadTask('writer', mainId, s3.turnId);
       let conflictExecutions = 0;
-      const conflictAuth = host.daemon.requestToolAuthorization(t3.taskId, 'Run conflicting approval?', AbortSignal.timeout(10_000))
+      const conflictAuth = host.daemon.requestToolAuthorization(attemptId(t3.taskId), 'Run conflicting approval?', AbortSignal.timeout(10_000))
         .then(verdict => {
           if (verdict.approved) conflictExecutions += 1;
           return verdict;
@@ -1252,7 +1253,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
     await makeRoot();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const runtime1 = new DesktopResultRuntime('pi');
-    let adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime1]);
+    let adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime1]);
     onTestFinished(() => adapters.mockRestore());
 
     // Install fake lark-cli binary in hostStorageRoot for real CliConnectorService inside composeHost.
@@ -1334,7 +1335,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
     // 2. Host 2 restart: verify committed receipt survived & updates doc-1 in place, then simulate lost receipt on r2.
     adapters.mockRestore();
     const runtime2 = new DesktopResultRuntime('pi');
-    adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime2]);
+    adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime2]);
 
     const host2 = await composeHost(hostOptions());
     try {
@@ -1389,7 +1390,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
     // 3. Host 3 restart recovery: single-Host ownership, zero duplicate Turns/re-dispatch, Account B isolation.
     adapters.mockRestore();
     const runtime3 = new DesktopResultRuntime('pi');
-    adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime3]);
+    adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime3]);
 
     const host3 = await composeHost(hostOptions());
     try {

@@ -1,4 +1,4 @@
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import {
   collectDoctorDiagnostics,
   quarantineCorruptOperationalHealth,
@@ -6,7 +6,7 @@ import {
   type DoctorDiagnostics,
   type OperationalHealthFixResult,
 } from '../../diagnostics/diagnostics.js';
-import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
+import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import { resolveStoreDir } from '../config.js';
 import { serviceLogDir } from '@byok-sdk/device/internal';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
@@ -112,7 +112,7 @@ function formatDoctorLines(diagnostics: DoctorDiagnostics, logDir: string, envir
   return lines;
 }
 
-export async function runDoctorCommand(config: DaemonConfig, options: DoctorOptions = {}): Promise<void> {
+export async function runDoctorCommand(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, options: DoctorOptions = {}): Promise<void> {
   if (options.repair !== undefined) {
     if (options.fix || (options.repair !== 'restore-enrollment-metadata' && options.repair !== 'reset-cursor')) {
       throw new Error('doctor requires one supported repair action; --fix cannot be combined with --repair');
@@ -169,6 +169,6 @@ export async function runDoctorCommand(config: DaemonConfig, options: DoctorOpti
     return;
   }
   for (const line of formatDoctorLines(diagnostics, logDir, environment, fixResult)) log(line);
-  const adapters = options.adapters ?? buildRuntimeAdapters(config, resolvePiByokLauncher(config));
-  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, adapters.map(adapter => adapter.descriptor))) log(line);
+  const runtimes = options.runtimes ?? buildRuntimes(config, resolvePiByokLauncher(config));
+  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, runtimes.map(runtime => runtime.descriptor()))) log(line);
 }

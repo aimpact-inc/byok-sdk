@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
@@ -12,11 +12,12 @@ import { createSupportBundle } from '../diagnostics/support-bundle';
 import { formatRuntimeLines } from '../diagnostics/format';
 import { createAuditAppender, readAuditRecords } from '@byok-sdk/device/internal';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
+import { runtimeFromAdapter } from './fixtures/test-device';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestEngineWithAdapters } from './fixtures/test-device';
 
 const dirs: string[] = [];
 async function directory(): Promise<string> {
@@ -63,7 +64,7 @@ describe('#1103 runtime executable on local status and doctor', () => {
     };
     const appender = createAuditAppender(storeDir);
     const projector = createDaemonRecordProjector();
-    daemon = createTestDaemonWithAdapters(config, adapters());
+    daemon = createTestEngineWithAdapters(config, adapters());
     daemon.subscribe((event) => { for (const record of projector.project(event)) appender.append(record); });
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -140,7 +141,7 @@ describe('#1103 runtime executable on local status and doctor', () => {
       serverUrl: server.url, storeDir,
     };
     const doctorJson: string[] = [];
-    await runDoctorCommand(config, { json: true, adapters: adapters(), log: (line) => doctorJson.push(line) });
+    await runDoctorCommand(config, { json: true, runtimes: adapters().map(runtimeFromAdapter), log: (line) => doctorJson.push(line) });
     const parsed = JSON.parse(doctorJson.join('')) as { diagnostics: { runtimeSource: string; runtimes: Array<{ executablePath?: string; executableSource?: string }> } };
     expect(parsed.diagnostics.runtimeSource).toBe('local-shell');
     expect(parsed.diagnostics.runtimes[0]).toMatchObject({ executablePath: CLAUDE_PATH, executableSource: 'env' });

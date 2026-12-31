@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { ApprovalRegistry } from '../daemon/approvals';
+import { toDriverAdapter } from './fixtures/test-device';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
@@ -32,7 +33,7 @@ describe('Acme fake connector MCP end to end', () => {
       resolveBin: () => ({ command: CLAUDE_FIXTURE, source: 'path' }),
     });
     const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
-      adapters: [adapter],
+      adapters: [toDriverAdapter(adapter)],
       runtimeAllowlist: ['claude'],
       ...testAgentHomeDeps(),
       deviceId: 'device-acme',

@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises';
 import path from 'node:path';
-import type { ToolAuthorizationGate, ToolAuthorizationVerdict, ToolCall } from '@byok-sdk/runtime';
+import type { ToolAuthorizationGate, ToolAuthorizationVerdict } from '@byok-sdk/runtime';
+import type { ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import type { NativeArtifactHost } from '@byok-sdk/runtime';
 import { record } from '../shared-rules.js';
 import type { ClaudeStreamMessage } from './projection.js';
@@ -120,7 +121,7 @@ export class ClaudeNativeArtifacts {
   }
 
   /** The page Claude may publish, or the refusal it reads. */
-  async #admit({ input, cwd }: ToolCall): Promise<{ readonly file: string; readonly html: string } | ToolAuthorizationVerdict> {
+  async #admit({ input, cwd }: ToolAuthorizationCall): Promise<{ readonly file: string; readonly html: string } | ToolAuthorizationVerdict> {
     const { action, file_path: target } = input;
     if ((action !== undefined && action !== 'publish') || typeof target !== 'string' || !/\.html?$/i.test(target)
       || ['type_url', 'files', 'edits', 'asset', 'from_url'].some(key => input[key] !== undefined)) return deny(ONE_FILE);

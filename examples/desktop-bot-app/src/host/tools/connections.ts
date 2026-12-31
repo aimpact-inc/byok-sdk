@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { type McpRemoteOAuth, type connectMcpHttp, connectMcpStdio } from '@byok-sdk/device';
+import {
+  DEFAULT_GATEWAY_LIMITS,
+  type McpRemoteAuthRequirement,
+  RemoteError,
+  type RemoteServer,
+  StdioServer,
+} from '@byok-sdk/device';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import {
   GRANTABLE_MCP_SERVER_NAME,
@@ -87,6 +93,49 @@ interface LocalTool {
   remove(revision: string): Promise<boolean>;
 }
 
+export interface RemoteOAuthPort {
+  status(url: string): Promise<'connected' | 'none'>;
+  probe(url: string, options?: { readonly headers?: Readonly<Record<string, string>>; readonly signal?: AbortSignal }): Promise<McpRemoteAuthRequirement>;
+  authorize(options: {
+    readonly serverUrl: string;
+    readonly signal?: AbortSignal;
+    readonly openUrl: (url: string) => void | Promise<void> | Promise<{ readonly ok: boolean }>;
+  }): Promise<{ readonly state: 'succeeded' } | { readonly state: 'cancelled' } | { readonly state: 'failed'; readonly code: string; readonly message: string }>;
+  connect(url: string, signal?: AbortSignal): Promise<McpRemoteClient>;
+  disconnect(url: string): Promise<void>;
+}
+
+export type ConnectHttpFn = (
+  spec: { readonly url: string; readonly headers?: Readonly<Record<string, string>> },
+  signal: AbortSignal,
+) => Promise<McpRemoteClient>;
+
+export function toMcpRemoteClient(server: RemoteServer | StdioServer, serverInfoName: string): McpRemoteClient {
+  return {
+    serverInfo: () => ({ name: serverInfoName, version: '' }),
+    listTools: async () => {
+      const parsed = JSON.parse(server.listed().tools) as readonly {
+        name: string;
+        description?: string;
+        inputSchema: Record<string, unknown>;
+      }[];
+      return parsed.map(tool => ({
+        name: tool.name,
+        ...(tool.description === undefined ? {} : { description: tool.description }),
+        inputSchema: tool.inputSchema as Awaited<ReturnType<McpRemoteClient['listTools']>>[number]['inputSchema'],
+      }));
+    },
+    callTool: async (name, args) => {
+      const result = await server.callResult(name, JSON.stringify(args ?? {}));
+      return {
+        content: [{ type: 'text', text: result.text }],
+        ...(result.structuredContent === undefined ? {} : { structuredContent: result.structuredContent }),
+      };
+    },
+    close: () => server.close(),
+  };
+}
+
 /** Only the custody launcher sees the reviewed program and the OS key store. */
 export function localTool(secretServicePrefix: string | undefined, helper?: SdkHelperHostConfig, nativeAssetRoot?: string): LocalTool | undefined {
   if (!helper?.executable) return undefined;
@@ -95,17 +144,27 @@ export function localTool(secretServicePrefix: string | undefined, helper?: SdkH
     binding: braveBinding,
     present: revision => toolKeyPresent(revision, helper),
     remove: revision => deleteToolKey(revision, secretServicePrefix, nativeAssetRoot),
-    open: (revision, signal) => connectMcpStdio({
-      command, args: [...(helper.entry ? [helper.entry] : []), ...toolLauncherArgs(revision)],
-      env: toolCustodyEnvironment(),
-    }, signal),
+    open: async (revision, _signal) => {
+      const server = await StdioServer.start(
+        { path: process.cwd() },
+        {
+          name: BRAVE,
+          program: command,
+          args: [...(helper.entry ? [helper.entry] : []), ...toolLauncherArgs(revision)],
+          env: toolCustodyEnvironment(),
+          cwd: process.cwd(),
+        },
+        DEFAULT_GATEWAY_LIMITS,
+      );
+      return toMcpRemoteClient(server, BRAVE);
+    },
   };
 }
 
 interface ConnectionPorts {
   productId: string;
-  oauth: Pick<McpRemoteOAuth, 'authorize' | 'status' | 'connect' | 'disconnect' | 'probe'>;
-  connectHttp: typeof connectMcpHttp;
+  oauth: RemoteOAuthPort;
+  connectHttp: ConnectHttpFn;
   remote: RemoteSecrets;
   local?: LocalTool;
   shutdown: AbortSignal;
@@ -182,7 +241,7 @@ export class ToolConnections {
 
   private async open(id: string, revision: string, signal: AbortSignal, added?: RemoteDefinition): Promise<McpRemoteClient> {
     signal.throwIfAborted();
-    let client: McpRemoteClient;
+    let client: McpRemoteClient | undefined;
     if (id === BRAVE) {
       const local = this.ports.local;
       if (!local || (await local.binding())?.revision !== revision) throw new Error('Tool program changed');
@@ -190,8 +249,15 @@ export class ToolConnections {
     } else {
       const remote = added ?? await this.definition(id, revision);
       if (!remote) throw new Error('The tool address is unavailable');
-      client = remote.auth === 'oauth' ? await this.ports.oauth.connect(remote.url, signal)
-        : await this.ports.connectHttp({ url: remote.url, ...(remote.auth === 'token' ? { headers: await this.bearer(revision) } : {}) }, signal);
+      try {
+        client = remote.auth === 'oauth' ? await this.ports.oauth.connect(remote.url, signal)
+          : await this.ports.connectHttp({ url: remote.url, ...(remote.auth === 'token' ? { headers: await this.bearer(revision) } : {}) }, signal);
+      } catch (error) {
+        if (error instanceof RemoteError && error.code === 'server_rejected') {
+          throw new McpToolsetExternalEffectError(id, id, error.message);
+        }
+        throw error;
+      }
     }
     try {
       signal.throwIfAborted();
@@ -201,7 +267,10 @@ export class ToolConnections {
       }
       return client;
     } catch (error) {
-      await client.close();
+      if (error instanceof RemoteError && error.code === 'server_rejected') {
+        throw new McpToolsetExternalEffectError(id, id, error.message);
+      }
+      if (client !== undefined) await client.close();
       throw error;
     }
   }

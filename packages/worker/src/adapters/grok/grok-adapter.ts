@@ -2,10 +2,13 @@ import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-l
 import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type {
-  RuntimeAccountUsage,
+  AccountProbeConfig,
+  AccountUsage,
+  Descriptor,
+  Found,
+  Launch,
   RuntimeListModelsOptions,
   RuntimeModelCatalog,
-  RuntimeReadOptions,
 } from '@byok-sdk/runtime';
 import { spawn, type spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -23,16 +26,24 @@ import { HELD_LOGIN_RESOLUTION, heldLogins } from './held-login.js';
 import {
   type MessageDraftDelta,
   type Runtime,
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, SteerUnsupportedError, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/runtime/internal';
+import {
+  accountProbeConfigDir,
+  accountUsageFromDriver,
+  descriptorFromDriver,
+  foundFromDetectResult,
+  startDriverSession,
+  type DriverDescriptor,
+  type DriverDetectResult,
+  type DriverSession,
+} from '../runtime-session.js';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
@@ -149,7 +160,7 @@ export interface GrokAdapterOptions {
  * the custom-harness identity (`harnessId: 'grok'`), with `device-default`
  * or `adapter-model` selection (or the adapter's `model` option).
  */
-export class GrokAdapter implements RuntimeAdapter {
+export class GrokAdapter implements Runtime {
   #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
 
   private get readers() {
@@ -181,11 +192,15 @@ export class GrokAdapter implements RuntimeAdapter {
     });
   }
 
-  accountUsage(options: RuntimeReadOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, (installation, reader) => readNpmRuntime('grok.usage', installation, reader, this.options.spawnFn));
+  async accountUsage(config?: AccountProbeConfig): Promise<AccountUsage> {
+    const configDir = accountProbeConfigDir(this.descriptor(), config);
+    return accountUsageFromDriver(await this.readers.accountUsage({
+      ...(configDir === undefined ? {} : { configDir }),
+      ...(config?.signal === undefined ? {} : { signal: config.signal }),
+    }, (installation, reader) => readNpmRuntime('grok.usage', installation, reader, this.options.spawnFn)));
   }
 
-  get descriptor() { return freezeRuntimeAdapterDescriptor({
+  get driverDescriptor(): DriverDescriptor { return freezeRuntimeAdapterDescriptor({
     id: 'grok',
     selectionModes: ['device-default', 'adapter-model'],
     ...(this.options.model === undefined ? {} : { defaultModelModes: ['adapter-model'] }),
@@ -225,26 +240,31 @@ export class GrokAdapter implements RuntimeAdapter {
     this.options = { ...options };
   }
 
-  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
-  toRuntime(): Runtime {
-    return runtimeFromAdapter(this, {
-      descriptorOverrides: {
-        toolGate: false,
-        providerKey: false,
-        instructions: true,
-        fileScope: false,
-        readOnly: false,
-        provider: false,
-        usagePerRequest: false,
-        subscription: false,
-        images: false,
-        skills: false,
-        search: false,
-        prepareInput: false,
-        // TS keeps true because `--permission-mode dontAsk` does not hold in `grok agent stdio`.
-        onlyWithoutAsking: true,
-      },
+  descriptor(): Descriptor {
+    return descriptorFromDriver(this.driverDescriptor, {
+      toolGate: false,
+      providerKey: false,
+      instructions: true,
+      fileScope: false,
+      readOnly: false,
+      provider: false,
+      usagePerRequest: false,
+      subscription: false,
+      images: false,
+      skills: false,
+      search: false,
+      prepareInput: false,
+      // TS keeps true because `--permission-mode dontAsk` does not hold in `grok agent stdio`.
+      onlyWithoutAsking: true,
     });
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return foundFromDetectResult('grok', await this.detect(launch.signal), launch.executable);
+  }
+
+  start(launch: Launch, signal?: AbortSignal): Promise<Session> {
+    return startDriverSession(this, launch, signal);
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
@@ -256,7 +276,7 @@ export class GrokAdapter implements RuntimeAdapter {
    * opens a session or writes Grok's home. A caller abort rethrows its reason.
    * An `available` observation carries the probed command for this adapter's `prepare()`.
    */
-  async detect(signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     signal?.throwIfAborted();
     try {
       const env = withoutProviderCredentials((await this.runtimeEnvironment()).env);
@@ -273,7 +293,7 @@ export class GrokAdapter implements RuntimeAdapter {
       if (help.kind !== 'ok') return { kind: 'refused', reason: 'acp_unavailable' };
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: { ...await acpCapabilities('grok', command), steer: this.descriptor.capabilities.steer },
+        sessionCapabilities: { ...await acpCapabilities('grok', command), steer: this.driverDescriptor.capabilities.steer },
         version: text,
         authPresent: grokAuthPresent(env),
         ...runtimeExecutableFields(resolved, command),
@@ -305,11 +325,11 @@ export class GrokAdapter implements RuntimeAdapter {
       if (actual?.mode !== selection?.mode || (actual?.mode === 'adapter-model' && actual.modelId !== offeredModel) || start.manifest.effort !== effort) {
         throw authority('prepared Grok operation received a manifest with different runtime selection');
       }
-      return this.start(start, command, modelId, effort);
+      return this.startDriver(start, command, modelId, effort);
     } } };
   }
 
-  private async start(input: RuntimeOperationStartInput, command: string, model: string | undefined, effort: string | undefined): Promise<Session> {
+  private async startDriver(input: RuntimeOperationStartInput, command: string, model: string | undefined, effort: string | undefined): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string')
       throw authority('grok requires a resolved instruction');
     const cwd = input.manifest.cwd;

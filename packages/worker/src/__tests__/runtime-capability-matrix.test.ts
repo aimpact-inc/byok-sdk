@@ -5,7 +5,8 @@ import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { toRuntimeInfoCapabilities } from '../../../device/src/daemon/runtime-capabilities.js';
-import type { RuntimeAdapter, RuntimeCapabilities } from '@byok-sdk/runtime';
+import type { RuntimeCapabilities } from '@byok-sdk/runtime';
+import type { DriverHost } from '../adapters/runtime-session.js';
 
 /**
  * #1103: the capability matrix is only true on the wire if the hello/presence
@@ -29,7 +30,7 @@ const MATRIX_FIELDS = [
   'isolation',
 ] as const;
 
-const adapters = (): ReadonlyArray<readonly [string, RuntimeAdapter]> => [
+const adapters = (): ReadonlyArray<readonly [string, DriverHost]> => [
   ['pi', new PiAdapter()],
   ['pi (durableLane)', new PiAdapter({ durableLane: true })],
   ['claude', new ClaudeAdapter()],
@@ -46,30 +47,30 @@ describe('runtime capability matrix projection to conn.hello / presence', () => 
   ] as const)('%s reports user context according to its options', (name, make, excluded) => {
     const fields = ['userInstructions', 'userOutputStyle', 'userMemory', 'userSkills', 'userHookContext'] as const;
     for (const mode of ['inherit', 'excluded'] as const) {
-      const caps = make(mode).descriptor.capabilities;
+      const caps = make(mode).driverDescriptor.capabilities;
       expect(fields.map(field => caps.isolation?.[field])).toEqual(mode === 'excluded' ? excluded : name === 'pi' ? [false, true, true, false, false] : fields.map(() => false));
       expect(toRuntimeInfoCapabilities(caps).isolation).toEqual(caps.isolation);
     }
   });
   it.each([undefined, 'inherit', 'excluded'] as const)('projects Claude context %s and independent session policy', context => {
     for (const persistence of [undefined, 'enabled', 'disabled'] as const) {
-      const isolation = new ClaudeAdapter({ agentUserContext: context, agentSessionPersistence: persistence }).descriptor.capabilities.isolation;
+      const isolation = new ClaudeAdapter({ agentUserContext: context, agentSessionPersistence: persistence }).driverDescriptor.capabilities.isolation;
       expect([isolation?.userMcpServers, isolation?.sessionPersistence]).toEqual([context === 'excluded', persistence === 'disabled']);
     }
   });
   it.each([undefined, 'inherit', 'excluded'] as const)('projects Codex MCP %s independently of context', mcp => {
     for (const context of [undefined, 'inherit', 'excluded'] as const) {
-      const isolation = new CodexAdapter({ agentUserContext: context, agentUserMcpServers: mcp }).descriptor.capabilities.isolation;
+      const isolation = new CodexAdapter({ agentUserContext: context, agentUserMcpServers: mcp }).driverDescriptor.capabilities.isolation;
       expect([isolation?.userInstructions, isolation?.userMcpServers]).toEqual([context === 'excluded', mcp === 'excluded']);
     }
   });
   it.each([undefined, 'inherit', 'excluded'] as const)('projects Grok MCP %s', mcp => {
-    const caps = new GrokAdapter({ agentUserMcpServers: mcp }).descriptor.capabilities;
+    const caps = new GrokAdapter({ agentUserMcpServers: mcp }).driverDescriptor.capabilities;
     expect(caps.isolation?.userMcpServers).toBe(mcp === 'excluded');
     expect(toRuntimeInfoCapabilities(caps).isolation).toEqual(caps.isolation);
   });
   it.each(adapters())('%s carries every declared field with its descriptor value', (_name, adapter) => {
-    const capabilities = adapter.descriptor.capabilities;
+    const capabilities = adapter.driverDescriptor.capabilities;
     const wire = toRuntimeInfoCapabilities(capabilities);
     for (const field of MATRIX_FIELDS) {
       if (field === 'isolation') {
@@ -95,7 +96,7 @@ describe('runtime capability matrix projection to conn.hello / presence', () => 
 
   it('drops an unknown capability instead of passing it through as a claim', () => {
     const wire = toRuntimeInfoCapabilities({
-      ...new PiAdapter().descriptor.capabilities,
+      ...new PiAdapter().driverDescriptor.capabilities,
       futureCapability: true,
     } as unknown as RuntimeCapabilities);
     expect('futureCapability' in wire).toBe(false);
@@ -104,7 +105,7 @@ describe('runtime capability matrix projection to conn.hello / presence', () => 
   it('every capability field a bundled descriptor declares has a matrix projection', () => {
     const known = new Set<string>([...MATRIX_FIELDS, 'nativeInteractions']);
     for (const [name, adapter] of adapters()) {
-      expect(Object.keys(adapter.descriptor.capabilities).filter((field) => !known.has(field)), name).toEqual([]);
+      expect(Object.keys(adapter.driverDescriptor.capabilities).filter((field) => !known.has(field)), name).toEqual([]);
     }
   });
 });

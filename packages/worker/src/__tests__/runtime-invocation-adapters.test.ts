@@ -6,8 +6,9 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
-import type { Session } from '@byok-sdk/runtime';
+
 import { startPreparedOperation } from './fixtures/prepared-operation';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const fixtures = {
   claude: fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url)),
@@ -28,7 +29,7 @@ vi.mock('../adapters/runtime-invocation', () => ({
   runtimeInvocationHost: vi.fn(() => ({})),
 }));
 
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const dirs: string[] = [];
 
 afterEach(async () => {

@@ -1,6 +1,7 @@
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { attemptId } from '@byok-sdk/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
@@ -332,7 +333,7 @@ const instructionOf = (start: RuntimeOperationStartInput): string => start.kind 
 describe('the report checks on a real Host with a scripted engine', { timeout: 120_000 }, () => {
   it('runs a scenario as full Turns and records calls, refusals and reports', async () => {
     const adapter = new DesktopResultRuntime();
-    vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
+    vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
     let reportStore: HostStore | undefined;
     const host = await composeHost({
       reportExtensions: store => { reportStore = store; return financeReportExtensions(store); },
@@ -358,7 +359,7 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
         const session = adapter.sessions.get(taskId);
         // The daemon registers the task (and its observation index) only after it durably records the session
         // handoff, which on a loaded machine lands after start() resolves; a call before then finds no snapshot.
-        if (played.has(taskId) || session === undefined || host.daemon.readTaskMcpObservations(taskId).status !== 'active') continue;
+        if (played.has(taskId) || session === undefined || host.daemon.readTaskMcpObservations(attemptId(taskId)).status !== 'active') continue;
         played.add(taskId);
         // The main thread hears of the first answer, which can be while the second message is still worked on.
         if (!instructionOf(start).includes('# Message of the owner\n')) {

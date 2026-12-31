@@ -6,15 +6,24 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ControlError,
   OpenError,
+  ProviderKey,
   StillRunning,
   WITHOUT_ASKING,
   open,
   probe,
   type Event,
   type Launch,
-  type Session as LegacySession,
+  type ToolCall,
 } from '@byok-sdk/runtime';
-import { SteerUnsupportedError, adapterSessionToSession, taskRuntimeTarget } from '@byok-sdk/runtime/internal';
+import { SteerUnsupportedError, taskRuntimeTarget } from '@byok-sdk/runtime/internal';
+import {
+  INTERNAL_AUTH_RECEIPT,
+  driverSessionToSession,
+  startDriverSession,
+  type DriverHost,
+  type DriverSession,
+  type ReceiptVerdict,
+} from '../adapters/runtime-session.js';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { PiAdapter } from '../adapters/pi/pi-adapter.js';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter.js';
@@ -54,7 +63,7 @@ async function collectTurn(events: AsyncIterable<Event>): Promise<Event[]> {
 
 describe('worker adapters Runtime contract', () => {
   it('exposes flat Descriptors matching each adapter TS capability', () => {
-    const pi = new PiAdapter().toRuntime().descriptor();
+    const pi = new PiAdapter().descriptor();
     expect(pi).toMatchObject({
       id: 'pi',
       steer: true,
@@ -70,7 +79,7 @@ describe('worker adapters Runtime contract', () => {
       onlyWithoutAsking: false,
     });
 
-    const piDurable = new PiAdapter({ durableLane: true }).toRuntime().descriptor();
+    const piDurable = new PiAdapter({ durableLane: true }).descriptor();
     expect(piDurable).toMatchObject({
       id: 'pi',
       steer: false,
@@ -82,7 +91,7 @@ describe('worker adapters Runtime contract', () => {
       onlyWithoutAsking: false,
     });
 
-    const claude = new ClaudeAdapter().toRuntime().descriptor();
+    const claude = new ClaudeAdapter().descriptor();
     expect(claude).toMatchObject({
       id: 'claude',
       steer: false,
@@ -95,7 +104,7 @@ describe('worker adapters Runtime contract', () => {
       onlyWithoutAsking: false,
     });
 
-    const codex = new CodexAdapter().toRuntime().descriptor();
+    const codex = new CodexAdapter().descriptor();
     expect(codex).toMatchObject({
       id: 'codex',
       steer: true,
@@ -108,7 +117,7 @@ describe('worker adapters Runtime contract', () => {
       onlyWithoutAsking: false,
     });
 
-    const agy = new AgyAdapter().toRuntime().descriptor();
+    const agy = new AgyAdapter().descriptor();
     expect(agy).toMatchObject({
       id: 'agy',
       onlyWithoutAsking: true,
@@ -117,7 +126,7 @@ describe('worker adapters Runtime contract', () => {
       readOnly: process.platform === 'darwin',
     });
 
-    const opencode = new OpenCodeAdapter().toRuntime().descriptor();
+    const opencode = new OpenCodeAdapter().descriptor();
     expect(opencode).toMatchObject({
       id: 'opencode',
       onlyWithoutAsking: true,
@@ -130,7 +139,7 @@ describe('worker adapters Runtime contract', () => {
       home: path.join(os.tmpdir(), 'byok-test-dsh-desc'),
       model: { provider: 'deepseek', model: 'deepseek-v4-flash' },
       resolveKey: async () => 'k',
-    }).toRuntime().descriptor();
+    }).descriptor();
     expect(dsh).toMatchObject({
       id: 'dsh',
       steer: true,
@@ -141,7 +150,7 @@ describe('worker adapters Runtime contract', () => {
       onlyWithoutAsking: false,
     });
 
-    const grok = new GrokAdapter().toRuntime().descriptor();
+    const grok = new GrokAdapter().descriptor();
     expect(grok).toMatchObject({
       id: 'grok',
       steer: false,
@@ -152,7 +161,7 @@ describe('worker adapters Runtime contract', () => {
   });
 
   it('enforces WITHOUT_ASKING and readOnly refusal via probe/open on agy, opencode, and grok', async () => {
-    for (const runtime of [new AgyAdapter().toRuntime(), new OpenCodeAdapter().toRuntime(), new GrokAdapter().toRuntime()]) {
+    for (const runtime of [new AgyAdapter(), new OpenCodeAdapter(), new GrokAdapter()]) {
       await expect(probe(runtime, baseLaunch({ withoutAsking: false }))).rejects.toMatchObject({
         name: 'OpenError',
         kind: 'missing',
@@ -178,7 +187,7 @@ describe('worker adapters Runtime contract', () => {
 
   it('bridges legacy Session control, turn_ended uniqueness, steer errors, and StillRunning', async () => {
     let closeShouldFail = true;
-    const legacy: LegacySession = {
+    const legacy: DriverSession = {
       sessionRef: 's-1',
       events: (async function* () {
         yield { type: 'progress', text: 'hello' };
@@ -199,7 +208,7 @@ describe('worker adapters Runtime contract', () => {
       }),
     };
 
-    const session = adapterSessionToSession(legacy);
+    const session = driverSessionToSession(legacy);
     expect(session.control.sessionRef()).toBe('s-1');
     await expect(session.control.steer({ text: 'redirect', images: [] })).rejects.toMatchObject({
       name: 'ControlError',
@@ -231,13 +240,13 @@ describe('worker adapters Runtime contract', () => {
         : id === 'codex' ? new CodexAdapter({ resolveBin }) : new GrokAdapter({ resolveBin });
 
       const legacy = await startPreparedOperation(adapter, {
-        target: taskRuntimeTarget(adapter.descriptor),
+        target: taskRuntimeTarget(adapter.driverDescriptor),
         instruction: 'bridge smoke',
       }, {
         workspaceDir: directory,
         env: { PATH: process.env.PATH, HOME: home },
       });
-      const session = adapterSessionToSession(legacy);
+      const session = driverSessionToSession(legacy);
       try {
         const turn = await collectTurn(session.events);
         expect(turn.at(-1)).toEqual({ kind: 'turn_ended', end: { kind: 'completed' } });
@@ -248,5 +257,85 @@ describe('worker adapters Runtime contract', () => {
         await fs.rm(directory, { recursive: true, force: true });
       }
     }
+  });
+
+  it('forwards full Launch fields and keeps providerKey out of forwardedEnvironmentNames', async () => {
+    const captured: { startInput?: unknown; verdict?: unknown } = {};
+    const host: DriverHost = {
+      driverDescriptor: new PiAdapter().driverDescriptor,
+      detect: async () => ({ kind: 'available', version: '1.0.0', executablePath: '/bin/pi' }),
+      prepare: async () => ({
+        kind: 'prepared',
+        operation: {
+          start: async (startInput) => {
+            captured.startInput = startInput;
+            if (startInput.toolAuthorization !== undefined) {
+              captured.verdict = await startInput.toolAuthorization.authorize({ toolCallId: 'c1', toolName: 'bash', input: { cmd: 'ls' }, cwd: '/workspace' });
+            }
+            return {
+              sessionRef: 's-forwarded',
+              events: (async function* () { yield { type: 'turn_end' as const }; })(),
+              steer: async () => {},
+              followUp: async () => {},
+              interrupt: async () => {},
+              close: async () => {},
+            };
+          },
+        },
+      }),
+    };
+
+    const secret = 'sk-test-secret';
+    const session = await startDriverSession(host, baseLaunch({
+      executable: '/custom/pi',
+      instructions: 'Be concise.',
+      fileScope: [
+        { path: '/ws/rw', writable: true },
+        { path: '/ws/ro', writable: false },
+      ],
+      provider: { protocol: 'anthropic-messages', model: 'claude-sonnet', vendor: 'anthropic', baseUrl: 'https://api.example', contextTokens: 200_000, outputTokens: 8_192 },
+      providerKey: new ProviderKey(secret),
+      state: '/state/home',
+      images: true,
+      skills: [{ id: 's1', name: 'skill-1', dir: '/skills/1' }],
+      toolGate: {
+        async authorize(call: ToolCall) {
+          expect(call).toEqual({ name: 'bash', arguments: JSON.stringify({ cmd: 'ls' }) });
+          const verdict: ReceiptVerdict = {
+            kind: 'allow',
+            [INTERNAL_AUTH_RECEIPT]: { decision: 'allow' },
+          };
+          return verdict;
+        },
+      },
+    }), undefined, { providerKeyEnv: 'ANTHROPIC_API_KEY' });
+
+    await session.control.prompt({ text: 'hello', images: ['/img/1.png'] });
+    const turn = await collectTurn(session.events);
+    await session.control.close();
+
+    expect(turn.at(-1)).toEqual({ kind: 'turn_ended', end: { kind: 'completed' } });
+    const startInput = captured.startInput as Record<string, unknown>;
+    const manifest = startInput.manifest as Record<string, unknown>;
+    const env = startInput.env as Record<string, string>;
+    expect(env.BYOK_PI_BIN).toBe('/custom/pi');
+    expect(env.ANTHROPIC_API_KEY).toBe(secret);
+    expect(manifest.forwardedEnvironmentNames).not.toContain('ANTHROPIC_API_KEY');
+    expect(manifest.forwardedEnvironmentNames).toContain('BYOK_PI_BIN');
+    expect(startInput.instruction).toBe('Be concise.\n\nhello');
+    expect(startInput.resourceFolders).toEqual(['/ws/rw', '/ws/ro']);
+    expect(startInput.readOnlyFolders).toEqual(['/ws/ro']);
+    expect(startInput.images).toEqual([{ path: '/img/1.png' }]);
+    expect(startInput.skills).toEqual([{ id: 's1', name: 'skill-1', dir: '/skills/1', description: '' }]);
+    expect(manifest.lease).toEqual({ leaseId: 'runtime-launch', canonicalHome: '/state/home' });
+    expect(captured.verdict).toEqual({ decision: 'allow' });
+
+    await expect(startDriverSession(host, baseLaunch({
+      providerKey: new ProviderKey(secret),
+    })).then((s) => s.control.prompt({ text: 'hi', images: [] }))).rejects.toMatchObject({
+      name: 'OpenError',
+      kind: 'unsupported',
+      detail: 'provider_key',
+    });
   });
 });

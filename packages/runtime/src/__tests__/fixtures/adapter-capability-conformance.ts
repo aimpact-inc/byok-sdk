@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
-import { SteerUnsupportedError, type RuntimeAdapter, type Session, type MessageDraftDelta } from '../../types';
+import { SteerUnsupportedError, type RuntimeAdapter, type DriverSession, type MessageDraftDelta } from '../../types';
 
 /**
  * Test-only qualification boundary. A case must exercise a real adapter with a
@@ -16,7 +16,7 @@ export interface AdapterCapabilityFixture {
     sessionRef?: string;
     running?: boolean;
     env?: NodeJS.ProcessEnv;
-  }): Promise<Session>;
+  }): Promise<DriverSession>;
   assertResumeReceipt(): Promise<void>;
   assertSteerReceipt(text: string): Promise<void>;
   dispose(): Promise<void>;
@@ -33,7 +33,7 @@ export interface AdapterCapabilityQualification {
   create(): Promise<AdapterCapabilityFixture>;
 }
 
-export async function collectAdapterTurn(session: Session): Promise<Array<AgentEvent | MessageDraftDelta>> {
+export async function collectAdapterTurn(session: DriverSession): Promise<Array<AgentEvent | MessageDraftDelta>> {
   const events: Array<AgentEvent | MessageDraftDelta> = [];
   for await (const event of session.events) {
     events.push(event);

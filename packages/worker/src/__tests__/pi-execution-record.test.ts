@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { mapPiMessageToAgentEvent, ROUTINE_PI_EVENT_TYPES } from '../adapters/pi/events';
+import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
 import { AgentHomeManager } from '../../../device/src/agent-home.js';
@@ -72,12 +73,12 @@ async function runPi(trajectory?: string): Promise<{ sent: Envelope[]; records: 
   let recorded!: () => void;
   const published = new Promise<void>(resolve => { recorded = resolve; });
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), scratchRoot: testScratchOwner(),
-    adapters: [new PiAdapter({
+    adapters: [driverAdapterFromRuntime(new PiAdapter({
       resolveBin: () => ({ command: PI_FIXTURE, source: 'env' }),
       spawnFn,
       byokLauncher: { command: PI_FIXTURE, profileDbPath: path.join(directory, 'profiles.db'), sessionDir: directory },
       validateProviderProfileBinding: async () => {},
-    })],
+    }))!],
     agentHome: new AgentHomeManager(testAgentHomeConfig()),
     agentSessionHandoffs: new AgentSessionHandoffStore(),
     deviceId: 'pi-record-device',
@@ -109,8 +110,8 @@ function terminal(sent: readonly Envelope[]): Envelope | undefined {
 
 describe('Pi trajectory evidence: declaration and RPC counting', () => {
   it('declares the event stream for the RPC lanes and not for the durable worker', () => {
-    expect(new PiAdapter().descriptor.trajectoryEvidence).toBe('event-stream');
-    expect(new PiAdapter({ durableLane: true }).descriptor.trajectoryEvidence).toBeUndefined();
+    expect(new PiAdapter().driverDescriptor.trajectoryEvidence).toBe('event-stream');
+    expect(new PiAdapter({ durableLane: true }).driverDescriptor.trajectoryEvidence).toBeUndefined();
   });
 
   it('treats every Pi 1.3.0 bookkeeping frame as routine, not as an unmapped gap', () => {

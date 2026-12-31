@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createEnvelope } from '@byok-sdk/wire';
-import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device/internal';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { SqliteLocalTaskJournal } from '@byok-sdk/device';
 import { DurableRecovery } from '../adapters/pi-durable/recovery';

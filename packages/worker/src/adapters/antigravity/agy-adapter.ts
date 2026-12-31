@@ -2,10 +2,13 @@ import { workspaceTaskSkills } from '../workspace-task-skills.js';
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type {
-  RuntimeAccountUsage,
+  AccountProbeConfig,
+  AccountUsage,
+  Descriptor,
+  Found,
+  Launch,
   RuntimeListModelsOptions,
   RuntimeModelCatalog,
-  RuntimeReadOptions,
 } from '@byok-sdk/runtime';
 import { agyModels, agySignIn, agyUsage, agyVersionRefusal } from './readers.js';
 import type { spawn as nodeSpawn } from 'node:child_process';
@@ -18,17 +21,25 @@ import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
 import {
   type MessageDraftDelta,
   type Runtime,
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeOperationManifest,
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, offerSelection, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/runtime/internal';
+import {
+  accountProbeConfigDir,
+  accountUsageFromDriver,
+  descriptorFromDriver,
+  foundFromDetectResult,
+  startDriverSession,
+  type DriverDescriptor,
+  type DriverDetectResult,
+  type DriverSession,
+} from '../runtime-session.js';
 import { RuntimeExecutionFailure, runtimeFailureClassOf } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
@@ -132,7 +143,7 @@ const refused = (body: AcpControl['response']['body'] | undefined, fallback: str
  * with deny rules for file writes and shell commands on both lanes. The SDK
  * owns the process, record budget and permission policy on both lanes.
  */
-export class AgyAdapter implements RuntimeAdapter {
+export class AgyAdapter implements Runtime {
   /** When `agy models` last confirmed the native sign-in, for one installation (`command`, version). */
   #signedInAt: { readonly key: string; readonly at: number } | undefined;
   #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
@@ -161,8 +172,12 @@ export class AgyAdapter implements RuntimeAdapter {
       withAuthentication(reader => agyModels(installation, reader)));
   }
 
-  accountUsage(options: RuntimeReadOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, agyUsage);
+  async accountUsage(config?: AccountProbeConfig): Promise<AccountUsage> {
+    const configDir = accountProbeConfigDir(this.descriptor(), config);
+    return accountUsageFromDriver(await this.readers.accountUsage({
+      ...(configDir === undefined ? {} : { configDir }),
+      ...(config?.signal === undefined ? {} : { signal: config.signal }),
+    }, agyUsage));
   }
 
   /** The optional SDK-owned home and key resolver for the Gemini `byok` lane. */
@@ -173,7 +188,7 @@ export class AgyAdapter implements RuntimeAdapter {
   private readonly interruptTimeoutMs: number;
   private readonly maxRetainedBytes: number;
 
-  get descriptor() {
+  get driverDescriptor(): DriverDescriptor {
     return freezeRuntimeAdapterDescriptor({
       id: 'agy',
       selectionModes: ['device-default', 'subscription', ...(this.byok === undefined ? [] : ['byok' as const])],
@@ -217,25 +232,30 @@ export class AgyAdapter implements RuntimeAdapter {
     if (this.byok !== undefined) brandAgySessionStore(this, agyStoreDir(this.byok.root));
   }
 
-  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
-  toRuntime(): Runtime {
-    return runtimeFromAdapter(this, {
-      descriptorOverrides: {
-        toolGate: false,
-        providerKey: this.byok !== undefined,
-        instructions: true,
-        fileScope: false,
-        readOnly: process.platform === 'darwin',
-        provider: false,
-        usagePerRequest: false,
-        subscription: true,
-        images: false,
-        skills: true,
-        search: false,
-        prepareInput: false,
-        onlyWithoutAsking: true,
-      },
+  descriptor(): Descriptor {
+    return descriptorFromDriver(this.driverDescriptor, {
+      toolGate: false,
+      providerKey: this.byok !== undefined,
+      instructions: true,
+      fileScope: false,
+      readOnly: process.platform === 'darwin',
+      provider: false,
+      usagePerRequest: false,
+      subscription: true,
+      images: false,
+      skills: true,
+      search: false,
+      prepareInput: false,
+      onlyWithoutAsking: true,
     });
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return foundFromDetectResult('agy', await this.detect(launch.signal), launch.executable);
+  }
+
+  start(launch: Launch, signal?: AbortSignal): Promise<Session> {
+    return startDriverSession(this, launch, signal);
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
@@ -252,7 +272,7 @@ export class AgyAdapter implements RuntimeAdapter {
    * Reads the installation version and native Google sign-in status (`agy models`)
    * without resolving any BYOK key. A caller abort rethrows its reason.
    */
-  async detect(signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     return this.#detectInstallation({ checkAuth: true, signal });
   }
 
@@ -262,7 +282,7 @@ export class AgyAdapter implements RuntimeAdapter {
    * `agy models` call. An `available` observation carries the probed command
    * (`bindVerifiedDetection`) for this adapter's `prepare()`.
    */
-  async #detectInstallation(options: { readonly checkAuth: boolean; readonly signal?: AbortSignal }): Promise<RuntimeDetectResult> {
+  async #detectInstallation(options: { readonly checkAuth: boolean; readonly signal?: AbortSignal }): Promise<DriverDetectResult> {
     const { checkAuth, signal } = options;
     signal?.throwIfAborted();
     try {
@@ -363,11 +383,11 @@ export class AgyAdapter implements RuntimeAdapter {
       ...(selection.mode === 'byok'
         ? { acquireSessionLease: (sessionRef) => acquireAgySessionRetention(agyStoreDir(this.byok!.root), sessionRef) }
         : {}),
-      start: (start) => this.start(start, command, selection, effort),
+      start: (start) => this.startDriver(start, command, selection, effort),
     } };
   }
 
-  private async start(input: RuntimeOperationStartInput, command: string, selection: AgySelection, effort: string | undefined): Promise<Session> {
+  private async startDriver(input: RuntimeOperationStartInput, command: string, selection: AgySelection, effort: string | undefined): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string') throw authority('agy requires a resolved instruction');
     let manifestSelection: AgySelection;
     try {

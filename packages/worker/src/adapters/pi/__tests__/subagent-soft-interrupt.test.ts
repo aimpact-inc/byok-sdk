@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PiAdapter } from '../pi-adapter';
 import { startPreparedOperation } from '../../../__tests__/fixtures/prepared-operation';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession } from '../../runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
 
@@ -217,7 +217,7 @@ it('soft interrupt stops and awaits a background child, then preserves the paren
     models: [{ id: 'probe', name: 'probe', contextWindow: 8192, maxTokens: 32, input: ['text'], reasoning: false }],
   } } }));
   await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({ defaultProvider: 'interrupt-loopback', defaultModel: 'probe' }));
-  let session: Session | undefined;
+  let session: DriverSession | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
     const adapter = new PiAdapter({ resolveBin: () => ({ command: path.resolve(import.meta.dirname, '../../../../../cli/dist/bin/byok-pi-rpc.js'), source: 'package' }) });

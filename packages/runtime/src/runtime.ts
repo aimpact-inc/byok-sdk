@@ -562,11 +562,11 @@ export interface Control {
   close(): Promise<void>;
 }
 
-/** Split control/events session handle matching `byok_runtime::Session`. Type alias avoids colliding with legacy `export interface Session {` in the API golden during coexistence. */
-export type Session = {
+/** Split control/events session handle matching `byok_runtime::Session`. */
+export interface Session {
   readonly control: Control;
   readonly events: AsyncIterable<Event>;
-};
+}
 
 /**
  * Runtime contract aligned with `byok_runtime::Runtime`.

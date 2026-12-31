@@ -1,5 +1,5 @@
 import {
-  type Daemon,
+  type OpenedDevice as Daemon,
   RuntimeAccountStoreError,
   type RuntimeAccounts,
   type RuntimeAccountsView,

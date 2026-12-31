@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { AgentHomeManager } from '../../../device/src/agent-home.js';
+import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import {
@@ -32,7 +33,7 @@ async function temporary(prefix: string): Promise<string> {
 async function grokRunner(sent: Envelope[]) {
   const storeDir = await temporary('byok-grok-egress-store-');
   return new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, scratchRoot: testScratchOwner(),
-    adapters: [new GrokAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }) })],
+    adapters: [driverAdapterFromRuntime(new GrokAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }) }))!],
     agentHome: new AgentHomeManager({ hostStorageRoot: await temporary('byok-grok-egress-home-') }),
     agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
     agentSessionHandoffs: new AgentSessionHandoffStore(), deviceId: 'device-grok-egress',

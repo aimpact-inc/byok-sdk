@@ -20,11 +20,8 @@ import {
   type InputPreparationRequestV1,
 } from '@byok-sdk/runtime/internal';
 import { createInputPreparationService, type InputPreparationService } from '../../daemon/input-preparation-service';
-import {
-  type RuntimePreparedLaunchV1,
-  type Session,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import type { DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { type McpToolsetServerObservation } from '@byok-sdk/runtime';
 import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
 import { probeMcpServer } from '../../daemon/mcp-tools-probe';
@@ -294,7 +291,7 @@ export async function startPrepared(prepared: Prepared, overrides: { taskId: str
   } as unknown as RuntimeTaskInput;
   const result = await adapter.prepare({
     offer,
-    descriptor: adapter.descriptor,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [RUNTIME_IDENTITY_TOOLSET],
     mcpServers: prepared.mcpServers,
     mcpToolsetTools: prepared.observation,
@@ -304,7 +301,7 @@ export async function startPrepared(prepared: Prepared, overrides: { taskId: str
     agentMemory: prepared.preparation.agentMemory,
     taskId: overrides.taskId,
     runtimeId: 'pi',
-    descriptor: adapter.descriptor,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [RUNTIME_IDENTITY_TOOLSET], requiredSkillIds: [],
     workspace: { workspaceDir: prepared.workspaceDir },
     forwardedEnvironmentNames: Object.keys(prepared.childEnv).sort(),

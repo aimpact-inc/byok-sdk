@@ -73,8 +73,6 @@ beforeAll(async () => {
   if (result.kind !== 'available') throw new Error(`dsh root init: ${JSON.stringify(result)}; direct: ${await directVersion(runtime, box.home).catch((error: unknown) => String(error))}`);
 });
 
-
-
 const PERSONA_ROW = { id: 'system-prompt', name: '@deepseek-ai/dsh-system-prompt', config: { personaPrefix: PERSONA_MARKER } };
 
 /**
@@ -523,7 +521,7 @@ const sessionLogControl = once(() => sessionLogTurn('control'));
 const sessionLogDefault = once(() => sessionLogTurn('default'));
 const closed = once(() => toolTreeTurn('close'));
 const sigkilled = once(() => toolTreeTurn('sigkill'));
-const descriptor = new DshAdapter({ home: path.resolve('/dsh-descriptor-only'), model: detectModel, resolveKey }).descriptor;
+const descriptor = new DshAdapter({ home: path.resolve('/dsh-descriptor-only'), model: detectModel, resolveKey }).driverDescriptor;
 
 defineRuntimeContract(`dsh runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {

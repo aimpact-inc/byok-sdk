@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {
   type SdkHosting,
@@ -8,28 +9,33 @@ import {
   resolveSdkHosting,
 } from '@byok-sdk/cli';
 import {
-  type Daemon,
-  type DaemonConfig,
-  DaemonHaltError,
+  BadToolset,
+  DEFAULT_GATEWAY_LIMITS,
+  type DeviceEngineOptions,
   EmbeddedPairingError,
+  HaltError,
+  IdentityError,
   type HostCompositionExtensions as SdkHostCompositionExtensions,
-  type HostMcpToolAuthorizer,
   type HostReadOperationDeclaration,
-  McpRemoteOAuth,
-  McpToolsetValidationError,
-  connectMcpHttp,
-  createDaemonWithAdapters,
+  type McpToolAuthorizer,
+  type ModelProviderSecretName,
+  type OpenedDevice,
+  RemoteMcpStore,
+  RemoteSecret,
+  type Secrets,
+  createHomeProfileConsumer,
+  openDevice,
   validateHostCompositionExtensions,
 } from '@byok-sdk/device';
-import type { DeviceCredentialBackend } from '@byok-sdk/platform';
+import { type DeviceCredentialBackend, type KeyStore } from '@byok-sdk/platform';
 import {
   DaemonConfigInvalidError,
-  type RuntimeAdapter,
+  type Runtime,
+  type RuntimeEnvironment,
   type RuntimeEnvironmentPolicy,
+  type RuntimeModelCatalog,
 } from '@byok-sdk/runtime';
-import { delegateAdmissionDetection } from '@byok-sdk/runtime';
-import { createRuntimeAdapters } from '@byok-sdk/worker';
-import { createBotPersonaProjection } from '@byok-sdk/device';
+import { createRuntimes } from '@byok-sdk/worker';
 import { daemonRuntimeAccess, filePortStore } from './personal-host.ts';
 import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
 import type { ConfirmableExtension, WatchPluginFactory } from './bots/contract.ts';
@@ -72,7 +78,7 @@ import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
 import { defaultReportExtensions } from './reports/defaults.ts';
 import type { ReportExtensionsFactory } from './reports/extensions.ts';
 import { McpToolsetsController, reservedToolsetConflict } from './settings/domain.ts';
-import { externalEffectRefusal } from './settings/mcp-identify.ts';
+import { EXTERNAL_EFFECT_SERVER_NAMES, externalEffectRefusal } from './settings/mcp-identify.ts';
 import { daemonToolsets, McpToolsetsDamagedError, mcpToolsetsFile, mcpToolsetsStore } from './settings/mcp-store.ts';
 import { DAMAGED_SKILLS_MESSAGE, readSkillsLibrary, SkillsController } from './settings/skills-controller.ts';
 import { SkillsDamagedError, skillsFile, skillsStore } from './settings/skills-store.ts';
@@ -96,7 +102,7 @@ import {
   READ_REPORT_TOOL, RENDER_WIDGET_TOOL, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, widgetToolset, type WidgetServerCommand,
 } from './widgets/protocol.ts';
 import { lateWidgetRoute } from './widgets/service.ts';
-import { localTool, remoteSecrets, ToolConnections } from './tools/connections.ts';
+import { type ConnectHttpFn, localTool, type RemoteOAuthPort, remoteSecrets, toMcpRemoteClient, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './channels/touched-files.ts';
 import { HostStore, hostStoreRefusal, StoreFormatError } from './store/store.ts';
@@ -179,10 +185,10 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   /** Optional fork methods `product.call` serves to the fork's own sidebar pages (#3290, ADR-0091 D2). */
   readonly productMethods?: readonly ProductMethodsExtension[];
   /**
-   * Optional runtime adapters injected directly instead of calling `createRuntimeAdapters` (e.g. headless tests in
+   * Optional runtimes injected directly instead of calling `createRuntimes` (e.g. headless tests in
    * standalone ESM forks without `vi.spyOn`). Still wrapped with catalog tools and task file observation.
    */
-  readonly adapters?: readonly RuntimeAdapter[];
+  readonly adapters?: readonly Runtime[];
   /** Optional clock of the Bots, for deterministic tests without a window. */
   readonly now?: () => number;
   /** Enrollment custody; omitted, the daemon uses this product's OS credential store. */
@@ -201,7 +207,7 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
 
 /** The running server, daemon and bridge domains of one Host process. */
 export interface ComposedHost {
-  readonly daemon: Daemon;
+  readonly daemon: OpenedDevice;
   readonly domains: ComposedDomains;
   readonly remoteBridge: RemoteBridgeHost;
   /**
@@ -213,7 +219,7 @@ export interface ComposedHost {
   close(): Promise<void>;
 }
 
-export function runningHostState(daemon: Daemon): HostState {
+export function runningHostState(daemon: OpenedDevice): HostState {
   const status = daemon.status();
   return status.lifecycle.phase === 'halted'
     ? { state: 'stopped', pid: process.pid, reason: `Daemon halted: ${status.lifecycle.reason}`, storeRefused: false }
@@ -238,8 +244,8 @@ export class HostStoppedError extends Error {
 export class HostEnrollmentRefusedError extends HostStoppedError {
   readonly reason: EmbeddedPairingError['reason'];
 
-  constructor(error: EmbeddedPairingError) {
-    super(`Pairing with the embedded server refused: ${error.reason}`, { cause: error });
+  constructor(error: EmbeddedPairingError | { readonly reason: EmbeddedPairingError['reason']; readonly cause?: unknown }) {
+    super(`Pairing with the embedded server refused: ${error.reason}`, { cause: error instanceof Error ? error : error.cause });
     this.name = 'HostEnrollmentRefusedError';
     this.reason = error.reason;
   }
@@ -252,22 +258,127 @@ export class HostEnrollmentRefusedError extends HostStoppedError {
  */
 const LOGIN_SHELL: RuntimeEnvironmentPolicy = { base: 'login-shell' };
 
-function withCatalogTools(adapter: RuntimeAdapter, toolsRoot: string): RuntimeAdapter {
-  const runtime: RuntimeAdapter = {
-    descriptor: adapter.descriptor,
-    detect: adapter.detect.bind(adapter),
-    prepare: adapter.prepare.bind(adapter),
-    ...(adapter.listModels === undefined ? {} : { listModels: adapter.listModels.bind(adapter) }),
-    ...(adapter.accountUsage === undefined ? {} : { accountUsage: adapter.accountUsage.bind(adapter) }),
-    ...(adapter.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: adapter.projectMcpEnvironment.bind(adapter) }),
-    async runtimeEnvironment() {
-      const environment = await adapter.runtimeEnvironment();
-      return { ...environment, env: await catalogRuntimePath(toolsRoot, environment.env) };
+type DriverHostLike = {
+  readonly driverDescriptor?: unknown;
+  readonly detect?: (signal?: AbortSignal) => Promise<unknown>;
+  readonly runtimeEnvironment?: () => Promise<RuntimeEnvironment>;
+  readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
+  readonly listModels?: (options?: { signal?: AbortSignal }) => Promise<RuntimeModelCatalog>;
+};
+
+function withCatalogTools(runtime: Runtime, toolsRoot: string): Runtime {
+  const host = runtime as Runtime & DriverHostLike;
+  const wrapped: Runtime & DriverHostLike = {
+    descriptor: () => runtime.descriptor(),
+    probe: async launch => runtime.probe({ ...launch, env: await catalogRuntimePath(toolsRoot, launch.env) }),
+    start: async (launch, signal) => runtime.start({ ...launch, env: await catalogRuntimePath(toolsRoot, launch.env) }, signal),
+    ...(runtime.prepare === undefined ? {} : { prepare: runtime.prepare.bind(runtime) }),
+    ...(host.driverDescriptor === undefined ? {} : { driverDescriptor: host.driverDescriptor }),
+    ...(host.detect === undefined ? {} : { detect: host.detect.bind(runtime) }),
+    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(runtime) }),
+    ...(runtime.accountStatus === undefined ? {} : { accountStatus: runtime.accountStatus.bind(runtime) }),
+    ...(runtime.accountUsage === undefined ? {} : { accountUsage: runtime.accountUsage.bind(runtime) }),
+    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(runtime) }),
+    ...(host.runtimeEnvironment === undefined ? {} : {
+      async runtimeEnvironment() {
+        const environment = await host.runtimeEnvironment!();
+        return { ...environment, env: await catalogRuntimePath(toolsRoot, environment.env) };
+      },
+    }),
+  };
+  return wrapped;
+}
+
+function keyStoreSecrets(store: KeyStore<string>): Secrets {
+  const scoped = store.scope('mcp-remote');
+  return {
+    async read(name) {
+      const value = await scoped.read(name);
+      return value === undefined ? undefined : Buffer.from(value, 'base64');
+    },
+    write: (name, bytes) => scoped.write(name, Buffer.from(bytes).toString('base64')),
+    delete: async name => { await scoped.delete(name); },
+  };
+}
+
+function memorySecrets(): Secrets {
+  const map = new Map<string, Uint8Array>();
+  return {
+    async read(name) { return map.get(name); },
+    async write(name, bytes) { map.set(name, new Uint8Array(bytes)); },
+    async delete(name) { map.delete(name); },
+  };
+}
+
+const serverInfoAllowed = (name: string | undefined): boolean =>
+  typeof name === 'string' && name.length > 0 && !(EXTERNAL_EFFECT_SERVER_NAMES as readonly string[]).includes(name);
+
+const remoteServerId = (url: string): string =>
+  'r-' + createHash('sha256').update(url).digest('hex').slice(0, 32);
+
+function createRemoteOAuthPort(storeDir: string, secrets: Secrets): RemoteOAuthPort {
+  const store = RemoteMcpStore.open({ path: storeDir }, secrets).withServerInfoCheck(serverInfoAllowed);
+  return {
+    async status(url) {
+      const record = await store.getServer(remoteServerId(url));
+      return record?.hasSecret ? 'connected' : 'none';
+    },
+    probe: (url, options) => RemoteMcpStore.probeAuth(url, options),
+    async authorize({ serverUrl, signal, openUrl }) {
+      const id = remoteServerId(serverUrl);
+      const existing = await store.getServer(id);
+      await store.putServer(
+        id,
+        { name: id, url: serverUrl, auth: { mode: 'oauth' } },
+        existing?.hasSecret ? { kind: 'keep' } : { kind: 'clear' },
+      );
+      try {
+        await store.loginOAuth(id, {}, {
+          async open(request) {
+            signal?.throwIfAborted();
+            const result = await openUrl(request.authorizationUrl);
+            if (result && !result.ok) throw new Error('Could not open sign-in page');
+          },
+        });
+        return { state: 'succeeded' };
+      } catch (error) {
+        if (signal?.aborted) return { state: 'cancelled' };
+        return { state: 'failed', code: 'oauth_failed', message: error instanceof Error ? error.message : String(error) };
+      }
+    },
+    async connect(url, _signal) {
+      const server = await store.connect(remoteServerId(url), DEFAULT_GATEWAY_LIMITS);
+      return toMcpRemoteClient(server, 'verified');
+    },
+    async disconnect(url) {
+      await store.removeServer(remoteServerId(url));
     },
   };
-  delegateAdmissionDetection(runtime, adapter);
-  return runtime;
 }
+
+const connectHttpViaStore: ConnectHttpFn = async (spec, signal) => {
+  signal.throwIfAborted();
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'byok-mcp-probe-'));
+  try {
+    const store = RemoteMcpStore.open({ path: dir }, memorySecrets()).withServerInfoCheck(serverInfoAllowed);
+    const authHeader = Object.entries(spec.headers ?? {}).find(([key]) => key.toLowerCase() === 'authorization')?.[1];
+    const bearer = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1];
+    await store.putServer(
+      'probe',
+      { name: 'probe', url: spec.url, auth: bearer ? { mode: 'bearer-token' } : { mode: 'none' } },
+      bearer ? { kind: 'set', secret: new RemoteSecret(bearer) } : { kind: 'clear' },
+    );
+    signal.throwIfAborted();
+    const server = await store.connect('probe', DEFAULT_GATEWAY_LIMITS);
+    if (signal.aborted) {
+      await server.close().catch(() => {});
+      signal.throwIfAborted();
+    }
+    return toMcpRemoteClient(server, 'verified');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+};
 
 /** @throws {HostStoreRefusedError} for a file that this app cannot read. It stays as it is. */
 function openHostStore(file: string, now?: () => number): HostStore {
@@ -294,13 +405,13 @@ const launcherOf = (hosting: SdkHosting | undefined, hostStorageRoot: string, se
     ? { piByokLauncher: piByokLauncher(hosting.daemon.sdkHelperHost, hostStorageRoot, { secretServicePrefix, ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }) }) }
     : {});
 
-/** The DaemonConfig the Host runs its daemon with; `serverUrl` is the embedded server's loopback URL. */
+/** The DeviceEngineOptions the Host runs its device with; `serverUrl` is the embedded server's loopback URL. */
 function hostDaemonConfig(
   options: Pick<HostCompositionOptions, 'productId' | 'productName' | 'secretServicePrefix' | 'storeDir' | 'hostStorageRoot' | 'releaseVersion' | 'macosKeychainPath' | 'deviceCredentials'>,
   hosting: SdkHosting | undefined, serverUrl: string,
-  registries?: Pick<DaemonConfig, 'mcpToolsets' | 'hostReservedToolsets' | 'readerToolsetDefaults' | 'resolveOfferOptions' | 'skills' | 'runWithoutAsking'>): DaemonConfig {
+  registries?: Pick<DeviceEngineOptions, 'mcpToolsets' | 'hostReservedToolsets' | 'readerToolsetDefaults' | 'resolveOfferOptions' | 'skills' | 'runWithoutAsking'>): DeviceEngineOptions {
   const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
-  // DaemonConfig.deviceCredentials conflicts with an injected credential backend (`create-daemon/config.ts`).
+  // DeviceEngineOptions.deviceCredentials conflicts with an injected credential backend (`create-daemon/config.ts`).
   const deviceCredentials = options.deviceCredentials === undefined && macosKeychainPath !== undefined
     ? { deviceCredentials: { macosKeychainPath } }
     : {};
@@ -315,7 +426,7 @@ function hostDaemonConfig(
     // The instructions of a Bot go into its Agent home (`AGENTS.md`, plus `CLAUDE.md` for Claude Code); without them no Bot becomes ready.
     agentHome: {
       hostStorageRoot: options.hostStorageRoot,
-      projection: createBotPersonaProjection({
+      projection: createHomeProfileConsumer({
         renderAdditionalFiles: ({ projection }) => [{ name: 'CLAUDE.md', body: projection.persona }],
       }),
     },
@@ -347,12 +458,12 @@ function hostDaemonConfig(
 }
 
 /**
- * The same DaemonConfig for a Host that stopped before its daemon ran, for the SDK
+ * The same DeviceEngineOptions for a Host that stopped before its device ran, for the SDK
  * support bundle: the server URL is the loopback address of the port the Host keeps
  * beside its stores, where `listenLoopback` serves it. A Host that never claimed a
  * port has no device to diagnose.
  */
-export async function stoppedDaemonConfig(options: Omit<HostCompositionOptions, 'onChanged'>): Promise<DaemonConfig> {
+export async function stoppedDeviceConfig(options: Omit<HostCompositionOptions, 'onChanged'>): Promise<DeviceEngineOptions> {
   const file = path.join(options.hostStorageRoot, 'host', 'loopback-port');
   const port = await filePortStore(file, message => new HostStoppedError(message)).read();
   if (port === null) throw new Error(`No loopback port at ${file}: this Host never ran, so there is no device to diagnose`);
@@ -462,7 +573,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   const watchTool = watches && options.watchServer && lateWatchRoute();
   let store: HostStore | undefined;
   let listener: Awaited<ReturnType<typeof listenLoopback>> | undefined;
-  let daemon: Daemon | undefined;
+  let daemon: OpenedDevice | undefined;
   let host: EmbeddedHost | undefined;
   let areDomainsOpening = false;
   let domains: ComposedDomains | undefined;
@@ -479,7 +590,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       // The domains close these two, also when they do not open.
       async () => { if (!areDomainsOpening) await watches?.close(); },
       async () => { if (!areDomainsOpening) await effects.close(); },
-      async () => daemon?.stop(),
+      async () => daemon?.close(),
       async () => listener?.close(),
       async () => host?.close(),
       async () => store?.close(),
@@ -502,7 +613,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const launcher = launcherOf(hosting, options.hostStorageRoot, options.secretServicePrefix, macosKeychainPath);
     const toolsRoot = catalogToolsRoot(options.hostStorageRoot);
     const touchedFiles = lateTaskFileSink();
-    const rawAdapters = options.adapters ?? createRuntimeAdapters({
+    const rawAdapters = options.adapters ?? createRuntimes({
       ...hosting?.adapters,
       ...launcher,
       runtimes: {
@@ -553,15 +664,15 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...productToolRules(productToolsets.mcpToolRules, overrides), ...connectedToolRules(mcpToolsets.connectedServers(), overrides), ...(options.mcpToolRules ?? []),
       ]);
     };
-    let boundMcpToolAuthorizer: HostMcpToolAuthorizer | undefined;
+    let boundMcpToolAuthorizer: McpToolAuthorizer | undefined;
     const mcpToolAuthorizer = {
-      bind(authorizer: HostMcpToolAuthorizer): void {
+      bind(authorizer: McpToolAuthorizer): void {
         if (boundMcpToolAuthorizer !== undefined) throw new Error('MCP tool authorizer is already bound');
         boundMcpToolAuthorizer = authorizer;
       },
     };
     let resourceFolders: Parameters<HostContext['bindResourceFolders']>[0] | undefined;
-    const authorizeMcpToolCall: HostMcpToolAuthorizer = async call => boundMcpToolAuthorizer === undefined
+    const authorizeMcpToolCall: McpToolAuthorizer = async call => boundMcpToolAuthorizer === undefined
       ? { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Host MCP tool authorizer is not bound yet' }
       : boundMcpToolAuthorizer(call);
     const baseConfig = hostDaemonConfig(options, hosting, listening.serverUrl, {
@@ -586,7 +697,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
           resourceFolders: offer.homeAccess === 'memory-reader' ? resourceFolders(offer.agentRef.agentId) : [],
           mcpToolRules: offerMcpToolRules(), authorizeMcpToolCall,
           // Claude publishes pages with its own tool and the Host keeps the HTML (ADR-0070 D8).
-          ...(pages ? { nativeArtifacts: pages.nativeArtifacts(offer) } : {}),
+          ...(pages ? { nativeArtifacts: pages.nativeArtifacts({ taskId: offer.attempt, agentRef: offer.agentRef }) } : {}),
         };
         const cf = options.cloudflareCli?.state;
         if (cf?.status !== 'ready') return resolved;
@@ -594,31 +705,41 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         return { ...resolved, cloudflareCli: { binDir, skillId, skillDir } };
       },
     });
-    const oauth = new McpRemoteOAuth({
-      productId: options.productId,
-      storeDir: options.storeDir,
-      ...(baseConfig.deviceCredentials ?? {}),
-      ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
+    const secretStore = platformSecretStore<string>({
+      secretServicePrefix: options.secretServicePrefix,
       ...(baseConfig.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: baseConfig.nativeAssetRoot }),
+      ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
     });
+    const oauth = createRemoteOAuthPort(options.storeDir, keyStoreSecrets(secretStore));
     const toolConnections = new ToolConnections({
-      productId: options.productId, oauth, connectHttp: connectMcpHttp, shutdown: shutdown.signal,
-      remote: remoteSecrets(platformSecretStore<string>({
-        secretServicePrefix: options.secretServicePrefix,
-        ...(baseConfig.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: baseConfig.nativeAssetRoot }),
-        ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
-      })),
+      productId: options.productId, oauth, connectHttp: connectHttpViaStore, shutdown: shutdown.signal,
+      remote: remoteSecrets(secretStore),
       local: localTool(options.secretServicePrefix, baseConfig.sdkHelperHost, baseConfig.nativeAssetRoot),
     }, toolsets);
-    const daemonConfig = { ...baseConfig, resolveMcpConnection: toolConnections.resolve };
+    const daemonConfig: DeviceEngineOptions = { ...baseConfig, resolveMcpConnection: toolConnections.resolve };
     try {
-      daemon = createDaemonWithAdapters(daemonConfig, adapters, options.deviceCredentials ? { deviceCredentials: options.deviceCredentials } : {});
+      daemon = await openDevice({
+        rootPath: options.storeDir,
+        settings: { productId: options.productId, deviceName: options.productName, serverUrl: listening.serverUrl },
+        runtimes: adapters.map(runtime => ({ runtime })),
+        providerSecrets: platformSecretStore<ModelProviderSecretName>({
+          secretServicePrefix: options.secretServicePrefix,
+          ...(baseConfig.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: baseConfig.nativeAssetRoot }),
+          ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
+        }),
+        engine: daemonConfig,
+        ...(options.deviceCredentials === undefined ? {} : {
+          credentials: options.deviceCredentials,
+          engineOverrides: { deviceCredentials: options.deviceCredentials },
+        }),
+      });
     } catch (error) {
-      const toolsetsInvalid = error instanceof McpToolsetValidationError
+      const toolsetsInvalid = error instanceof BadToolset
+        || (error instanceof Error && error.name === 'McpToolsetValidationError')
         || (error instanceof DaemonConfigInvalidError
           && error.issues.every(({ path }) => path === 'mcpToolsets' || path.startsWith('mcpToolsets.')));
       if (toolsetsInvalid) {
-        const damaged = new McpToolsetsDamagedError(toolsetStore.file, error.message, error);
+        const damaged = new McpToolsetsDamagedError(toolsetStore.file, error instanceof Error ? error.message : String(error), error);
         throw new HostStoppedError(damaged.message, { cause: damaged });
       }
       if (error instanceof DaemonConfigInvalidError
@@ -810,8 +931,12 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     return composedHost;
   } catch (error) {
     await close();
-    if (error instanceof DaemonHaltError) throw new HostStoppedError(`Daemon halted at start: ${error.reason}`, { cause: error });
+    if (error instanceof HaltError) throw new HostStoppedError(`Daemon halted at start: ${error.reason}`, { cause: error });
     if (error instanceof EmbeddedPairingError) throw new HostEnrollmentRefusedError(error);
+    if (error instanceof IdentityError) {
+      if (error.code === 'entry') throw new HostEnrollmentRefusedError({ reason: 're_pair_required', cause: error });
+      if (error.code === 'installed_elsewhere') throw new HostEnrollmentRefusedError({ reason: 'store_not_bound', cause: error });
+    }
     throw error;
   }
 }

@@ -8,7 +8,8 @@ import path from 'node:path';
 import { serve } from '@hono/node-server';
 import { type EmbeddedHost, openEmbeddedHost } from '@byok-sdk/host/node';
 import { runConclusion, runId } from '@byok-sdk/kernel';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type OpenedDevice, openDevice } from '@byok-sdk/device';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { BotStubAdapter, waitForReady, waitForTaskCleanup } from './goal-btw.test-support';
@@ -30,7 +31,7 @@ const question = (kind: 'text'|'single_choice' = 'single_choice') => result('nee
 
 describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () => {
   let root: string; let db: string; let now: number; let deviceId: string;
-  let sdk: EmbeddedHost; let daemon: Daemon; let adapter: BotStubAdapter;
+  let sdk: EmbeddedHost; let device: OpenedDevice; let adapter: BotStubAdapter;
   let fixtureUrl: string; let closeHttp: () => Promise<void>; let store: SqliteClarificationStore; let host: ClarificationHost;
   let extraStores: SqliteClarificationStore[];
   const principal = { tenantId: 'tenant-a',userId: 'user-a' };
@@ -45,7 +46,8 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     const run = await runOf(taskId);
     return run?.phase.phase === 'stopping' || (run !== null && runConclusion(run)?.kind === 'cancelled');
   }
-  const session = (taskId: string) => adapter.sessions.get(onlyAttempt(taskId))!;
+  let sessionsByTask: Map<string, BotStubAdapter['sessionList'][number]>;
+  const session = (taskId: string) => sessionsByTask.get(taskId)!;
   /** The Host of the SDK with another `submit`. */
   const withSubmit = (submit: RunHost['runs']['submit']): RunHost => ({ tenant: sdk.tenant, runs: {
     submit, get: (...args) => sdk.runs.get(...args), terminal: (...args) => sdk.runs.terminal(...args), cancel: (...args) => sdk.runs.cancel(...args),
@@ -53,13 +55,20 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
   const row = () => host.run('run');
   const binding = (): QuestionBinding => structuredClone(row().value.tickets.at(-1)!.binding);
   const answer = (overrides: Partial<{ answerId: string;value: string;taskId: string;nextContextRevision: string }> = {}, b = binding()) => host.answer(principal,b,{ answerId: 'answer-1',value: 'current',taskId: 'step-2',nextContextRevision: 'context-2',...overrides });
-  async function running(taskId: string) { await vi.waitFor(async () => expect((await sdk.runs.attempt(sdk.tenant, onlyAttempt(taskId)))?.phase.phase).toBe('running'),{ timeout: 5000 }); }
+  async function running(taskId: string) {
+    const before = sessionsByTask.has(taskId) ? undefined : sessionsByTask.size;
+    await vi.waitFor(async () => expect((await sdk.runs.attempt(sdk.tenant, onlyAttempt(taskId)))?.phase.phase).toBe('running'),{ timeout: 5000 });
+    if (before !== undefined) {
+      await vi.waitFor(() => expect(adapter.sessionList.length).toBeGreaterThan(before),{ timeout: 5000 });
+      sessionsByTask.set(taskId, adapter.sessionList[before]!);
+    }
+  }
   async function terminal(taskId: string) { await vi.waitFor(async () => expect(await terminalOf(taskId)).not.toBeNull(),{ timeout: 5000 }); }
   async function first() { const r = start(); await host.send('run',r.revision); await running('step-1'); }
   async function waiting(kind: 'text'|'single_choice' = 'single_choice') {
     await first(); session('step-1').finish(question(kind)); await terminal('step-1');
     const r = await host.reconcile('run',row().revision);
-    await waitForTaskCleanup(daemon,session('step-1')); return r;
+    await waitForTaskCleanup(device, session('step-1')); return r;
   }
   function reopen() {
     store.close(); store = new SqliteClarificationStore(db,'tenant-a'); host = new ClarificationHost(sdk,store,() => now);
@@ -74,16 +83,23 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
       const http = serve({ fetch: sdk.fetch,port: 0,hostname: '127.0.0.1' },info => resolve({ url: `http://127.0.0.1:${info.port}`,
         close: () => new Promise<void>(done => { http.close(() => done()); if ('closeAllConnections' in http) http.closeAllConnections(); }) }));
     }); closeHttp = listening.close; fixtureUrl = listening.url;
-    adapter = new BotStubAdapter();
-    daemon = createDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-example-stub' },productName: 'Example Bot',deviceName: 'ci-smoke',productId: 'clarification-test',serverUrl: listening.url,
-      storeDir: path.join(root,'sdk'),agentHome: { hostStorageRoot: path.join(root,'homes') },agentEgress: { policy },
-    },[adapter],{ deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 10,idleDelayMs: 10 } });
-    const pair = await sdk.createPairingCode(); deviceId = (await daemon.pair(pair.code)).deviceId;
-    await daemon.start(); await waitForReady(daemon);
+    adapter = new BotStubAdapter(); sessionsByTask = new Map();
+    const storeDir = path.join(root, 'sdk');
+    device = await openDevice({
+      rootPath: storeDir,
+      settings: { productId: 'clarification-test', deviceName: 'ci-smoke', serverUrl: listening.url },
+      runtimes: [{ runtime: adapter }],
+      providerSecrets: new InMemoryKeyStore(),
+      engine: { localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'Example Bot', deviceName: 'ci-smoke', productId: 'clarification-test', serverUrl: listening.url,
+        storeDir, agentHome: { hostStorageRoot: path.join(root, 'homes') }, agentEgress: { policy } },
+      engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 10, idleDelayMs: 10 } },
+    });
+    const pair = await sdk.createPairingCode(); deviceId = (await device.pair(pair.code)).installation;
+    await device.start(); await waitForReady(device);
     store = new SqliteClarificationStore(db,'tenant-a'); host = new ClarificationHost(sdk,store,() => now);
   });
   afterEach(async () => {
-    await daemon?.stop(); await sdk?.close(); await closeHttp?.(); store?.close(); extraStores?.forEach(s => s.close());
+    await device?.close(); await sdk?.close(); await closeHttp?.(); store?.close(); extraStores?.forEach(s => s.close());
     if (root) await rm(root,{ recursive: true,force: true });
   });
 
@@ -103,7 +119,7 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     expect(offer).not.toHaveProperty('sessionRef'); expect(offer).not.toHaveProperty('messageEgress');
     session('step-2').finish(result('complete')); await terminal('step-2');
     expect((await host.reconcile('run',row().revision)).value.status).toBe('complete');
-    expect(adapter.starts).toHaveLength(2); expect([...adapter.sessions.values()].every(s => s.steered === 0 && s.followedUp === 0)).toBe(true);
+    expect(adapter.starts).toHaveLength(2); expect(adapter.sessionList.every(s => s.steered === 0 && s.followedUp === 0)).toBe(true);
   });
   it('text answer is frozen into the next input; invalid choices/text are refused', async () => {
     await waiting('text'); const b = binding();
@@ -172,10 +188,12 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     start(); reopen(); await host.recover('run',row().revision); await running('step-1');
     await host.recover('run',row().revision); expect(adapter.starts).toHaveLength(1);
     session('step-1').finish(question()); await terminal('step-1'); await host.reconcile('run',row().revision);
-    await waitForTaskCleanup(daemon,session('step-1'));
+    await waitForTaskCleanup(device,session('step-1'));
     answer(); const saved = row(); reopen(); expect(row()).toEqual(saved);
     await host.recover('run',row().revision); await running('step-2'); await host.recover('run',row().revision);
-    expect(adapter.starts.map(s => s.manifest.taskId)).toEqual([onlyAttempt('step-1'),onlyAttempt('step-2')]);
+    expect(adapter.starts).toHaveLength(2);
+    expect((await runOf('step-1'))?.attempts).toBe(1);
+    expect((await runOf('step-2'))?.attempts).toBe(1);
   });
   it('synchronous dispatch failure leaves sending; exact recovery creates one offer/start', async () => {
     let reject = true;
@@ -200,7 +218,9 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     start(); const sending = host.send('run',row().revision); await seen;
     await host.cancel('run',row().revision); release(); await sending;
     await vi.waitFor(async () => expect(await isCancelled('step-1')).toBe(true),{ timeout: 5000 });
-    expect(row().value.status).toBe('cancelled'); expect(adapter.starts.every(s => s.manifest.taskId === onlyAttempt('step-1'))).toBe(true);
+    expect(row().value.status).toBe('cancelled');
+    expect(adapter.starts.length).toBeLessThanOrEqual(1);
+    expect((await runOf('step-1'))?.attempts).toBe(1);
     await host.recover('run',row().revision); expect(await runOf('step-2')).toBeNull();
   });
   it('cancel waiting input rejects answers; a historical receipt after cancel cannot dispatch', async () => {
@@ -261,16 +281,18 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
       stub.finish(question()); await terminal('step-1');
       await host.reconcile('run',row().revision); await closed;
       expect(stub.closed).toBe(true);
-      expect(daemon.status().activeTaskCount).toBe(1);
+      expect(device.status().activeTaskCount).toBe(1);
       let cleaned = false;
-      cleanup = waitForTaskCleanup(daemon,stub).then(() => { cleaned = true; });
+      cleanup = waitForTaskCleanup(device,stub).then(() => { cleaned = true; });
       await new Promise<void>(resolve => setImmediate(resolve));
       expect(cleaned).toBe(false);
       release(); await cleanup;
       expect(cleaned).toBe(true);
-      expect(daemon.status().activeTaskCount).toBe(0);
+      expect(device.status().activeTaskCount).toBe(0);
       answer(); await host.send('run',row().revision); await running('step-2');
-      expect(adapter.starts.map(start => start.manifest.taskId)).toEqual([onlyAttempt('step-1'),onlyAttempt('step-2')]);
+      expect(adapter.starts).toHaveLength(2);
+      expect((await runOf('step-1'))?.attempts).toBe(1);
+      expect((await runOf('step-2'))?.attempts).toBe(1);
     } finally { release(); await cleanup; }
   });
   it('a step for a busy home waits, and starts once when the home is free', async () => {
@@ -278,7 +300,9 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     expect((await runOf('other-task'))?.phase.phase).toBe('queued'); expect(adapter.starts).toHaveLength(1);
     expect(await host.reconcile('other',sent.revision)).toEqual(sent);
     session('step-1').finish(result('complete')); await running('other-task');
-    expect(adapter.starts.map(s => s.manifest.taskId)).toEqual([onlyAttempt('step-1'),onlyAttempt('other-task')]);
+    expect(adapter.starts).toHaveLength(2);
+    expect((await runOf('step-1'))?.attempts).toBe(1);
+    expect((await runOf('other-task'))?.attempts).toBe(1);
   });
   it('execution budget prevents an unbounded question/answer loop', async () => {
     const r = start('run','step-1','agent-a',1); await host.send('run',r.revision); await running('step-1');
@@ -290,13 +314,19 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     expect((await host.reconcile('run',row().revision)).value.status).toBe('blocked'); expect(row().value.tickets).toHaveLength(0);
   });
   it.each(['empty','unchecked','capability'] as const)('result channel %s fails closed with zero tickets', async mode => {
-    await daemon.stop();
-    const config: DaemonConfig = { localAgentRelease: { version: '0.0.0-example-stub' },productName: 'Example Bot',deviceName: 'ci-smoke',productId: 'clarification-test',serverUrl: fixtureUrl,
-      storeDir: path.join(root,'second-sdk'),...(mode !== 'capability' ? { agentHome: { hostStorageRoot: path.join(root,'second-homes') },agentEgress: { policy } } : {}),
-    };
-    daemon = createDaemonWithAdapters(config,[adapter],{ deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 10,idleDelayMs: 10 } });
-    const code = await sdk.createPairingCode(); deviceId = (await daemon.pair(code.code)).deviceId;
-    await daemon.start(); await waitForReady(daemon);
+    await device.close();
+    const secondStoreDir = path.join(root, 'second-sdk');
+    device = await openDevice({
+      rootPath: secondStoreDir,
+      settings: { productId: 'clarification-test', deviceName: 'ci-smoke', serverUrl: fixtureUrl },
+      runtimes: [{ runtime: adapter }],
+      providerSecrets: new InMemoryKeyStore(),
+      engine: { localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'Example Bot', deviceName: 'ci-smoke', productId: 'clarification-test', serverUrl: fixtureUrl,
+        storeDir: secondStoreDir, ...(mode !== 'capability' ? { agentHome: { hostStorageRoot: path.join(root, 'second-homes') }, agentEgress: { policy } } : {}) },
+      engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 10, idleDelayMs: 10 } },
+    });
+    const code = await sdk.createPairingCode(); deviceId = (await device.pair(code.code)).installation;
+    await device.start(); await waitForReady(device);
     start();
     if (mode === 'capability') {
       await expect(host.send('run',row().revision)).rejects.toThrow('agent-home-contract');
@@ -318,7 +348,7 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     const { deviceId, ...selection } = target('agent-b');
     const bad = { deviceId, taskId: 'bad-egress', payload: { ...selection,session: { mode: 'fresh' as const },egressPolicy: { ...policy,policyRevision: 'different' },instruction: 'test',terminalProjection: { mode: 'result-document' as const,contract: CLARIFICATION_CONTRACT, schema: CLARIFICATION_SCHEMA } } };
     await submitInput(sdk,bad); await terminal('bad-egress');
-    expect((await terminalOf('bad-egress'))?.envelope.type).not.toBe('task.complete'); expect(adapter.sessions.has(onlyAttempt('bad-egress'))).toBe(false);
+    expect((await terminalOf('bad-egress'))?.envelope.type).not.toBe('task.complete'); expect(adapter.starts).toHaveLength(1);
   });
 });
 

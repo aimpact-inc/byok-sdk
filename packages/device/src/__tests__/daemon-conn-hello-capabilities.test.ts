@@ -11,7 +11,8 @@ import { type Daemon } from '../daemon/create-daemon';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
-import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { TestServer } from './fixtures/test-server';
 import { scriptCommand } from '../../../cli/src/__tests__/fixtures/script-command';
 import {
@@ -245,7 +246,7 @@ describe('conn.hello.capabilities', () => {
     ['durable Pi', () => [new PiAdapter({ durableLane: true })]],
   ] as const)('withholds skill-selection with %s only', async (_label, makeAdapters) => {
     const adapters = makeAdapters();
-    for (const adapter of adapters) vi.spyOn(adapter as RuntimeAdapter, 'detect').mockResolvedValue({ kind: 'available' });
+    for (const adapter of adapters) vi.spyOn(adapter, 'detect').mockResolvedValue({ kind: 'available' });
     daemon = createTestDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test Product', productId: 'test-product', serverUrl: server.url,

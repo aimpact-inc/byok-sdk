@@ -2,7 +2,8 @@ import { assertDurableShellOwner, disposeDurableShellGroups } from './process-gr
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/runtime';
-import type { RuntimeOperationInstructionStartInput, Session } from '@byok-sdk/runtime';
+import type { RuntimeOperationInstructionStartInput } from '@byok-sdk/runtime';
+import type { DriverSession } from '../runtime-session.js';
 import { piLaunchCommand, type PiRuntimeLaunchResources } from '../pi/runtime-launch.js';
 import type { PiByokLauncherConfig } from '../pi/pi-adapter.js';
 import { serializePiHostConfig } from '../pi/runtime-host-binding.js';
@@ -32,7 +33,7 @@ export interface DurableStart {
 const startFailure = (reason = 'durable runtime start failed', exited = false, cause?: unknown) =>
   new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason,
     failure: { class: exited ? 'runtime_exited' : 'unknown' } }, { cause });
-export async function startDurablePi(options: DurableStart): Promise<Session> {
+export async function startDurablePi(options: DurableStart): Promise<DriverSession> {
   const { input, runtimeLaunch, launcher } = options;
   const context = input.durableContext;
   const manifest = input.manifest;

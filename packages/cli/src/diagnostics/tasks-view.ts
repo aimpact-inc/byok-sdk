@@ -1,7 +1,6 @@
 import { TASK_STATES, type TaskState } from '@byok-sdk/device/internal/cli-control';
-import type { DaemonTaskInfo } from '@byok-sdk/device';
-import type { DaemonLifecycle } from '@byok-sdk/device';
-import type { DaemonRecord } from '@byok-sdk/device';
+import type { DaemonRecord, DaemonTaskInfo } from '@byok-sdk/device';
+import type { DaemonLifecycle } from '@byok-sdk/device/internal';
 
 /**
  * A task as the audit log describes it: `DaemonTaskInfo`'s lifecycle fields,

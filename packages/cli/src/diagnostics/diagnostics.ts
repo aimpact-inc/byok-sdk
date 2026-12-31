@@ -8,7 +8,7 @@ import {
 } from '@byok-sdk/device/internal';
 import { type AgentHomeLeaseScan, scanAgentHomeLeaseMarkers } from '@byok-sdk/device/internal';
 import type { DiagnosticCheck, DiagnosticsSnapshot } from './types.js';
-import { RUNTIME_DETECTION_FAILURE_KINDS, type RuntimeDetectResult } from '@byok-sdk/runtime';
+import { RUNTIME_DETECTION_FAILURE_KINDS } from '@byok-sdk/runtime';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
@@ -26,8 +26,8 @@ import {
 } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { DaemonConfig } from '@byok-sdk/device';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
+import type { Runtime } from '@byok-sdk/runtime';
 import {
   parseEnvironmentRecord,
   readLastEnvironmentRecord,
@@ -39,7 +39,7 @@ import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatLifecycle, formatLifecycleRemedy } from './format.js';
 import { parseDaemonLifecycle } from '@byok-sdk/device/internal';
 import { probeRuntimes } from './runtime-probe.js';
-import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
+import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import {
   type ControlRuntimeEnvironment,
   type ControlRuntimesEnvironmentResult,
@@ -95,7 +95,7 @@ export type { DiagnosticStatus, DiagnosticCheck, DiagnosticsSnapshot } from './t
 
 export interface CollectDiagnosticsOptions {
   clock?: () => Date;
-  adapters?: RuntimeAdapter[];
+  runtimes?: Runtime[];
   connectControl?: typeof connectControlClient;
   runtimeProbeTimeoutMs?: number;
 }
@@ -789,7 +789,7 @@ function parseRuntimeEnvironmentLanes(value: unknown): RuntimeEnvironmentLaneRep
 }
 
 export async function collectDiagnostics(
-  config: DaemonConfig,
+  config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>,
   storeDir: string,
   options: CollectDiagnosticsOptions = {},
 ): Promise<DiagnosticsSnapshot> {
@@ -816,7 +816,7 @@ export interface DoctorDiagnostics {
  * @internal
  */
 export async function collectDoctorDiagnostics(
-  config: DaemonConfig,
+  config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>,
   storeDir: string,
   options: CollectDiagnosticsOptions = {},
 ): Promise<DoctorDiagnostics> {
@@ -883,7 +883,7 @@ export async function collectDoctorDiagnostics(
   if (control.status === 'offline') {
     liveRuntimeEnvironment = undefined;
     runtimeEnvironmentUnknown = 'daemon-offline';
-    observations = await probeRuntimes(options.adapters ?? buildRuntimeAdapters(config, resolvePiByokLauncher(config)), { timeoutMs: options.runtimeProbeTimeoutMs });
+    observations = await probeRuntimes(options.runtimes ?? buildRuntimes(config, resolvePiByokLauncher(config)), { timeoutMs: options.runtimeProbeTimeoutMs });
     runtimeSource = 'local-shell';
     environment = lastEnvironment === 'unreadable' || lastEnvironment === undefined ? { status: 'unknown' } : lastEnvironment;
   }

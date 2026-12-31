@@ -4,7 +4,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { type AgentEgressConfig, type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type DaemonTaskInfo, type OpenedDevice, openDevice } from '@byok-sdk/device';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openWorkerEndpoint, type WorkerEndpoint } from '../hosted-bot-collaboration-worker/src/worker.test-endpoint';
@@ -18,7 +19,7 @@ let root: string;
 let server: Awaited<ReturnType<typeof startExampleServer>>;
 // The device keeps this URL while the server behind it is cut off, killed and started again.
 let endpoint: WorkerEndpoint;
-let daemon: Daemon;
+let device: OpenedDevice;
 let deviceId: string;
 
 async function startServer(): Promise<void> {
@@ -36,29 +37,42 @@ async function api<T>(route: string, body?: unknown): Promise<T> {
 /** The part of the answer of `server.ts` that the cases read. */
 interface Task { taskId: string; deviceId: string; state: string; createdAt: string; result?: { state: string; retryable?: boolean } }
 const read = (taskId: string) => api<Task>(`/api/tasks/${taskId}`);
-const submit = async (instruction: string) => (await api<{ taskId: string }>('/api/tasks', { deviceId, instruction, runtime: 'pi' })).taskId;
+const instructionByTask = new Map<string, string>();
+const submit = async (instruction: string) => {
+  const { taskId } = await api<{ taskId: string }>('/api/tasks', { deviceId, instruction, runtime: 'pi' });
+  instructionByTask.set(taskId, instruction);
+  return taskId;
+};
 const inState = (taskId: string, state: string) => vi.waitFor(async () => {
   const task = await read(taskId);
   expect(task.state).toBe(state);
   return task;
 }, WAIT);
-/** The device names the first attempt of the task. */
-const onlyAttempt = (taskId: string) => `${taskId}.1`;
+const instructionOf = (taskId: string) => {
+  const instruction = instructionByTask.get(taskId);
+  if (instruction === undefined) throw new Error(`missing instruction for ${taskId}`);
+  return instruction;
+};
 const session = (taskId: string) => vi.waitFor(() => {
-  const started = adapter.sessions.get(onlyAttempt(taskId));
+  const needle = instructionOf(taskId);
+  const index = adapter.starts.findIndex(start => start.instructions?.includes(needle));
+  const started = index === -1 ? undefined : adapter.sessionList[index];
   if (!started) throw new Error(`the device did not start ${taskId}`);
   return started;
 }, WAIT);
-const starts = (taskId: string) => adapter.starts.filter(start => start.manifest.taskId === onlyAttempt(taskId)).length;
+const starts = (taskId: string) => {
+  const needle = instructionOf(taskId);
+  return adapter.starts.filter(start => start.instructions?.includes(needle)).length;
+};
 async function finish(taskId: string): Promise<void> {
   const running = await session(taskId);
-  running.emit({ type: 'progress', text: 'stub done' });
-  running.emit({ type: 'turn_end' });
+  running.emit({ kind: 'text', delta: 'stub done' });
+  running.emit({ kind: 'turn_ended', end: { kind: 'completed' } });
 }
 async function completed(taskId: string): Promise<void> {
   await inState(taskId, 'Complete');
   // The next case starts with an idle device.
-  await waitForTaskCleanup(daemon, await session(taskId));
+  await waitForTaskCleanup(device, await session(taskId));
   expect(starts(taskId)).toBe(1);
 }
 
@@ -66,20 +80,27 @@ beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'packed-'));
   endpoint = await openWorkerEndpoint();
   await startServer();
-  daemon = createDaemonWithAdapters({
-    localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'BYOK Example', deviceName: 'packed-example',
-    productId: 'byok-example-basic', serverUrl: endpoint.base, storeDir: path.join(root, 'store'),
-    agentHome: { hostStorageRoot: path.join(root, 'home') },
-    // The README's JSON `"agentEgress": {}`: an absent policy is the client default policy.
-    agentEgress: {} as AgentEgressConfig,
-  }, [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
-  ({ deviceId } = await daemon.pair((await api<{ code: string }>('/api/pair', {})).code));
-  await daemon.start();
-  await waitForReady(daemon, WAIT.timeout);
+  const storeDir = path.join(root, 'store');
+  device = await openDevice({
+    rootPath: storeDir,
+    settings: { productId: 'byok-example-basic', deviceName: 'packed-example', serverUrl: endpoint.base },
+    runtimes: [{ runtime: adapter }],
+    providerSecrets: new InMemoryKeyStore(),
+    engine: {
+      localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'BYOK Example', deviceName: 'packed-example',
+      productId: 'byok-example-basic', serverUrl: endpoint.base, storeDir,
+      agentHome: { hostStorageRoot: path.join(root, 'home') },
+      agentEgress: {},
+    },
+    engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend() },
+  });
+  ({ installation: deviceId } = await device.pair((await api<{ code: string }>('/api/pair', {})).code));
+  await device.start();
+  await waitForReady(device, WAIT.timeout);
 });
 
 afterAll(async () => {
-  await daemon?.stop();
+  await device?.close();
   if (server) await stopExampleServer(server.child);
   await endpoint?.dispose();
   if (root) await rm(root, { recursive: true, force: true });
@@ -88,7 +109,7 @@ afterAll(async () => {
 it('submit', async () => {
   const taskId = await submit('packed submit');
   await session(taskId);
-  expect(adapter.starts.at(-1)).toMatchObject({ kind: 'instruction', instruction: expect.stringContaining('packed submit') });
+  expect(adapter.starts.at(-1)?.instructions).toContain('packed submit');
   await finish(taskId);
   await completed(taskId);
 });
@@ -99,7 +120,10 @@ it('retry', async () => {
   // The device says that the refusal is temporary, and the user sends the task again.
   expect((await inState(refused, 'Failed')).result).toMatchObject({ state: 'Failed', retryable: true });
   expect(starts(refused)).toBe(0);
-  await vi.waitFor(() => { expect(daemon.status().activeTaskCount).toBe(0); }, WAIT);
+  await vi.waitFor(() => {
+    const tasks = device.tasks.list() as readonly DaemonTaskInfo[];
+    expect(tasks.filter(t => t.state !== 'Complete' && t.state !== 'Failed' && t.state !== 'Cancelled')).toHaveLength(0);
+  }, WAIT);
   const again = await submit('packed retry');
   await finish(again);
   await completed(again);
@@ -113,14 +137,14 @@ it('cancel', async () => {
   // The task is `Stopping` until the device ends the work and says so.
   expect((await inState(taskId, 'Cancelled')).result).toMatchObject({ state: 'Cancelled' });
   await vi.waitFor(() => { expect(running.closed).toBe(true); }, WAIT);
-  await waitForTaskCleanup(daemon, running);
+  await waitForTaskCleanup(device, running);
 });
 
 it('lost connection', async () => {
   const taskId = await submit('packed lost connection');
   await inState(taskId, 'Running');
   endpoint.disconnect();
-  await vi.waitFor(() => { expect(daemon.status().lifecycle).toEqual({ phase: 'running', connection: 'connecting' }); }, WAIT);
+  await vi.waitFor(() => { expect(device.connection.lifecycle()).toEqual({ phase: 'running', connection: 'connecting' }); }, WAIT);
   // The device ends the task while it cannot reach the server.
   await finish(taskId);
   expect((await read(taskId)).state).toBe('Running');

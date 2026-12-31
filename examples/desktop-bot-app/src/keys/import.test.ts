@@ -6,13 +6,12 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type ModelProviderSecretName,
-  type ProviderStatus,
   SqliteProviderProfileStore,
   modelProviderSecretName,
 } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { refusalReceipt, runCustody } from '../custody/child.ts';
-import type { CustodyReceipt, CustodyRequest, ProviderWrite } from '../custody/protocol.ts';
+import type { CustodyReceipt, CustodyRequest, ProviderStatus, ProviderWrite } from '../custody/protocol.ts';
 import { findMagpie } from '../host/keys/magpie.ts';
 import { asDefault, ccSwitchOffers, magpieOffers } from './import.ts';
 import type { CcSwitchProvider, ImportSources } from './import-sources.ts';

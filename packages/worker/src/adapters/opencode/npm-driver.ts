@@ -4,7 +4,7 @@ import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
 import type { AcpRecord, RawAcpSession, StartAcpSession } from '../acp-types.js';
 import { modelCatalogCache, RUNTIME_READ_TIMEOUT_MS } from '../../runtime/model-catalog.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeEnvironment } from '../../runtime/environment.js';
 import { probeRuntimeVersion } from '../detect-outcome.js';
 import { npmChild } from '../npm-child.js';
 import { readNpmRuntime } from '../npm-reader.js';
@@ -22,7 +22,7 @@ type NpmSession = Awaited<ReturnType<typeof opencodeRuntime.session>>;
 
 const runtime = opencodeRuntime.withPlacement('isolated');
 
-export function createModelReader(adapter: RuntimeAdapter, command: (env: Readonly<Record<string, string>>) => string) {
+export function createModelReader(adapter: { runtimeEnvironment(): Promise<RuntimeEnvironment> }, command: (env: Readonly<Record<string, string>>) => string) {
   const catalog = modelCatalogCache();
   return async ({ signal: caller, refresh }: RuntimeListModelsOptions): Promise<RuntimeModelCatalog> => {
     caller?.throwIfAborted();

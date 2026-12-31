@@ -14,7 +14,7 @@ appliesTo:
 >
 > **状态图例**：`Accepted (owner-delegated 2026-09-03)` = 裁决已定，实施进度看各 WP；`Supersedes ADR-0NN` = 同一议题上取代既有 Accepted 裁定，取代理由必须给出审查报告出处。
 > **本文件不改变**：`docs/spec.md`（WP0 并发持有），也不宣称任何条款已在代码里落地。所有 `file:line` 是 `main@4cc765f` 树上复核过的当前状态，用来标定「今天违反本裁定的位置」，不是实施说明。
-> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：ADR-026，Agent、Run、Attempt 和 Installation 的叫法。Host 的接口已经改完（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)），设备端还没有。
+> **按 Rust 版修改完成**（2026-12-31，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节、[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)、[#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)）：Host 与设备端公开 API 已改用 `RunId`、`AttemptId` 和 `InstallationId`；wire v9 报文字段与 `EmbeddedPairingServer` 宿主机契约保留既有字段名。
 
 ---
 
@@ -208,3 +208,7 @@ appliesTo:
 
 - **已落地**：`ADR-032`（`@byok-sdk/server` 折叠为 `@byok-sdk/cloud` 同一核心的嵌入式 façade、移除 WS）、`ADR-034`（一次性 wire v4 cutover，删除 legacy offer / `strictAgentOnly` / task-scoped `gitWorkspace`）、以及 `ADR-028` 的 `session.mode: 'fresh' | 'resume'` 合并（`packages/protocol/src/messages.ts`）。
 - **已由后续协议与 ADR 取代**：`ADR-026` 的 `installationId`/`runId` 全面重命名、`ADR-028` 的云端 `Session` store、`ADR-029` 的 `leaseEpoch` 围栏、`ADR-030` 的 `FeatureRegistry`、`ADR-031` 将单写者锁迁离 Agent home 到 `WorkspaceRef`、以及 `ADR-033` 的 `local-first-v1` / `shared-observability-v1` 与 `SessionResultCommitter` 均未按原稿引入，已由 wire v4–v9 演进、[ADR-0037](./ADR-0037-minimal-guardrails.md) D4、[ADR-0046](./ADR-0046-bot-shape-agent-unit.md) 及 [ADR-0057](./ADR-0057-bot-threads.md)（含 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) `resourceFolders`）取代。
+
+## 修订说明（2026-12-31，#3610）
+
+- `ADR-026` 的 `InstallationId` / `AttemptId` 词汇已在 Host（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）与设备端公开 API（[#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)：`openDevice`、`OpenedDevice`、`DeviceStatus.installation`、`McpToolCallContext.attempt`、`DeviceEngineOptions.resolveOfferOptions({ attempt })`）落地；wire v9 报文字段与 `EmbeddedPairingServer` 宿主机契约继续保留既有字段名。原“禁止用新 `taskId` 表达重试”已由 [ADR-0094](./ADR-0094-align-with-rust.md) §2 作废（重试产生新 Attempt）。

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigError, loadConfig } from '../bin/config';
 import { runConfigCheckCommand } from '../bin/commands/config-check';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
-import { type DaemonConfig } from '@byok-sdk/device';
+import { type DaemonConfig } from '@byok-sdk/device/internal';
 import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import {
   DAEMON_CONFIG_SCHEMA_VERSION,
@@ -15,9 +15,9 @@ import {
 import { DaemonConfigInvalidError, type DaemonConfigIssue } from '@byok-sdk/runtime';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { checkDaemonConfig } from '../daemon/config-schema/check';
-import { createTestDaemon, createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestEngine, createTestEngineWithAdapters, runtimeFromAdapter } from './fixtures/test-device';
 import { parseToolAuthorizationPolicy, toolAuthorizationResolver } from '@byok-sdk/runtime/internal';
-import { describeEffectiveDaemonConfig } from '@byok-sdk/device/internal';
+import { describeEffectiveDaemonConfig, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
 import { AgentEgressPolicyError } from '@byok-sdk/device/internal';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -224,7 +224,7 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     expect(fileCheck.ok).toBe(false);
     expect(fileCheck.issues).toEqual([expect.objectContaining({ code, path: issuePath })]);
     const config = await bundled(extra as Partial<DaemonConfig>);
-    expect(constructionIssues(() => createTestDaemon(config))).toEqual(fileCheck.issues);
+    expect(constructionIssues(() => createTestEngine(config))).toEqual(fileCheck.issues);
   });
 
   it.each(['dsh', 'agy'] as const)('requires an embedded %s key resolver and refuses JSON startup', async id => {
@@ -239,12 +239,12 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
       const embedded = { ...config, runtimes: { [id]: { home, ...model, resolveKey } } };
       const result = checkDaemonConfig(embedded, { source: 'embedded' });
       expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: `runtimes.${id}.resolveKey` })]);
-      expect(constructionIssues(() => createTestDaemon(embedded as DaemonConfig))).toEqual(result.issues);
+      expect(constructionIssues(() => createTestEngine(embedded as DaemonConfig))).toEqual(result.issues);
     }
     const resolveKey = vi.fn(async () => 'fixture-key');
     const embedded = { ...config, runtimes: { [id]: { home, ...model, resolveKey } } };
     expect(checkDaemonConfig(embedded, { source: 'embedded' }).ok).toBe(true);
-    expect(() => createTestDaemon(embedded)).not.toThrow();
+    expect(() => createTestEngine(embedded)).not.toThrow();
     expect(resolveKey).not.toHaveBeenCalled();
   });
 
@@ -257,7 +257,7 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     const config = await bundled({ runtimes: { dsh } });
     const result = checkDaemonConfig(config, { source: 'embedded' });
     expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid_version_policy', path: 'runtimes.dsh.versionPolicy.block[0].prefix' })]);
-    expect(constructionIssues(() => createTestDaemon(config))).toEqual(result.issues);
+    expect(constructionIssues(() => createTestEngine(config))).toEqual(result.issues);
   });
 
   it('accepts a valid version policy from DaemonConfig and reports it as effective', async () => {
@@ -271,7 +271,7 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     expect(report.effective?.runtimes).toEqual([
       { id: 'codex', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' }, versionPolicy, runtimeEnvironment: { base: 'login-shell' } },
     ]);
-    const daemon = createTestDaemon(config);
+    const daemon = createTestEngine(config);
     expect(daemon.status().config.runtimes[0]).toMatchObject({ id: 'codex', versionPolicy });
   });
 
@@ -283,12 +283,12 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     };
     const config = await bundled(extra);
     expect(checkDaemonConfig(cliInput(config), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE })).toEqual({ ok: false, issues: [issue] });
-    expect(constructionIssues(() => createTestDaemon(config))).toEqual([issue]);
+    expect(constructionIssues(() => createTestEngine(config))).toEqual([issue]);
     // Injected adapters: the key must be one of their ids.
     const injected = await bundled({ toolAuthorization: { default: 'all', byRuntime: { cladue: 'all' } } });
     const adapters = [new StubRuntimeAdapter('claude')];
-    expect(constructionIssues(() => createTestDaemonWithAdapters(injected, adapters))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.cladue' })]);
-    expect(checkDaemonConfig(injected, { source: 'embedded', adapters }).issues).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.cladue' })]);
+    expect(constructionIssues(() => createTestEngineWithAdapters(injected, adapters))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.cladue' })]);
+    expect(checkDaemonConfig(injected, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) }).issues).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.cladue' })]);
   });
 
   it('refuses auto for a runtime without toolAuthorizationAuto (codex), at the field that sets it', async () => {
@@ -299,13 +299,13 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     };
     const defaultConfig = await bundled(fromDefault);
     expect(checkDaemonConfig(cliInput(defaultConfig), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE })).toEqual({ ok: false, issues: [defaultIssue] });
-    expect(constructionIssues(() => createTestDaemon(defaultConfig))).toEqual([defaultIssue]);
+    expect(constructionIssues(() => createTestEngine(defaultConfig))).toEqual([defaultIssue]);
 
     const fromEntry = await bundled({ runtimeAllowlist: ['codex'], toolAuthorization: { default: 'all', byRuntime: { codex: 'auto' } } });
-    expect(constructionIssues(() => createTestDaemon(fromEntry))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.codex' })]);
+    expect(constructionIssues(() => createTestEngine(fromEntry))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.codex' })]);
 
     const injected = await bundled({ toolAuthorization: { default: 'auto' } });
-    expect(constructionIssues(() => createTestDaemonWithAdapters(injected, [new StubRuntimeAdapter('pi')]))).toEqual([expect.objectContaining({
+    expect(constructionIssues(() => createTestEngineWithAdapters(injected, [new StubRuntimeAdapter('pi')]))).toEqual([expect.objectContaining({
       path: 'toolAuthorization.default', message: expect.stringContaining('or do not pass the pi adapter'),
     })]);
   });
@@ -314,33 +314,33 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     const missingAgyAll = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { codex: 'all' } } });
     expect(checkDaemonConfig(cliInput(missingAgyAll), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE }).issues)
       .toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
-    expect(constructionIssues(() => createTestDaemon(missingAgyAll))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
+    expect(constructionIssues(() => createTestEngine(missingAgyAll))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
     const allowed = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { codex: 'all', agy: 'all' } } });
     expect(checkDaemonConfig(cliInput(allowed), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE })).toMatchObject({ ok: true, issues: [] });
-    expect(() => createTestDaemon(allowed)).not.toThrow();
+    expect(() => createTestEngine(allowed)).not.toThrow();
     const keyed = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { codex: 'all' } }, runtimes: { agy: { home: await tmpDir('byok-agy-auth-home-'), resolveKey: async () => 'fixture-key' } } });
-    expect(constructionIssues(() => createTestDaemon(keyed))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
+    expect(constructionIssues(() => createTestEngine(keyed))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
   });
 
   it('rejects duplicate injected adapter ids at construction and preflight', async () => {
     const config = await bundled({});
     const adapters = [new StubRuntimeAdapter('pi'), new StubRuntimeAdapter('pi')];
-    const build = () => createTestDaemonWithAdapters(config, adapters);
+    const build = () => createTestEngineWithAdapters(config, adapters);
     const issues = constructionIssues(build);
     expect(build).toThrow('duplicate adapter descriptor.id: pi');
     expect(issues).toEqual([{
       code: 'invalid_value', path: 'adapters[1].descriptor.id',
       message: 'duplicate adapter descriptor.id: pi',
     }]);
-    expect(checkDaemonConfig(config, { source: 'embedded', adapters })).toEqual({ ok: false, issues });
+    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) })).toEqual({ ok: false, issues });
   });
 
   it('reports the resolved mode of every injected runtime', async () => {
     const config = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { pi: 'all' } } });
     const adapters = [new StubRuntimeAdapter('pi'), new StubRuntimeAdapter('claude', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true, toolAuthorizationAuto: true })];
-    const daemon = createTestDaemonWithAdapters(config, adapters);
+    const daemon = createTestEngineWithAdapters(config, adapters);
     expect(daemon.status().config.toolAuthorization).toEqual({ mode: 'static', byRuntime: { pi: 'all', claude: 'auto' }, localToolApproval: 'host-only' });
-    expect(checkDaemonConfig(config, { source: 'embedded', adapters }).effective).toEqual(daemon.status().config);
+    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) }).effective).toEqual(daemon.status().config);
   });
 
   it('accepts one policy object from a config file and an embedded Host', async () => {
@@ -353,7 +353,7 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
         expect.objectContaining({ code: 'invalid_type', path: 'toolAuthorization' }),
       ]);
     }
-    const daemon = createTestDaemonWithAdapters(await bundled({ toolAuthorization: policy }), [new StubRuntimeAdapter('pi')]);
+    const daemon = createTestEngineWithAdapters(await bundled({ toolAuthorization: policy }), [new StubRuntimeAdapter('pi')]);
     expect(daemon.status().config.toolAuthorization).toEqual({ mode: 'static', byRuntime: { pi: 'all' }, localToolApproval: 'host-only' });
   });
 
@@ -373,9 +373,9 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
   ])('rejects %s at construction with DaemonConfigInvalidError', async (_label, policy, issuePath, code) => {
     const config = await bundled({ agentHome: testAgentHomeConfig(), toolAuthorization: policy as DaemonConfig['toolAuthorization'] });
     const adapters = [new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, toolAuthorizationAuto: true })];
-    const issues = constructionIssues(() => createTestDaemonWithAdapters(config, adapters));
+    const issues = constructionIssues(() => createTestEngineWithAdapters(config, adapters));
     expect(issues).toEqual([expect.objectContaining({ code, path: issuePath })]);
-    const check = checkDaemonConfig(config, { source: 'embedded', adapters });
+    const check = checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) });
     expect(check.ok).toBe(false);
     expect(check.issues).toEqual(issues);
   });
@@ -388,8 +388,8 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     const config = { ...await bundled({}), [key]: undefined };
     const adapters = [new StubRuntimeAdapter('pi')];
     const message = `DaemonConfig.${key} is only supported by createDaemon; ${remedy}`;
-    expect(() => createTestDaemonWithAdapters(config, adapters)).toThrow(new TypeError(message));
-    expect(checkDaemonConfig(config, { source: 'embedded', adapters })).toEqual({
+    expect(() => createTestEngineWithAdapters(config, adapters)).toThrow(new TypeError(message));
+    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) })).toEqual({
       ok: false, issues: [{ code: 'invalid_value', path: key, message }],
     });
   });
@@ -397,8 +397,8 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
   it('checkDaemonConfig accepts injected adapters without the createDaemon-only keys', async () => {
     const config = await bundled({});
     const adapters = [new StubRuntimeAdapter('pi')];
-    expect(() => createTestDaemonWithAdapters(config, adapters)).not.toThrow();
-    expect(checkDaemonConfig(config, { source: 'embedded', adapters })).toEqual(expect.objectContaining({ ok: true, issues: [] }));
+    expect(() => createTestEngineWithAdapters(config, adapters)).not.toThrow();
+    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) })).toEqual(expect.objectContaining({ ok: true, issues: [] }));
   });
 
   it('derives a per-runtime resolver from one policy snapshot', () => {
@@ -457,7 +457,7 @@ describe('daemon construction refuses unknown fields', () => {
   const embedded = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme', serverUrl: 'http://127.0.0.1:1' };
 
   it('refuses a misspelled field with a suggestion', () => {
-    expect(() => createTestDaemonWithAdapters({ ...embedded, stroeDir: '/typo' } as unknown as DaemonConfig, []))
+    expect(() => createTestEngineWithAdapters({ ...embedded, stroeDir: '/typo' } as unknown as DaemonConfig, []))
       .toThrow(new DaemonConfigInvalidError([{ code: 'unknown_field', path: 'stroeDir', message: 'DaemonConfig.stroeDir is not a known field; did you mean "storeDir"?' }]));
   });
 
@@ -465,22 +465,22 @@ describe('daemon construction refuses unknown fields', () => {
     const issue: DaemonConfigIssue = { code: 'unknown_field', path: 'workspaceRoot', message: 'DaemonConfig.workspaceRoot is not a known field' };
     const file = await writeConfig({ productName: 'AiphaBee', productId: 'aiphabee', serverUrl: 'http://127.0.0.1:1', workspaceRoot: '/tmp/ws' });
     expect(() => loadConfig(file)).toThrow(new ConfigError(issue.message));
-    expect(() => createTestDaemonWithAdapters({ ...embedded, workspaceRoot: '/tmp/ws' } as unknown as DaemonConfig, []))
+    expect(() => createTestEngineWithAdapters({ ...embedded, workspaceRoot: '/tmp/ws' } as unknown as DaemonConfig, []))
       .toThrow(new DaemonConfigInvalidError([issue]));
   });
 
   it('refuses the retired overrides.gitWorkspace seam', () => {
-    expect(() => createTestDaemonWithAdapters(embedded as DaemonConfig, [], { gitWorkspace: {} } as never))
+    expect(() => createTestEngineWithAdapters(embedded as DaemonConfig, [], { gitWorkspace: {} } as never))
       .toThrow(new TypeError('overrides.gitWorkspace is not a DaemonOverrides field'));
   });
 
   it('an adapter that declares the durable lane refuses to start without Agent home', () => {
-    expect(() => createTestDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme', serverUrl: 'http://127.0.0.1:1' } as DaemonConfig, [new PiAdapter({ durableLane: true })]))
+    expect(() => createTestEngineWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme', serverUrl: 'http://127.0.0.1:1' } as DaemonConfig, [driverAdapterFromRuntime(new PiAdapter({ durableLane: true }))!]))
       .toThrow(new Error('the pi durable lane requires Agent home'));
   });
 
   it('a wrong JSON type at construction is DaemonConfigInvalidError', () => {
-    expect(() => createTestDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme', serverUrl: 'http://127.0.0.1:1', dangerouslyAllowInsecureRemote: 'yes' } as unknown as DaemonConfig, []))
+    expect(() => createTestEngineWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme', serverUrl: 'http://127.0.0.1:1', dangerouslyAllowInsecureRemote: 'yes' } as unknown as DaemonConfig, []))
       .toThrow(new DaemonConfigInvalidError([{ code: 'invalid_type', path: 'dangerouslyAllowInsecureRemote', message: 'DaemonConfig.dangerouslyAllowInsecureRemote must be boolean, got string' }]));
   });
 });
@@ -504,12 +504,12 @@ describe('effective values', () => {
     });
     expect(validateDaemonConfig(config, { source: 'embedded' }).ok).toBe(true);
     let thrown: unknown;
-    try { createTestDaemonWithAdapters(config, []); } catch (error) { thrown = error; }
+    try { createTestEngineWithAdapters(config, []); } catch (error) { thrown = error; }
     expect(thrown).toBeInstanceOf(AgentEgressPolicyError);
     expect((thrown as AgentEgressPolicyError).issues).toEqual([
       { path: ['activity', 'maxCoalesceMs'], message: expect.any(String) },
     ]);
-    expect(checkDaemonConfig(config, { source: 'embedded', adapters: [] })).toEqual({
+    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: [] })).toEqual({
       ok: false, issues: [{
         code: 'invalid_value', path: 'agentEgress.policy.activity.maxCoalesceMs',
         message: (thrown as AgentEgressPolicyError).issues[0]!.message,
@@ -544,9 +544,9 @@ describe('effective values', () => {
   ])('refuses operational config just as construction does: %j', async (extra) => {
     const config = await embeddedConfig(extra);
     let constructionError: unknown;
-    try { createTestDaemonWithAdapters(config, []); } catch (error) { constructionError = error; }
+    try { createTestEngineWithAdapters(config, []); } catch (error) { constructionError = error; }
     expect(constructionError).toBeInstanceOf(Error);
-    const report = checkDaemonConfig(config, { source: 'embedded', adapters: [] });
+    const report = checkDaemonConfig(config, { source: 'embedded', runtimes: [] });
     expect(report.ok).toBe(false);
     expect(report.effective).toBeUndefined();
     expect(report.issues).toEqual([expect.objectContaining({
@@ -563,10 +563,10 @@ describe('effective values', () => {
     },
   ])('accepts defaults and valid operational bounds with construction parity: %j', async (extra) => {
     const config = await embeddedConfig(extra);
-    const report = checkDaemonConfig(config, { source: 'embedded', adapters: [] });
+    const report = checkDaemonConfig(config, { source: 'embedded', runtimes: [] });
     expect(report.ok).toBe(true);
     expect(report.issues).toEqual([]);
-    const daemon = createTestDaemonWithAdapters(config, []);
+    const daemon = createTestEngineWithAdapters(config, []);
     expect(report.effective).toEqual(daemon.status().config);
     expect(resolveScope).not.toHaveBeenCalled();
     expect(resolveSource).not.toHaveBeenCalled();
@@ -575,9 +575,9 @@ describe('effective values', () => {
   it('Daemon.status().config is the report checkDaemonConfig builds', async () => {
     const config = await embeddedConfig({ agentHome: testAgentHomeConfig() });
     const adapters = [new StubRuntimeAdapter('pi')];
-    const daemon = createTestDaemonWithAdapters(config, adapters);
+    const daemon = createTestEngineWithAdapters(config, adapters);
     const status = daemon.status();
-    expect(status.config).toEqual(checkDaemonConfig(config, { source: 'embedded', adapters }).effective);
+    expect(status.config).toEqual(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) }).effective);
     expect(status.config.runtimes).toEqual([{ id: 'pi', source: 'injected', toolAuthorizationAuto: false }]);
     expect(status.config.directories.agentHomes).toBe(path.join(path.resolve(config.agentHome!.hostStorageRoot), 'agents'));
     expect(status.config.memory.mcp).toBe(status.agentMemoryMcp);
@@ -586,21 +586,21 @@ describe('effective values', () => {
   describe.skipIf(process.platform === 'win32')('#493 execution scratch root and the socket path budget', () => {
     it('keeps scratch beside a short store', async () => {
       const config = await embeddedConfig({ storage: undefined });
-      const { effective } = checkDaemonConfig(config, { source: 'embedded', adapters: [] });
+      const { effective } = checkDaemonConfig(config, { source: 'embedded', runtimes: [] });
       expect(effective?.directories.scratchRoot).toMatchObject({ source: 'store', path: path.join(await fs.realpath(config.storeDir!), 'tmp') });
       expect(effective!.directories.scratchRoot.socketPathBytes).toBeLessThanOrEqual(effective!.directories.scratchRoot.socketPathMaximumBytes!);
     });
 
     it('refuses a default store whose tmp exceeds the runtime Unix socket budget instead of inventing a short root (T37)', async () => {
       const storeDir = path.join(await tmpDir('byok-effective-long-'), 'Library', 'Application Support', 'AiphaBee', 'Local Agent', 'x'.repeat(40));
-      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storeDir, storage: undefined }), { source: 'embedded', adapters: [] });
+      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storeDir, storage: undefined }), { source: 'embedded', runtimes: [] });
       expect(ok).toBe(false);
       expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: 'storage.scratchRoot', message: expect.stringContaining('is too long for runtime Unix sockets') })]);
     });
 
     it('reports an explicit scratch root past the budget as an error at storage.scratchRoot', async () => {
       const scratchRoot = path.join(os.tmpdir(), 'y'.repeat(120));
-      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storage: { scratchRoot } }), { source: 'embedded', adapters: [] });
+      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storage: { scratchRoot } }), { source: 'embedded', runtimes: [] });
       expect(ok).toBe(false);
       expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: 'storage.scratchRoot', message: expect.stringContaining('is too long for runtime Unix sockets') })]);
     });

@@ -7,10 +7,11 @@ import { resolvePiBin } from '../adapters/pi/resolve-bin';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { isSteerNotDeliveredError } from '@byok-sdk/runtime/internal';
-import type { Session } from '@byok-sdk/runtime';
+
 import { baseEnv, createSandbox } from './runtime-contract/contract';
 import { startLoopbackProvider, type LoopbackProvider } from './runtime-contract/loopback';
 import { startPreparedOperation } from './fixtures/prepared-operation';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 // #2299: a user extension can start a Pi run of its own (from `session_start`,
 // a timer or its hooks). A task's turn is only the run its own prompt joined.
@@ -20,7 +21,7 @@ const BOOT = 'BYOK-BOOT-2299';
 const TASK = 'BYOK-TASK-2299';
 const LATER = 'BYOK-LATER-2299';
 const PI_TARGET = { lane: 'auto' } as const;
-type SessionEvent = Session['events'] extends AsyncIterable<infer Event> ? Event : never;
+type SessionEvent = DriverSession['events'] extends AsyncIterable<infer Event> ? Event : never;
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
@@ -73,7 +74,7 @@ function provider(holdExtensionMs = 0, tool?: string) {
 }
 
 /** One turn's events, failing on a turn that never ends. */
-async function turnEvents(session: Session): Promise<SessionEvent[]> {
+async function turnEvents(session: DriverSession): Promise<SessionEvent[]> {
   const events: SessionEvent[] = [];
   const iterator = session.events[Symbol.asyncIterator]();
   const timeout = delay(20_000).then(() => 'timeout' as const);
@@ -87,7 +88,7 @@ async function turnEvents(session: Session): Promise<SessionEvent[]> {
 }
 
 /** The text of one turn. */
-async function turnText(session: Session): Promise<string> {
+async function turnText(session: DriverSession): Promise<string> {
   return (await turnEvents(session)).flatMap(event => event.type === 'progress' ? [event.text] : []).join('');
 }
 

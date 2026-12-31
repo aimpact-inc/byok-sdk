@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { type Service, createService } from '@byok-sdk/platform';
-import { createDaemon } from '../lifecycle/create-daemon.js';
+import { openCliDevice } from '../lifecycle/create-daemon.js';
 import { argValue, ConfigError, hasFlag, loadConfig, positionalArgs, resolveStoreDir } from './config.js';
 import { formatHaltRemedy } from '../diagnostics/format.js';
 import { applyLoginShellEnvironment } from '@byok-sdk/platform';
@@ -263,7 +263,7 @@ async function main(): Promise<void> {
   if (command === 'unpair') {
     const configPath = configPathFrom(rest);
     const config = loadConfig(configPath);
-    const daemon = createDaemon(config);
+    const device = await openCliDevice(config);
     // Finding P1 #2: best-effort — reuses the exact same
     // ServiceDefinition/lifecycle `service.ts`'s own commands build, so
     // "is a service installed/running" is answered from the SAME identity
@@ -282,13 +282,17 @@ async function main(): Promise<void> {
         lifecycle = undefined;
       }
     }
-    return runUnpairCommand(daemon, {
-      confirmed: hasFlag(rest, '--yes'),
-      lifecycle,
-      force: hasFlag(rest, '--force'),
-      storeDir: resolveStoreDir(config),
-      productId: config.productId,
-    });
+    try {
+      return await runUnpairCommand(device, {
+        confirmed: hasFlag(rest, '--yes'),
+        lifecycle,
+        force: hasFlag(rest, '--force'),
+        storeDir: resolveStoreDir(config),
+        productId: config.productId,
+      });
+    } finally {
+      await device.close();
+    }
   }
 
   if (command === 'upgrade') {

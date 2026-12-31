@@ -17,11 +17,11 @@ import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { type Daemon } from '../daemon/create-daemon';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { submitAgentRun, waitForConclusion, waitForTerminal } from './fixtures/agent-run';
 import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestDaemonWithAdapters, toDriverAdapter } from './fixtures/test-device';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const RESETS_AT_SECONDS = 1_792_832_400;
@@ -32,7 +32,7 @@ const withEnv = (env: Record<string, string>, unwrapPiLauncher = false) => ((com
   spawn(command, unwrapPiLauncher ? args.slice(args.indexOf('--') + 1) : args, { ...options, env: { ...options?.env, ...env } })) as typeof spawn;
 
 const ADAPTERS = {
-  agy: () => new AgyAdapter({
+  agy: () => toDriverAdapter(new AgyAdapter({
     resolveBin: () => ({ command: fixture('fake-acp-agent.mjs'), source: 'path' }),
     runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
     spawnFn: withEnv({
@@ -41,23 +41,23 @@ const ADAPTERS = {
       FAKE_ACP_OPEN_ERROR_CODE: '-32603',
       FAKE_ACP_OPEN_ERROR_MESSAGE: AGY_WORKER_EXIT_MESSAGE,
     }),
-  }),
-  claude: () => new ClaudeAdapter({
+  })),
+  claude: () => toDriverAdapter(new ClaudeAdapter({
     resolveBin: () => ({ command: fixture('fake-claude.mjs'), source: 'path' }),
     spawnFn: withEnv({ FAKE_CLAUDE_FAILURES: JSON.stringify([
       { rateLimit: { status: 'rejected', resetsAt: RESETS_AT_SECONDS, rateLimitType: 'five_hour' }, error: 'rate_limit', status: 429 },
     ]) }),
-  }),
-  codex: () => new CodexAdapter({
+  })),
+  codex: () => toDriverAdapter(new CodexAdapter({
     resolveBin: () => ({ command: fixture('fake-codex.mjs'), source: 'path' }),
     spawnFn: withEnv({ FAKE_CODEX_TURN_FAILS: '1', FAKE_CODEX_FAIL_MESSAGE: 'Rate limit reached', FAKE_CODEX_ERROR_INFO: '"rateLimitExceeded"' }),
-  }),
-  pi: (root: string, providerError = '429 You exceeded your current quota') => new PiAdapter({
+  })),
+  pi: (root: string, providerError = '429 You exceeded your current quota') => toDriverAdapter(new PiAdapter({
     resolveBin: () => ({ command: fixture('fake-pi.mjs'), source: 'env' }),
     byokLauncher: { command: fixture('fake-pi.mjs'), profileDbPath: path.join(root, 'profiles.db'), sessionDir: path.join(root, 'sessions') },
     validateProviderProfileBinding: async () => {},
     spawnFn: withEnv({ FAKE_PI_AUTO_RETRY_FAIL: '1', FAKE_PI_AUTO_RETRY_FINAL_ERROR: providerError }, true),
-  }),
+  })),
 } satisfies Record<string, (root: string) => RuntimeAdapter>;
 
 let real: RealServerHandle | undefined;

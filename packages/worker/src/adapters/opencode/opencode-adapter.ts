@@ -11,17 +11,26 @@ import type { RuntimeInputOptions } from '@byok-sdk/runtime';
 import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import type { AcpRecord } from '../acp-types.js';
 import {
+  type Descriptor,
+  type Found,
+  type Launch,
   type Runtime,
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, isMcpHttpServerConfig, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
+import {
+  descriptorFromDriver,
+  foundFromDetectResult,
+  startDriverSession,
+  type DriverDescriptor,
+  type DriverDetectResult,
+  type DriverSession,
+} from '../runtime-session.js';
 import {
   resolveRuntimeVersionPolicy,
   runtimeVersionDetectionFields,
@@ -64,7 +73,7 @@ const authority = (reason: string) => new RuntimeExecutionFailure({ phase: 'star
 const infrastructure = (reason: string) => new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason });
 
 /** Native OpenCode ACP, addressed through harnessId `opencode`; never touches user configuration or login storage. */
-export class OpenCodeAdapter implements RuntimeAdapter {
+export class OpenCodeAdapter implements Runtime {
   #runtimeReaders?: Promise<(options: RuntimeListModelsOptions) => Promise<RuntimeModelCatalog>>;
 
   private get readers() {
@@ -92,7 +101,7 @@ export class OpenCodeAdapter implements RuntimeAdapter {
     this.options = { ...options, ...(models === undefined ? {} : { models: Object.freeze([...models]) }), maxRetainedBytes, interruptTimeoutMs };
   }
 
-  get descriptor() {
+  get driverDescriptor(): DriverDescriptor {
     return freezeRuntimeAdapterDescriptor({ id: 'opencode',
       selectionModes: this.options.models === undefined ? ['adapter-model'] : ['device-default', 'adapter-model'],
       ...(this.options.models === undefined ? {} : { defaultModelModes: ['adapter-model'] }),
@@ -103,30 +112,35 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       ...(this.policy === undefined ? {} : { versionPolicy: this.policy }),
     });
   }
-  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
-  toRuntime(): Runtime {
-    return runtimeFromAdapter(this, {
-      descriptorOverrides: {
-        toolGate: false,
-        providerKey: false,
-        instructions: true,
-        fileScope: false,
-        readOnly: false,
-        provider: false,
-        usagePerRequest: false,
-        subscription: false,
-        images: false,
-        skills: false,
-        search: false,
-        prepareInput: false,
-        onlyWithoutAsking: true,
-      },
+  descriptor(): Descriptor {
+    return descriptorFromDriver(this.driverDescriptor, {
+      toolGate: false,
+      providerKey: false,
+      instructions: true,
+      fileScope: false,
+      readOnly: false,
+      provider: false,
+      usagePerRequest: false,
+      subscription: false,
+      images: false,
+      skills: false,
+      search: false,
+      prepareInput: false,
+      onlyWithoutAsking: true,
     });
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return foundFromDetectResult('opencode', await this.detect(launch.signal), launch.executable);
+  }
+
+  start(launch: Launch, signal?: AbortSignal): Promise<Session> {
+    return startDriverSession(this, launch, signal);
   }
 
   runtimeEnvironment() { return buildRuntimeEnvironment(this.environment); }
 
-  private async probe(signal?: AbortSignal): Promise<{ detected: RuntimeDetectResult; command?: string; version?: string }> {
+  private async probeInstallation(signal?: AbortSignal): Promise<{ detected: DriverDetectResult; command?: string; version?: string }> {
     signal?.throwIfAborted();
     try {
       const env = withoutProviderCredentials((await this.runtimeEnvironment()).env);
@@ -151,7 +165,7 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       return { detected: classifyDetectError(error) };
     }
   }
-  async detect(signal?: AbortSignal): Promise<RuntimeDetectResult> { return (await this.probe(signal)).detected; }
+  async detect(signal?: AbortSignal): Promise<DriverDetectResult> { return (await this.probeInstallation(signal)).detected; }
 
   async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
     const { target, effort } = input.offer;
@@ -182,7 +196,7 @@ export class OpenCodeAdapter implements RuntimeAdapter {
     }
     input.signal?.throwIfAborted();
     const verified = await verifyAdapterDetection<{ command: string; version: string }>(
-      this, input.detected, async () => (await this.probe(input.signal)).detected, 'opencode', 'kind',
+      this, input.detected, async () => (await this.probeInstallation(input.signal)).detected, 'opencode', 'kind',
     );
     if (!verified.ok) return verified.rejection;
     const { value: { command, version }, detected: { executableSource, versionVerdict } } = verified;
@@ -194,12 +208,12 @@ export class OpenCodeAdapter implements RuntimeAdapter {
         if (actual?.mode !== selection?.mode || (actual?.mode === 'adapter-model' && actual.modelId !== modelId) || start.manifest.effort !== effort) {
           throw authority('prepared OpenCode operation received a manifest with different runtime selection');
         }
-        return this.start(start, command, version, models, effort);
+        return this.startDriver(start, command, version, models, effort);
       } },
     };
   }
 
-  private async start(input: RuntimeOperationStartInput, command: string, version: string, models: readonly string[], effort: string | undefined): Promise<Session> {
+  private async startDriver(input: RuntimeOperationStartInput, command: string, version: string, models: readonly string[], effort: string | undefined): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string') throw authority('opencode requires a resolved instruction');
     if (!input.manifest.cwd) throw authority('opencode requires a sealed cwd');
     if (version.startsWith('2.') && input.manifest.homeAccess === 'memory-reader')

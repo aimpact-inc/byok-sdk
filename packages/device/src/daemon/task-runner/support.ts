@@ -38,12 +38,7 @@ import {
   TERMINAL_INFERENCE_USAGE_MAX_TOKENS,
 } from '@byok-sdk/wire/internal';
 import type { ExecutionTarget, HarnessSelection } from '@byok-sdk/runtime';
-import type {
-  RuntimeAdapter,
-  RuntimeAdapterDescriptor,
-  RuntimeDetectResult,
-  Session,
-} from '@byok-sdk/runtime';
+import type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeDetectResult, DriverSession as Session } from '@byok-sdk/runtime/internal';
 import type { RuntimeUnavailableAdmission } from '@byok-sdk/runtime/internal';
 import { type AgentHomeExecutionBinding, type AgentRef, validateAgentRef } from '../../agent-home.js';
 import type { AgentHomeAccessMode, AgentHomeMemoryDigest } from '../../agent-home-readers.js';

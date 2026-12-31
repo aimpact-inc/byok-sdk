@@ -9,7 +9,8 @@ import {
 } from '@byok-sdk/runtime/internal';
 import { type ToolAuthorizationMode } from '@byok-sdk/runtime';
 import { toolAuthorizationMode } from '@byok-sdk/runtime/internal';
-import type { RuntimeAdapter, RuntimeVersionPolicy, SkillRegistryStatus } from '@byok-sdk/runtime';
+import type { RuntimeVersionPolicy, SkillRegistryStatus } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { serviceLogDir } from '../host-layout.js';
 import { scratchRootSocketBudget } from '@byok-sdk/platform/internal';
 import { SkillRegistry } from '../skill-registry.js';

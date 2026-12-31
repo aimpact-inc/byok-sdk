@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
+import { statSync } from 'node:fs';
 import {
-  type Daemon,
-  SkillRegistry,
-  SkillRegistryError,
-  type SkillRegistryErrorCode,
-  SkillRevisionConflictError,
+  type DeviceStatus,
+  type OpenedDevice,
+  SkillError,
+  type SkillErrorCode,
+  Skills,
 } from '@byok-sdk/device';
 import type { SkillEntryStatus, SkillRegistryStatus, SkillSource } from '@byok-sdk/runtime';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/wire';
@@ -17,7 +18,7 @@ import type { PluginEntrySource, SkillFolderParams, BrokenSkill, RemoveSkillPara
 /** Reserved skill id for the Host's per-offer Cloudflare CLI binding (ADR-058 D1). */
 export const CLOUDFLARE_CLI_SKILL_ID = 'cloudflare-cli';
 
-export type SkillsDaemon = Pick<Daemon, 'reloadSkills'> & { status(): Pick<ReturnType<Daemon['status']>, 'skills'> };
+export type SkillsDaemon = Pick<OpenedDevice, 'reloadSkills'> & { status(): Pick<DeviceStatus, 'skills'> };
 type SkillsStore = ReturnType<typeof skillsStore>;
 
 export interface SkillsUsePolicy {
@@ -80,14 +81,47 @@ function stripSkillOwner(file: string, id: string, entry: unknown): { readonly s
   return { sdkSource: rest, owner };
 }
 
+type SkillRegistryErrorCode = SkillErrorCode | string;
+const isSkillRegistryError = (error: unknown): error is { readonly name: string; readonly code: string; readonly skillId?: string; readonly message: string } =>
+  error instanceof SkillError || (error instanceof Error && error.name === 'SkillRegistryError' && 'code' in error);
+const isSkillRevisionConflict = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'SkillRevisionConflictError';
+
 function probeSingleSkillFolder(id: string, source: unknown): SkillEntryStatus['source'] {
   // A network share is not a local folder, and probing it can contact the server.
   if (hasNetworkPathPrefix(source)) {
-    throw new SkillRegistryError('path_unsafe', 'Choose a local skill folder.', { skillId: id });
+    throw new SkillError('unsafe_path', 'Choose a local skill folder.', { skillId: id });
   }
-  const entry = new SkillRegistry({ [id]: source as SkillSource }).snapshot().skills.get(id)!;
-  if (entry.sourceKind !== 'directory') {
-    throw new SkillRegistryError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.', { skillId: id });
+  const sourcePath = isRecord(source) && typeof source.path === 'string' ? source.path : '';
+  if (sourcePath === '') {
+    throw new SkillChangeError('invalid_config', `Skill ${JSON.stringify(id)} must specify a local folder path`);
+  }
+  try {
+    if (!statSync(sourcePath).isDirectory()) {
+      throw new SkillError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.', { skillId: id });
+    }
+  } catch (error) {
+    if (error instanceof SkillError) throw error;
+    if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+      throw new SkillChangeError('path_not_found', `Skill folder ${JSON.stringify(sourcePath)} does not exist`);
+    }
+  }
+  const lib = new Skills();
+  try {
+    lib.pin(id, sourcePath);
+  } catch (error) {
+    if (error instanceof SkillError && error.code === 'io'
+      && (error.cause as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+      throw new SkillChangeError('path_not_found', error.message);
+    }
+    if (error instanceof SkillError && error.code === 'missing_entry') {
+      throw new SkillChangeError('entry_missing', error.message);
+    }
+    throw error;
+  }
+  const entry = lib.snapshot().get(id as never);
+  if (entry === undefined || entry.sourceKind !== 'directory') {
+    throw new SkillError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.', { skillId: id });
   }
   return entry.source;
 }
@@ -117,8 +151,16 @@ function probeLibrary(
     try {
       verified.push([id, probeSingleSkillFolder(id, sdkSource)]);
     } catch (error) {
-      if (!(error instanceof SkillRegistryError)) throw error;
-      const status = probeFailure[error.code];
+      if (error instanceof SkillChangeError) {
+        const status = (probeFailure as Record<string, 'damaged' | 'missing' | 'invalid' | 'unexpected'>)[error.code] ?? 'invalid';
+        if (status === 'unexpected') throw error;
+        if (id === changedId) throw error;
+        if (status === 'damaged') throw new SkillsDamagedError(file, error.message, error);
+        broken.push({ id, status, code: error.code, message: error.message });
+        continue;
+      }
+      if (!isSkillRegistryError(error)) throw error;
+      const status = (probeFailure as Record<string, 'damaged' | 'missing' | 'invalid' | 'unexpected'>)[error.code] ?? 'invalid';
       if (status === 'unexpected') throw error;
       if (id === changedId) throw new SkillChangeError(error.code, error.message);
       if (status === 'damaged') throw new SkillsDamagedError(file, error.message, error);
@@ -260,7 +302,7 @@ export class SkillsController {
   probePluginSkill(id: string, dir: string): { readonly ok: true } | { readonly ok: false; readonly code: SkillRegistryErrorCode; readonly message: string } {
     if (id === CLOUDFLARE_CLI_SKILL_ID) return { ok: false, code: 'invalid_skill_id', message: `Skill ${JSON.stringify(id)} uses an id that this app reserves` };
     try { probeSingleSkillFolder(id, { path: dir }); return { ok: true }; }
-    catch (error) { if (error instanceof SkillRegistryError) return { ok: false, code: error.code, message: error.message }; throw error; }
+    catch (error) { if (isSkillRegistryError(error)) return { ok: false, code: error.code, message: error.message }; throw error; }
   }
 
   async runningUsersOfLocked(ids: readonly string[]): Promise<SkillBot[]> {
@@ -384,8 +426,8 @@ export class SkillsController {
     try {
       receipt = this.daemon.reloadSkills(candidate.verified, sdkRevision);
     } catch (error) {
-      if (error instanceof SkillRevisionConflictError) return revisionConflict;
-      if ('id' in operation && error instanceof SkillRegistryError && error.skillId === operation.id) {
+      if (isSkillRevisionConflict(error)) return revisionConflict;
+      if ('id' in operation && isSkillRegistryError(error) && error.skillId === operation.id) {
         return { ok: false, code: error.code, message: error.message };
       }
       throw error;

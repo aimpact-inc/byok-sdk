@@ -423,7 +423,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
   // the write folders in Host order; the adapter picks its cwd among them.
   it('admits agy reader folders in Host order: Git or not, below a Git root, and read folders passed nowhere', async () => {
     const agy = new StubRuntimeAdapter('agy');
-    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
+    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().driverDescriptor });
     const root = await fs.realpath(await temp('byok-agy-resource-'));
     const plain = path.join(root, 'plain notes');
     const repo = path.join(root, 'source repo');
@@ -466,7 +466,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     ['a read folder added', ['a'], ['a', 'uploads'], 'resumes'],
   ] as const)('an agy reader resume with %s (folders %j, then %j) %s', async (_name, before, after, outcome) => {
     const agy = new StubRuntimeAdapter('agy');
-    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
+    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().driverDescriptor });
     const root = await fs.realpath(await temp('byok-agy-resume-cwd-'));
     const folders = {
       a: { path: path.join(root, 'repo a'), access: 'write' },
@@ -594,7 +594,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
   it('declines agy before the claim without the consent of the user, a prompt-only coordinator too, and runs it with that consent', async () => {
     const agy = new StubRuntimeAdapter('agy');
     Object.defineProperty(agy, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'prompt-only' }),
+      value: freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'prompt-only' }),
     });
     let consent = false;
     await start({ runWithoutAsking: () => consent }, undefined, [agy]);

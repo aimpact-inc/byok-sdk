@@ -160,7 +160,7 @@ const __executionScratch = await testExecutionScratch();
     });
     const prepared = await adapter.prepare({
       offer: { instruction: 'recall the current memory', target: { lane: 'auto' } },
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [],
     });
     if (prepared.kind === 'reject') throw new Error(prepared.reason);
@@ -186,7 +186,7 @@ const __executionScratch = await testExecutionScratch();
       agentMemory: 'read',
       taskId: 'prepared-memory-runtime-task',
       runtimeId: 'pi',
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [], requiredSkillIds: [],
       workspace: { workspaceDir: workspace },
       forwardedEnvironmentNames: [],

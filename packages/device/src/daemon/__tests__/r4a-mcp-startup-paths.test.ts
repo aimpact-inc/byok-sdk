@@ -19,14 +19,8 @@ import { freshTestAgentRef, testAgentHomeDeps } from '../../__tests__/fixtures/t
 import { advertiseEveryDeviceFlag } from '../../__tests__/support/advertised-capabilities.js';
 import { McpStdioClient } from '@byok-sdk/runtime/internal';
 import { startMcpLoopbackGateway, type McpLoopbackGateway } from '../../mcp/loopback-gateway.js';
-import {
-  type McpRemoteClient,
-  type McpServerConfig,
-  type McpToolsetConnection,
-  type RuntimeAdapter,
-  type RuntimeDetectResult,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { type McpRemoteClient, type McpServerConfig, type McpToolsetConnection, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapter, RuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import { ApprovalRegistry } from '../approvals.js';
 import { TaskRunner } from '../task-runner.js';
 import type { TaskRunnerDeps } from '../task-runner/deps.js';

@@ -28,14 +28,8 @@ import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps, resumeSession } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
-import {
-  type RuntimeAdapter,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeCapabilities,
-  type RuntimeOperationStartInput,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeCapabilities, type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { type ToolAuthorizationDecision, type ToolReminder } from '@byok-sdk/runtime';
 import {
   type ToolAuthorizationResolver,

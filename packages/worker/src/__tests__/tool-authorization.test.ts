@@ -3,11 +3,12 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { type ToolAuthorizationReason, type ToolCall } from '@byok-sdk/runtime';
+import { type ToolAuthorizationReason } from '@byok-sdk/runtime';
 import {
   classifyToolCall,
   createAutoToolAuthorizationGate,
   parseToolAuthorizationPolicy,
+  type ToolAuthorizationCall,
 } from '@byok-sdk/runtime/internal';
 import {
   type ToolAuthorizationRules,
@@ -198,7 +199,6 @@ describe('deterministic tool rules in the single classifier', () => {
     expect(classify({ path: '../a.txt' }, { alwaysAsk: [{ id: 'parent', match: { pathGlob: resolve(WORKSPACE, '../a.txt') } }] }, 'read').authorization).toEqual({ source: 'rule', ruleIds: ['parent'] });
   });
 
-
   it.each([';', '&', '|', '<', '>', '\n', '\r', '`', '$(', '${'])('F1: shell structure %j disqualifies even a tool-only allow without disabling ask', structure => {
     const command = `git push origin main ${structure} marker`;
     const allowWithoutAsking = [{ id: 'all-shell', match: { toolName: 'bash' } }];
@@ -378,7 +378,7 @@ describe('high-risk classifier', () => {
 });
 
 describe('auto gate', () => {
-  const call: ToolCall = { toolCallId: 't', toolName: 'bash', input: { command: 'rm -rf dist' }, cwd: WORKSPACE };
+  const call: ToolAuthorizationCall = { toolCallId: 't', toolName: 'bash', input: { command: 'rm -rf dist' }, cwd: WORKSPACE };
 
   it('allows normal calls without asking and maps the user decision for high-risk ones', async () => {
     const asked: string[] = [];
@@ -465,7 +465,7 @@ describe('auto gate', () => {
   it('uses exact admitted MCP identities and discards a caller-supplied identity', async () => {
     const requestAuthorization = vi.fn(async () => ({ approved: false }));
     const rules: ToolAuthorizationRules = { alwaysAsk: [{ id: 'ask-delete', match: { mcpServer: 'sales__team', mcpTool: 'delete_*' } }] };
-    const mcpCall: ToolCall = { ...call, toolName: 'arbitrary__native__name', input: {}, mcp: { server: 'sales__team', tool: 'delete_record' } };
+    const mcpCall: ToolAuthorizationCall = { ...call, toolName: 'arbitrary__native__name', input: {}, mcp: { server: 'sales__team', tool: 'delete_record' } };
     const unadmitted = createAutoToolAuthorizationGate({ workspace: WORKSPACE, timeoutMs: 1_000, rules, requestAuthorization });
     await expect(unadmitted.authorize(mcpCall)).resolves.toEqual({ decision: 'allow', authorization: BUILT_IN });
     expect(requestAuthorization).not.toHaveBeenCalled();
@@ -570,5 +570,5 @@ describe('loopback IPC', () => {
     }
     await expect(requestToolAuthorization(ipc.config, { ...call(), input: { command: 'ls' } })).resolves.toMatchObject({ code: 'tool_authorization_unavailable' });
   });
-  function call(): ToolCall { return { toolCallId: 't', toolName: 'bash', input: { command: 'rm -rf dist' }, cwd: WORKSPACE }; }
+  function call(): ToolAuthorizationCall { return { toolCallId: 't', toolName: 'bash', input: { command: 'rm -rf dist' }, cwd: WORKSPACE }; }
 });

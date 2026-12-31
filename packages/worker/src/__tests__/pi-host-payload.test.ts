@@ -369,7 +369,7 @@ if (process.argv[2] !== 'task') {
       ...(input.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: input.nativeAssetRoot }) });
     report.stage = 'detect'; report.detect = await adapter.detect();
     report.stage = 'prepare';
-    const prepared = await adapter.prepare({ offer: { target: { lane: 'auto' }, instruction: input.instruction }, descriptor: adapter.descriptor,
+    const prepared = await adapter.prepare({ offer: { target: { lane: 'auto' }, instruction: input.instruction }, descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [], requiredSkillIds: [], mcpServers: {}, mcpToolsetTools: {} });
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch=await sdk.createExecutionScratch({root:input.scratchRoot});
@@ -382,7 +382,7 @@ if (process.argv[2] !== 'task') {
     report.stage = 'start'; report.gateCalls = [];
     // The auto gate's IPC reaches every native Pi subagent child through its required gate extension.
     const toolAuthorization = { timeoutMs: 10000, authorize: async call => { report.gateCalls.push({ toolName: call.toolName, nativeAgentId: call.nativeAgentId }); return { decision: 'allow' }; } };
-    const manifest = sdk.sealRuntimeOperationManifest({ taskId: 'host-payload', runtimeId: 'pi', descriptor: adapter.descriptor,
+    const manifest = sdk.sealRuntimeOperationManifest({ taskId: 'host-payload', runtimeId: 'pi', descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: input.cwd }, forwardedEnvironmentNames: Object.keys(runtime.env).sort() });
     const session = await prepared.operation.start({ scratch, kind: 'instruction', instruction: input.instruction, manifest, runtimeLaunch: runtime,
       env: runtime.env, mcpEnv: { PATH: input.env.PATH }, mcpServers: {}, mcpToolsetTools: {}, toolAuthorization });

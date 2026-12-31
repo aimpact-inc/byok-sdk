@@ -12,7 +12,7 @@
 // A `user` scope service needs the Host's own stop program; this App's is its
 // `stop-daemon` action. After `uninstall`, `clear-enrollment` removes the
 // store's device enrollment from this account's OS credential set with
-// clearDeviceEnrollment and prints the status read back; the store directory
+// DeviceRoot.open + forget and prints the status read back; the store directory
 // stays.
 //
 //   node app-installer.ts <install|stop|start|recover|uninstall|status|stop-daemon|clear-enrollment> --config <path> --install-root <dir>
@@ -28,12 +28,17 @@ import {
   createServiceInstallation,
 } from '@byok-sdk/cli';
 import {
-  type DaemonConfig,
-  DeviceEnrollmentClearError,
-  clearDeviceEnrollment,
-  readDeviceEnrollmentStatus,
+  type DeviceEngineOptions,
+  DeviceCredentialStore,
+  DeviceRoot,
+  HomeError,
+  IdentityError,
+  forget,
+  stored,
 } from '@byok-sdk/device';
 import type { ServiceWindowsOptions } from '@byok-sdk/platform';
+
+type AppInstallerConfig = Pick<DeviceEngineOptions, 'productId' | 'productName' | 'storeDir' | 'branding' | 'nativeAssetRoot'>;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -46,7 +51,7 @@ const [action] = positionals;
 if (values.config === undefined || values['install-root'] === undefined) throw new Error('--config and --install-root are required');
 
 const configPath = path.resolve(values.config);
-const config = JSON.parse(readFileSync(configPath, 'utf8')) as Pick<DaemonConfig, 'productId' | 'productName' | 'storeDir' | 'branding' | 'nativeAssetRoot'>;
+const config = JSON.parse(readFileSync(configPath, 'utf8')) as AppInstallerConfig;
 
 /**
  * The `user` scope service's stop program: ends the daemon that owns the
@@ -78,17 +83,30 @@ if (action === 'stop-daemon') {
 
 if (action === 'clear-enrollment') {
   const { storeDir } = agentServiceDefinition({ config, configPath, agentBin: 'byok-agent.mjs', owner: 'app' });
-  const enrollment = {
-    productId: config.productId, storeDir, ...(config.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: config.nativeAssetRoot }),
-  };
+  const credentials = new DeviceCredentialStore({
+    productId: config.productId,
+    storeDir,
+    ...(config.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: config.nativeAssetRoot }),
+  });
+  let root: DeviceRoot | undefined;
   try {
-    await clearDeviceEnrollment(enrollment);
-    console.log(JSON.stringify(await readDeviceEnrollmentStatus(enrollment)));
+    root = await DeviceRoot.open(storeDir);
+    await forget(root, config.productId, credentials);
+    const status = await stored({ origin: '', productId: config.productId, rootPath: storeDir, credentials });
+    console.log(JSON.stringify({ state: status.paired === undefined ? 'unpaired' : 'paired' }));
   } catch (error) {
     // A live owner of the store or another store's enrollment is an answer for the App's user.
-    if (!(error instanceof DeviceEnrollmentClearError) || error.code === 'clear_failed') throw error;
-    console.log(JSON.stringify({ error: error.code }));
-    process.exit(3);
+    if (error instanceof HomeError && error.code === 'busy') {
+      console.log(JSON.stringify({ error: 'store_owned' }));
+      process.exit(3);
+    }
+    if (error instanceof IdentityError && error.code === 'installed_elsewhere') {
+      console.log(JSON.stringify({ error: 'store_not_bound' }));
+      process.exit(3);
+    }
+    throw error;
+  } finally {
+    await root?.close();
   }
   process.exit(0);
 }

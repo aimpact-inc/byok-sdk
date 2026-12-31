@@ -14,11 +14,8 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
-import {
-  type RuntimeAdapterDescriptor,
-  type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapterDescriptor, DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { testScratchOwner, reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
@@ -181,13 +178,13 @@ describe('AgentMessageDraftPublisher', () => {
   });
 
   it('maps Pi opt-in and explicit false, and maps the Claude and Codex opt-in', () => {
-    expect(toRuntimeInfoCapabilities(new PiAdapter().descriptor.capabilities).messageDraft).toBe(true);
+    expect(toRuntimeInfoCapabilities(new PiAdapter().driverDescriptor.capabilities).messageDraft).toBe(true);
     expect(toRuntimeInfoCapabilities({ steer: false, resume: false, approvalInteractive: false, messageDraft: false }).messageDraft).toBe(false);
     const claude = new ClaudeAdapter();
-    expect(claude.descriptor.progressMessageBoundary).toBe('session');
+    expect(claude.driverDescriptor.progressMessageBoundary).toBe('session');
     for (const adapter of [claude, new CodexAdapter()]) {
-      expect(adapter.descriptor.capabilities.messageDraft).toBe(true);
-      expect(toRuntimeInfoCapabilities(adapter.descriptor.capabilities).messageDraft).toBe(true);
+      expect(adapter.driverDescriptor.capabilities.messageDraft).toBe(true);
+      expect(toRuntimeInfoCapabilities(adapter.driverDescriptor.capabilities).messageDraft).toBe(true);
     }
   });
 });

@@ -37,10 +37,10 @@ it('runs submit, status and list against the real daemon, and frees the slot at 
   const retry = await call(client, 'byok_task_submit', args);
   expect(retry.value).toEqual({ taskId, state: expect.any(String), deduplicated: true });
 
-  const session = await host.runtime.session(`${taskId}.1`);
-  expect(host.runtime.offers).toEqual([expect.objectContaining({ instruction: 'Write the answer.', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } })]);
+  const session = await host.runtime.session('Write the answer.');
+  expect(host.runtime.starts).toEqual([expect.objectContaining({ instructions: expect.stringContaining('Write the answer.') })]);
   expect((await call(client, 'byok_whoami')).value.quota.now).toMatchObject({ runningTasks: 1, remainingSubmits: 59 });
-  session.emit({ type: 'progress', text: 'The answer' }); session.emit({ type: 'turn_end' });
+  session.emit({ kind: 'text', delta: 'The answer' }); session.emit({ kind: 'turn_ended', end: { kind: 'completed' } });
   const outcome = await until(client, taskId, state => state === 'Complete');
   expect(outcome).toEqual({ taskId, state: 'Complete', finalMessage: 'The answer', artifacts: [] });
   expect((await call(client, 'byok_whoami')).value.quota.now).toMatchObject({ runningTasks: 0, remainingSubmits: 59 });
@@ -48,7 +48,7 @@ it('runs submit, status and list against the real daemon, and frees the slot at 
 
   // A retry after the end reads the task back. It does not start it again.
   expect((await call(client, 'byok_task_submit', args)).value).toEqual({ taskId, state: 'Complete', deduplicated: true });
-  expect(host.runtime.offers).toHaveLength(1);
+  expect(host.runtime.starts).toHaveLength(1);
 });
 
 it('cancels a running task on the real daemon, and a repeated cancel keeps the final state', async () => {
@@ -56,7 +56,7 @@ it('cancels a running task on the real daemon, and a repeated cancel keeps the f
   const key = await host.ledger.issueKey({ label: 'Bot A', scopes, deviceIds: [host.deviceId], runtimes: ['pi'], agentRef: AGENT });
   const client = await connect(host, key.token);
   const { taskId } = (await call(client, 'byok_task_submit', { runtime: 'pi', instruction: 'Run until cancelled.', clientRequestId: 'cancel-1' })).value;
-  const session = await host.runtime.session(`${taskId}.1`);
+  const session = await host.runtime.session('Run until cancelled.');
   await until(client, taskId, state => state === 'Running');
 
   // A wait with no state change ends at its deadline and reports the unchanged state.
@@ -92,7 +92,7 @@ it('refuses bad or ungranted submits before admission, and hides foreign tasks',
   expect(await refused(client, 'byok_task_submit', { runtime: 'pi', instruction: 'x', extra: true })).toBe('invalid_input');
   expect(await refused(await connect(host, offline.token), 'byok_task_submit', { runtime: 'pi', instruction: 'x' })).toBe('unavailable');
   expect((await call(client, 'byok_whoami')).value.quota.now).toMatchObject({ runningTasks: 0, remainingSubmits: 60 });
-  expect(host.runtime.offers).toHaveLength(0);
+  expect(host.runtime.starts).toHaveLength(0);
   for (const blobBaseUrl of ['http://bot.example', 'https://bot.example/sdk', 'not a url']) {
     expect(() => createTaskTools({ host: host.host, ledger: host.ledger, egressPolicy: policy, blobBaseUrl })).toThrow(TypeError);
   }

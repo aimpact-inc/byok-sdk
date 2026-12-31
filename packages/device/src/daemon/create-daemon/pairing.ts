@@ -256,7 +256,7 @@ export async function unpair(daemonScope: DaemonScope): Promise<void> {
 export async function unpairUnderLease(daemonScope: DaemonScope): Promise<void> {
   const {
     runShutdownSequence, storeDir, daemonState, memberRecords, store, buildAuthManager, cursorStore,
-    config, observer,
+    config, observer, sharedOwnerLease,
   } = daemonScope;
   // The outer lifecycle slot prevents pair/start/control shutdown from
   // entering while teardown and destructive credential cleanup span two
@@ -264,10 +264,9 @@ export async function unpairUnderLease(daemonScope: DaemonScope): Promise<void> 
   await runShutdownSequence('operator');
   // Teardown stopped the auth manager; unpair still reads the identity it removes.
   daemonState.auth.resume();
-  // stop() releases only after every daemon writer settles. Reacquire before
-  // destructive identity cleanup; if another daemon won the gap, fail
-  // closed rather than clearing state under it.
-  const cleanupLease = await acquireDaemonOwner(storeDir, 'daemon');
+  // When `openDevice` holds the root owner lease, keep it borrowed instead of
+  // releasing and reacquiring against our own lock.
+  const cleanupLease = sharedOwnerLease ?? await acquireDaemonOwner(storeDir, 'daemon');
   try {
     // The identity being removed is read under the same lease as both the
     // device and cursor mutations. A pair that wins stop()'s release gap is
@@ -283,7 +282,7 @@ export async function unpairUnderLease(daemonScope: DaemonScope): Promise<void> 
     });
     if (current) await cursorStore.clear(config.serverUrl, current.deviceId);
   } finally {
-    await cleanupLease.release();
+    if (sharedOwnerLease === undefined) await cleanupLease.release();
   }
   observer.noteUnpaired();
 }

@@ -1,4 +1,4 @@
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
 import { createDeviceCredentialStore } from '@byok-sdk/device/internal';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
@@ -37,7 +37,7 @@ export interface StatusDeps {
  * not reachable, one line says so and the persisted view above stands on
  * its own, exactly as before this feature existed.
  */
-export async function runStatusCommand(config: DaemonConfig, deps: StatusDeps = {}): Promise<void> {
+export async function runStatusCommand(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, deps: StatusDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const storeDir = resolveStoreDir(config);
   const connectControl = deps.connectControl ?? connectControlClient;

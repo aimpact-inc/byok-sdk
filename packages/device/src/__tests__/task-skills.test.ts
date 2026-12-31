@@ -14,10 +14,12 @@ import type { PiRpcHostConfig } from '../../../worker/src/bin/pi-rpc-host.js';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { adaptDaemonOfferOptions } from '../daemon/cloudflare-cli-offer';
 import type { DaemonConfig } from '../daemon/create-daemon';
+import type { Runtime } from '@byok-sdk/runtime';
+import { toDriverAdapter } from './fixtures/test-device';
 import { SkillRegistry } from '../daemon/skill-registry';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { acceptClaimSettlement, testHarnesses, testIngressBudget } from './fixtures/activity-ingress';
 import { testScratchOwner, testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
@@ -86,7 +88,7 @@ function capturingPi(launches: PiLaunch[]) {
     }) as typeof spawn,
   });
   vi.spyOn(pi, 'detect').mockResolvedValue({ kind: 'available' });
-  return pi;
+  return toDriverAdapter(pi);
 }
 
 describe('TaskRunner task-scoped skills', () => {
@@ -178,7 +180,7 @@ describe('TaskRunner task-scoped skills', () => {
   });
 
   it('declines an unknown skill before claim', async () => {
-    const fixture = runnerFor([new PiAdapter()], new SkillRegistry());
+    const fixture = runnerFor([toDriverAdapter(new PiAdapter())], new SkillRegistry());
     await fixture.offer();
     expect(fixture.decline()).toMatchObject({ reason: expect.stringContaining('required skill "review"'), retryable: false });
     expect(fixture.claims()).toHaveLength(0);
@@ -197,9 +199,9 @@ describe('TaskRunner task-scoped skills', () => {
         },
       },
     }],
-  ] satisfies Array<[string, () => RuntimeAdapter, ExecutionTarget]>)('declines a %s offer before claim', async (_label, makeAdapter, target) => {
+  ] satisfies Array<[string, () => Runtime | RuntimeAdapter, ExecutionTarget]>)('declines a %s offer before claim', async (_label, makeAdapter, target) => {
     const { registry } = await fileSkill();
-    const adapter = makeAdapter();
+    const adapter = toDriverAdapter(makeAdapter());
     const detect = vi.spyOn(adapter, 'detect');
     const fixture = runnerFor([adapter], registry);
     await fixture.offer(target);

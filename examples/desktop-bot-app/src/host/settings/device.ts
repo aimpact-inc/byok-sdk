@@ -9,10 +9,9 @@ import {
   diagnoseDevice,
   exportDeviceSupportBundle,
 } from '@byok-sdk/cli';
-import type { Daemon, DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions, DeviceStatus, OpenedDevice } from '@byok-sdk/device';
 import { ensureSecureDir } from '@byok-sdk/platform';
-import type { RuntimeAdapter, RuntimeDetectResult, RuntimeObservation } from '@byok-sdk/runtime';
-import { observeRuntimeDetection, projectRuntimeObservation } from '@byok-sdk/runtime';
+import { OpenError, type Runtime, type RuntimeObservation } from '@byok-sdk/runtime';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { DeviceParams, DeviceView, RuntimeView } from './types.ts';
 
@@ -59,14 +58,14 @@ function projectRuntime(runtime: RuntimeObservation): RuntimeView {
 }
 
 export function deviceView(
-  status: ReturnType<Daemon['status']>,
+  status: DeviceStatus,
   doctor: DiagnosticsSnapshot,
   runtimes: readonly RuntimeObservation[] = status.runtimes,
 ): DeviceView {
   const worst = doctor.checks.reduce<DiagnosticStatus>((acc, check) => (SEVERITY[check.status] > SEVERITY[acc] ? check.status : acc), 'pass');
   return {
     paired: status.paired,
-    ...(status.deviceId === undefined ? {} : { deviceId: status.deviceId }),
+    ...(status.installation === undefined ? {} : { deviceId: status.installation }),
     lifecycle: status.lifecycle,
     activeTaskCount: status.activeTaskCount,
     pendingTerminalCommits: status.pendingTerminalCommits,
@@ -76,27 +75,46 @@ export function deviceView(
   };
 }
 
-async function detectWithTimeout(
-  adapter: RuntimeAdapter,
+async function probeWithTimeout(
+  runtime: Runtime,
   timeoutMs: number,
   shutdownSignal: AbortSignal | undefined,
-): Promise<RuntimeDetectResult> {
+): Promise<RuntimeObservation> {
+  const descriptor = runtime.descriptor();
   if (shutdownSignal?.aborted) throw shutdownError();
   let timer: ReturnType<typeof scheduleTimeout> | undefined;
   const controller = new AbortController();
   const onShutdown = () => controller.abort();
   shutdownSignal?.addEventListener('abort', onShutdown, { once: true });
-  const detection = observeRuntimeDetection(adapter, controller.signal).catch(
-    (): RuntimeDetectResult => ({ kind: controller.signal.aborted ? 'timeout' : 'probe-failed' }),
+  const base = { id: descriptor.id, steer: descriptor.steer, resume: descriptor.resume };
+  const probe = runtime.probe({
+    cwd: '', scratch: '', state: '', env: {}, subscription: false, mcpServers: [], readOnly: false,
+    withoutAsking: descriptor.onlyWithoutAsking, images: false, skills: [], signal: controller.signal,
+  }).then(
+    (found): RuntimeObservation => ({
+      ...base, present: true, outcome: 'available', executablePath: found.executable,
+      ...(found.version === undefined ? {} : { version: found.version }),
+    }),
+    (error): RuntimeObservation => {
+      if (error instanceof OpenError && error.unavailable !== undefined) {
+        const outcome = error.unavailable.cause === 'timed_out' ? 'timeout'
+          : error.unavailable.cause === 'not_installed' ? 'not-found'
+          : error.unavailable.cause === 'not_executable' ? 'not-executable'
+          : error.unavailable.cause === 'too_old' ? 'refused'
+          : 'probe-failed';
+        return { ...base, present: false, outcome, ...(outcome === 'refused' ? { reason: 'version_unsupported' as const } : {}) };
+      }
+      return { ...base, present: false, outcome: controller.signal.aborted ? 'timeout' : 'probe-failed' };
+    },
   );
   try {
     return await raceShutdown(
       Promise.race([
-        detection,
-        new Promise<RuntimeDetectResult>((resolve) => {
+        probe,
+        new Promise<RuntimeObservation>((resolve) => {
           timer = scheduleTimeout(() => {
             controller.abort();
-            resolve({ kind: 'timeout' });
+            resolve({ ...base, present: false, outcome: 'timeout' });
           }, timeoutMs);
           timer.unref();
         }),
@@ -110,7 +128,7 @@ async function detectWithTimeout(
 }
 
 async function probeAdapters(
-  adapters: readonly RuntimeAdapter[],
+  adapters: readonly Runtime[],
   existing: readonly RuntimeObservation[],
   timeoutMs: number,
   shutdownSignal: AbortSignal | undefined,
@@ -119,15 +137,14 @@ async function probeAdapters(
   const probed = await Promise.all(
     adapters.map(async (adapter): Promise<RuntimeObservation | undefined> => {
       // Pi uses BYOK key profiles on the desktop; keep its existing observation instead of reading standalone Pi auth files.
-      if (adapter.descriptor.id === 'pi') return existingById.get('pi');
-      const detected = await detectWithTimeout(adapter, timeoutMs, shutdownSignal);
-      return projectRuntimeObservation(adapter.descriptor, detected);
+      if (adapter.descriptor().id === 'pi') return existingById.get('pi');
+      return probeWithTimeout(adapter, timeoutMs, shutdownSignal);
     }),
   );
   return probed.filter((runtime): runtime is RuntimeObservation => runtime !== undefined);
 }
 
-/** The Host's device-page read. `config` is the DaemonConfig the Host composed its daemon from. */
+/** The Host's device-page read. `config` is the DeviceEngineOptions the Host composed its device from. */
 export interface DeviceSettings {
   device(params?: DeviceParams): Promise<DeviceView>;
 }
@@ -137,9 +154,9 @@ export interface DeviceSettingsOptions extends DiagnoseDeviceOptions {
 }
 
 export function deviceSettings(
-  daemon: Daemon,
-  config: DaemonConfig,
-  adapters: readonly RuntimeAdapter[],
+  daemon: OpenedDevice,
+  config: DeviceEngineOptions,
+  adapters: readonly Runtime[],
   options?: DeviceSettingsOptions,
 ): DeviceSettings {
   const timeoutMs = options?.runtimeProbeTimeoutMs ?? RUNTIME_PROBE_TIMEOUT_MS;
@@ -181,7 +198,7 @@ export interface ProblemReport {
  * A running Host passes its daemon's config, a stopped one the config it would have run with and why it stopped.
  */
 export async function exportDiagnostics(
-  hostStorageRoot: string, config: DaemonConfig, report: { readonly reportsDir?: string | undefined; readonly host: ReportHostState },
+  hostStorageRoot: string, config: DeviceEngineOptions, report: { readonly reportsDir?: string | undefined; readonly host: ReportHostState },
 ): Promise<ProblemReport> {
   const fallback = path.join(hostStorageRoot, 'host', 'diagnostics');
   await mkdir(fallback, { recursive: true, mode: 0o700 });

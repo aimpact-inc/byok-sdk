@@ -3,7 +3,8 @@ import { homedir } from 'node:os';
 import nodePath from 'node:path';
 import { FileScopeGuardError, resolveFileScopeGrant, resolveFileScopeTarget, type FileScopeGrant } from '../../file-scope-guard.js';
 import { isWithinPath } from '@byok-sdk/platform/internal';
-import type { ToolAuthorizationGate, ToolAuthorizationVerdict, ToolCall } from '@byok-sdk/runtime';
+import type { ToolAuthorizationGate, ToolAuthorizationVerdict } from '@byok-sdk/runtime';
+import type { ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import { normalizeDurableToolPath } from '../pi-durable/guard.js';
 
 const COMMAND_REFUSED = 'The user of this device does not let agents run commands without asking. To see what is in a folder, read the folder.';
@@ -42,7 +43,7 @@ export async function createPiUnattendedGate(input: {
   const osHome = (process.platform === 'win32' ? input.env?.USERPROFILE : input.env?.HOME) || homedir();
   return Object.freeze({
     timeoutMs: TIMEOUT_MS,
-    authorize: async (call: ToolCall): Promise<ToolAuthorizationVerdict> => {
+    authorize: async (call: ToolAuthorizationCall): Promise<ToolAuthorizationVerdict> => {
       const refused = call.toolName === 'bash' || call.toolName === 'powershell' ? COMMAND_REFUSED
         : call.toolName === 'write' || call.toolName === 'edit' ? await writeRefusal(grant, call, osHome)
           : undefined;
@@ -62,7 +63,7 @@ function runsLater(name: string): boolean {
   return MAPPED_ON_EXFAT.test(name) || RUNS_LATER.test(name.replace(IGNORED_BY_HFS, '').toUpperCase());
 }
 
-async function writeRefusal(grant: FileScopeGrant, call: ToolCall, osHome: string): Promise<string | undefined> {
+async function writeRefusal(grant: FileScopeGrant, call: ToolAuthorizationCall, osHome: string): Promise<string | undefined> {
   const shared = grant.roots.length > 0;
   const rule = `The user of this device does not let agents write outside the working folder${shared ? ' and the folders shared for writing' : ''} without asking`;
   const outside = `${rule}. ${shared ? 'Use a path in one of them.' : 'Use a path relative to that folder.'}`;

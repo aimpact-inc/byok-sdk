@@ -1,4 +1,4 @@
-import type { DaemonConfig, DaemonEvent } from '@byok-sdk/device';
+import type { DaemonEvent, DeviceEngineOptions } from '@byok-sdk/device';
 import { readAuditRecords } from '@byok-sdk/device/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
@@ -10,7 +10,7 @@ export interface TasksListDeps {
 }
 
 /** `byok-agent tasks` (no `--follow`): current known tasks, reconstructed from the audit log — see `byok-agent.ts`'s header comment. */
-export async function runTasksListCommand(config: DaemonConfig, deps: TasksListDeps = {}): Promise<void> {
+export async function runTasksListCommand(config: DeviceEngineOptions, deps: TasksListDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const storeDir = resolveStoreDir(config);
   const tasks = deriveTasksFromRecords(await readAuditRecords(storeDir));
@@ -33,7 +33,7 @@ export interface TasksFollowDeps {
  * fallback: when no daemon is reachable this throws, and plain `byok-agent
  * tasks` shows what the audit log recorded.
  */
-export async function runTasksFollowCommand(config: DaemonConfig, deps: TasksFollowDeps): Promise<void> {
+export async function runTasksFollowCommand(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, deps: TasksFollowDeps): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const storeDir = resolveStoreDir(config);
   const connectControl = deps.connectControl ?? connectControlClient;

@@ -131,21 +131,21 @@ const bundledTesting = readFileSync(new URL('../dist/testing/index.js', import.m
 assert.doesNotMatch(bundledTesting, /(?:from|import\()\s*["']ws["']/);
 assert.doesNotMatch(bundledTesting, /ws-transport|createDaemon/);
 const testing = await import(new URL('../dist/testing/index.js', import.meta.url));
-assert.equal(typeof testing.fakeRuntimeAdapter, 'function');
+assert.equal(typeof testing.fakeRuntime, 'function');
 const { ClaudeAdapter } = driverModules.get('./claude');
 const { CodexAdapter } = driverModules.get('./codex');
 const { PiAdapter } = driverModules.get('./pi');
 const { AgyAdapter } = driverModules.get('./agy');
 const { DshAdapter } = driverModules.get('./dsh');
 const { GrokAdapter } = driverModules.get('./grok');
-assert.deepEqual(testing.fakeRuntimeAdapter('claude').descriptor, new ClaudeAdapter().descriptor);
-assert.equal(new PiAdapter().descriptor.id, 'pi');
-assert.equal(new ClaudeAdapter().descriptor.id, 'claude');
-assert.equal(new CodexAdapter().descriptor.id, 'codex');
-assert.equal(new GrokAdapter().descriptor.id, 'grok');
+assert.deepEqual(testing.fakeRuntime('claude').descriptor(), new ClaudeAdapter().descriptor());
+assert.equal(new PiAdapter().descriptor().id, 'pi');
+assert.equal(new ClaudeAdapter().descriptor().id, 'claude');
+assert.equal(new CodexAdapter().descriptor().id, 'codex');
+assert.equal(new GrokAdapter().descriptor().id, 'grok');
 const resolveKey = async () => { throw new Error('entry check must not resolve credentials'); };
-assert.equal(new AgyAdapter({ home: '/tmp/byok-agy-entry-check', resolveKey }).descriptor.id, 'agy');
-assert.equal(new DshAdapter({ home: '/tmp/byok-dsh-entry-check', model: { provider: 'deepseek', model: 'deepseek-v4-flash' }, resolveKey }).descriptor.id, 'dsh');
+assert.equal(new AgyAdapter({ home: '/tmp/byok-agy-entry-check', resolveKey }).descriptor().id, 'agy');
+assert.equal(new DshAdapter({ home: '/tmp/byok-dsh-entry-check', model: { provider: 'deepseek', model: 'deepseek-v4-flash' }, resolveKey }).descriptor().id, 'dsh');
 // The ACP stack and its protocol SDK are a private lazy entry, never part of this one.
 assert.doesNotMatch(bundledEntry, /@agentclientprotocol\/sdk/);
 

@@ -268,7 +268,7 @@ describe('bundled runtime process-tree disposal', () => {
     const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), `byok-${runtime.toLowerCase()}-process-tree-`));
     const receiptFile = path.join(workspaceDir, 'process-tree.json');
     const runtimeAdapter = adapter();
-    const offer: RuntimeTaskInput = { target: taskRuntimeTarget(runtimeAdapter.descriptor), instruction: 'stay alive' };
+    const offer: RuntimeTaskInput = { target: taskRuntimeTarget(runtimeAdapter.driverDescriptor), instruction: 'stay alive' };
     const session = await startPreparedOperation(runtimeAdapter, offer, {
       workspaceDir,
       env: { ...process.env, ...env(receiptFile) },

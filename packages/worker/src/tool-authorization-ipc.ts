@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
-import type { ToolAuthorizationVerdict, ToolCall } from '@byok-sdk/runtime';
-import type { CancellableToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import type { ToolAuthorizationVerdict } from '@byok-sdk/runtime';
+import type { CancellableToolAuthorizationGate, ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import type { FileScopeGrant } from '@byok-sdk/runtime';
 import type { ScopedFileDenial } from '@byok-sdk/runtime/internal';
 import { fileScopeGateBinding } from '@byok-sdk/runtime/internal';
@@ -134,7 +134,7 @@ export async function reportFileScopeDenial(config: ToolAuthorizationIpcConfig, 
 }
 
 /** Any transport or shape failure denies: a missing authority never grants execution. */
-export async function requestToolAuthorization(config: ToolAuthorizationIpcConfig, call: ToolCall): Promise<ToolAuthorizationVerdict> {
+export async function requestToolAuthorization(config: ToolAuthorizationIpcConfig, call: ToolAuthorizationCall): Promise<ToolAuthorizationVerdict> {
   try {
     const response = await fetch(config.url, {
       method: 'POST', headers: { authorization: `Bearer ${config.token}`, 'content-type': 'application/json' },

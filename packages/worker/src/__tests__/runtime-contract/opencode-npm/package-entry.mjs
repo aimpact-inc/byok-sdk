@@ -4,11 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { createDaemon, runSdkReservedHelperCommand } from '@byok-sdk/cli';
+import { runSdkReservedHelperCommand } from '@byok-sdk/cli';
+import { createDaemonWithAdapters } from '@byok-sdk/device/internal';
+import { buildRuntimes } from '@byok-sdk/worker/internal';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { OpenCodeAdapter } from '../../../adapters/opencode/opencode-adapter.js';
-import { createRuntimeAdapters } from '../../../adapters/runtime-adapters.js';
+import { createRuntimes } from '../../../adapters/runtime-adapters.js';
 import { OpenCodeAdapter as DirectAdapter } from '../../../adapters/opencode/opencode-adapter.js';
 import path from 'node:path';
 import { startEgressRecorder, startLoopbackProvider } from '../loopback.ts';
@@ -28,12 +30,18 @@ async function dispatch(home, command, runtimeEnvironment, target, model) {
     createHandler: () => host.fetch });
   let daemon;
   try {
-    daemon = createDaemon({
+    const engineConfig = {
       localAgentRelease: { version: '0.0.0-packaging' }, productName: 'OpenCode package', productId, deviceName: 'test',
       serverUrl: listener.serverUrl, storeDir: path.join(home, 'store'), storage: { scratchRoot: path.join(home, 'scratch') },
       agentHome: { hostStorageRoot: path.join(home, 'agents') }, agentEgress: { policy }, runWithoutAsking: true, sdkHelperHost: bundledSdkHelperHost(),
-      runtimeAllowlist: ['opencode'], runtimes: { opencode: { executable: command, models: [model], runtimeEnvironment } },
-    }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+    };
+    const adapters = buildRuntimes({ runtimeAllowlist: ['opencode'], runtimes: { opencode: { executable: command, models: [model], runtimeEnvironment } } }).map((runtime) => ({
+      get descriptor() { return runtime.driverDescriptor; },
+      detect: (signal) => runtime.detect(signal),
+      prepare: (input) => runtime.prepare(input),
+      runtimeEnvironment: () => runtime.runtimeEnvironment(),
+    }));
+    daemon = createDaemonWithAdapters(engineConfig, adapters, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
     const { deviceId } = await daemon.pairEmbedded({
       pairing: { createPairingCode: () => host.createPairingCode() },
       machines: { list: () => host.app.listMachines(host.tenant) },
@@ -101,7 +109,7 @@ async function verify() {
     const options = { resolveBin: () => ({ command, source: 'env' }), models: [model], runtimeEnvironment };
     const adapter = new DirectAdapter(options);
     const root = new OpenCodeAdapter(options);
-    const [factory] = createRuntimeAdapters({ runtimeAllowlist: ['opencode'], runtimes: {
+    const [factory] = createRuntimes({ runtimeAllowlist: ['opencode'], runtimes: {
       opencode: { executable: command, models: [model], runtimeEnvironment },
     } });
     const { env } = await adapter.runtimeEnvironment();
@@ -118,9 +126,9 @@ async function verify() {
       const hold = phase === 'interrupt';
       const instruction = phase === 'fresh' ? 'Remember packaged-marker-4831.' : 'Continue.';
       const offer = { target, instruction, sessionRef };
-      const prepared = await active.prepare({ descriptor: active.descriptor, offer, requiredToolsetIds: [] });
+      const prepared = await active.prepare({ descriptor: active.driverDescriptor, offer, requiredToolsetIds: [] });
       assert.equal(prepared.kind, 'prepared');
-      const manifest = sealRuntimeOperationManifest({ taskId: phase, runtimeId: 'opencode', descriptor: active.descriptor,
+      const manifest = sealRuntimeOperationManifest({ taskId: phase, runtimeId: 'opencode', descriptor: active.driverDescriptor,
         selection, workspace: { workspaceDir: cwd }, sessionRef, requiredSkillIds: [], requiredToolsetIds: [],
         forwardedEnvironmentNames: Object.keys(env) });
       const before = provider.requests.length;

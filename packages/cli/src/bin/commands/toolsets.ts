@@ -1,4 +1,4 @@
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { McpToolsetReloadReceipt } from '@byok-sdk/runtime';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
@@ -12,7 +12,7 @@ export interface ToolsetsReloadDeps {
 
 /** Reload from the CLI host's already-loaded config; the daemon never receives a pathname. */
 export async function runToolsetsReloadCommand(
-  config: DaemonConfig,
+  config: DeviceEngineOptions,
   deps: ToolsetsReloadDeps = {},
 ): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));

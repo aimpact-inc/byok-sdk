@@ -1,17 +1,37 @@
 import type {
-  RuntimeDetectResult,
   RuntimeDetectionRefusalReason,
   RuntimeExecutableSource,
+  RuntimeObservation,
+  RuntimeUnsupportedVersion,
+  RuntimeUpgradeAdvice,
+  RuntimeVersionChange,
   RuntimeVersionVerdict,
+  ServiceEnvironmentUnavailableCode,
 } from '@byok-sdk/runtime';
-import type { RuntimeVersionChange } from '@byok-sdk/runtime';
-import type { RuntimeUnsupportedVersion } from '@byok-sdk/runtime';
-import type { RuntimeUpgradeAdvice } from '@byok-sdk/runtime';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { OperationalHealthFileInspection } from '@byok-sdk/device';
-import type { DaemonLifecycle } from '@byok-sdk/device';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
-import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
+
+/** Public lifecycle union matching the device engine lifecycle without leaking `@byok-sdk/device/internal`. */
+export type DiagnosticsHaltReason =
+  | 'unpaired'
+  | 're_pair_required'
+  | 'store_not_bound'
+  | 'store_owned'
+  | 'device_revoked'
+  | 'handshake_rejected'
+  | 'protocol_negotiation_failed'
+  | 'replay_cursor_too_old'
+  | 'cursor_unreadable'
+  | 'config_invalid';
+
+export type DiagnosticsLifecycle =
+  | { phase: 'stopped' }
+  | { phase: 'awaiting-enrollment' }
+  | { phase: 'running'; connection: 'connecting' | 'open' }
+  | { phase: 'halted'; at: string; reason: Exclude<DiagnosticsHaltReason, 'protocol_negotiation_failed'> }
+  | { phase: 'halted'; at: string; reason: 'protocol_negotiation_failed'; httpStatus: number }
+  | { phase: 'crashed'; at: string };
 
 export type DiagnosticStatus = 'pass' | 'warn' | 'fail';
 
@@ -35,7 +55,7 @@ export interface DiagnosticsSnapshot {
   runtimes: Array<{
     idHash: string;
     present: boolean;
-    outcome: RuntimeDetectResult['kind'];
+    outcome: RuntimeObservation['outcome'];
     reason?: RuntimeDetectionRefusalReason;
     versionPresent: boolean;
     /** Native release floor refusal. Local status and doctor only. */
@@ -70,7 +90,7 @@ export interface DiagnosticsSnapshot {
    * Issue #394: the running daemon's lifecycle (`live`), else the last
    * `lifecycle` event in `audit.jsonl` (`audit`), else `unknown`.
    */
-  lifecycle: { status: 'unknown' } | { status: 'known'; source: 'live' | 'audit'; lifecycle: DaemonLifecycle };
+  lifecycle: { status: 'unknown' } | { status: 'known'; source: 'live' | 'audit'; lifecycle: DiagnosticsLifecycle };
   /**
    * #1114: the device clock against the server's HTTP `Date` header at the
    * running daemon's last pair or renewal. Unknown while the daemon is

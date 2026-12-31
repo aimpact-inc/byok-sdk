@@ -3,12 +3,13 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRuntimeAdapters } from '@byok-sdk/worker';
+import { createRuntimes } from '@byok-sdk/worker';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { findRuntimeCommandOnPath, runtimeInvocationHost } from '@byok-sdk/worker/internal';
+import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
 import { detectRuntimes } from '../../../device/src/daemon/create-daemon/support.js';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { unmeasuredRetentionSnapshot } from '@byok-sdk/device/internal';
@@ -303,8 +304,8 @@ it.skipIf(process.platform === 'win32')('builds unpaired catalog adapters throug
   vi.stubEnv('BYOK_CODEX_BIN', executable);
   vi.stubEnv('TEST_NODE', findRuntimeCommandOnPath('node', runtimeInvocationHost(process.env)) ?? process.execPath);
   vi.stubEnv('TEST_READER', codexFixture);
-  const [adapter] = createRuntimeAdapters({ runtimeAllowlist: ['codex'], runtimeEnvironment: { base: 'allowlist', allow: ['TEST_NODE', 'TEST_READER'] } });
-  await expect(adapter!.listModels!()).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'test-model' }] });
+  const [adapter] = createRuntimes({ runtimeAllowlist: ['codex'], runtimeEnvironment: { base: 'allowlist', allow: ['TEST_NODE', 'TEST_READER'] } });
+  await expect((adapter as { listModels?: () => Promise<unknown> })!.listModels!()).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'test-model' }] });
   await expect(adapter!.accountUsage!()).resolves.toMatchObject({ kind: 'available' });
 });
 
@@ -694,7 +695,7 @@ it.skipIf(process.platform === 'win32')('keeps native version floor evidence loc
   await fs.writeFile(executable, '#!/bin/sh\n[ "$1" = "--version" ] || exit 1\nprintf "1.4.9\\n"\n', { mode: 0o700 });
   const adapter = new AgyAdapter({ home: path.join(dir, 'owned'), resolveKey: async () => 'fixture-key', resolveBin: () => ({ command: executable, source: 'env' }),
     runtimeEnvironment: { base: 'allowlist' } });
-  const { observations, ...hello } = await detectRuntimes([adapter]);
+  const { observations, ...hello } = await detectRuntimes([driverAdapterFromRuntime(adapter)!]);
   const versions = { installedVersion: '1.4.9', requiredVersion: '1.6.1' };
   expect(parseRuntimeObservations(observations, 'status')?.[0]).toMatchObject({
     unsupportedVersion: versions,

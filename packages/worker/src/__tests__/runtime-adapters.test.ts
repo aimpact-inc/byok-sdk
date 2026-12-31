@@ -9,9 +9,11 @@ import type { AgyAdapterOptions } from '../adapters/antigravity/agy-adapter';
 import type { DshAdapterOptions } from '../adapters/dsh/dsh-adapter';
 import type { GrokAdapterOptions } from '../adapters/grok/grok-adapter';
 import type { PiAdapterOptions } from '../adapters/pi/pi-adapter';
-import { createRuntimeAdapters, type RuntimeAdaptersConfig } from '../adapters/index';
-import type { DaemonConfig } from '@byok-sdk/device';
-import { createDaemon } from '@byok-sdk/cli';
+import { createRuntimes, type RuntimeAdaptersConfig } from '../adapters/index';
+import type { DriverDescriptor } from '../adapters/runtime-session.js';
+import type { Runtime } from '@byok-sdk/runtime';
+import type { DaemonConfig } from '@byok-sdk/device/internal';
+import { createTestEngine } from '../../../cli/src/__tests__/fixtures/test-device.js';
 import { DaemonConfigInvalidError } from '@byok-sdk/runtime';
 import { DAEMON_CONFIG_SCHEMA } from '../../../device/src/daemon/config-schema/schema.generated.js';
 import type {
@@ -19,7 +21,7 @@ import type {
 } from '../../../device/src/daemon/config-schema/schema-types.js';
 
 /**
- * #1315: `createRuntimeAdapters` builds the adapters `createDaemon` builds.
+ * #1315: `createRuntimes` builds the adapters `createDaemon` builds.
  * Recording subclasses capture each constructor's options.
  */
 const constructed = vi.hoisted(() => [] as Array<{ id: string; options: unknown }>);
@@ -95,49 +97,53 @@ function daemonConfig(extra: RuntimeAdaptersConfig): DaemonConfig {
   };
 }
 
+function driverOf(runtime: Runtime): DriverDescriptor {
+  return (runtime as unknown as { readonly driverDescriptor: DriverDescriptor }).driverDescriptor;
+}
+
 function expectInvalid(config: RuntimeAdaptersConfig, path: string, message: RegExp): void {
   let error: unknown;
-  try { createRuntimeAdapters(config); } catch (caught) { error = caught; }
+  try { createRuntimes(config); } catch (caught) { error = caught; }
   expect(error).toBeInstanceOf(DaemonConfigInvalidError);
   expect((error as DaemonConfigInvalidError).issues).toContainEqual(expect.objectContaining({ code: 'invalid_value', path, message: expect.stringMatching(message) }));
 }
 
-describe('createRuntimeAdapters', () => {
+describe('createRuntimes', () => {
   it.each(['inherit', 'excluded'] as const)('projects %s user context through the factory', agentUserContext => {
-    const adapters = createRuntimeAdapters({ runtimeAllowlist: ['pi', 'claude', 'codex'], runtimes: { pi: { agentUserContext }, claude: { agentUserContext }, codex: { agentUserContext } } });
-    expect(adapters.map(({ descriptor }) => [descriptor.id, descriptor.capabilities.isolation?.userInstructions, descriptor.capabilities.isolation?.userMemory]))
+    const adapters = createRuntimes({ runtimeAllowlist: ['pi', 'claude', 'codex'], runtimes: { pi: { agentUserContext }, claude: { agentUserContext }, codex: { agentUserContext } } });
+    expect(adapters.map((runtime) => { const d = driverOf(runtime); return [d.id, d.capabilities.isolation?.userInstructions, d.capabilities.isolation?.userMemory]; }))
       .toEqual(['pi', 'claude', 'codex'].map(id => [id, agentUserContext === 'excluded', id === 'pi' || agentUserContext === 'excluded']));
   });
 
   it('builds the adapter set createDaemon builds from the same configuration', () => {
-    const adapters = createRuntimeAdapters(FACTORY_CONFIG);
+    const adapters = createRuntimes(FACTORY_CONFIG);
     const factory = constructed.splice(0);
-    createDaemon(daemonConfig(FACTORY_CONFIG));
+    createTestEngine(daemonConfig(FACTORY_CONFIG));
     expect(factory.map(({ id }) => id)).toEqual(['pi', 'claude', 'codex', 'grok', 'dsh', 'agy']);
     expect(constructed).toEqual(factory);
-    expect(adapters.map((adapter) => adapter.descriptor.versionPolicy)).toEqual([versionPolicy, versionPolicy, versionPolicy, versionPolicy, versionPolicy, versionPolicy]);
+    expect(adapters.map((adapter) => driverOf(adapter).versionPolicy)).toEqual([versionPolicy, versionPolicy, versionPolicy, versionPolicy, versionPolicy, versionPolicy]);
     expect(factory[0]?.options).toMatchObject({ agentUserContext: 'excluded' });
     expect(factory.at(-2)?.options).toMatchObject({ ...DSH, sandbox: 'read-only', versionPolicy });
     expect(factory.at(-1)?.options).toMatchObject({ ...AGY, model: 'gemini-3.8-flash', versionPolicy });
   });
 
   it('builds dsh only when listed, and needs runtimes.dsh when it is', () => {
-    expect(createRuntimeAdapters({ runtimes: { dsh: DSH } }).map((adapter) => adapter.descriptor.id)).toEqual(['pi', 'claude', 'codex', 'agy']);
-    expect(() => createRuntimeAdapters({ runtimeAllowlist: ['dsh'] })).toThrow(expect.objectContaining({
+    expect(createRuntimes({ runtimes: { dsh: DSH } }).map((adapter) => adapter.descriptor().id)).toEqual(['pi', 'claude', 'codex', 'agy']);
+    expect(() => createRuntimes({ runtimeAllowlist: ['dsh'] })).toThrow(expect.objectContaining({
       issues: [expect.objectContaining({ code: 'missing_required', path: 'runtimes.dsh' })],
     }));
   });
 
   it('builds agy by default on native Google sign-in, and adds byok when home and resolveKey are configured', () => {
-    const nativeOnly = createRuntimeAdapters({}).find((adapter) => adapter.descriptor.id === 'agy');
-    expect(nativeOnly?.descriptor.selectionModes).toEqual(['device-default', 'subscription']);
-    expect(nativeOnly?.descriptor).not.toHaveProperty('byokProviderId');
-    expect(createRuntimeAdapters({ runtimeAllowlist: ['agy'] }).map((adapter) => adapter.descriptor.selectionModes)).toEqual([['device-default', 'subscription']]);
-    const withModel = createRuntimeAdapters({ runtimes: { agy: { model: 'gemini-3.8-flash' } } }).find((adapter) => adapter.descriptor.id === 'agy');
-    expect(withModel?.descriptor.selectionModes).toEqual(['device-default', 'subscription']);
-    const configured = createRuntimeAdapters({ runtimes: { agy: AGY } }).find((adapter) => adapter.descriptor.id === 'agy');
-    expect(configured?.descriptor).toMatchObject({ selectionModes: ['device-default', 'subscription', 'byok'], byokProviderId: 'google' });
-    expect(createRuntimeAdapters({ runtimeAllowlist: ['pi'] }).map((adapter) => adapter.descriptor.id)).toEqual(['pi']);
+    const nativeOnly = createRuntimes({}).find((adapter) => adapter.descriptor().id === 'agy');
+    expect(nativeOnly && driverOf(nativeOnly).selectionModes).toEqual(['device-default', 'subscription']);
+    expect(nativeOnly && driverOf(nativeOnly)).not.toHaveProperty('byokProviderId');
+    expect(createRuntimes({ runtimeAllowlist: ['agy'] }).map((adapter) => driverOf(adapter).selectionModes)).toEqual([['device-default', 'subscription']]);
+    const withModel = createRuntimes({ runtimes: { agy: { model: 'gemini-3.8-flash' } } }).find((adapter) => adapter.descriptor().id === 'agy');
+    expect(withModel && driverOf(withModel).selectionModes).toEqual(['device-default', 'subscription']);
+    const configured = createRuntimes({ runtimes: { agy: AGY } }).find((adapter) => adapter.descriptor().id === 'agy');
+    expect(configured && driverOf(configured)).toMatchObject({ selectionModes: ['device-default', 'subscription', 'byok'], byokProviderId: 'google' });
+    expect(createRuntimes({ runtimeAllowlist: ['pi'] }).map((adapter) => adapter.descriptor().id)).toEqual(['pi']);
     expectInvalid({ runtimes: { agy: { model: '   ' } } }, 'runtimes.agy', /must not be blank/);
     expectInvalid({ runtimeAllowlist: ['agy'], runtimes: { agy: { ...AGY, home: 'relative' } } }, 'runtimes.agy', /absolute/);
     expectInvalid({ runtimes: { agy: { ...AGY, home: 1 as never } } }, 'runtimes.agy.home', /a string/);
@@ -159,8 +165,8 @@ describe('createRuntimeAdapters', () => {
   });
 
   it('throws a TypeError for an invalid codexSandbox or runtimeEnvironment', () => {
-    expect(() => createRuntimeAdapters({ codexSandbox: 'yolo' as never })).toThrow(TypeError);
-    expect(() => createRuntimeAdapters({ runtimeEnvironment: { base: 'inherit' } as never })).toThrow(TypeError);
+    expect(() => createRuntimes({ codexSandbox: 'yolo' as never })).toThrow(TypeError);
+    expect(() => createRuntimes({ runtimeEnvironment: { base: 'inherit' } as never })).toThrow(TypeError);
     expect(constructed).toHaveLength(0);
   });
 
@@ -174,8 +180,8 @@ describe('createRuntimeAdapters', () => {
   });
 
   it('createDaemon refuses a relative packageDir and a pass of PI_PACKAGE_DIR the same way', () => {
-    expect(() => createDaemon(daemonConfig({ runtimes: { pi: { packageDir: 'pi-assets' } } }))).toThrow(DaemonConfigInvalidError);
-    expect(() => createDaemon(daemonConfig({ runtimeEnvironment: { pass: ['PI_PACKAGE_DIR'] } }))).toThrow(/must not name PI_PACKAGE_DIR; set runtimes\.pi\.packageDir/);
+    expect(() => createTestEngine(daemonConfig({ runtimes: { pi: { packageDir: 'pi-assets' } } }))).toThrow(DaemonConfigInvalidError);
+    expect(() => createTestEngine(daemonConfig({ runtimeEnvironment: { pass: ['PI_PACKAGE_DIR'] } }))).toThrow(/must not name PI_PACKAGE_DIR; set runtimes\.pi\.packageDir/);
   });
 });
 

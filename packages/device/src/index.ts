@@ -3,64 +3,24 @@ export type { SignInChange, SignInError, SignInPhase, SignInView } from './accou
 export { ACCOUNT_LABEL_MAX, RuntimeAccountStoreError } from './accounts/account-store.js';
 export { RuntimeAccounts } from './accounts/runtime-accounts.js';
 export type { RuntimeAccountsView } from './accounts/runtime-accounts.js';
-export type { AgentHomeAccessMode } from './agent-home-readers.js';
-export {
-  AgentHomeBusyError,
-  AgentHomeLeaseManager,
-  AgentHomeManager,
-  createAgentHomeProjectionConsumer,
-} from './agent-home.js';
-export type { AgentHomeLeaseBlock } from './agent-home.js';
 export type { AgentMemoryFilesystem } from './daemon/agent-memory-filesystem.js';
 export type { PendingApproval } from './daemon/approvals.js';
 export { requestDeviceAssertion, requestTaskAssertion } from './daemon/assertion-client.js';
-export { BlobClient } from './daemon/blob-client.js';
 export type { DaemonEffectiveConfig } from './daemon/config-schema/effective.js';
 export type { DaemonConfigSource } from './daemon/config-schema/validate.js';
-export { createDaemonWithAdapters } from './daemon/create-daemon.js';
-export type {
-  AgentEgressConfig,
-  Daemon,
-  DaemonBranding,
-  DaemonConfig,
-  DaemonOfferOptions,
-  DaemonOverrides,
-  HostMcpToolAuthorizer,
-  HostMcpToolCallContext,
-} from './daemon/create-daemon.js';
-export { EmbeddedPairingError } from './daemon/daemon-errors.js';
-export { DaemonHaltError } from './daemon/daemon-lifecycle.js';
-export type { DaemonHaltReason, DaemonLifecycle } from './daemon/daemon-lifecycle.js';
 export { createDaemonRecordProjector } from './daemon/daemon-record.js';
 export type { DaemonRecord } from './daemon/daemon-record.js';
 export { DeviceCredentialStore } from './daemon/device-credential-store.js';
 export { exportPrivateKeyPem, generateDeviceKeyPair } from './daemon/device-keys.js';
-export { DeviceEnrollmentClearError, clearDeviceEnrollment } from './daemon/enrollment-clear.js';
-export { resolveHostLayout } from './daemon/host-layout.js';
 export { journalHash } from './daemon/journal/journal.js';
 export { SqliteLocalTaskJournal } from './daemon/journal/sqlite-journal.js';
 export type { DaemonEvent, DaemonTaskInfo } from './daemon/observer.js';
 export type { OperationalHealthFileInspection } from './daemon/operational-health.js';
 export type { OutboundStatus } from './daemon/outbound-settlement.js';
-export { McpRemoteOAuth, connectMcpHttp, connectMcpStdio } from './daemon/remote-mcp-oauth.js';
-export type {
-  McpAuthorizationEvent,
-  McpRemoteAuthRequirement,
-  McpRemoteConnectionState,
-} from './daemon/remote-mcp-oauth.js';
+export type { McpRemoteAuthRequirement } from './daemon/remote-mcp-oauth.js';
 export type { RetentionSnapshot } from './daemon/retention/sweeper.js';
-export { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from './daemon/skill-registry.js';
-export type { SkillRegistryErrorCode } from './daemon/skill-registry.js';
-export { DeviceStore, readDeviceEnrollmentStatus } from './daemon/store.js';
-export type { DeviceEnrollmentStatus } from './daemon/store.js';
-export type { DaemonTaskMcpObservation, DaemonTaskMcpObservations } from './daemon/task-mcp-observations.js';
+export { DeviceStore } from './daemon/store.js';
 export { mcpToolApprovalSummary } from './daemon/task-runner/host-mcp-permissions.js';
-export {
-  McpToolsetDefinitionRevisionConflictError,
-  McpToolsetRevisionConflictError,
-  McpToolsetValidationError,
-} from './daemon/toolset-registry.js';
-export type { McpToolsetRefusalCode } from './daemon/toolset-registry.js';
 export {
   SDK_HOST_COMPOSITION_EXTENSION_KEYS,
   validateDesktopHostExtensions,
@@ -83,11 +43,8 @@ export {
   SKILL_PACK_MAX_FILES,
   isSkillPackPathSafe,
 } from './local-skill.js';
-export { startMcpLoopbackGateway } from './mcp/loopback-gateway.js';
-export type { McpLoopbackGateway } from './mcp/loopback-gateway.js';
 export { discoverProviderModels } from './model-discovery.js';
 export type { DiscoveredModel } from './model-discovery.js';
-export { createBotPersonaProjection } from './persona.js';
 export { prunePluginCopies, withinRoot } from './plugins/copy.js';
 export { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0, readPluginPackage } from './plugins/reader.js';
 export { pluginIssue, serverIssue, stagePluginPackage } from './plugins/stage.js';
@@ -95,8 +52,6 @@ export { InMemoryProviderProfileStore } from './profile-store.js';
 export type { ProviderProfileStore } from './profile-store.js';
 export { modelProviderSecretName } from './provider-credential-store.js';
 export type { ModelProviderSecretName } from './provider-credential-store.js';
-export { ProviderRegistry } from './registry.js';
-export type { ProviderConfiguration, ProviderStatus } from './registry.js';
 export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';
@@ -119,7 +74,7 @@ export type {
   RestartNeeded,
   StillRunning,
 } from './homes.js';
-export { Identity, IdentityError, forget, randomHexId, stored } from './identity.js';
+export { EmbeddedPairingError, Identity, IdentityError, forget, randomHexId, stored } from './identity.js';
 export type {
   IdentityErrorCode,
   IdentityOpenOptions,
@@ -219,3 +174,50 @@ export { SKILL_SELECTION_CAPABILITY, SkillError, Skills } from './skills.js';
 export type { PinnedSkill, SkillErrorCode } from './skills.js';
 export { BadToolset, HostTools, TASK_CONTEXT_CAPABILITY, Toolsets } from './toolsets.js';
 export type { BadToolsetCode, RemoteToolset, StdioToolset, Toolset, ToolsetsPluginsLike } from './toolsets.js';
+export { TaskAdmission } from './admission.js';
+export type { TaskAdmissionOptions } from './admission.js';
+export { BlobError, Blobs, blobDigest } from './blobs.js';
+export type { BlobErrorCode, Download, Upload } from './blobs.js';
+export { Connection, HaltError, HttpTransport, createIntroduction, haltFromReason } from './connection.js';
+export type {
+  ConnectionLifecycleSource,
+  EventsPollQuery,
+  Halt,
+  Introduction,
+  Lost,
+  MessagesSendRequest,
+  Receiver,
+  Transport,
+} from './connection.js';
+export { Executions } from './executions.js';
+export type { Declined, ExecutionsEngine, MemoryEvidence, Work, Workspaces } from './executions.js';
+export { AgentMemory } from './memory.js';
+export type { AgentMemoryOptions, MemoryAccess } from './memory.js';
+export { openDevice } from './open-device.js';
+export type {
+  AgentContentReadConfig,
+  AgentContentReadSurfaceConfig,
+  DeviceAssertionConfig,
+  DeviceBranding,
+  DeviceEgressConfig,
+  DeviceEngineOptions,
+  DeviceEngineOverrides,
+  DeviceStatus,
+  EmbeddedPairingServer,
+  InputPreparationEngineConfig,
+  McpToolAuthorizer,
+  McpToolCallContext,
+  OfferOptions,
+  OpenDeviceOptions,
+  OpenedDevice,
+  PresenceConfig,
+} from './open-device.js';
+export type {
+  DaemonTaskMcpObservation as TaskMcpObservation,
+  DaemonTaskMcpObservations as TaskMcpObservations,
+  DaemonTaskMcpServerBinding as TaskMcpServerBinding,
+} from './daemon/task-mcp-observations.js';
+export { Runtimes } from './runtimes.js';
+export type { Candidate, Chosen, Consent, Refusal, RuntimesOptions, Scan, ScanEntry } from './runtimes.js';
+export { CAPABILITIES, SEALED_CAPABILITY, TaskOutbox, Tasks, capabilities, capabilitiesWithPrepared } from './tasks.js';
+export type { Assignment, TasksSnapshotSource } from './tasks.js';

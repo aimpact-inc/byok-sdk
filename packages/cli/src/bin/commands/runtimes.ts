@@ -1,19 +1,19 @@
-import type { DaemonConfig } from '@byok-sdk/device';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
+import type { Runtime } from '@byok-sdk/runtime';
 import { formatRuntimeLines, formatRunWithoutAsking } from '../../diagnostics/format.js';
 import { probeRuntimes } from '../../diagnostics/runtime-probe.js';
-import { buildRuntimeAdapters, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
+import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 
 export interface RuntimesDeps {
   log?: (line: string) => void;
-  /** DI for tests: probe these adapters instead of constructing the real bundled pi/claude/codex set. */
-  adapters?: RuntimeAdapter[];
+  /** DI for tests: probe these runtimes instead of constructing the real bundled set. */
+  runtimes?: Runtime[];
 }
 
-export async function runRuntimesCommand(config: DaemonConfig, deps: RuntimesDeps = {}): Promise<void> {
+export async function runRuntimesCommand(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, deps: RuntimesDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
-  const adapters = deps.adapters ?? buildRuntimeAdapters(config, resolvePiByokLauncher(config));
-  const runtimes = await probeRuntimes(adapters);
-  for (const line of formatRuntimeLines(runtimes)) log(line);
-  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, adapters.map(adapter => adapter.descriptor))) log(line);
+  const runtimes = deps.runtimes ?? buildRuntimes(config, resolvePiByokLauncher(config));
+  const observations = await probeRuntimes(runtimes);
+  for (const line of formatRuntimeLines(observations)) log(line);
+  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, runtimes.map((runtime) => runtime.descriptor()))) log(line);
 }

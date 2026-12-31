@@ -9,6 +9,7 @@ import { AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeManager, stableAg
 import { currentAgentHomeLeaseWriter } from '../agent-home-writer';
 import { DeviceStore } from '../daemon/store';
 import { AgentMemoryService, AgentMemorySnapshotLimitError } from '../daemon/agent-memory';
+import { exportAgentMemoryHome } from '../daemon/agent-memory-export';
 import { openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
 import { type DaemonConfig } from '../daemon/create-daemon';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
@@ -48,22 +49,25 @@ it('omits the raw export entry without explicit opt-in', async () => {
 });
 
 describe.skipIf(!supported)('native task-free raw memory export (synthetic homes only)', () => {
+  const helper = (config: DaemonConfig) => helperBin === undefined ? undefined : { bin: helperBin, assetRoot: config.agentMemoryHelperAssetRoot };
+
   it('initializes an empty home, with no network, task, audit or Host projection side effects', async () => {
-    const { daemon, root, projection } = await harness();
+    const { daemon, homes, config, root, projection } = await harness();
+    expect(Object.hasOwn(daemon, 'exportAgentMemory')).toBe(false);
     const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network forbidden'));
     const events = vi.fn(); daemon.subscribe(events);
-    const first = await daemon.exportAgentMemory!(AGENT);
+    const first = await exportAgentMemoryHome(homes, AGENT, undefined, helper(config));
     expect(first.files).toEqual([{ path: 'MEMORY.md', revision: sha(''), byteCount: 0, content: '' }]);
     expect(first.requestedAgentRef).toEqual(AGENT);
     expect(first.appliedProfileRevision).toBeUndefined();
-    expect(await daemon.exportAgentMemory!(AGENT)).toEqual(first);
+    expect(await exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).toEqual(first);
     expect(network).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled(); expect(projection.prepare).not.toHaveBeenCalled();
     expect(daemon.tasks()).toEqual([]);
     await expect(fs.stat(path.join(root, 'homes/agents', AGENT.agentId, '.byok/agent-memory-audit-v1.jsonl'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('exports exact memory_save revisions and a deterministic path-ordered digest', async () => {
-    const { daemon, homes } = await harness();
+    const { homes, config } = await harness();
     const binding = await homes.acquire(AGENT);
     let filesystem;
     const saved = new Map<string, string | undefined>();
@@ -77,23 +81,23 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
         saved.set(file!, (await service.save({ op: 'replace', path: file, content, expectedRevision: sha('') })).revision);
       }
     } finally { try { await filesystem?.close(); } finally { await binding.lease.release(); } }
-    const result = await daemon.exportAgentMemory!(AGENT);
+    const result = await exportAgentMemoryHome(homes, AGENT, undefined, helper(config));
     expect(result.files.map(file => file.path)).toEqual(['MEMORY.md', 'notes/A.md', 'notes/z.md']);
     for (const file of result.files) { expect(file.revision).toBe(saved.get(file.path)); expect(file.byteCount).toBe(Buffer.byteLength(file.content)); }
     expect(result.snapshotDigest).toBe(sha(JSON.stringify(['byok-agent-memory-export.v1', result.files.map(file => [file.path, file.revision, file.byteCount])])));
-    expect((await daemon.exportAgentMemory!(AGENT)).snapshotDigest).toBe(result.snapshotDigest);
+    expect((await exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).snapshotDigest).toBe(result.snapshotDigest);
   });
 
   it('rejects an active writer with typed busy, then succeeds after release', async () => {
-    const { daemon, homes } = await harness();
+    const { homes, config } = await harness();
     const writer = await homes.acquireExecution(AGENT, { taskId: 'busy-synthetic' });
-    try { await expect(daemon.exportAgentMemory!(AGENT)).rejects.toBeInstanceOf(AgentHomeBusyError); }
+    try { await expect(exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).rejects.toBeInstanceOf(AgentHomeBusyError); }
     finally { await writer.lease.release(); }
-    await expect(daemon.exportAgentMemory!(AGENT)).resolves.toHaveProperty('snapshotDigest');
+    await expect(exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).resolves.toHaveProperty('snapshotDigest');
   });
 
   it('refuses a dead daemon\'s lease marker of its own store, and names the way out', async () => {
-    const { daemon, config } = await harness();
+    const { config, homes } = await harness();
     const ownerId = stableAgentHomeOwnerId(DeviceStore.resolveDir(config.productId, config.storeDir), config.productId);
     const initial = await new AgentHomeManager({ hostStorageRoot: config.agentHome!.hostStorageRoot }).prepare(AGENT);
     await initial.lease.release();
@@ -101,7 +105,7 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
     // Its writer is gone (no pid is this large), but only that daemon's next start may reclaim it.
     await fs.writeFile(marker, JSON.stringify({ version: 1, ownerId, leaseId: 'dead-daemon', agentRef: AGENT,
       canonicalHome: initial.resolution.canonicalHome, writer: { ...(await currentAgentHomeLeaseWriter())!, pid: 2147483646 } }));
-    const refused = await daemon.exportAgentMemory!(AGENT).catch((error: unknown) => error);
+    const refused = await exportAgentMemoryHome(homes, AGENT, undefined, helper(config)).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(AgentHomeLeaseHeldError);
     expect(refused).toMatchObject({ blockedBy: 'owner-reclaim-required', markerPath: marker });
     expect((refused as Error).message).toMatch(/start this store's daemon once/u);
@@ -109,7 +113,7 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
   });
 
   it('rejects a mismatched applied profile and returns observed metadata only when present', async () => {
-    const { daemon, homes } = await harness();
+    const { homes, config } = await harness();
     const binding = await homes.acquire(AGENT);
     try {
       await homes.initializeTaskFree(binding);
@@ -118,13 +122,13 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
         version: 1, agentRef: AGENT, requestId: 'synthetic-projection', projectionHash: sha('synthetic'),
       }));
     } finally { await binding.lease.release(); }
-    await expect(daemon.exportAgentMemory!({ ...AGENT, profileRevision: '2' })).rejects.toBeInstanceOf(AgentMemoryValidationError);
-    expect((await daemon.exportAgentMemory!(AGENT)).appliedProfileRevision).toBe('3');
+    await expect(exportAgentMemoryHome(homes, { ...AGENT, profileRevision: '2' }, undefined, helper(config))).rejects.toBeInstanceOf(AgentMemoryValidationError);
+    expect((await exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).appliedProfileRevision).toBe('3');
   });
 
   it.each(['files', 'bytes'] as const)('rejects excessive %s without a partial result, and releases the lease', async limit => {
-    const { daemon, homes } = await harness();
-    await daemon.exportAgentMemory!(AGENT);
+    const { homes, config } = await harness();
+    await exportAgentMemoryHome(homes, AGENT, undefined, helper(config));
     const binding = await homes.acquire(AGENT);
     const notes = path.join(binding.lease.canonicalHome, 'notes');
     try {
@@ -132,9 +136,9 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
       const content = limit === 'files' ? '' : 'x'.repeat(AGENT_MEMORY_MAX_SNAPSHOT_BYTES / 4);
       for (let i = 0; i < count; i++) await fs.writeFile(path.join(notes, `n${i}.md`), content);
     } finally { await binding.lease.release(); }
-    await expect(daemon.exportAgentMemory!(AGENT)).rejects.toBeInstanceOf(AgentMemorySnapshotLimitError);
+    await expect(exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).rejects.toBeInstanceOf(AgentMemorySnapshotLimitError);
     await fs.rm(notes, { recursive: true }); await fs.mkdir(notes);
-    await expect(daemon.exportAgentMemory!(AGENT)).resolves.toHaveProperty('totalBytes', 0);
+    await expect(exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).resolves.toHaveProperty('totalBytes', 0);
   });
 
   it('memory_save refuses to pass a snapshot limit, and a home already over can still shrink', async () => {
@@ -174,17 +178,17 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
   });
 
   it('honors pre-abort without creating a home and releases the lease on mid-operation abort', async () => {
-    const { daemon, root } = await harness();
+    const { homes, config, root } = await harness();
     const signal = AbortSignal.abort(new Error('synthetic abort'));
-    await expect(daemon.exportAgentMemory!(AGENT, { signal })).rejects.toThrow('synthetic abort');
+    await expect(exportAgentMemoryHome(homes, AGENT, { signal }, helper(config))).rejects.toThrow('synthetic abort');
     await expect(fs.stat(path.join(root, 'homes/agents', AGENT.agentId))).rejects.toMatchObject({ code: 'ENOENT' });
     const abort = new AbortController();
     const original = AgentHomeManager.prototype.initializeTaskFree;
     const spy = vi.spyOn(AgentHomeManager.prototype, 'initializeTaskFree').mockImplementation(async function(this: AgentHomeManager, binding) {
       await original.call(this, binding); abort.abort(new Error('mid abort'));
     });
-    await expect(daemon.exportAgentMemory!(AGENT, { signal: abort.signal })).rejects.toThrow('mid abort');
+    await expect(exportAgentMemoryHome(homes, AGENT, { signal: abort.signal }, helper(config))).rejects.toThrow('mid abort');
     spy.mockRestore();
-    await expect(daemon.exportAgentMemory!(AGENT)).resolves.toHaveProperty('totalBytes', 0);
+    await expect(exportAgentMemoryHome(homes, AGENT, undefined, helper(config))).resolves.toHaveProperty('totalBytes', 0);
   });
 });

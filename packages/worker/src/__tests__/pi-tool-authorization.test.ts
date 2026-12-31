@@ -10,9 +10,8 @@ import { startPreparedOperation } from './fixtures/prepared-operation';
 import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
-  type ToolCall,
 } from '@byok-sdk/runtime';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import { readToolAuthorizationGateEnv, requestToolAuthorization, startToolAuthorizationIpc, TOOL_AUTHORIZATION_GATE_ENV } from '../tool-authorization-ipc';
 import { createPiToolAuthorizationHook } from '../adapters/pi/tool-authorization-hook';
@@ -22,12 +21,12 @@ import { classifyToolCall } from '@byok-sdk/runtime/internal';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant } from '../file-scope-guard';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
 
 const roots: string[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const servers: Server[] = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -113,7 +112,7 @@ async function localPushFixture(root: string, workspace: string, env: NodeJS.Pro
   return { target, marker, pushedRef: path.join(remote, 'refs', 'heads', 'main') };
 }
 
-async function finish(session: Session): Promise<void> {
+async function finish(session: DriverSession): Promise<void> {
   for await (const event of session.events) if (event.type === 'turn_end') return;
   throw new Error('Pi ended without turn_end');
 }
@@ -132,7 +131,7 @@ function gate(
     mcpIdentities?: ReadonlyMap<string, { readonly server: string; readonly tool: string }>; fileScope?: FileScopeGrant;
   } = {},
 ) {
-  const calls: ToolCall[] = [];
+  const calls: ToolAuthorizationCall[] = [];
   const summaries: string[] = [];
   const verdicts: ToolAuthorizationVerdict[] = [];
   const { fileScope, ...gateOptions } = options;
@@ -148,7 +147,6 @@ function gate(
   } };
   return { toolAuthorization, calls, summaries, verdicts };
 }
-
 
 describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback provider)', () => {
   it('F1: does not let a push allow rule execute a chained real shell deletion', async () => {
@@ -405,7 +403,7 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
   }, 45_000);
 
   it('declares auto support on the durable lane', () => {
-    expect(new PiAdapter({ durableLane: true }).descriptor.capabilities.toolAuthorizationAuto).toBe(true);
+    expect(new PiAdapter({ durableLane: true }).driverDescriptor.capabilities.toolAuthorizationAuto).toBe(true);
   });
 });
 

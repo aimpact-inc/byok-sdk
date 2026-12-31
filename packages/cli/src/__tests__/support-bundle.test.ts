@@ -6,8 +6,9 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DaemonConfig } from '@byok-sdk/device';
-import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
+import type { Runtime } from '@byok-sdk/runtime';
+import { stubRuntime } from './fixtures/test-device';
 import type { ConnectControlResult } from '../../../device/src/daemon/control-client.js';
 import { runSupportBundleCommand } from '../bin/commands/support-bundle';
 import { runDoctorCommand } from '../bin/commands/doctor';
@@ -45,7 +46,7 @@ function unreachable(): Promise<ConnectControlResult> {
   return Promise.resolve({ ok: false, reason: 'SENTINEL_CONTROL_PATH_SECRET' });
 }
 
-function config(storeDir: string): DaemonConfig {
+function config(storeDir: string): DeviceEngineOptions {
   return {
     localAgentRelease: { version: '0.0.0-test' },
     productName: 'SENTINEL_PRODUCT_NAME_SECRET',
@@ -62,7 +63,7 @@ describe('support bundle privacy and bounds', () => {
     const dir = await tempDir();
     const kinds = [...DAEMON_RECORD_KINDS, 'progress', 'future-record'];
     await fs.writeFile(auditLogPath(dir), kinds.map(kind => JSON.stringify({ kind, ts: '2026-10-14T00:00:00.000Z' })).join('\n') + '\n');
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(bundle.recentEvents.facts.map(fact => fact.kind)).toEqual([...DAEMON_RECORD_KINDS]);
     for (const fact of bundle.recentEvents.facts) expect(DAEMON_RECORD_KINDS).toContain(fact.kind);
     for (const kind of ['device-assertion', 'runtime-disposal-failed', 'environment-resolved']) {
@@ -91,14 +92,14 @@ describe('support bundle privacy and bounds', () => {
     await health.noteControlEndpoint({ code: 'private_dir_symlink', path: '/Users/SENTINEL_REFUSAL_PATH/store' });
     await health.startRun();
 
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     const serialized = JSON.stringify(bundle);
     expect(bundle.health).toMatchObject({ status: 'valid', controlEndpointRefusal: { code: 'private_dir_symlink', at: '2026-08-09T00:00:00.000Z' } });
     expect(serialized).not.toContain('SENTINEL_REFUSAL_PATH');
     const doctorLines: string[] = [];
     await runDoctorCommand(config(dir), {
       json: true,
-      adapters: [],
+      runtimes: [],
       connectControl: unreachable,
       log: (line) => doctorLines.push(line),
     });
@@ -129,26 +130,19 @@ describe('support bundle privacy and bounds', () => {
 
   it('projects runtime identifiers and version output through a closed bounded shape', async () => {
     const dir = await tempDir();
-    const runtime: RuntimeAdapter = {
-      runtimeEnvironment: async () => testRuntimeEnvironment(),
-      descriptor: freezeRuntimeAdapterDescriptor({
-        id: 'SENTINEL_RUNTIME_ID',
-        selectionModes: ['device-default'],
-        capabilities: {
-          steer: true,
-          resume: false,
-          approvalInteractive: false,
-        },
-      }),
-      detect: async () => ({ kind: 'available', version: `SENTINEL_RUNTIME_VERSION\n${'x'.repeat(10_000)}`, authPresent: true }),
-      prepare: async () => ({ kind: 'reject', reason: 'not used', retryable: false }),
-    };
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [runtime], connectControl: unreachable });
+    const runtime: Runtime = stubRuntime('SENTINEL_RUNTIME_ID', {
+      descriptor: {
+        steer: true,
+        resume: false,
+      },
+      probe: async () => ({ executable: '/sentinel/bin', version: `SENTINEL_RUNTIME_VERSION\n${'x'.repeat(10_000)}` }),
+    });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [runtime], connectControl: unreachable });
     const serialized = JSON.stringify(bundle);
     const doctorLines: string[] = [];
     await runDoctorCommand(config(dir), {
       json: true,
-      adapters: [runtime],
+      runtimes: [runtime],
       connectControl: unreachable,
       log: (line) => doctorLines.push(line),
     });
@@ -166,7 +160,7 @@ describe('support bundle privacy and bounds', () => {
     );
     await fs.writeFile(auditLogPath(dir), `${lines.join('\n')}\n`);
 
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(bundle.recentEvents.facts).toHaveLength(MAX_SUPPORT_AUDIT_FACTS);
     expect(bundle.recentEvents.sourceBytesRead).toBeLessThanOrEqual(MAX_SUPPORT_AUDIT_TAIL_BYTES);
@@ -180,7 +174,7 @@ describe('support bundle privacy and bounds', () => {
     await fs.writeFile(outside, `${JSON.stringify({ kind: 'turn', ts: '2026-08-09T00:00:01.000Z' })}\n`);
     await fs.symlink(outside, auditLogPath(dir));
 
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(bundle.recentEvents).toMatchObject({ status: 'unavailable', included: 0, facts: [] });
     expect(await fs.readFile(outside, 'utf8')).toContain('"kind":"turn"');
@@ -191,7 +185,7 @@ describe('support bundle privacy and bounds', () => {
     const at = '2026-10-13T00:00:00.000Z';
     await appendAuditRecord(dir, { kind: 'lifecycle', ts: at, lifecycle: { phase: 'halted', reason: 'device_revoked', at } });
 
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(bundle.lifecycle).toEqual({ status: 'known', source: 'audit', phase: 'halted', reason: 'device_revoked' });
     expect(bundle.checks).toContainEqual({ id: 'lifecycle', status: 'fail' });
@@ -218,7 +212,7 @@ describe('support bundle privacy and bounds', () => {
       },
     });
 
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl });
 
     expect(bundle.runtimeEnvironment).toEqual({ status: 'known', runtimes: [{ idHash: expect.any(String), status: 'built', names: 1, removed: 1 }] });
     expect(bundle.runtimes).toEqual([expect.objectContaining({ outcome: 'refused', reason: 'version_unsupported' })]);
@@ -232,14 +226,14 @@ describe('support bundle privacy and bounds', () => {
     const dir = await tempDir();
     execFileSync('mkfifo', [auditLogPath(dir)]);
     const started = Date.now();
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(bundle.recentEvents.status).toBe('unavailable');
   });
 
   it('atomically creates a 0600 artifact and refuses to overwrite it', async () => {
     const dir = await tempDir();
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     const outputPath = path.join(dir, 'support.json');
 
     await writeSupportBundle(outputPath, bundle);
@@ -255,14 +249,14 @@ describe('support bundle privacy and bounds', () => {
     const outputDir = path.join(dir, 'shared-output');
     await fs.mkdir(outputDir, { mode: 0o755 });
     await fs.chmod(outputDir, 0o755);
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     await writeSupportBundle(path.join(outputDir, 'support.json'), bundle);
     expect((await fs.stat(outputDir)).mode & 0o777).toBe(0o755);
   });
 
   it('hardens the unpublished inode with a Windows DACL before linking it into place', async () => {
     const dir = await tempDir();
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     const calls: string[][] = [];
     await writeSupportBundle(path.join(dir, 'windows-support.json'), bundle, {
       platform: 'win32',
@@ -286,7 +280,7 @@ describe('support bundle privacy and bounds', () => {
     await fs.mkdir(path.join(dir, 'service-logs'));
     await fs.writeFile(path.join(dir, 'service-logs', 'daemon.log'), 'SENTINEL_LOG_LINE\n');
     await fs.writeFile(path.join(dir, 'service-logs', 'SENTINEL_PRODUCT_ID.err.log'), 'x');
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(bundle.logs).toEqual({
       status: 'present', totalBytes: 19, truncated: false,
       files: [{ kind: 'service-manager', sizeBytes: 1 }, { kind: 'daemon', sizeBytes: 18 }],
@@ -294,7 +288,7 @@ describe('support bundle privacy and bounds', () => {
     const text = JSON.stringify(bundle);
     expect(text).not.toContain('SENTINEL_LOG_LINE');
     expect(text).not.toContain('service-logs');
-    await expect(runSupportBundleCommand(config(dir), { outputPath: path.join(dir, 'in-store.json'), adapters: [], connectControl: unreachable }))
+    await expect(runSupportBundleCommand(config(dir), { outputPath: path.join(dir, 'in-store.json'), runtimes: [], connectControl: unreachable }))
       .rejects.toThrow(/outside the device store/);
   });
 
@@ -319,7 +313,7 @@ describe('support bundle privacy and bounds', () => {
     expect(await isSupportBundleOutputInStore(path.join(outside, 'absent'), path.join(outside, 'absent', 'report.json'))).toBe(true);
     expect(await isSupportBundleOutputInStore(path.join(outside, 'alias', 'absent'), path.join(store, '..bundle', 'absent', 'r.json'))).toBe(true);
 
-    await expect(runSupportBundleCommand(config(store), { outputPath: path.join(outside, 'alias', 'report.json'), adapters: [], connectControl: unreachable }))
+    await expect(runSupportBundleCommand(config(store), { outputPath: path.join(outside, 'alias', 'report.json'), runtimes: [], connectControl: unreachable }))
       .rejects.toThrow(/outside the device store/);
   });
 
@@ -329,7 +323,7 @@ describe('support bundle privacy and bounds', () => {
     const lines: string[] = [];
     await runSupportBundleCommand(config(dir), {
       outputPath,
-      adapters: [],
+      runtimes: [],
       connectControl: unreachable,
       log: (line) => lines.push(line),
     });
@@ -354,7 +348,7 @@ describe('outbound rejection diagnostics #397', () => {
     await journal.recordTerminal({ taskId: 'rejected-task', terminalType: 'complete', bytes: terminal, payloadHash: journalHash(terminal), truthState: 'pending', attempt: 1, recordedAt: new Date().toISOString() });
     await journal.rejectTerminal('rejected-task', journalHash(terminal), 'not_permitted');
     await journal.close();
-    const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(bundle.journal).toMatchObject({ status: 'present', failedTerminalCount: 1 });
     expect(JSON.stringify(bundle)).not.toContain('SECRET_PAYLOAD_BYTES');
   });
@@ -393,7 +387,7 @@ it('includes live outbound counters while excluding last-rejection identity and 
       storage: unmeasuredRetentionSnapshot(),
       outbound: { ...counters, lastRejection: { envelopeId: 'PRIVATE_ID_SENTINEL', type: 'task.complete', reason: 'limit_exceeded', terminal: true, payload: 'SECRET_PAYLOAD_SENTINEL' } } };
   } } }) as unknown as ConnectControlResult;
-  const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl });
+  const bundle = await createSupportBundle(config(dir), dir, { runtimes: [], connectControl });
   expect(bundle.control).toMatchObject({ status: 'online', outbound: counters });
   expect(JSON.stringify(bundle)).not.toContain('PRIVATE_ID_SENTINEL');
   expect(JSON.stringify(bundle)).not.toContain('SECRET_PAYLOAD_SENTINEL');

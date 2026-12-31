@@ -30,14 +30,14 @@ const __executionScratch = await testExecutionScratch();
   }) as SpawnFn;
   const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: 'inert-node-fixture', source: 'path' }), spawnFn });
   const offer = { target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const, instruction: 'hello' };
-  const prepared = await adapter.prepare({ offer, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+  const prepared = await adapter.prepare({ offer, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
   if (prepared.kind !== 'prepared') throw new Error('unexpected fixture rejection');
   const controller = new AbortController();
   let failure: unknown;
   try {
     const startup = prepared.operation.start({ scratch: __executionScratch,
       kind: 'instruction', instruction: 'hello', env: process.env, signal: controller.signal,
-      manifest: sealRuntimeOperationManifest({ taskId: 'silent-fixture', runtimeId: 'claude', descriptor: adapter.descriptor,
+      manifest: sealRuntimeOperationManifest({ taskId: 'silent-fixture', runtimeId: 'claude', descriptor: adapter.driverDescriptor,
         requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir }, forwardedEnvironmentNames: Object.keys(process.env) }),
     });
     void startup.catch(error => { failure = error; });

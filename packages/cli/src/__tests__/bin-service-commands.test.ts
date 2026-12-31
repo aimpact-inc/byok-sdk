@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import type { Service } from '@byok-sdk/platform';
 import type { HeldService } from '@byok-sdk/platform';
 import {
@@ -23,7 +23,7 @@ import { runUpgradeRecoverCommand } from '../bin/commands/upgrade';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { formatHaltRemedy } from '../diagnostics/format';
 
-function baseConfig(overrides: Partial<DaemonConfig> = {}): DaemonConfig {
+function baseConfig(overrides: Partial<DeviceEngineOptions> = {}): DeviceEngineOptions {
   return {
     productName: 'Acme',
     productId: 'acme-product',

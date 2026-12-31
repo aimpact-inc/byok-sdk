@@ -3,11 +3,13 @@ import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-l
 import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type {
-  RuntimeAccountUsage,
-  RuntimeAccountUsageOptions,
+  AccountProbeConfig,
+  AccountUsage,
+  Descriptor,
+  Found,
+  Launch,
   RuntimeListModelsOptions,
   RuntimeModelCatalog,
-  RuntimeReadOptions,
 } from '@byok-sdk/runtime';
 import { CODEX_MCP_TOOL_ALLOWLIST_REFUSAL, supportsCodexMcpToolAllowlist, withCodexMcpToolGrants } from './reserved-mcp-tool-grants.js';
 import type { ExecutionScratch } from '@byok-sdk/platform';
@@ -26,16 +28,23 @@ import {
   type MessageDraftDelta,
   type PreparedRuntimeOperation,
   type Runtime,
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { runtimeFromAdapter } from '@byok-sdk/runtime/internal';
+import {
+  accountProbeConfigDir,
+  accountUsageFromDriver,
+  descriptorFromDriver,
+  foundFromDetectResult,
+  startDriverSession,
+  type DriverDescriptor,
+  type DriverDetectResult,
+  type DriverSession,
+} from '../runtime-session.js';
 import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
 import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import {
@@ -90,8 +99,8 @@ export const codexProbeTimeouts = probeTimeouts({
 const DEFAULT_OPERATION_MS = 30_000;
 type VerifiedCodexInstallation = { readonly invocation: RuntimeInvocation; readonly version: string };
 type CodexInstallation =
-  | { readonly detected: Exclude<RuntimeDetectResult, { kind: 'available' }> }
-  | (VerifiedCodexInstallation & { readonly detected: Extract<RuntimeDetectResult, { kind: 'available' }> });
+  | { readonly detected: Exclude<DriverDetectResult, { kind: 'available' }> }
+  | (VerifiedCodexInstallation & { readonly detected: Extract<DriverDetectResult, { kind: 'available' }> });
 const SUBSCRIPTION_REQUIRED = 'Codex subscription selection requires a ChatGPT login';
 type CodexLaunchInput = Parameters<NonNullable<PreparedRuntimeOperation['resolveRuntimeLaunch']>>[0];
 /** A Codex `sandbox_mode`, or `inherit` to pass no override so the user's `config.toml` applies. */
@@ -187,7 +196,7 @@ const ENABLE_UPDATE_PLAN_ARGS = ['-c', 'tools.update_plan.enabled=true'] as cons
 const INCLUDE_SKILL_DESCRIPTIONS_ARGS = ['-c', 'features.omit_skill_descriptions=false'] as const;
 
 /** Codex app-server is experimental and has no exec compatibility path. Version policy: `codex-version.ts`. */
-export class CodexAdapter implements RuntimeAdapter {
+export class CodexAdapter implements Runtime {
   #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
 
   private get readers() {
@@ -204,11 +213,15 @@ export class CodexAdapter implements RuntimeAdapter {
     return this.readers.listModels(options, (installation, reader) => readNpmRuntime('codex.models', installation, reader, this.options.spawnFn));
   }
 
-  accountUsage(options: RuntimeAccountUsageOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, (installation, reader) => readNpmRuntime('codex.usage', installation, reader, this.options.spawnFn));
+  async accountUsage(config?: AccountProbeConfig): Promise<AccountUsage> {
+    const configDir = accountProbeConfigDir(this.descriptor(), config);
+    return accountUsageFromDriver(await this.readers.accountUsage({
+      ...(configDir === undefined ? {} : { configDir }),
+      ...(config?.signal === undefined ? {} : { signal: config.signal }),
+    }, (installation, reader) => readNpmRuntime('codex.usage', installation, reader, this.options.spawnFn)));
   }
 
-  get descriptor() { return freezeRuntimeAdapterDescriptor({
+  get driverDescriptor(): DriverDescriptor { return freezeRuntimeAdapterDescriptor({
     id: 'codex',
     selectionModes: ['device-default', 'subscription'],
     supportsEffort: true,
@@ -260,32 +273,37 @@ export class CodexAdapter implements RuntimeAdapter {
       throw new TypeError('invalid Codex operation timeout');
     this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(CODEX_VERSION_POLICY, options.versionPolicy);
   }
-  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
-  toRuntime(): Runtime {
-    return runtimeFromAdapter(this, {
-      descriptorOverrides: {
-        toolGate: false,
-        providerKey: false,
-        instructions: true,
-        fileScope: false,
-        readOnly: true,
-        provider: false,
-        usagePerRequest: false,
-        subscription: true,
-        images: true,
-        skills: true,
-        search: false,
-        accounts: { configDirEnv: 'CODEX_HOME', usageProbe: true },
-        prepareInput: false,
-        onlyWithoutAsking: false,
-      },
+  descriptor(): Descriptor {
+    return descriptorFromDriver(this.driverDescriptor, {
+      toolGate: false,
+      providerKey: false,
+      instructions: true,
+      fileScope: false,
+      readOnly: true,
+      provider: false,
+      usagePerRequest: false,
+      subscription: true,
+      images: true,
+      skills: true,
+      search: false,
+      accounts: { configDirEnv: 'CODEX_HOME', usageProbe: true },
+      prepareInput: false,
+      onlyWithoutAsking: false,
     });
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return foundFromDetectResult('codex', await this.detect(launch.signal), launch.executable);
+  }
+
+  start(launch: Launch, signal?: AbortSignal): Promise<Session> {
+    return startDriverSession(this, launch, signal);
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
     return buildRuntimeEnvironment(this.environmentPolicy);
   }
-  async detect(signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     return (await this.detectInstallation({ checkAuth: true, signal })).detected;
   }
 
@@ -386,7 +404,7 @@ export class CodexAdapter implements RuntimeAdapter {
     const verified = takeVerifiedDetection<VerifiedCodexInstallation>(this, input.detected);
     const installation: CodexInstallation = verified === undefined
       ? await this.detectInstallation({ checkAuth: false, signal: input.signal })
-      : { ...verified, detected: input.detected as Extract<RuntimeDetectResult, { kind: 'available' }> };
+      : { ...verified, detected: input.detected as Extract<DriverDetectResult, { kind: 'available' }> };
     const { detected } = installation;
     if (!('invocation' in installation))
       return {
@@ -439,7 +457,7 @@ export class CodexAdapter implements RuntimeAdapter {
           admittedLaunch = launch;
           return launch;
         } }),
-        start: start => this.start(start, invocation, model, { effort, serviceTier, serviceTierFallback }, mcpAllowlistSupported, admittedLaunch),
+        start: start => this.startDriver(start, invocation, model, { effort, serviceTier, serviceTierFallback }, mcpAllowlistSupported, admittedLaunch),
       },
     };
   }
@@ -484,14 +502,14 @@ export class CodexAdapter implements RuntimeAdapter {
     return subscriptionAuthOf(account);
   }
 
-  private async start(
+  private async startDriver(
     input: RuntimeOperationStartInput,
     invocation: RuntimeInvocation,
     model: string | undefined,
     executionOptions: Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
     mcpAllowlistSupported: boolean,
     admittedLaunch: CodexAppServerLaunch | undefined,
-  ): Promise<Session> {
+  ): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string')
       throw authority('codex requires a resolved instruction');
     const { effort, serviceTier, serviceTierFallback } = executionOptions;
@@ -714,7 +732,7 @@ const retryable = (reason: string) =>
     retry: 'retryable',
     reason,
   });
-class CodexSession implements Session {
+class CodexSession implements DriverSession {
   readonly transport = new CodexAppServerTransport();
   sessionRef = '';
   private raw?: RawCodexSession;

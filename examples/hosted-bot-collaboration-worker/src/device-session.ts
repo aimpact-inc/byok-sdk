@@ -2,9 +2,17 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { type DaemonConfig, type DaemonOverrides, createAgentHomeProjectionConsumer, createDaemonWithAdapters } from '@byok-sdk/device';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { createRuntimeAdapters } from '@byok-sdk/worker';
+import {
+  type DaemonEvent,
+  type DeviceEngineOptions,
+  type DeviceEngineOverrides,
+  type OpenedDevice,
+  createHomeProfileConsumer,
+  openDevice,
+} from '@byok-sdk/device';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
+import type { Runtime } from '@byok-sdk/runtime';
+import { createRuntimes } from '@byok-sdk/worker';
 import { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import { EGRESS, PRODUCT_ID } from './product';
 
@@ -21,7 +29,7 @@ export type RuntimeMode = 'stub' | 'real';
 /** How long the device has to connect after it has paired. */
 const READY_MS = 30_000;
 
-export function deviceConfig(serverUrl: string, root: string, macosKeychainPath?: string): DaemonConfig {
+export function deviceConfig(serverUrl: string, root: string, macosKeychainPath?: string): DeviceEngineOptions {
   return {
     productId: PRODUCT_ID,
     productName: 'Hosted collaboration Worker',
@@ -32,62 +40,89 @@ export function deviceConfig(serverUrl: string, root: string, macosKeychainPath?
     agentHome: {
       hostStorageRoot: path.join(root, 'homes'),
       // The Host sends who the Bot is before its first turn. Every runtime reads this file at the start of a session.
-      projection: createAgentHomeProjectionConsumer(async ({ projection, writeHomeFile }) => {
-        const { persona } = projection as { readonly persona?: unknown };
-        if (typeof persona !== 'string') throw new Error('The Host sent no introduction of the Bot');
-        await writeHomeFile('AGENTS.md', persona);
-      }),
+      projection: createHomeProfileConsumer(),
     },
     agentEgress: { policy: EGRESS },
     ...(macosKeychainPath === undefined ? {} : { deviceCredentials: { macosKeychainPath } }),
   };
 }
 
-/** The adapter, which also tells when a session of it has started. */
-function reportStarts(adapter: RuntimeAdapter, send: (event: DeviceEvent) => void): RuntimeAdapter {
-  return {
-    descriptor: adapter.descriptor,
-    detect: signal => adapter.detect(signal),
-    runtimeEnvironment: () => adapter.runtimeEnvironment(),
-    ...(adapter.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: adapter.projectMcpEnvironment.bind(adapter) }),
-    async prepare(input) {
-      const result = await adapter.prepare(input);
-      if (result.kind === 'reject') return result;
-      const { operation } = result;
-      return {
-        kind: 'prepared',
-        operation: {
-          ...(operation.acquireSessionLease === undefined ? {} : { acquireSessionLease: operation.acquireSessionLease.bind(operation) }),
-          ...(operation.resolveRuntimeLaunch === undefined ? {} : { resolveRuntimeLaunch: operation.resolveRuntimeLaunch.bind(operation) }),
-          async start(start) {
-            const session = await operation.start(start);
-            send({ type: 'started', taskId: start.manifest.taskId, agentId: start.manifest.agentRef?.agentId ?? '' });
-            return session;
-          },
-        },
-      };
+/** The runtime, which also tells when a session of it has started. */
+function reportStarts(runtime: Runtime, send: (event: DeviceEvent) => void): Runtime {
+  const wrapped: Runtime = {
+    descriptor: () => runtime.descriptor(),
+    probe: launch => runtime.probe(launch),
+    ...(runtime.accountStatus === undefined ? {} : { accountStatus: runtime.accountStatus.bind(runtime) }),
+    ...(runtime.accountUsage === undefined ? {} : { accountUsage: runtime.accountUsage.bind(runtime) }),
+    async start(launch, signal) {
+      const session = await runtime.start(launch, signal);
+      // Pure Runtime.Launch carries no taskId or agentRef; driver hosts report them in prepare().start().
+      send({ type: 'started', taskId: '', agentId: '' });
+      return session;
     },
+    ...(runtime.prepare === undefined ? {} : {
+      async prepare(input) {
+        const result = await runtime.prepare!(input);
+        if (result.kind === 'reject') return result;
+        const { operation } = result;
+        return {
+          kind: 'prepared',
+          operation: {
+            ...(operation.acquireSessionLease === undefined ? {} : { acquireSessionLease: operation.acquireSessionLease.bind(operation) }),
+            ...(operation.resolveRuntimeLaunch === undefined ? {} : { resolveRuntimeLaunch: operation.resolveRuntimeLaunch.bind(operation) }),
+            async start(start) {
+              const session = await operation.start(start);
+              send({ type: 'started', taskId: start.manifest.taskId, agentId: start.manifest.agentRef?.agentId ?? '' });
+              return session;
+            },
+          },
+        };
+      },
+    }),
   };
+  return wrapped;
 }
 
 /** `overrides` are for tests. Without them, the SDK keeps the key of the device in the store of the operating system. */
-export function createDeviceSession(config: DaemonConfig, runtime: RuntimeMode, send: (event: DeviceEvent) => void, overrides: DaemonOverrides = {}) {
+export function createDeviceSession(config: DeviceEngineOptions, runtime: RuntimeMode, send: (event: DeviceEvent) => void, overrides: DeviceEngineOverrides = {}) {
   const stub = runtime === 'stub' ? new BotStubAdapter() : undefined;
-  const adapters = stub ? [stub] : createRuntimeAdapters({});
+  const runtimes = (stub ? [stub] : createRuntimes({})).map(entry => reportStarts(entry, send));
   const lifetime = new AbortController();
-  const daemon = createDaemonWithAdapters(config, adapters.map(adapter => reportStarts(adapter, send)), overrides);
-  const unsubscribe = daemon.subscribe(event => {
-    // The stub tells of its end itself, see `finish`.
-    if (stub) return;
-    if (event.kind === 'completed') send({ type: 'finished', taskId: event.taskId });
-    if (event.kind === 'failed' || event.kind === 'cancelled') send({ type: 'error', taskId: event.taskId, message: 'runtime task did not complete' });
-  });
+  const listeners = new Set<(event: DaemonEvent) => void>();
+  let opened: OpenedDevice | undefined;
+  let unsubDevice: (() => void) | undefined;
 
-  async function connect(): Promise<void> {
-    await daemon.start();
+  const subscribe = (listener: (event: DaemonEvent) => void): (() => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  };
+
+  async function ensureOpened(): Promise<OpenedDevice> {
+    if (opened) return opened;
+    const storeDir = config.storeDir ?? path.join(process.cwd(), 'sdk');
+    opened = await openDevice({
+      rootPath: storeDir,
+      settings: { productId: config.productId, deviceName: config.deviceName ?? PRODUCT_ID, serverUrl: config.serverUrl },
+      runtimes: runtimes.map(entry => ({ runtime: entry })),
+      providerSecrets: new InMemoryKeyStore(),
+      engine: config,
+      engineOverrides: overrides,
+    });
+    unsubDevice = opened.subscribe(event => {
+      for (const listener of listeners) listener(event);
+      // The stub tells of its end itself, see `finish`.
+      if (stub) return;
+      if (event.kind === 'completed') send({ type: 'finished', taskId: event.taskId });
+      if (event.kind === 'failed' || event.kind === 'cancelled') send({ type: 'error', taskId: event.taskId, message: 'runtime task did not complete' });
+    });
+    return opened;
+  }
+
+  async function connect(device: OpenedDevice): Promise<void> {
+    await device.start();
     for (const deadline = Date.now() + READY_MS; ;) {
       lifetime.signal.throwIfAborted();
-      const { lifecycle } = daemon.status();
+      const lifecycle = device.connection.lifecycle();
       if (lifecycle.phase === 'running' && lifecycle.connection === 'open') return;
       if (lifecycle.phase === 'halted' || lifecycle.phase === 'crashed' || Date.now() > deadline) throw new Error('daemon did not become ready');
       await delay(25, undefined, { signal: lifetime.signal });
@@ -95,11 +130,12 @@ export function createDeviceSession(config: DaemonConfig, runtime: RuntimeMode, 
   }
 
   return {
-    daemon,
+    subscribe,
     /** Pairs with the code and connects. */
     async pair(code: string): Promise<void> {
-      const { deviceId } = await daemon.pair(code);
-      await connect();
+      const device = await ensureOpened();
+      const { installation: deviceId } = await device.pair(code);
+      await connect(device);
       send({ type: 'ready', deviceId });
     },
     /** Ends a session of the stub with this result, after it sent the artifact. */
@@ -109,15 +145,17 @@ export function createDeviceSession(config: DaemonConfig, runtime: RuntimeMode, 
       if (!session) throw new Error(`no runtime session for ${taskId}`);
       if (artifact !== undefined) {
         await writeFile(path.join(session.workspaceDir, artifact.name), artifact.content);
-        session.emit({ type: 'artifact', name: artifact.name, contentType: 'text/plain' });
+        session.emit({ kind: 'text', delta: `${artifact.name}: ${artifact.content}` });
       }
       await session.finish(document);
       send({ type: 'finished', taskId });
     },
     async stop(): Promise<void> {
       lifetime.abort();
-      unsubscribe();
-      await daemon.stop();
+      unsubDevice?.();
+      unsubDevice = undefined;
+      listeners.clear();
+      await opened?.close();
     },
   };
 }

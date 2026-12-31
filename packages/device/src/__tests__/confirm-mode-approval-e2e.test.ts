@@ -13,14 +13,8 @@ import { type Daemon, type DaemonConfig, type DaemonOverrides } from '../daemon/
 import { connectControlClient } from '../daemon/control-client';
 import type { ApprovalsListResult, ApprovalsRequestResult, ControlStatusResult } from '../daemon/control-protocol';
 import type { DaemonEvent } from '../daemon/observer';
-import {
-  type RuntimeAdapter,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
-  type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapter, RuntimeDetectResult, DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { AsyncQueue } from '../../../worker/src/util/async-queue.js';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';

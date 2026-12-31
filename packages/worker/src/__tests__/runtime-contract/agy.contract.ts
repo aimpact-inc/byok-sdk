@@ -9,9 +9,9 @@ import { agyAdapterWithEndpoint } from '../../adapters/antigravity/agy-endpoint'
 import { MINIMUM_AGY_VERSION } from '../../adapters/antigravity/agy-version';
 import { AGY_ABSENT_ISOLATION_SOURCES } from '../../adapters/antigravity/agy-capabilities';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
-import { createDaemonWithAdapters } from '@byok-sdk/device';
+import { createDaemonWithAdapters, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import type { Session } from '@byok-sdk/runtime';
+
 import { testExecutionScratch, testScratchRoot } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
 import { conclusionOf, submitAgentRun, waitForTerminal } from '../../../../device/src/__tests__/fixtures/agent-run';
@@ -22,6 +22,7 @@ import {
   fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer, type ContractCheck, type ContractSkip,
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderRequest, type ProviderScript, type ProviderStep } from './loopback';
+import type { DriverSession } from '../../adapters/runtime-session.js';
 
 const AGY_TARGET = { lane: 'harness', harnessId: 'agy', selection: { mode: 'byok', providerId: 'google', modelId: 'gemini-3.8-flash' } } as const;
 const target = contractTarget('agy', MINIMUM_AGY_VERSION);
@@ -151,7 +152,7 @@ async function resumed() {
   try {
     const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
     const resources = { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env } };
-    const opened: Session = await startPreparedOperation(runtime, { target: AGY_TARGET, instruction: 'First.' }, resources);
+    const opened: DriverSession = await startPreparedOperation(runtime, { target: AGY_TARGET, instruction: 'First.' }, resources);
     for await (const event of opened.events) if (event.type === 'turn_end') break;
     const sessionRef = opened.sessionRef;
     await opened.close();
@@ -174,7 +175,7 @@ const ownedTurn = once(() => turn('owned'));
 const shellEnv = once(shellEnvironment);
 const daemon = once(daemonIdentity);
 const resume = once(resumed);
-const descriptor = new AgyAdapter({ home: path.resolve('/agy-descriptor-only'), resolveKey }).descriptor;
+const descriptor = new AgyAdapter({ home: path.resolve('/agy-descriptor-only'), resolveKey }).driverDescriptor;
 
 defineRuntimeContract(`agy runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {
@@ -514,7 +515,7 @@ async function observeWorkerExitStart(method: WorkerExitMethod) {
     let sessionRef: string | undefined;
     if (method !== 'session/new') {
       const seedRuntime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey }), provider.origin);
-      const seeded: Session = await startPreparedOperation(seedRuntime, { target: AGY_TARGET, instruction: 'Seed conversation.' }, { workspaceDir: box.workspace, env: baseEnv(box.home) });
+      const seeded: DriverSession = await startPreparedOperation(seedRuntime, { target: AGY_TARGET, instruction: 'Seed conversation.' }, { workspaceDir: box.workspace, env: baseEnv(box.home) });
       for await (const event of seeded.events) if (event.type === 'turn_end') break;
       sessionRef = seeded.sessionRef;
       await seeded.close();
@@ -569,7 +570,7 @@ async function observeWorkerExitAtHost() {
         storeDir: path.join(box.root, `store-${attempt}`),
         agentHome: testAgentHomeConfig(),
         agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, runWithoutAsking: true,
-      }, [runtime], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
+      }, [driverAdapterFromRuntime(runtime)!], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
       try {
         const record = await daemonInstance.pair((await server.createPairingCode()).code);
         await daemonInstance.start();
@@ -788,7 +789,7 @@ async function folderTurn(spec: FolderTurnSpec) {
       ...(spec.resourceFolders === undefined ? {} : { resourceFolders: spec.resourceFolders }),
     };
     const events: AgentEvent[] = [];
-    let session: Session | undefined;
+    let session: DriverSession | undefined;
     // A refusal before any session exists is kept apart from a failure after the session opened.
     let startError: unknown;
     let runError: unknown;

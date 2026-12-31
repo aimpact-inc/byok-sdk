@@ -16,12 +16,11 @@ import {
   type Descriptor,
   type Launch,
   type Provider,
+  type Session,
   type ToolCall,
   type ToolGate,
   type Verdict,
-} from '../runtime.js';
-import { INTERNAL_AUTH_RECEIPT, runtimeFromAdapter, type ReceiptVerdict } from '../runtime-bridge.js';
-import type { RuntimeAdapter, RuntimeAdapterPrepareInput, RuntimeOperationStartInput } from '../types.js';
+} from '../index.js';
 import { ScriptedRuntime, checkRuntime, scriptedLaunch } from '../testing/stub-runtime.js';
 
 const denyAll: ToolGate = {
@@ -176,7 +175,7 @@ describe('byok-runtime contract', () => {
     )).toBe(false);
   });
 
-  it('checks provider headers, CA cert path, ToolText, and internal Verdict receipt', () => {
+  it('checks provider headers, CA cert path, and ToolText', () => {
     const key = new ProviderKey('secret-token');
     expect(checkProviderHeaders({ headers: { 'X-Title': 'byok' } }, key)).toBeUndefined();
     expect(checkProviderHeaders({ headers: { Authorization: 'Bearer x' } }, key)).toBeDefined();
@@ -191,12 +190,18 @@ describe('byok-runtime contract', () => {
       expect(cut.head.length + cut.tail.length).toBe(MAX_TOOL_TEXT);
     }
 
-    const verdict: ReceiptVerdict = {
-      kind: 'allow',
-      [INTERNAL_AUTH_RECEIPT]: { decision: 'allow', granted: true },
+    const sessionCheck: Session = {
+      control: {
+        sessionRef: () => 's',
+        async prompt() {},
+        async steer() {},
+        async followUp() {},
+        async interrupt() {},
+        async close() {},
+      },
+      events: (async function* () {})(),
     };
-    expect(Object.keys(verdict)).toEqual(['kind']);
-    expect(verdict[INTERNAL_AUTH_RECEIPT]).toEqual({ decision: 'allow', granted: true });
+    expect(sessionCheck.control.sessionRef()).toBe('s');
   });
 
   it('denies tool calls through ScriptedRuntime toolGate', async () => {
@@ -223,113 +228,5 @@ describe('byok-runtime contract', () => {
     const { control } = await open(ScriptedRuntime.plain(), scriptedLaunch());
     await expect(control.steer({ text: 'hi', images: [] })).rejects.toBeInstanceOf(ControlError);
     await control.close();
-  });
-
-  it('forwards all Launch fields through runtimeFromAdapter without leaking providerKey into manifest', async () => {
-    let capturedPrepare: RuntimeAdapterPrepareInput | undefined;
-    let capturedStart: RuntimeOperationStartInput | undefined;
-    const adapter: RuntimeAdapter = {
-      descriptor: {
-        id: 'pi',
-        selectionModes: ['byok'],
-        supportsEffort: true,
-        providerProfileBinding: true,
-        scopedReaderRpc: true,
-        capabilities: {
-          steer: true,
-          resume: true,
-          approvalInteractive: false,
-          toolAuthorizationAuto: true,
-          images: true,
-          skills: true,
-          mcpToolsets: true,
-        },
-      },
-      async detect() { return { kind: 'available', executablePath: '/bin/pi', version: '1.9.1' }; },
-      async runtimeEnvironment() { return { env: {}, report: { base: 'allowlist', names: [], removed: [] } }; },
-      async prepare(input) {
-        capturedPrepare = input;
-        return {
-          kind: 'prepared',
-          operation: {
-            async start(startInput) {
-              capturedStart = startInput;
-              return {
-                sessionRef: 's-forwarded',
-                events: (async function* () { yield { type: 'turn_end' as const }; })(),
-                async steer() {},
-                async followUp() {},
-                async interrupt() {},
-                async close() {},
-              };
-            },
-          },
-        };
-      },
-    };
-
-    const launch = scriptedLaunch({
-      executable: '/custom/pi',
-      instructions: 'Be concise.',
-      effort: 'high',
-      state: '/state/pi',
-      images: true,
-      fileScope: [
-        { path: '/ws/rw', writable: true },
-        { path: '/ws/ro', writable: false },
-      ],
-      skills: [{ id: 'review', name: 'Review', description: 'Code review skill', dir: '/scratch/skills/review' }],
-      toolGate: denyAll,
-      provider: {
-        protocol: 'openai-chat',
-        vendor: 'openrouter',
-        baseUrl: 'https://openrouter.ai/api/v1',
-        model: 'claude-test',
-        contextTokens: 128_000,
-        outputTokens: 4_096,
-      },
-      providerKey: new ProviderKey('sk-super-secret'),
-    });
-
-    const unmapped = runtimeFromAdapter(adapter);
-    const unmappedSession = await open(unmapped, launch);
-    await expect(unmappedSession.control.prompt({ text: 'hello', images: ['/tmp/a.png'] })).rejects.toMatchObject({
-      name: 'OpenError',
-      kind: 'unsupported',
-      detail: 'provider_key',
-    });
-    await unmappedSession.control.close();
-
-    const runtime = runtimeFromAdapter(adapter, { providerKeyEnv: 'OPENROUTER_API_KEY' });
-    const session = await open(runtime, launch);
-    await session.control.prompt({ text: 'hello', images: ['/tmp/a.png'] });
-    for await (const event of session.events) {
-      if (event.kind === 'turn_ended') break;
-    }
-    await session.control.close();
-
-    expect(capturedPrepare?.offer.target).toEqual({
-      lane: 'harness',
-      harnessId: 'pi',
-      effort: 'high',
-      selection: { mode: 'byok', providerId: 'openrouter', modelId: 'claude-test' },
-    });
-    expect(capturedPrepare?.offer.instruction).toBe('Be concise.\n\nhello');
-    expect(capturedPrepare?.offer.images).toEqual([{ path: '/tmp/a.png' }]);
-    expect(capturedStart?.kind).toBe('instruction');
-    if (capturedStart?.kind === 'instruction') {
-      expect(capturedStart.instruction).toBe('Be concise.\n\nhello');
-      expect(capturedStart.images).toEqual([{ path: '/tmp/a.png' }]);
-    }
-    expect(capturedStart?.env.BYOK_PI_BIN).toBe('/custom/pi');
-    expect(capturedStart?.env.OPENROUTER_API_KEY).toBe('sk-super-secret');
-    expect(capturedStart?.manifest.forwardedEnvironmentNames).toContain('BYOK_PI_BIN');
-    expect(capturedStart?.manifest.forwardedEnvironmentNames).not.toContain('OPENROUTER_API_KEY');
-    expect(capturedStart?.manifest.selection).toEqual({ mode: 'byok', providerId: 'openrouter', modelId: 'claude-test' });
-    expect(capturedStart?.manifest.effort).toBe('high');
-    expect(capturedStart?.manifest.lease).toEqual({ leaseId: 'runtime-launch', canonicalHome: '/state/pi' });
-    expect(capturedStart?.resourceFolders).toEqual(['/ws/rw', '/ws/ro']);
-    expect(capturedStart?.readOnlyFolders).toEqual(['/ws/ro']);
-    expect(capturedStart?.skills).toEqual([{ id: 'review', name: 'Review', description: 'Code review skill', dir: '/scratch/skills/review' }]);
   });
 });

@@ -1,7 +1,7 @@
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { Runtime } from '@byok-sdk/runtime';
 import type { TerminalInferenceUsage } from '@byok-sdk/wire';
 
-type RuntimeAccountUsage = Awaited<ReturnType<NonNullable<RuntimeAdapter['accountUsage']>>>;
+type RuntimeAccountUsage = Awaited<ReturnType<NonNullable<Runtime['accountUsage']>>>;
 
 export interface RuntimeQuotaView {
   readonly runtimeId: string;

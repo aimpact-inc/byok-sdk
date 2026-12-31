@@ -20,7 +20,7 @@ import { formatToml, parseToml, TomlSyntaxError } from '../accounts/toml';
 import { SignInSessions, type SignInProcess } from '../accounts/account-sign-in';
 import { createCodexAgentHome } from '../../../worker/src/adapters/codex/agent-user-context.js';
 import { accountEnvironment } from '../../../worker/src/runtime/runtime-readers.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 
 let root: string;
 beforeEach(async () => { root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-accounts-')); });
@@ -339,11 +339,12 @@ describe('sign-in sessions (one-button sign-in)', () => {
 
 describe('account environment', () => {
   it('sets the runtime variable to an absolute directory and refuses others', () => {
+    const asRuntime = (a: RuntimeAdapter) => ({ descriptor: () => ({ id: a.descriptor.id, ...(a.descriptor.accounts === undefined ? {} : { accounts: a.descriptor.accounts }) }) as never });
     const claude = adapter('claude', true);
-    expect(accountEnvironment(claude, { A: '1' }, '/x/home')).toEqual({ A: '1', CLAUDE_CONFIG_DIR: '/x/home' });
-    expect(accountEnvironment(claude, { A: '1' }, undefined)).toEqual({ A: '1' });
-    expect(() => accountEnvironment(claude, {}, 'relative')).toThrow(/absolute/);
-    expect(() => accountEnvironment(adapter('agy', false), {}, '/x')).toThrow(/several accounts/);
+    expect(accountEnvironment(asRuntime(claude), { A: '1' }, '/x/home')).toEqual({ A: '1', CLAUDE_CONFIG_DIR: '/x/home' });
+    expect(accountEnvironment(asRuntime(claude), { A: '1' }, undefined)).toEqual({ A: '1' });
+    expect(() => accountEnvironment(asRuntime(claude), {}, 'relative')).toThrow(/absolute/);
+    expect(() => accountEnvironment(asRuntime(adapter('agy', false)), {}, '/x')).toThrow(/several accounts/);
   });
 
   it('names the Claude keychain item after the directory hash', () => {

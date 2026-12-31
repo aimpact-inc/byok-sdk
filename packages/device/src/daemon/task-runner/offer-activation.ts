@@ -1,7 +1,7 @@
 // `handleOffer` stage: hand the started session to an active task.
 import { createEnvelope } from '@byok-sdk/wire';
 import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { AgentMessageDraftPublisher } from '../agent-message-draft.js';
 import { ExecutionRecordAccumulator } from '../execution-record.js';
 import { outboundErrorMessage } from '../outbound-error.js';

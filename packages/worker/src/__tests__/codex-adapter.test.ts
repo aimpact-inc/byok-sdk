@@ -10,11 +10,7 @@ import { CodexAdapter, codexProbeTimeouts } from '../adapters/codex/codex-adapte
 import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
 import { createCodexAgentHome } from '../adapters/codex/agent-user-context';
 import * as ownedRuntimeHome from '../adapters/owned-runtime-home';
-import {
-  type MessageDraftDelta,
-  type Session,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+import { type MessageDraftDelta, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
@@ -30,13 +26,14 @@ import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-obser
 import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
 import { CodexProjection } from '../adapters/codex/projection';
 import { probeCodexAppServerAccount } from '../adapters/codex/app-server-rpc.js';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;
 const SUBSCRIPTION_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'subscription', modelId: 'wanted' } } as const;
 const fixture = fileURLToPath(
   new URL('./fixtures/fake-codex.mjs', import.meta.url),
 );
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const dirs: string[] = [];
 const task: RuntimeTaskInput = { target: CODEX_TARGET,
   instruction: 'hello',
@@ -85,7 +82,7 @@ function tracked() {
 function gone(pid: number): boolean {
   try { process.kill(pid, 0); return false; } catch { return true; }
 }
-async function turn(s: Session) {
+async function turn(s: DriverSession) {
   const out: Array<AgentEvent | MessageDraftDelta> = [];
   for await (const e of s.events) {
     out.push(e);
@@ -141,7 +138,7 @@ describe('Codex persistent app-server adapter', () => {
     });
   });
   it('declares steer, resume, no interactive approval and YOLO-only auto', () => {
-    expect(adapter().descriptor.capabilities).toEqual({
+    expect(adapter().driverDescriptor.capabilities).toEqual({
       steer: true,
       resume: true,
       approvalInteractive: false,
@@ -152,7 +149,7 @@ describe('Codex persistent app-server adapter', () => {
       isolation: { userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false, userMcpServers: false, sessionPersistence: false },
     });
     // Codex reads MCP tools itself; the daemon takes no tools/list observation for it.
-    expect(adapter().descriptor.requiresMcpToolsetToolObservation).not.toBe(true);
+    expect(adapter().driverDescriptor.requiresMcpToolsetToolObservation).not.toBe(true);
   });
   it.each([
     ['codex-cli 0.161.0', '0.161.0'],
@@ -190,7 +187,7 @@ describe('Codex persistent app-server adapter', () => {
     const runtime = adapter({ versionPolicy: { minimumVersion: '0.47.0' } });
     const result = await runtime.prepare({
       offer: { target: CODEX_TARGET, instruction: 'hello' },
-      descriptor: runtime.descriptor,
+      descriptor: runtime.driverDescriptor,
       requiredToolsetIds,
     });
     expect(result.kind).toBe(kind);
@@ -208,8 +205,8 @@ describe('Codex persistent app-server adapter', () => {
       block: [{ kind: 'exact' as const, version: '0.175.1' }],
     };
     const host = adapter({ versionPolicy });
-    expect(host.descriptor.versionPolicy).toEqual(versionPolicy);
-    expect(adapter().descriptor.versionPolicy).toEqual({ minimumVersion: '0.175.0' });
+    expect(host.driverDescriptor.versionPolicy).toEqual(versionPolicy);
+    expect(adapter().driverDescriptor.versionPolicy).toEqual({ minimumVersion: '0.175.0' });
     vi.stubEnv('FAKE_CODEX_VERSION', 'codex-cli 0.175.1');
     expect(await host.detect()).toMatchObject({
       versionVerdict: { state: 'block', minimumVersion: '0.175.0', matched: '0.175.1' },
@@ -223,7 +220,7 @@ describe('Codex persistent app-server adapter', () => {
   ])('applies the MCP allowlist floor at prepare for %s', async (version, kind) => {
     vi.stubEnv('FAKE_CODEX_VERSION', version);
     const runtime = adapter({ versionPolicy: { minimumVersion: '0.47.0' } });
-    const prepare = { offer: task, descriptor: runtime.descriptor };
+    const prepare = { offer: task, descriptor: runtime.driverDescriptor };
     const required = await runtime.prepare({ ...prepare, requiredToolsetIds: ['receipt'] });
     expect(required.kind).toBe(kind);
     if (kind === 'reject') {
@@ -255,7 +252,7 @@ describe('Codex persistent app-server adapter', () => {
     expect((await turn(await open(runtime, task, resources))).at(-1)).toEqual({ type: 'turn_end' });
     expect(commands).toEqual([probed]);
   });
-  const prepareInput = (runtime: CodexAdapter) => ({ offer: { target: CODEX_TARGET, instruction: 'hello' }, descriptor: runtime.descriptor, requiredToolsetIds: [] });
+  const prepareInput = (runtime: CodexAdapter) => ({ offer: { target: CODEX_TARGET, instruction: 'hello' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] });
   it.each([
     ['codex-cli 0.105.0', 'below the minimum'],
     ['codex-cli 0.106.0', 'below the minimum'],
@@ -740,7 +737,7 @@ describe('Codex persistent app-server adapter', () => {
       launches.push(args);
       return spawn(command, args, options);
     }) as typeof spawn });
-    expect(runtime.descriptor.coordinator).toBe('tools-off');
+    expect(runtime.driverDescriptor.coordinator).toBe('tools-off');
     await turn(await open(runtime, {
       ...task,
       target: SUBSCRIPTION_TARGET,
@@ -761,7 +758,7 @@ describe('Codex persistent app-server adapter', () => {
     resources.agentHome = resources.workspaceDir;
     const runtime = adapter();
     const prepared = await runtime.prepare({
-      descriptor: runtime.descriptor,
+      descriptor: runtime.driverDescriptor,
       offer: { ...task, target: SUBSCRIPTION_TARGET },
       requiredToolsetIds: [],
     });
@@ -778,7 +775,7 @@ describe('Codex persistent app-server adapter', () => {
     const manifest = sealRuntimeOperationManifest({
       taskId: 'codex-readonly-mismatch',
       runtimeId: 'codex',
-      descriptor: runtime.descriptor,
+      descriptor: runtime.driverDescriptor,
       selection: SUBSCRIPTION_TARGET.selection,
       requiredToolsetIds: [],
       requiredSkillIds: [],

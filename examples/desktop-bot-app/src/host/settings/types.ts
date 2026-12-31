@@ -1,17 +1,20 @@
 import type {
-  DaemonLifecycle,
-  McpToolsetRefusalCode,
-  SkillRegistryErrorCode,
+  DeviceStatus,
+  SkillErrorCode,
 } from '@byok-sdk/device';
 import type {
   McpToolsetConfig,
   McpToolsetLifecycleState,
   McpToolsetObservedTools,
-  RuntimeAdapterDescriptor,
   RuntimeObservation,
   SkillEntryStatus,
 } from '@byok-sdk/runtime';
 import type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay } from '../keys/model-profiles.ts';
+import type { DesktopRuntimeInfo } from '../runtime-view.ts';
+
+export type DaemonLifecycle = DeviceStatus['lifecycle'];
+export type McpToolsetRefusalCode = string;
+export type SkillRegistryErrorCode = SkillErrorCode | string;
 
 export type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay };
 
@@ -253,7 +256,7 @@ export interface ProviderModelView {
   readonly runtime: string;
   readonly logicalModelId?: string;
   /** Coordinator capability declared by this model's runtime; absent when the runtime cannot coordinate `main`. */
-  readonly coordinator?: RuntimeAdapterDescriptor['coordinator'];
+  readonly coordinator?: DesktopRuntimeInfo['coordinator'];
   /** Whether this model's runtime supports executor reader threads (`readerResourceFolders`, `resume`, non-durable). */
   readonly executor: boolean;
   /** Whether this model's runtime takes a per-task reasoning effort (the composer pick's `effort`, ADR-064 D6). */

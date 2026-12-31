@@ -32,12 +32,12 @@ import {
   randomNonceHex,
   toControlSkillRegistryStatus,
 } from '../../../device/src/daemon/control-protocol.js';
-import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device/internal';
 import {
   SkillProjectionIntegrityError,
   projectResolvedSkills,
 } from '../../../device/src/daemon/skill-projection.js';
-import { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from '@byok-sdk/device';
+import { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from '../../../device/src/daemon/skill-registry.js';
 import type { SkillSource } from '@byok-sdk/runtime';
 import type { ControlSkillReloadReceipt } from '@byok-sdk/runtime/internal';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -46,7 +46,7 @@ import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecy
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestEngineWithAdapters } from './fixtures/test-device';
 
 const tempDirs: string[] = [];
 const activeDaemons: Daemon[] = [];
@@ -515,7 +515,7 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
 
     const check = checkDaemonConfig(
       { ...base, storeDir, storage: { scratchRoot: testScratchRoot() }, agentMemoryMcp: 'off', skills: { local: { path: skillDir } } },
-      { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE, adapters: [] },
+      { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE, runtimes: [] },
     );
     expect(check.ok).toBe(true);
     expect(check.effective?.skills.entries).toEqual([
@@ -531,7 +531,7 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
 
     const checkInvalid = checkDaemonConfig(
       { ...base, storeDir, storage: { scratchRoot: testScratchRoot() }, agentMemoryMcp: 'off', skills: { bad: { path: path.join(storeDir, 'missing') } } },
-      { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE, adapters: [] },
+      { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE, runtimes: [] },
     );
     expect(checkInvalid.ok).toBe(false);
   });
@@ -555,7 +555,7 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
       storage: { scratchRoot: testScratchRoot() },
       skills: { alpha: { path: dirA } },
     };
-    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')]);
+    const daemon = createTestEngineWithAdapters(config, [new StubRuntimeAdapter('pi')]);
     activeDaemons.push(daemon);
 
     expect(daemon.status().skills.configuredSkills).toEqual(['alpha']);
@@ -685,7 +685,7 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
       agentEgress: FRESH_DAEMON_EGRESS,
       storage: { scratchRoot: testScratchRoot() },
     };
-    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')]);
+    const daemon = createTestEngineWithAdapters(config, [new StubRuntimeAdapter('pi')]);
     activeDaemons.push(daemon);
     await daemon.pair('pairing-code');
     await daemon.start();

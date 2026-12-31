@@ -10,6 +10,7 @@ import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
 import type { McpServerToolCall } from '../../mcp-server/index.js';
 import { accountEnvironment } from '@byok-sdk/runtime/internal';
 import { detectedRuntimeCapabilities, observeAdmissionDetection } from '@byok-sdk/runtime/internal';
+import { driverHostOf } from '../driver-adapter.js';
 import {
   AGENT_USER_CONTEXT_WINDOWS_REMEDY,
   runtimeUnavailableForDetection,
@@ -17,13 +18,8 @@ import {
 } from '@byok-sdk/runtime/internal';
 import { AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationVerdict } from '@byok-sdk/runtime';
-import {
-  type McpServerConfig,
-  type ProjectedSkill,
-  type RuntimeAdapter,
-  type RuntimeAdapterDescriptor,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { type McpServerConfig, type ProjectedSkill, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/runtime/internal';
 import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import { awaitAdmission } from '../admission-wait.js';
 import { MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, McpAuthorityError, probeMcpServer } from '../mcp-tools-probe.js';
@@ -172,7 +168,7 @@ export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPh
   let runtimeEnv: Record<string, string>;
   try {
     ({ env: runtimeEnv } = await pick.adapter.runtimeEnvironment());
-    const targetEnv = accountEnvironment(pick.adapter, runtimeEnv, accountConfigDir);
+    const targetEnv = accountEnvironment({ descriptor: () => ({ id: pick.descriptor.id, ...(pick.descriptor.accounts === undefined ? {} : { accounts: pick.descriptor.accounts }) }) as never }, runtimeEnv, accountConfigDir);
     if (accountConfigDir !== undefined) {
       await syncAccountUserRules(pick.descriptor.id, runtimeEnv, accountConfigDir);
     }
@@ -547,7 +543,7 @@ export async function pickAdapter(
         retryable: false,
       };
     }
-    const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
+    const detected = await awaitAdmission(() => observeAdmissionDetection(driverHostOf(adapter) as never, signal), signal);
     if (detected.kind === 'available' && detected.versionVerdict?.state === 'block') {
       const token = (detected.version ?? detected.versionVerdict.minimumVersion).replace(/[\r\n\t]/g, ' ').slice(0, 256);
       return {
@@ -595,7 +591,7 @@ export async function pickAdapter(
     if (unmetRequirements(descriptor, requirements).length > 0) continue;
     if (withheld(descriptor)) continue;
     capabilityEligible += 1;
-    const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
+    const detected = await awaitAdmission(() => observeAdmissionDetection(driverHostOf(adapter) as never, signal), signal);
     if (detected.kind !== 'available' || detected.versionVerdict?.state === 'block'
       || !ctx.deps.advertisedHarnesses().some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target))) continue;
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
@@ -604,7 +600,7 @@ export async function pickAdapter(
   const probeWithheldAvailable = async (adapter: RuntimeAdapter): Promise<boolean> => {
     let detected = probedWithheld.get(adapter);
     if (detected === undefined) {
-      detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
+      detected = await awaitAdmission(() => observeAdmissionDetection(driverHostOf(adapter) as never, signal), signal);
       probedWithheld.set(adapter, detected);
     }
     return detected.kind === 'available' && detected.versionVerdict?.state !== 'block';

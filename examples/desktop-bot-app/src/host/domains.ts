@@ -6,15 +6,15 @@
  */
 import path from 'node:path';
 import type {
-  Daemon,
-  DaemonConfig,
+  DeviceEngineOptions,
   HostConfirmableActionDeclaration,
-  HostMcpToolAuthorizer,
   HostReadOperationDeclaration,
   HostReportDeclaration,
+  McpToolAuthorizer,
+  OpenedDevice,
 } from '@byok-sdk/device';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import type { HostMcpToolRule, RuntimeAdapter } from '@byok-sdk/runtime';
+import type { HostMcpToolRule, Runtime } from '@byok-sdk/runtime';
 import type { KeyStore } from '@byok-sdk/platform';
 import { joinHandlers, type MethodHandlers, type MethodTable } from '../bridge/domain.ts';
 import type { WatchMethods } from '../bridge/domains/watch.ts';
@@ -119,7 +119,7 @@ function noWatchDomain(): Promise<HostDomain<WatchMethods>> {
 
 /** What a domain composes from: the running Host and the layout and daemon configuration it runs with. */
 export interface HostContext {
-  readonly daemon: Daemon;
+  readonly daemon: OpenedDevice;
   readonly store: HostStore;
   readonly secrets: KeyStore<string>;
   readonly bindMobileRemoteStarter?: (start: (bridge: RemoteBridgeHost) => Promise<void>) => void;
@@ -136,7 +136,7 @@ export interface HostContext {
   readonly productToolsetSpecs: readonly ProductReservedToolsetSpec[];
   readonly extraMcpToolRules?: readonly HostMcpToolRule[];
   readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
-  readonly mcpToolAuthorizer?: { bind(authorizer: HostMcpToolAuthorizer): void };
+  readonly mcpToolAuthorizer?: { bind(authorizer: McpToolAuthorizer): void };
   readonly bindHeadlessRoutineHost?: (handle: HeadlessRoutineHostHandle) => void;
   /** The owner's answer to agents that run without asking: the daemon and the Bots read it, `permissions.setRunWithoutAsking` saves it. */
   readonly runWithoutAsking: RunWithoutAskingStore;
@@ -144,9 +144,9 @@ export interface HostContext {
   readonly toolDecisions: ToolDecisionStore;
   readonly sdkHelperHost?: SdkHelperHostConfig;
   readonly toolConnections?: ToolConnections;
-  readonly daemonConfig: DaemonConfig;
-  /** The runtime adapters `composeHost` built for `createDaemonWithAdapters`, reused by on-demand auth probes. */
-  readonly adapters: readonly RuntimeAdapter[];
+  readonly daemonConfig: DeviceEngineOptions;
+  /** The runtimes `composeHost` built for `openDevice`, reused by on-demand auth probes. */
+  readonly adapters: readonly Runtime[];
   /** What the daemon knows about the runtimes and logins of this computer (ADR-064). */
   readonly runtime: RuntimeAccess;
   /** How many runs the daemon takes at once. */

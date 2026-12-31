@@ -27,7 +27,7 @@
 // never a hazard, nothing for a packaging smoke to prove.
 //
 // Deliberately dry / no network:
-//   - `createDaemon(...)` + `.status()` only construct the object graph and
+//   - `openDevice(...)` + `device.connection.lifecycle()` only construct the object graph and
 //     read local in-memory/on-disk state; `.start()` / `.pair()` (the only
 //     calls that touch the network or require a paired device) are never
 //     invoked. This is enough to force the bundler to pull in create-daemon,
@@ -48,8 +48,8 @@
 // resolution breaking module load instead of degrading) is unmistakable in
 // CI output rather than silently swallowed.
 
-import { createDaemon } from '@byok-sdk/cli';
-import { SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { openDevice, SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -63,23 +63,35 @@ async function main(): Promise<void> {
   )));
   try {
     const storeDir = path.join(os.tmpdir(), 'byok-packaging-smoke', String(process.pid));
-    const daemon = createDaemon({
-      localAgentRelease: { version: '0.0.0-packaging-probe' },
-      productId: 'byok-packaging-smoke',
-      productName: 'BYOK Packaging Smoke',
-      // Deliberately unroutable (port 0) -- start()/pair() are never called,
-      // so this is never dialed. Present only because DaemonConfig requires it.
-      serverUrl: 'http://127.0.0.1:0',
-      // Hermetic: never touch a real ~/.byok on whatever machine/CI runner
-      // this compiled binary happens to execute on.
-      storeDir,
-      storage: { scratchRoot },
+    const device = await openDevice({
+      rootPath: storeDir,
+      settings: { productId: 'byok-packaging-smoke', deviceName: 'byok-packaging-smoke', serverUrl: 'http://127.0.0.1:0' },
+      runtimes: [],
+      providerSecrets: new InMemoryKeyStore(),
+      engine: {
+        localAgentRelease: { version: '0.0.0-packaging-probe' },
+        productId: 'byok-packaging-smoke',
+        productName: 'BYOK Packaging Smoke',
+        // Deliberately unroutable (port 0) -- start()/pair() are never called,
+        // so this is never dialed. Present only because DeviceEngineOptions requires it.
+        serverUrl: 'http://127.0.0.1:0',
+        // Hermetic: never touch a real ~/.byok on whatever machine/CI runner
+        // this compiled binary happens to execute on.
+        storeDir,
+        storage: { scratchRoot },
+      },
     });
 
-    // Dry: no pairing on disk yet, so this is `paired: false, connected:
-    // false` by construction -- the point is that it constructs and returns
-    // at all inside a bundled/compiled binary, not what it reports.
-    const daemonStatus = daemon.status();
+    // Dry: no pairing on disk yet, so installation is undefined and lifecycle
+    // is idle by construction -- the point is that openDevice constructs and
+    // returns inside a bundled/compiled binary, not what it reports.
+    const lifecycle = device.connection.lifecycle();
+    const daemonStatus = {
+      paired: device.installation !== undefined,
+      connected: lifecycle.phase === 'running' && lifecycle.connection === 'open',
+      lifecycle,
+    };
+    await device.close();
 
     // The actual hazard probe -- see file header.
     const piDetect = await new PiAdapter().detect();

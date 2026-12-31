@@ -984,7 +984,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 2121465,
+      "budgetBytes": 2106773,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1218,7 +1218,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Device-side MCP server stdio and protocol surface",
-      "budgetBytes": 203436,
+      "budgetBytes": 194863,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1307,7 +1307,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Device-side MCP server HTTP transport",
-      "budgetBytes": 218790,
+      "budgetBytes": 211753,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1533,7 +1533,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for device MCP server",
-      "budgetBytes": 203436,
+      "budgetBytes": 194863,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1622,7 +1622,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for device MCP HTTP transport",
-      "budgetBytes": 218790,
+      "budgetBytes": 211753,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2511,7 +2511,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 187708,
+      "budgetBytes": 164833,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4274,7 +4274,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 1097400,
+      "budgetBytes": 1095107,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4542,7 +4542,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Pi runtime adapter subpath",
-      "budgetBytes": 692693,
+      "budgetBytes": 687808,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4998,7 +4998,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Worker testing helpers and fake runtime utilities",
-      "budgetBytes": 1026651,
+      "budgetBytes": 1023832,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

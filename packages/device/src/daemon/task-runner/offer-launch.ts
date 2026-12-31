@@ -26,14 +26,8 @@ import {
   createAutoToolAuthorizationGate,
   toolAuthorizationMode,
 } from '@byok-sdk/runtime/internal';
-import {
-  type NativeArtifactHost,
-  type RuntimeLaunchResources,
-  type RuntimeOperationStartInput,
-  type RuntimePreparedLaunchV1,
-  type Session,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+import { type NativeArtifactHost, type RuntimeLaunchResources, type RuntimeOperationStartInput, type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import type { DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { isMcpHttpServerConfig, offerSelection } from '@byok-sdk/runtime/internal';
 import { agentMemoryCommitFailureRetryable, agentMemoryCommitUnavailableReason, copyStartFailure, residentMemoryStartFailure } from '../agent-memory-start-record.js';
 import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';

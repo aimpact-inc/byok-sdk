@@ -8,7 +8,7 @@ import type { RunnerCommand } from './runner-process.ts';
 /** Per-tool user override map keyed by `${server}/${tool}` (Settings › Permissions, `permissions.setToolDecision`). */
 export type EffectsToolDecisionOverrides = Readonly<Record<string, 'allow' | 'ask' | 'deny'>>;
 
-/** Host-reserved toolsets attached to reader offers via `DaemonConfig.readerToolsetDefaults` (ADR-058 D1 & D3). */
+/** Host-reserved toolsets attached to reader offers via `DeviceEngineOptions.readerToolsetDefaults` (ADR-058 D1 & D3). */
 export function effectsReservedToolsets(runner: RunnerCommand, serverUrl: string): Record<string, HostReservedToolsetConfig> {
   const entry = (kind: EffectKind): HostReservedToolsetConfig => {
     const serverName = kind === 'browser' ? BROWSER_TOOLSET_ID : DESKTOP_TOOLSET_ID;

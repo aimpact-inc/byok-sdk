@@ -10,11 +10,10 @@ import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
-  type ToolCall,
 } from '@byok-sdk/runtime';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
@@ -51,7 +50,7 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
     const target = mode === 'workspace' || mode === 'rules-ask' ? path.join(workspace, 'target.txt')
       : mode === 'rules-floor' ? path.join(root, '.ssh', 'fixture-key') : path.join(root, 'target.txt');
     if (mode === 'rules-floor') await fs.mkdir(path.dirname(target));
-    const calls: ToolCall[] = [];
+    const calls: ToolAuthorizationCall[] = [];
     const summaries: string[] = [];
     const verdicts: ToolAuthorizationVerdict[] = [];
     const results: unknown[] = [];
@@ -61,7 +60,7 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
     let mcpSearchIssued = false;
     let mcpCallIssued = false;
     const childPrompt = 'BYOK_SUBAGENT_LOOPBACK_CHILD: perform the requested write, then finish.';
-    let session: Session | undefined;
+    let session: DriverSession | undefined;
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;

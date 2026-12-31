@@ -1,4 +1,4 @@
-import type { ProviderStatus } from '@byok-sdk/device';
+import type { ProviderStatus } from '../custody/protocol.ts';
 import {
   type ModelRouteContext,
   type ModelRouteDraft,

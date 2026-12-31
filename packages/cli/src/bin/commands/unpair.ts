@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import type { Daemon } from '@byok-sdk/device';
+import type { OpenedDevice } from '@byok-sdk/device';
 import type { Service } from '@byok-sdk/platform';
 import { connectControlClient, isControlDaemonGone } from '@byok-sdk/device/internal/cli-control';
 
@@ -344,7 +344,7 @@ async function waitForControlExit(
   }
 }
 
-export async function runUnpairCommand(daemon: Pick<Daemon, 'unpair'>, deps: UnpairDeps = {}): Promise<void> {
+export async function runUnpairCommand(device: Pick<OpenedDevice, 'unpair'>, deps: UnpairDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const isTTY = deps.isTTY ?? Boolean(process.stdin.isTTY);
 
@@ -387,7 +387,7 @@ export async function runUnpairCommand(daemon: Pick<Daemon, 'unpair'>, deps: Unp
         throw new UnpairExitUnconfirmedError();
       }
 
-      await daemon.unpair();
+      await device.unpair();
       if (exited) {
         log(
           'unpaired: the running daemon was told to shut down over the control socket, confirmed exited, and the local device identity has been cleared.',
@@ -417,7 +417,7 @@ export async function runUnpairCommand(daemon: Pick<Daemon, 'unpair'>, deps: Unp
 
   await confirmUnpair(deps, isTTY);
 
-  await daemon.unpair();
+  await device.unpair();
   if (serviceState.outcome === 'unknown') {
     log(
       `unpaired: local device identity cleared. WARNING: --force was used to proceed WITHOUT confirming no background service/daemon is running (${serviceState.reason}) — if one IS running against this same store, its next proactive token renewal will re-write device.json and silently undo this unpair. Stop it yourself, then re-run unpair to verify. (Live unpair over the control socket, above, is used automatically whenever it's reachable.)`,

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const controlledHooks = vi.hoisted(() => ({
   openSession: undefined as ((channel: any, options: any) => Promise<any>) | undefined,
@@ -29,14 +30,14 @@ import type {
   NativeInteractionReceipt,
   NativeInteractionRequest,
 } from '@byok-sdk/runtime';
-import type { Session } from '@byok-sdk/runtime';
+
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { createControlledClaudeRelay, memoryClaude } from './fixtures/memory-claude';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
 const fixture = fileURLToPath(new URL('./fixtures/claude-native-interactions.mjs', import.meta.url));
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const directories: string[] = [];
 const task = { target: CLAUDE_TARGET, instruction: 'Offline native interaction test' };
 
@@ -55,7 +56,7 @@ async function start(scenario: string, native: NativeInteractionHostOptions | un
   const frames = async () => (await fs.readFile(transcript, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Record<string, any>);
   return { adapter, session, frames };
 }
-async function takeTurn(session: Session) {
+async function takeTurn(session: DriverSession) {
   const events = [];
   for await (const event of session.events) { events.push(event); if (event.type === 'turn_end') break; }
   return events;
@@ -81,8 +82,8 @@ afterEach(async () => {
 describe('Claude native interactions through prepared process transport', () => {
   it('omits native capability, handshake and stdio flag by default', async () => {
     const { adapter, session, frames } = await start('permission', undefined);
-    expect(adapter.descriptor.capabilities.nativeInteractions).toBeUndefined();
-    expect(adapter.descriptor.capabilities.approvalInteractive).toBe(false);
+    expect(adapter.driverDescriptor.capabilities.nativeInteractions).toBeUndefined();
+    expect(adapter.driverDescriptor.capabilities.approvalInteractive).toBe(false);
     expect(session.interactions).toBeUndefined();
     await takeTurn(session);
     const sent = await frames();
@@ -98,8 +99,8 @@ describe('Claude native interactions through prepared process transport', () => 
     const requests: NativeInteractionRequest[] = [];
     const { adapter, session, frames } = await start('permission', { onRequest: request => { requests.push(request); } }, undefined, withoutAsking);
     expect(await adapter.detect()).toMatchObject({ kind: 'available', version: '2.1.336', authPresent: true });
-    expect(adapter.descriptor.capabilities.nativeInteractions).toEqual({ approvalDecisions: [], structuredQuestions: true });
-    expect(adapter.descriptor.capabilities.approvalInteractive).toBe(false);
+    expect(adapter.driverDescriptor.capabilities.nativeInteractions).toEqual({ approvalDecisions: [], structuredQuestions: true });
+    expect(adapter.driverDescriptor.capabilities.approvalInteractive).toBe(false);
     expect((await takeTurn(session)).map(event => event.type)).toContain('turn_end');
     expect(requests).toEqual([]);
     expect(session.interactions!.pending()).toEqual([]);
@@ -557,7 +558,7 @@ describe('Claude native interaction timing (controlled pipes)', () => {
       resolveBin: () => ({ command: fixture, source: 'path' }),
       nativeInteractions: { onRequest: () => {} },
     });
-    const ok = await okAdapter.prepare({ offer: task, descriptor: okAdapter.descriptor, requiredToolsetIds: [] });
+    const ok = await okAdapter.prepare({ offer: task, descriptor: okAdapter.driverDescriptor, requiredToolsetIds: [] });
     expect(ok.kind).toBe('prepared');
 
     const refusedAdapter = new ClaudeAdapter({
@@ -565,7 +566,7 @@ describe('Claude native interaction timing (controlled pipes)', () => {
       versionPolicy: { minimumVersion: '9.9.9' },
       nativeInteractions: { onRequest: () => {} },
     });
-    const refused = await refusedAdapter.prepare({ offer: task, descriptor: refusedAdapter.descriptor, requiredToolsetIds: [] });
+    const refused = await refusedAdapter.prepare({ offer: task, descriptor: refusedAdapter.driverDescriptor, requiredToolsetIds: [] });
     expect(refused).toMatchObject({ kind: 'reject', retryable: false });
   });
 });

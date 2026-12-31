@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { type Cursor, type RoutineView as RoutineRow, BotError, botId as toBotId, threadId } from '@byok-sdk/bot-collaboration';
 import type { Routine } from '@byok-sdk/bot-collaboration/rules';
-import type { HostConfirmableActionDeclaration, HostMcpToolAuthorizer, HostReadOperationDeclaration } from '@byok-sdk/device';
+import type { HostConfirmableActionDeclaration, HostReadOperationDeclaration, McpToolAuthorizer as HostMcpToolAuthorizer } from '@byok-sdk/device';
 import type {
   HostMcpToolRule,
   HostReservedToolsetServerConfig,
@@ -962,7 +962,7 @@ export class RoutineGrants {
    * never does more than they do.
    */
   readonly authorize: HostMcpToolAuthorizer = async call => {
-    const task = await this.#routineOfTask(call.taskId, call.agentRef);
+    const task = await this.#routineOfTask(call.attempt, call.agentRef);
     if (call.signal.aborted) return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Tool call was cancelled' };
     if (task.kind === 'no_routine') return undefined;
     if (task.kind === 'unknown') return denied('evidence_missing', task.reason);

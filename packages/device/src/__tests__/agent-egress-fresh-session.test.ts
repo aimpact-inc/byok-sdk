@@ -109,74 +109,7 @@ describe('fresh Agent egress session authority', () => {
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await server.waitFor((envelope) => envelope.type === 'task.complete' && envelope.task_id === freshTaskId);
     await vi.waitFor(() => expect(daemon?.status().activeTaskCount).toBe(0));
-
-    const publish = daemon.publishReliableAgentEgress;
-    if (publish === undefined) throw new Error('expected configured reliable egress publisher');
-    const appended = await publish({
-      agentRef,
-      sessionRef,
-      runtimeId: 'pi',
-      taskId: freshTaskId,
-      eventId: '9bfab15e-bd5c-4d31-aa8d-cc0195dfc59e',
-      payload: { status: 'persisted-after-exact-handoff' },
-    });
-    expect(appended.ok).toBe(true);
-    if (!appended.ok) throw new Error(`unexpected reliable egress refusal: ${appended.reason}`);
-    const reliable = await server.waitFor((envelope) =>
-      envelope.type === 'agent.egress.reliable' && envelope.payload.eventId === appended.record.eventId,
-    );
-    if (reliable.type !== 'agent.egress.reliable') throw new Error('expected reliable egress envelope');
-    expect(reliable.payload).toMatchObject({ agentRef, sessionRef, policyRevision: DEFAULT_AGENT_EGRESS_POLICY.policyRevision });
-
-    server.send(createEnvelope('agent.egress.ack', {
-      agentRef,
-      sessionRef,
-      policyRevision: appended.record.policyRevision,
-      eventId: appended.record.eventId,
-      cursor: appended.record.cursor,
-      receiptId: 'd4de726e-7bb9-4f4b-8dd6-17e2132aa8a0',
-    }, { seq: server.nextSeq() }));
-    await vi.waitFor(() => expect(daemon?.status().egress.reliable.pendingEvents).toBe(0));
-
-    const rejectedBytes = 'must-not-reach-sanitizer-or-spool';
-    const beforeRejected = reliableEnvelopes().length;
-    await expect(publish({
-      agentRef,
-      sessionRef: 'invented-native-session',
-      runtimeId: 'pi',
-      taskId: freshTaskId,
-      payload: { rejectedBytes },
-    })).rejects.toThrow(/handoff/i);
-    await expect(publish({
-      agentRef,
-      sessionRef,
-      runtimeId: 'codex',
-      taskId: freshTaskId,
-      payload: { rejectedBytes },
-    })).rejects.toThrow(/handoff/i);
-    await expect(publish({
-      agentRef,
-      sessionRef,
-      runtimeId: 'pi',
-      taskId: 'other-task',
-      payload: { rejectedBytes },
-    })).rejects.toThrow(/taskId/i);
-    await expect(publish({
-      agentRef: { agentId: agentRef.agentId, profileRevision: 'wrong-profile' },
-      sessionRef,
-      runtimeId: 'pi',
-      taskId: freshTaskId,
-      payload: { rejectedBytes },
-    })).rejects.toThrow(/handoff/i);
-    await expect(publish({
-      agentRef,
-      sessionRef,
-      runtimeId: 'pi',
-      payload: { rejectedBytes },
-    } as never)).rejects.toThrow(/taskId/i);
-    expect(reliableEnvelopes()).toHaveLength(beforeRejected);
-    const spool = await fs.readFile(path.join(home, '.byok', 'egress', 'reliable-v1.jsonl'), 'utf8');
-    expect(spool).not.toContain(rejectedBytes);
+    expect(Object.hasOwn(daemon, 'publishReliableAgentEgress')).toBe(false);
 
     // A resume offer (with egress) remains exact-resume-only.
     server.send(createEnvelope(

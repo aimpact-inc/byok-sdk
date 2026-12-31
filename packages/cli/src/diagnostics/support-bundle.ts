@@ -3,8 +3,8 @@ import { unmeasuredRetentionSnapshot } from '@byok-sdk/device/internal';
 import { randomUUID } from 'node:crypto';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { DaemonConfig } from '@byok-sdk/device';
-import type { DaemonHaltReason, DaemonLifecycle } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
+import type { DaemonHaltReason, DaemonLifecycle } from '@byok-sdk/device/internal';
 import { auditLogPath } from '@byok-sdk/device/internal';
 import { type DaemonRecordKind, isDaemonRecordKind } from '@byok-sdk/device/internal';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
@@ -221,7 +221,7 @@ function projectLifecycle(lifecycle: DiagnosticsSnapshot['lifecycle']): SupportB
 }
 
 export async function createSupportBundle(
-  config: DaemonConfig,
+  config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>,
   storeDir: string,
   options: CollectDiagnosticsOptions = {},
 ): Promise<SupportBundle> {

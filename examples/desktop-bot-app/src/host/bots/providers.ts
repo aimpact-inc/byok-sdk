@@ -9,12 +9,13 @@ import type { AttemptId } from '@byok-sdk/kernel';
 import type { Runs } from '@byok-sdk/host';
 import type { TurnView } from '@byok-sdk/bot-collaboration';
 import type { Account as SignIn, Replaced } from '@byok-sdk/bot-collaboration/rules';
-import type { RuntimeAdapter, RuntimeModelEntry } from '@byok-sdk/runtime';
+import type { Runtime, RuntimeModelCatalog, RuntimeModelEntry } from '@byok-sdk/runtime';
 import type { TaskOfferPayload } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { CatalogModel, ModelCatalog, ModelTarget } from '../conversation/catalog.ts';
 import { type EffectiveModelProfile, mergeModelProfileBase } from '../keys/model-profiles.ts';
 import type { DaemonRuntimeAccess } from '../personal-host.ts';
+import { desktopRuntimeInfo } from '../runtime-view.ts';
 import type { ProviderConfiguration, ProviderExhaustionView, ProviderModelView, ProviderQuotaSummary, ProvidersView } from '../settings/types.ts';
 import type { BotRow } from '../store/types.ts';
 import { type HostRows, PROVIDERS, QUOTA, type QuotaMark, SETTINGS_KEY, type Stored } from './rows.ts';
@@ -80,7 +81,8 @@ export class BotModels {
     const { bot, catalog, runtime, device } = this.of;
     const id = leadOf(this.of.settings, bot);
     const model = catalog.models.get(id);
-    const mode = model && runtime.describe(device, model.runtime)?.coordinator;
+    const rawDescriptor = model && runtime.describe(device, model.runtime);
+    const mode = rawDescriptor && desktopRuntimeInfo(rawDescriptor).coordinator;
     if (model === undefined || mode === undefined) return 'model_unavailable';
     // A runtime that switches its own tools off has nothing to ask for.
     if ((isNight || mode !== 'tools-off') && runtime.turnWithheld(this.#work(model))) return 'tool_authorization_unsupported';
@@ -235,12 +237,12 @@ const isLive = (mark: QuotaMark, now: number): boolean => mark.until > now;
 /** Runs a thread beside the main one: it can go on with a session, and read the folders of the owner. */
 function canWork(runtime: RuntimeAccess, device: string, id: string): boolean {
   const descriptor = runtime.describe(device, id);
-  return descriptor?.readerResourceFolders === true && canResume(runtime, device, id);
+  return descriptor !== undefined && desktopRuntimeInfo(descriptor).readerResourceFolders && canResume(runtime, device, id);
 }
 
 export function canResume(runtime: RuntimeAccess, device: string, id: string): boolean {
-  const capabilities = runtime.describe(device, id)?.capabilities;
-  return capabilities?.resume === true && capabilities.durableLane !== true;
+  const descriptor = runtime.describe(device, id);
+  return descriptor !== undefined && desktopRuntimeInfo(descriptor).capabilities.resume;
 }
 
 /** The usual model of a runtime whose own login pays for each use. It works on threads although nobody described it. */
@@ -283,7 +285,7 @@ export interface ProvidersOptions {
   readonly rows: HostRows;
   readonly device: () => string;
   readonly runtime: RuntimeAccess;
-  readonly adapters: readonly Pick<RuntimeAdapter, 'descriptor' | 'listModels'>[];
+  readonly adapters: readonly (Pick<Runtime, 'descriptor'> & { listModels?(options?: { signal?: AbortSignal }): Promise<RuntimeModelCatalog> })[];
   readonly catalog: () => ModelCatalog;
   readonly bot: (id: string) => Pick<BotRow, 'id' | 'model'> | undefined;
   /** Epoch ms. */
@@ -369,7 +371,8 @@ export class Providers {
     const rows = [...choices, ...providers].flatMap((choice): ProviderModelView[] => {
       const model = models.get(choice.id);
       if (model === undefined) return [];
-      const descriptor = runtime.describe(deviceId, model.runtime);
+      const rawDescriptor = runtime.describe(deviceId, model.runtime);
+      const descriptor = rawDescriptor && desktopRuntimeInfo(rawDescriptor);
       const isDefault = isNativeDefault(model, runtime, deviceId);
       const effort = !isDefault && descriptor?.supportsEffort === true;
       const listed = this.#lists.find(model);
@@ -417,7 +420,8 @@ export class Providers {
     const { models } = catalog();
     const descriptorOf = (id: string | undefined) => {
       const model = id === undefined ? undefined : models.get(id);
-      return model && runtime.describe(device(), model.runtime);
+      const raw = model && runtime.describe(device(), model.runtime);
+      return raw && desktopRuntimeInfo(raw);
     };
     for (const { coordinator } of [configuration, ...Object.values(configuration.bots ?? {})]) {
       if (coordinator !== undefined && descriptorOf(coordinator)?.coordinator === undefined) {
@@ -545,10 +549,10 @@ class ModelLists {
   /** Begins to read what is too old. `changed` hears of a list that is not the same as before. */
   read(adapters: ProvidersOptions['adapters'], now: number, changed: () => Promise<void>): void {
     for (const adapter of adapters) {
-      const { id } = adapter.descriptor;
+      const { id } = adapter.descriptor();
       if (adapter.listModels === undefined || now < (this.#readAgainAt.get(id) ?? 0)) continue;
       this.#readAgainAt.set(id, now + LIST_AGAIN_MS);
-      void adapter.listModels({ signal: AbortSignal.timeout(30_000) }).then(async listed => {
+      void adapter.listModels({ signal: AbortSignal.timeout(30_000) }).then(async (listed: RuntimeModelCatalog) => {
         if (listed.kind !== 'ok') return;
         this.#readAgainAt.set(id, now + LIST_MS);
         const isSame = JSON.stringify(this.#lists.get(id)) === JSON.stringify(listed.models);

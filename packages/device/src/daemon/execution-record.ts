@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { RuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapterDescriptor } from '@byok-sdk/runtime/internal';
 import type { DeclaredSessionMembers } from './session-contract.js';
 
 /**

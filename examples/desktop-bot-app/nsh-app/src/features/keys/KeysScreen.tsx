@@ -1,6 +1,6 @@
 import { t } from "../../i18n.ts";
 import { errorText } from "../../statusCopy.ts";
-import type { ProviderStatus } from "@byok-sdk/device";
+import type { ProviderStatus } from "../../../../src/custody/protocol.ts";
 import type { PiModelApi, PiThinkingLevel, ProviderModelCapability } from "@byok-sdk/runtime/provider-profile";
 import {
   type ModelRouteChange,
@@ -64,7 +64,7 @@ const ADVANCED_FIELDS: ReadonlySet<ModelRouteFieldView["field"]> = new Set(["dis
 
 /**
  * A new profile's id: the provider id, numbered past the ids already stored, so a second account for the same
- * provider never upserts over the first (`ProviderRegistry.configure` replaces a profile with the same id). The user
+ * provider never upserts over the first (`Providers.put` replaces a profile with the same id). The user
  * never types it, and a stored profile keeps its own. No id while the stored list is unknown, which blocks Save.
  */
 function allocateProfileRef(kind: string | null, statuses: readonly ProviderStatus[] | undefined): string {

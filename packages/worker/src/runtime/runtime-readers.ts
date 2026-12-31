@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost } from '../adapters/runtime-invocation.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { Runtime } from '@byok-sdk/runtime';
+import type { RuntimeEnvironment } from './environment.js';
 import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { sessionCredentialRedactor } from './credential-redactor.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
@@ -50,7 +51,9 @@ type AuthenticatedModelReader = (
   withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>,
 ) => Promise<RuntimeModelCatalog>;
 
-export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConfig) {
+type ReaderAdapter = Pick<Runtime, 'descriptor'> & { runtimeEnvironment(): Promise<RuntimeEnvironment> };
+
+export function createRuntimeReaders(adapter: ReaderAdapter, config: ReaderConfig) {
   const catalog = modelCatalogCache();
   const read = <T>(options: RuntimeAccountUsageOptions, query: (
     installation: ReaderInstallation, reader: ActiveReader, key: string | undefined,
@@ -79,7 +82,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
     const redactor = sessionCredentialRedactor({ env: base });
     for (const value of sessionCredentialRedactor({ env }).values()) redactor.add(value);
     for (const value of credentials ?? []) redactor.addExplicit(value);
-    const spawn = createOwnedLineProcessSpawn({ nativeAssetRoot: config.nativeAssetRoot, spawnFn: config.spawnFn, label: `${adapter.descriptor.id} reader`, stderrRedactor: redactor });
+    const spawn = createOwnedLineProcessSpawn({ nativeAssetRoot: config.nativeAssetRoot, spawnFn: config.spawnFn, label: `${adapter.descriptor().id} reader`, stderrRedactor: redactor });
     const authenticate: AuthenticateReader = async (baseEnv, requestSignal, use) => {
       if (config.authenticate === undefined) return use(baseEnv);
       const { env: authenticated, credentials, close: closeAuth } = await config.authenticate(baseEnv, requestSignal);
@@ -130,7 +133,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
       const refusal = await config.versionRefusal?.(version);
       if (refusal) return unsupported(refusal);
       const installation = { kind: 'available', via: 'executable', command: executable, ...(version === undefined ? {} : { version }) } as const;
-      const key = version === undefined ? undefined : `${adapter.descriptor.id}\0${executable}\0${version}`;
+      const key = version === undefined ? undefined : `${adapter.descriptor().id}\0${executable}\0${version}`;
       // Cancellation must also unwind the resource scope if the reader has not settled.
       return await Promise.race([stopped, query(installation, reader, key, redactor.redactValue, authenticate)]);
     } catch (error) {

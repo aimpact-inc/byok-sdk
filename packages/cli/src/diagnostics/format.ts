@@ -1,13 +1,12 @@
 import type { AgentEvent } from '@byok-sdk/wire';
 import type {
-  DaemonBranding,
   DaemonEvent,
   DaemonTaskInfo,
+  DeviceEngineOptions,
   LocalAgentReleaseIdentity,
+  PendingApproval,
 } from '@byok-sdk/device';
-import { type DaemonHaltReason, type DaemonLifecycle } from '@byok-sdk/device';
-import { parseDaemonLifecycle } from '@byok-sdk/device/internal';
-import type { PendingApproval } from '@byok-sdk/device';
+import { type DaemonHaltReason, type DaemonLifecycle, parseDaemonLifecycle } from '@byok-sdk/device/internal';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { DoctorRuntimeEnvironment } from './diagnostics.js';
 import type { AgentHomeLeaseScan } from '@byok-sdk/device/internal';
@@ -313,7 +312,7 @@ export interface StatusView {
   localAgentRelease: Readonly<LocalAgentReleaseIdentity>;
   productName: string;
   productId: string;
-  branding?: DaemonBranding;
+  branding?: DeviceEngineOptions['branding'];
   paired: boolean;
   deviceId?: string;
   /** Issues #391/#394: the last `lifecycle` record the audit log holds. */

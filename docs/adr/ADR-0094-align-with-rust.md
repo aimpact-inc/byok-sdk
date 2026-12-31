@@ -32,8 +32,6 @@ appliesTo:
 
 | 本仓 ADR | 问题 | 现在 | 改成 | 依据 |
 | --- | --- | --- | --- | --- |
-| [ADR-0026](ADR-0026-domain-model-and-authority.md) §ADR-026 | Agent、Run、Attempt 和 Installation 的叫法 | Host 的接口已经用 `RunId`、`AttemptId` 和 `InstallationId`，重试产生新的 Attempt。设备端仍叫 `taskId` 和 `deviceId`，`task_id` 就是 Attempt 的 id | 设备端的公开 API 也用这几个名字（[#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)）；原文“禁止用新 `taskId` 表达重试”作废 | [ADR-0003](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0003-one-kernel-one-commit.md) |
-| [ADR-0064](ADR-0064-model-profiles-and-provider-selection.md) D2 | 模型档案放在哪里 | `@byok-sdk/protocol` | 归产品，由 Host 提供 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
 
 这几条在 `byok-rust` 有决定，本仓以前没有 ADR，也照它改：
 
@@ -48,6 +46,10 @@ appliesTo:
 
 已完成并从上表移除的条目（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）：
 - Host 只剩一套：`App` 和 `Runs`，单进程用 `openEmbeddedHost`。`createByokServer`、`createByokCloud`、执行核心和它的账本都已删除。[ADR-0035](ADR-0035-public-package-topology.md) 决定 1（`server` 并入 `host`，Node 部分在 `@byok-sdk/host/node`）和 [ADR-0038](ADR-0038-bot-platform.md) 决定 11（按设备给的 `retryable` 重试）随之完成。
+
+已完成并从上表移除的条目（[#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)）：
+- [ADR-0026](ADR-0026-domain-model-and-authority.md) §ADR-026：设备端公开 API（`openDevice`、`OpenedDevice`、`DeviceStatus.installation`、`McpToolCallContext.attempt`、`DeviceEngineOptions.resolveOfferOptions({ attempt })`、`whenTaskSettled`、`readTaskMcpObservations`、`waitForTaskMcpObservations`、`requestToolAuthorization`）已改用 `InstallationId` 和 `AttemptId`（wire v9 报文字段与 `EmbeddedPairingServer` 宿主机契约保留既有字段名）。
+- [ADR-0064](ADR-0064-model-profiles-and-provider-selection.md) D2：逻辑模型档案已归产品/Host 拥有（`@byok-sdk/protocol` 已在 [#3613](https://github.com/aimpact-inc/byok-sdk/pull/3613) 拆包中移除，桌面端放在 `examples/desktop-bot-app/src/host/keys/model-profiles.ts`）。
 
 盯盘已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 完整移出 `bot-collaboration` 和 `protocol`，成为产品组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。核心只有通用的 `trigger` 命令；命中以 `outside` 权限送到主线程 `main`，主线程可以回复和提问，用户回答之后才开始做事，[ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 已同步修订。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 

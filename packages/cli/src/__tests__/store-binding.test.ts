@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device/internal';
 import type { EmbeddedPairingServer } from '../../../device/src/daemon/create-daemon.js';
-import { DaemonHaltError } from '@byok-sdk/device';
-import { readDeviceEnrollmentStatus } from '@byok-sdk/device';
+import { DaemonHaltError } from '@byok-sdk/device/internal';
+import { readDeviceEnrollmentStatus } from '@byok-sdk/device/internal';
 import {
   DeviceRecordRePairRequiredError,
   DeviceStore,
@@ -31,7 +31,7 @@ import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
 import { DeviceMemberRecords } from '@byok-sdk/device/internal';
 import { DeviceMemberKeyStore } from '../../../device/src/daemon/device-member-custody.js';
 import { InMemoryDeviceMemberStateStore, testDeviceCredentials, testDeviceMemberCustody } from '../../../platform/src/__tests__/fixtures/credential-backend';
-import { DeviceEnrollmentClearError, clearDeviceEnrollment } from '@byok-sdk/device';
+import { DeviceEnrollmentClearError, clearDeviceEnrollment } from '@byok-sdk/device/internal';
 import { inspectDeviceEnrollmentClear } from '../../../device/src/daemon/enrollment-clear.js';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js';
@@ -40,7 +40,7 @@ import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestEngineWithAdapters } from './fixtures/test-device';
 
 vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 vi.mock('../../../platform/src/util/path-mutation-gate', async (importOriginal) => {
@@ -82,7 +82,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
   }
 
   function daemonFor(config: DaemonConfig): Daemon {
-    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()]);
+    const daemon = createTestEngineWithAdapters(config, [new StubRuntimeAdapter()]);
     daemons.push(daemon);
     return daemon;
   }
@@ -743,7 +743,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
     it('Daemon.unpair reports a credential that cannot be deleted as clear_failed and stays paired', async () => {
       const config = await storeConfig();
       const credentials = new InMemoryDeviceCredentialBackend();
-      const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
+      const daemon = createTestEngineWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
       daemons.push(daemon);
       const { deviceId } = await daemon.pair('pairing-code');
       const providerError = new Error('provider refused');

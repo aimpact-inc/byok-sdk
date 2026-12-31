@@ -1,10 +1,8 @@
 /** The Host side of the settings bridge domain (`src/bridge/domains/settings.ts`). Owned by A5 #1809. */
 import { isDeepStrictEqual } from 'node:util';
 import {
-  type Daemon,
-  McpToolsetDefinitionRevisionConflictError,
-  McpToolsetRevisionConflictError,
-  McpToolsetValidationError,
+  BadToolset,
+  type OpenedDevice,
 } from '@byok-sdk/device';
 import type {
   McpToolsetConfig,
@@ -274,6 +272,10 @@ function registryCollision(registry: McpToolsetsFile, ids: readonly string[]): s
   return collidingMcpToolsetServerName(ids.map(id => serverNames(registry.toolsets[id]?.config)));
 }
 
+class ToolsetReservedError extends Error {
+  readonly code = 'mcp_toolset_reserved_server' as const;
+}
+
 /** Owns the Host registry file and serializes registry and roster mutations. */
 export class McpToolsetsController {
   private pending: Promise<void> = Promise.resolve();
@@ -281,12 +283,12 @@ export class McpToolsetsController {
   private policy?: ToolsetUsePolicy;
 
   constructor(
-    private readonly daemon: Pick<Daemon, 'status' | 'reloadMcpToolsets'>,
+    private readonly daemon: Pick<OpenedDevice, 'status' | 'reloadMcpToolsets'>,
     private readonly store: ReturnType<typeof mcpToolsetsStore>,
     private current: McpToolsetsFile,
     private readonly changed: () => void,
     private readonly plugins: Pick<OpenedPluginsStore, 'isDisabled' | 'hasPluginServer' | 'serverUrl'>,
-    /** The ids of `DaemonConfig.hostReservedToolsets`, which every model template requires. They are never in the file. */
+    /** The ids of `DeviceEngineOptions.hostReservedToolsets`, which every model template requires. They are never in the file. */
     readonly reservedIds: readonly string[],
     private readonly selectableProducts: readonly { id: string; label: string; description?: string }[] = [],
     private readonly lockedNames: readonly string[] = reservedIds,
@@ -539,9 +541,15 @@ export class McpToolsetsController {
       if (error instanceof ToolsetReferenceError) {
         return { ok: false, code: error.code, message: error.message, bots: error.bots };
       }
-      if (error instanceof McpToolsetValidationError || error instanceof McpToolsetRevisionConflictError
-        || error instanceof McpToolsetDefinitionRevisionConflictError || error instanceof McpToolsetExternalEffectError) {
+      if (error instanceof ToolsetReservedError || error instanceof BadToolset || error instanceof McpToolsetExternalEffectError) {
         return { ok: false, code: error.code, message: error.message };
+      }
+      if (error instanceof Error && (
+        error.name === 'McpToolsetValidationError'
+        || error.name === 'McpToolsetRevisionConflictError'
+        || error.name === 'McpToolsetDefinitionRevisionConflictError'
+      ) && 'code' in error && typeof (error as { code?: unknown }).code === 'string') {
+        return { ok: false, code: (error as { code: string }).code, message: error.message };
       }
       throw methodFailed(error);
     }
@@ -555,7 +563,7 @@ export class McpToolsetsController {
   ): Promise<ToolsetRegistryView> {
     const conflict = reservedToolsetConflict(next, this.lockedNames);
     if (conflict !== undefined) {
-      throw new McpToolsetValidationError('mcp_toolset_reserved_server', `MCP toolset ${JSON.stringify(conflict)} uses an id or a server name that this app reserves`);
+      throw new ToolsetReservedError(`MCP toolset ${JSON.stringify(conflict)} uses an id or a server name that this app reserves`);
     }
     const policy = this.usePolicy();
     const bots = policy.bots();
@@ -566,7 +574,7 @@ export class McpToolsetsController {
     for (const [id, entry] of Object.entries(changed)) {
       const prior = this.current.toolsets[id];
       if (prior && (hasConnection(prior.config) || hasConnection(entry.config))) {
-        throw new McpToolsetValidationError('mcp_toolset_reserved_server', 'Remove the existing toolset before replacing it');
+        throw new ToolsetReservedError('Remove the existing toolset before replacing it');
       }
     }
     // Identify only what changed: every toolset already installed passed this check at start or when it was saved.
@@ -609,9 +617,11 @@ export class McpToolsetsController {
         return await this.install(next, this.daemon.status().toolsets.revision, false);
       } catch (error) {
         // A file over a limit, or one that uses a reserved name, is not damaged.
-        if (error instanceof McpToolsetValidationError
-          && error.code !== 'mcp_toolset_limit_exceeded' && error.code !== 'mcp_toolset_reserved_server') {
-          throw methodFailed(new McpToolsetsDamagedError(this.store.file, error.message, error));
+        if (error instanceof Error && error.name === 'McpToolsetValidationError' && 'code' in error) {
+          const code = (error as { code?: unknown }).code;
+          if (code !== 'mcp_toolset_limit_exceeded' && code !== 'mcp_toolset_reserved_server') {
+            throw methodFailed(new McpToolsetsDamagedError(this.store.file, error.message, error));
+          }
         }
         throw methodFailed(error);
       }

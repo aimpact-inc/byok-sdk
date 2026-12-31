@@ -110,8 +110,8 @@ reference performs structural validation and correlation, not semantic proof.
 `bun run --cwd examples/basic test` exercises real HTTP + embedded Host + stub
 daemon with SQLite and injected time, including binding/CAS, restart, notification
 retry, cancelled/failed/declined, a busy home, Host parser/result-schema/egress gates and TTL.
-The shared stub declares `mcpToolsets: true`; tests explicitly inject an
-in-memory enrollment backend through `DaemonOverrides.deviceCredentials`.
+The shared stub declares `mcpServers: true`; tests explicitly inject an
+in-memory enrollment backend through `DeviceEngineOverrides.deviceCredentials`.
 Agent-memory MCP projection and enrollment remain part of real admission.
 No pi-ask or real provider calls. Prepared Pi continuity and first-request
 bytes remain unproven and require a separate acceptance.

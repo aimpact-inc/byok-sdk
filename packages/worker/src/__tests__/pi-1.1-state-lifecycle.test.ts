@@ -6,12 +6,12 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { mapPiMessageToAgentEvent } from '../adapters/pi/events';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
 
 const roots: string[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 afterEach(async () => {
   await Promise.all(sessions.splice(0).map(session => session.close()));
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));

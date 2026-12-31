@@ -1,6 +1,6 @@
 import { isTenantId } from '@byok-sdk/kernel';
-import type { DaemonConfig } from '@byok-sdk/device';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
+import type { Runtime } from '@byok-sdk/runtime';
 import { DeviceStore } from '@byok-sdk/device';
 import { createDeviceCredentialStore } from '@byok-sdk/device/internal';
 import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
@@ -12,16 +12,16 @@ import type { DiagnosticsSnapshot } from './types.js';
 export type { DiagnosticsSnapshot, DiagnosticCheck, DiagnosticStatus } from './types.js';
 
 export interface DiagnoseDeviceOptions {
-  /** The same adapters used by an embedded host; omitted uses bundled adapters. */
-  adapters?: RuntimeAdapter[];
+  /** The same runtimes used by an embedded host; omitted uses bundled runtimes. */
+  runtimes?: Runtime[];
   runtimeProbeTimeoutMs?: number;
 }
 
 /** Read-only device observation; does not read OS credentials or prove Agent readiness. */
-export function diagnoseDevice(config: DaemonConfig, options: DiagnoseDeviceOptions = {}): Promise<DiagnosticsSnapshot> {
+export function diagnoseDevice(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, options: DiagnoseDeviceOptions = {}): Promise<DiagnosticsSnapshot> {
   // Do not forward private collector DI seams supplied by untyped callers.
   return collectDiagnostics(config, DeviceStore.resolveDir(config.productId, config.storeDir), {
-    adapters: options.adapters,
+    runtimes: options.runtimes,
     runtimeProbeTimeoutMs: options.runtimeProbeTimeoutMs,
   });
 }
@@ -68,7 +68,7 @@ export class DeviceMetadataRepairError extends Error {
  * Ordinary doctor remains credential-blind; only this confirmed action opens the OS store.
  */
 export async function repairDeviceEnrollmentMetadata(
-  config: DaemonConfig,
+  config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>,
   input: RepairDeviceEnrollmentMetadataInput,
 ): Promise<DeviceMetadataRepairResult> {
   if (input?.confirmed !== true) throw new DeviceMetadataRepairError('confirmation-required');
@@ -160,7 +160,7 @@ export class DeviceCursorResetError extends Error {
  * retains seq 1, the next start halts `replay_cursor_too_old` as for any
  * expired cursor. Refused while the daemon runs; takes the store's owner lease.
  */
-export async function resetDeviceCursor(config: DaemonConfig, input: ResetDeviceCursorInput): Promise<DeviceCursorResetResult> {
+export async function resetDeviceCursor(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, input: ResetDeviceCursorInput): Promise<DeviceCursorResetResult> {
   if (input?.confirmed !== true) throw new DeviceCursorResetError('confirmation-required');
   const productId = config.productId;
   try {

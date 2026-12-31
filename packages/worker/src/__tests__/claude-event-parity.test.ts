@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
-import type { Session } from '@byok-sdk/runtime';
+
 import { startPreparedOperation } from './fixtures/prepared-operation';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
@@ -30,7 +31,7 @@ const CASES: Readonly<Record<string, ParityCase>> = {
 
 type Observed = Record<string, unknown>;
 
-async function turn(session: Session, workspaceDir: string): Promise<Observed[]> {
+async function turn(session: DriverSession, workspaceDir: string): Promise<Observed[]> {
   const out: Observed[] = [];
   const scrub = (value: unknown) => JSON.parse(JSON.stringify(value ?? null).split(workspaceDir).join('<ws>')) as Observed;
   try {
@@ -50,7 +51,7 @@ async function observe(parity: ParityCase): Promise<Observed[][]> {
   const workspaceDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-parity-')));
   const saved = { ...process.env };
   Object.assign(process.env, parity.env);
-  let session: Session | undefined;
+  let session: DriverSession | undefined;
   try {
     const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] } });
     session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'say hi' }, { workspaceDir, env: process.env });

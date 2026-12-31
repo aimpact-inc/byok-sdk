@@ -1,6 +1,6 @@
 import { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
 import { isAbsolute } from 'node:path';
-import type { Runtime, RuntimeAdapter, RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+import type { Runtime, RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import { foldNameAliases } from '@byok-sdk/platform/internal';
 import {
@@ -87,37 +87,26 @@ const RUNTIME_OPTION_VALUES: Readonly<Record<keyof RuntimeAdaptersRuntimes, Read
 };
 
 /**
- * Builds the adapters `createDaemon` builds for the same configuration, for a
- * Host that decorates them and passes them to `createDaemonWithAdapters`.
- *
- * Throws a `TypeError` for an invalid `codexSandbox` or `runtimeEnvironment`,
- * and `DaemonConfigInvalidError` for any other invalid value, including
- * `runtimes.pi.durableLane`.
+ * Builds Rust-aligned {@link Runtime} instances for the same configuration as
+ * the daemon. Throws a `TypeError` for an invalid `codexSandbox` or
+ * `runtimeEnvironment`, and `DaemonConfigInvalidError` for any other invalid
+ * value, including `runtimes.pi.durableLane`.
  */
-export function createRuntimeAdapters(config: RuntimeAdaptersConfig): RuntimeAdapter[] {
+export function createRuntimes(config: RuntimeAdaptersConfig): Runtime[] {
   if (config.codexSandbox !== undefined) assertCodexSandboxSetting(config.codexSandbox, 'DaemonConfig.codexSandbox');
   assertRuntimeEnvironmentPolicies(config);
   const issues = runtimeAdaptersConfigIssues(config);
   if (issues.length > 0) throw new DaemonConfigInvalidError(issues);
-  return buildRuntimeAdapters(config, resolvePiByokLauncher(config));
+  return buildRuntimes(config, resolvePiByokLauncher(config));
 }
 
-type RuntimeBridgeAdapter = RuntimeAdapter & { toRuntime(): Runtime };
-
-/**
- * Builds Rust-aligned {@link Runtime} instances for the same configuration as
- * {@link createRuntimeAdapters}.
- */
-export function createRuntimes(config: RuntimeAdaptersConfig): Runtime[] {
-  return createRuntimeAdapters(config).map((adapter) => (adapter as RuntimeBridgeAdapter).toRuntime());
+/** Validates `piByokLauncher` and folds its `sessionDir`; the daemon and its retention build Pi from this one value. */
+export function resolvePiByokLauncher(config: Pick<RuntimeAdaptersConfig, 'piByokLauncher'>): PiByokLauncherConfig | undefined {
+  return resolvePiByokLauncherWith(config, foldNameAliases);
 }
 
-/**
- * The adapter set of a validated `DaemonConfig`: `createDaemon`, config check,
- * `byok-agent runtimes` and doctor build through it, and
- * {@link createRuntimeAdapters} after its own validation.
- */
-export function buildRuntimeAdapters(config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): RuntimeAdapter[] {
+/** Builds Rust-aligned {@link Runtime} instances from a validated `DaemonConfig`. */
+export function buildRuntimes(config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Runtime[] {
   const issues = [...piRuntimeConfigIssues(config), ...providerKeyResolverIssues(config.runtimes)];
   if (config.runtimeInstallRoot !== undefined && !(typeof config.runtimeInstallRoot === 'string' && isAbsolute(config.runtimeInstallRoot))) {
     issues.push(invalid('runtimeInstallRoot', 'DaemonConfig.runtimeInstallRoot must be an absolute path'));
@@ -126,20 +115,10 @@ export function buildRuntimeAdapters(config: DaemonRuntimeAdaptersConfig, piByok
   const ids = config.runtimeAllowlist
     ? SDK_BUILT_RUNTIME_IDS.filter((id) => config.runtimeAllowlist?.includes(id))
     : DEFAULT_RUNTIME_IDS;
-  return ids.map((id) => buildAdapter(id, config, piByokLauncher));
+  return ids.map((id) => buildRuntime(id, config, piByokLauncher));
 }
 
-/** Builds Rust-aligned {@link Runtime} instances from a validated `DaemonConfig`. */
-export function buildRuntimes(config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Runtime[] {
-  return buildRuntimeAdapters(config, piByokLauncher).map((adapter) => (adapter as RuntimeBridgeAdapter).toRuntime());
-}
-
-/** Validates `piByokLauncher` and folds its `sessionDir`; the daemon and its retention build Pi from this one value. */
-export function resolvePiByokLauncher(config: Pick<RuntimeAdaptersConfig, 'piByokLauncher'>): PiByokLauncherConfig | undefined {
-  return resolvePiByokLauncherWith(config, foldNameAliases);
-}
-
-function buildAdapter(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): RuntimeAdapter {
+function buildRuntime(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Runtime {
   const policy = runtimeEnvironmentFor(id, config);
   const environment = policy === undefined ? {} : { runtimeEnvironment: policy };
   // An unset option keeps the adapter default.

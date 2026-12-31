@@ -1,6 +1,7 @@
 import type { ExecutionTarget } from '@byok-sdk/wire';
 import type { RuntimeTaskInput } from '@byok-sdk/runtime';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 type PiProfileTarget = Extract<ExecutionTarget, { lane: 'harness' }>;
 import { testExecutionScratch } from "../../../platform/src/__tests__/fixtures/execution-scratch";
@@ -19,11 +20,7 @@ import {
   type InputPreparationToolV1,
 } from '@byok-sdk/runtime';
 import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
-import {
-  type RuntimePreparedLaunchV1,
-  type Session,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { type McpToolsetServerObservation } from '@byok-sdk/runtime';
 import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
 import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
@@ -87,7 +84,7 @@ const RUNTIME_IDENTITY_TOOLSET = 'team';
 
 const dirs: string[] = [];
 const servers: Server[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 
 afterEach(async () => {
   while (sessions.length > 0) await sessions.pop()?.close().catch(() => {});
@@ -364,7 +361,7 @@ interface StartOverrides {
 async function startPrepared(
   prepared: Prepared,
   overrides: StartOverrides = {},
-): Promise<Session> {
+): Promise<DriverSession> {
 const __executionScratch = await testExecutionScratch();
 
   const byok = overrides.byok;
@@ -388,7 +385,7 @@ const __executionScratch = await testExecutionScratch();
   } as unknown as RuntimeTaskInput;
   const result = await adapter.prepare({
     offer,
-    descriptor: adapter.descriptor,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [...prepared.requiredToolsets],
     mcpServers: prepared.mcpServers,
     mcpToolsetTools: prepared.observation,
@@ -398,7 +395,7 @@ const __executionScratch = await testExecutionScratch();
     agentMemory: prepared.preparation.agentMemory,
     taskId: 'prepared-launch-test',
     runtimeId: 'pi',
-    descriptor: adapter.descriptor,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [...prepared.requiredToolsets], requiredSkillIds: [],
     ...(target.lane === 'auto' ? {} : { selection: target.selection }),
     ...(overrides.sessionRef === undefined ? {} : { sessionRef: overrides.sessionRef }),

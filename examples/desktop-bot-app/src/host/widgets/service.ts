@@ -1,5 +1,6 @@
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import type { Daemon } from '@byok-sdk/device';
+import type { OpenedDevice } from '@byok-sdk/device';
+import { attemptId } from '@byok-sdk/kernel';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import {
   buildWidgetCatalog, CORE_WIDGET_CATALOG,
@@ -107,7 +108,7 @@ export interface WidgetServiceOptions {
   readonly genui?: GenUiRuntime | undefined;
   readonly widgetAssemblies?: readonly WidgetDomainAssembly[] | undefined;
   readonly callers: TaskCallers;
-  readonly daemon: Pick<Daemon, 'readTaskMcpObservations' | 'waitForTaskMcpObservations'>;
+  readonly daemon: Pick<OpenedDevice, 'readTaskMcpObservations' | 'waitForTaskMcpObservations'>;
   readonly store: Pick<HostStore, 'writeWidget'>;
   readonly composeReport: (args: unknown, caller: Caller) => ReportToolOutcome<ReportWriteResult>;
   readonly patchReport: (args: unknown, caller: Caller) => ReportToolOutcome<ReportWriteResult>;
@@ -212,7 +213,7 @@ export class WidgetService {
         if (shutdownSignal?.aborted) return snapshotRefUnavailable();
         if (waitSignal?.aborted) return snapshotRefUnresolved();
 
-        const snapshot = resolveSnapshot(daemon.readTaskMcpObservations(taskId), args.value.snapshotRef, taskId, this.#sources);
+        const snapshot = resolveSnapshot(daemon.readTaskMcpObservations(attemptId(taskId)), args.value.snapshotRef, taskId, this.#sources);
         if (!('afterRevision' in snapshot)) {
           if (!snapshot.ok) return snapshot;
           // Never persist a task-local selector in a widget, its gen-ui binding or a later rerun request.
@@ -226,7 +227,7 @@ export class WidgetService {
           waitSignal = shutdownSignal === undefined ? timeout.signal : AbortSignal.any([timeout.signal, shutdownSignal]);
         }
         try {
-          await daemon.waitForTaskMcpObservations(taskId, snapshot.afterRevision, waitSignal);
+          await daemon.waitForTaskMcpObservations(attemptId(taskId), snapshot.afterRevision, waitSignal);
         } catch (error) {
           if (!waitSignal.aborted || error !== waitSignal.reason) throw error;
         }

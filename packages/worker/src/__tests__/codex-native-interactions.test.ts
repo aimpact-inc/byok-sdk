@@ -12,14 +12,15 @@ import type {
   NativeInteractionRequest,
 } from '@byok-sdk/runtime';
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/runtime';
 import { startPreparedOperation } from './fixtures/prepared-operation';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 type SessionEvent = AgentEvent | MessageDraftDelta;
 
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;
 const fixture = fileURLToPath(new URL('./fixtures/fake-codex-native-interactions.mjs', import.meta.url));
-const sessions: Session[] = []; const directories: string[] = [];
+const sessions: DriverSession[] = []; const directories: string[] = [];
 afterEach(async () => { await Promise.all(sessions.splice(0).map(s => s.close())); await Promise.all(directories.splice(0).map(dir => rm(dir, { recursive: true, force: true }))); vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 async function open(scenario = 'question', host?: Partial<NativeInteractionHostOptions>, resume?: string) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'byok-native-codex-')); directories.push(dir); const receipt = path.join(dir, 'frames.jsonl');
@@ -31,7 +32,7 @@ async function open(scenario = 'question', host?: Partial<NativeInteractionHostO
   sessions.push(session);
   return { adapter, session, requests, argv: async () => (await readFile(path.join(dir, 'argv.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[]), frames: async () => (await readFile(receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line)) as Record<string, any>[] };
 }
-async function finish(session: Session, onEvent?: (event: SessionEvent) => void) {
+async function finish(session: DriverSession, onEvent?: (event: SessionEvent) => void) {
   for await (const event of session.events) {
     onEvent?.(event);
     if (event.type === 'turn_end') break;
@@ -44,9 +45,9 @@ const approve = (request: NativeInteractionRequest) => ({ requestId: request.req
 describe('Codex native interaction prepared-adapter bridge', () => {
   it.each(['0.107.0', '0.175.0'])('starts Codex %s with Default mode questions and the approval policy of the user', async version => {
     vi.stubEnv('FAKE_NATIVE_VERSION', version);
-    expect(new CodexAdapter().descriptor.capabilities.nativeInteractions).toBeUndefined();
+    expect(new CodexAdapter().driverDescriptor.capabilities.nativeInteractions).toBeUndefined();
     const f = await open();
-    expect(f.adapter.descriptor.capabilities).toMatchObject({ approvalInteractive: false, nativeInteractions: { approvalDecisions: [], structuredQuestions: true } });
+    expect(f.adapter.driverDescriptor.capabilities).toMatchObject({ approvalInteractive: false, nativeInteractions: { approvalDecisions: [], structuredQuestions: true } });
     const r = await first(f); await f.session.interactions!.respond(answer(r.request)); await finish(f.session);
     expect((await f.frames()).find(frame => frame.method === 'thread/start')?.params).toMatchObject({ approvalPolicy: 'on-request' });
     // Outside plan mode Codex asks request_user_input only with this feature on.

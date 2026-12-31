@@ -440,7 +440,7 @@ export interface MessageDraftDelta {
  * A running (or resumable) unit of work on a runtime. One `Session` maps to
  * one underlying runtime process/session for the lifetime of a task.
  */
-export interface Session {
+export interface DriverSession {
   /** Process-generation-bound native requests. Never reconstructed from a resumed transcript. */
   readonly interactions?: NativeInteractionChannel;
   /** Opaque runtime session id, reported back to the server via `task.complete.sessionRef`. */
@@ -922,7 +922,7 @@ export interface PreparedRuntimeOperation {
    * that run inside the start path: incomplete-session close and memory-lane
    * abort disposal (which awaits start).
    */
-  start(input: RuntimeOperationStartInput): Promise<Session>;
+  start(input: RuntimeOperationStartInput): Promise<DriverSession>;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { AgentEvent } from '@byok-sdk/wire';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import type { RuntimeAdapterDescriptor, Session, SessionEvidence } from '@byok-sdk/runtime';
+import type { SessionEvidence } from '@byok-sdk/runtime';
+import type { RuntimeAdapterDescriptor, DriverSession as Session } from '@byok-sdk/runtime/internal';
 
 /**
  * The optional `Session` members that the adapter descriptor declares, bound

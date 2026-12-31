@@ -16,7 +16,8 @@ import * as client from '@byok-sdk/device';
 import type { RuntimeModelCatalog } from '@byok-sdk/runtime';
 import type { DeviceCredentialBackend } from '@byok-sdk/platform';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
+import { attemptId } from '@byok-sdk/kernel';
+import { fakeRuntime } from '@byok-sdk/worker/testing';
 import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
 import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
@@ -26,7 +27,7 @@ import { serveBridge } from '../bridge/server.ts';
 import { DesktopResultRuntime, ResultStubAdapter } from '../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../test/widget-server.test-support.ts';
 import * as composition from './compose.ts';
-import { composeHost, stoppedDaemonConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
+import { composeHost, stoppedDeviceConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
 import { type ConfirmableExtension, mainThread } from './bots/contract.ts';
 import { reportMarkdown } from '../widgets/report-markdown.ts';
 import { hostStoreOutlet } from './reports/defaults.ts';
@@ -77,8 +78,8 @@ const keysDb = () => path.join(root, 'home', 'host', 'keys.db');
  * detection. `onTestFinished` restores only this spy when the case ends, also when it fails.
  */
 function useFakeRuntimeAdapters(): void {
-  const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters')
-    .mockReturnValue([fakeRuntimeAdapter('pi'), fakeRuntimeAdapter('claude'), fakeRuntimeAdapter('codex')]);
+  const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes')
+    .mockReturnValue([fakeRuntime('pi'), fakeRuntime('claude'), fakeRuntime('codex')]);
   onTestFinished(() => adapters.mockRestore());
 }
 
@@ -232,7 +233,7 @@ describe('desktop Host composition', () => {
   it.each(['fresh', 'seeded'])('runs remote owner sends, approvals and cancellation without a product extension (%s store)', { timeout: 60_000 }, async state => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('codex');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     const config = options();
     const bot = { id: 'writer', name: 'Writer', role: 'Writes', persona: 'Short.', model: 'codex', autonomy: 'auto' as const };
@@ -278,13 +279,13 @@ describe('desktop Host composition', () => {
       expect((await handlers['board.view'](board)).thread?.items).toMatchObject([{ kind: 'input', text: 'Hello' }, { kind: 'working', turnId }]);
       const taskId = await vi.waitFor(() => {
         const taskId = runtime.starts[0]?.manifest.taskId;
-        if (!taskId || !host.daemon.tasks().some(task => task.taskId === taskId && task.state === 'Running' && task.claimedRuntime === 'codex')) {
+        if (!taskId || !(host.daemon.tasks.list() as readonly { taskId: string; state: string; claimedRuntime?: string }[]).some(task => task.taskId === taskId && task.state === 'Running' && task.claimedRuntime === 'codex')) {
           throw new Error('The Codex task has not started');
         }
         return taskId;
       }, { timeout: 10_000 });
 
-      const approval = host.daemon.requestToolAuthorization(taskId, 'Write in this workspace?', AbortSignal.timeout(5000));
+      const approval = host.daemon.requestToolAuthorization(attemptId(taskId), 'Write in this workspace?', AbortSignal.timeout(5000));
       void approval.catch(() => {});
       const approvalId = await vi.waitFor(async () => {
         const card = await remote.call('activity.card', { taskId });
@@ -326,7 +327,7 @@ describe('desktop Host composition', () => {
   it('retires an opt-in product selection without changing frozen work or selecting it on reinstall', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     const config = options();
     const id = 'optional-research';
@@ -625,7 +626,7 @@ describe('desktop Host composition', () => {
     await makeRoot();
     useFakeRuntimeAdapters();
     const config = options();
-    const daemon = vi.spyOn(client, 'createDaemonWithAdapters');
+    const daemon = vi.spyOn(client, 'openDevice');
     onTestFinished(() => daemon.mockRestore());
     let finishInstall!: (installation: CloudflareCliInstallation) => void;
     const pending = new Promise<CloudflareCliInstallation>(done => { finishInstall = done; });
@@ -640,8 +641,8 @@ describe('desktop Host composition', () => {
       input.write(encodeMessage({ id: 1, method: 'hello', params: { bridgeVersion: BRIDGE_VERSION } }));
       expect(JSON.parse((await hello)[0])).toEqual({ id: 1, result: { bridgeVersion: BRIDGE_VERSION } });
       await vi.waitFor(() => expect(installCloudflareCli).toHaveBeenCalledOnce(), INSTALL_WAIT);
-      const resolveOfferOptions = daemon.mock.calls[0]![0].resolveOfferOptions!;
-      const offer = { taskId: 'test-offer', agentRef: { agentId: 'test-agent', profileRevision: '1' } };
+      const resolveOfferOptions = daemon.mock.calls[0]![0].engine.resolveOfferOptions!;
+      const offer = { attempt: attemptId('test-offer'), agentRef: { agentId: 'test-agent', profileRevision: '1' } };
       expect(resolveOfferOptions(offer)).not.toHaveProperty('cloudflareCli');
       finishInstall(installed);
       await vi.waitFor(() => expect(resolveOfferOptions(offer)).toHaveProperty('cloudflareCli', {
@@ -660,9 +661,9 @@ describe('desktop Host composition', () => {
     useFakeRuntimeAdapters();
     const config = options();
     const first = await composeHost(config);
-    const deviceId = first.daemon.status().deviceId;
+    const deviceId = first.daemon.status().installation;
     expect(deviceId).toBeDefined();
-    const daemonConfig = await stoppedDaemonConfig(config);
+    const daemonConfig = await stoppedDeviceConfig(config);
     expect(WIDGET_TOOLSET_AUDIENCE).toBe('byok-desktop-widgets');
     expect(PAGE_TOOLSET_AUDIENCE).toBe('byok-desktop-pages');
     expect(OUTLOOK_TOOLSET_AUDIENCE).toBe('byok-desktop-outlook');
@@ -684,7 +685,7 @@ describe('desktop Host composition', () => {
     await first.close();
 
     const second = await composeHost(config);
-    expect(second.daemon.status().deviceId).toBe(deviceId);
+    expect(second.daemon.status().installation).toBe(deviceId);
     // A custody receipt rebuilds the catalog: the new profile's Pi entry takes a Bot.
     const keys = new SqliteProviderProfileStore({ path: keysDb() });
     const now = new Date().toISOString();
@@ -895,8 +896,8 @@ describe('desktop Host composition', () => {
     const bytes = toolsetsFile({ ...Object.fromEntries(ids.map(id => [id, id])), spare: 't16' });
     await writeFile(file, bytes);
     const runtime = new ResultStubAdapter();
-    Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, requiresMcpToolsetToolObservation: false } });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    Object.defineProperty(runtime, 'driverDescriptor', { value: { ...runtime.driverDescriptor, requiresMcpToolsetToolObservation: false } });
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     const host = await composeHost(config);
     try {
       const { handlers } = host.domains;
@@ -980,7 +981,7 @@ describe('desktop Host composition', () => {
     const server = (id: string) => ({ mcpServers: { [id]: exitingServer } });
     const bytes = registry(64);
     await writeFile(file, bytes);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new ResultStubAdapter()]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([new ResultStubAdapter()]);
     try {
       const host = await composeHost(config);
       try {
@@ -1014,8 +1015,8 @@ describe('desktop Host composition', () => {
   it('refuses new widget calls from the start of a supervised shutdown, while a bridge call is still open', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
-    const daemon = vi.spyOn(client, 'createDaemonWithAdapters');
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const daemon = vi.spyOn(client, 'openDevice');
     const write = vi.spyOn(HostStore.prototype, 'writeWidget');
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
@@ -1046,7 +1047,7 @@ describe('desktop Host composition', () => {
     try {
       await call('hello', { bridgeVersion: BRIDGE_VERSION });
       await Promise.race([running, host.then(() => { throw new Error('Host stopped before reaching running state'); })]);
-      await daemon.mock.results[0]!.value.whenOpen({ signal: AbortSignal.timeout(5000) });
+      await (await daemon.mock.results[0]!.value).whenOpen({ signal: AbortSignal.timeout(5000) });
       expect(await call('settings.setProviders', PI_PROVIDER_CONFIG)).toMatchObject({ result: PI_PROVIDER_CONFIG });
       expect(await call('bot.save', { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi', autonomy: 'auto' })).toMatchObject({ result: null });
       const opened = await call('thread.open', { requestId: 'widgets', botId: 'writer', title: 'Widgets', provider: 'pi' });
@@ -1096,8 +1097,10 @@ describe('desktop Host composition', () => {
   it('holds a task of an agent that never asks while the owner says no, and runs the same message after the yes', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime();
-    Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, onlyWithoutAsking: true } });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const baseRuntimeDesc = runtime.descriptor();
+    Object.defineProperty(runtime, 'driverDescriptor', { value: { ...runtime.driverDescriptor, onlyWithoutAsking: true } });
+    Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseRuntimeDesc, onlyWithoutAsking: true }) });
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(options());
     try {
@@ -1133,13 +1136,15 @@ describe('desktop Host composition', () => {
   it('holds a main chat on a prompt-only agent that never asks until the owner says yes, and still shows a decline of the computer', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime();
-    Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
+    const baseRuntimeDesc = runtime.descriptor();
+    Object.defineProperty(runtime, 'driverDescriptor', { value: { ...runtime.driverDescriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
+    Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseRuntimeDesc, onlyWithoutAsking: true, readOnly: false }) });
     let declinePrepare = false;
     const originalPrepare = runtime.prepare.bind(runtime);
     vi.spyOn(runtime, 'prepare').mockImplementation(async input => declinePrepare
       ? { kind: 'reject', code: 'tool_authorization_unsupported', reason: 'runtime "pi" cannot ask', retryable: false }
       : originalPrepare(input));
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(options());
     try {
@@ -1181,16 +1186,20 @@ describe('desktop Host composition', () => {
   it('starts a gateway thread on the default of the catalog and shows that it could not start', async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('claude');
-    Object.defineProperty(runtime, 'descriptor', { value: {
-      ...runtime.descriptor, selectionModes: ['device-default', 'subscription'], readerResourceFolders: true, supportsEffort: true,
+    const baseRuntimeDesc = runtime.descriptor();
+    Object.defineProperty(runtime, 'driverDescriptor', { value: {
+      ...runtime.driverDescriptor, selectionModes: ['device-default', 'subscription'], readerResourceFolders: true, supportsEffort: true,
     } });
-    vi.spyOn(runtime, 'detect').mockResolvedValue({ kind: 'available', version: '0.0.0', authPresent: true, subscriptionAuth: false });
+    Object.defineProperty(runtime, 'descriptor', { value: () => ({
+      ...baseRuntimeDesc, subscription: true, fileScope: true, effort: true,
+    }) });
+    vi.spyOn(runtime, 'detect').mockResolvedValue({ kind: 'available', version: '0.0.0', subscriptionAuth: false } as Awaited<ReturnType<typeof runtime.detect>>);
     const reason = 'The configured gateway is unavailable';
     const prepare = vi.spyOn(runtime, 'prepare').mockResolvedValue({ kind: 'prepared', operation: {
       resolveRuntimeLaunch: async () => { throw new Error(reason); },
       start: async () => { throw new Error('Declined work must not start'); },
     } });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(options());
     try {
@@ -1222,14 +1231,14 @@ describe('desktop Host composition', () => {
       seeded.addResource('writer', { id: 'r1', kind: 'folder', name: 'notes', path: notes, access: 'write' });
     } finally { seeded.close(); }
     const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
-    const daemons = vi.spyOn(client, 'createDaemonWithAdapters');
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const daemons = vi.spyOn(client, 'openDevice');
     try {
       const host = await composeHost(config);
       try {
         const { handlers } = host.domains;
-        const offer = { taskId: 'task', agentRef: { agentId: 'writer', profileRevision: '1' } };
-        const resolveOfferOptions = daemons.mock.calls[0]?.[0].resolveOfferOptions;
+        const offer = { attempt: attemptId('task'), agentRef: { agentId: 'writer', profileRevision: '1' } };
+        const resolveOfferOptions = daemons.mock.calls[0]?.[0].engine.resolveOfferOptions;
         expect(resolveOfferOptions).toBeDefined();
         const given = (resourceFolders: object[]) => ({ resourceFolders, mcpToolRules: effectsMcpToolRules(), authorizeMcpToolCall: expect.any(Function) });
         expect(resolveOfferOptions!({ ...offer, homeAccess: 'memory-reader' })).toEqual(given([{ path: notes, access: 'write' }]));
@@ -1320,7 +1329,7 @@ describe('desktop Host composition', () => {
     const config = options();
     await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
     seedStore(path.join(config.hostStorageRoot, 'host', 'store.sqlite'));
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new DesktopResultRuntime()]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([new DesktopResultRuntime()]);
     try {
       const host = await composeHost(config);
       try {
@@ -1370,13 +1379,17 @@ describe('desktop Host composition', () => {
   it('projects each provider model from its own runtime entry and current template admission', { timeout: 60_000 }, async () => {
     await makeRoot();
     const claude = new DesktopResultRuntime('claude');
-    Object.defineProperty(claude, 'descriptor', { value: {
-      ...claude.descriptor, selectionModes: ['device-default', 'subscription'], supportsEffort: true,
+    const baseClaudeDesc = claude.descriptor();
+    Object.defineProperty(claude, 'driverDescriptor', { value: {
+      ...claude.driverDescriptor, selectionModes: ['device-default', 'subscription'], supportsEffort: true,
     } });
+    Object.defineProperty(claude, 'descriptor', { value: () => ({
+      ...baseClaudeDesc, subscription: true, effort: true,
+    }) });
     let release!: (catalog: RuntimeModelCatalog) => void;
     const listModels = vi.fn(() => new Promise<RuntimeModelCatalog>(resolve => { release = resolve; }));
     Object.defineProperty(claude, 'listModels', { value: listModels });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([claude]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([claude]);
     try {
       const host = await composeHost(options());
       try {
@@ -1443,26 +1456,34 @@ describe('desktop Host composition', () => {
   it('persists provider configuration through the settings bridge, refuses an unqualified coordinator, and clears exhaustion (ADR-064 D3/D5/D6)', { timeout: 60_000 }, async () => {
     await makeRoot();
     const pi = new ResultStubAdapter();
-    Object.defineProperty(pi, 'descriptor', { value: {
-      ...pi.descriptor, id: 'pi', coordinator: 'prompt-only', readerResourceFolders: true, requiresMcpToolsetToolObservation: false,
-      capabilities: { ...pi.descriptor.capabilities, resume: true }, supportsEffort: true,
+    const basePiDesc = pi.descriptor();
+    Object.defineProperty(pi, 'driverDescriptor', { value: {
+      ...pi.driverDescriptor, id: 'pi', coordinator: 'prompt-only', readerResourceFolders: true, requiresMcpToolsetToolObservation: false,
+      capabilities: { ...pi.driverDescriptor.capabilities, resume: true }, supportsEffort: true,
     } });
+    Object.defineProperty(pi, 'descriptor', { value: () => ({
+      ...basePiDesc, id: 'pi', readOnly: false, fileScope: true, resume: true, effort: true,
+    }) });
     // The first read finds the runtime signed out; a later one lists its default the way Claude does, as the `default` alias.
     let listCalls = 0;
     Object.defineProperty(pi, 'listModels', { value: async () => (++listCalls === 1 ? { kind: 'unauthenticated' } : {
       kind: 'ok', models: [{ id: 'other', effortLevels: ['max'] }, { id: 'default', effortLevels: ['low', 'medium', 'high'] }],
     }) });
     const plain = new ResultStubAdapter();
-    Object.defineProperty(plain, 'descriptor', { value: {
-      ...plain.descriptor, id: 'codex', coordinator: undefined, requiresMcpToolsetToolObservation: false,
+    const basePlainDesc = plain.descriptor();
+    Object.defineProperty(plain, 'driverDescriptor', { value: {
+      ...plain.driverDescriptor, id: 'codex', coordinator: undefined, requiresMcpToolsetToolObservation: false,
       selectionModes: ['device-default', 'subscription'],
-      capabilities: { ...plain.descriptor.capabilities, resume: true },
+      capabilities: { ...plain.driverDescriptor.capabilities, resume: true },
     } });
+    Object.defineProperty(plain, 'descriptor', { value: () => ({
+      ...basePlainDesc, id: 'codex', readOnly: false, subscription: true, resume: true,
+    }) });
     const plainListModels = vi.fn(async () => ({ kind: 'ok', models: [
       { id: 'plain-model', default: true, displayName: 'Plain model', effortLevels: ['high'] },
     ] } as const));
     Object.defineProperty(plain, 'listModels', { value: plainListModels });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([pi, plain]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([pi, plain]);
     try {
       const config = options();
       const first = await composeHost(config);
@@ -1540,7 +1561,7 @@ describe('desktop Host composition', () => {
     await writeFile(file, toolsetsFile(Object.fromEntries(ids.map(id => [id, id]))));
     seedStore(store, ids);
     const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     try {
       const host = await composeHost(config);
       try {
@@ -1569,11 +1590,15 @@ describe('desktop Host composition', () => {
     await mkdir(path.dirname(file), { recursive: true });
     seedStore(file);
     const runtime = new DesktopResultRuntime(), withoutMcp = new ResultStubAdapter();
-    Object.defineProperty(withoutMcp, 'descriptor', { value: {
-      ...withoutMcp.descriptor, id: 'codex', requiresMcpToolsetToolObservation: false,
-      capabilities: { ...withoutMcp.descriptor.capabilities, mcpToolsets: false },
+    const baseWithoutMcpDesc = withoutMcp.descriptor();
+    Object.defineProperty(withoutMcp, 'driverDescriptor', { value: {
+      ...withoutMcp.driverDescriptor, id: 'codex', requiresMcpToolsetToolObservation: false,
+      capabilities: { ...withoutMcp.driverDescriptor.capabilities, mcpToolsets: false },
     } });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime, withoutMcp]);
+    Object.defineProperty(withoutMcp, 'descriptor', { value: () => ({
+      ...baseWithoutMcpDesc, id: 'codex', mcpServers: false,
+    }) });
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime, withoutMcp]);
     let host: Awaited<ReturnType<typeof composeHost>> | undefined;
     try {
       host = await composeHost(config);
@@ -1673,7 +1698,7 @@ describe('desktop Host composition', () => {
     const deepResearchFolder = fileURLToPath(new URL('../skills/deep-research', import.meta.url));
     const runtime = skillTestRuntime('pi', true);
     const claudeRuntime = skillTestRuntime('claude', true);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime, claudeRuntime, skillTestRuntime('codex', false)]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime, claudeRuntime, skillTestRuntime('codex', false)]);
     onTestFinished(() => adapters.mockRestore());
     const writer = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
     const first = await openHostBridge(config);
@@ -1756,7 +1781,7 @@ describe('desktop Host composition', () => {
     const pack = { pack: 'review' } as unknown as { path: string };
     await skillsStore(skillsFile(config.hostStorageRoot)).write({ schemaVersion: 1, skills: { review: { path: folder }, pack } });
     const runtime = skillTestRuntime('pi', true);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(config);
     try {
@@ -2088,7 +2113,7 @@ describe('desktop Host composition', () => {
     const config = options();
     const backend = config.deviceCredentials as InMemoryDeviceCredentialBackend;
     const first = await composeHost(config);
-    const firstDevice = first.daemon.status().deviceId;
+    const firstDevice = first.daemon.status().installation;
     await first.close();
     const layout = { storeDir: config.storeDir, scratchRoot: { path: path.join(config.storeDir, 'tmp') }, hostStorageRoot: config.hostStorageRoot };
     const fresh = (stamp: string, deviceCredentials: DeviceCredentialBackend) => startFresh({ layout, productId: config.productId, stamp, deviceCredentials });
@@ -2097,7 +2122,7 @@ describe('desktop Host composition', () => {
       get: (target, key) => (key === 'clear' ? async () => { throw new Error('keychain locked'); }
         : (Reflect.get(target, key) as (...args: unknown[]) => unknown).bind(target)),
     });
-    await expect(fresh('a', lockedKeychain)).rejects.toMatchObject({ code: 'clear_failed' });
+    await expect(fresh('a', lockedKeychain)).rejects.toMatchObject({ code: 'key_store' });
     expect((await readdir(root)).sort()).toEqual(['home', 'store']);
     expect((await readdir(config.hostStorageRoot)).filter(name => name.includes('.aside-'))).toEqual([]);
     expect(await backend.read()).toBeDefined();
@@ -2109,7 +2134,7 @@ describe('desktop Host composition', () => {
     await expect(stat(config.storeDir)).rejects.toMatchObject({ code: 'ENOENT' });
 
     const second = await composeHost(config);
-    expect(second.daemon.status().deviceId).not.toBe(firstDevice);
+    expect(second.daemon.status().installation).not.toBe(firstDevice);
     await second.close();
   });
 
@@ -2133,7 +2158,7 @@ describe('desktop Host composition', () => {
     const config = options();
     const backend = config.deviceCredentials as InMemoryDeviceCredentialBackend;
     const first = await composeHost(config);
-    const firstDevice = first.daemon.status().deviceId;
+    const firstDevice = first.daemon.status().installation;
     await first.close();
     const aside = `${config.storeDir}.aside-old`;
     const projection = await readFile(path.join(config.storeDir, 'device.json'));
@@ -2166,7 +2191,7 @@ describe('desktop Host composition', () => {
     const second = await composeHost(config);
     try {
       expect(second.daemon.status().lifecycle.phase).toBe('running');
-      expect(second.daemon.status().deviceId).not.toBe(firstDevice);
+      expect(second.daemon.status().installation).not.toBe(firstDevice);
       expect(await readFile(path.join(aside, 'device.json'))).toEqual(projection);
     } finally {
       await second.close();
@@ -2374,15 +2399,20 @@ describe('desktop Host composition', () => {
         const actual = await vi.importActual<typeof import('@byok-sdk/device')>('@byok-sdk/device');
         return {
           ...actual,
-          clearDeviceEnrollment: vi.fn(async (opts: unknown, overrides?: unknown) => {
-            clearCalls.push({ options: opts, overrides });
+          DeviceCredentialStore: class MockDeviceCredentialStore {
+            constructor(readonly options: unknown) {
+              this.options = options;
+            }
+          },
+          forget: vi.fn(async (_root: unknown, _productId: unknown, credentials: unknown) => {
+            clearCalls.push({ options: credentials && typeof credentials === 'object' && 'options' in credentials ? (credentials as { options: unknown }).options : undefined, overrides: { deviceCredentials: credentials } });
           }),
         };
       });
 
       const { platformSecretStore: mockedSecretStore } = await import('./keys/secret-store.ts');
       const { piByokLauncher: mockedLauncher } = await import('./keys/launcher.ts');
-      const { stoppedDaemonConfig: mockedStoppedConfig } = await import('./compose.ts');
+      const { stoppedDeviceConfig: mockedStoppedConfig } = await import('./compose.ts');
       const { startFresh: mockedStartFresh } = await import('./recovery.ts');
 
       mockedSecretStore({ secretServicePrefix: undefined });
@@ -2418,13 +2448,13 @@ describe('desktop Host composition', () => {
       const layout = { storeDir, scratchRoot: { path: path.join(storeDir, 'tmp') }, hostStorageRoot };
       await mockedStartFresh({ layout, productId: 'byok-desktop-test', stamp: 'ci-a' });
       expect(clearCalls).toHaveLength(1);
-      expect(clearCalls[0]?.options).toMatchObject({ deviceCredentials: { macosKeychainPath: ciKeychain } });
+      expect(clearCalls[0]?.options).toMatchObject({ macosKeychainPath: ciKeychain });
 
       await mkdir(storeDir, { recursive: true });
       const injected = new InMemoryDeviceCredentialBackend();
       await mockedStartFresh({ layout, productId: 'byok-desktop-test', stamp: 'ci-b', deviceCredentials: injected });
       expect(clearCalls).toHaveLength(2);
-      expect((clearCalls[1]?.options as { deviceCredentials?: unknown }).deviceCredentials).toBeUndefined();
+      expect(clearCalls[1]?.options).toBeUndefined();
       expect(clearCalls[1]?.overrides).toMatchObject({ deviceCredentials: injected });
     } finally {
       vi.doUnmock('@byok-sdk/platform');
@@ -2570,7 +2600,7 @@ describe('ADR-065 Host bridge', () => {
   it('keeps product MCP toolsets out of the user registry and refuses writes to locked rows', async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
-    const daemons = vi.spyOn(client, 'createDaemonWithAdapters');
+    const daemons = vi.spyOn(client, 'openDevice');
     const id = 'product-read';
     const host = await composeHost({
       ...options(),
@@ -2597,8 +2627,8 @@ describe('ADR-065 Host bridge', () => {
       }, {
         server: 'local-data', tool: 'read_local', family: 'product', toolsetId: 'local-read', access: 'read', defaultDecision: 'ask', decision: 'ask',
       }]);
-      const resolve = daemons.mock.lastCall![0].resolveOfferOptions!;
-      const offer = { taskId: 'tool-rules', agentRef: { agentId: 'reader', profileRevision: '1' } };
+      const resolve = daemons.mock.lastCall![0].engine.resolveOfferOptions!;
+      const offer = { attempt: attemptId('tool-rules'), agentRef: { agentId: 'reader', profileRevision: '1' } };
       const productRead = { server: 'product-data', tool: 'read_fixture', access: 'read', decision: 'allow' };
       expect(resolve(offer)?.mcpToolRules).toEqual([
         ...effectsMcpToolRules(), productRead, { server: 'local-data', tool: 'read_local', access: 'read', decision: 'ask' },
@@ -2677,9 +2707,9 @@ describe('ADR-065 Host bridge', () => {
     const quota = { kind: 'unsupported', reason: 'quota_unavailable' } as const;
     const claude = vi.fn(async () => quota);
     const codex = vi.fn(async () => quota);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([
-      { ...fakeRuntimeAdapter('claude'), accountUsage: claude },
-      { ...fakeRuntimeAdapter('codex'), accountUsage: codex },
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([
+      fakeRuntime('claude', { accountUsage: claude }),
+      fakeRuntime('codex', { accountUsage: codex }),
     ]);
     onTestFinished(() => adapters.mockRestore());
     const read = vi.fn(async (): Promise<ProductMeterView> => ({ status: 'disconnected' }));
@@ -2710,7 +2740,7 @@ describe('ADR-065 Host bridge', () => {
   it('notifies onChanged after a main ask_user Turn settles so board.view clears cancellable without polling (#2949)', { timeout: 30_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('codex');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     let latest: HostMethods['board.view']['result'] | undefined;
     let reading = false, dirty = false, readView: (() => Promise<void>) | undefined;
@@ -2935,7 +2965,7 @@ describe('ADR-065 Host bridge', () => {
       }),
     }];
 
-    // Zero vi.spyOn(runtimeAdapters, 'createRuntimeAdapters'): inject adapters & now directly.
+    // Zero vi.spyOn(runtimeAdapters, 'createRuntimes'): inject adapters & now directly.
     const host = await composeHost({
       ...options(),
       widgetServer: widgetTestServer(),

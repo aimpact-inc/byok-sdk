@@ -2,7 +2,8 @@ import { unlinkSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { SkillRegistry, SkillRegistryError } from '@byok-sdk/device';
+import { SkillError as SkillRegistryError } from '@byok-sdk/device';
+import { TestSkillRegistry as SkillRegistry } from '../../test/skill-registry.test-support.ts';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/wire';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CLOUDFLARE_CLI_SKILL_ID } from '../../watch/cf-cli.ts';
@@ -287,7 +288,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
     const before = await controller.list();
     const sdkRevision = registry.status().revision;
     const reload = registry.reload.bind(registry);
-    const drift = vi.spyOn(registry, 'reload').mockImplementationOnce((config, revision) => {
+    const drift = vi.spyOn(registry, 'reload').mockImplementationOnce((config: Parameters<typeof reload>[0], revision: string) => {
       unlinkSync(path.join(dir, 'SKILL.md'));
       return reload(config, revision);
     });

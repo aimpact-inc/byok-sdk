@@ -2,7 +2,7 @@
  * What an import offers (ADR-0071): each cc-switch provider and each Magpie model, as the keys change that would add it,
  * or the reason it cannot come in. Pure, so the renderer shows exactly what custody will be asked to store.
  */
-import type { ProviderStatus } from '@byok-sdk/device';
+import type { ProviderStatus } from '../custody/protocol.ts';
 import { MODEL_PROVIDER_VENDOR_IDS, type ModelProviderVendorId } from '@byok-sdk/runtime/provider-profile';
 import {
   type ModelRouteChange,

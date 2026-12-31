@@ -5,13 +5,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { type Daemon } from '@byok-sdk/device';
+import type { DaemonRecord, OpenedDevice } from '@byok-sdk/device';
+import {
+  DaemonHaltError,
+  type Daemon,
+  auditLogPath,
+  createDaemonWithAdapters,
+  readAuditRecords,
+} from '@byok-sdk/device/internal';
 import type { DaemonEventListener } from '../../../device/src/daemon/observer.js';
-import type { DaemonRecord } from '@byok-sdk/device';
-import { auditLogPath, readAuditRecords } from '@byok-sdk/device/internal';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { DaemonCrashedError, formatStartErrorReason, runStartCommand } from '../bin/commands/start';
 import { daemonExitCode } from '../lifecycle/exit-codes';
-import { DaemonHaltError } from '@byok-sdk/device';
 import { createSupportBundle } from '../diagnostics/support-bundle';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
@@ -21,7 +26,14 @@ import { readyGate } from './fixtures/start-ready';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+
+function engineAsDevice(daemon: Daemon): OpenedDevice {
+  return {
+    start: () => daemon.start(),
+    close: () => daemon.stop(),
+    subscribe: (listener: Parameters<Daemon['subscribe']>[0]) => daemon.subscribe(listener),
+  } as unknown as OpenedDevice;
+}
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, target: { lane: 'auto' as const } };
@@ -56,7 +68,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
   it('writes every record to the audit log and the identical JSON line to stdout, then stops cleanly on abort', async () => {
     const adapter = new StubRuntimeAdapter('pi');
     const storeDir = await tmpDir('byok-start-store-');
-    daemon = createTestDaemonWithAdapters(
+    daemon = createDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-start-product',
@@ -66,6 +78,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
         branding: { displayName: 'Acme Coder' },
       },
       [adapter],
+      { deviceCredentials: new InMemoryDeviceCredentialBackend() },
     );
     await daemon.pair('pairing-code');
 
@@ -76,7 +89,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const startPromise = runStartCommand(
       { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-product', serverUrl: server.url, storeDir, branding: { displayName: 'Acme Coder' } },
       {
-        daemon,
+        device: engineAsDevice(daemon),
         log: (l) => lines.push(l),
         error: (l) => lines.push(`ERR: ${l}`),
         signal: controller.signal,
@@ -129,9 +142,10 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const storeDir = path.join(parent, 'SENTINEL-395-audit-not-a-directory');
     await fs.writeFile(storeDir, 'x');
 
-    daemon = createTestDaemonWithAdapters(
+    daemon = createDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-badlog', serverUrl: server.url, storeDir: parent },
       [adapter],
+      { deviceCredentials: new InMemoryDeviceCredentialBackend() },
     );
     // Daemon itself uses `parent` (a real dir) for its OWN device store, but
     // we pass the broken `storeDir` to runStartCommand's audit-log resolution
@@ -145,7 +159,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const startPromise = runStartCommand(
       { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-badlog', serverUrl: server.url, storeDir },
       {
-        daemon,
+        device: engineAsDevice(daemon),
         log: (l) => lines.push(l),
         error: (l) => lines.push(`ERR: ${l}`),
         signal: controller.signal,
@@ -171,7 +185,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-sentinel', serverUrl: server.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
     };
-    daemon = createTestDaemonWithAdapters(config, [adapter]);
+    daemon = createDaemonWithAdapters(config, [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
     await daemon.pair('pairing-code');
 
     const stdout: string[] = [];
@@ -188,7 +202,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const gate = readyGate();
     try {
       const startPromise = runStartCommand(config, {
-        daemon, log: (l) => stdout.push(l), error: (l) => stderr.push(l), signal: controller.signal, onReady: gate.onReady,
+        device: engineAsDevice(daemon), log: (l) => stdout.push(l), error: (l) => stderr.push(l), signal: controller.signal, onReady: gate.onReady,
       });
       await gate.ready(startPromise);
       const connection = await connectControlClient({ storeDir, productId: config.productId });
@@ -244,7 +258,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const audit = await fs.readFile(auditLogPath(storeDir), 'utf8');
     const kinds = new Set((await readAuditRecords(storeDir)).map((record) => record.kind));
     for (const kind of ['turn', 'artifact', 'awaiting-approval', 'completed', 'failed'] as const) expect(kinds).toContain(kind);
-    const bundle = await createSupportBundle(config, storeDir, { adapters: [], connectControl: async () => ({ ok: false, reason: 'offline' }) });
+    const bundle = await createSupportBundle(config, storeDir, { runtimes: [], connectControl: async () => ({ ok: false, reason: 'offline' }) });
     for (const [sink, text] of [['stdout', stdout.join('\n')], ['stderr', stderr.join('\n')], ['audit.jsonl', audit], ['support bundle', JSON.stringify(bundle)]] as const) {
       expect(text.includes(SENTINEL), `${sink} must not carry task content`).toBe(false);
     }
@@ -255,26 +269,24 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
   it('#395: disposal failure stderr contains only its stage and byte count while the original error propagates', async () => {
     const failure = new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'SENTINEL-395-清理' });
     const listeners = new Set<DaemonEventListener>();
-    const stop = vi.fn().mockRejectedValue(failure);
-    const fakeDaemon: Daemon = {
-      pair: vi.fn(), pairEmbedded: vi.fn(), whenOpen: vi.fn(), whenCapabilitiesSettled: vi.fn(), whenTaskSettled: vi.fn(), start: vi.fn().mockResolvedValue(undefined), stop,
-      readTaskMcpObservations: vi.fn(), waitForTaskMcpObservations: vi.fn(),
-      status: vi.fn(), reloadMcpToolsets: vi.fn(), reportMcpToolsetObservation: vi.fn(), reloadSkills: vi.fn(), pinReaderSessions: vi.fn(), accounts: {} as Daemon['accounts'], requestToolAuthorization: vi.fn(),
-      subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
-      tasks: () => [], unpair: vi.fn(), approve: vi.fn(), reject: vi.fn(),
-    };
+    const close = vi.fn().mockRejectedValue(failure);
+    const fakeDevice = {
+      start: vi.fn().mockResolvedValue(undefined),
+      close,
+      subscribe: (listener: DaemonEventListener) => { listeners.add(listener); return () => listeners.delete(listener); },
+    } as unknown as OpenedDevice;
     const storeDir = await tmpDir('byok-start-store-disposal-');
     const controller = new AbortController();
     controller.abort();
     const stderr: string[] = [];
     await expect(runStartCommand(
       { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-disposal', serverUrl: 'http://example.invalid', storeDir },
-      { daemon: fakeDaemon, log: () => {}, error: (line) => stderr.push(line), signal: controller.signal },
+      { device: fakeDevice, log: () => {}, error: (line) => stderr.push(line), signal: controller.signal },
     )).rejects.toBe(failure);
     expect(stderr).toEqual([`cleanup failed during shutdown: RuntimeDisposalFailure stage=cleanup reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`]);
     expect(stderr.join('\n')).not.toContain('SENTINEL-395');
     expect(formatStartErrorReason(failure)).toBe(`RuntimeDisposalFailure stage=cleanup reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`);
-    expect(stop).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(2);
     expect(listeners.size).toBe(0);
   });
 
@@ -288,48 +300,34 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
 
   it('propagates an error from daemon.start() after unsubscribing and best-effort stopping', async () => {
     const listeners = new Set<DaemonEventListener>();
-    const stop = vi.fn().mockResolvedValue(undefined);
-    const fakeDaemon: Daemon = {
-      pair: vi.fn(),
-      pairEmbedded: vi.fn(),
-      whenOpen: vi.fn(),
-      whenCapabilitiesSettled: vi.fn(),
-      readTaskMcpObservations: vi.fn(),
-      waitForTaskMcpObservations: vi.fn(),
-      whenTaskSettled: vi.fn(),
+    const close = vi.fn().mockResolvedValue(undefined);
+    const fakeDevice = {
       start: vi.fn().mockRejectedValue(new Error('boom-start')),
-      stop,
-      status: vi.fn().mockReturnValue({ paired: true, lifecycle: { phase: 'running', connection: 'connecting' }, activeTaskCount: 0 }),
-      reloadMcpToolsets: vi.fn(),
-      reportMcpToolsetObservation: vi.fn(),
-      reloadSkills: vi.fn(), pinReaderSessions: vi.fn(), accounts: {} as Daemon['accounts'], requestToolAuthorization: vi.fn(),
-      subscribe: (listener) => {
+      close,
+      subscribe: (listener: DaemonEventListener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      tasks: () => [],
-      unpair: vi.fn(),
-      approve: vi.fn(),
-      reject: vi.fn(),
-    };
+    } as unknown as OpenedDevice;
     const storeDir = await tmpDir('byok-start-store-throw-');
 
     await expect(
       runStartCommand(
         { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-throw', serverUrl: 'http://example.invalid', storeDir },
-        { daemon: fakeDaemon, signal: new AbortController().signal },
+        { device: fakeDevice, signal: new AbortController().signal },
       ),
     ).rejects.toThrow(/boom-start/);
 
-    expect(stop).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
     expect(listeners.size).toBe(0); // unsubscribed
   });
 
   it('#394: a revoked device ends start as halted/device_revoked after one authentication, recorded in the audit log', async () => {
     const storeDir = await tmpDir('byok-start-store-revoked-');
-    daemon = createTestDaemonWithAdapters(
+    daemon = createDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-revoked', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter('pi')],
+      { deviceCredentials: new InMemoryDeviceCredentialBackend() },
     );
     const record = await daemon.pair('pairing-code');
     server.revokeDevice(record.deviceId);
@@ -338,7 +336,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
 
     const outcome = await runStartCommand(
       { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-revoked', serverUrl: server.url, storeDir },
-      { daemon, log: () => {}, error: (line) => errors.push(line), signal: new AbortController().signal },
+      { device: engineAsDevice(daemon), log: () => {}, error: (line) => errors.push(line), signal: new AbortController().signal },
     );
 
     expect(outcome).toEqual({ kind: 'halted', reason: 'device_revoked' });
@@ -354,40 +352,25 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
 
   it('#394: a DaemonHaltError from start() is a halted outcome, not a throw, after stopping and unsubscribing', async () => {
     const listeners = new Set<DaemonEventListener>();
-    const stop = vi.fn().mockResolvedValue(undefined);
-    const fakeDaemon: Daemon = {
-      pair: vi.fn(),
-      pairEmbedded: vi.fn(),
-      whenOpen: vi.fn(),
-      whenCapabilitiesSettled: vi.fn(),
-      readTaskMcpObservations: vi.fn(),
-      waitForTaskMcpObservations: vi.fn(),
-      whenTaskSettled: vi.fn(),
+    const close = vi.fn().mockResolvedValue(undefined);
+    const fakeDevice = {
       start: vi.fn().mockRejectedValue(new DaemonHaltError('unpaired')),
-      stop,
-      status: vi.fn().mockReturnValue({ paired: false, lifecycle: { phase: 'stopped' }, activeTaskCount: 0 }),
-      reloadMcpToolsets: vi.fn(),
-      reportMcpToolsetObservation: vi.fn(),
-      reloadSkills: vi.fn(), pinReaderSessions: vi.fn(), accounts: {} as Daemon['accounts'], requestToolAuthorization: vi.fn(),
-      subscribe: (listener) => {
+      close,
+      subscribe: (listener: DaemonEventListener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      tasks: () => [],
-      unpair: vi.fn(),
-      approve: vi.fn(),
-      reject: vi.fn(),
-    };
+    } as unknown as OpenedDevice;
     const storeDir = await tmpDir('byok-start-store-unpaired-');
     const errors: string[] = [];
 
     const outcome = await runStartCommand(
       { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-unpaired', serverUrl: 'http://example.invalid', storeDir },
-      { daemon: fakeDaemon, error: (line) => errors.push(line), log: () => {}, signal: new AbortController().signal },
+      { device: fakeDevice, error: (line) => errors.push(line), log: () => {}, signal: new AbortController().signal },
     );
 
     expect(outcome).toEqual({ kind: 'halted', reason: 'unpaired' });
-    expect(stop).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
     expect(listeners.size).toBe(0);
     expect(errors.some((line) => line.startsWith('daemon halted: reason=unpaired'))).toBe(true);
   });
@@ -396,41 +379,26 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
 describe('bin/commands/start: a crash after start (#394)', () => {
   it('stops the daemon, unsubscribes, and throws DaemonCrashedError (exit 1) when lifecycle reports crashed', async () => {
     const listeners = new Set<DaemonEventListener>();
-    const stop = vi.fn().mockResolvedValue(undefined);
-    const fakeDaemon: Daemon = {
-      pair: vi.fn(),
-      pairEmbedded: vi.fn(),
-      whenOpen: vi.fn(),
-      whenCapabilitiesSettled: vi.fn(),
-      readTaskMcpObservations: vi.fn(),
-      waitForTaskMcpObservations: vi.fn(),
-      whenTaskSettled: vi.fn(),
+    const close = vi.fn().mockResolvedValue(undefined);
+    const fakeDevice = {
       start: vi.fn().mockImplementation(async () => {
         setTimeout(() => {
           for (const listener of listeners) listener({ kind: 'lifecycle', ts: 'T', lifecycle: { phase: 'crashed', at: 'T' } });
         }, 10);
       }),
-      stop,
-      status: vi.fn().mockReturnValue({ paired: true, lifecycle: { phase: 'running', connection: 'open' }, activeTaskCount: 0 }),
-      reloadMcpToolsets: vi.fn(),
-      reportMcpToolsetObservation: vi.fn(),
-      reloadSkills: vi.fn(), pinReaderSessions: vi.fn(), accounts: {} as Daemon['accounts'], requestToolAuthorization: vi.fn(),
-      subscribe: (listener) => {
+      close,
+      subscribe: (listener: DaemonEventListener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      tasks: () => [],
-      unpair: vi.fn(),
-      approve: vi.fn(),
-      reject: vi.fn(),
-    };
+    } as unknown as OpenedDevice;
     const storeDir = await tmpDir('byok-start-store-crashed-');
 
     await expect(runStartCommand(
       { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-crashed', serverUrl: 'http://example.invalid', storeDir },
-      { daemon: fakeDaemon, log: () => {}, error: () => {}, signal: new AbortController().signal },
+      { device: fakeDevice, log: () => {}, error: () => {}, signal: new AbortController().signal },
     )).rejects.toBeInstanceOf(DaemonCrashedError);
-    expect(stop).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
     expect(listeners.size).toBe(0);
     const audit = await readAuditRecords(storeDir);
     expect(audit.filter((record) => record.kind === 'lifecycle').at(-1)).toMatchObject({ lifecycle: { phase: 'crashed' } });

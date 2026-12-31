@@ -427,6 +427,13 @@ function mapHomeError(error: unknown): HomeError {
  * The locked storage root of a device. Workers of its previous run may still
  * be alive until {@link DeviceRoot.recover} returns {@link Homes}.
  */
+const rootOwnerLeases = new WeakMap<DeviceRoot, DaemonOwnerLease>();
+
+/** Internal seam allowing `openDevice` to share `DeviceRoot`'s owner lease with the engine. */
+export function borrowDeviceRootOwnerLease(root: DeviceRoot): DaemonOwnerLease | undefined {
+  return rootOwnerLeases.get(root);
+}
+
 export class DeviceRoot {
   readonly #state: RootState;
   #recovered = false;
@@ -463,7 +470,7 @@ export class DeviceRoot {
       hostStorageRoot: canonicalRoot,
       leaseManager: new AgentHomeLeaseManager(),
     });
-    return new DeviceRoot({
+    const root = new DeviceRoot({
       path: canonicalRoot,
       ownerLease,
       ledger,
@@ -482,6 +489,8 @@ export class DeviceRoot {
       closed: false,
       tenantQueue: Promise.resolve(),
     });
+    rootOwnerLeases.set(root, ownerLease);
+    return root;
   }
 
   static resolveLayout(options: HostLayoutOptions): HostLayout {

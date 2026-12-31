@@ -4,7 +4,7 @@ import type { RuntimeUpgradeAdvice } from './runtime-contract/types.js';
 import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
 import { RUNTIME_IDS, type ExecutionTarget, type RuntimeId } from './runtime-contract/types.js';
 import { SERVICE_ENVIRONMENT_UNAVAILABLE_CODES, type ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-import { RUNTIME_DETECTION_FAILURE_KINDS, type RuntimeAdapter, type RuntimeAdapterDescriptor, type RuntimeDetectResult, type RuntimeDetectionRefusalReason, type RuntimeExecutableSource, type RuntimeVersionVerdict } from './types.js';
+import { RUNTIME_DETECTION_FAILURE_KINDS, type RuntimeAdapterDescriptor, type RuntimeDetectResult, type RuntimeDetectionRefusalReason, type RuntimeExecutableSource, type RuntimeVersionVerdict } from './types.js';
 
 /** How one restart changed an installed runtime's version token (#1103 §2.6). */
 export type RuntimeVersionChangeDirection = 'upgrade' | 'downgrade' | 'changed' | 'unknown';
@@ -241,16 +241,16 @@ export function detectedRuntimeCapabilities(descriptor: RuntimeAdapterDescriptor
  * it, and only once, so a forged, copied or reused `detected` never skips a
  * probe and one observation serves one `prepare()`.
  */
-const verifiedDetections = new WeakMap<object, { readonly adapter: RuntimeAdapter; readonly payload: unknown }>();
+const verifiedDetections = new WeakMap<object, { readonly adapter: object; readonly payload: unknown }>();
 
 /** Binds `payload` (the exact command or invocation the probe ran) to an `available` observation. Returns `result`. */
-export function bindVerifiedDetection<R extends RuntimeDetectResult>(adapter: RuntimeAdapter, result: R, payload: unknown): R {
+export function bindVerifiedDetection<R extends RuntimeDetectResult>(adapter: object, result: R, payload: unknown): R {
   if (result.kind === 'available') verifiedDetections.set(result, { adapter, payload });
   return result;
 }
 
 /** The payload `adapter` bound to this observation, consumed on read; `undefined` for any other observation. */
-export function takeVerifiedDetection<T>(adapter: RuntimeAdapter, result: RuntimeDetectResult | undefined): T | undefined {
+export function takeVerifiedDetection<T>(adapter: object, result: RuntimeDetectResult | undefined): T | undefined {
   if (result === undefined || result.kind !== 'available') return undefined;
   const entry = verifiedDetections.get(result);
   if (entry === undefined || entry.adapter !== adapter) return undefined;
@@ -334,78 +334,27 @@ function validateRuntimeDetectResultShape(value: unknown): RuntimeDetectResult {
   throw new TypeError('invalid runtime detection result');
 }
 
-/**
- * Single routing author for daemon, selection and local diagnostics. A host
- * platform outside `descriptor.platforms` is refused before `detect()` runs.
- */
-export async function observeRuntimeDetection(adapter: RuntimeAdapter, signal?: AbortSignal): Promise<RuntimeDetectResult> {
-  return observeDetection(adapter, detectSignal => adapter.detect(detectSignal), signal);
-}
-
 type AdmissionDetect = (signal?: AbortSignal) => Promise<RuntimeDetectResult>;
-type AdmissionEntry =
-  | { readonly protoDetect: RuntimeAdapter['detect']; readonly detect: AdmissionDetect }
-  | { readonly protoDetect: RuntimeAdapter['detect']; readonly inner: RuntimeAdapter };
-const admissionDetects = new WeakMap<RuntimeAdapter, AdmissionEntry>();
+type AdmissionHost = {
+  readonly detect: AdmissionDetect;
+  readonly driverDescriptor?: { readonly platforms?: readonly NodeJS.Platform[] };
+};
+const admissionDetects = new WeakMap<object, { readonly protoDetect: AdmissionDetect; readonly detect: AdmissionDetect }>();
 
 /**
  * A built-in adapter's detection for task admission, which never reads
  * `authPresent` (#2468): it skips the login probe, so one offer runs the slow
- * login read only once, at launch. `protoDetect` is the class's own `detect`;
- * admission uses this entry only while the instance still has it, so a spy,
- * an assigned `detect` or a subclass override keeps its own path.
+ * login read only once, at launch.
  */
-export function registerAdmissionDetect(adapter: RuntimeAdapter, protoDetect: RuntimeAdapter['detect'], detect: AdmissionDetect): void {
+export function registerAdmissionDetect(adapter: object, protoDetect: AdmissionDetect, detect: AdmissionDetect): void {
   admissionDetects.set(adapter, { protoDetect, detect });
 }
 
-/**
- * Declares that a Host `decorator` delegates `detect()` to `inner`, so task
- * admission keeps a built-in adapter's fast detection, which skips the login
- * probe, for the decorator too (#2495). Admission then does not call
- * `decorator.detect`. It takes the fast path only while every adapter in the
- * chain still has the `detect` it had at registration and the chain ends at a
- * built-in adapter with a fast path; otherwise it calls `decorator.detect`.
- * Both adapters must run the same runtime: the same descriptor `id` and
- * `versionPolicy`, and the decorator's `platforms` within the inner adapter's,
- * because admission applies the decorator's descriptor to the inner result.
- * Throws `TypeError` when they differ or the delegation would form a cycle.
- */
-export function delegateAdmissionDetection(decorator: RuntimeAdapter, inner: RuntimeAdapter): void {
-  const outer = decorator.descriptor;
-  const wrapped = inner.descriptor;
-  if (outer.id !== wrapped.id) throw new TypeError('delegateAdmissionDetection requires the same descriptor id');
-  if (!isDeepStrictEqual(outer.versionPolicy, wrapped.versionPolicy)) throw new TypeError('delegateAdmissionDetection requires the same versionPolicy');
-  if (wrapped.platforms !== undefined && (outer.platforms === undefined || outer.platforms.some(platform => !wrapped.platforms!.includes(platform)))) {
-    throw new TypeError('delegateAdmissionDetection requires decorator platforms within the inner adapter platforms');
-  }
-  for (let node: RuntimeAdapter | undefined = inner; node !== undefined;) {
-    if (node === decorator) throw new TypeError('delegateAdmissionDetection would form a cycle');
-    const entry = admissionDetects.get(node);
-    node = entry !== undefined && 'inner' in entry ? entry.inner : undefined;
-  }
-  admissionDetects.set(decorator, { protoDetect: decorator.detect, inner });
-}
-
-function admissionDetect(adapter: RuntimeAdapter): AdmissionDetect | undefined {
-  for (let node = adapter; ;) {
-    const entry = admissionDetects.get(node);
-    if (entry === undefined || node.detect !== entry.protoDetect) return undefined;
-    if ('detect' in entry) return entry.detect;
-    node = entry.inner;
-  }
-}
-
-/** {@link observeRuntimeDetection} for task admission: a built-in adapter may skip facts admission never reads (`registerAdmissionDetect`). */
-export async function observeAdmissionDetection(adapter: RuntimeAdapter, signal?: AbortSignal): Promise<RuntimeDetectResult> {
-  return observeDetection(adapter, detectSignal => {
-    const builtIn = admissionDetect(adapter);
-    return builtIn === undefined ? adapter.detect(detectSignal) : builtIn(detectSignal);
-  }, signal);
-}
-
-async function observeDetection(adapter: RuntimeAdapter, detect: (signal?: AbortSignal) => Promise<RuntimeDetectResult>, signal: AbortSignal | undefined): Promise<RuntimeDetectResult> {
-  const platforms = adapter.descriptor.platforms;
+/** Runs admission detection, refusing platforms outside `adapter.driverDescriptor?.platforms`. */
+export async function observeAdmissionDetection(adapter: AdmissionHost, signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  const entry = admissionDetects.get(adapter);
+  const detect = entry !== undefined && adapter.detect === entry.protoDetect ? entry.detect : (s?: AbortSignal) => adapter.detect(s);
+  const platforms = adapter.driverDescriptor?.platforms;
   if (platforms !== undefined && !platforms.includes(process.platform)) {
     return validateRuntimeDetectResult({ kind: 'refused', reason: 'platform_unsupported' });
   }

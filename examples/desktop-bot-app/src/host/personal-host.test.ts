@@ -51,7 +51,7 @@ class Started {
     const adapter = new DesktopResultRuntime();
     const errors: unknown[] = [];
     const own = await openPersonalHost({
-      productId: 'personal-host-test', productName: 'Personal Host', releaseVersion: '0.0.0-test', storageRoot, adapters: [adapter],
+      productId: 'personal-host-test', productName: 'Personal Host', releaseVersion: '0.0.0-test', storageRoot, runtimes: [adapter],
       agentEgress: { policy }, daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } }, host: { longPollHoldMs: 100 },
       owner: OWNER, keepMs: 7n * 86_400_000n, onError: error => { errors.push(error); },
       product: device => ({
@@ -175,7 +175,7 @@ describe('the headless Personal Host', () => {
     const root = await newRoot();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const deaf = await Started.open(root, { deviceCredentials });
-    const { own: { host: { tenant }, deviceId, serverUrl } } = deaf;
+    const { own: { host: { tenant }, installation: deviceId, serverUrl } } = deaf;
     await deaf.createBot();
     await deaf.turn(MAIN, 'first', 'One');
     const hour = (new Date().getUTCHours() + 12) % 24;
@@ -210,7 +210,7 @@ describe('the headless Personal Host', () => {
       onEnded: async () => {
         hears.resolve();
         await goesOn.promise;
-        const { own: { host: { tenant }, daemon, views } } = started;
+        const { own: { host: { tenant }, device: daemon, views } } = started;
         const { thread } = await views.thread(tenant, OWNER, MAIN);
         steps.push(`read ${thread.id} while the device is ${daemon.status().lifecycle.phase}`);
       },
@@ -235,7 +235,7 @@ describe('the headless Personal Host', () => {
         const { own } = started;
         await own.close();
         const { thread } = await own.views.thread(own.host.tenant, OWNER, MAIN);
-        steps.push(`read ${thread.id} while the device is ${own.daemon.status().lifecycle.phase}`);
+        steps.push(`read ${thread.id} while the device is ${own.device.status().lifecycle.phase}`);
       },
     });
     await started.createBot();
@@ -270,8 +270,8 @@ describe('the headless Personal Host', () => {
     const lost = Started.open(root, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
     await expect(lost).rejects.toBeInstanceOf(PersonalHostPairingError);
     await expect(lost).rejects.toMatchObject({ reason: 're_pair_required' });
-    const { own: { deviceId, serverUrl } } = await Started.open(root, { deviceCredentials });
-    expect({ deviceId, serverUrl }).toEqual({ deviceId: first.own.deviceId, serverUrl: first.own.serverUrl });
+    const { own: { installation: deviceId, serverUrl } } = await Started.open(root, { deviceCredentials });
+    expect({ deviceId, serverUrl }).toEqual({ deviceId: first.own.installation, serverUrl: first.own.serverUrl });
   }, 60_000);
 
   it.runIf(process.platform === 'linux')('keeps the credential in a private file on Linux when the product says nothing', async () => {
@@ -281,7 +281,7 @@ describe('the headless Personal Host', () => {
     expect(deviceCredentials).toBe(path.join(root, 'host', 'device-credentials.json'));
     expect((await stat(deviceCredentials)).mode & 0o777).toBe(0o600);
     await first.close();
-    expect((await Started.open(root)).own.deviceId).toBe(first.own.deviceId);
+    expect((await Started.open(root)).own.installation).toBe(first.own.installation);
   }, 60_000);
 
   it('opens a copy of its files on another root, but only with the credential', async () => {
@@ -304,7 +304,7 @@ describe('the headless Personal Host', () => {
     await cp(from.deviceCredentials, to.deviceCredentials);
     await chmod(to.deviceCredentials, 0o600);
     const restored = await open(to);
-    expect(restored.own).toMatchObject({ deviceId: source.own.deviceId, serverUrl: source.own.serverUrl });
+    expect(restored.own).toMatchObject({ installation: source.own.installation, serverUrl: source.own.serverUrl });
     expect(await restored.turnsOf(MAIN)).toMatchObject([{ turn: { id: 'before' }, answer: { text: 'Before' } }]);
     // The session of the main thread belongs to the folder of the first root, so the new turn has a thread of its own.
     expect(await restored.turn(await restored.openThread('fresh'), 'after', 'After')).toMatchObject({ answer: { text: 'After' } });

@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
-import type { Daemon, DaemonConfig } from '@byok-sdk/device';
-import type { DeviceEnrollment } from '../../../device/src/daemon/store.js';
+import type { DeviceEngineOptions, OpenedDevice } from '@byok-sdk/device';
+import type { InstallationId } from '@byok-sdk/kernel';
 import type { Service } from '@byok-sdk/platform';
 import { ControlError } from '@byok-sdk/device/internal/cli-control';
 import type { ControlClient } from '@byok-sdk/device/internal/cli-control';
@@ -27,7 +27,8 @@ import {
 } from '../bin/commands/unpair';
 import { auditLogPath } from '@byok-sdk/device/internal';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { OpenError } from '@byok-sdk/runtime';
+import { stubRuntime } from './fixtures/test-device';
 
 /** Fake `connectControlClient` returning an unreachable result — the default for tests below that don't care about the live control socket. */
 function fakeUnreachable(reason = 'daemon is not running (no control.token found)'): () => Promise<ConnectControlResult> {
@@ -52,7 +53,7 @@ async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
-function baseConfig(storeDir: string, overrides: Partial<DaemonConfig> = {}): DaemonConfig {
+function baseConfig(storeDir: string, overrides: Partial<DeviceEngineOptions> = {}): DeviceEngineOptions {
   return {
     localAgentRelease: { version: '0.0.0-test' },
     productName: 'Acme',
@@ -184,9 +185,9 @@ describe('bin/commands/runtimes: runRuntimesCommand', () => {
     const { log, lines } = collectLog();
     await runRuntimesCommand(baseConfig('/unused'), {
       log,
-      adapters: [
-        new StubRuntimeAdapter('pi', { kind: 'available', version: '1.2.3', authPresent: true }),
-        new StubRuntimeAdapter('claude', { kind: 'not-found' }),
+      runtimes: [
+        stubRuntime('pi', { probe: async () => ({ executable: '/stub/pi', version: '1.2.3' }) }),
+        stubRuntime('claude', { probe: async () => { throw OpenError.unavailable('not_installed', 'not found'); } }),
       ],
     });
     expect(lines).toEqual([
@@ -236,9 +237,9 @@ describe('bin/commands/tasks: runTasksFollowCommand', () => {
 
 describe('bin/commands/pair: runPairCommand', () => {
   it('calls daemon.pair(code) and logs the resulting deviceId', async () => {
-    const pair = vi.fn().mockResolvedValue({ deviceId: 'dev-9' } as DeviceEnrollment);
+    const pair = vi.fn().mockResolvedValue({ installation: 'dev-9' as InstallationId });
     const { log, lines } = collectLog();
-    await runPairCommand(baseConfig('/unused'), 'the-code', { log, daemon: { pair } });
+    await runPairCommand(baseConfig('/unused'), 'the-code', { log, device: { pair } });
     expect(pair).toHaveBeenCalledWith('the-code');
     expect(lines).toEqual(['paired: deviceId=dev-9']);
   });
@@ -272,8 +273,8 @@ describe('bin/commands/pair: runPairCommand', () => {
   });
 
   it('passes an E2EE verification secret to daemon.pair and to the service endpoint (#654 §50c)', async () => {
-    const pair = vi.fn().mockResolvedValue({ deviceId: 'dev-9' } as DeviceEnrollment);
-    await runPairCommand(baseConfig('/unused'), 'the-code', { log: collectLog().log, daemon: { pair } }, 'PV-TEXT');
+    const pair = vi.fn().mockResolvedValue({ installation: 'dev-9' as InstallationId });
+    await runPairCommand(baseConfig('/unused'), 'the-code', { log: collectLog().log, device: { pair } }, 'PV-TEXT');
     expect(pair).toHaveBeenCalledWith('the-code', { verificationSecret: 'PV-TEXT' });
     const handleRequest = vi.fn().mockResolvedValue({ deviceId: 'dev-service-1' });
     const { connectControl } = fakeConnected(handleRequest);
@@ -282,11 +283,11 @@ describe('bin/commands/pair: runPairCommand', () => {
   });
 
   it('passes --replace-other-store to daemon.pair only as the explicit replaceOtherStore intent (#1094)', async () => {
-    const pair = vi.fn().mockResolvedValue({ deviceId: 'dev-10' } as DeviceEnrollment);
-    await runPairCommand(baseConfig('/unused'), 'the-code', { log: collectLog().log, daemon: { pair } }, undefined, true);
+    const pair = vi.fn().mockResolvedValue({ installation: 'dev-10' as InstallationId });
+    await runPairCommand(baseConfig('/unused'), 'the-code', { log: collectLog().log, device: { pair } }, undefined, true);
     expect(pair).toHaveBeenCalledWith('the-code', { replaceOtherStore: true });
     pair.mockClear();
-    await runPairCommand(baseConfig('/unused'), 'the-code', { log: collectLog().log, daemon: { pair } });
+    await runPairCommand(baseConfig('/unused'), 'the-code', { log: collectLog().log, device: { pair } });
     expect(pair).toHaveBeenCalledWith('the-code');
   });
 });
@@ -818,11 +819,9 @@ describe('daemon/audit-log path used consistently by commands', () => {
   });
 });
 
-// Type-only sanity: ensure the Daemon-shaped stubs used above stay structurally
-// compatible with the real Daemon interface's relevant methods.
-function _typeCheck(d: Daemon): void {
-  void d.approve;
-  void d.reject;
+// Type-only sanity: ensure the OpenedDevice-shaped stubs used above stay structurally
+// compatible with the real OpenedDevice interface's relevant methods.
+function _typeCheck(d: OpenedDevice): void {
   void d.unpair;
   void d.pair;
 }

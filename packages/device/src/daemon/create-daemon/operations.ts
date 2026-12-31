@@ -1,7 +1,6 @@
 import type { DaemonEventListener, Unsubscribe, DaemonTaskInfo } from '../observer.js';
 import type {
   McpToolsetConfig,
-  McpToolsetObservation,
   McpToolsetReloadReceipt,
   SkillReloadReceipt,
   SkillSource,
@@ -56,16 +55,6 @@ export function reloadMcpToolsets(
   const receipt = toolsetRegistry.reload(mcpToolsets, expectedRevision);
   if (daemonState.daemonStarted) daemonState.connection?.refreshHello();
   return receipt;
-}
-
-export function reportMcpToolsetObservation(
-  daemonScope: DaemonScope,
-  toolsetId: string,
-  expectedDefinitionRevision: string,
-  observation: McpToolsetObservation,
-): void {
-  const { toolsetRegistry } = daemonScope;
-  toolsetRegistry.report(toolsetId, expectedDefinitionRevision, observation);
 }
 
 export function reloadSkills(

@@ -41,7 +41,7 @@ describe('keys custody boundaries', () => {
   it('never imports the dispatch packages', () => {
     expect(sources.filter((file) => /from '@byok-sdk\/(?:cli|host|bot-collaboration)/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
     // Device part modules (#3610) share the device source root and read wire types/schemas; none may import cli, host, or bot-collaboration.
-    const custody = sources.filter((file) => !/^device\/src\/(?:(?:agent-home|persona|resident-memory)[^/]*|(?:assertions|gateway|homes|identity|profiles|providers|skills|toolsets)\.ts)$/u.test(file.path));
+    const custody = sources.filter((file) => !/^device\/src\/(?:(?:agent-home|persona|resident-memory)[^/]*|(?:assertions|blobs|connection|executions|gateway|homes|identity|memory|open-device|profiles|providers|skills|tasks|toolsets)\.ts)$/u.test(file.path));
     expect(custody.filter((file) => /from '@byok-sdk\/wire/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
   });
 

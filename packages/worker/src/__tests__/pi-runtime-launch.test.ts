@@ -38,7 +38,7 @@ describe('client runtime launch resources', () => {
     const f = await fixture();
     const resolveBin = vi.fn(() => ({ command: process.execPath, source: 'env' as const }));
     const adapter = new PiAdapter({resolveBin});
-    const prepared = await adapter.prepare({offer:{ target, instruction:'Never sent'},descriptor:adapter.descriptor,requiredToolsetIds:[]});
+    const prepared = await adapter.prepare({offer:{ target, instruction:'Never sent'},descriptor:adapter.driverDescriptor,requiredToolsetIds:[]});
     expect(prepared.kind).toBe('prepared');
     expect(resolveBin).not.toHaveBeenCalled();
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
@@ -161,7 +161,7 @@ describe('single-file re-entry (sdkHelperHost)', () => {
     const resolveBin = vi.fn(() => ({ command: process.execPath, source: 'env' as const }));
     const assets = fileURLToPath(new URL('../../dist/assets/', import.meta.url));
     const adapter = new PiAdapter({ resolveBin, sdkHelperHost: { mode: 'self-executable' }, packageDir: assets });
-    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'Never sent'},descriptor:adapter.descriptor,requiredToolsetIds:[]});
+    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'Never sent'},descriptor:adapter.driverDescriptor,requiredToolsetIds:[]});
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const resources = await prepared.operation.resolveRuntimeLaunch!({kind,cwd:f.options.sessionCwd,env:{},scratch:f.options.scratch}) as PiRuntimeLaunchResources;
     try {

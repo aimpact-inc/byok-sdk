@@ -14,10 +14,11 @@ import { PiAdapter } from '@byok-sdk/worker/pi';
 import { PiRpcClient } from '../../../worker/src/adapters/pi/rpc-client.js';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { ApprovalRegistry } from '../daemon/approvals';
+import { toDriverAdapter } from './fixtures/test-device';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
-import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
+import type { RuntimeAdapter, DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { TestServer } from './fixtures/test-server';
 import { until } from './fixtures/until';
@@ -107,14 +108,14 @@ async function setup(runtime: RuntimeId, scenario: string, {
   }
   for (const [name, value] of Object.entries({ T1_SCENARIO: scenario, T1_TREE: tree, T1_TRACE: traceFile, T1_GATE: gate, T1_RESULT_GATE: resultGate })) vi.stubEnv(name, value);
   const resolveBin = () => ({ command: fixture, source: 'path' as const });
-  const adapter: RuntimeAdapter = runtime === 'claude' ? new ClaudeAdapter({ resolveBin, interruptTimeoutMs, spawnFn: timing.spawnFn })
+  const adapter: RuntimeAdapter = toDriverAdapter(runtime === 'claude' ? new ClaudeAdapter({ resolveBin, interruptTimeoutMs, spawnFn: timing.spawnFn })
     : runtime === 'codex' ? new CodexAdapter({ resolveBin, interruptTimeoutMs, spawnFn: timing.spawnFn })
     : new PiAdapter({
         resolveBin: () => ({ command: fixture, source: 'env' }),
         spawnFn: timing.spawnFn,
         byokLauncher: { command: fixture, profileDbPath: path.join(dir, 'profiles.db'), sessionDir: dir },
         validateProviderProfileBinding: async () => {},
-      });
+      }));
   if (scenario === 'startup') {
     // Freeze a REAL installation observation before timing the owned-start
     // window. Version/auth probe scheduling is a different cancellation phase

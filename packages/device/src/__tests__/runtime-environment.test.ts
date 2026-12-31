@@ -10,8 +10,7 @@ import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import { createDaemon } from '@byok-sdk/cli';
-import { createRuntimeAdapters } from '@byok-sdk/worker';
+import { createRuntimes } from '@byok-sdk/worker';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import {
@@ -19,11 +18,11 @@ import {
   RuntimeEnvironmentUnavailableError,
   setLoginShellSnapshotSource,
 } from '@byok-sdk/platform';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestDaemonWithAdapters, toDriverAdapter } from './fixtures/test-device';
 
 /**
  * #1095: every adapter builds its children's environment from the login-shell
@@ -60,10 +59,10 @@ afterEach(async () => {
 
 type AdapterFactory = (runtimeEnvironment?: RuntimeEnvironmentPolicy) => Promise<RuntimeAdapter>;
 const ADAPTERS: Array<[string, AdapterFactory]> = [
-  ['claude', async (runtimeEnvironment) => new ClaudeAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment })],
-  ['codex', async (runtimeEnvironment) => new CodexAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment })],
-  ['grok', async (runtimeEnvironment) => new GrokAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment })],
-  ['pi', async (runtimeEnvironment) => new PiAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment })],
+  ['claude', async (runtimeEnvironment) => toDriverAdapter(new ClaudeAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment }))],
+  ['codex', async (runtimeEnvironment) => toDriverAdapter(new CodexAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment }))],
+  ['grok', async (runtimeEnvironment) => toDriverAdapter(new GrokAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment }))],
+  ['pi', async (runtimeEnvironment) => toDriverAdapter(new PiAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment }))],
 ];
 
 it('captures the login shell again after a failed capture, and keeps the first complete one', async () => {
@@ -151,12 +150,12 @@ describe('runtimes.pi.packageDir', () => {
     process.env.PI_PACKAGE_DIR = '/host/pi-assets';
     try {
       useSnapshot(captured);
-      const adapters = createRuntimeAdapters({ runtimeAllowlist: ['pi', 'claude', 'codex', 'grok'], runtimes: { pi: { packageDir: '/product/pi-assets' } } });
+      const adapters = createRuntimes({ runtimeAllowlist: ['pi', 'claude', 'codex', 'grok'], runtimes: { pi: { packageDir: '/product/pi-assets' } } }).map(toDriverAdapter);
       const environments = await Promise.all(adapters.map(async (adapter) => [adapter.descriptor.id, await adapter.runtimeEnvironment()] as const));
       for (const [id, { env }] of environments) expect(env.PI_PACKAGE_DIR, id).toBe(id === 'pi' ? '/product/pi-assets' : undefined);
       expect(environments[0]![1].report.names).toContainEqual({ name: 'PI_PACKAGE_DIR', source: 'sdk' });
       useSnapshot({ ...captured, env: { ...SHELL_ENV, PI_PACKAGE_DIR: '/shell/pi-assets' } });
-      const [configured, unset] = [...createRuntimeAdapters({ runtimeAllowlist: ['pi'], runtimes: { pi: { packageDir: '/product/pi-assets' } } }), ...createRuntimeAdapters({ runtimeAllowlist: ['pi'] })];
+      const [configured, unset] = [...createRuntimes({ runtimeAllowlist: ['pi'], runtimes: { pi: { packageDir: '/product/pi-assets' } } }), ...createRuntimes({ runtimeAllowlist: ['pi'] })].map(toDriverAdapter);
       expect((await configured!.runtimeEnvironment()).env.PI_PACKAGE_DIR).toBe('/product/pi-assets');
       const { env, report } = await unset!.runtimeEnvironment();
       expect(env).not.toHaveProperty('PI_PACKAGE_DIR');
@@ -169,11 +168,14 @@ describe('runtimes.pi.packageDir', () => {
 
 // #1759: runtimes.<id>.runtimeEnvironment replaces the top-level policy for that runtime alone.
 describe('runtimes.<id>.runtimeEnvironment', () => {
-  const envOf = async (adapters: RuntimeAdapter[]) => Object.fromEntries(await Promise.all(adapters.map(async (adapter) => [adapter.descriptor.id, (await adapter.runtimeEnvironment()).env] as const)));
+  const envOf = async (runtimes: ReturnType<typeof createRuntimes>) => {
+    const adapters = runtimes.map(toDriverAdapter);
+    return Object.fromEntries(await Promise.all(adapters.map(async (adapter) => [adapter.descriptor.id, (await adapter.runtimeEnvironment()).env] as const)));
+  };
 
   it('replaces the top-level policy wholesale: a top-level pass name does not reach that runtime', async () => {
     useSnapshot(captured);
-    const env = await envOf(createRuntimeAdapters({
+    const env = await envOf(createRuntimes({
       runtimeAllowlist: ['claude', 'codex'], runtimeEnvironment: { pass: ['HOST_PASSED_SENTINEL'] },
       runtimes: { claude: { runtimeEnvironment: { pass: ['HOST_ONLY_SENTINEL'] } } },
     }));
@@ -189,7 +191,7 @@ describe('runtimes.<id>.runtimeEnvironment', () => {
     try {
       const resolveKey = vi.fn(async () => 'fake-dsh-key');
       const dsh = { home: await tmpDir('byok-env-dsh-'), model: { provider: 'deepseek', model: 'deepseek-v4-flash' }, resolveKey, runtimeEnvironment: { pass: ['TEST_DSH_SETTING'] } };
-      const env = await envOf(createRuntimeAdapters({ runtimeAllowlist: ['pi', 'claude', 'codex', 'grok', 'dsh'], runtimes: { dsh } }));
+      const env = await envOf(createRuntimes({ runtimeAllowlist: ['pi', 'claude', 'codex', 'grok', 'dsh'], runtimes: { dsh } }));
       expect(Object.keys(env)).toEqual(['pi', 'claude', 'codex', 'grok', 'dsh']);
       for (const [id, childEnv] of Object.entries(env)) expect(childEnv.TEST_DSH_SETTING, id).toBe(id === 'dsh' ? 'fixture-setting' : undefined);
       expect(resolveKey).not.toHaveBeenCalled();
@@ -216,16 +218,16 @@ describe('daemon wiring', () => {
     };
   }
 
-  it('createDaemon gives its adapters DaemonConfig.runtimeEnvironment; createDaemonWithAdapters refuses the field', async () => {
+  it('createRuntimes applies runtimeEnvironment; createDaemonWithAdapters refuses the field', async () => {
     useSnapshot(captured);
     const base = await config();
-    const [adapter] = createRuntimeAdapters({ runtimeAllowlist: ['claude'], runtimeEnvironment: { pass: ['HOST_PASSED_SENTINEL'] } });
+    const [adapter] = createRuntimes({ runtimeAllowlist: ['claude'], runtimeEnvironment: { pass: ['HOST_PASSED_SENTINEL'] } }).map(toDriverAdapter);
     expect((await adapter!.runtimeEnvironment()).env.HOST_PASSED_SENTINEL).toBe('passed');
     expect(() => createTestDaemonWithAdapters({ ...base, runtimeEnvironment: {} }, [new StubRuntimeAdapter()]))
       .toThrow('DaemonConfig.runtimeEnvironment is only supported by createDaemon');
-    expect(() => createDaemon({ ...base, runtimeEnvironment: { base: 'inherit' } as never })).toThrow(new TypeError('DaemonConfig.runtimeEnvironment.base must be login-shell or allowlist'));
-    expect(() => createDaemon({ ...base, runtimeEnvironment: { base: 'inherit' } as never })).toThrow(TypeError);
-    expect(() => createRuntimeAdapters({ runtimes: { codex: { runtimeEnvironment: { pass: ['BYOK_X'] } } } }))
+    expect(() => createRuntimes({ runtimeEnvironment: { base: 'inherit' } as never })).toThrow(new TypeError('DaemonConfig.runtimeEnvironment.base must be login-shell or allowlist'));
+    expect(() => createRuntimes({ runtimeEnvironment: { base: 'inherit' } as never })).toThrow(TypeError);
+    expect(() => createRuntimes({ runtimes: { codex: { runtimeEnvironment: { pass: ['BYOK_X'] } } } }))
       .toThrow(new TypeError('DaemonConfig.runtimes.codex.runtimeEnvironment.pass must not name CLAUDECODE or BYOK_*'));
   });
 

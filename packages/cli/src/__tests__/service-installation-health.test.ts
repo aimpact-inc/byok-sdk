@@ -7,10 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
-import { type Daemon } from '@byok-sdk/device';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device/internal';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { defaultServiceHealthCheck } from '../lifecycle/service-installation-health';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * HIGH #3 (#1097): the default health check must accept a service-enrollment
@@ -43,7 +43,7 @@ describe('defaultServiceHealthCheck (#1097)', () => {
     const shortTemp = process.platform === 'darwin' ? '/tmp' : os.tmpdir();
     scratchRoot = await fs.realpath(await fs.mkdtemp(path.join(shortTemp, 'bh-')));
     const productId = 'byok-install-health';
-    daemon = createTestDaemonWithAdapters({
+    daemon = createDaemonWithAdapters({
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Acme',
       productId,
@@ -53,7 +53,7 @@ describe('defaultServiceHealthCheck (#1097)', () => {
       storeDir,
       serviceEnrollment: { enabled: true },
       storage: { scratchRoot },
-    }, [new StubRuntimeAdapter('pi')]);
+    }, [new StubRuntimeAdapter('pi')], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
     await daemon.start();
 
     const connection = await connectControlClient({ storeDir, productId });

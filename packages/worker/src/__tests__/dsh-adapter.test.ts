@@ -12,17 +12,14 @@ import { dshPatch, DSH_PROVIDER_KEY_ENV } from '../adapters/dsh/dsh-profile';
 import { DSH_RUNTIME_CAPABILITIES } from '../adapters/dsh/dsh-capabilities';
 import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version';
 import { minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
-import {
-  type MessageDraftDelta,
-  type RuntimeTaskInput,
-  type Session,
-} from '@byok-sdk/runtime';
+import { type MessageDraftDelta, type RuntimeTaskInput } from '@byok-sdk/runtime';
 import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import * as processTree from '../../../platform/src/platform/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 async function holdDshProfileLock(root: string): Promise<() => void> {
   const dir = path.join(root, 'profiles', 'acp');
@@ -36,7 +33,7 @@ const DSH_TARGET = { lane: 'harness', harnessId: 'dsh', selection: { mode: 'byok
 
 const fixture = fileURLToPath(new URL('./fixtures/fake-dsh.mjs', import.meta.url));
 const MODEL: DshModelSelection = { provider: 'custom', providerId: 'openai', model: 'loop-model', baseUrl: 'http://127.0.0.1:9/v1' };
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const dirs: string[] = [];
 const ambient: string[] = [];
 
@@ -77,7 +74,7 @@ async function setup(options: Partial<DshAdapterOptions> = {}, env: NodeJS.Proce
   return { root, workspaceDir, adapter, open, facts, log };
 }
 
-async function turn(session: Session): Promise<Array<AgentEvent | MessageDraftDelta>> {
+async function turn(session: DriverSession): Promise<Array<AgentEvent | MessageDraftDelta>> {
   const events: Array<AgentEvent | MessageDraftDelta> = [];
   for await (const event of session.events) {
     events.push(event);
@@ -107,7 +104,7 @@ describe('DshAdapter construction and descriptor', () => {
   });
 
   it('declares the dsh descriptor', () => {
-    const descriptor = new DshAdapter({ resolveKey: async () => 'sdk-test-dsh-resolver-key', home: '/tmp/byok-dsh-x', model: MODEL }).descriptor;
+    const descriptor = new DshAdapter({ resolveKey: async () => 'sdk-test-dsh-resolver-key', home: '/tmp/byok-dsh-x', model: MODEL }).driverDescriptor;
     expect(descriptor).toMatchObject({ id: 'dsh', selectionModes: ['byok'], byokProviderId: 'openai', platforms: ['darwin', 'linux'], progressMessageBoundary: 'event' });
     expect(descriptor.capabilities).toEqual(DSH_RUNTIME_CAPABILITIES);
     expect(descriptor.versionPolicy).toEqual({ minimumVersion: MINIMUM_DSH_VERSION });
@@ -176,7 +173,7 @@ describe('DshAdapter detect and prepare', () => {
       unsupportedVersion: { requiredVersion: OAR_DSH_MIN_VERSION },
     });
     expect(JSON.stringify(unreadable)).not.toContain('unreadable-secret-native-banner');
-    const rejected = await adapter.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+    const rejected = await adapter.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
     expect(rejected).toMatchObject({ kind: 'reject', retryable: false });
     expect(JSON.stringify(rejected)).not.toContain('unreadable-secret-native-banner');
 
@@ -197,7 +194,7 @@ describe('DshAdapter detect and prepare', () => {
   it('validates MCP servers before probing dsh', async () => {
     const resolveBin = vi.fn(() => ({ command: fixture, source: 'path' as const }));
     const { adapter } = await setup({ resolveBin });
-    const prepare = (name: string) => adapter.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.descriptor, requiredToolsetIds: [], mcpServers: { [name]: { command: 'mcp' }, byokagentresult: { command: 'mcp' } } });
+    const prepare = (name: string) => adapter.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.driverDescriptor, requiredToolsetIds: [], mcpServers: { [name]: { command: 'mcp' }, byokagentresult: { command: 'mcp' } } });
     expect(await prepare('x'.repeat(33))).toEqual({ kind: 'reject', reason: 'dsh cannot attach the task MCP servers: DSH MCP server names must match [A-Za-z0-9_-]{1,32}; OAR does not rename them', retryable: false });
     expect(resolveBin).not.toHaveBeenCalled();
     expect((await prepare('x'.repeat(32))).kind).toBe('prepared');
@@ -235,7 +232,7 @@ describe('DshAdapter detect and prepare', () => {
     const detected = await adapter.detect();
     if (detected.kind !== 'available') throw new Error('fixture dsh is unavailable');
     expect(await probes()).toEqual(['--version', '--profile acp --help']);
-    const input = { offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.descriptor, requiredToolsetIds: [] };
+    const input = { offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] };
     expect(await adapter.prepare({ ...input, detected })).toMatchObject({ kind: 'prepared', detected: { version: MINIMUM_DSH_VERSION } });
     expect(await probes()).toEqual([]);
     expect(await adapter.prepare(input)).toMatchObject({ kind: 'prepared', detected: { version: MINIMUM_DSH_VERSION } });
@@ -249,7 +246,7 @@ describe('DshAdapter detect and prepare', () => {
 
   it('rejects a missing binary', async () => {
     const missing = new DshAdapter({ resolveKey: async () => 'sdk-test-dsh-resolver-key', home: await tempDir('bd-'), model: MODEL, resolveBin: () => ({ command: path.join(os.tmpdir(), 'no-such-dsh'), source: 'path' }), runtimeEnvironment: { base: 'allowlist' } });
-    await expect(missing.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: missing.descriptor, requiredToolsetIds: [] })).resolves.toEqual({ kind: 'reject', reason: 'dsh installation refused: not-found', retryable: false });
+    await expect(missing.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: missing.driverDescriptor, requiredToolsetIds: [] })).resolves.toEqual({ kind: 'reject', reason: 'dsh installation refused: not-found', retryable: false });
   });
 });
 
@@ -336,7 +333,7 @@ describe('DshAdapter sessions', () => {
   ] as const)('rejects a mismatched BYOK selection before invoking the resolver', async (selection, code) => {
     const resolveKey = vi.fn(async () => 'test-key');
     const { adapter } = await setup({ resolveKey });
-    await expect(adapter.prepare({ offer: { target: { ...DSH_TARGET, selection }, instruction: 'test' }, descriptor: adapter.descriptor, requiredToolsetIds: [] }))
+    await expect(adapter.prepare({ offer: { target: { ...DSH_TARGET, selection }, instruction: 'test' }, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] }))
       .resolves.toMatchObject({ kind: 'reject', retryable: false, ...(code === undefined ? {} : { code }) });
     expect(resolveKey).not.toHaveBeenCalled();
   });
@@ -353,16 +350,16 @@ describe('DshAdapter sessions', () => {
   it('uses only an advertised configured fallback and omits undeclared custom patch models', async () => {
     const target = { ...DSH_TARGET, selection: { mode: 'byok', providerId: 'openai' } } as const;
     const fixed = await setup();
-    expect(fixed.adapter.descriptor.defaultModelModes).toEqual(['byok']);
+    expect(fixed.adapter.driverDescriptor.defaultModelModes).toEqual(['byok']);
     await turn(await fixed.open({ target, instruction: 'hello' }));
     expect((await fixed.facts()).find(row => row.method === 'open')?.request.agentOptions.model).toBe(MODEL.model);
 
     const model: DshModelSelection = { provider: 'custom', providerId: 'openai', baseUrl: MODEL.baseUrl };
     const dynamic = await setup({ model });
-    expect(dynamic.adapter.descriptor.selectionModes).toEqual(['byok']);
-    expect(dynamic.adapter.descriptor.defaultModelModes).toBeUndefined();
+    expect(dynamic.adapter.driverDescriptor.selectionModes).toEqual(['byok']);
+    expect(dynamic.adapter.driverDescriptor.defaultModelModes).toBeUndefined();
     expect(JSON.parse(dshPatch(model))[0].config.providers['byok-custom']).not.toHaveProperty('models');
-    await expect(dynamic.adapter.prepare({ offer: { target, instruction: 'test' }, descriptor: dynamic.adapter.descriptor, requiredToolsetIds: [] }))
+    await expect(dynamic.adapter.prepare({ offer: { target, instruction: 'test' }, descriptor: dynamic.adapter.driverDescriptor, requiredToolsetIds: [] }))
       .resolves.toMatchObject({ kind: 'reject', code: 'invalid_request', retryable: false });
     await turn(await dynamic.open());
   });
@@ -502,7 +499,7 @@ describe('DshAdapter sessions', () => {
       return realListen.apply(this, args as Parameters<net.Server['listen']>);
     }) as typeof net.Server.prototype.listen);
 
-    let first: Promise<Session> | undefined;
+    let first: Promise<DriverSession> | undefined;
     try {
       const secondOutcome = open({ target: DSH_TARGET, instruction: 'second' }, { scratch: scratch2, signal: controller.signal })
         .then(() => 'started' as const, (error: unknown) => error);

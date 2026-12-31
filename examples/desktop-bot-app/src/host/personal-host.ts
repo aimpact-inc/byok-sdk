@@ -16,10 +16,11 @@ import {
   openPersonalHostDevice,
   personalHostPaths,
 } from '@byok-sdk/cli';
-import { type Daemon, createBotPersonaProjection } from '@byok-sdk/device';
+import type { InstallationId } from '@byok-sdk/kernel';
+import { type OpenedDevice, createHomeProfileConsumer } from '@byok-sdk/device';
 import { type Action, type Connector, Registry } from '@byok-sdk/host/extensions';
 import type { EmbeddedHost } from '@byok-sdk/host/node';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { Runtime } from '@byok-sdk/runtime';
 
 export { filePortStore, personalHostPaths, PersonalHostPairingError, type PersonalHostPaths };
 
@@ -71,9 +72,9 @@ export interface PersonalHostOptions extends Omit<DeviceOptions, 'host' | 'defau
 export interface PersonalHost {
   readonly paths: PersonalHostPaths;
   readonly host: EmbeddedHost;
-  readonly daemon: Daemon;
+  readonly device: OpenedDevice;
   readonly serverUrl: string;
-  readonly deviceId: string;
+  readonly installation: InstallationId;
   readonly turns: Turns;
   readonly routines: Routines;
   readonly dreaming: Dreaming;
@@ -90,8 +91,8 @@ export interface PersonalHost {
 
 /** Runtime access from the daemon and the adapters it runs. See {@link createDaemonRuntimeAccess}. */
 export function daemonRuntimeAccess(
-  daemon: Pick<Daemon, 'status' | 'pinReaderSessions' | 'accounts'>,
-  adapters: readonly RuntimeAdapter[],
+  daemon: Pick<OpenedDevice, 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
+  adapters: readonly Runtime[],
   shutdownSignal?: AbortSignal,
 ): DaemonRuntimeAccess {
   return createDaemonRuntimeAccess(daemon, adapters, shutdownSignal);
@@ -120,7 +121,7 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
   });
   const opened = await openPersonalHostDevice({
     ...device,
-    defaultAgentHomeProjection: createBotPersonaProjection(),
+    defaultAgentHomeProjection: createHomeProfileConsumer(),
     host: {
       ...tuned,
       keepMs,
@@ -129,8 +130,8 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
       // The answer of a turn is in the result of its run. A message beside it only lets a reader follow the text.
       agentMessage: { consume: async () => ({ outcome: 'accepted' }) },
     },
-  }, async ({ host, deviceId, runtime, shutdownSignal, registerCloseBeforeDevice }) => {
-    paired = { host, deviceId, runtime };
+  }, async ({ host, installation, runtime, shutdownSignal, registerCloseBeforeDevice }) => {
+    paired = { host, deviceId: installation, runtime };
     const turns = new Turns({ runs: host.runs, clock: { now: () => new Date() }, keepMs, signal: shutdownSignal });
     const views = new Views(host.runs.store);
     if (onEnded) {

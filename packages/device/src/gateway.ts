@@ -45,6 +45,7 @@ import {
   mcpToolApprovalSummary,
 } from './daemon/task-runner/host-mcp-permissions.js';
 import type { DaemonTaskMcpObservations } from './daemon/task-mcp-observations.js';
+import type { McpRemoteAuthRequirement } from './daemon/remote-mcp-oauth.js';
 import {
   MCP_HTTP_MAX_BODY_BYTES,
   createMcpHttpServer,
@@ -881,8 +882,9 @@ function sameAuth(a: RemoteAuth, b: RemoteAuth): boolean {
   return true;
 }
 
-async function discoverOAuthMetadata(
+async function discoverOAuthMetadataFromChallenge(
   serverUrl: URL,
+  challenge: ReturnType<typeof extractWWWAuthenticateParams> | undefined,
   fetchFn: FetchLike,
 ): Promise<{
   readonly resource: string;
@@ -891,32 +893,6 @@ async function discoverOAuthMetadata(
   readonly challengeScopes: readonly string[];
   readonly supportedScopes: readonly string[];
 }> {
-  let response: Response;
-  try {
-    response = await fetchFn(serverUrl, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: {
-          protocolVersion: LATEST_PROTOCOL_VERSION,
-          capabilities: {},
-          clientInfo: { name: 'byok', version: '1' },
-        },
-      }),
-    });
-  } catch (error) {
-    if (error instanceof RemoteError) throw error;
-    throw new RemoteError('transport', 'OAuth discovery probe failed', { cause: error });
-  }
-  const challenge = response.status === 401 ? extractWWWAuthenticateParams(response) : undefined;
-  await response.body?.cancel();
-
   let protectedResource;
   try {
     protectedResource = await discoverOAuthProtectedResourceMetadata(
@@ -955,6 +931,44 @@ async function discoverOAuthMetadata(
     challengeScopes,
     supportedScopes,
   };
+}
+
+async function discoverOAuthMetadata(
+  serverUrl: URL,
+  fetchFn: FetchLike,
+): Promise<{
+  readonly resource: string;
+  readonly issuer: string;
+  readonly metadata: AuthorizationServerMetadata;
+  readonly challengeScopes: readonly string[];
+  readonly supportedScopes: readonly string[];
+}> {
+  let response: Response;
+  try {
+    response = await fetchFn(serverUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: LATEST_PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: 'byok', version: '1' },
+        },
+      }),
+    });
+  } catch (error) {
+    if (error instanceof RemoteError) throw error;
+    throw new RemoteError('transport', 'OAuth discovery probe failed', { cause: error });
+  }
+  const challenge = response.status === 401 ? extractWWWAuthenticateParams(response) : undefined;
+  await response.body?.cancel();
+  return discoverOAuthMetadataFromChallenge(serverUrl, challenge, fetchFn);
 }
 
 type ServerInfoCheck = (serverName: string | undefined) => boolean;
@@ -1356,6 +1370,52 @@ export class RemoteMcpStore {
     const checked = canonicalizeRemoteUrl(url);
     const discovery = await discoverOAuthMetadata(checked, noRedirectFetch());
     return discovery.metadata.registration_endpoint !== undefined;
+  }
+
+  /**
+   * Probes what auth a Streamable HTTP MCP server requires using one `initialize`
+   * request and, on 401/403 without caller headers, RFC 9728 metadata discovery.
+   */
+  static async probeAuth(
+    url: string,
+    options: { readonly headers?: Readonly<Record<string, string>>; readonly signal?: AbortSignal } = {},
+  ): Promise<McpRemoteAuthRequirement> {
+    const checked = canonicalizeRemoteUrl(url);
+    const fetchFn = noRedirectFetch(options.signal);
+    const response = await fetchFn(checked, {
+      method: 'POST',
+      headers: {
+        ...options.headers,
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 0,
+        method: 'initialize',
+        params: {
+          protocolVersion: LATEST_PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: 'byok', version: '0' },
+        },
+      }),
+    });
+    const challenge = response.status === 401 ? extractWWWAuthenticateParams(response) : undefined;
+    await response.body?.cancel();
+    if (response.ok) return 'none';
+    if (response.status === 404 || response.status === 405 || response.status === 406 || response.status === 415) {
+      return 'transport_unsupported';
+    }
+    if (response.status !== 401 && response.status !== 403) {
+      throw new RemoteError('transport', `MCP server answered HTTP ${response.status}`);
+    }
+    if (options.headers !== undefined) return 'token';
+    try {
+      const discovery = await discoverOAuthMetadataFromChallenge(checked, challenge, fetchFn);
+      return discovery.metadata.registration_endpoint === undefined ? 'registration_required' : 'oauth';
+    } catch {
+      return 'token';
+    }
   }
 
   /**

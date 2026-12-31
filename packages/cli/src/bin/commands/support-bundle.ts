@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import { createSupportBundle, isSupportBundleOutputInStore, writeSupportBundle } from '../../diagnostics/support-bundle.js';
 import type { CollectDiagnosticsOptions } from '../../diagnostics/diagnostics.js';
 import { resolveStoreDir } from '../config.js';
@@ -9,7 +9,7 @@ export interface SupportBundleOptions extends CollectDiagnosticsOptions {
   log?: (line: string) => void;
 }
 
-export async function runSupportBundleCommand(config: DaemonConfig, options: SupportBundleOptions): Promise<void> {
+export async function runSupportBundleCommand(config: DeviceEngineOptions, options: SupportBundleOptions): Promise<void> {
   if (!options.outputPath) throw new Error('support-bundle requires --output <path>');
   const outputPath = path.resolve(options.outputPath);
   const storeDir = resolveStoreDir(config);

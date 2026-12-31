@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import {
   DeviceMetadataRepairError,
   diagnoseDevice,
@@ -17,12 +17,13 @@ import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runDoctorCommand } from '../bin/commands/doctor';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { OpenError } from '@byok-sdk/runtime';
+import { stubRuntime } from './fixtures/test-device';
 
 vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 
 let root: string;
-let config: DaemonConfig;
+let config: DeviceEngineOptions;
 let store: DeviceStore;
 const target = { confirmed: true as const, expectedDeviceId: 'device-a', expectedTenantId: 'tenant-a' };
 const authority: DeviceRecord = {
@@ -169,13 +170,13 @@ describe('public enrollment metadata repair', () => {
 });
 
 describe('public diagnostics and CLI consumers', () => {
-  it('uses the embedded host adapter, stays read-only, and does not open OS credentials', async () => {
-    const adapter = new StubRuntimeAdapter();
-    const detect = vi.spyOn(adapter, 'detect').mockResolvedValue({ kind: 'not-executable' });
+  it('uses the embedded host runtime, stays read-only, and does not open OS credentials', async () => {
+    const probe = vi.fn().mockRejectedValue(OpenError.unavailable('not_executable', 'not executable'));
+    const runtime = stubRuntime('pi', { probe });
     const read = vi.spyOn(store.credentials, 'read');
-    const report = await diagnoseDevice(config, { adapters: [adapter] });
+    const report = await diagnoseDevice(config, { runtimes: [runtime] });
     expect(report.runtimes).toMatchObject([{ present: false, outcome: 'not-executable' }]);
-    expect(detect).toHaveBeenCalledOnce();
+    expect(probe).toHaveBeenCalledOnce();
     expect(read).not.toHaveBeenCalled();
     expect(await fs.readdir(root)).toEqual([]);
   });

@@ -177,15 +177,12 @@
 //   RuntimeAccountUsageOptions -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeAccountUsageUnsupportedReason -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeAccountUsageWindow -> dist/runtime/runtime-reader-types.d.ts
-//   RuntimeAdapter -> dist/types.d.ts
-//   RuntimeAdapterDescriptor -> dist/types.d.ts
 //   RuntimeAdapterPrepareInput -> dist/types.d.ts
 //   RuntimeAdapterPrepareResult -> dist/types.d.ts
 //   RuntimeAdapterPreparedOperation -> dist/types.d.ts
 //   RuntimeAdapterRejectedOperation -> dist/types.d.ts
 //   RuntimeAdaptersRuntimes -> dist/runtime-contract/runtime-config.d.ts
 //   RuntimeCapabilities -> dist/types.d.ts
-//   RuntimeDetectResult -> dist/types.d.ts
 //   RuntimeDetectionRefusalReason -> dist/types.d.ts
 //   RuntimeEnvironment -> dist/runtime-contract/environment.d.ts
 //   RuntimeEnvironmentConflictRule -> dist/runtime-contract/environment.d.ts
@@ -224,7 +221,7 @@
 //   SERVICE_ENVIRONMENT_UNAVAILABLE_CODES -> dist/service-environment-unavailable.d.ts
 //   SelectionMode -> dist/runtime-contract/types.d.ts
 //   ServiceEnvironmentUnavailableCode -> dist/service-environment-unavailable.d.ts
-//   Session -> dist/types.d.ts
+//   Session -> dist/runtime.d.ts
 //   SessionEvidence -> dist/types.d.ts
 //   SessionRef -> dist/runtime.d.ts
 //   Skill -> dist/runtime.d.ts
@@ -243,7 +240,7 @@
 //   ToolAuthorizationPolicy -> dist/tool-authorization.d.ts
 //   ToolAuthorizationReason -> dist/tool-authorization.d.ts
 //   ToolAuthorizationVerdict -> dist/tool-authorization.d.ts
-//   ToolCall -> dist/tool-authorization.d.ts
+//   ToolCall -> dist/runtime.d.ts
 //   ToolFileAccess -> dist/tool-authorization.d.ts
 //   ToolGate -> dist/runtime.d.ts
 //   ToolReminder -> dist/tool-authorization.d.ts
@@ -263,13 +260,11 @@
 //   checkProviderHeaders -> dist/runtime.d.ts
 //   checkProviderSecrets -> dist/runtime.d.ts
 //   checkProviderTemperature -> dist/runtime.d.ts
-//   delegateAdmissionDetection -> dist/runtime-detection.d.ts
 //   exactProviderProfileBinding -> dist/provider-profile-binding.d.ts
 //   freezeRuntimeAdapterDescriptor -> dist/types.d.ts
 //   isReservedMcpServerName -> dist/sdk-reserved-mcp.d.ts
 //   isRuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
 //   normalizeProviderUrl -> dist/url.d.ts
-//   observeRuntimeDetection -> dist/runtime-detection.d.ts
 //   open -> dist/runtime.d.ts
 //   parseModelProviderProfile -> dist/provider-profile.d.ts
 //   piClampThinkingLevel -> dist/pi-model-config.d.ts
@@ -406,19 +401,19 @@ export { DaemonConfigInvalidError, assertCodexSandboxSetting } from './runtime-c
 export type { CodexSandboxSetting, DaemonConfigIssue, DaemonConfigIssueCode, DaemonPiRuntimeConfig, DaemonRuntimesConfig, DshModelSelection, DshSandboxMode, PiByokLauncherConfig, PiRuntimeConfig, RuntimeAdaptersRuntimes, } from './runtime-contract/runtime-config.js';
 export { HARNESS_TODO_TOOLS, PREPARED_AGENT_MEMORY_MODES, RUNTIME_FAILURE_CLASSES, RUNTIME_IDS, RUNTIME_QUOTA_SCOPES, RUNTIME_UNAVAILABLE_CAUSES, } from './runtime-contract/types.js';
 export type { AgentEvent, AgentRef, DefaultModelSelectionMode, ExecutionScratch, ExecutionTarget, HarnessSelection, PreparedAgentMemoryMode, ProviderProfileBinding, RuntimeFailureClass, RuntimeId, RuntimeQuotaScope, RuntimeUnavailableCause, RuntimeUpgradeAdvice, RuntimeVersionPolicyProjection, SelectionMode, SkillId, TaskDeclineCode, TaskFailure, TerminalProjectionSelection, } from './runtime-contract/types.js';
-export { delegateAdmissionDetection, observeRuntimeDetection, projectRuntimeObservation } from './runtime-detection.js';
+export { projectRuntimeObservation } from './runtime-detection.js';
 export type { RuntimeObservation, RuntimeVersionChange, RuntimeVersionChangeDirection } from './runtime-detection.js';
 export { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from './runtime-failure.js';
 export type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeAccountUsageUnsupportedReason, RuntimeAccountUsageWindow, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeModelEntry, RuntimeReadOptions, RuntimeUnsupportedVersion, } from './runtime/runtime-reader-types.js';
 export { isReservedMcpServerName } from './sdk-reserved-mcp.js';
 export { SERVICE_ENVIRONMENT_UNAVAILABLE_CODES } from './service-environment-unavailable.js';
 export type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-export type { HostMcpToolRule, ToolAuthorizationDecision, ToolAuthorizationGate, ToolAuthorizationMode, ToolAuthorizationPolicy, ToolAuthorizationReason, ToolAuthorizationVerdict, ToolCall, ToolFileAccess, ToolReminder, ToolRiskReason, } from './tool-authorization.js';
+export type { HostMcpToolRule, ToolAuthorizationDecision, ToolAuthorizationGate, ToolAuthorizationMode, ToolAuthorizationPolicy, ToolAuthorizationReason, ToolAuthorizationVerdict, ToolFileAccess, ToolReminder, ToolRiskReason, } from './tool-authorization.js';
 export { RUNTIME_DETECTION_FAILURE_KINDS, freezeRuntimeAdapterDescriptor, sealRuntimeOperationManifest, } from './types.js';
-export type { DurableLifecycle, HostReservedToolsetConfig, HostReservedToolsetServerConfig, McpHttpServerConfig, McpRemoteClient, McpServerConfig, McpStdioServerConfig, McpToolsetConfig, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetRegistryStatus, McpToolsetReloadReceipt, McpToolsetStatus, McpToolsetToolObservation, MessageDraftDelta, NativeArtifactHost, PreparedRuntimeOperation, ProjectedSkill, RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult, RuntimeAdapterPreparedOperation, RuntimeAdapterRejectedOperation, RuntimeCapabilities, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeInputImage, RuntimeInputOptions, RuntimeLaunchResources, RuntimeOperationInstructionStartInput, RuntimeOperationManifest, RuntimeOperationStartInput, RuntimePreparedLaunchV1, RuntimeSessionLease, RuntimeTaskInput, RuntimeVersionPolicy, RuntimeVersionVerdict, Session, SessionEvidence, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, SkillSource, } from './types.js';
+export type { DurableLifecycle, HostReservedToolsetConfig, HostReservedToolsetServerConfig, McpHttpServerConfig, McpRemoteClient, McpServerConfig, McpStdioServerConfig, McpToolsetConfig, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetRegistryStatus, McpToolsetReloadReceipt, McpToolsetStatus, McpToolsetToolObservation, MessageDraftDelta, NativeArtifactHost, PreparedRuntimeOperation, ProjectedSkill, RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult, RuntimeAdapterPreparedOperation, RuntimeAdapterRejectedOperation, RuntimeCapabilities, RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeInputImage, RuntimeInputOptions, RuntimeLaunchResources, RuntimeOperationInstructionStartInput, RuntimeOperationManifest, RuntimeOperationStartInput, RuntimePreparedLaunchV1, RuntimeSessionLease, RuntimeTaskInput, RuntimeVersionPolicy, RuntimeVersionVerdict, SessionEvidence, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, SkillSource, } from './types.js';
 export { normalizeProviderUrl } from './url.js';
 export { ControlError, MAX_TOOL_TEXT, OpenError, ProviderKey, StillRunning, WITHOUT_ASKING, applyAccountEnv, boundToolText, checkLaunch, checkProviderCaCert, checkProviderHeaders, checkProviderSecrets, checkProviderTemperature, open, probe, sameAccount, } from './runtime.js';
-export type { AccountConfig, AccountCredits, AccountIdentity, AccountProbeConfig, AccountStatus, AccountUsage, AccountUsageScope, AccountUsageWindow, CacheRetention, Control, ControlErrorCode, Descriptor, DiscoveredModel, Event, FailureClass, FileRoot, Found, Launch, McpServer, OpenErrorKind, PrepareInput, PreparedHistoryMessage, PreparedLaunch, PreparedOutput, PreparedRole, Protocol, Provider, Runtime, SessionRef, Skill, ToolGate, ToolText, TurnEnd, Unavailable, UnavailableCause, UserInput, Verdict, } from './runtime.js';
+export type { AccountConfig, AccountCredits, AccountIdentity, AccountProbeConfig, AccountStatus, AccountUsage, AccountUsageScope, AccountUsageWindow, CacheRetention, Control, ControlErrorCode, Descriptor, DiscoveredModel, Event, FailureClass, FileRoot, Found, Launch, McpServer, OpenErrorKind, PrepareInput, PreparedHistoryMessage, PreparedLaunch, PreparedOutput, PreparedRole, Protocol, Provider, Runtime, Session, SessionRef, Skill, ToolCall, ToolGate, ToolText, TurnEnd, Unavailable, UnavailableCause, UserInput, Verdict, } from './runtime.js';
 // ==== @byok-sdk/runtime dist/input-preparation.d.ts ====
 import { type PreparedAgentMemoryMode } from './runtime-contract/types.js';
 export interface InputPreparationScopeClaimV1 {
@@ -1456,7 +1451,7 @@ export interface RuntimeUpgradeAdvice {
 import type { RuntimeUpgradeAdvice } from './runtime-contract/types.js';
 import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
 import { type ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-import { type RuntimeAdapter, type RuntimeAdapterDescriptor, type RuntimeDetectResult, type RuntimeDetectionRefusalReason, type RuntimeExecutableSource, type RuntimeVersionVerdict } from './types.js';
+import { type RuntimeAdapterDescriptor, type RuntimeDetectResult, type RuntimeDetectionRefusalReason, type RuntimeExecutableSource, type RuntimeVersionVerdict } from './types.js';
 export type RuntimeVersionChangeDirection = 'upgrade' | 'downgrade' | 'changed' | 'unknown';
 export interface RuntimeVersionChange {
     readonly fromVersion: string;
@@ -1484,8 +1479,6 @@ export interface RuntimeObservation {
     images?: boolean;
 }
 export declare function projectRuntimeObservation(descriptor: RuntimeAdapterDescriptor, detected: RuntimeDetectResult): RuntimeObservation;
-export declare function observeRuntimeDetection(adapter: RuntimeAdapter, signal?: AbortSignal): Promise<RuntimeDetectResult>;
-export declare function delegateAdmissionDetection(decorator: RuntimeAdapter, inner: RuntimeAdapter): void;
 // ==== @byok-sdk/runtime dist/runtime-failure.d.ts ====
 export declare class RuntimeStartupDisposalFailure extends Error {
     readonly retryDisposal: () => Promise<void>;
@@ -1684,7 +1677,6 @@ export declare class ProviderKey {
     toString(): string;
     [NODE_INSPECT_CUSTOM](): string;
 }
-// support
 export interface ToolCall {
     readonly name: string;
     readonly arguments: string;
@@ -1834,11 +1826,10 @@ export interface Control {
     interrupt(): Promise<void>;
     close(): Promise<void>;
 }
-// support
-export type Session = {
+export interface Session {
     readonly control: Control;
     readonly events: AsyncIterable<Event>;
-};
+}
 export interface Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
@@ -1988,7 +1979,8 @@ export interface ToolAuthorizationPolicy {
     readonly onAsk?: 'prompt' | 'refuse';
     readonly rules?: ToolAuthorizationRules;
 }
-export interface ToolCall {
+// support
+export interface ToolAuthorizationCall {
     readonly toolCallId: string;
     readonly toolName: string;
     readonly input: Readonly<Record<string, unknown>>;
@@ -2035,7 +2027,7 @@ export interface ToolAuthorizationDecision {
 }
 export interface ToolAuthorizationGate {
     readonly timeoutMs: number;
-    authorize(call: ToolCall, resolveMcpIdentity?: () => Promise<{
+    authorize(call: ToolAuthorizationCall, resolveMcpIdentity?: () => Promise<{
         readonly server: string;
         readonly tool: string;
     } | undefined>): Promise<ToolAuthorizationVerdict>;
@@ -2051,8 +2043,7 @@ export interface ToolReminder {
 }
 // ==== @byok-sdk/runtime dist/types.d.ts ====
 import type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-import type { RuntimeEnvironment } from './runtime-contract/environment.js';
-import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
+import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 import type { ExecutionScratch } from './runtime-contract/types.js';
 import type { NativeInteractionCapabilities, NativeInteractionChannel } from './native-interactions.js';
@@ -2103,6 +2094,7 @@ export type RuntimeVersionVerdict = {
     readonly matched: string;
 };
 export type RuntimeExecutableSource = 'config' | 'path' | 'env' | 'managed';
+// support
 export type RuntimeDetectResult = {
     readonly kind: 'available';
     readonly version?: string;
@@ -2274,7 +2266,8 @@ export interface MessageDraftDelta {
     text: string;
     startsMessage: boolean;
 }
-export interface Session {
+// support
+export interface DriverSession {
     readonly interactions?: NativeInteractionChannel;
     sessionRef: string;
     events: AsyncIterable<AgentEvent | MessageDraftDelta>;
@@ -2295,6 +2288,7 @@ export interface SessionEvidence {
     readonly unmappedFrames: number;
     readonly syntheticToolResults: number;
 }
+// support
 export interface RuntimeAdapterDescriptor {
     readonly memoryLane?: typeof import('./adapters/pi/memory-lane-contract.js').PI_MEMORY_LANE;
     readonly id: string;
@@ -2482,16 +2476,7 @@ export interface PreparedRuntimeOperation {
             readonly access: 'writer' | 'memory-reader';
         };
     }): Promise<RuntimeLaunchResources>;
-    start(input: RuntimeOperationStartInput): Promise<Session>;
-}
-export interface RuntimeAdapter {
-    readonly descriptor: RuntimeAdapterDescriptor;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
-    listModels?(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
-    accountUsage?(options?: RuntimeAccountUsageOptions): Promise<RuntimeAccountUsage>;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
-    projectMcpEnvironment?(env: Readonly<Record<string, string>>): Readonly<Record<string, string>>;
+    start(input: RuntimeOperationStartInput): Promise<DriverSession>;
 }
 export declare function freezeRuntimeAdapterDescriptor(descriptor: RuntimeAdapterDescriptor): RuntimeAdapterDescriptor;
 export declare function sealRuntimeOperationManifest(manifest: RuntimeOperationManifest): RuntimeOperationManifest;

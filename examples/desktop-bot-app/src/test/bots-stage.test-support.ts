@@ -15,7 +15,7 @@ import type { EmbeddedHost } from '@byok-sdk/host/node';
 import { hash, installationId } from '@byok-sdk/kernel';
 import type { Clock, RunStore } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
-import { type RuntimeAdapter, type RuntimeAdapterDescriptor, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { type Descriptor, type Runtime, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 import {
   type AgentHomeProjectionPayload, type Envelope, type MessageType, type TaskDeclineCode, type TaskOfferPayload,
@@ -41,16 +41,34 @@ const CAPABILITIES = [
 ];
 
 /** A runtime that has every ability of a real one. `agy` never asks, so it needs the permission to run without asking. */
-const runtime = (id: string, more: Partial<RuntimeAdapterDescriptor> = {}): Pick<RuntimeAdapter, 'descriptor'> => ({
-  descriptor: freezeRuntimeAdapterDescriptor({
-    ...stubRuntimeDescriptor, id, selectionModes: ['device-default', 'subscription'], supportsEffort: true, coordinator: 'tools-off',
-    capabilities: { ...stubRuntimeDescriptor.capabilities, skills: true }, ...more,
-  }),
-});
+const runtime = (id: string, more: Partial<Descriptor> = {}): Pick<Runtime, 'descriptor'> => {
+  const desc: Descriptor = Object.freeze({
+    id,
+    steer: Boolean(stubRuntimeDescriptor.capabilities.steer),
+    resume: Boolean(stubRuntimeDescriptor.capabilities.resume),
+    mcpServers: Boolean(stubRuntimeDescriptor.capabilities.mcpToolsets),
+    toolGate: Boolean(stubRuntimeDescriptor.capabilities.approvalInteractive),
+    providerKey: false,
+    effort: true,
+    instructions: true,
+    fileScope: Boolean(stubRuntimeDescriptor.readerResourceFolders),
+    readOnly: true,
+    provider: false,
+    usagePerRequest: false,
+    subscription: true,
+    images: Boolean(stubRuntimeDescriptor.capabilities.images),
+    skills: true,
+    search: false,
+    prepareInput: Boolean(stubRuntimeDescriptor.capabilities.preparedLane),
+    onlyWithoutAsking: false,
+    ...more,
+  });
+  return { descriptor: () => desc };
+};
 const RUNTIMES = [
   runtime('claude', { accounts: { configDirEnv: 'CLAUDE_CONFIG_DIR' } }),
   runtime('codex'),
-  runtime('agy', { onlyWithoutAsking: true, coordinator: 'prompt-only' }),
+  runtime('agy', { onlyWithoutAsking: true, readOnly: false }),
 ];
 
 /** A clock that stands still until the test moves it. */
@@ -78,7 +96,7 @@ export interface StageSettings {
   off: readonly string[];
   toolsVersion: string;
   nightModels: readonly string[];
-  models: readonly Pick<RuntimeAdapter, 'descriptor'>[];
+  models: readonly Pick<Runtime, 'descriptor'>[];
   offersNext: boolean;
 }
 
@@ -158,8 +176,17 @@ export class BotsStage {
   greets(without: readonly string[] = []): Promise<void> {
     return this.#tells(createEnvelope('conn.hello', {
       protocolVersions: [9], capabilities: CAPABILITIES, deviceId: this.device, productId: PRODUCT,
-      harnesses: RUNTIMES.filter(({ descriptor: { id } }) => !without.includes(id)).map(({ descriptor: { id, selectionModes, accounts } }) => ({
-        id, capabilities: { selectionModes: [...selectionModes], effort: true, accounts: accounts !== undefined },
+      harnesses: RUNTIMES.map(r => r.descriptor()).filter(({ id }) => !without.includes(id)).map(({ id, subscription, provider, accounts }) => ({
+        id,
+        capabilities: {
+          selectionModes: [
+            'device-default' as const,
+            ...(subscription ? (['subscription'] as const) : []),
+            ...(provider ? (['byok-profile'] as const) : []),
+          ],
+          effort: true,
+          accounts: accounts !== undefined,
+        },
       })),
     }));
   }
@@ -425,9 +452,12 @@ export class BotsStage {
     const status = () => ({
       deviceId: this.device,
       runWithoutAsking: settings.runsWithoutAsking,
-      runtimes: RUNTIMES.map(({ descriptor: { id } }) => ({ id, present: !settings.missing.includes(id), outcome: settings.missing.includes(id) ? 'not_found' : 'available' })),
+      runtimes: RUNTIMES.map(r => ({ id: r.descriptor().id, present: !settings.missing.includes(r.descriptor().id), outcome: settings.missing.includes(r.descriptor().id) ? 'not_found' : 'available' })),
     });
+    const stage = this;
     const daemon = {
+      get installation() { return stage.#device?.id; },
+      get runtimes() { return { consent: settings.runsWithoutAsking ? 'everybody' : 'nobody' }; },
       status,
       accounts: {
         list: (id: string) => (id === 'claude' ? settings.accounts : []).map(account => ({ id: account, paused: false })),
@@ -435,7 +465,7 @@ export class BotsStage {
       },
     } as unknown as Parameters<typeof createDaemonRuntimeAccess>[0];
     const bots = this.bots = prepareBots({
-      tenant: TENANT, store, device: () => this.device, deviceLimit: 16, runtime: createDaemonRuntimeAccess(daemon, RUNTIMES as unknown as readonly RuntimeAdapter[]),
+      tenant: TENANT, store, device: () => this.device, deviceLimit: 16, runtime: createDaemonRuntimeAccess(daemon, RUNTIMES as unknown as readonly Runtime[]),
       adapters: [], catalog: () => modelCatalog({ claude: { label: 'Claude' } }, settings.models, []),
       tools: {
         givenTo: () => [], isToolsetOff: id => settings.off.includes(id), isSkillOff: id => settings.off.includes(id), versionOf: () => settings.toolsVersion,

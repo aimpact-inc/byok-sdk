@@ -7,10 +7,9 @@ import {
   type McpStdioServerConfig,
   type McpToolsetToolObservation,
   type ProjectedSkill,
-  type RuntimeAdapter,
-  type Session,
   sealRuntimeOperationManifest,
 } from '@byok-sdk/runtime';
+import type { DriverDetectResult, DriverHost, DriverSession } from '../../adapters/runtime-session.js';
 import type { ApprovalChannel } from '../../../../runtime/src/types.js';
 
 /** Test-only resources passed to a prepared operation after admission. */
@@ -31,7 +30,7 @@ export interface PreparedOperationResources {
   /** Stands in for the daemon's `tools/list` observation; required whenever `mcpServers` carries a non-reserved server. */
   mcpToolsetTools?: McpToolsetToolObservation;
   /** The offer's admission observation handed to `prepare()`; omitted, the adapter probes itself. */
-  detected?: import('@byok-sdk/runtime').RuntimeDetectResult;
+  detected?: DriverDetectResult;
   /**
    * A DIFFERENT observation handed to `start()` than the one `prepare()` was
    * admitted with — the drift case an adapter must refuse. Omitted
@@ -53,13 +52,13 @@ export interface PreparedOperationResources {
 
 /** Exercise the public descriptor → prepare → sealed-manifest → operation path in adapter unit tests. */
 export async function startPreparedOperation(
-  adapter: RuntimeAdapter,
+  adapter: DriverHost,
   offer: RuntimeTaskInput,
   resources: PreparedOperationResources,
-): Promise<Session> {
+): Promise<DriverSession> {
   const prepared = await adapter.prepare({
     offer,
-    descriptor: adapter.descriptor,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [],
     ...(resources.mcpServers === undefined ? {} : { mcpServers: resources.mcpServers }),
     ...(resources.mcpToolsetTools === undefined ? {} : { mcpToolsetTools: resources.mcpToolsetTools }),
@@ -69,8 +68,8 @@ export async function startPreparedOperation(
   if (typeof offer.instruction !== 'string') throw new Error('prepared adapter accepted a non-string instruction');
   const manifest = sealRuntimeOperationManifest({
     taskId: 'adapter-unit-test',
-    runtimeId: adapter.descriptor.id,
-    descriptor: adapter.descriptor,
+    runtimeId: adapter.driverDescriptor.id,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [],
     requiredSkillIds: resources.skills?.map(skill => skill.id) ?? [],
     selection: offerSelection(offer.target),

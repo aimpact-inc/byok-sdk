@@ -1,10 +1,9 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cliServiceDefinition } from '../bin/commands/service';
-import type { DaemonConfig } from '@byok-sdk/device';
 import { HostLayoutInputError, resolveHostLayout } from '@byok-sdk/device/host-layout';
 import { DeviceStore } from '@byok-sdk/device';
-import { describeEffectiveDaemonConfig } from '@byok-sdk/device/internal';
+import { type DaemonConfig, describeEffectiveDaemonConfig } from '@byok-sdk/device/internal';
 import { scratchRootSocketBudget } from '@byok-sdk/platform/internal';
 
 const product = { productId: 'acme', productName: 'Acme' } as const;

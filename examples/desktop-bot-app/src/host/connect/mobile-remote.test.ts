@@ -2,10 +2,11 @@ import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { attemptId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
+import { fakeRuntime } from '@byok-sdk/worker/testing';
 import {
   type PairedHost,
   PendingPairing,
@@ -60,8 +61,8 @@ const baseOptions = (secrets: InMemoryKeyStore<string>, extra?: Partial<HostComp
 });
 
 function useFakeRuntimeAdapters(): void {
-  const spy = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters')
-    .mockReturnValue([fakeRuntimeAdapter('pi'), fakeRuntimeAdapter('claude'), fakeRuntimeAdapter('codex')]);
+  const spy = vi.spyOn(runtimeAdapters, 'createRuntimes')
+    .mockReturnValue([fakeRuntime('pi'), fakeRuntime('claude'), fakeRuntime('codex')]);
   onTestFinished(() => spy.mockRestore());
 }
 
@@ -253,7 +254,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
   it('pairs via single-use QR, runs E2EE PhoneRemoteBridgeHost RPC & events, enforces allowlist, and keeps private keys in KeyStore only', { timeout: 30_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
-    const spy = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const spy = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => spy.mockRestore());
 
     const secrets = new InMemoryKeyStore<string>();
@@ -419,12 +420,12 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         expect(sendRes).toMatchObject({ ok: true, result: { turnId: expect.any(String) } });
         const taskId = await vi.waitFor(() => {
           const id = runtime.starts[mobStartIndex]?.manifest.taskId;
-          if (!id || !host.daemon.tasks().some(t => t.taskId === id && t.state === 'Running')) {
+          if (!id || !host.daemon.tasks.list().some(t => (t as { taskId: string; state: string }).taskId === id && (t as { state: string }).state === 'Running')) {
             throw new Error('task not running');
           }
           return id;
         }, { timeout: 10_000 });
-        const approval = host.daemon.requestToolAuthorization(taskId, 'Read file?', AbortSignal.timeout(5000));
+        const approval = host.daemon.requestToolAuthorization(attemptId(taskId), 'Read file?', AbortSignal.timeout(5000));
         void approval.catch(() => {});
         const approvalId = await vi.waitFor(async () => {
           const card = await phone.call('activity.card', { taskId });
@@ -725,7 +726,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
   it('fences mid-handshake revocation at ClientConfirm and blocks pending activity.approve commits when revoked', { timeout: 30_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
-    const spy = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const spy = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
     onTestFinished(() => spy.mockRestore());
 
     const secrets = new InMemoryKeyStore<string>();
@@ -791,12 +792,12 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       });
       const taskId = await vi.waitFor(() => {
         const id = runtime.starts[0]?.manifest.taskId;
-        if (!id || !host.daemon.tasks().some(t => t.taskId === id && t.state === 'Running')) {
+        if (!id || !host.daemon.tasks.list().some(t => (t as { taskId: string; state: string }).taskId === id && (t as { state: string }).state === 'Running')) {
           throw new Error('task not running');
         }
         return id;
       }, { timeout: 10_000 });
-      const approvalPromise = host.daemon.requestToolAuthorization(taskId, 'Run tool?', AbortSignal.timeout(10_000));
+      const approvalPromise = host.daemon.requestToolAuthorization(attemptId(taskId), 'Run tool?', AbortSignal.timeout(10_000));
       const approvalSettled = vi.fn();
       void approvalPromise.then(approvalSettled, approvalSettled);
       const approvalId = await vi.waitFor(async () => {

@@ -4,14 +4,13 @@ import { isAbsolute } from 'node:path';
 import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
-  type ToolCall,
 } from '@byok-sdk/runtime';
-import { formatToolAuthorizationDenial } from '@byok-sdk/runtime/internal';
+import { formatToolAuthorizationDenial, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import type { ClaudeStreamMessage } from './projection.js';
 
 function text(value: unknown): value is string { return typeof value === 'string' && value.length > 0; }
 
-export function decodeClaudePreToolUse(value: unknown): ToolCall {
+export function decodeClaudePreToolUse(value: unknown): ToolAuthorizationCall {
   if (!record(value) || value.hook_event_name !== 'PreToolUse' || !text(value.tool_name)
     || !text(value.tool_use_id) || !record(value.tool_input) || !text(value.cwd) || !isAbsolute(value.cwd)
     || (value.agent_id !== undefined && !text(value.agent_id))) {

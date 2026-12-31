@@ -15,7 +15,7 @@ import {
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runSdkReservedHelperCommand } from '../../lifecycle/sdk-reserved-helper-command';
 import type { AgentEvent } from '@byok-sdk/wire';
-import { type DaemonOverrides } from '@byok-sdk/device';
+import { type DaemonOverrides } from '@byok-sdk/device/internal';
 import {
   type JournalFaultStep,
   openJournalWithFaultsForTests,
@@ -24,14 +24,13 @@ import { CursorStore } from '@byok-sdk/device/internal';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { waitForDaemonOpen } from '../../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import {
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
   type RuntimeOperationStartInput,
-  type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { createTestDaemonWithAdapters } from './test-device';
+import type { DriverSession as Session, RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import { createTestEngineWithAdapters } from './test-device';
 
 // The test identity for Agent-home lease writers, the same as the parent's.
 await installTestLeaseWriterProbe();
@@ -282,7 +281,7 @@ const overrides = {
         },
       }),
 } as unknown as DaemonOverrides;
-const daemon = createTestDaemonWithAdapters(
+const daemon = createTestEngineWithAdapters(
   {
     localAgentRelease: { version: '0.0.0-execution-recovery-fixture' },
     productName: 'Execution recovery fixture',

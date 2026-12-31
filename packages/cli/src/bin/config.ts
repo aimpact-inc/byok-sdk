@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
 import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from './official-release.js';
@@ -26,7 +26,7 @@ export class ConfigError extends Error {
   }
 }
 
-type CliConfigInput = Omit<DaemonConfig, 'localAgentRelease'>;
+type CliConfigInput = Omit<DeviceEngineOptions, 'localAgentRelease' | 'resolveOfferOptions'>;
 
 /**
  * The parsed JSON of a config file, or `{}` without a path. Not validated:
@@ -60,22 +60,21 @@ export function readConfigFile(configPath: string | undefined): Record<string, u
  * Validated by the shared {@link validateDaemonConfig} as a `cli` config:
  * any issue, an unknown field included, throws a {@link ConfigError}.
  */
-export function loadConfig(configPath: string | undefined, overrides: Partial<CliConfigInput> = {}): DaemonConfig {
+export function loadConfig(configPath: string | undefined, overrides: Partial<CliConfigInput> = {}): Omit<DeviceEngineOptions, 'resolveOfferOptions'> {
   const { $schema: _schema, ...base } = readConfigFile(configPath);
   const merged: Record<string, unknown> = { ...base, ...overrides };
   const { issues } = validateDaemonConfig(merged, { source: 'cli' });
   if (issues.length > 0) throw new ConfigError(issues.map((issue) => issue.message).join('; '));
-  return { ...merged, localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE } as DaemonConfig;
+  return { ...merged, localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE } as Omit<DeviceEngineOptions, 'resolveOfferOptions'>;
 }
 
 /**
- * Same `storeDir` resolution `create-daemon.ts` uses internally
+ * Same `storeDir` resolution `openDevice` uses internally
  * (`DeviceStore.resolveDir`, whose default is `defaultStoreDir`) — reused
  * here, not reimplemented, so a query
- * subcommand always looks in the exact same place `createDaemon`/
- * `createDaemonWithAdapters` would persist to.
+ * subcommand always looks in the exact same place `openCliDevice` would persist to.
  */
-export function resolveStoreDir(config: Pick<DaemonConfig, 'storeDir' | 'productId'>): string {
+export function resolveStoreDir(config: Pick<DeviceEngineOptions, 'storeDir' | 'productId'>): string {
   return DeviceStore.resolveDir(config.productId, config.storeDir);
 }
 

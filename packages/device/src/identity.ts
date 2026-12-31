@@ -35,6 +35,7 @@ import {
 import { assertServerUrlAllowed, toHttpBase } from './daemon/url.js';
 import { tenantKeyFor, type DeviceRoot } from './homes.js';
 
+export { EmbeddedPairingError };
 export type { DeviceEnrollment, EmbeddedPairingServer };
 
 /**
@@ -235,10 +236,18 @@ export async function forget(
   },
 ): Promise<Stored | undefined> {
   const store = new DeviceStore(productId, root.path, credentials);
-  const current = await readStoreEnrollment(store).catch((error) => {
-    throw mapIdentityError(error, 'key_store');
-  });
-  const record = current.state === 'paired' ? current.record : undefined;
+  let bindingMismatch = false;
+  let record: DeviceRecord | undefined;
+  try {
+    const current = await readStoreEnrollment(store);
+    record = current.state === 'paired' ? current.record : undefined;
+  } catch (error) {
+    if (options?.replaceOtherStore === true && error instanceof DeviceStoreBindingMismatchError) {
+      bindingMismatch = true;
+    } else {
+      throw mapIdentityError(error, 'key_store');
+    }
+  }
   const origin = options?.origin ?? '';
   if (record !== undefined) {
     // Without the Host origin we cannot derive a tenant key, so mark unmarked
@@ -260,7 +269,7 @@ export async function forget(
     throw mapIdentityError(error, 'key_store');
   });
   root.setTenant(undefined);
-  if (cleared === undefined && current.state === 'unpaired') return undefined;
+  if (cleared === undefined && record === undefined && !bindingMismatch) return undefined;
   return {
     paired: cleared === undefined
       ? undefined
@@ -277,6 +286,17 @@ export async function forget(
  * Device identity over the 0.57.1 `device.json` projection, `DeviceCredentialBackend`,
  * and `AuthManager`. Keeps on-disk formats intact for 0.57.1 downgrade safety.
  */
+const identitySyncers = new WeakMap<Identity, () => Promise<void>>();
+
+/**
+ * Re-reads enrollment state from custody after the embedded engine executes
+ * `pair`, `pairEmbedded`, or `unpair` so `Identity` and `DeviceRoot` stay in sync.
+ */
+export async function syncIdentityFromStore(identity: Identity): Promise<void> {
+  const sync = identitySyncers.get(identity);
+  if (sync !== undefined) await sync();
+}
+
 export class Identity {
   readonly #root: DeviceRoot;
   readonly #settings: Settings;
@@ -303,6 +323,13 @@ export class Identity {
     this.#auth = auth;
     this.#memberRecords = memberRecords;
     this.#current = initial;
+    identitySyncers.set(this, () => this.#serialize(async () => {
+      const read = await readStoreEnrollment(this.#store);
+      this.#current = read.state === 'paired' ? read.record : undefined;
+      this.#root.setTenant(
+        this.#current === undefined ? undefined : tenantKeyFor(this.#origin, this.#current.tenantId),
+      );
+    }));
   }
 
   static async open(

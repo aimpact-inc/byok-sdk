@@ -8,14 +8,14 @@ import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
 import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
 import type { ToolAuthorizationGate } from '@byok-sdk/runtime';
-import {
-  type McpServerConfig,
-  type McpStdioServerConfig,
-  type McpToolsetToolObservation,
-  type RuntimeOperationManifest,
-  type RuntimePreparedLaunchV1,
-  type Session,
+import type {
+  McpServerConfig,
+  McpStdioServerConfig,
+  McpToolsetToolObservation,
+  RuntimeOperationManifest,
+  RuntimePreparedLaunchV1,
 } from '@byok-sdk/runtime';
+import type { DriverSession } from '../runtime-session.js';
 import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
 import { resolveSdkReservedHelperBin } from '../../sdk-reserved-helper-host.js';
 import { authorityFailure, disposePiStartup, errorMessage, startupExit } from './pi-config.js';
@@ -162,7 +162,7 @@ async function readPreparedArtifact(preparation: RuntimePreparedLaunchV1): Promi
  * 3. The task-scoped configuration is written, the in-process host is spawned,
  *    and the frozen envelope is sent as one `prompt_prepared` command.
  */
-export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Promise<Session> {
+export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Promise<DriverSession> {
   const { preparation } = input;
   if (input.manifest.sessionRef !== undefined) {
     throw authorityFailure(

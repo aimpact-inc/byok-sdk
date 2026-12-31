@@ -501,7 +501,6 @@ describe('Codex agentMessage draft deltas', () => {
   });
 });
 
-
 describe('Codex projected file-change risk classification', () => {
   it.each([
     { changes: [{ path: '/workspace/local', kind: { type: 'add' } }], reasons: [] },

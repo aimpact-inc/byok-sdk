@@ -5,14 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { withCodexMcpToolGrants } from '../adapters/codex/reserved-mcp-tool-grants';
-import type { Session } from '@byok-sdk/runtime';
+
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;
 
 const FAKE_CODEX = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const dirs: string[] = [];
 const approve = { approval_mode: 'approve' };
 const expectedTools = {
@@ -42,7 +43,7 @@ describe('Codex reserved MCP tool grants (#1058)', () => {
       agentUserMcpServers: 'excluded',
       ...(interactive ? { nativeInteractions: { onRequest: () => {} } } : {}),
     });
-    expect(adapter.descriptor.mcpToolApprovals).toBe(true);
+    expect(adapter.driverDescriptor.mcpToolApprovals).toBe(true);
     const session = await startPreparedOperation(adapter, { target: CODEX_TARGET,
       instruction: 'hello', ...(sessionRef === undefined ? {} : { sessionRef }),
     }, {

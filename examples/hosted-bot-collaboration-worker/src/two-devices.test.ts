@@ -26,7 +26,7 @@ import { mainThread } from './host-scopes';
 import { OWNER, type Substrate, botOf, configOf, openSubstrate, until } from './substrate.test-support';
 import { type DeviceProcess, RUN, type WorkerInstance, attemptsOf, ended, firstAttempt, startDevice, startWorker } from './worker.test-support';
 
-type DaemonEventListener = Parameters<client.Daemon['subscribe']>[0];
+type DaemonEventListener = Parameters<client.OpenedDevice['subscribe']>[0];
 const runnerArgs = ['--server-url', 'http://127.0.0.1:1234', '--pairing-code', 'test-pairing-secret', '--root', '/tmp/runner', '--runtime', 'stub'];
 
 describe('device runner boundaries', () => {
@@ -87,28 +87,35 @@ describe('device runner boundaries', () => {
     expect(() => runnerCommand(line)).toThrow();
   });
 
-  it('forwards real adapter hooks and reports only task metadata, without running a model', async () => {
+  it('forwards real runtime hooks and reports only task metadata, without running a model', async () => {
     let listener!: DaemonEventListener;
-    let wrapped!: runtime.RuntimeAdapter;
+    let wrapped!: runtime.Runtime;
     const send = vi.fn();
     const lease = vi.fn(), launch = vi.fn(), start = vi.fn(async () => ({ sessionRef: 'session' }));
     const operation = { acquireSessionLease: lease, resolveRuntimeLaunch: launch, start };
-    const adapter = { descriptor: { id: 'pi' }, detect: vi.fn(), runtimeEnvironment: vi.fn(), projectMcpEnvironment: vi.fn(),
-      prepare: vi.fn(async () => ({ kind: 'prepared', operation })) } as unknown as runtime.RuntimeAdapter;
-    const factory = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
-    const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockImplementation((_config, adapters) => {
-      wrapped = adapters[0]!;
-      return { subscribe: (callback: DaemonEventListener) => { listener = callback; return () => {}; }, stop: vi.fn(),
-        pair: vi.fn(async () => ({ deviceId: 'device' })), start: vi.fn(),
-        status: () => ({ lifecycle: { phase: 'running', connection: 'open' } }),
-      } as unknown as client.Daemon;
+    const adapter = {
+      descriptor: () => ({ id: 'pi' }),
+      probe: vi.fn(),
+      prepare: vi.fn(async () => ({ kind: 'prepared', operation })),
+      start: vi.fn(),
+    } as unknown as runtime.Runtime;
+    const factory = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
+    const compose = vi.spyOn(client, 'openDevice').mockImplementation(async (options) => {
+      wrapped = options.runtimes[0]!.runtime;
+      return {
+        subscribe: (callback: DaemonEventListener) => { listener = callback; return () => {}; },
+        close: vi.fn(),
+        pair: vi.fn(async () => ({ installation: 'device' })),
+        start: vi.fn(),
+        connection: { lifecycle: () => ({ phase: 'running', connection: 'open' }) },
+      } as unknown as client.OpenedDevice;
     });
     try {
       const device = createDeviceSession(deviceConfig('http://localhost', '/tmp/real-runner'), 'real', send);
       expect(factory).toHaveBeenCalledWith({});
       await device.pair('code');
-      await wrapped.detect(); await wrapped.runtimeEnvironment(); wrapped.projectMcpEnvironment!({});
-      const prepared = await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput);
+      await wrapped.probe({} as runtime.Launch);
+      const prepared = await wrapped.prepare!({} as runtime.RuntimeAdapterPrepareInput);
       if (prepared.kind !== 'prepared') throw new Error('expected prepared');
       await prepared.operation.acquireSessionLease!('session');
       await prepared.operation.resolveRuntimeLaunch!({} as never);
@@ -122,20 +129,20 @@ describe('device runner boundaries', () => {
       expect(send.mock.calls.map(([event]) => event)).toEqual([{ type: 'ready', deviceId: 'device' }, { type: 'started', taskId: 'task', agentId: 'agent' },
         { type: 'finished', taskId: 'task' }, ...Array(2).fill({ type: 'error', taskId: 'task', message: 'runtime task did not complete' })]);
       await expect(device.finish('task', {})).rejects.toThrow('only available with the stub');
-      vi.mocked(adapter.prepare).mockResolvedValueOnce({ kind: 'reject', reason: 'refused', retryable: false });
-      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'refused', retryable: false });
+      vi.mocked(adapter.prepare!).mockResolvedValueOnce({ kind: 'reject', reason: 'refused', retryable: false });
+      expect(await wrapped.prepare!({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'refused', retryable: false });
       await device.stop();
     } finally { compose.mockRestore(); factory.mockRestore(); }
   });
 
   it.each(['connecting', 'halted', 'crashed', 'timeout'])('waits for the SDK ready fact or fails on %s', async phase => {
     let reads = 0;
-    const daemon = {
-      subscribe: () => () => {}, pair: vi.fn(async () => ({ deviceId: 'device' })), start: vi.fn(), stop: vi.fn(),
-      status: () => ({ lifecycle: phase === 'connecting' ? { phase: 'running', connection: ++reads > 1 ? 'open' : 'connecting' }
-        : { phase: phase === 'timeout' ? 'running' : phase, connection: 'connecting' } }),
-    } as unknown as client.Daemon;
-    const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockReturnValue(daemon);
+    const opened = {
+      subscribe: () => () => {}, pair: vi.fn(async () => ({ installation: 'device' })), start: vi.fn(), close: vi.fn(),
+      connection: { lifecycle: () => (phase === 'connecting' ? { phase: 'running', connection: ++reads > 1 ? 'open' : 'connecting' }
+        : { phase: phase === 'timeout' ? 'running' : phase, connection: 'connecting' }) },
+    } as unknown as client.OpenedDevice;
+    const compose = vi.spyOn(client, 'openDevice').mockResolvedValue(opened);
     const send = vi.fn();
     vi.useFakeTimers();
     try {
@@ -159,7 +166,7 @@ describe('device runner boundaries', () => {
       const abort = new AbortController(), restore = protectTerminalInput(process.stdin, () => abort.abort());
       const send = event => process.stdout.write(JSON.stringify(event) + '\\n');
       try { await runDeviceRunner(${JSON.stringify(runnerArgs)}, process.stdin, process.stdout, abort.signal, (config, runtime, report) => ({
-        daemon: { subscribe: () => () => {} }, stop: async () => {},
+        subscribe: () => () => {}, stop: async () => {},
         pair: async () => report({ type: 'ready', deviceId: 'physical' }),
         finish: async taskId => report({ type: 'finished', taskId }),
       })); } finally { restore(); send({ type: 'restored', raw: process.stdin.isRaw }); process.stdin.pause(); }
@@ -215,7 +222,7 @@ sys.exit(child.wait())
     const pair = vi.fn(async () => { paired(); if (ending === 'pair-failure') throw new Error('pairing-secret'); });
     if (ending === 'pre-aborted') controller.abort();
     const running = runDeviceRunner(runnerArgs, input, output, controller.signal, (() => ({
-      pair, finish, stop, daemon: { subscribe: (callback: DaemonEventListener) => { listener = callback; return unsubscribe; } },
+      pair, finish, stop, subscribe: (callback: DaemonEventListener) => { listener = callback; return unsubscribe; },
     })) as unknown as typeof createDeviceSession);
     const settled = expect(running);
     if (ending !== 'pre-aborted') await ready;

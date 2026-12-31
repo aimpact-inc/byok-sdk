@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import type { ToolAuthorizationDenialCode, ToolAuthorizationVerdict, ToolCall } from '../tool-authorization.js';
+import type { ToolAuthorizationCall, ToolAuthorizationDenialCode, ToolAuthorizationVerdict } from '../tool-authorization.js';
 import { parseSerializedFileScopeGrant, type SerializedFileScopeGrant } from './file-scope-serialization.js';
 import {
   FILE_SCOPE_GUARD_CODES, FILE_SCOPE_GUARD_REASONS, SCOPED_FILE_TOOL_NAMES,
@@ -76,7 +76,7 @@ export function parseToolAuthorizationIpcConfig(value: unknown): ToolAuthorizati
   });
 }
 
-export function parseToolAuthorizationCall(value: unknown): ToolCall {
+export function parseToolAuthorizationCall(value: unknown): ToolAuthorizationCall {
   if (!record(value) || !text(value.toolCallId) || !text(value.toolName) || !record(value.input)
     || typeof value.cwd !== 'string' || !isAbsolute(value.cwd)
     || ['nativeAgentId', 'parentToolCallId'].some(key => value[key] !== undefined && typeof value[key] !== 'string')) {

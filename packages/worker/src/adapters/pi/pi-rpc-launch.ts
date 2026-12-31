@@ -5,7 +5,8 @@ import { serializeFileScopeGrant } from '../../file-scope-serialization.js';
 import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
-import type { RuntimeOperationStartInput, Session } from '@byok-sdk/runtime';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { DriverSession } from '../runtime-session.js';
 import type { PiSessionRetentionLease } from '../../util/pi-session-retention.js';
 import { requireImageInput } from '../input-images.js';
 import { parsePiResourcePaths, type PiAgentResources } from './agent-resources.js';
@@ -40,7 +41,7 @@ export interface PiRpcLaunchInput {
   readonly spawnFn: SpawnFn | undefined;
 }
 
-export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Session> {
+export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<DriverSession> {
   const { startInput, runtimeLaunch, resources, mcpEnv, manifestSelection, nativeModel, effort, launcherArgs, sessionDir } = input;
   if (typeof startInput.instruction !== 'string') {
     throw new RuntimeExecutionFailure({

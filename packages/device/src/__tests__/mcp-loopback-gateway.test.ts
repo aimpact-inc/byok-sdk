@@ -776,7 +776,7 @@ describe('Adapter and registry boundaries with gateway capability URLs', () => {
       resolveBin: () => ({ command: FAKE_GROK, source: 'path' }),
       runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'PATH'] },
     });
-    vi.stubEnv('FAKE_ACP_VERSION', agy.descriptor.versionPolicy?.minimumVersion ?? '1.6.1');
+    vi.stubEnv('FAKE_ACP_VERSION', agy.driverDescriptor.versionPolicy?.minimumVersion ?? '1.6.1');
     const agyDetected = await agy.detect();
     expect(agyDetected.kind).toBe('available');
     const agyPrepared = await agy.prepare({
@@ -785,13 +785,13 @@ describe('Adapter and registry boundaries with gateway capability URLs', () => {
         target: { lane: 'harness', harnessId: 'agy', selection: { mode: 'byok', providerId: 'google', modelId: 'gemini-2.5-pro' } },
         instruction: 'hello',
       },
-      descriptor: agy.descriptor,
+      descriptor: agy.driverDescriptor,
       detected: agyDetected,
       requiredToolsetIds: ['crm'],
       mcpServers: { crm: { type: 'http', url: 'http://127.0.0.1:41234/mcp/capability-token' } },
     });
     expect(agyPrepared.kind).toBe('prepared');
-    expect(agy.descriptor.mcpLoopbackGateway).toBe(true);
+    expect(agy.driverDescriptor.mcpLoopbackGateway).toBe(true);
   });
 
   it('McpToolsetRegistry admits HTTP and stdio env on hostReservedToolsets while preserving mcpToolsets restrictions and digests', () => {

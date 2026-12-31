@@ -4,13 +4,16 @@ export { releaseAgentHomeLeaseMarkers, scanAgentHomeLeaseMarkers } from './agent
 export type { AgentHomeLeaseScan } from './agent-home-lease-scan.js';
 export {
   AGENT_HOME_INTERNAL_DIRECTORY,
+  AgentHomeBusyError,
   AgentHomeLeaseHeldError,
+  AgentHomeLeaseManager,
   AgentHomeLeaseMarkerMismatchError,
+  AgentHomeManager,
   AgentHomeResolutionError,
   ensureDirectoryNoSymlink,
   stableAgentHomeOwnerId,
 } from './agent-home.js';
-export type { AgentHomeLeaseMarkerName } from './agent-home.js';
+export type { AgentHomeLeaseBlock, AgentHomeLeaseMarkerName } from './agent-home.js';
 export { configurationPendingError, withConfigurationLock } from './custody.js';
 export { versionPolicyConfigIssues } from './daemon-config-version-policy.js';
 export { AgentEgressPolicyError, resolveAgentEgressPolicy } from './daemon/agent-egress-policy.js';
@@ -27,15 +30,22 @@ export {
   readLastEnvironmentRecord,
   readLastLifecycleRecord,
 } from './daemon/audit-log.js';
+export { assertDaemonConfigValid } from './daemon/config-schema/errors.js';
 export { describeEffectiveDaemonConfig } from './daemon/config-schema/effective.js';
 export { toolAuthorizationIssues } from './daemon/config-schema/static-tool-authorization.js';
 export { validateDaemonConfig } from './daemon/config-schema/validate.js';
-export { buildSdkDaemon } from './daemon/create-daemon.js';
 export { resolveDaemonConfig } from './daemon/create-daemon/config.js';
 export { resolveDaemonOperationalConfig } from './daemon/create-daemon/operational-config.js';
 export { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from './daemon/create-daemon/support.js';
 export { CursorStore } from './daemon/cursor-store.js';
-export { daemonLifecycleHealth, parseDaemonLifecycle } from './daemon/daemon-lifecycle.js';
+export { buildDaemonWithAdapters, createDaemonWithAdapters } from './daemon/create-daemon.js';
+export type { Daemon, DaemonConfig, DaemonOverrides } from './daemon/create-daemon.js';
+export { driverAdapterFromRuntime, isDriverHost } from './daemon/driver-adapter.js';
+export { EmbeddedPairingError } from './daemon/daemon-errors.js';
+export { DaemonHaltError, daemonLifecycleHealth, parseDaemonLifecycle } from './daemon/daemon-lifecycle.js';
+export type { DaemonHaltReason, DaemonLifecycle } from './daemon/daemon-lifecycle.js';
+export { clearDeviceEnrollment, DeviceEnrollmentClearError } from './daemon/enrollment-clear.js';
+export { readDeviceEnrollmentStatus } from './daemon/store.js';
 export { isDaemonRecordKind, parseEnvironmentRecord } from './daemon/daemon-record.js';
 export type { DaemonRecordKind } from './daemon/daemon-record.js';
 export { createDeviceCredentialStore } from './daemon/device-credential-provider.js';

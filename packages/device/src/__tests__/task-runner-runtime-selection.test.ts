@@ -14,17 +14,15 @@ import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import {
-  type RuntimeAdapter,
-  type RuntimeOperationStartInput,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import * as taskRunnerAgentMemory from '../daemon/task-runner/agent-memory';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
+import type { Runtime } from '@byok-sdk/runtime';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const PI_FIXTURE_PATH = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
@@ -64,7 +62,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     await server.close();
   });
 
-  async function setup(adapters: RuntimeAdapter[], configOverrides: Partial<DaemonConfig> = {}): Promise<Daemon> {
+  async function setup(adapters: readonly (Runtime | RuntimeAdapter)[], configOverrides: Partial<DaemonConfig> = {}): Promise<Daemon> {
     const storeDir = await tmpDir('byok-selection-store-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
@@ -129,8 +127,8 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
 
   it('skips an advertised OpenCode that requires an explicit model on auto', async () => {
     const opencode = new OpenCodeAdapter();
-    const descriptor = opencode.descriptor;
-    vi.spyOn(opencode, 'descriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
+    const descriptor = opencode.driverDescriptor;
+    vi.spyOn(opencode, 'driverDescriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
     vi.spyOn(opencode, 'detect').mockResolvedValue({ kind: 'available' });
     const prepare = vi.spyOn(opencode, 'prepare');
     await setup([opencode], { runWithoutAsking: true });
@@ -151,7 +149,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   it('declines an auto offer non-retryably with tool_authorization_unsupported when only an installed onlyWithoutAsking runtime is present and setting is off', async () => {
     const grok = new StubRuntimeAdapter('grok', { kind: 'available' });
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
     const prepare = vi.spyOn(grok, 'prepare');
     await setup([grok]);
@@ -171,7 +169,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   it('declines an auto offer with none_available when the only onlyWithoutAsking runtime is not installed', async () => {
     const grok = new StubRuntimeAdapter('grok', { kind: 'not-found' });
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
     await setup([grok]);
     const hello = await server.waitFor(envelope => envelope.type === 'conn.hello');
@@ -192,7 +190,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       await fs.writeFile(skillPath, '---\nname: review-skill\ndescription: Review code\n---\nbody\n');
       const grok = new StubRuntimeAdapter('grok', { kind: 'available' });
       Object.defineProperty(grok, 'descriptor', {
-        value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+        value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
       });
       const claude = new StubRuntimeAdapter('claude', { kind: 'not-found' }, { steer: false, resume: false, approvalInteractive: false, skills: true });
       await setup([grok, claude], { skills: { 'review-skill': { path: skillPath } } });
@@ -220,7 +218,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   it('preserves not_installed and version_blocked declines on explicit offers when runWithoutAsking is off', async () => {
     const grok = new StubRuntimeAdapter('grok', { kind: 'not-found' });
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
     const detect = vi.spyOn(grok, 'detect');
     await setup([grok]);

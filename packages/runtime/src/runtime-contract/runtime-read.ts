@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { RuntimeAdapter } from '../types.js';
+import type { Runtime } from '../runtime.js';
 
 /** Default deadline for runtime model-catalog and account-usage reads. */
 export const RUNTIME_READ_TIMEOUT_MS = 30_000;
@@ -118,10 +118,11 @@ export async function boundRuntimeRead<T>(caller: AbortSignal | undefined, query
  * Refuses a directory for a runtime that declares no account variable, and a
  * relative one: the runtime would resolve it against its working directory.
  */
-export function accountEnvironment(adapter: RuntimeAdapter, env: Record<string, string>, configDir: string | undefined): Record<string, string> {
+export function accountEnvironment(runtime: Pick<Runtime, 'descriptor'>, env: Record<string, string>, configDir: string | undefined): Record<string, string> {
   if (configDir === undefined) return env;
-  const variable = adapter.descriptor.accounts?.configDirEnv;
-  if (variable === undefined) throw new TypeError(`runtime "${adapter.descriptor.id}" does not run several accounts`);
+  const descriptor = runtime.descriptor();
+  const variable = descriptor.accounts?.configDirEnv;
+  if (variable === undefined) throw new TypeError(`runtime "${descriptor.id}" does not run several accounts`);
   if (!path.isAbsolute(configDir)) throw new TypeError('account configuration directory must be an absolute path');
   return { ...env, [variable]: configDir };
 }

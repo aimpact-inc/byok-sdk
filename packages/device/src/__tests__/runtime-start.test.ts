@@ -3,12 +3,8 @@ import { expect, it, vi } from 'vitest';
 import { startOwnedRuntime } from '../daemon/runtime-start';
 import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import {
-  type RuntimeAdapterDescriptor,
-  type RuntimeOperationStartInput,
-  type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapterDescriptor, DriverSession as Session } from '@byok-sdk/runtime/internal';
 
 const descriptor = (progressMessageBoundary?: RuntimeAdapterDescriptor['progressMessageBoundary']): RuntimeAdapterDescriptor =>
   freezeRuntimeAdapterDescriptor({ id: 'wrapped', selectionModes: ['device-default'], capabilities: { steer: false, resume: false, approvalInteractive: false }, progressMessageBoundary });

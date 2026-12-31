@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { vi } from 'vitest';
 import type { AgentEvent, Envelope } from '@byok-sdk/wire';
-import type { Session } from '../../types';
+import type { DriverSession } from '../../types';
 
 interface TimingEvent {
   seq: number;
@@ -119,7 +119,7 @@ export function cancellationTiming(runtime: string, scenario: string) {
     };
   };
 
-  const observeSession = (session: Session, beforeDisposal: () => void) => {
+  const observeSession = (session: DriverSession, beforeDisposal: () => void) => {
     const interrupt = session.interrupt.bind(session);
     const close = session.close.bind(session);
     vi.spyOn(session, 'interrupt').mockImplementation(async () => {
