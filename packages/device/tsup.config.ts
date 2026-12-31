@@ -10,8 +10,9 @@ const sharedPlugins = [{
       }
       return undefined;
     });
-    build.onResolve({ filter: /^\.\.\/mcp-server\/(?:http|index)\.js$/ }, args => {
-      if (args.importer.replace(/\\/g, '/').endsWith('/src/mcp/loopback-gateway.ts')) {
+    build.onResolve({ filter: /^\.\.?\/mcp-server\/(?:http|index)\.js$/ }, args => {
+      const importer = args.importer.replace(/\\/g, '/');
+      if (importer.endsWith('/src/mcp/loopback-gateway.ts') || importer.endsWith('/src/gateway.ts')) {
         return {
           path: args.path.endsWith('/http.js') ? '#byok-mcp-server-http' : '#byok-mcp-server',
           external: true,
