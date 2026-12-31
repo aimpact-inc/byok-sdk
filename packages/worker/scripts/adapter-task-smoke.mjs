@@ -291,7 +291,7 @@ try {
     import(pathToFileURL(serverDistIndex).href),
     import('@byok-sdk/kernel'),
     import('@hono/node-server'),
-    import(pathToFileURL(deviceDistIndex).href),
+    import(pathToFileURL(path.join(path.dirname(deviceDistIndex), 'internal.js')).href),
     import('@byok-sdk/worker/claude'),
     import('@byok-sdk/worker/codex'),
     import('@byok-sdk/worker/pi'),

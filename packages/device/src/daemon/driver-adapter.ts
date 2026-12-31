@@ -7,6 +7,7 @@ import {
   type Runtime,
 } from '@byok-sdk/runtime';
 import {
+  RuntimeExecutionFailure,
   brandInputPreparationCompiler,
   inputPreparationCompilerOf,
   type DriverSession,
@@ -210,6 +211,9 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
               session = await runtime.start(launch, startInput.signal);
             } catch (error) {
               await gateway?.close().catch(() => {});
+              if (error instanceof OpenError && error.kind === 'unavailable') {
+                throw new RuntimeExecutionFailure({ phase: 'start', retry: 'retryable', reason: error.message }, { cause: error });
+              }
               throw error;
             }
             const toolNames = new Map<string, string>();

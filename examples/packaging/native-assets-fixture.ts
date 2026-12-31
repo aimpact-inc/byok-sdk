@@ -16,7 +16,10 @@ async function credentialRoundTrip(nativeAssetRoot: string, storeDir: string): P
     const readBack = await new DeviceCredentialStore({ productId, storeDir, nativeAssetRoot }).read();
     process.stdout.write(`${JSON.stringify({ status: status.paired === undefined ? 'unpaired' : 'paired', roundTrip: readBack?.devicePrivateKeyPem === record.devicePrivateKeyPem, cleared: await store.clear() })}\n`);
   } catch (error) {
-    process.stdout.write(`${JSON.stringify({ failed: error instanceof Error ? error.name : String(error) })}\n`);
+    const reported = error instanceof Error && error.name === 'IdentityError' && error.cause instanceof Error
+      ? error.cause
+      : error;
+    process.stdout.write(`${JSON.stringify({ failed: reported instanceof Error ? reported.name : String(reported) })}\n`);
   }
 }
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AgentRef } from '@byok-sdk/wire';
 import { AGENT_MEMORY_MAX_SNAPSHOT_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_FILES } from '@byok-sdk/wire/internal';
-import { AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeManager, stableAgentHomeOwnerId } from '../agent-home';
+import { AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeLeaseManager, AgentHomeManager, stableAgentHomeOwnerId } from '../agent-home';
 import { currentAgentHomeLeaseWriter } from '../agent-home-writer';
 import { DeviceStore } from '../daemon/store';
 import { AgentMemoryService, AgentMemorySnapshotLimitError } from '../daemon/agent-memory';
@@ -39,7 +39,12 @@ async function harness(enabled = true) {
     agentHome: { hostStorageRoot, projection }, agentMemoryMcp: 'off',
     ...(enabled ? { agentMemoryExport: true } : {}),
   };
-  return { root, config, projection, homes: new AgentHomeManager({ hostStorageRoot }), daemon: createTestDaemonWithAdapters(config, []) };
+  const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
+  const homes = new AgentHomeManager({
+    hostStorageRoot,
+    leaseManager: new AgentHomeLeaseManager({ ownerId: stableAgentHomeOwnerId(storeDir, config.productId) }),
+  });
+  return { root, config, projection, homes, daemon: createTestDaemonWithAdapters(config, []) };
 }
 
 it('omits the raw export entry without explicit opt-in', async () => {

@@ -188,7 +188,7 @@ describe('the headless Personal Host', () => {
     const told: string[] = [];
     const onEnded: PersonalHostOptions['onEnded'] = ({ bot, view }) => { told.push(`${bot} ${view.turn.id}: ${view.answer?.text}`); };
     const hearing = await Started.open(root, { deviceCredentials, onEnded });
-    expect(hearing.own).toMatchObject({ deviceId, serverUrl });
+    expect(hearing.own).toMatchObject({ installation: deviceId, serverUrl });
     expect(await routines(hearing)).toEqual(planned);
     await vi.waitFor(() => expect(told).toEqual(['bot first: One']), SLOW);
     await hearing.turn(MAIN, 'second', 'Two');

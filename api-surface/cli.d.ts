@@ -640,7 +640,7 @@ export interface DeviceWork {
     readonly deviceId: string;
     readonly payload: Pick<TaskOfferPayload, 'target' | 'requiredToolsets' | 'requiredSkills'>;
 }
-export declare function createDaemonRuntimeAccess(device: Pick<OpenedDevice, 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>, runtimes: readonly Runtime[], shutdownSignal?: AbortSignal): {
+export declare function createDaemonRuntimeAccess(device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>, runtimes: readonly Runtime[], shutdownSignal?: AbortSignal): {
     describe(deviceId: string, runtimeId: string): import("@byok-sdk/runtime").Descriptor | undefined;
     defaultAccountSubscription(deviceId: string, runtimeId: string): boolean | undefined;
     turnAdmitted: (work: DeviceWork) => boolean;

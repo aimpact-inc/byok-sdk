@@ -263,7 +263,6 @@ async function main(): Promise<void> {
   if (command === 'unpair') {
     const configPath = configPathFrom(rest);
     const config = loadConfig(configPath);
-    const device = await openCliDevice(config);
     // Finding P1 #2: best-effort — reuses the exact same
     // ServiceDefinition/lifecycle `service.ts`'s own commands build, so
     // "is a service installed/running" is answered from the SAME identity
@@ -282,17 +281,15 @@ async function main(): Promise<void> {
         lifecycle = undefined;
       }
     }
-    try {
-      return await runUnpairCommand(device, {
-        confirmed: hasFlag(rest, '--yes'),
-        lifecycle,
-        force: hasFlag(rest, '--force'),
-        storeDir: resolveStoreDir(config),
-        productId: config.productId,
-      });
-    } finally {
-      await device.close();
-    }
+    // Open the device lazily so a live daemon can be shut down over the control
+    // socket before DeviceRoot.open() acquires daemon-owner.json.
+    return runUnpairCommand(() => openCliDevice(config), {
+      confirmed: hasFlag(rest, '--yes'),
+      lifecycle,
+      force: hasFlag(rest, '--force'),
+      storeDir: resolveStoreDir(config),
+      productId: config.productId,
+    });
   }
 
   if (command === 'upgrade') {

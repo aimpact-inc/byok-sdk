@@ -49,15 +49,27 @@ export function deviceConfig(serverUrl: string, root: string, macosKeychainPath?
 
 /** The runtime, which also tells when a session of it has started. */
 function reportStarts(runtime: Runtime, send: (event: DeviceEvent) => void): Runtime {
-  const wrapped: Runtime = {
+  const host = runtime as Runtime & {
+    readonly driverDescriptor?: unknown;
+    readonly detect?: (signal?: AbortSignal) => Promise<unknown>;
+    readonly runtimeEnvironment?: () => Promise<unknown>;
+    readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
+    readonly listModels?: (options?: { signal?: AbortSignal }) => Promise<unknown>;
+    readonly accountUsage?: Runtime['accountUsage'];
+  };
+  const wrapped: Runtime & typeof host = {
     descriptor: () => runtime.descriptor(),
     probe: launch => runtime.probe(launch),
+    ...(host.driverDescriptor === undefined ? {} : { driverDescriptor: host.driverDescriptor }),
+    ...(host.detect === undefined ? {} : { detect: host.detect.bind(runtime) }),
+    ...(host.runtimeEnvironment === undefined ? {} : { runtimeEnvironment: host.runtimeEnvironment.bind(runtime) }),
+    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(runtime) }),
+    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(runtime) }),
     ...(runtime.accountStatus === undefined ? {} : { accountStatus: runtime.accountStatus.bind(runtime) }),
     ...(runtime.accountUsage === undefined ? {} : { accountUsage: runtime.accountUsage.bind(runtime) }),
     async start(launch, signal) {
       const session = await runtime.start(launch, signal);
-      // Pure Runtime.Launch carries no taskId or agentRef; driver hosts report them in prepare().start().
-      send({ type: 'started', taskId: '', agentId: '' });
+      send({ type: 'started', taskId: path.basename(launch.cwd), agentId: '' });
       return session;
     },
     ...(runtime.prepare === undefined ? {} : {

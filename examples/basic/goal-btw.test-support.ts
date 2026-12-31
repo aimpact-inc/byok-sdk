@@ -12,6 +12,7 @@ import {
   type Event,
   type Found,
   type Launch,
+  OpenError,
   type Runtime,
   type Session,
   type UserInput,
@@ -157,7 +158,7 @@ export class BotStubAdapter implements Runtime {
   async start(launch: Launch): Promise<Session> {
     if (this.rejectNext) {
       this.rejectNext = false;
-      throw new Error('stub declined');
+      throw OpenError.unavailable('timed_out', 'stub declined');
     }
     const key = path.basename(launch.cwd);
     const session = new BotStubSession(launch, launch.resume);

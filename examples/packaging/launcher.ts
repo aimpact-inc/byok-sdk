@@ -50,6 +50,7 @@
 
 import { openDevice, SqliteLocalTaskJournal } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -68,6 +69,8 @@ async function main(): Promise<void> {
       settings: { productId: 'byok-packaging-smoke', deviceName: 'byok-packaging-smoke', serverUrl: 'http://127.0.0.1:0' },
       runtimes: [],
       providerSecrets: new InMemoryKeyStore(),
+      // Dry packaging smoke: avoid probing an OS keyring or optional koffi backend when neither is provisioned.
+      credentials: new InMemoryDeviceCredentialBackend(),
       engine: {
         localAgentRelease: { version: '0.0.0-packaging-probe' },
         productId: 'byok-packaging-smoke',

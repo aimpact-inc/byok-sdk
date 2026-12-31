@@ -1193,7 +1193,7 @@ describe('desktop Host composition', () => {
     Object.defineProperty(runtime, 'descriptor', { value: () => ({
       ...baseRuntimeDesc, subscription: true, fileScope: true, effort: true,
     }) });
-    vi.spyOn(runtime, 'detect').mockResolvedValue({ kind: 'available', version: '0.0.0', subscriptionAuth: false } as Awaited<ReturnType<typeof runtime.detect>>);
+    vi.spyOn(runtime, 'detect').mockResolvedValue({ kind: 'available', version: '0.0.0', authPresent: true, subscriptionAuth: false } as Awaited<ReturnType<typeof runtime.detect>>);
     const reason = 'The configured gateway is unavailable';
     const prepare = vi.spyOn(runtime, 'prepare').mockResolvedValue({ kind: 'prepared', operation: {
       resolveRuntimeLaunch: async () => { throw new Error(reason); },

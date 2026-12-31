@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   type DeviceEngineOptions,
   type DeviceEngineOverrides,
+  IdentityError,
   type ModelProviderSecretName,
   type OpenedDevice,
   openDevice,
@@ -115,7 +116,7 @@ export interface DeviceWork {
  * against the device's configured runtimes, accounts and their quota, and reader session pins.
  */
 export function createDaemonRuntimeAccess(
-  device: Pick<OpenedDevice, 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
+  device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
   runtimes: readonly Runtime[],
   shutdownSignal?: AbortSignal,
 ) {
@@ -145,6 +146,11 @@ export function createDaemonRuntimeAccess(
     }, target)) return 'refused';
     if (work.payload.requiredToolsets?.length && !descriptor.mcpServers) return 'refused';
     if (work.payload.requiredSkills?.length && !descriptor.skills) return 'refused';
+    const status = device.status();
+    const observed = status.runtimes.find(entry => entry.id === target.harnessId);
+    if (!observed || !observed.present || observed.outcome !== 'available') return 'refused';
+    if (observed.versionVerdict?.state === 'block') return 'refused';
+    if (observed.authPresent === false && target.selection.mode !== 'byok-profile') return 'refused';
     return descriptor.onlyWithoutAsking && device.runtimes.consent !== 'everybody' ? 'withheld' : 'admitted';
   };
   return {
@@ -153,8 +159,9 @@ export function createDaemonRuntimeAccess(
       return byId.get(runtimeId)?.descriptor();
     },
     defaultAccountSubscription(deviceId: string, runtimeId: string) {
-      if (deviceId !== localInstallation()) return undefined;
-      return byId.get(runtimeId)?.descriptor().subscription;
+      const status = device.status();
+      if (deviceId !== status.installation) return undefined;
+      return status.runtimes.find(runtime => runtime.id === runtimeId)?.subscriptionAuth;
     },
     turnAdmitted: (work: DeviceWork) => admission(work) === 'admitted',
     turnWithheld: (work: DeviceWork) => admission(work) === 'withheld',
@@ -333,6 +340,10 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
     return { ...extension, ...device, close };
   } catch (error) {
     await close();
+    if (error instanceof IdentityError) {
+      if (error.code === 'entry') throw new EmbeddedPairingError('re_pair_required', { cause: error });
+      if (error.code === 'installed_elsewhere') throw new EmbeddedPairingError('store_not_bound', { cause: error });
+    }
     throw error;
   }
 }

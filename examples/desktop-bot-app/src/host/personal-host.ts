@@ -21,6 +21,7 @@ import { type OpenedDevice, createHomeProfileConsumer } from '@byok-sdk/device';
 import { type Action, type Connector, Registry } from '@byok-sdk/host/extensions';
 import type { EmbeddedHost } from '@byok-sdk/host/node';
 import type { Runtime } from '@byok-sdk/runtime';
+import { withDesktopCoordinator } from './runtime-view.ts';
 
 export { filePortStore, personalHostPaths, PersonalHostPairingError, type PersonalHostPaths };
 
@@ -91,11 +92,24 @@ export interface PersonalHost {
 
 /** Runtime access from the daemon and the adapters it runs. See {@link createDaemonRuntimeAccess}. */
 export function daemonRuntimeAccess(
-  daemon: Pick<OpenedDevice, 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
+  daemon: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
   adapters: readonly Runtime[],
   shutdownSignal?: AbortSignal,
 ): DaemonRuntimeAccess {
-  return createDaemonRuntimeAccess(daemon, adapters, shutdownSignal);
+  const access = createDaemonRuntimeAccess(daemon, adapters, shutdownSignal);
+  const byId = new Map(adapters.map(adapter => [adapter.descriptor().id, adapter] as const));
+  return {
+    ...access,
+    describe(deviceId: string, runtimeId: string) {
+      const descriptor = access.describe(deviceId, runtimeId);
+      if (descriptor === undefined) return undefined;
+      const runtime = byId.get(runtimeId) as (Runtime & { readonly driverDescriptor?: { readonly coordinator?: 'tools-off' | 'prompt-only' } }) | undefined;
+      if (runtime?.driverDescriptor !== undefined) {
+        return withDesktopCoordinator(descriptor, runtime.driverDescriptor.coordinator);
+      }
+      return descriptor;
+    },
+  };
 }
 
 /**

@@ -1,6 +1,7 @@
 import {
   type DaemonRecord,
   type DeviceEngineOptions,
+  HaltError,
   type OpenedDevice,
   createDaemonRecordProjector,
 } from '@byok-sdk/device';
@@ -47,7 +48,7 @@ export function formatStartErrorReason(error: unknown): string {
   // These SDK classes contain only fixed templates and configured identifiers.
   // Config loading must never interpolate a parser/library error into them.
   if (error instanceof ConfigError || error instanceof DaemonOwnerActiveError
-    || error instanceof DaemonHaltError || error instanceof DaemonCrashedError) {
+    || error instanceof DaemonHaltError || error instanceof HaltError || error instanceof DaemonCrashedError) {
     return `${error.name}: ${error.message}`;
   }
   if (isRuntimeDisposalFailure(error)) {
@@ -125,7 +126,7 @@ export async function runStartCommand(config: Omit<DeviceEngineOptions, 'resolve
       await device.start();
     } catch (err) {
       error(`environment: ${formatServiceEnvironment(environment)}`);
-      if (!(err instanceof DaemonHaltError)) throw err;
+      if (!(err instanceof DaemonHaltError) && !(err instanceof HaltError)) throw err;
       await device.close().catch((cleanupErr: unknown) => {
         error(`cleanup failed during shutdown: ${formatStartErrorReason(cleanupErr)}`);
       });

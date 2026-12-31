@@ -157,6 +157,7 @@ async function host(): Promise<void> {
     const ok = pi.ok && (openCodeTask?.ok ?? true);
     console.log(`${MARKER} ${JSON.stringify({ ok, pi, agyModels, openCode: openCodeTask,
       modelRequests: requests, helperHost: compiled ? 'executable' : 'node-entry',
+      agentMemoryMcp: device.status().agentMemoryMcp,
       lifecycle: device.connection.lifecycle() })}`);
     if (!ok) process.exitCode = 1;
   } finally {

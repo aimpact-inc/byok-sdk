@@ -69,7 +69,6 @@ async function run(command: string,args: string[]) {
 function auditPrelude(file: string, actor: string) {
   return `import * as _auditFs from 'node:fs';
 import {createRequire as _auditRequire,syncBuiltinESMExports as _auditSync} from 'node:module';
-import type { DriverSession } from '../adapters/runtime-session.js';
 const _auditSqlite = _auditRequire(import.meta.url)('node:sqlite');
 const _auditNative = _auditSqlite.DatabaseSync;
 _auditSqlite.DatabaseSync = class extends _auditNative { constructor(file,options) { _auditFs.appendFileSync(${JSON.stringify(file)},JSON.stringify({actor:${JSON.stringify(actor)},pid:process.pid,file:String(file)})+${JSON.stringify('\n')}); super(file,...(options === undefined ? [] : [options])); } };

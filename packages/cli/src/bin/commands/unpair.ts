@@ -344,7 +344,23 @@ async function waitForControlExit(
   }
 }
 
-export async function runUnpairCommand(device: Pick<OpenedDevice, 'unpair'>, deps: UnpairDeps = {}): Promise<void> {
+async function performUnpair(target: Pick<OpenedDevice, 'unpair'> | (() => Promise<OpenedDevice>)): Promise<void> {
+  if (typeof target !== 'function') {
+    await target.unpair();
+    return;
+  }
+  const device = await target();
+  try {
+    await device.unpair();
+  } finally {
+    await device.close();
+  }
+}
+
+export async function runUnpairCommand(
+  device: Pick<OpenedDevice, 'unpair'> | (() => Promise<OpenedDevice>),
+  deps: UnpairDeps = {},
+): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const isTTY = deps.isTTY ?? Boolean(process.stdin.isTTY);
 
@@ -387,7 +403,7 @@ export async function runUnpairCommand(device: Pick<OpenedDevice, 'unpair'>, dep
         throw new UnpairExitUnconfirmedError();
       }
 
-      await device.unpair();
+      await performUnpair(device);
       if (exited) {
         log(
           'unpaired: the running daemon was told to shut down over the control socket, confirmed exited, and the local device identity has been cleared.',
@@ -417,7 +433,7 @@ export async function runUnpairCommand(device: Pick<OpenedDevice, 'unpair'>, dep
 
   await confirmUnpair(deps, isTTY);
 
-  await device.unpair();
+  await performUnpair(device);
   if (serviceState.outcome === 'unknown') {
     log(
       `unpaired: local device identity cleared. WARNING: --force was used to proceed WITHOUT confirming no background service/daemon is running (${serviceState.reason}) — if one IS running against this same store, its next proactive token renewal will re-write device.json and silently undo this unpair. Stop it yourself, then re-run unpair to verify. (Live unpair over the control socket, above, is used automatically whenever it's reachable.)`,

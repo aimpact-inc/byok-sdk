@@ -508,7 +508,7 @@ try {
         `assert.equal(smokeEnv.NODE_OPTIONS, '--trace-warnings');\n` +
         `assert.equal('CLAUDECODE' in smokeEnv || 'BYOK_TEST' in smokeEnv, false);\n` +
         `for (const name of ['CLAUDECODE', 'BYOK_TEST', 'NODE_OPTIONS']) delete process.env[name];\n` +
-        `const { AgentHomeBusyError, AgentHomeManager } = await import('@byok-sdk/device');\n` +
+        `const { AgentHomeBusyError, AgentHomeManager } = await import('@byok-sdk/device/internal');\n` +
         `const parallelRoot = mkdtempSync(path.join(tmpdir(), 'byok-packed-agent-session-'));\n` +
         `try {\n` +
         `  const manager = new AgentHomeManager({ hostStorageRoot: parallelRoot });\n` +

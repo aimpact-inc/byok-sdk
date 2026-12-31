@@ -1,6 +1,5 @@
 import type {
   DeviceStatus,
-  SkillErrorCode,
 } from '@byok-sdk/device';
 import type {
   McpToolsetConfig,
@@ -14,7 +13,22 @@ import type { DesktopRuntimeInfo } from '../runtime-view.ts';
 
 export type DaemonLifecycle = DeviceStatus['lifecycle'];
 export type McpToolsetRefusalCode = string;
-export type SkillRegistryErrorCode = SkillErrorCode | string;
+export type SkillRegistryErrorCode =
+  | 'invalid_config'
+  | 'invalid_skill_id'
+  | 'invalid_revision'
+  | 'path_not_absolute'
+  | 'path_not_found'
+  | 'path_unsafe'
+  | 'symlink_forbidden'
+  | 'hardlink_forbidden'
+  | 'unsupported_file_type'
+  | 'entry_missing'
+  | 'frontmatter_invalid'
+  | 'file_count_over_cap'
+  | 'file_over_cap'
+  | 'pack_over_cap'
+  | 'io_error';
 
 export type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay };
 

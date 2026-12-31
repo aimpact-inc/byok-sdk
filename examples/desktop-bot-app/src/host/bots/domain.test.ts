@@ -30,7 +30,7 @@ function contextOf(): BotsContext {
   const runtime = { describe: () => undefined, defaultAccountSubscription: () => undefined, turnAdmitted: () => true, turnWithheld: () => false, accounts: () => [], accountUsage: async () => ({ kind: 'unsupported' }) };
   const context = {
     store: stage.store, hostStorageRoot: folder, storeDir: folder, now: () => stage.now, shutdownSignal: new AbortController().signal, changed,
-    daemon: { status: () => ({ deviceId: stage.device }) },
+    daemon: { status: () => ({ installation: stage.device }) },
     daemonConfig: { productId: PRODUCT, productName: 'Desktop', serverUrl: URL_OF_HOST },
     adapters: stage.settings.models, runtime, deviceLimit: 16,
     profiles: { load: async () => [], subscribe: () => () => {} },

@@ -14,6 +14,7 @@ import { PiAdapter } from '@byok-sdk/worker/pi';
 import { PiRpcClient } from '../../../worker/src/adapters/pi/rpc-client.js';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { ApprovalRegistry } from '../daemon/approvals';
+import { driverHostOf } from '../daemon/driver-adapter';
 import { toDriverAdapter } from './fixtures/test-device';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
@@ -122,7 +123,7 @@ async function setup(runtime: RuntimeId, scenario: string, {
     // (covered below), and must not consume this startup fixture's deadline.
     const observation = await adapter.detect();
     expect(observation.kind).toBe('available');
-    vi.spyOn(adapter, 'detect').mockResolvedValue(observation);
+    vi.spyOn(driverHostOf(adapter) as typeof adapter, 'detect').mockResolvedValue(observation);
   }
   timing.observeTimers();
   let clockFrozen = false;
@@ -297,8 +298,9 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   it('withdraws in-flight pre-claim admission without starting a process', async () => {
     const c = await setup(runtime, 'stream');
     const entered = deferred(); const release = deferred();
-    const detect = c.adapter.detect.bind(c.adapter);
-    vi.spyOn(c.adapter, 'detect').mockImplementation(async () => { entered.resolve(); await release.promise; return detect(); });
+    const raw = driverHostOf(c.adapter) as typeof c.adapter;
+    const detect = raw.detect.bind(raw);
+    vi.spyOn(raw, 'detect').mockImplementation(async () => { entered.resolve(); await release.promise; return detect(); });
     const offered = c.offer(); await entered.promise; await c.cancel(); release.resolve(); await offered;
     expect(c.sent.map(event => event.type)).toEqual(['task.decline']); expect(c.sessions).toHaveLength(0);
     await expect(fs.stat(c.tree)).rejects.toMatchObject({ code: 'ENOENT' });

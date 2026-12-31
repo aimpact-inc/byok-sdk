@@ -15,6 +15,7 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import { adaptDaemonOfferOptions } from '../daemon/cloudflare-cli-offer';
 import type { DaemonConfig } from '../daemon/create-daemon';
 import type { Runtime } from '@byok-sdk/runtime';
+import { driverHostOf } from '../daemon/driver-adapter';
 import { toDriverAdapter } from './fixtures/test-device';
 import { SkillRegistry } from '../daemon/skill-registry';
 import { TaskRunner } from '../daemon/task-runner';
@@ -225,7 +226,7 @@ describe('TaskRunner task-scoped skills', () => {
   it('declines non-retryably when disk bytes differ from the admitted snapshot', async () => {
     const { entry, registry } = await fileSkill();
     const pi = capturingPi([]);
-    vi.mocked(pi.detect).mockImplementationOnce(async () => {
+    vi.spyOn(driverHostOf(pi) as { detect: () => Promise<unknown> }, 'detect').mockImplementationOnce(async () => {
       await fs.writeFile(entry, skillText('Snapshot B'));
       return { kind: 'available' };
     });

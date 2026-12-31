@@ -18,17 +18,31 @@ globalThis[Symbol.for('@byok-sdk/client:agent-home-lease-writer')] = { probe: {
     try { process.kill(pid, 0); return 'exists'; } catch (error) { return error.code === 'ESRCH' ? 'gone' : 'denied'; }
   },
 } };
-const {createDaemon} = await import(pathToFileURL(config.clientEntry).href);
+await import(pathToFileURL(config.clientEntry).href);
+const { openDevice } = await import('../../../../device/dist/index.js');
+const { buildRuntimes, resolvePiByokLauncher } = await import('../../../../worker/dist/internal.js');
+const { InMemoryKeyStore } = await import('../../../../platform/dist/index.js');
 const enrollment = await new Promise(resolve => process.once('message', resolve));
 const credentials = new InMemoryDeviceCredentialBackend();
 if (enrollment.record) await credentials.replace(enrollment.record);
-const daemon = createDaemon({
+const piByokLauncher = {command:process.execPath,args:[config.launcherEntry],profileDbPath:config.profilePath,sessionDir:config.sessionDir};
+const engine = {
   localAgentRelease:{version:'0.0.0-durable-recovery-test'},productName:'Durable recovery',deviceName:'ci-smoke',productId:config.productId,serverUrl:config.serverUrl,
   storage:{scratchRoot:config.scratchRoot},storeDir:config.storeDir, runtimeAllowlist:['pi'],runtimes:{pi:{durableLane:true}},
   runWithoutAsking: true,
   agentHome:{hostStorageRoot:config.homeRoot},agentEgress:{policy:config.egressPolicy},
-  piByokLauncher:{command:process.execPath,args:[config.launcherEntry],profileDbPath:config.profilePath,sessionDir:config.sessionDir},
-}, { deviceCredentials: credentials });
+  piByokLauncher,
+};
+const runtimes = buildRuntimes(engine, resolvePiByokLauncher(engine));
+const daemon = await openDevice({
+  rootPath: config.storeDir,
+  settings: { serverUrl: config.serverUrl, productId: config.productId, deviceName: 'ci-smoke' },
+  runtimes: runtimes.map((runtime) => ({ runtime })),
+  providerSecrets: new InMemoryKeyStore(),
+  credentials,
+  engine,
+  engineOverrides: { deviceCredentials: credentials },
+});
 if (!enrollment.record) await daemon.pair('pairing-code');
 await daemon.start();
 // #391: start() is local startup only; "ready" means the server accepted this run's hello.
@@ -41,5 +55,5 @@ console.log(JSON.stringify({ready:true,pid:process.pid}));
 const lines = createInterface({input:process.stdin});
 lines.on('line', line => { void (async () => {
   if (JSON.parse(line).command !== 'stop') throw new Error('unexpected fixture command');
-  await daemon.stop(); console.log(JSON.stringify({stopped:true})); lines.close(); process.disconnect();
+  await daemon.close(); console.log(JSON.stringify({stopped:true})); lines.close(); process.disconnect();
 })().catch(error => { console.error(error); process.exitCode=1; }); });
