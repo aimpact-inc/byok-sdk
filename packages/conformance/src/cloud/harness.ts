@@ -19,6 +19,7 @@ import type {
   StorageReservation,
 } from '@byok-sdk/store';
 import type { BlobDeclaration } from '@byok-sdk/store/internal';
+import { runAccessTokenConformance } from './access-tokens';
 import { runCloudPortInventoryConformance } from './port-inventory';
 import { runPairingConformance } from './pairing';
 import { runNonceConformance } from './nonces';
@@ -142,6 +143,7 @@ export async function withCloudComposition(
 export function runCloudConformance(name: string, factory: CloudCompositionFactory): void {
   describe(`cloud conformance [${name}]`, () => {
     runCloudPortInventoryConformance(factory);
+    runAccessTokenConformance(factory);
     runPairingConformance(factory);
     runNonceConformance(factory);
     runProofReceiptConformance(factory);

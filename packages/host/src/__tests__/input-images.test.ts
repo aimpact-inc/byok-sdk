@@ -5,7 +5,6 @@ import * as sqlite from '@byok-sdk/store/sqlite';
 import { type BlobRef, type InputImageBlobRef, createEnvelope } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHmacTokenSigner } from '../auth/tokens';
 import type { EmbeddedHost } from '../embedded';
 import type { UploadInputImage } from '../embedded-input-images';
 import { type PairedDevice, claimOf, offerPayload } from './cloud/support/harness';
@@ -100,7 +99,7 @@ describe('uploadInputImage', () => {
 
 describe('an image in the work of a device', () => {
   it('stores the bytes of the moment of the call, and the device reads them after a restart', async () => {
-    const options = { path: hostFile(), tokenSigner: createHmacTokenSigner(new Uint8Array(32), { now: () => new Date() }) };
+    const options = { path: hostFile() };
     let host = await openHost(options);
     const view = Buffer.concat([Buffer.from('prefix'), PNG]).subarray(6);
     const upload = host.uploadInputImage({ ...IMAGE, bytes: view });

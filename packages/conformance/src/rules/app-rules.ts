@@ -11,7 +11,7 @@ import {
   runId,
   tenantId,
 } from '@byok-sdk/kernel';
-import { App, Runs, Schedule, type Work, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, Runs, Schedule, type Work, createWebCrypto } from '@byok-sdk/host';
 import { JoinRefusedError, RunIdReusedError, type RunStore, StoreNotRegisteredError } from '@byok-sdk/store';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -50,7 +50,6 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
   describe(`Host [${name}]`, () => {
     let database: AppDatabase;
     let host: Host;
-    const secret = crypto.getRandomValues(new Uint8Array(32));
 
     async function open({ follower, agentMessage, wrap = (store) => store, ...appOptions }: Opened = {}): Promise<Host> {
       const process = await database.open();
@@ -59,7 +58,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       });
       const app = new App({
         runs, stores: process.cloud, core: process.core, proofReceiptRetention: { authority: process.proofReceiptAuthority }, crypto: createWebCrypto(), clock: database.clock,
-        tokenSigner: createHmacTokenSigner(secret, database.clock), accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0, ...appOptions,
+        accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0, ...appOptions,
       });
       return { ...process, app, runs };
     }

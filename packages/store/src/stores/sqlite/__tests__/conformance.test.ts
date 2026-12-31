@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../../clock.js';
-import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, Runs, createWebCrypto } from '@byok-sdk/host';
 import type { CloudStores } from '../../ports.js';
 import {
   runAgentMessageDraftConformance,
@@ -108,7 +108,6 @@ const simulatorFactory: PairingSimulatorCompositionFactory = {
       proofReceiptRetention: { authority: proofReceiptAuthority },
       clock,
       crypto,
-      tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
       presenceMinimumIntervalMs: 0,
     });
     return {

@@ -29,7 +29,7 @@ import type { ByokServerStorage } from '../../store-compatibility.js';
 export type { ByokServerStorage };
 
 /** A change of a table is a new version, and so is a new major version of the wire: rows of runs have messages in them. */
-const SQLITE_SCHEMA_VERSION = '13';
+const SQLITE_SCHEMA_VERSION = '14';
 
 export interface SqliteEmbeddedStoreOptions {
   readonly path: string;

@@ -11,6 +11,7 @@ import {
   RevocationUnfinishedError,
 } from '../ports.js';
 import type {
+  AccessToken,
   DeviceDirectory,
   DeviceRecord,
   DeviceRegistration,
@@ -60,6 +61,15 @@ CREATE TABLE device_directory (
 CREATE UNIQUE INDEX device_directory_machine
   ON device_directory (tenant_id, product_id, machine_id) WHERE machine_id IS NOT NULL AND revoked IS NULL;
 CREATE INDEX device_directory_revoked ON device_directory (tenant_id, device_id) WHERE revoked IS NOT NULL;
+CREATE TABLE access_token (
+  hash BLOB NOT NULL PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  CHECK (length(hash) = 32)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX access_token_device ON access_token (tenant_id, device_id);
+CREATE INDEX access_token_expires ON access_token (expires_at);
 `;
 
 interface Coordinator {
@@ -125,6 +135,7 @@ function currentMachineDevice(db: DatabaseSync, tenant: TenantId, productId: str
  * adds one of them checks the row.
  */
 function endRegistration(db: DatabaseSync, tenant: TenantId, deviceId: string, cause: string): void {
+  db.prepare('DELETE FROM access_token WHERE tenant_id = ? AND device_id = ?').run(tenant, deviceId);
   const open = db.prepare(
     `SELECT 1 FROM runs WHERE tenant_id = ?1 AND installation = ?2 AND queued_at IS NOT NULL
      UNION ALL SELECT 1 FROM queues WHERE tenant_id = ?1 AND installation = ?2 AND holder IS NOT NULL
@@ -140,6 +151,7 @@ function endRegistration(db: DatabaseSync, tenant: TenantId, deviceId: string, c
 }
 
 function removeDevice(db: DatabaseSync, tenant: TenantId, deviceId: string, state: 'revoked IS NULL' | 'revoked IS NOT NULL'): void {
+  db.prepare('DELETE FROM access_token WHERE tenant_id = ? AND device_id = ?').run(tenant, deviceId);
   const removed = db.prepare(`DELETE FROM device_directory WHERE tenant_id = ? AND device_id = ? AND ${state}`)
     .run(tenant, deviceId);
   if (Number(removed.changes) !== 1) return;
@@ -232,6 +244,7 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   /** Deletes the device-scoped state whether or not a row was removed, so a retry recovers a failed cleanup. */
   revoke(tenant: TenantId, deviceId: string): Promise<void> {
     return this.coordinator.transactionSync(db => {
+      db.prepare('DELETE FROM access_token WHERE tenant_id = ? AND device_id = ?').run(tenant, deviceId);
       endRegistration(db, tenant, deviceId, 'device_revoked');
     }, () => this.#deleteDeviceState(tenant, deviceId));
   }
@@ -261,6 +274,31 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined> {
     return this.coordinator.run(db => {
       const row = db.prepare('SELECT * FROM device_directory WHERE device_id = ? AND revoked IS NULL').get(deviceId);
+      return row === undefined ? undefined : fromRow(row);
+    });
+  }
+
+  async putToken(tenant: TenantId, deviceId: InstallationId, token: AccessToken, now: bigint): Promise<boolean> {
+    if (token.hash.byteLength !== 32) {
+      throw new RangeError(`AccessToken hash must be 32 bytes, got ${token.hash.byteLength}`);
+    }
+    return this.coordinator.transactionSync(db => {
+      const active = db.prepare('SELECT 1 FROM device_directory WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL')
+        .get(tenant, deviceId);
+      if (active === undefined) return false;
+      db.prepare('DELETE FROM access_token WHERE expires_at <= ?').run(now);
+      db.prepare('INSERT INTO access_token (hash, tenant_id, device_id, expires_at) VALUES (?, ?, ?, ?)')
+        .run(token.hash, tenant, deviceId, token.expiresAt);
+      return true;
+    }, () => {});
+  }
+
+  tokenHolder(hash: Uint8Array, now: bigint): Promise<DeviceRecord | undefined> {
+    if (hash.byteLength !== 32) return Promise.resolve(undefined);
+    return this.coordinator.run(db => {
+      const row = db.prepare(
+        'SELECT d.* FROM access_token t JOIN device_directory d ON d.tenant_id = t.tenant_id AND d.device_id = t.device_id WHERE t.hash = ? AND t.expires_at > ? AND d.revoked IS NULL',
+      ).get(hash, now);
       return row === undefined ? undefined : fromRow(row);
     });
   }

@@ -51,6 +51,7 @@ export const TENANT_ERASURE_TABLES = [
   'streams',
   'device_presence',
   'device_assertion_replay',
+  'access_token',
   'auth_nonce',
   'pairing_code',
   'device',

@@ -76,6 +76,7 @@ export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict }
 export type { Clock, CoreStores } from './stores.js';
 export { RevocationUnfinishedError } from './stores/ports.js';
 export type {
+  AccessToken,
   BlobContentProxy,
   BlobObservation,
   BlobReadErrorCode,

@@ -33,7 +33,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { attemptId, installationId, runConclusion, runId, tenantId } from '@byok-sdk/kernel';
-import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, Runs, createWebCrypto } from '@byok-sdk/host';
 import { VERSION, createEnvelope } from '@byok-sdk/wire';
 import { openEmbeddedHost } from '@byok-sdk/host/node';
 import { openSqliteApp } from './sqlite-app.mjs';
@@ -238,7 +238,7 @@ const childArg = (flag) => {
   return index < 0 ? undefined : process.argv[index + 1];
 };
 
-async function openPostgres(pool, tokenSecret, objectStorage, consume) {
+async function openPostgres(pool, objectStorage, consume) {
   const { createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority, PostgresRunStore } = await import('@byok-sdk/store/postgres');
   const clock = { now: () => new Date() };
   const crypto = createWebCrypto();
@@ -247,7 +247,6 @@ async function openPostgres(pool, tokenSecret, objectStorage, consume) {
   const runs = new Runs(new PostgresRunStore(pool, clock), { devices: stores.devices, drafts: stores.agentMessageDraft, board: core.board, agentMessage: { consume } });
   const app = new App({
     runs, core, stores, crypto, clock,
-    tokenSigner: createHmacTokenSigner(tokenSecret, clock),
     proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
   });
   return { app, runs, fetch: app.fetch };
@@ -259,8 +258,7 @@ async function withReopened(handoffPath, label, consume, work) {
   const handoff = parseFixtureJson(readFileSync(handoffPath, 'utf8'), label);
   const pool = createByokPool({ connectionString: handoff.databaseUrl });
   try {
-    const tokenSecret = new Uint8Array(Buffer.from(handoff.tokenSecretB64, 'base64'));
-    await work(await openPostgres(pool, tokenSecret, handoff.objectStorage, (input) => consume(handoff, input)), handoff, tenantId(handoff.tenant));
+    await work(await openPostgres(pool, handoff.objectStorage, (input) => consume(handoff, input)), handoff, tenantId(handoff.tenant));
   } finally {
     await pool.end();
   }
@@ -460,8 +458,6 @@ if (substrateConfigured) {
     secretAccessKey: 'byokminio',
     region: 'us-east-1',
   };
-  const tokenSecret = globalThis.crypto.getRandomValues(new Uint8Array(32));
-
   let pool;
   let adminPool;
   try {
@@ -475,7 +471,7 @@ if (substrateConfigured) {
     await migrate(pool, migrationsDir());
 
     const consumer = createProductConsumer();
-    const host = await openPostgres(pool, tokenSecret, objectStorage, consumer.consume);
+    const host = await openPostgres(pool, objectStorage, consumer.consume);
     const device = await pairWithApp(host, durableTenant, 'packed-durable-device');
     const durableRef = agent('packed-durable');
     const attempt = await start(host, durableTenant, device, 'packed-durable', durableRef);
@@ -486,9 +482,9 @@ if (substrateConfigured) {
     const message = await decidedMessage(host.runs, durableTenant, attempt, payload, 'accepted');
     assert.equal(consumer.calls.length, 1);
 
-    // The secret of the signer and the token of the device travel in the handoff file.
+    // The opaque token of the device (hashed in Postgres) travels in the handoff file.
     const shared = {
-      databaseUrl: databaseUrl.toString(), objectStorage, tokenSecretB64: Buffer.from(tokenSecret).toString('base64'), tenant: durableTenantName, device,
+      databaseUrl: databaseUrl.toString(), objectStorage, tenant: durableTenantName, device,
     };
     const handoffDir = mkdtempSync(path.join(os.tmpdir(), 'byok-execution-submit-restart-'));
     const handoffPath = path.join(handoffDir, 'handoff.json');

@@ -28,6 +28,7 @@ import type { Clock } from '../stores.js';
 import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '../run-store.js';
 import { type Revocation, RevocationUnfinishedError } from './ports.js';
 import type {
+  AccessToken,
   DeviceDirectory,
   DeviceRecord,
   DeviceRegistration,
@@ -117,7 +118,8 @@ const SELECT_COLUMNS =
  * by its table's primary key, except `e2ee_scope_key_package`, which deletes
  * through its `(tenant_id, recipient)` index.
  */
-const DEVICE_STATE_DELETES = [DELETE_DEVICE_PRESENCE, DELETE_DEVICE_NONCES] as const;
+const DELETE_DEVICE_TOKENS = 'DELETE FROM access_token WHERE tenant_id = $1 AND device_id = ANY($2::text[])';
+const DEVICE_STATE_DELETES = [DELETE_DEVICE_PRESENCE, DELETE_DEVICE_NONCES, DELETE_DEVICE_TOKENS] as const;
 
 async function runDeletes(
   client: PoolClient,
@@ -590,5 +592,62 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
     );
     const row = result.rows[0];
     return row === undefined ? undefined : toRecord(row);
+  }
+
+  async putToken(tenant: TenantId, deviceId: InstallationId, token: AccessToken, now: bigint): Promise<boolean> {
+    if (token.hash.byteLength !== 32) {
+      throw new RangeError(`AccessToken hash must be 32 bytes, got ${token.hash.byteLength}`);
+    }
+    const hashParam = Buffer.from(token.hash.buffer, token.hash.byteOffset, token.hash.byteLength);
+    const client = await this.#pool.connect();
+    try {
+      await client.query(BEGIN_REGISTRATION);
+      const active = await client.query(
+        'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 AND NOT revoked FOR SHARE',
+        [tenant, deviceId],
+      );
+      if (active.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+      await client.query(
+        `DELETE FROM access_token
+          WHERE (tenant_id, hash) IN (
+            SELECT tenant_id, hash FROM access_token
+             WHERE tenant_id = $1 AND expires_at <= $2
+             ORDER BY expires_at
+             LIMIT 64
+             FOR UPDATE SKIP LOCKED
+          )`,
+        [tenant, now.toString()],
+      );
+      await client.query(
+        `INSERT INTO access_token (tenant_id, hash, device_id, expires_at)
+         VALUES ($1, $2, $3, $4)`,
+        [tenant, hashParam, deviceId, token.expiresAt.toString()],
+      );
+      await client.query('COMMIT');
+      return true;
+    } catch (cause) {
+      await rollback(client);
+      throw cause;
+    } finally {
+      client.release();
+    }
+  }
+
+  async tokenHolder(hash: Uint8Array, now: bigint): Promise<DeviceRecord | undefined> {
+    if (hash.byteLength !== 32) return undefined;
+    const hashParam = Buffer.from(hash.buffer, hash.byteOffset, hash.byteLength);
+    const result = await this.#pool.query<DeviceRow>(
+      `SELECT d.tenant_id, d.device_id, d.product_id, d.device_name, d.device_public_key,
+              d.proof_key_id, d.proof_key_epoch, d.revoked, d.machine_id, d.capabilities, d.harnesses
+         FROM access_token t
+         JOIN device d ON d.tenant_id = t.tenant_id AND d.device_id = t.device_id
+        WHERE t.hash = $1 AND t.expires_at > $2 AND NOT d.revoked
+        LIMIT 2`,
+      [hashParam, now.toString()],
+    );
+    return result.rows.length === 1 ? toRecord(result.rows[0]!) : undefined;
   }
 }

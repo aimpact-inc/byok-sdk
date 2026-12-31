@@ -28,7 +28,7 @@ import type {
   PairingEnrollmentInput,
   PairingEnrollmentResult,
 } from '@byok-sdk/store';
-import { ACCESS_TOKEN_TTL_SECONDS, type TokenSigner } from './tokens.js';
+import { ACCESS_TOKEN_TTL_SECONDS, hashAccessToken } from './tokens.js';
 import { verifyNonceSignature } from './verify.js';
 
 /** ~10min, matching the reference server's pairing-code lifetime. */
@@ -81,19 +81,18 @@ export interface AuthPlane {
   consumeNonceIfValid(device: DeviceRecord, nonce: string): Promise<boolean>;
   /** Domain-separated (`byok-nonce-v1\n`) — see `verify.ts`. A raw signature over the bare nonce is invalid, with no second accepted form. */
   verifySignature(device: DeviceRecord, nonce: string, signature: string): Promise<boolean>;
-  mintAccessToken(device: DeviceRecord): Promise<MintedAccessToken>;
+  mintAccessToken(device: DeviceRecord): Promise<MintedAccessToken | undefined>;
 }
 
 export interface AuthPlaneDeps {
   readonly stores: CloudStores;
   readonly crypto: CloudCrypto;
   readonly clock: Clock;
-  readonly tokenSigner: TokenSigner;
   readonly accessTokenTtlSeconds?: number;
 }
 
 export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
-  const { stores, crypto, clock, tokenSigner } = deps;
+  const { stores, crypto, clock } = deps;
   const ttlSeconds = deps.accessTokenTtlSeconds ?? ACCESS_TOKEN_TTL_SECONDS;
   // The TTL goes on the wire as `expiresIn`, a positive integer of seconds.
   if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
@@ -151,10 +150,12 @@ export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
     },
 
     async mintAccessToken(device) {
-      const accessToken = await tokenSigner.sign(
-        { deviceId: device.deviceId, tenantId: device.tenantId, productId: device.productId },
-        ttlSeconds,
-      );
+      const accessToken = crypto.randomToken(32);
+      const hash = await hashAccessToken(accessToken);
+      const nowMs = BigInt(clock.now().getTime());
+      const expiresAt = nowMs + BigInt(ttlSeconds) * 1000n;
+      const stored = await stores.devices.putToken(device.tenantId, device.deviceId, { hash, expiresAt }, nowMs);
+      if (!stored) return undefined;
       return {
         accessToken,
         expiresIn: ttlSeconds,

@@ -3,11 +3,10 @@ import {
   App,
   type AppOptions,
   Runs,
-  createHmacTokenSigner,
   createWebCrypto,
 } from '@byok-sdk/host';
 import { capabilityDeclarationForPorts } from '../../../../host/src/capabilities.js';
-import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import { type TenantId, installationId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../clock.js';
 import { afterEach } from 'vitest';
 import { migrate } from '../../migrate';
@@ -53,10 +52,16 @@ export async function createE2eeComposition(clock = createMutableClock()) {
   const store = e2eeMember as PostgresE2eeMemberStore;
   const stores = { ...storesWithoutMember, e2eeMember: store };
   const runs = new Runs(new PostgresRunStore(scope.pool, clock), { devices: stores.devices, drafts: stores.agentMessageDraft, board: core.board });
-  const tokenSigner = createHmacTokenSigner(new Uint8Array(32).fill(7), clock);
+  const hashToken = async (token: string): Promise<Uint8Array> =>
+    new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
   /** An access token of a device that never paired through the route. */
-  const tokenFor = (tenant: TenantId, deviceId: string): Promise<string> =>
-    tokenSigner.sign({ tenantId: tenant, deviceId, productId: 'product' }, 60);
+  const tokenFor = async (tenant: TenantId, deviceId: string): Promise<string> => {
+    const token = crypto.randomToken(32);
+    const nowMs = BigInt(clock.now().getTime());
+    const stored = await stores.devices.putToken(tenant, installationId(deviceId), { hash: await hashToken(token), expiresAt: nowMs + 60_000n }, nowMs);
+    if (!stored) throw new Error(`device ${deviceId} is not active in ${tenant}`);
+    return token;
+  };
   const compose = (overrides: Partial<AppOptions> = {}): App => new App({
     runs,
     core,
@@ -64,7 +69,6 @@ export async function createE2eeComposition(clock = createMutableClock()) {
     proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(scope.pool) },
     longPollHoldMs: 0,
     crypto,
-    tokenSigner,
     clock,
     capabilities: capabilityDeclarationForPorts({ stores }),
     ...overrides,

@@ -9,11 +9,11 @@ import path from 'node:path';
 import { type BotId, type ThreadId, type TurnId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { type Block, type Mode, type Thread, nextTurn, toTitle } from '@byok-sdk/bot-collaboration/rules';
 import { createDaemonRuntimeAccess } from '@byok-sdk/cli';
-import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, Runs, createWebCrypto } from '@byok-sdk/host';
 import type { Action, Call } from '@byok-sdk/host/extensions';
 import type { EmbeddedHost } from '@byok-sdk/host/node';
 import { hash, installationId } from '@byok-sdk/kernel';
-import type { Clock, RunStore } from '@byok-sdk/store';
+import type { Clock, DeviceDirectory, RunStore } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import { type Descriptor, type Runtime, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
@@ -148,10 +148,11 @@ export class BotsStage {
   store!: HostStore;
   bots!: PreparedBots;
   readonly #folder = mkdtempSync(path.join(tmpdir(), 'byok-desktop-bots-'));
-  readonly #secret = crypto.getRandomValues(new Uint8Array(32));
+  readonly #crypto = createWebCrypto();
   readonly #running = new Map<string, Offered>();
   readonly #introductions = new Map<string, AgentHomeProjectionPayload>();
   #open: Open | null = null;
+  #devices: DeviceDirectory | null = null;
   #device: { readonly id: string; readonly token: string } | null = null;
   #cursor = 0;
   #messages = 0;
@@ -423,10 +424,19 @@ export class BotsStage {
     return response;
   }
 
-  /** The device has its key from before, and gets a new token for it. */
+  /**
+   * Issues a test token directly because the frozen 0.57.1 upgrade fixture carries
+   * a placeholder public key (`'A'.repeat(43)`) with no private key to sign `/byok/token`.
+   */
   async #connect(device: string): Promise<void> {
-    const claims = { deviceId: device, tenantId: TENANT, productId: PRODUCT };
-    this.#device = { id: installationId(device), token: await createHmacTokenSigner(this.#secret, this.clock).sign(claims, TOKEN_SECONDS) };
+    if (this.#devices === null) throw new Error('Host store is not open');
+    const token = this.#crypto.randomToken(32);
+    const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+    const nowMs = BigInt(this.clock.now().getTime());
+    const id = installationId(device);
+    const stored = await this.#devices.putToken(TENANT, id, { hash: digest, expiresAt: nowMs + BigInt(TOKEN_SECONDS) * 1_000n }, nowMs);
+    if (!stored) throw new Error(`Device ${device} is not registered`);
+    this.#device = { id, token };
   }
 
   async #pair(): Promise<void> {
@@ -442,6 +452,7 @@ export class BotsStage {
   async #close(): Promise<void> {
     const open = this.#open;
     this.#open = null;
+    this.#devices = null;
     await open?.close();
   }
 
@@ -481,18 +492,18 @@ export class BotsStage {
       now,
       onError: error => { this.errors.push(error); },
     });
-    const web = createWebCrypto();
     const stores = composeFacadeStores({
-      tenant: TENANT, maxBlobSizeBytes: 1_024, storage: { kind: 'sqlite', path: path.join(this.#folder, 'host.sqlite') }, crypto: web, presenceTtlMs: 1_000,
+      tenant: TENANT, maxBlobSizeBytes: 1_024, storage: { kind: 'sqlite', path: path.join(this.#folder, 'host.sqlite') }, crypto: this.#crypto, presenceTtlMs: 1_000,
       onRateLimited: () => {},
     });
+    this.#devices = stores.cloud.devices;
     const runs = new Runs(bots.rows.over(wrap(stores.runs)), {
       devices: stores.cloud.devices, drafts: stores.cloud.agentMessageDraft, board: stores.core.board, follower: bots.ear,
       agentMessage: { consume: async () => ({ outcome: 'accepted' }) },
     });
     const app = new App({
-      runs, stores: stores.cloud, core: stores.core, proofReceiptRetention: { authority: stores.proofReceiptAuthority }, crypto: web, clock,
-      tokenSigner: createHmacTokenSigner(this.#secret, clock), accessTokenTtlSeconds: TOKEN_SECONDS, longPollHoldMs: 0, observer: bots.observer,
+      runs, stores: stores.cloud, core: stores.core, proofReceiptRetention: { authority: stores.proofReceiptAuthority }, crypto: this.#crypto, clock,
+      accessTokenTtlSeconds: TOKEN_SECONDS, longPollHoldMs: 0, observer: bots.observer,
     });
     const stop = new AbortController();
     this.#open = {

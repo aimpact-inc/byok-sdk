@@ -90,7 +90,7 @@ END $$;
 --
 -- Without this block the checks below pass trivially against an empty schema, and
 -- a green result would mean "nothing was checked" rather than "nothing is
--- wrong". 33 is the number of tables of 0001. A later migration may only raise it.
+-- wrong". 34 is the number of tables of 0001. A later migration may only raise it.
 DO $$
 DECLARE
   port_tables integer;
@@ -102,9 +102,9 @@ BEGIN
      AND t.relkind = 'r'
      AND t.relname <> 'byok_schema_migration';
 
-  IF port_tables < 33 THEN
+  IF port_tables < 34 THEN
     RAISE EXCEPTION
-      'control-plane invariants ran against an unmigrated schema: %.% has % port table(s), expected at least 33',
+      'control-plane invariants ran against an unmigrated schema: %.% has % port table(s), expected at least 34',
       current_database(), current_schema(), port_tables;
   END IF;
 END $$;

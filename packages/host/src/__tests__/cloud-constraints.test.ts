@@ -194,7 +194,7 @@ describe('tenant plumbing', () => {
 
   it('keeps every pre-tenant method off the facade, port or proxy', () => {
     const facade = shipped('handlers/tenant-stores.ts');
-    for (const method of ['resolveByDeviceId', 'redeem(', 'verifySignedUrl', 'writeContent', 'readContent']) {
+    for (const method of ['resolveByDeviceId', 'tokenHolder', 'redeem(', 'verifySignedUrl', 'writeContent', 'readContent']) {
       expect(facade, method).not.toContain(method);
     }
   });
@@ -215,6 +215,10 @@ describe('tenant plumbing', () => {
       'auth/plane.ts',
       'task-assertion.ts',
     ]);
+    const tokenCallers = SHIPPED.filter(
+      (file) => /tokenHolder/.test(code(file.text)),
+    ).map((file) => file.path);
+    expect(tokenCallers.sort()).toEqual(['auth/bearer.ts']);
   });
 });
 
@@ -234,7 +238,7 @@ describe('the public surface', () => {
 
   it('exposes no naked cross-tenant lookup', () => {
     for (const exported of Object.keys(publicApi)) {
-      expect(exported).not.toMatch(/resolveByDeviceId|redeemPairingCode/);
+      expect(exported).not.toMatch(/resolveByDeviceId|tokenHolder|redeemPairingCode/);
     }
   });
 });

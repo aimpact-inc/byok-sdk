@@ -11,7 +11,6 @@ import { type InputImageBlobRef, pairDeviceDigest } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES, byokBlobContentPath } from '@byok-sdk/wire/internal';
 import { Alarm, type Waking } from './alarm.js';
 import { App, type AppOptions, DEFAULT_LONG_POLL_HOLD_MS, DEFAULT_MAX_BLOB_BYTES } from './app/app.js';
-import { createHmacTokenSigner } from './auth/tokens.js';
 import { createWebCrypto } from './auth/web-crypto.js';
 import { type UploadInputImage, createImageUploads } from './embedded-input-images.js';
 import { DEFAULT_MAINTENANCE_INTERVAL_MS, MaintenanceScheduler, assertMaintenanceInterval } from './maintenance-scheduler.js';
@@ -26,7 +25,7 @@ const PRESENCE_GRACE_MS = 15_000;
 /** The options of `App`, without those that {@link openEmbeddedHost} sets itself. */
 export interface EmbeddedHostOptions extends Omit<
   AppOptions,
-  | 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'tokenSigner' | 'instanceProductId' | 'blobContentProxy' | 'proofReceiptRetention'
+  | 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'instanceProductId' | 'blobContentProxy' | 'proofReceiptRetention'
   | 'onContact' | 'presenceMinimumIntervalMs' | 'signal' | 'taskContext'
 > {
   /** The one product of this Host. */
@@ -41,8 +40,6 @@ export interface EmbeddedHostOptions extends Omit<
    * given store calls its own methods. Drafts and board items are not in this store.
    */
   readonly store?: (store: RunStore) => RunStore;
-  /** Without it, a restart ends every access token, and the devices get new ones. */
-  readonly tokenSigner?: AppOptions['tokenSigner'];
   readonly follower?: Follower;
   readonly agentMessage?: AgentMessageConsumers;
   readonly rateLimit?: RateLimiterOptions;
@@ -92,7 +89,7 @@ export interface EmbeddedHost {
 }
 
 export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<EmbeddedHost> {
-  const { productId, path, keepMs, store = (own) => own, tokenSigner, follower, agentMessage, rateLimit, onRateLimited, maintenanceIntervalMs, healthz, hostMcpTaskContext, ...rest } = options;
+  const { productId, path, keepMs, store = (own) => own, follower, agentMessage, rateLimit, onRateLimited, maintenanceIntervalMs, healthz, hostMcpTaskContext, ...rest } = options;
   const intervalMs = maintenanceIntervalMs ?? DEFAULT_MAINTENANCE_INTERVAL_MS;
   assertMaintenanceInterval(intervalMs);
   const kept = keep(keepMs);
@@ -151,7 +148,6 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
       stores,
       clock,
       crypto,
-      tokenSigner: tokenSigner ?? createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
       instanceProductId: productId,
       blobContentProxy: composition.blobContentProxy,
       proofReceiptRetention: { authority: composition.proofReceiptAuthority },

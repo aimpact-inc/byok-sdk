@@ -28,7 +28,7 @@ import {
 } from '@byok-sdk/store/postgres';
 import type { Clock, PreparedTruthWrite, StorageReservation, TruthCommitInput } from '@byok-sdk/store';
 import { type ContentHash, type TenantId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
-import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, Runs, createWebCrypto } from '@byok-sdk/host';
 import { Registry } from '@byok-sdk/host/extensions';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { Ear, Turns, Views, botId, personId, threadId } from '../../bot-collaboration/dist/index.js';
@@ -129,7 +129,6 @@ async function runProbe(connectionString: string, env: Env) {
     const runs = new Runs(new PostgresRunStore(pool, clock), { devices: stores.devices, drafts: stores.agentMessageDraft, board: core.board });
     const app = new App({
       runs, core, stores, crypto, clock,
-      tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(1), clock),
       proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
       longPollHoldMs: 0,
     });

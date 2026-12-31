@@ -69,7 +69,9 @@ export function pairHandler(deps: AuthRouteDeps) {
     }
     const { device } = enrollment;
 
-    const { accessToken, expiresIn } = await deps.auth.mintAccessToken(device);
+    const minted = await deps.auth.mintAccessToken(device);
+    if (minted === undefined) return c.json(DEVICE_NOT_REGISTERED, 401);
+    const { accessToken, expiresIn } = minted;
     // The authenticated device row is the only tenant authority after
     // redemption. Validate the projection at the wire boundary so a malformed
     // custom store cannot emit an unbounded or otherwise invalid tenant shape.
@@ -124,7 +126,9 @@ export function tokenHandler(deps: AuthRouteDeps) {
       return c.json({ error: 'invalid, expired, or already-used nonce' }, 401);
     }
 
-    const { accessToken, expiresIn } = await deps.auth.mintAccessToken(device);
+    const minted = await deps.auth.mintAccessToken(device);
+    if (minted === undefined) return c.json(DEVICE_NOT_REGISTERED, 401);
+    const { accessToken, expiresIn } = minted;
     const response: TokenResponse = { accessToken, expiresIn };
     return c.json(response, 200);
   };

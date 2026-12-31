@@ -356,7 +356,6 @@ beforeEach(async () => {
     dbPath: cloudDb,
     port,
     productId,
-    tokenSecret: '0123456789abcdef0123456789abcdef',
     faultFile,
     faultReachedFile,
     receiptFaultFile,

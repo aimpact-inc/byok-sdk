@@ -2,7 +2,7 @@
  * The stores for devices: how they pair and log in, and what a Host keeps for them beside the runs.
  *
  * Every method is async, and its first parameter is the tenant. {@link DeviceDirectory.resolveByDeviceId},
- * {@link DeviceDirectory.revocations} and {@link PairingEnrollment} are the exceptions: a device that logs in names only
+ * {@link DeviceDirectory.tokenHolder}, {@link DeviceDirectory.revocations} and {@link PairingEnrollment} are the exceptions: a device that logs in names only
  * its id, a pairing code finds its tenant itself, and a Host finishes the revocations of all tenants. No route can
  * call the first two.
  */
@@ -176,6 +176,12 @@ export class RevocationUnfinishedError extends Error {
  * These stores do not look at the registration when they write. A write that was let in just before can so come back
  * just after, and expires by its TTL.
  */
+/** SHA-256 hash of a random opaque bearer access token and its expiry epoch in milliseconds. */
+export interface AccessToken {
+  readonly hash: Uint8Array;
+  readonly expiresAt: bigint;
+}
+
 export interface DeviceDirectory {
   /**
    * Registers the device. With `input.machineId` it also ends the access of the device that this machine had before in
@@ -221,6 +227,16 @@ export interface DeviceDirectory {
   forget(revocation: Revocation): Promise<void>;
   /** For `POST /byok/challenge` and `POST /byok/token`, where the device names no tenant. */
   resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
+  /**
+   * Stores the SHA-256 hash of an opaque bearer token for an active device and sweeps expired tokens.
+   * Throws `RangeError` if `token.hash.byteLength !== 32`. Returns `false` if the device is unknown or revoked.
+   */
+  putToken(tenant: TenantId, deviceId: InstallationId, token: AccessToken, now: bigint): Promise<boolean>;
+  /**
+   * Pre-tenant bearer lookup: returns the active device whose stored token hash matches and has
+   * `expiresAt > now`, or `undefined` for any invalid, expired, revoked, or ambiguous hash.
+   */
+  tokenHolder(hash: Uint8Array, now: bigint): Promise<DeviceRecord | undefined>;
 }
 
 // ---------------------------------------------------------------------------

@@ -36,7 +36,6 @@ import {
   BYOK_MESSAGES_PATH,
 } from '@byok-sdk/wire/internal';
 import { type AuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, createAuthPlane } from '../auth/plane.js';
-import type { TokenSigner } from '../auth/tokens.js';
 import { CLOUD_CAPABILITIES, assertDeclarationMatchesPorts, capabilityDeclarationForPorts, declares, parseDeclaration } from '../capabilities.js';
 import { challengeHandler, pairHandler, tokenHandler } from '../handlers/auth.js';
 import { capabilitiesHandler } from '../handlers/capabilities.js';
@@ -73,7 +72,6 @@ export interface AppOptions extends AppResourceOptions {
   /** An item of the board with the id of a run goes to review when the device ended the run. */
   readonly core: CoreStores;
   readonly crypto: CloudCrypto;
-  readonly tokenSigner: TokenSigner;
   readonly clock: Clock;
   /** The one product of this Host. Without it, the row of the device says which product it belongs to. */
   readonly instanceProductId?: string;
@@ -122,20 +120,19 @@ export class App {
   readonly #verifyTaskAssertion: VerifyTaskAssertion;
 
   constructor(options: AppOptions) {
-    const { runs, stores, clock, tokenSigner } = options;
+    const { runs, stores, clock } = options;
     const auth = createAuthPlane({
       stores,
       crypto: options.crypto,
       clock,
-      tokenSigner,
       ...(options.accessTokenTtlSeconds === undefined ? {} : { accessTokenTtlSeconds: options.accessTokenTtlSeconds }),
     });
     const activityBounds = options.activityBounds ?? DEFAULT_ACTIVITY_BOUNDS;
     const observed = options.observer === undefined ? {} : { observer: options.observer };
     const admission = {
       bearer: {
-        tokenSigner,
         devices: stores.devices,
+        clock,
         ...(options.instanceProductId === undefined ? {} : { instanceProductId: options.instanceProductId }),
       },
       rateLimiter: stores.rateLimiter,

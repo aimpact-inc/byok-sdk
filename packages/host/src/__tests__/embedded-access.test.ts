@@ -1,43 +1,39 @@
 /** Who gets into an embedded Host. */
-import { tenantId } from '@byok-sdk/kernel';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createHmacTokenSigner } from '../auth/tokens';
+import { SqliteDeviceDirectory } from '../../../store/src/stores/sqlite/device-directory.js';
 import { createDeviceKeys } from './cloud/support/harness';
-import { PRODUCT, closeHosts, openHost, pair, poll, postJson } from './embedded-support';
+import { closeHosts, hostFile, openHost, pair, poll, postJson } from './embedded-support';
 
 afterEach(closeHosts);
 
-const signer = () => createHmacTokenSigner(new Uint8Array(32).fill(7), { now: () => new Date() });
+it('an unknown, revoked, or other-product token tells nothing about any device or tenant', async () => {
+  const path = hostFile();
+  const other = await openHost({ path, productId: 'other-product' });
+  const foreign = await pair(other);
+  await other.close();
 
-it('a token with another tenant tells nothing about the device that it names', async () => {
-  const tokenSigner = signer();
-  const host = await openHost({ tokenSigner });
+  const host = await openHost({ path });
   const [device, revoked] = [await pair(host), await pair(host)];
   await host.app.revokeDevice(host.tenant, revoked.deviceId);
-  const as = async (deviceId: string, tenant: string) => {
-    const token = await tokenSigner.sign({ deviceId, tenantId: tenantId(tenant), productId: PRODUCT }, 3_600);
+  const as = async (token: string) => {
     const response = await poll(host, { ...device, authorization: { authorization: `Bearer ${token}` } });
     return [response.status, await response.text()];
   };
-  const answers = [
-    await as(device.deviceId, 'product:other'), await as('no-such-device', host.tenant), await as('no-such-device', 'no-such-tenant'),
-    await as(revoked.deviceId, host.tenant),
-  ];
+  const answers = [await as(foreign.accessToken), await as('no-such-token'), await as(revoked.accessToken)];
   for (const answer of answers) {
     expect(answer).toEqual(answers[0]);
     expect(answer[0]).toBe(401);
-    expect(answer[1]).not.toMatch(new RegExp([device.deviceId, host.tenant, 'product:other'].join('|')));
+    expect(answer[1]).not.toMatch(new RegExp([device.deviceId, foreign.deviceId, host.tenant, other.tenant].join('|')));
   }
-  expect((await as(device.deviceId, host.tenant))[0]).toBe(200);
+  expect((await as(device.accessToken))[0]).toBe(200);
 });
 
 it('a pairing whose answer failed gives the same device to the same request only', async () => {
-  const tokenSigner = signer();
-  const host = await openHost({ tokenSigner });
+  const host = await openHost();
   const { code: pairingCode } = await host.createPairingCode();
   const request = { pairingCode, deviceName: 'device', devicePublicKey: createDeviceKeys().publicKeyBase64Url, expectedDeviceDigest: null };
   const ask = (more: object = {}) => postJson(host, '/byok/pair', { ...request, ...more });
-  vi.spyOn(tokenSigner, 'sign').mockRejectedValueOnce(new Error('no key'));
+  vi.spyOn(SqliteDeviceDirectory.prototype, 'putToken').mockRejectedValueOnce(new Error('store down'));
   expect((await ask()).status).toBe(500);
 
   const answer = await ask();
