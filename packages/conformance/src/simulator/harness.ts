@@ -94,8 +94,8 @@ export function runPairingSimulatorConformance(
           const session = simulator.session;
           expect(session).toBeDefined();
           expect(session?.deviceId.length ?? 0).toBeGreaterThan(0);
-          // A JWT, not an opaque handle — three base64url segments.
-          expect(session?.accessToken.split('.')).toHaveLength(3);
+          // Opaque random 32-byte base64url bearer token (no JWT segments).
+          expect(session?.accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
           // The wire encoding a host copies into `devicePublicKey`.
           expect(simulator.identity.publicKeyBase64Url).toMatch(/^[A-Za-z0-9_-]{43}$/);
         });
@@ -117,7 +117,7 @@ export function runPairingSimulatorConformance(
             nonce,
             signature: await simulator.identity.signNonce(nonce),
           });
-          expect(accessToken.split('.')).toHaveLength(3);
+          expect(accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
           // A nonce is single-use: replaying the same one is refused.
           await expect(

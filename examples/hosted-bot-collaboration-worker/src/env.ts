@@ -26,8 +26,6 @@ export interface Env {
   readonly HOST_CLOCK: DurableObjectNamespace;
   /** The Postgres schema of the table `host_scope`. */
   readonly HOST_SCHEMA: string;
-  /** Secret, lowercase hex. It signs the access tokens of the devices, so every invocation needs the same one. */
-  readonly BYOK_TOKEN_SECRET: string;
   /** Secret. The bearer token of the operator. */
   readonly HOST_ADMIN_TOKEN: string;
   readonly BYOK_S3_ENDPOINT: string;
@@ -50,12 +48,6 @@ export function clockMs({ H_CLOCK_MS: value }: Env): number {
   const ms = Number(value);
   if (!Number.isSafeInteger(ms) || ms < 1 || ms > MAX_CLOCK_MS) throw new Error(`H_CLOCK_MS has to be 1 to ${MAX_CLOCK_MS}`);
   return ms;
-}
-
-/** Bytes of a secret in lowercase hex. */
-export function hexBytes(hex: string): Uint8Array {
-  if (!/^(?:[0-9a-f]{2})+$/u.test(hex)) throw new Error('BYOK_TOKEN_SECRET has to be lowercase hex');
-  return Uint8Array.from(hex.match(/../gu) ?? [], byte => Number.parseInt(byte, 16));
 }
 
 /**

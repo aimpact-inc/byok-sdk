@@ -21,9 +21,7 @@
  * unchanged rather than as a weaker version of the same rule.
  */
 import { createHash } from 'node:crypto';
-import type { Clock } from '@byok-sdk/store';
 import { describe, expect, it } from 'vitest';
-import { createHmacTokenSigner } from '../../auth/tokens';
 import { PRODUCT_ID, TENANT_A, createAppHarness, type AppHarness, type PairedDevice } from './support/harness';
 
 const OTHER_PRODUCT_ID = 'other-product';
@@ -98,56 +96,16 @@ describe('instance-product bearer (GAP-6)', () => {
       expect(answer.status).toBe(200);
     }
   });
-
-  it('rejects a token minted for a third product even when the instance product is one the tenant has devices for', async () => {
-    const clock: Clock = { now: () => new Date() };
-    const signer = createHmacTokenSigner(new Uint8Array(32).fill(11), clock);
-    const harness = createAppHarness({ instanceProductId: PRODUCT_ID, tokenSigner: signer, clock });
-    const local = await harness.pairDevice(TENANT_A, PRODUCT_ID);
-
-    // Signed by this deployment's own key and naming a real, same-tenant
-    // device — but claiming a product neither the row nor the instance has.
-    // The row check already refuses this; asserted so the instance check is
-    // proven additive rather than a replacement for it.
-    const forged = await signer.sign(
-      { deviceId: local.deviceId, tenantId: TENANT_A, productId: 'third-product' },
-      60,
-    );
-
-    const answer = await harness.json('/byok/events?cursor=0', {
-      headers: { authorization: `Bearer ${forged}` },
-    });
-    expect(answer.status).toBe(401);
-    expect(answer.body).toEqual({ error: 'unauthorized' });
-  });
 });
 
 describe('without an instance product, the device row stays the whole product authority', () => {
-  it('accepts a cross-product device whose token and row agree, exactly as before', async () => {
+  it('accepts a cross-product device whose row carries another product', async () => {
     const harness = createAppHarness();
     const foreign = await harness.pairDevice(TENANT_A, OTHER_PRODUCT_ID);
 
     for (const answer of await bearerRoutes(harness, bearer(foreign), 'multi-product-reservation')) {
       expect(answer.status).toBe(200);
     }
-  });
-
-  it('still refuses a token whose product disagrees with the row it names', async () => {
-    const clock: Clock = { now: () => new Date() };
-    const signer = createHmacTokenSigner(new Uint8Array(32).fill(13), clock);
-    const harness = createAppHarness({ tokenSigner: signer, clock });
-    const device = await harness.pairDevice(TENANT_A, PRODUCT_ID);
-
-    const forged = await signer.sign(
-      { deviceId: device.deviceId, tenantId: TENANT_A, productId: OTHER_PRODUCT_ID },
-      60,
-    );
-
-    const answer = await harness.json('/byok/events?cursor=0', {
-      headers: { authorization: `Bearer ${forged}` },
-    });
-    expect(answer.status).toBe(401);
-    expect(answer.body).toEqual({ error: 'unauthorized' });
   });
 
   it('serves several products in one tenant off the same instance', async () => {

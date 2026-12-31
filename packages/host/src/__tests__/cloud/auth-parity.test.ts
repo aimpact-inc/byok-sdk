@@ -15,7 +15,7 @@ import { pairDeviceDigest } from '@byok-sdk/wire';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, type AuthPlane } from '../../auth/plane';
-import { ACCESS_TOKEN_TTL_SECONDS, createHmacTokenSigner } from '../../auth/tokens';
+import { ACCESS_TOKEN_TTL_SECONDS } from '../../auth/tokens';
 import { tokenHandler } from '../../handlers/auth';
 import { createMutableClock, NONCE_TTL_MS } from '@byok-sdk/store/internal';
 import {
@@ -454,23 +454,14 @@ describe('bearer authentication', () => {
     expect(none.status).toBe(401);
   });
 
-  it('refuses a validly signed token whose tenant claim core would not mint', async () => {
-    const clock: Clock = { now: () => new Date() };
-    const signer = createHmacTokenSigner(new Uint8Array(32).fill(7), clock);
-    const harness = createAppHarness({ tokenSigner: signer, clock });
+  it('refuses unknown, truncated, or suffixed opaque tokens identically', async () => {
+    const harness = createAppHarness();
     const device = await harness.pairDevice(TENANT_A);
 
-    // Signed by this deployment's own key, naming a device it really has —
-    // and a tenant string core refuses to mint (leading/trailing whitespace).
-    expect(() => tenantId(` ${TENANT_A} `)).toThrow();
-    expect(() => tenantId('a\nb')).toThrow(expect.objectContaining({ code: 'tenant_id_invalid' }));
-    const forged = await signer.sign(
-      { deviceId: device.deviceId, tenantId: ` ${TENANT_A} `, productId: PRODUCT_ID },
-      60,
-    );
-
-    const response = await harness.json('/byok/events', { headers: { authorization: `Bearer ${forged}` } });
-    expect(response.status).toBe(401);
-    expect(response.body).toEqual({ error: 'unauthorized' });
+    for (const token of ['unknown-opaque-token', device.accessToken.slice(0, -1), `${device.accessToken}x`, `${device.accessToken} extra`]) {
+      const response = await harness.json('/byok/events', { headers: { authorization: `Bearer ${token}` } });
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'unauthorized' });
+    }
   });
 });

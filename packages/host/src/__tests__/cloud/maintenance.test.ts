@@ -3,7 +3,6 @@ import { createMutableClock } from '@byok-sdk/store/internal';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProofReceiptRetentionAuthority } from '../../../../store/src/maintenance.js';
 import { App, type AppOptions } from '../../app/app.js';
-import { createHmacTokenSigner } from '../../auth/tokens.js';
 import { fullCapabilityDeclaration } from '../../capabilities.js';
 import { createSqliteApp } from './support/sqlite-cloud';
 
@@ -110,7 +109,7 @@ describe('the used request ids of device proofs', () => {
   function appWith(proofReceiptRetention: AppOptions['proofReceiptRetention']) {
     const { core, stores, runs, blobContentProxy, crypto, clock } = setup();
     return { app: new App({
-      core, stores, runs, blobContentProxy, crypto, clock, tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(7), clock),
+      core, stores, runs, blobContentProxy, crypto, clock,
       capabilities: fullCapabilityDeclaration(), proofReceiptRetention,
     }) };
   }

@@ -6,7 +6,6 @@
  */
 import { createMutableClock } from '@byok-sdk/store/internal';
 import { describe, expect, it } from 'vitest';
-import { createHmacTokenSigner } from '../../auth/tokens';
 import { fullCapabilityDeclaration } from '../../capabilities';
 import { App, type AppOptions, type PublicRoute } from '../../app/app';
 import { Runs } from '../../runs/runs';
@@ -50,7 +49,6 @@ function composeCloud(publicRouteLimiter: AppOptions['publicRouteLimiter'], call
     stores: countingStores(composition.cloud, calls),
     blobContentProxy: composition.blobContentProxy,
     crypto,
-    tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
     clock,
     capabilities: fullCapabilityDeclaration(),
     ...(publicRouteLimiter === undefined ? {} : { publicRouteLimiter }),

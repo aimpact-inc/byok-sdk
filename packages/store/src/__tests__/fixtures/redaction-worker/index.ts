@@ -12,8 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1_000;
 async function redact(env: HostEnv, body: { readonly tenant: string; readonly run: string }): Promise<Response> {
   const pool = openPool(env);
   try {
-    // No route here verifies a token; a fixed key is enough.
-    const { app, runs } = await openWorkerHost(env, pool, new Uint8Array(32).fill(1));
+    const { app, runs } = await openWorkerHost(env, pool);
     const tenant = tenantId(body.tenant);
     const redacted = await runs.redact(tenant, runId(body.run));
     // The bytes that the run let go of stay for a day.

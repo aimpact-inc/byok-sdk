@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, Runs, createWebCrypto } from '@byok-sdk/host';
 import { type Action, type Call as ActionCall, Credential, type Outcome, Registry } from '@byok-sdk/host/extensions';
 import { type InstallationId, type TenantId, contentHash, installationId } from '@byok-sdk/kernel';
 import { type RowCheck, type RunStore } from '@byok-sdk/store';
@@ -264,7 +264,6 @@ export class Stage {
   /** The device lost the introductions, and nobody knows. */
   hasLost = false;
   readonly #directory = mkdtempSync(join(tmpdir(), 'byok-turns-'));
-  readonly #secret = crypto.getRandomValues(new Uint8Array(32));
   /** The introduction that the device got last, by its agent. */
   readonly #introductions = new Map<string, AgentHomeProjectionPayload>();
   #host: Host | null = null;
@@ -330,7 +329,7 @@ export class Stage {
     });
     const app = new App({
       runs, stores: stores.cloud, core: stores.core, proofReceiptRetention: { authority: stores.proofReceiptAuthority }, crypto, clock,
-      tokenSigner: createHmacTokenSigner(this.#secret, clock), accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0,
+      accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0,
     });
     const stop = new AbortController();
     this.#host = { app, runs, turns: new Turns({ runs, clock, keepMs: BigInt(7 * DAY_MS), signal: stop.signal }), stores, stop };

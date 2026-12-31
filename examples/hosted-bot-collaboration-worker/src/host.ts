@@ -5,14 +5,14 @@
  * cut off at any point loses nothing that another one needs.
  */
 import { Dreaming, Ear, Routines, Turns, Views, botId } from '@byok-sdk/bot-collaboration';
-import { App, type ByokCloudObserver, Runs, type Waking, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, type ByokCloudObserver, Runs, type Waking, createWebCrypto } from '@byok-sdk/host';
 import { Registry } from '@byok-sdk/host/extensions';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { RunStore } from '@byok-sdk/store';
 import {
   PostgresProofReceiptRetentionAuthority, PostgresRunStore, createByokPool, createPostgresCloudStores, createPostgresCoreStores,
 } from '@byok-sdk/store/postgres';
-import { type Env, hexBytes, logFailure } from './env';
+import { type Env, logFailure } from './env';
 import { HostScopes, mainThread } from './host-scopes';
 import { BoardNote, PRODUCT_ID, ScopeProduct } from './product';
 
@@ -71,7 +71,6 @@ export class Host {
       const runs = new Runs(store, { devices: stores.devices, drafts: stores.agentMessageDraft, board: core.board, follower });
       const app = new App({
         runs, stores, core, crypto, clock,
-        tokenSigner: createHmacTokenSigner(hexBytes(env.BYOK_TOKEN_SECRET), clock),
         instanceProductId: PRODUCT_ID,
         proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
         // A held poll hears at once of a commit of its own process only. Here every commit is made by another one.

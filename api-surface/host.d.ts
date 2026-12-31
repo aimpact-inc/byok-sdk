@@ -4,7 +4,6 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/host
-//   AccessTokenClaims -> dist/auth/tokens.d.ts
 //   Added -> dist/runs/runs.d.ts
 //   AgentMessage -> dist/runs/agent-messages.d.ts
 //   AgentMessageConsumers -> dist/runs/agent-messages.d.ts
@@ -75,7 +74,6 @@
 //   SteerReusedError -> dist/runs/steers.d.ts
 //   Step -> dist/runs/runs.d.ts
 //   TaskAssertionContext -> dist/app/task-assertions.d.ts
-//   TokenSigner -> dist/auth/tokens.d.ts
 //   VerifyHostMcpTaskAssertionInput -> dist/task-assertion.d.ts
 //   WaitingApproval -> dist/runs/approvals.d.ts
 //   Waking -> dist/alarm.d.ts
@@ -83,7 +81,6 @@
 //   authenticateDeviceAssertion -> dist/device-assertion-auth.d.ts
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
 //   authenticateHostedTaskAssertion -> dist/auth/device-assertion.d.ts
-//   createHmacTokenSigner -> dist/auth/tokens.d.ts
 //   createWebCrypto -> dist/auth/web-crypto.d.ts
 //   declareReadToolset -> dist/extension-preview.d.ts
 //   inspectOperation -> dist/extension-preview.d.ts
@@ -146,7 +143,6 @@ export declare class Alarm {
 import type { AttemptId, InstallationId, RunId, TenantId } from '@byok-sdk/kernel';
 import { type ActivityBounds, type AgentMessageDraftCursor, type BoardItem, type BoardItemInput, type CoreStores, type Clock, type CloudCrypto, type CloudStores, type DeviceAssertionReplayAuthority, type DeviceRecord, type MaintenanceReport, type PairingCodeInfo, type PresenceHint, type ProofReceiptRetentionOptions, type Revocation, type TenantReadiness } from '@byok-sdk/store';
 import { BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type CapabilityDeclaration } from '@byok-sdk/wire';
-import type { TokenSigner } from '../auth/tokens.js';
 import type { ByokCloudObserver } from '../observer.js';
 import { type RouteDescriptor } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
@@ -170,7 +166,6 @@ export interface AppOptions extends AppResourceOptions {
     readonly stores: CloudStores;
     readonly core: CoreStores;
     readonly crypto: CloudCrypto;
-    readonly tokenSigner: TokenSigner;
     readonly clock: Clock;
     readonly instanceProductId?: string;
     readonly accessTokenTtlSeconds?: number;
@@ -359,18 +354,6 @@ export interface HostedDeviceAssertionAuthDeps {
 export declare function authenticateHostedDeviceAssertion(input: unknown, deps: HostedDeviceAssertionAuthDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
 export type HostedTaskAssertionAuthDeps = HostedDeviceAssertionAuthDeps;
 export declare function authenticateHostedTaskAssertion(input: unknown, deps: HostedTaskAssertionAuthDeps): Promise<AuthenticatedTaskAssertion | undefined>;
-// ==== @byok-sdk/host dist/auth/tokens.d.ts ====
-import type { Clock } from '@byok-sdk/store';
-export interface AccessTokenClaims {
-    readonly deviceId: string;
-    readonly tenantId: string;
-    readonly productId: string;
-}
-export interface TokenSigner {
-    sign(claims: AccessTokenClaims, expiresInSeconds: number): Promise<string>;
-    verify(token: string): Promise<AccessTokenClaims | undefined>;
-}
-export declare function createHmacTokenSigner(secret: Uint8Array, clock: Clock): TokenSigner;
 // ==== @byok-sdk/host dist/auth/web-crypto.d.ts ====
 import type { CloudCrypto } from '@byok-sdk/store';
 export declare function createWebCrypto(): CloudCrypto;
@@ -436,12 +419,11 @@ import { type InboundRefusalReason } from './refusals.js';
 import type { AgentMessageConsumers } from './runs/agent-messages.js';
 import { type Follower, Runs } from './runs/runs.js';
 import { type HostMcpTaskContextOptions } from './task-assertion.js';
-export interface EmbeddedHostOptions extends Omit<AppOptions, 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'tokenSigner' | 'instanceProductId' | 'blobContentProxy' | 'proofReceiptRetention' | 'onContact' | 'presenceMinimumIntervalMs' | 'signal' | 'taskContext'> {
+export interface EmbeddedHostOptions extends Omit<AppOptions, 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'instanceProductId' | 'blobContentProxy' | 'proofReceiptRetention' | 'onContact' | 'presenceMinimumIntervalMs' | 'signal' | 'taskContext'> {
     readonly productId: string;
     readonly path: string;
     readonly keepMs: bigint;
     readonly store?: (store: RunStore) => RunStore;
-    readonly tokenSigner?: AppOptions['tokenSigner'];
     readonly follower?: Follower;
     readonly agentMessage?: AgentMessageConsumers;
     readonly rateLimit?: RateLimiterOptions;
@@ -747,8 +729,6 @@ export type { AppResourceOptions } from './app/resources.js';
 export type { TaskAssertionContext } from './app/task-assertions.js';
 export { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 export type { HostedDeviceAssertionAuthDeps, HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';
-export { createHmacTokenSigner } from './auth/tokens.js';
-export type { AccessTokenClaims, TokenSigner } from './auth/tokens.js';
 export { createWebCrypto } from './auth/web-crypto.js';
 export { CLOUD_CAPABILITIES } from './capabilities.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';

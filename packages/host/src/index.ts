@@ -10,8 +10,6 @@ export type { AppResourceOptions } from './app/resources.js';
 export type { TaskAssertionContext } from './app/task-assertions.js';
 export { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 export type { HostedDeviceAssertionAuthDeps, HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';
-export { createHmacTokenSigner } from './auth/tokens.js';
-export type { AccessTokenClaims, TokenSigner } from './auth/tokens.js';
 export { createWebCrypto } from './auth/web-crypto.js';
 export { CLOUD_CAPABILITIES } from './capabilities.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';

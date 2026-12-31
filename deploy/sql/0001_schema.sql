@@ -119,6 +119,18 @@ CREATE TABLE auth_nonce (
   PRIMARY KEY (tenant_id, device_id, nonce)
 );
 
+CREATE TABLE access_token (
+  tenant_id text NOT NULL,
+  hash bytea NOT NULL,
+  device_id text NOT NULL,
+  expires_at bigint NOT NULL,
+  PRIMARY KEY (tenant_id, hash),
+  CONSTRAINT access_token_hash_bytes CHECK (octet_length(hash) = 32)
+);
+CREATE INDEX access_token_hash_idx ON access_token (hash);
+CREATE INDEX access_token_device_idx ON access_token (tenant_id, device_id);
+CREATE INDEX access_token_expires_idx ON access_token (expires_at);
+
 CREATE TABLE device_assertion_replay (
   tenant_id text NOT NULL,
   issuer text NOT NULL,

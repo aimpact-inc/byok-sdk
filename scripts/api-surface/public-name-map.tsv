@@ -721,7 +721,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device/mcp-server/http	McpHttpServer	interface	device	-	-	-	TypeScript only	-	-	aiphabee	Fetch-handler HTTP MCP server handle kept alongside Serving.
 @byok-sdk/device/mcp-server/http	McpHttpServerOptions	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device/mcp-server/http	createMcpHttpServer	function	device	-	-	-	TypeScript only	-	-	aiphabee	Fetch-handler HTTP MCP server helper kept alongside Gateway::serve.
-@byok-sdk/host	AccessTokenClaims	interface	host	-	-	-	TypeScript only	-	-	-	What a TokenSigner puts into a token. The token of Rust is random and says nothing.
 @byok-sdk/host	Added	interface	host	byok_host::runs::Added	all	-	new shape	done	packages/host/src/runs/runs.ts#Added	-	The same three members, and each can be left out.
 @byok-sdk/host	AgentMessage	interface	host	byok_host::runs::TaskAgentMessage	all	-	new shape	open	-	-	Also a sealed message, which the Rust Host refuses, and the time of the decision.
 @byok-sdk/host	AgentMessageConsumers	interface	host	byok_host::runs::AgentMessageConsumer	all	-	new shape	open	-	-	consume is that of Rust. consumeSealed takes a sealed message, which the Rust Host refuses.
@@ -792,7 +791,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	SteerReusedError	class	host	-	-	-	TypeScript only	-	-	-	Runs.steer sends text to a turn that runs. The Rust Host does not send any.
 @byok-sdk/host	Step	type	host	byok_host::runs::Step	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/host	TaskAssertionContext	interface	host	-	-	-	TypeScript only	-	-	-	Whose task assertions App.verifyTaskAssertion takes. Rust checks the assertion inside of ToolCalls.
-@byok-sdk/host	TokenSigner	interface	store	byok_store::devices::AccessToken	all	-	new shape	open	-	-	A port that signs and checks tokens with claims. Rust stores the hash of a random token with expires_at (AccessToken).
 @byok-sdk/host	VerifyHostMcpTaskAssertionInput	interface	host	-	-	-	TypeScript only	-	-	-	What App.verifyTaskAssertion checks, for a server of tools outside of the Host. Rust checks the assertion inside of ToolCalls.
 @byok-sdk/host	WaitingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	done	packages/host/src/runs/approvals.ts#WaitingApproval	-	The attempt, the request and the time. The id of the approval is in the request; Rust also has it beside.
 @byok-sdk/host	Waking	interface	host	-	-	-	TypeScript only	-	-	-	What Alarm calls: nextWake and advance. In Rust each type has the two methods, and no trait names them.
@@ -800,7 +798,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	authenticateDeviceAssertion	function	host	-	-	-	TypeScript only	-	-	-	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
 @byok-sdk/host	authenticateHostedDeviceAssertion	function	host	-	-	-	TypeScript only	-	-	salesko	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
 @byok-sdk/host	authenticateHostedTaskAssertion	function	host	-	-	-	TypeScript only	-	-	salesko	composes the row lookup, verify of byok_wire::proof::Envelope and the single use of the jti; in byok_host this is private to its routes
-@byok-sdk/host	createHmacTokenSigner	function	store	byok_store::devices::AccessToken	all	-	new shape	open	-	-	Signs a JWT with claims. Rust stores the hash of a random token with expires_at (AccessToken).
 @byok-sdk/host	createWebCrypto	function	host	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/host	declareReadToolset	function	host	-	-	-	TypeScript only	-	-	aiphabee	Names tools of an MCP server for inspectOperation. The toolsets of Rust are in Registry of ./extensions.
 @byok-sdk/host	inspectOperation	function	host	-	-	-	TypeScript only	-	-	aiphabee	Makes a report without a run, from what the product knows about an operation. Rust has no such report; its actions are in Registry of ./extensions.
@@ -1403,6 +1400,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/runtime/provider-profile	providerAuthModesForAdapter	function	runtime	-	-	-	TypeScript only	-	-	-	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime/provider-profile	providerProfileRouteIssues	function	runtime	-	-	-	TypeScript only	-	-	-	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime/testing	stubRuntimeDescriptor	const	runtime	-	-	-	internal	-	-	-	-
+@byok-sdk/store	AccessToken	interface	store	byok_store::devices::AccessToken	all	-	new shape	done	packages/store/src/stores/ports.ts#AccessToken	-	SHA-256 hash and expiresAt (bigint ms) of an opaque bearer access token stored by DeviceDirectory.
 @byok-sdk/store	ActivityBounds	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	AgentMessageDraftApplyInput	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	AgentMessageDraftCursor	interface	store	-	-	-	internal	-	-	-	-
@@ -1426,7 +1424,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	CoreStores	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Delivery	interface	store	byok_store::Delivery	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/store	DeviceAssertionReplayAuthority	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	done	packages/conformance/src/cloud/device-retirement.ts#devices	-	The devices of a tenant. Pairing codes, nonces and used assertions have stores of their own in CloudStores, and an access token is signed and not stored
+@byok-sdk/store	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	done	packages/conformance/src/cloud/device-retirement.ts#devices	-	The devices of a tenant and their hashed opaque access tokens. Pairing codes, nonces and used assertions have stores of their own in CloudStores.
 @byok-sdk/store	DeviceRecord	interface	store	byok_store::devices::Device	all	-	new shape	done	packages/store/src/stores/ports.ts#DeviceRecord	-	The same IDs. Also the name, the proof key, the capabilities and the harnesses of the device
 @byok-sdk/store	DeviceRegistration	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Due	interface	store	byok_store::runs::Due	all	-	behavior first	done	packages/store/src/run-store.ts#Due	aiphabee	at, tenantId and a RunId, as in Rust.

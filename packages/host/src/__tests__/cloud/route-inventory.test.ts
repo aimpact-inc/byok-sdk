@@ -14,7 +14,6 @@ import { createMutableClock } from '@byok-sdk/store/internal';
 import type { CapabilityDeclaration } from '@byok-sdk/wire';
 import { VERSION } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
-import { createHmacTokenSigner } from '../../auth/tokens';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration, type CloudCapability } from '../../capabilities';
 import { App } from '../../app/app';
 import { Runs } from '../../runs/runs';
@@ -273,7 +272,6 @@ function cloudWith(options: { readonly capabilities: CapabilityDeclaration; read
     stores: composition.cloud,
     ...(options.withProxy ? { blobContentProxy: composition.blobContentProxy } : {}),
     crypto,
-    tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
     clock,
     capabilities: options.capabilities,
   });

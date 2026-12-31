@@ -19,7 +19,6 @@ import {
   createEnvelope,
 } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
-import { createHmacTokenSigner } from '../../auth/tokens';
 import { CAPABILITY_PORTS, capabilityDeclarationForPorts, type CapabilityPorts } from '../../capabilities';
 import { App } from '../../app/app';
 import { createSqliteApp } from './support/sqlite-cloud';
@@ -91,7 +90,6 @@ function createFullHarness(rateLimiter?: InboundRateLimiter): FullHarness {
     runs: base.runs,
     core: base.core,
     crypto: base.crypto,
-    tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), base.clock),
     clock: base.clock,
     longPollHoldMs: 20,
     proofReceiptRetention: base.proofReceiptRetention,

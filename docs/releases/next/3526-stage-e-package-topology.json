@@ -1627,7 +1627,6 @@
       "export:@byok-sdk/host#authenticateDeviceAssertion",
       "export:@byok-sdk/host#authenticateHostedDeviceAssertion",
       "export:@byok-sdk/host#authenticateHostedTaskAssertion",
-      "export:@byok-sdk/host#createHmacTokenSigner",
       "export:@byok-sdk/host#createWebCrypto",
       "export:@byok-sdk/host#declareReadToolset",
       "export:@byok-sdk/host#inspectOperation",

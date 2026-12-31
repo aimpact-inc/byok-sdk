@@ -78,7 +78,6 @@ scope later. It makes a new token each time, and the one before stops to work.
 
 ```sh
 HOST_SCHEMA="public"
-BYOK_TOKEN_SECRET="the output of: openssl rand -hex 32"
 HOST_ADMIN_TOKEN="local-operator"
 BYOK_S3_ENDPOINT="http://127.0.0.1:9100"
 BYOK_S3_BUCKET="byok"
@@ -208,7 +207,6 @@ This makes resources that cost money.
 | `BYOK_PG` | Hyperdrive | Postgres |
 | `HOST_CLOCK` | Durable Object | the clock |
 | `HOST_SCHEMA` | variable | the schema of the table `host_scope` |
-| `BYOK_TOKEN_SECRET` | **secret** | lowercase hex. It signs the tokens of the devices. A new one ends all of them, and each device gets another |
 | `HOST_ADMIN_TOKEN` | **secret** | the token of the operator |
 | `BYOK_S3_ENDPOINT`, `BYOK_S3_BUCKET`, `BYOK_S3_REGION` | variable | the bucket |
 | `BYOK_S3_ACCESS_KEY_ID`, `BYOK_S3_SECRET_ACCESS_KEY` | **secret** | the API token of the bucket |

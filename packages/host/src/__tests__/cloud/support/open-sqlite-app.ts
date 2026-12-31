@@ -1,6 +1,5 @@
 import type { BlobContentProxy, Clock, CloudCrypto, CloudStores, CoreStores } from '@byok-sdk/store';
 import { App, type AppOptions } from '../../../app/app.js';
-import { createHmacTokenSigner } from '../../../auth/tokens.js';
 import { createWebCrypto } from '../../../auth/web-crypto.js';
 import { CLOUD_CAPABILITIES, declares } from '../../../capabilities.js';
 import type { AgentMessageConsumers } from '../../../runs/agent-messages.js';
@@ -55,7 +54,6 @@ export function openSqliteApp(path: string, options: SqliteAppOptions = {}): Sql
   const { capabilities } = rest;
   try {
     const app = new App({
-      tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
       ...rest,
       runs,
       core,

@@ -26,8 +26,7 @@ export const HARNESS = 'pi';
 export const configOf = (...bots: readonly ScopeBot[]): ScopeConfig => ({ model: { id: 'default', harness: HARNESS }, limits: DEFAULT_LIMITS, bots });
 export const botOf = (id: string, device: string | null = null): ScopeBot => ({ id, name: `Bot ${id}`, instructions: 'Be short.', device });
 
-/** They are the same in the whole run: the token of a device from one instance is good for the next one. */
-const TOKEN_SECRET = randomBytes(32).toString('hex');
+/** It is the same in the whole run. */
 export const ADMIN_TOKEN = randomBytes(24).toString('hex');
 
 export interface Substrate {
@@ -50,7 +49,7 @@ export interface Substrate {
 export function varsOf({ sdkSchema, hostSchema }: Pick<Substrate, 'sdkSchema' | 'hostSchema'>): Omit<Env, 'BYOK_PG' | 'HOST_CLOCK'> {
   const { endpoint, bucket, region, accessKeyId, secretAccessKey } = s3(sdkSchema);
   return {
-    HOST_SCHEMA: hostSchema, BYOK_TOKEN_SECRET: TOKEN_SECRET, HOST_ADMIN_TOKEN: ADMIN_TOKEN, BYOK_S3_ENDPOINT: endpoint, BYOK_S3_BUCKET: bucket,
+    HOST_SCHEMA: hostSchema, HOST_ADMIN_TOKEN: ADMIN_TOKEN, BYOK_S3_ENDPOINT: endpoint, BYOK_S3_BUCKET: bucket,
     BYOK_S3_REGION: region, BYOK_S3_ACCESS_KEY_ID: accessKeyId, BYOK_S3_SECRET_ACCESS_KEY: secretAccessKey,
   };
 }

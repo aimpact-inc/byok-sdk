@@ -1,5 +1,5 @@
 import { type TenantId, installationId } from '@byok-sdk/kernel';
-import { type AgentMessageConsumers, App, type AppOptions, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { type AgentMessageConsumers, App, type AppOptions, Runs, createWebCrypto } from '@byok-sdk/host';
 import type { Clock } from '@byok-sdk/store';
 import { BYOK_PAIR_PATH } from '@byok-sdk/wire';
 import { PairResponseSchema } from '@byok-sdk/wire/internal';
@@ -25,7 +25,6 @@ export function openHost(
     proofReceiptRetention: { authority: process.proofReceiptAuthority },
     crypto: createWebCrypto(),
     clock,
-    tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(7), clock),
     longPollHoldMs: 0,
     ...options,
   });

@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import type { Server as HttpServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { serve } from '@hono/node-server';
-import { type Work, createHmacTokenSigner } from '@byok-sdk/host';
+import { type Work } from '@byok-sdk/host';
 import { openEmbeddedHost } from '@byok-sdk/host/node';
 import { attemptId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
 import { type AgentRef, type HostOfferPlainPayload, encodeEnvelope } from '@byok-sdk/wire';
@@ -13,7 +13,6 @@ interface Config {
   readonly dbPath: string;
   readonly port: number;
   readonly productId: string;
-  readonly tokenSecret: string;
   readonly faultFile: string;
   readonly faultReachedFile: string;
   readonly receiptFaultFile: string;
@@ -37,14 +36,10 @@ product.exec(`
 `);
 const recordWire = (messages: readonly unknown[]) => product.prepare('INSERT INTO fixture_wire (body) VALUES (?)').run(JSON.stringify(messages));
 
-const tokenSecret = new TextEncoder().encode(config.tokenSecret);
-if (tokenSecret.byteLength !== 32) throw new Error('fixture tokenSecret must encode to exactly 32 bytes');
 const host = await openEmbeddedHost({
   productId: config.productId,
   path: config.dbPath,
   keepMs: 7n * 86_400_000n,
-  // The daemon goes on with its token after a restart of this process.
-  tokenSigner: createHmacTokenSigner(tokenSecret, { now: () => new Date() }),
   agentMessage: { consume: async ({ taskId, payload }) => {
     product.prepare('INSERT OR IGNORE INTO fixture_message (task_id, payload) VALUES (?, ?)').run(taskId, JSON.stringify(payload));
     return { outcome: 'accepted' };

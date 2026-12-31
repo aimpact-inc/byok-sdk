@@ -128,8 +128,8 @@ does not start when it cannot open the file.
 days at least). After that, only the outcome is left. The row of the example keeps
 the instruction until the product writes something else there.
 
-A restart also ends the access tokens of the devices, because `server.ts` sets no
-`tokenSigner`. Each device gets a new token with its key, without a new pairing.
+Device access tokens are stored as SHA-256 hashes in the same SQLite file, so a
+device keeps its token across restarts until expiry or revocation.
 
 To exercise restart readback manually, dispatch a task, stop the
 server with `Ctrl-C`, and run the same command again with the same

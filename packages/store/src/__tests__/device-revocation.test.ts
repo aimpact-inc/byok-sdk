@@ -48,6 +48,7 @@ async function rowCounts(
     'device',
     'device_presence',
     'auth_nonce',
+    'access_token',
     'device_assertion_replay',
     'proof_request_receipt',
   ] as const;
@@ -96,6 +97,8 @@ async function fixture(pool: ByokPool): Promise<Fixture> {
         minimumIntervalMs: 0,
       });
       await nonces.issue(tenantBrand, deviceId);
+      const tokenHash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(deviceId)));
+      await devices.putToken(tenantBrand, installationId(deviceId), { hash: tokenHash, expiresAt: BigInt(clock.now().getTime() + 600_000) }, BigInt(clock.now().getTime()));
       await replay.consume({
         schema: deviceAssertion.schema,
         tenantId: tenantBrand,
@@ -133,6 +136,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         device: 1,
         device_presence: 1,
         auth_nonce: 1,
+        access_token: 1,
         device_assertion_replay: 1,
         proof_request_receipt: 1,
       });
@@ -143,6 +147,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         device: 0,
         device_presence: 0,
         auth_nonce: 0,
+        access_token: 0,
         // Kept until the assertion expires, so a spent assertion stays spent.
         device_assertion_replay: 1,
         // What the device did stays true after its grant is gone.
@@ -153,12 +158,14 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         device: 1,
         device_presence: 1,
         auth_nonce: 1,
+        access_token: 1,
         device_assertion_replay: 1,
       });
       await expect(rowCounts(scope.pool, TENANT_B, 'other-tenant-device')).resolves.toMatchObject({
         device: 1,
         device_presence: 1,
         auth_nonce: 1,
+        access_token: 1,
         device_assertion_replay: 1,
       });
       await expect(devices.get(TENANT_A, 'revoked-device')).resolves.toBeUndefined();
@@ -185,6 +192,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         device: 1,
         device_presence: 1,
         auth_nonce: 1,
+        access_token: 1,
         device_assertion_replay: 1,
       });
     } finally {
@@ -290,6 +298,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         device: 0,
         device_presence: 0,
         auth_nonce: 0,
+        access_token: 0,
         device_assertion_replay: 1,
         proof_request_receipt: 1,
       });
@@ -300,6 +309,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         device: 1,
         device_presence: 1,
         auth_nonce: 1,
+        access_token: 1,
         device_assertion_replay: 1,
       });
     } finally {

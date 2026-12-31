@@ -158,7 +158,6 @@ Save this block verbatim as `_ops/p9/p9.env.template`. The owner copies it to pr
 # PlanetScale Postgres 18, dev branch byok-p9, direct port 5432, sslmode=verify-full.
 P9_H_DATABASE_URL=<H_DIRECT_DSN>
 HOST_ADMIN_TOKEN=<OPERATOR_BEARER>
-BYOK_TOKEN_SECRET_H=<H_64_LOWERCASE_HEX>
 BYOK_S3_ACCESS_KEY_ID=<BUCKET_SCOPED_ACCESS_KEY_ID>
 BYOK_S3_SECRET_ACCESS_KEY=<BUCKET_SCOPED_SECRET_ACCESS_KEY>
 CLOUDFLARE_API_TOKEN=<END_OF_WINDOW_DEPLOY_TOKEN>
@@ -186,7 +185,7 @@ The default is to create every resource fresh in C3-C10. Reuse one only after th
 | C12a | owner: in the private environment run `DATABASE_URL="$P9_H_DATABASE_URL" deploy/scripts/migrate` | Use the **window SHA's** `deploy/sql` list/checksums, not an old pinned final SQL filename. Stop on checksum or migration failure. The Bots have no tables of their own | Shared |
 | C12b | owner: the scope table command below; then in branch admin shell `REVOKE CREATE ON DATABASE postgres FROM byok_p9_h;` | `byok_p9_host.host_scope` exists; stop if revocation fails | #794 |
 | C13 | operator seat: prepare the `_ops/p9` config and check paths against the list below (non-sensitive configuration only) | `git check-ignore _ops/p9` succeeds, tracked configs unchanged | Shared |
-| C14 | owner: four `wrangler secret put` commands below, with private input | Check names only with `secret list`; stop on any error. Do not send values to seats | Shared |
+| C14 | owner: three `wrangler secret put` commands below, with private input | Check names only with `secret list`; stop on any error. Do not send values to seats | Shared |
 | C15 | owner: `bunx wrangler@4.158.0 deploy -c _ops/p9/byok-p9-h.wrangler.jsonc`; `GET /byok/capabilities` | 200, includes longpoll/batch/presigned, excludes contentproxy; BYOK_PG, HOST_CLOCK and cron bindings. Record version ID | #794 Worker |
 | C16 | owner: `bunx wrangler@4.158.0 tail byok-p9-h --format json > _ops/p9/h-tail.jsonl`; wait <=75 seconds; `POST /host/passes {}` with/without admin bearer | Cron starts without requests; at least two alarms at most `H_CLOCK_MS` apart. With bearer 200 / without bearer 401; otherwise stop | #794 clock/auth |
 | C18 | owner: W5 scope CLI below, then `POST /host/bots {"scope":"p9-scope"}` (admin); owner session token is printed once to the owner and stored privately | Scope entitlement and `host_scope` row exist, and `/host/bots` answers 200. Rerunning rotates the session token; do not paste stdout to seats | #794 5.1-5.8 |
@@ -210,7 +209,6 @@ C13 configuration checklist (operator seat prepares; owner checks account and ID
 C14 (owner enters values in the private operator terminal; if the first invocation needs to create a Worker stub, allow only the name `byok-p9-h`. Stop on failure; do not switch to a public deployment without secrets):
 
 ```sh
-bunx wrangler@4.158.0 secret put BYOK_TOKEN_SECRET -c _ops/p9/byok-p9-h.wrangler.jsonc
 bunx wrangler@4.158.0 secret put HOST_ADMIN_TOKEN -c _ops/p9/byok-p9-h.wrangler.jsonc
 bunx wrangler@4.158.0 secret put BYOK_S3_ACCESS_KEY_ID -c _ops/p9/byok-p9-h.wrangler.jsonc
 bunx wrangler@4.158.0 secret put BYOK_S3_SECRET_ACCESS_KEY -c _ops/p9/byok-p9-h.wrangler.jsonc

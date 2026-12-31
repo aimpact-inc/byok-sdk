@@ -4,6 +4,7 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/store
+//   AccessToken -> dist/stores/ports.d.ts
 //   ActivityBounds -> dist/coordination.d.ts
 //   AgentMessageDraftApplyInput -> dist/agent-message-draft.d.ts
 //   AgentMessageDraftCursor -> dist/agent-message-draft.d.ts
@@ -631,7 +632,7 @@ export type { Applied, BlobHold, Commit, Delivery, Due, ExtensionRowStore, HeldO
 export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export type { Clock, CoreStores } from './stores.js';
 export { RevocationUnfinishedError } from './stores/ports.js';
-export type { BlobContentProxy, BlobObservation, BlobReadErrorCode, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, Revocation, } from './stores/ports.js';
+export type { AccessToken, BlobContentProxy, BlobObservation, BlobReadErrorCode, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, Revocation, } from './stores/ports.js';
 export type { TruthManifestQuery, TruthRecord, TruthRecordKind } from './truth.js';
 export type { PreparedTruthWrite, TruthCommitInput, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, } from './truth/contract.js';
 // ==== @byok-sdk/store dist/maintenance-errors.d.ts ====
@@ -1429,11 +1430,11 @@ export declare class PostgresDeviceAssertionReplayAuthority implements DeviceAss
     collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
 }
 // ==== @byok-sdk/store dist/stores/devices.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
+import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import { type PresenceStore, type TenantReadiness } from '../presence.js';
 import type { Clock } from '../stores.js';
 import { type Revocation } from './ports.js';
-import type { DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult } from './ports.js';
+import type { AccessToken, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult } from './ports.js';
 import type { ByokPool } from '../pool.js';
 // support
 type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
@@ -1453,6 +1454,8 @@ export declare class PostgresDeviceDirectory implements DeviceDirectory {
     list(tenant: TenantId): Promise<readonly DeviceRecord[]>;
     readiness(tenant: TenantId, _presence: PresenceStore): Promise<TenantReadiness>;
     resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
+    putToken(tenant: TenantId, deviceId: InstallationId, token: AccessToken, now: bigint): Promise<boolean>;
+    tokenHolder(hash: Uint8Array, now: bigint): Promise<DeviceRecord | undefined>;
 }
 // ==== @byok-sdk/store dist/stores/extension-rows.d.ts ====
 import type { TenantId } from '@byok-sdk/kernel';
@@ -1624,6 +1627,10 @@ export declare class RevocationUnfinishedError extends Error {
     readonly revocation: Revocation;
     constructor(revocation: Revocation);
 }
+export interface AccessToken {
+    readonly hash: Uint8Array;
+    readonly expiresAt: bigint;
+}
 export interface DeviceDirectory {
     register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult>;
     get(tenant: TenantId, deviceId: string): Promise<DeviceRecord | undefined>;
@@ -1638,6 +1645,8 @@ export interface DeviceDirectory {
     revocations(): Promise<readonly Revocation[]>;
     forget(revocation: Revocation): Promise<void>;
     resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
+    putToken(tenant: TenantId, deviceId: InstallationId, token: AccessToken, now: bigint): Promise<boolean>;
+    tokenHolder(hash: Uint8Array, now: bigint): Promise<DeviceRecord | undefined>;
 }
 export interface PairingCodeInfo {
     readonly code: string;

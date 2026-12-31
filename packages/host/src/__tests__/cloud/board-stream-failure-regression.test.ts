@@ -22,7 +22,7 @@ async function openedStream() {
   const addListener = vi.spyOn(request.signal, 'addEventListener');
   const removeListener = vi.spyOn(request.signal, 'removeEventListener');
   const list = vi.spyOn(harness.core.board, 'list');
-  const getDevice = vi.spyOn(harness.stores.devices, 'get');
+  const getDevice = vi.spyOn(harness.stores.devices, 'tokenHolder');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const response = await harness.app.fetch(request);
   expect(response.status).toBe(200);

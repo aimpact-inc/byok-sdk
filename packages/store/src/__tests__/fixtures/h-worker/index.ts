@@ -57,19 +57,11 @@ interface ExecutionContext {
 
 interface Env extends HostEnv {
   readonly PRODUCT_LEDGER: DurableObjectNamespace;
-  /** Lowercase hex HMAC key, fixed for the run: a bearer minted at pairing must verify in every later invocation. */
-  readonly BYOK_TOKEN_SECRET: string;
 }
 
 /** How often a held poll reads again, because no news crosses invocations. */
 const REREAD_MS = 1_000;
 const FAULT_HEADER = 'x-h-fault';
-
-
-function hexBytes(hex: string): Uint8Array {
-  if (!/^(?:[0-9a-f]{2})+$/u.test(hex)) throw new Error('BYOK_TOKEN_SECRET must be lowercase hex');
-  return Uint8Array.from(hex.match(/../gu) ?? [], (byte) => Number.parseInt(byte, 16));
-}
 
 interface Counts {
   reads: number;
@@ -91,7 +83,7 @@ async function openHost(env: Env, hooks: HostHooks) {
       },
     });
   });
-  const host = await openWorkerHost(env, pool, hexBytes(env.BYOK_TOKEN_SECRET), { rereadMs: REREAD_MS, ...hooks });
+  const host = await openWorkerHost(env, pool, { rereadMs: REREAD_MS, ...hooks });
   const deliveries = host.store.deliveries.bind(host.store);
   host.store.deliveries = (...args) => {
     counts.reads += 1;

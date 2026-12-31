@@ -344,7 +344,6 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     worker = await startWranglerDev(
       H_WORKER_DIR,
       [
-        `BYOK_TOKEN_SECRET:${randomBytes(32).toString('hex')}`,
         // Port 9 (discard) refuses connections: object storage is out of scope.
         'BYOK_S3_ENDPOINT:http://127.0.0.1:9',
         'BYOK_S3_BUCKET:byok-h-worker-unused',

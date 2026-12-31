@@ -1,4 +1,4 @@
-import { App, type AppOptions, type AgentMessageConsumers, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { App, type AppOptions, type AgentMessageConsumers, Runs, createWebCrypto } from '@byok-sdk/host';
 import { type ByokPool, createByokPool } from '../../pool.js';
 import { createPostgresCoreStores } from '../../stores/core/index.js';
 import { createPostgresCloudStores } from '../../stores/index.js';
@@ -27,7 +27,7 @@ export const now = (): bigint => BigInt(Date.now());
 export const openPool = (env: HostEnv): ByokPool => createByokPool({ connectionString: env.BYOK_PG.connectionString });
 
 /** A Host for many tenants. */
-export async function openWorkerHost(env: HostEnv, pool: ByokPool, tokenSecret: Uint8Array, { agentMessage, ...options }: HostHooks = {}) {
+export async function openWorkerHost(env: HostEnv, pool: ByokPool, { agentMessage, ...options }: HostHooks = {}) {
   const crypto = createWebCrypto();
   const objectStorage = {
     endpoint: env.BYOK_S3_ENDPOINT,
@@ -48,7 +48,6 @@ export async function openWorkerHost(env: HostEnv, pool: ByokPool, tokenSecret: 
   });
   const app = new App({
     runs, core, stores, crypto, clock,
-    tokenSigner: createHmacTokenSigner(tokenSecret, clock),
     proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
     ...options,
   });

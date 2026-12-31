@@ -171,7 +171,6 @@ describe('proof-only truth routes', () => {
         proofReceiptRetention: composition.proofReceiptRetention,
         blobContentProxy: composition.blobContentProxy,
         crypto,
-        tokenSigner: { sign: async () => '', verify: async () => undefined },
         clock,
         capabilities: fullCapabilityDeclaration(1, { includeTruthRecords: true }),
       }),

@@ -3,7 +3,6 @@ import { attemptId, runId } from '@byok-sdk/kernel';
 import { BYOK_CHALLENGE_PATH, BYOK_TOKEN_PATH, createEnvelope } from '@byok-sdk/wire';
 import { BYOK_MESSAGES_PATH, DEVICE_NOT_REGISTERED_CODE, DeviceNotRegisteredResponseSchema } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
-import { createHmacTokenSigner } from '../../auth/tokens.js';
 import { type AppHarness, PRODUCT_ID, type PairedDevice, TENANT_A, claimOf, createAppHarness, grant, polled, submitRun } from './support/harness';
 
 const post = (harness: AppHarness, device: PairedDevice, ...messages: readonly unknown[]) => harness.json(BYOK_MESSAGES_PATH, {
@@ -56,8 +55,7 @@ describe('a daemon of another version', () => {
   // It renews its token after a 401 of any route, and stops at the typed 401 of the renewal.
   it('is stopped at its authentication when it is not paired here', async () => {
     const v6 = v6Bodies();
-    const signer = createHmacTokenSigner(new Uint8Array(32).fill(17), { now: () => new Date() });
-    const harness = createAppHarness({ tokenSigner: signer });
+    const harness = createAppHarness();
     const send = (path: string, body: string, headers: Record<string, string> = {}) =>
       harness.json(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
     for (const [path, body] of [[BYOK_CHALLENGE_PATH, v6.challenge], [BYOK_TOKEN_PATH, v6.token]] as const) {
@@ -65,8 +63,7 @@ describe('a daemon of another version', () => {
       expect(answer).toMatchObject({ status: 401, body: { code: DEVICE_NOT_REGISTERED_CODE } });
       expect(DeviceNotRegisteredResponseSchema.safeParse(answer.body).success).toBe(true);
     }
-    const token = await signer.sign({ deviceId: v6.pair.deviceId, tenantId: v6.pair.tenantId, productId: PRODUCT_ID }, 1_800);
-    expect(await send(BYOK_MESSAGES_PATH, v6.hello, { authorization: `Bearer ${token}` })).toEqual({ status: 401, body: { error: 'unauthorized' } });
+    expect(await send(BYOK_MESSAGES_PATH, v6.hello, { authorization: 'Bearer unregistered-opaque-token' })).toEqual({ status: 401, body: { error: 'unauthorized' } });
   });
 });
 

@@ -155,6 +155,7 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [`pair-${suffix}`, tenant, now],
   );
   await pool.query(`INSERT INTO auth_nonce (tenant_id, device_id, nonce, expires_at) VALUES ($1, $2, 'nonce', $3)`, [tenant, device, now]);
+  await pool.query(`INSERT INTO access_token (tenant_id, hash, device_id, expires_at) VALUES ($1, decode(repeat('aa', 32), 'hex'), $2, $3)`, [tenant, device, String(Date.parse(now))]);
   await pool.query(
     `INSERT INTO agent_message_draft
        (tenant_id, task_id, device_id, agent_ref, revision, text, byte_count, state, updated_at, expires_at)
