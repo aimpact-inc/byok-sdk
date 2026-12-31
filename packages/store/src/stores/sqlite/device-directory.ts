@@ -287,7 +287,7 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
         .get(tenant, deviceId);
       if (active === undefined) return false;
       db.prepare('DELETE FROM access_token WHERE expires_at <= ?').run(now);
-      db.prepare('INSERT OR REPLACE INTO access_token (hash, tenant_id, device_id, expires_at) VALUES (?, ?, ?, ?)')
+      db.prepare('INSERT INTO access_token (hash, tenant_id, device_id, expires_at) VALUES (?, ?, ?, ?)')
         .run(token.hash, tenant, deviceId, token.expiresAt);
       return true;
     }, () => {});

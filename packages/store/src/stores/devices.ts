@@ -623,10 +623,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
       );
       await client.query(
         `INSERT INTO access_token (tenant_id, hash, device_id, expires_at)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (tenant_id, hash) DO UPDATE
-           SET device_id = EXCLUDED.device_id,
-               expires_at = EXCLUDED.expires_at`,
+         VALUES ($1, $2, $3, $4)`,
         [tenant, hashParam, deviceId, token.expiresAt.toString()],
       );
       await client.query('COMMIT');

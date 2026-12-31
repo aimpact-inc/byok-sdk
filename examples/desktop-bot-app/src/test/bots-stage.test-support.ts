@@ -424,7 +424,10 @@ export class BotsStage {
     return response;
   }
 
-  /** The device has its key from before, and gets a new token for it. */
+  /**
+   * Issues a test token directly because the frozen 0.57.1 upgrade fixture carries
+   * a placeholder public key (`'A'.repeat(43)`) with no private key to sign `/byok/token`.
+   */
   async #connect(device: string): Promise<void> {
     if (this.#devices === null) throw new Error('Host store is not open');
     const token = this.#crypto.randomToken(32);

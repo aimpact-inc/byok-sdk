@@ -25,6 +25,7 @@ export function runAccessTokenConformance(factory: CloudCompositionFactory): voi
         const expiresAt = nowMs + TOKEN_TTL_MS;
 
         expect(await stores.devices.putToken(TENANT_A, installationId('token-device'), { hash, expiresAt }, nowMs)).toBe(true);
+        await expect(stores.devices.putToken(TENANT_A, installationId('token-device'), { hash, expiresAt }, nowMs)).rejects.toThrow();
         expect(await stores.devices.tokenHolder(hash, nowMs)).toEqual(registered.device);
         expect(await stores.devices.tokenHolder(hash, expiresAt - 1n)).toEqual(registered.device);
         expect(await stores.devices.tokenHolder(hash, expiresAt)).toBeUndefined();
