@@ -26,7 +26,6 @@ const SEND: Partial<Record<MessageType, Send>> = {
   'task.offer': (harness, device, offer: Payload) => submitRun(harness, device, 'gated', {
     offer: offer as never,
     home: offer.homeAccess === 'memory-reader' ? { access: 'reader', lane: lane('reader') } : { access: 'writer' },
-    ...(offer.messageEgress === undefined ? {} : { messageContext: { destinationBinding: 'conversation' } }),
   }),
   'task.steer': async (harness, device, steer) => {
     await grantAgentHome(harness, TENANT_A, device.deviceId);

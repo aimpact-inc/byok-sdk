@@ -211,11 +211,8 @@ export function messageCases(stage: Stage): void {
     await device.greet(stage.host, [...CAPABILITIES, 'agent-message-egress']);
     await stage.restart({ agentMessage });
     const messageEgress = { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 100 } as const;
-    const messageContext = { destinationBinding: 'private destination' };
     const offer = { ...OFFER, messageEgress };
-    await expect(submit(device, 'message', { offer })).rejects.toMatchObject({ code: 'coordination_input_invalid' });
-    await expect(submit(device, 'message', { messageContext })).rejects.toMatchObject({ code: 'coordination_input_invalid' });
-    await submit(device, 'message', { offer, messageContext });
+    await submit(device, 'message', { offer });
     const attempt = attemptId('message.1');
     const first = await device.poll(stage.host);
     expect(first.text).not.toContain('private destination');
@@ -239,7 +236,7 @@ export function messageCases(stage: Stage): void {
     expect((await post(said)).status).toBe(500);
     await stage.restart({ agentMessage });
     expect(await device.say(stage.host, said)).toEqual(['accepted']);
-    const input = { tenant, deviceId: device.id, taskId: attempt, context: messageContext, payload: said.payload };
+    const input = { tenant, installation: device.id, run: runId('message'), attempt, payload: said.payload };
     expect(consumed).toEqual([input, input]);
     expect(await device.say(stage.host, { ...said, id: randomUUID() }, draft(attempt, 13, 'late'))).toEqual(['duplicate', 'rejected: not_permitted']);
     expect(consumed).toHaveLength(2);
@@ -254,7 +251,7 @@ export function messageCases(stage: Stage): void {
 
     // Without a consumer the message is kept for the product.
     await stage.restart();
-    const held = await running(device, 'message-held', { offer, messageContext });
+    const held = await running(device, 'message-held', { offer });
     await device.say(stage.host, message(held));
     expect(await stage.host.runs.agentMessage(tenant, held)).toMatchObject({ disposition: { outcome: 'held', reasonCode: 'consumer_unavailable' } });
     await device.say(stage.host, complete(held));
@@ -389,7 +386,7 @@ export function messageCases(stage: Stage): void {
       follower: {
         follow: async ({ store, tenant, said, change: { attempt }, now: time }) => {
           if (said?.type !== 'task.complete') return {};
-          const { offer } = readRequest((await store.loadRequest(tenant, attempt!.run!))!);
+          const offer = readRequest((await store.loadRequest(tenant, attempt!.run!))!);
           const { home, check } = (await Home.load(store, tenant, attempt!.installation, HOME_AGENT))!;
           const row = home.afterRun(check, offer.agentRef, said.payload.agentHomeProjection, time);
           return row === null ? {} : { rows: [row] };
@@ -435,7 +432,19 @@ export function messageCases(stage: Stage): void {
     await stage.restart();
   });
 
-  it('prepares an input once, and lets go of it after its time', async () => {
+  it('prepares an input once, notifies follower.preparation atomically, and lets go of it after its time', async () => {
+    const prepCalls: Array<{ installation: string; status: string; requestId: string }> = [];
+    let isBroken = true;
+    await stage.restart({
+      follower: {
+        follow: () => ({}),
+        preparation: (_store, _tenant, installation, rb) => {
+          if (isBroken) throw new Error('not now');
+          prepCalls.push({ installation, status: rb.status, requestId: rb.requestId });
+          return [{ area: 'preparation-follow', key: rb.requestId, expected: null, body: JSON.stringify({ status: rb.status }) }];
+        },
+      },
+    });
     const device = await pair(tenantId('app-prepare'));
     const { tenant, id } = device;
     await device.greet(stage.host, [...CAPABILITIES, 'agent-input-preparation-v9']);
@@ -465,7 +474,17 @@ export function messageCases(stage: Stage): void {
     // A device that cannot do it any more still has to answer.
     await device.greet(stage.host);
     expect(await answer('limit_exceeded', 'other')).toBe(422);
+    // A thrown follower hook commits neither the readback nor its row.
+    expect(await answer('limit_exceeded')).toBe(500);
+    expect(await status()).toMatchObject([200, { status: 'pending' }]);
+    expect(await stage.host.runs.store.loadRow(tenant, 'preparation-follow', request.requestId)).toBeNull();
+    isBroken = false;
     expect([await answer('limit_exceeded'), await answer('limit_exceeded'), await answer('scope_denied')]).toEqual([200, 200, 409]);
+    expect(prepCalls).toEqual([{ installation: id, status: 'rejected', requestId: request.requestId }]);
+    expect(await stage.host.runs.store.loadRow(tenant, 'preparation-follow', request.requestId)).toEqual({
+      revision: 1,
+      value: JSON.stringify({ status: 'rejected' }),
+    });
     const readback = { status: 'rejected', reason: 'limit_exceeded', completedAt: at() };
     expect(await status()).toMatchObject([200, readback]);
     expect((await device.poll(stage.host, '?cursor=0')).body.events).toEqual([]);
@@ -601,7 +620,7 @@ export function messageCases(stage: Stage): void {
     const { tenant, id } = device;
     await device.greet(stage.host, [...CAPABILITIES, 'agent-message-egress']);
     const messageEgress = { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 100 } as const;
-    const terms = { offer: { ...OFFER, messageEgress }, messageContext: { destinationBinding: 'destination' } };
+    const terms = { offer: { ...OFFER, messageEgress } };
     const read = (attempt: string) => stage.host.cloud.agentMessageDraft.read(tenant, attempt);
     const redacted = await running(device, 'draft-redacted', terms);
     await device.say(stage.host, draft(redacted, 0, 'private draft'), complete(redacted));

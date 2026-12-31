@@ -1114,7 +1114,7 @@ export interface Reactions {
     }[];
 }
 // ==== @byok-sdk/bot-collaboration dist/rules/dream.d.ts ====
-import { type RoutineScheduleFields } from '@byok-sdk/wire';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import type { BotId } from '../ids.js';
 import type { Bot } from './bot.js';
 import { type Refusal } from './decision.js';
@@ -1776,7 +1776,7 @@ export interface ReceiptAnswer {
 export declare function receiptTurn(receipt: Receipt): TurnId | null;
 export declare function forgetReceipt(receipt: Receipt, end: TurnEnd | null, keepMs: number, now: number): Receipt | null;
 // ==== @byok-sdk/bot-collaboration dist/rules/routine.d.ts ====
-import { type RoutineScheduleFields } from '@byok-sdk/wire';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import type { BotId, ThreadId, TurnId } from '../ids.js';
 import { type Refusal } from './decision.js';
 import { type Title } from './thread.js';
@@ -2362,7 +2362,7 @@ export interface RunStart {
     readonly beside: readonly RowChange[];
     readonly exhausted: (thread: Thread) => Promise<readonly RowChange[]>;
 }
-export type RunContent = Pick<Work, 'offer' | 'messageContext'>;
+export type RunContent = Pick<Work, 'offer'>;
 export type StartOutcome =
 {
     readonly kind: 'run';

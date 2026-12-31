@@ -200,7 +200,7 @@ async function isIntroductionOutdated(ended: Ended): Promise<boolean> {
 async function offerOf({ step: { store, tenant }, running: { run } }: Ended) {
   const request = await store.loadRequest(tenant, run);
   if (request === null) throw new Error(`The run ${run} has no request`);
-  return readRequest(request).offer;
+  return readRequest(request);
 }
 
 async function beside(ended: Ended, heard: Heard | null, made: readonly Row[]): Promise<readonly RowChange[]> {

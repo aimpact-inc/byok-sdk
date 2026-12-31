@@ -1,6 +1,8 @@
 /** Work that a Bot starts by itself at planned times. */
 import { canonical } from '@byok-sdk/kernel';
-import { type RoutineScheduleFields, nextRoutineOccurrence } from '@byok-sdk/wire';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
+import { nextRoutineOccurrence } from '@byok-sdk/wire/internal';
+import { isBlankUnicode, trimUnicode } from './whitespace.js';
 import type { BotId, ThreadId, TurnId } from '../ids.js';
 import { type Refusal, Refused, UnfitError, refusalText } from './decision.js';
 import { TITLE_MAX_CHARS, type Title, toTitle } from './thread.js';
@@ -85,7 +87,7 @@ export type RoutineEdit =
 
 /** @throws {UnfitError} for a prompt that is blank or too long. */
 export function toPrompt(value: string): Prompt {
-  if (value.trim() === '' || [...value].length > PROMPT_MAX_CHARS) {
+  if (isBlankUnicode(value) || [...value].length > PROMPT_MAX_CHARS) {
     throw new UnfitError(`the prompt of a routine has 1 to ${PROMPT_MAX_CHARS} characters and is not blank`);
   }
   return value as Prompt;
@@ -93,7 +95,7 @@ export function toPrompt(value: string): Prompt {
 
 /** The first line, as far as it fits. */
 export function titleOfPrompt(prompt: Prompt): Title {
-  const [line = ''] = prompt.trim().split(/\r?\n/, 1);
+  const [line = ''] = trimUnicode(prompt).split(/\r?\n/, 1);
   return toTitle([...line].slice(0, TITLE_MAX_CHARS).join(''));
 }
 

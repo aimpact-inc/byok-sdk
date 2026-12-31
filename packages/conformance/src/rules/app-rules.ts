@@ -515,12 +515,12 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       // A template names its routine and no attempt, so each start and each retry sends the same ciphertext.
       const offer = { ...sealedOffer(), routineRef: { routineId: 'daily', definitionVersion: 1, notAfter: '2030-01-01T00:00:00.000Z' } };
       const daily = Schedule.of({ hour: 9, minute: 0, tz: 'Asia/Shanghai' });
-      const first = daily.next(now());
+      const first = daily.next(now())!;
       await host.store.writeRows(tenant, { rows: [{ area: ROUTINES, key: 'daily', expected: null, body: JSON.stringify(daily), wake: first }] });
       const tick = async () => {
         for (const { tenantId: owner, key, at: planned } of await host.store.wakingRows(ROUTINES, now())) {
           const { revision, value } = (await host.store.loadRow(owner, ROUTINES, key))!;
-          const next = Schedule.of(JSON.parse(value)).next(now());
+          const next = Schedule.of(JSON.parse(value)).next(now())!;
           const planning = work(device, `${key}-${planned}`, { offer, retry: { delays: [1_000n], failures: true } });
           await host.runs.apply(owner, { kind: 'submit', work: planning }, now(), () => ({
             rows: [{ area: ROUTINES, key, expected: revision, body: value, wake: next }],

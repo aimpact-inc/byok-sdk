@@ -221,7 +221,6 @@ export const MESSAGE_WORK = {
     },
     messageEgress: { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 64 },
   },
-  messageContext: { destinationBinding: 'conversation' },
 } satisfies Partial<Work>;
 
 export const messageOf = (taskId: string, body = 'hello', more: Partial<AgentMessagePublishPlainPayload> = {}) => createEnvelope('agent.message.publish', {

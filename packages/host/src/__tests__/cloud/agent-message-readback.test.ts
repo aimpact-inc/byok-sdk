@@ -84,10 +84,9 @@ describe('the message of an agent to the product', () => {
   });
 
   it('is stored and answered as the device sent it, also when the consumer changes what it was given', async () => {
-    const { harness, device } = await setup(async ({ payload, context }) => {
+    const { harness, device } = await setup(async ({ payload }) => {
       payload.contentHash = payload.contentHash.slice('sha256:'.length);
       payload.agentRef.agentId = 'other';
-      context.destinationBinding = 'other';
       return { outcome: 'accepted' };
     });
     const task = await runningRun(harness, device, 'changed', MESSAGE_WORK);
@@ -162,7 +161,7 @@ describe('the message of an agent to the product', () => {
     ] as const;
     expect(await say(harness, device, messageOf(tasks[1]))).toEqual(['rejected: not_permitted']);
     expect(await say(harness, device, messageOf(tasks[0]), messageOf(tasks[1], 'hello', { agentRef: other }))).toEqual(['accepted', 'accepted']);
-    expect(consumed.mock.calls.map(([{ taskId }]) => taskId)).toEqual([...tasks]);
+    expect(consumed.mock.calls.map(([{ attempt }]) => attempt)).toEqual([...tasks]);
     expect((await decisions(harness, device)).map(({ task_id }) => task_id)).toEqual([...tasks]);
   });
 });

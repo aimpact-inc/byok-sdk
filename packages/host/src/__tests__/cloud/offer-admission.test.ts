@@ -48,11 +48,9 @@ describe('an offer', () => {
     expect(await polled(harness, device)).toEqual([]);
   });
 
-  it('asks for a message exactly when the product says where it goes', async () => {
-    const { offer: { messageEgress }, messageContext } = MESSAGE_WORK;
-    await expectRefusal({ ...OFFER, messageEgress }, { code: 'coordination_input_invalid' });
-    await expectRefusal(OFFER, { code: 'coordination_input_invalid' }, { messageContext });
-    await submit({ ...OFFER, messageEgress }, { messageContext });
+  it('admits an offer with messageEgress directly without messageContext', async () => {
+    const { offer: { messageEgress } } = MESSAGE_WORK;
+    await submit({ ...OFFER, messageEgress });
     expect((await polled(harness, device)).map(({ payload }) => payload)).toEqual([{ ...OFFER, messageEgress }]);
   });
 });

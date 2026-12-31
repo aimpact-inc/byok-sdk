@@ -6,7 +6,8 @@
  * off clears the next time and keeps the last night, so turning it on again, or changing the time, in the same
  * night never starts a second turn for that night.
  */
-import { type RoutineScheduleFields, nextRoutineOccurrence } from '@byok-sdk/wire';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
+import { nextRoutineOccurrence } from '@byok-sdk/wire/internal';
 import type { BotId, TurnId } from '../ids.js';
 import type { Bot } from './bot.js';
 import { type Refusal, Refused, refusalText } from './decision.js';

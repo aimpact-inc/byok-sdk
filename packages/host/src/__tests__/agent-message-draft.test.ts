@@ -37,8 +37,7 @@ async function offered(): Promise<void> {
     egressPolicy: { policyRevision: '1', activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262144 },
       reliable: { maxPendingEventsPerAgent: 10, maxPendingBytesPerAgent: 4096, maxPendingBytesPerTenant: 8192 },
       transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' } },
-    messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 16 }, terminalProjection: { mode: 'none' } },
-    messageContext: { destinationBinding: 'chat' } });
+    messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 16 }, terminalProjection: { mode: 'none' } } });
 }
 
 beforeEach(async () => {

@@ -62,7 +62,6 @@
 //   RouteClass -> dist/router/registry.d.ts
 //   RouteDescriptor -> dist/router/registry.d.ts
 //   RouteMethod -> dist/router/registry.d.ts
-//   RunRequest -> dist/runs/work.d.ts
 //   Runs -> dist/runs/runs.d.ts
 //   Schedule -> dist/schedule.d.ts
 //   ScheduleUnfitError -> dist/schedule.d.ts
@@ -752,7 +751,7 @@ export { SteerNotTakenError, SteerReusedError } from './runs/steers.js';
 export type { SteerPayload, SteerRefusal, SteerRejection } from './runs/steers.js';
 export type { DeviceTerminal } from './runs/terminal.js';
 export { readRequest } from './runs/work.js';
-export type { RunRequest, Work } from './runs/work.js';
+export type { Work } from './runs/work.js';
 export { Schedule, ScheduleUnfitError } from './schedule.js';
 export { HostMcpTaskAssertionError } from './task-assertion.js';
 export type { HostMcpTaskAssertionErrorCode, VerifyHostMcpTaskAssertionInput } from './task-assertion.js';
@@ -874,8 +873,8 @@ export interface RouteDescriptor {
     readonly class: RouteClass;
 }
 // ==== @byok-sdk/host dist/runs/agent-messages.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessagePublishPlainPayload, type AgentMessagePublishSealedPayload, type AgentMessageServerContext } from '@byok-sdk/wire';
+import type { AttemptId, InstallationId, RunId, TenantId } from '@byok-sdk/kernel';
+import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessagePublishPlainPayload, type AgentMessagePublishSealedPayload } from '@byok-sdk/wire';
 import type { InboundRefusalReason } from '../refusals.js';
 export interface AgentMessageDecision {
     readonly outcome: 'accepted' | 'held' | 'refused';
@@ -883,9 +882,9 @@ export interface AgentMessageDecision {
 }
 export interface AgentMessageInput<Payload> {
     readonly tenant: TenantId;
-    readonly deviceId: string;
-    readonly taskId: string;
-    readonly context: AgentMessageServerContext;
+    readonly installation: InstallationId;
+    readonly run: RunId;
+    readonly attempt: AttemptId;
     readonly payload: Payload;
 }
 export interface AgentMessageConsumers {
@@ -895,7 +894,6 @@ export interface AgentMessageConsumers {
 export interface AgentMessage {
     readonly payload: AgentMessagePublishPayload;
     readonly disposition?: AgentMessageDispositionPayload;
-    readonly decidedAt?: string;
 }
 export declare class AgentMessageRefusedError extends Error {
     readonly reason: InboundRefusalReason;
@@ -993,6 +991,7 @@ export interface Followed {
 export interface Follower {
     follow(step: Followed): Added | Promise<Added>;
     home?(store: RunStore, tenant: TenantId, home: Home, now: bigint): readonly RowChange[] | Promise<readonly RowChange[]>;
+    preparation?(store: RunStore, tenant: TenantId, installation: InstallationId, readback: InputPreparationReadback, now: bigint): readonly RowChange[] | Promise<readonly RowChange[]>;
 }
 export type Step = {
     readonly kind: 'submit';
@@ -1098,23 +1097,18 @@ export interface DeviceTerminal {
 }
 // ==== @byok-sdk/host dist/runs/work.d.ts ====
 import { type Home, type InstallationId, type Retry, type RunId } from '@byok-sdk/kernel';
-import { type AgentMessageServerContext, type HostOfferPlainPayload, type HostOfferSealedPayload, type TaskOfferPayload } from '@byok-sdk/wire';
+import { type HostOfferPlainPayload, type HostOfferSealedPayload, type TaskOfferPayload } from '@byok-sdk/wire';
 export interface Work {
     readonly run: RunId;
     readonly installation: InstallationId;
     readonly offer: HostOfferPlainPayload | HostOfferSealedPayload;
-    readonly messageContext?: AgentMessageServerContext;
     readonly home: Home;
     readonly wait: bigint;
     readonly retry: Retry;
 }
-export interface RunRequest {
-    readonly offer: TaskOfferPayload;
-    readonly messageContext?: AgentMessageServerContext;
-}
-export declare function readRequest(request: string): RunRequest;
+export declare function readRequest(request: string): TaskOfferPayload;
 // ==== @byok-sdk/host dist/schedule.d.ts ====
-import { type RoutineScheduleFields } from '@byok-sdk/wire';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
 export declare class ScheduleUnfitError extends Error {
     constructor(message: string);
 }
@@ -1123,7 +1117,7 @@ export declare class Schedule {
     readonly fields: RoutineScheduleFields;
     private constructor();
     static of(fields: RoutineScheduleFields): Schedule;
-    next(now: bigint): bigint;
+    next(now: bigint): bigint | null;
     local(at: bigint): string;
     toJSON(): RoutineScheduleFields;
 }

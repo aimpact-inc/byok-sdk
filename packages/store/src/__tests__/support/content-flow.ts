@@ -79,7 +79,6 @@ export async function pairContentDevice(host: Host, tenant: TenantId, deviceName
 export function submit(host: ContentHost, device: Device, run: string, offer: Parameters<Host['runs']['submit']>[1]['offer']) {
   return host.runs.submit(device.tenant, {
     run: runId(run), installation: device.id, offer, home: { access: 'writer' }, wait: BigInt(DAY), retry: NO_RETRY,
-    ...('messageEgress' in offer ? { messageContext: { destinationBinding: 'conversation', freshnessCursor: 'turn-1' } } : {}),
   }, BigInt(host.clock.now().getTime()));
 }
 

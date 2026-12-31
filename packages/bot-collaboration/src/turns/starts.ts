@@ -166,7 +166,6 @@ export class Starts {
       exhausted: async before => isDream(turn) ? [] : blockedMessage(this.#bots.store, tenant, before, turn, 'budget_exhausted', Number(now)),
     }, plan => ({
       offer: makeOffer(frozen, { plan, earlier: context.earlier, message: message.text(request, plan.kind === 'fresh'), images: turnImages(turn) }, envelope),
-      ...(egress ? { messageContext: egress.context } : {}),
     }), now);
     return started.kind === 'waits' ? roomOf(started.full, thread.bot, place.device) : null;
   }

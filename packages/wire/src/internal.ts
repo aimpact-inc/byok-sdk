@@ -147,6 +147,7 @@ export {
 } from './messages-task-terminal.js';
 export { DAEMON_TO_SERVER_TYPES, MESSAGE_TYPES } from './messages.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
+export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export {
   isSealedTaskPlainOutput,
   sealedPayloadPaddedLength,

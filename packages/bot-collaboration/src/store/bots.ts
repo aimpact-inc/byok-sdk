@@ -86,7 +86,7 @@ export interface RunStart {
 }
 
 /** The content of a run. */
-export type RunContent = Pick<Work, 'offer' | 'messageContext'>;
+export type RunContent = Pick<Work, 'offer'>;
 
 export type StartOutcome =
   /** The run of this call exists. */

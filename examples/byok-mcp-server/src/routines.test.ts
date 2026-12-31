@@ -1,5 +1,5 @@
 import { attemptId } from '@byok-sdk/kernel';
-import { nextRoutineOccurrence } from '@byok-sdk/wire';
+import { Schedule } from '@byok-sdk/host';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import type { KeySpec } from './index';
@@ -32,7 +32,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   // The Host took the clock when it opened, so it still sees the real time.
   const clock = Date.now; const now = clock(); vi.setSystemTime(now);
   const due = async (time: number) => { vi.setSystemTime(time); expect(await routines.advance(BigInt(time))).toEqual([]); };
-  const firstAt = nextRoutineOccurrence(schedule, now - 1)!;
+  const firstAt = Number(Schedule.of(schedule).next(BigInt(now - 1))!);
   const args = { localId: 'daily-report', schedule, task: { runtime: 'pi', instruction: 'Write the daily report.', resultSchema } };
 
   const created = await call(client, 'byok_routine_create', args);
@@ -58,7 +58,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
     session: { mode: 'fresh' }, egressPolicy: expect.any(Object),
     terminalProjection: { mode: 'result-document', contract: 'byok-mcp-routine-v1', schema: resultSchema } });
   await adapter.sessionList[0]!.finish({ text: 'Report sent.' });
-  const secondAt = nextRoutineOccurrence(schedule, firstAt + 1)!;
+  const secondAt = Number(Schedule.of(schedule).next(BigInt(firstAt + 1))!);
   await vi.waitFor(async () => {
     expect((await call(client, 'byok_routine_list')).value.routines[0]).toEqual({ routineId, lifecycle: 'active',
       nextAt: new Date(secondAt).toISOString(), localId: 'daily-report', createdAt, schedule, runtime: 'pi',

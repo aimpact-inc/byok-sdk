@@ -123,7 +123,6 @@ export function runAgentMessageDraftConformance(name: string, factory: AgentMess
         run: runId('drafted'),
         installation: device.id,
         offer: { ...OFFER, messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 100 } },
-        messageContext: { destinationBinding: 'chat' },
         home: { access: 'writer' },
         wait: BigInt(DAY),
         retry: NO_RETRY,

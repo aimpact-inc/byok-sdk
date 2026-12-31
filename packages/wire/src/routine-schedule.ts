@@ -22,19 +22,16 @@ export interface RoutineSchedule {
  */
 export const ROUTINE_HORIZON_MS = 368 * 86_400_000;
 /**
- * Supported `now`: [2000-01-01T00:00Z, 2200-01-01T00:00Z). Before 1972 some
- * zones have second-level offsets (Africa/Monrovia); past 2200 tz rules are
- * projections. Date and Intl themselves cover ±8.64e15 ms.
+ * Maximum epoch ms accepted by JS `Date` and `Intl.DateTimeFormat`.
  */
-export const ROUTINE_MIN_NOW = Date.UTC(2000, 0, 1);
-export const ROUTINE_MAX_NOW = Date.UTC(2200, 0, 1);
+export const ROUTINE_MAX_DATE_MS = 8_640_000_000_000_000;
 export type RoutineScheduleIssueCode = 'schedule_invalid' | 'schedule_unreachable' | 'schedule_beyond_horizon' | 'tz_invalid';
 export type RoutineScheduleCheck = { readonly ok: true } | { readonly ok: false; readonly code: RoutineScheduleIssueCode; readonly message: string };
 
 const KEYS = new Set(['minute', 'hour', 'daysOfWeek', 'dayOfMonth', 'month', 'tz']);
 /** Days in each month of a common year; February 29 is handled apart. */
 const COMMON_YEAR_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const TZ_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
+const TZ_NAME = /^[A-Za-z][\w+-]*(?:\/[\w+-]+)*$/;
 const DAY_MS = 86_400_000;
 /** Date.getUTCDay() index (0 = Sunday) to the schedule's day name. */
 const UTC_DAY_NAME: readonly RoutineDayOfWeek[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -69,7 +66,11 @@ function formatter(tz: string): Intl.DateTimeFormat {
 
 function checkTz(tz: unknown): string {
   if (typeof tz !== 'string' || !TZ_NAME.test(tz)) throw new ScheduleError('tz_invalid', `${JSON.stringify(tz)} is not an IANA zone name`);
-  try { formatter(tz); } catch { throw new ScheduleError('tz_invalid', `"${tz}" is not a known IANA zone`); }
+  try {
+    // Etc/Unknown and Factory stand for no zone.
+    if (/^(etc\/unknown|factory)$/i.test(tz)) throw 0;
+    formatter(tz);
+  } catch { throw new ScheduleError('tz_invalid', `"${tz}" is not a known IANA zone`); }
   return tz;
 }
 
@@ -77,19 +78,18 @@ function parse(schedule: RoutineSchedule): Parsed {
   if (schedule === null || typeof schedule !== 'object' || Array.isArray(schedule)) throw invalid('schedule must be an object');
   for (const key of Object.keys(schedule)) if (!KEYS.has(key)) throw invalid(`unknown field ${key}`);
   const p: Parsed = { minute: integer(schedule.minute, 'minute', 0, 59), hour: integer(schedule.hour, 'hour', 0, 23), tz: checkTz(schedule.tz) };
-  const s = schedule as { daysOfWeek?: unknown; dayOfMonth?: unknown; month?: unknown };
-  if (s.daysOfWeek !== undefined && s.dayOfMonth !== undefined) throw invalid('daysOfWeek and dayOfMonth cannot both appear');
-  if (s.month !== undefined && s.dayOfMonth === undefined) throw invalid('month needs dayOfMonth');
-  if (s.daysOfWeek !== undefined) {
-    if (!Array.isArray(s.daysOfWeek) || s.daysOfWeek.length < 1 || s.daysOfWeek.length > 7) throw invalid('daysOfWeek must list 1-7 days');
-    for (const d of s.daysOfWeek) if (!(ROUTINE_DAYS_OF_WEEK as readonly unknown[]).includes(d)) throw invalid(`unknown day ${JSON.stringify(d)}`);
-    p.days = new Set(s.daysOfWeek as RoutineDayOfWeek[]);
-    if (p.days.size !== s.daysOfWeek.length) throw invalid('daysOfWeek repeats a day');
+  if (schedule.daysOfWeek !== undefined && schedule.dayOfMonth !== undefined) throw invalid('daysOfWeek and dayOfMonth cannot both appear');
+  if (schedule.month !== undefined && schedule.dayOfMonth === undefined) throw invalid('month needs dayOfMonth');
+  if (schedule.daysOfWeek !== undefined) {
+    if (!Array.isArray(schedule.daysOfWeek) || schedule.daysOfWeek.length < 1 || schedule.daysOfWeek.length > 7) throw invalid('daysOfWeek must list 1-7 days');
+    for (const d of schedule.daysOfWeek) if (!(ROUTINE_DAYS_OF_WEEK as readonly unknown[]).includes(d)) throw invalid(`unknown day ${JSON.stringify(d)}`);
+    p.days = new Set(schedule.daysOfWeek);
+    if (p.days.size !== schedule.daysOfWeek.length) throw invalid('daysOfWeek repeats a day');
   }
-  if (s.dayOfMonth !== undefined) {
-    p.dayOfMonth = integer(s.dayOfMonth, 'dayOfMonth', 1, 31);
-    if (s.month !== undefined) {
-      p.month = integer(s.month, 'month', 1, 12);
+  if (schedule.dayOfMonth !== undefined) {
+    p.dayOfMonth = integer(schedule.dayOfMonth, 'dayOfMonth', 1, 31);
+    if (schedule.month !== undefined) {
+      p.month = integer(schedule.month, 'month', 1, 12);
       if (p.month === 2 && p.dayOfMonth === 29) {
         throw new ScheduleError('schedule_beyond_horizon', 'February 29 exists only in leap years; the next one can be up to 8 years away, beyond the 368-day horizon');
       }
@@ -112,26 +112,23 @@ export function checkRoutineSchedule(schedule: RoutineSchedule): RoutineSchedule
 /** Local wall-clock fields of an instant, written as a UTC epoch ("local as UTC"). */
 function localAsUtc(tz: string, instant: number): number {
   const p: Record<string, number> = {};
-  for (const part of formatter(tz).formatToParts(instant)) if (part.type !== 'literal') p[part.type] = Number(part.value);
+  for (const part of formatter(tz).formatToParts(instant)) if (part.type !== 'literal') p[part.type] = +part.value;
   return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!);
 }
-const offsetAt = (tz: string, instant: number) => localAsUtc(tz, instant) - Math.floor(instant / 1000) * 1000;
-
-/**
- * Local wall time to instant, as Temporal `disambiguation: 'compatible'`:
- * a repeated time takes the earlier instant; a skipped time moves later by
- * the length of the gap.
- */
-function resolve(tz: string, local: number): { instant: number; shifted: boolean } {
-  const before = offsetAt(tz, local - DAY_MS);
-  const offsets = new Set([before, offsetAt(tz, local), offsetAt(tz, local + DAY_MS)]);
-  const valid = [...offsets].map(o => local - o).filter(i => offsetAt(tz, i) === local - i);
-  return valid.length ? { instant: Math.min(...valid), shifted: false } : { instant: local - before, shifted: true };
+const offsetAt = (tz: string, t: number) => Math.abs(t) <= ROUTINE_MAX_DATE_MS ? localAsUtc(tz, t) - Math.floor(t / 1000) * 1000 : null;
+function resolve(tz: string, local: number): { instant: number; shifted: boolean } | null {
+  const cur = offsetAt(tz, local);
+  if (cur === null) return null;
+  const before = offsetAt(tz, local - DAY_MS) ?? cur;
+  const valid = [...new Set([before, cur, offsetAt(tz, local + DAY_MS) ?? cur])]
+    .map(o => local - o).filter(i => offsetAt(tz, i) === local - i);
+  if (valid.length) return { instant: Math.min(...valid), shifted: false };
+  return Math.abs(local - before) <= ROUTINE_MAX_DATE_MS ? { instant: local - before, shifted: true } : null;
 }
 
-function matchesDate(p: Parsed, y: number, m: number, d: number): boolean {
-  if (p.days) return p.days.has(UTC_DAY_NAME[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]!);
-  if (p.dayOfMonth !== undefined) return d === p.dayOfMonth && (p.month === undefined || m === p.month);
+function matchesDate(p: Parsed, day: Date): boolean {
+  if (p.days) return p.days.has(UTC_DAY_NAME[day.getUTCDay()]!);
+  if (p.dayOfMonth !== undefined) return day.getUTCDate() === p.dayOfMonth && (p.month === undefined || day.getUTCMonth() + 1 === p.month);
   return true;
 }
 
@@ -146,25 +143,21 @@ function matchesDate(p: Parsed, y: number, m: number, d: number): boolean {
  * later local time never resolves earlier. Assumes a gap is at most one day.
  */
 export function nextRoutineOccurrence(schedule: RoutineSchedule, now: number): number | null {
-  if (!Number.isSafeInteger(now) || now < ROUTINE_MIN_NOW || now >= ROUTINE_MAX_NOW) {
-    throw new RangeError('now must be a safe integer epoch ms in [2000-01-01, 2200-01-01)');
-  }
   let p: Parsed;
   try { p = parse(schedule); } catch (error) {
     if (error instanceof ScheduleError) throw new RoutineScheduleError(error.message);
     throw error;
   }
-  const start = localAsUtc(p.tz, now);
-  const day0 = Date.UTC(new Date(start).getUTCFullYear(), new Date(start).getUTCMonth(), new Date(start).getUTCDate());
+  if (!Number.isSafeInteger(now) || now < 0 || now > ROUTINE_MAX_DATE_MS) return null;
+  const day0 = Math.floor(localAsUtc(p.tz, now) / DAY_MS) * DAY_MS;
   let best = Infinity;
   for (let k = -1; k <= 368; k += 1) {
-    const day = new Date(day0 + k * DAY_MS);
-    const y = day.getUTCFullYear(), m = day.getUTCMonth() + 1, d = day.getUTCDate();
-    if (!matchesDate(p, y, m, d)) continue;
-    const { instant, shifted } = resolve(p.tz, Date.UTC(y, m - 1, d, p.hour, p.minute));
-    if (instant <= now) continue;
-    best = Math.min(best, instant);
-    if (!shifted) break; // a later local time can never resolve earlier than an unshifted one
+    const ms = day0 + k * DAY_MS;
+    if (Math.abs(ms) > ROUTINE_MAX_DATE_MS || !matchesDate(p, new Date(ms))) continue;
+    const found = resolve(p.tz, ms + p.hour * 3_600_000 + p.minute * 60_000);
+    if (!found || found.instant <= now) continue;
+    best = Math.min(best, found.instant);
+    if (!found.shifted) break;
   }
   return best - now <= ROUTINE_HORIZON_MS ? best : null;
 }

@@ -18,16 +18,15 @@ import { KEEP_MS, startRealServer } from './fixtures/real-server';
 import { reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 
 const attemptOf = (run: string) => firstAttempt(runId(run));
-const conversationTurn = (freshnessCursor: string) => ({
+const conversationTurn = (_freshnessCursor: string) => ({
   offer: { messageEgress: { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 1024 } },
-  messageContext: { destinationBinding: 'conversation', freshnessCursor },
 } as const);
 
 it('runs two recurring executions through real HTTP and TaskRunner with distinct fresh sessions', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-execution-submit-integration-'));
   const accepted: Array<{ taskId: string; payload: AgentMessagePublishPlainPayload }> = [];
   const real = await startRealServer({ productId: 'execution-submit-integration', longPollHoldMs: 50,
-    agentMessage: { consume: async ({ taskId, payload }) => { accepted.push({ taskId, payload }); return { outcome: 'accepted' }; } } });
+    agentMessage: { consume: async ({ attempt, payload }) => { accepted.push({ taskId: attempt, payload }); return { outcome: 'accepted' }; } } });
   const sdk = real.host;
   const adapter = new StubRuntimeAdapter('pi');
   const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
@@ -80,8 +79,8 @@ it.each(['document', 'missing', 'invalid'] as const)('persists strict fresh Summ
   const messages: string[] = [];
   const options = { productId: 'summary-integration', longPollHoldMs: 50,
     path: path.join(root, 'host.sqlite'),
-    agentMessage: { consume: async ({ taskId }: { taskId: string }) => {
-      messages.push(taskId); return { outcome: 'accepted' as const };
+    agentMessage: { consume: async ({ attempt }: { attempt: string }) => {
+      messages.push(attempt); return { outcome: 'accepted' as const };
     } } };
   const real = await startRealServer(options);
   let sdk: EmbeddedHost = real.host;

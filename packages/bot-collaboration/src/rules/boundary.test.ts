@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 const here = new URL('./', import.meta.url);
 /** `../ids.js` has the names of the rows. A test can also import vitest. */
-const allowed = /^(@byok-sdk\/(wire|kernel)|\.\.\/ids\.js|\.\/[a-z-]+\.js)$/;
+const allowed = /^(@byok-sdk\/(wire(\/internal)?|kernel)|\.\.\/ids\.js|\.\/[a-z-]+\.js)$/;
 
 it('the rules import only wire, kernel, the ids and themselves', () => {
   const files = readdirSync(here).filter(file => file.endsWith('.ts') && !file.endsWith('.test.ts'));
