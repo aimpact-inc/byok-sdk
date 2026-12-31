@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import {
   type ServiceDefinition,
   type Service,
@@ -39,7 +39,7 @@ export const INSTALL_ROOT_FLAG = '--install-root';
  * see `lifecycle/create-service-lifecycle.ts`'s doc comment for why this
  * module family never resolves it itself.
  */
-export function cliServiceDefinition(config: DaemonConfig, configPath: string, rest: string[]): ServiceDefinition {
+export function cliServiceDefinition(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, configPath: string, rest: string[]): ServiceDefinition {
   const winswBin = argValue(rest, '--winsw-bin');
   const installDir = argValue(rest, '--winsw-install-dir');
   return agentServiceDefinition({
@@ -58,7 +58,7 @@ export function cliServiceDefinition(config: DaemonConfig, configPath: string, r
  * built from `installRoot` when given (install) or from the record.
  */
 export async function cliServiceInstallation(
-  config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps, installRoot?: string,
+  config: DeviceEngineOptions, configPath: string, rest: string[], deps: ServiceCommandDeps, installRoot?: string,
 ): Promise<ServiceInstallation | undefined> {
   if (deps.installation) return deps.installation;
   const root = installRoot ?? (await readServiceInstallationRecord(resolveStoreDir(config)))?.installRoot;
@@ -76,13 +76,13 @@ export async function cliServiceInstallation(
 }
 
 /** A store with a payload installation is served by that installation's lifecycle, whose program runs `current`. */
-async function buildLifecycle(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps): Promise<Service> {
+async function buildLifecycle(config: DeviceEngineOptions, configPath: string, rest: string[], deps: ServiceCommandDeps): Promise<Service> {
   if (deps.lifecycle) return deps.lifecycle;
   const installation = await cliServiceInstallation(config, configPath, rest, deps);
   return installation?.lifecycle ?? createService(cliServiceDefinition(config, configPath, rest));
 }
 
-function serviceNameFor(config: DaemonConfig, rest: string[]): string {
+function serviceNameFor(config: DeviceEngineOptions, rest: string[]): string {
   return argValue(rest, '--name') ?? config.productId;
 }
 
@@ -95,7 +95,7 @@ function serviceNameFor(config: DaemonConfig, rest: string[]): string {
  * executable — Decision-6: this SDK never bundles/downloads it itself; see
  * `templates/service/winsw/README.md`).
  */
-export async function runInstallCommand(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
+export async function runInstallCommand(config: DeviceEngineOptions, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const installOpts = hasFlag(rest, REPLACE_UNMARKED_FLAG) ? { replaceUnmarked: true } : {};
   const payload = argValue(rest, PAYLOAD_FLAG);
@@ -121,7 +121,7 @@ export async function runInstallCommand(config: DaemonConfig, configPath: string
 }
 
 /** Stops (if running) and fully removes the service registration + generated definition file. Safe to call when not installed. */
-export async function runUninstallCommand(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
+export async function runUninstallCommand(config: DeviceEngineOptions, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const installation = deps.lifecycle ? undefined : await cliServiceInstallation(config, configPath, rest, deps);
   let kept: number;
@@ -145,7 +145,7 @@ export async function runUninstallCommand(config: DaemonConfig, configPath: stri
 }
 
 /** Starts an already-installed service (named so it never collides with the existing `start`, which runs the daemon in the foreground — see `byok-agent.ts`'s header comment). */
-export async function runServiceStartCommand(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
+export async function runServiceStartCommand(config: DeviceEngineOptions, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const lifecycle = await buildLifecycle(config, configPath, rest, deps);
   await lifecycle.start();
@@ -153,7 +153,7 @@ export async function runServiceStartCommand(config: DaemonConfig, configPath: s
 }
 
 /** Stops a running service without uninstalling it. */
-export async function runServiceStopCommand(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
+export async function runServiceStopCommand(config: DeviceEngineOptions, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const lifecycle = await buildLifecycle(config, configPath, rest, deps);
   await lifecycle.stop();
@@ -161,7 +161,7 @@ export async function runServiceStopCommand(config: DaemonConfig, configPath: st
 }
 
 /** Reports installed/running state straight from the platform's own service manager. */
-export async function runServiceStatusCommand(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
+export async function runServiceStatusCommand(config: DeviceEngineOptions, configPath: string, rest: string[], deps: ServiceCommandDeps = {}): Promise<void> {
   const log = deps.log ?? ((line: string) => console.log(line));
   const lifecycle = await buildLifecycle(config, configPath, rest, deps);
   const status = await lifecycle.status();

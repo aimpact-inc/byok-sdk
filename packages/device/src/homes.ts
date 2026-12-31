@@ -63,8 +63,6 @@ const UNKNOWN_TENANT_MARK = 'unknown';
 const TENANT_MARK_CHARS = 32;
 const TENANT_HOME_DIRS = [AGENT_HOME_DIRECTORY, STATE_DIRECTORY, READERS_DIRECTORY] as const;
 
-/** Windows programs fail below 260 chars once reader run dirs add ~90 chars. */
-const WINDOWS_MAX_ROOT_UTF16 = 160;
 const INITIAL_RECOVERY_RETRY_MS = 1_000;
 const MAX_RECOVERY_RETRY_MS = 60_000;
 
@@ -427,6 +425,13 @@ function mapHomeError(error: unknown): HomeError {
  * The locked storage root of a device. Workers of its previous run may still
  * be alive until {@link DeviceRoot.recover} returns {@link Homes}.
  */
+const rootOwnerLeases = new WeakMap<DeviceRoot, DaemonOwnerLease>();
+
+/** Internal seam allowing `openDevice` to share `DeviceRoot`'s owner lease with the engine. */
+export function borrowDeviceRootOwnerLease(root: DeviceRoot): DaemonOwnerLease | undefined {
+  return rootOwnerLeases.get(root);
+}
+
 export class DeviceRoot {
   readonly #state: RootState;
   #recovered = false;
@@ -443,15 +448,9 @@ export class DeviceRoot {
     if (!path.isAbsolute(rootPath)) {
       throw new HomeError('io', 'DeviceRoot path must be absolute');
     }
-    const platform = options.platform ?? process.platform;
+    // Deviation from byok_device::home::LONGEST_ROOT (160): allow Windows LongPathsEnabled=1 stores >260 chars (#1030, 0.57.1 compat).
     await fs.mkdir(rootPath, { recursive: true, mode: 0o700 });
     const canonicalRoot = await fs.realpath(rootPath);
-    if (platform === 'win32' && canonicalRoot.length > WINDOWS_MAX_ROOT_UTF16) {
-      throw new HomeError(
-        'io',
-        `its path has more than ${WINDOWS_MAX_ROOT_UTF16} characters, so programs could not open what agents write below it`,
-      );
-    }
     let ownerLease: DaemonOwnerLease;
     try {
       ownerLease = await acquireDaemonOwner(canonicalRoot, options.role ?? 'daemon');
@@ -463,7 +462,7 @@ export class DeviceRoot {
       hostStorageRoot: canonicalRoot,
       leaseManager: new AgentHomeLeaseManager(),
     });
-    return new DeviceRoot({
+    const root = new DeviceRoot({
       path: canonicalRoot,
       ownerLease,
       ledger,
@@ -482,6 +481,8 @@ export class DeviceRoot {
       closed: false,
       tenantQueue: Promise.resolve(),
     });
+    rootOwnerLeases.set(root, ownerLease);
+    return root;
   }
 
   static resolveLayout(options: HostLayoutOptions): HostLayout {

@@ -1,8 +1,5 @@
-import type {
-  RuntimeAdapterDescriptor,
-  RuntimeOperationStartInput,
-  Session,
-} from '@byok-sdk/runtime';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { RuntimeAdapterDescriptor, DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';

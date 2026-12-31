@@ -14,17 +14,26 @@ import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failur
 import type { AgentEvent, TaskFailure } from '@byok-sdk/runtime';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import {
+  type Descriptor,
+  type Found,
+  type Launch,
   type Runtime,
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
+import {
+  descriptorFromDriver,
+  foundFromDetectResult,
+  startDriverSession,
+  type DriverDescriptor,
+  type DriverDetectResult,
+  type DriverSession,
+} from '../runtime-session.js';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
@@ -206,7 +215,7 @@ async function dshModels(
   }
 }
 
-export class DshAdapter implements RuntimeAdapter {
+export class DshAdapter implements Runtime {
   #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
 
   private get readers() {
@@ -243,7 +252,7 @@ export class DshAdapter implements RuntimeAdapter {
     return DSH_PROVIDER_CATALOG_IDS.get(provider === 'custom' ? providerId ?? '' : provider);
   }
 
-  get descriptor() {
+  get driverDescriptor(): DriverDescriptor {
     const byokProviderId = this.providerId();
     return freezeRuntimeAdapterDescriptor({
       id: 'dsh',
@@ -281,25 +290,30 @@ export class DshAdapter implements RuntimeAdapter {
     this.options = { ...options, model: Object.freeze({ ...options.model }) };
   }
 
-  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
-  toRuntime(): Runtime {
-    return runtimeFromAdapter(this, {
-      descriptorOverrides: {
-        toolGate: false,
-        providerKey: true,
-        instructions: true,
-        fileScope: false,
-        readOnly: false,
-        provider: false,
-        usagePerRequest: false,
-        subscription: false,
-        images: false,
-        skills: false,
-        search: false,
-        prepareInput: false,
-        onlyWithoutAsking: false,
-      },
+  descriptor(): Descriptor {
+    return descriptorFromDriver(this.driverDescriptor, {
+      toolGate: false,
+      providerKey: true,
+      instructions: true,
+      fileScope: false,
+      readOnly: false,
+      provider: false,
+      usagePerRequest: false,
+      subscription: false,
+      images: false,
+      skills: false,
+      search: false,
+      prepareInput: false,
+      onlyWithoutAsking: false,
     });
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return foundFromDetectResult('dsh', await this.detect(launch.signal), launch.executable);
+  }
+
+  start(launch: Launch, signal?: AbortSignal): Promise<Session> {
+    return startDriverSession(this, launch, signal);
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
@@ -317,7 +331,7 @@ export class DshAdapter implements RuntimeAdapter {
    * root is written. An `available` observation carries the probed command
    * and version for this adapter's `prepare()`.
    */
-  async detect(signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     signal?.throwIfAborted();
     try {
       const resolved = resolveRuntimeCommand(this.options.resolveBin, resolveDshBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'dsh'));
@@ -398,12 +412,12 @@ export class DshAdapter implements RuntimeAdapter {
     const modelSelection = { ...configured, model };
     return {
       kind: 'prepared',
-      operation: { start: (start) => this.start(start, { command, version: token }, modelSelection, modelId, effort) },
+      operation: { start: (start) => this.startDriver(start, { command, version: token }, modelSelection, modelId, effort) },
       detected: { version: token, executableSource, ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token) },
     };
   }
 
-  private async start(input: RuntimeOperationStartInput, installation: { command: string; version: string }, selection: DshModelSelection & { model: string }, modelId: string | undefined, effort: string | undefined): Promise<Session> {
+  private async startDriver(input: RuntimeOperationStartInput, installation: { command: string; version: string }, selection: DshModelSelection & { model: string }, modelId: string | undefined, effort: string | undefined): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string') throw authority('dsh requires a resolved instruction');
     const cwd = input.manifest.cwd;
     if (!cwd) throw authority('dsh manifest has no sealed cwd');

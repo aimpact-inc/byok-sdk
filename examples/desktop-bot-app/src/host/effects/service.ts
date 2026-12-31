@@ -1,12 +1,13 @@
 /**
  * The Host's external operations service (ADR-058 D1, D3, D4, D6, D7): settings, per-Bot persisted site/app grants,
- * isolated runner session leases, controlled loopback MCP route handling, `Daemon.requestToolAuthorization` bridging,
+ * isolated runner session leases, controlled loopback MCP route handling, `OpenedDevice.requestToolAuthorization` bridging,
  * and per-thread Preview screenshot records.
  */
 import { randomUUID } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { Daemon } from '@byok-sdk/device';
+import type { OpenedDevice } from '@byok-sdk/device';
+import { attemptId } from '@byok-sdk/kernel';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import {
   BROWSER_BOOTSTRAP, BROWSER_TOOLSET_ID, BROWSER_TOOL_SPECS, DESKTOP_TOOLSET_ID, DESKTOP_TOOL_SPECS,
@@ -56,7 +57,7 @@ export function effectsLayout(hostStorageRoot: string, runtimeBase?: string, pla
 /** What the Host gives once its store and the Bots are open. */
 export interface EffectsBinding {
   readonly store: Pick<HostStore, 'recordShots' | 'shot' | 'deleteShots'>;
-  readonly daemon: Pick<Daemon, 'requestToolAuthorization'>;
+  readonly daemon: Pick<OpenedDevice, 'requestToolAuthorization'>;
   /** Which turn uses a tool. */
   readonly callers: TaskCallers;
   threadTitle?(threadId: string): string | null;
@@ -334,7 +335,7 @@ export class EffectsService {
       },
       signal,
       authorize: async (prompt, authSignal) => {
-        const verdict = await binding.daemon.requestToolAuthorization(input.taskId, prompt.summary, authSignal);
+        const verdict = await binding.daemon.requestToolAuthorization(attemptId(input.taskId), prompt.summary, authSignal);
         if (verdict.approved && !prompt.highRisk && prompt.grantScope !== undefined) {
           await this.#recordGrant(input.botId, prompt.grantScope, prompt.target);
         }

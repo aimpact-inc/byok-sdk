@@ -39,7 +39,7 @@ function prepareInput(): RuntimeAdapterPrepareInput {
         selection: { mode: 'byok-profile', providerProfile: binding },
       },
     },
-    descriptor: new PiAdapter().descriptor,
+    descriptor: new PiAdapter().driverDescriptor,
     requiredToolsetIds: [],
   };
 }

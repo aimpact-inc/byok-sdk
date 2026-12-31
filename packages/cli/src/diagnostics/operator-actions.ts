@@ -7,7 +7,7 @@ import {
   type AgentHomeLeaseBlock,
   AgentHomeLeaseManager,
   AgentHomeManager,
-} from '@byok-sdk/device';
+} from '@byok-sdk/device/internal';
 import {
   AGENT_HOME_INTERNAL_DIRECTORY,
   AgentHomeLeaseHeldError,
@@ -27,7 +27,7 @@ import {
 } from '@byok-sdk/device/internal';
 import { DeviceStore } from '@byok-sdk/device';
 import { createDeviceCredentialStore } from '@byok-sdk/device/internal';
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import { quarantineCorruptOperationalHealth } from './diagnostics.js';
 import type { OperationalHealthFixResult } from './types.js';
 import type { DiagnoseDeviceOptions } from './device-doctor.js';
@@ -114,7 +114,7 @@ function closedError(error: unknown): DeviceOperatorError {
   if (error instanceof OwnedProcessResidueError) return new DeviceOperatorError('owned-process-residue');
   return new DeviceOperatorError('operation-failed');
 }
-async function requireOffline(config: Pick<DaemonConfig, 'productId'>, storeDir: string): Promise<void> {
+async function requireOffline(config: Pick<DeviceEngineOptions, 'productId'>, storeDir: string): Promise<void> {
   const control = await connectControlClient({ productId: config.productId, storeDir });
   if (control.ok) {
     control.client.close();
@@ -125,7 +125,7 @@ async function requireOffline(config: Pick<DaemonConfig, 'productId'>, storeDir:
 
 /** Quarantines confirmed-corrupt health only; the host owns supervisor stop/restart. */
 export async function quarantineDeviceOperationalHealth(
-  config: DaemonConfig, input: ConfirmDeviceMaintenanceInput,
+  config: DeviceEngineOptions, input: ConfirmDeviceMaintenanceInput,
 ): Promise<DeviceHealthQuarantineResult> {
   requireConfirmation(input);
   try {
@@ -138,7 +138,7 @@ export async function quarantineDeviceOperationalHealth(
 
 /** Read-only source observation; publishes only the SDK allowlisted bundle, never raw logs. */
 export async function exportDeviceSupportBundle(
-  config: DaemonConfig, input: ExportDeviceSupportBundleInput,
+  config: DeviceEngineOptions, input: ExportDeviceSupportBundleInput,
 ): Promise<DeviceSupportBundleExportResult> {
   if (typeof input?.outputPath !== 'string' || !path.isAbsolute(input.outputPath)) {
     throw new DeviceOperatorError('invalid-input');
@@ -147,7 +147,7 @@ export async function exportDeviceSupportBundle(
     const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
     if (await isSupportBundleOutputInStore(storeDir, input.outputPath)) throw new DeviceOperatorError('invalid-input');
     const bundle = await createSupportBundle(config, storeDir, {
-      adapters: input.adapters, runtimeProbeTimeoutMs: input.runtimeProbeTimeoutMs,
+      runtimes: input.runtimes, runtimeProbeTimeoutMs: input.runtimeProbeTimeoutMs,
     });
     await writeSupportBundle(input.outputPath, bundle);
     return { action: 'export-support-bundle', scope: 'device', status: 'written', bundleVersion: bundle.version };
@@ -177,7 +177,7 @@ async function existingOutbox(home: string): Promise<boolean> {
 
 /** Archive refused/revoked evidence for one Agent under device and Agent single-writer leases. */
 export async function archiveAgentTerminalMessages(
-  config: DaemonConfig, input: ArchiveAgentTerminalMessagesInput,
+  config: DeviceEngineOptions, input: ArchiveAgentTerminalMessagesInput,
 ): Promise<AgentTerminalMessagesArchiveResult> {
   requireConfirmation(input);
   const parsedRef = AgentRefSchema.safeParse(input.agentRef);
@@ -238,7 +238,7 @@ export async function archiveAgentTerminalMessages(
  * @internal
  */
 export async function releaseStoreAgentHomeLeases(
-  config: Pick<DaemonConfig, 'productId' | 'storeDir'>, hostStorageRoot: string, marker?: AgentHomeLeaseMarkerName,
+  config: Pick<DeviceEngineOptions, 'productId' | 'storeDir'>, hostStorageRoot: string, marker?: AgentHomeLeaseMarkerName,
 ): Promise<AgentHomeLeasesReleaseResult> {
   const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
   await requireOffline(config, storeDir);
@@ -264,7 +264,7 @@ export async function releaseStoreAgentHomeLeases(
  * running; a marker it cannot prove free is kept and counted.
  */
 export async function releaseAgentHomeLeases(
-  config: DaemonConfig, input: ReleaseAgentHomeLeasesInput,
+  config: DeviceEngineOptions, input: ReleaseAgentHomeLeasesInput,
 ): Promise<AgentHomeLeasesReleaseResult> {
   requireConfirmation(input);
   const marker = input.marker;

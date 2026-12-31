@@ -14,19 +14,20 @@ vi.mock('../../../worker/src/adapters/pi/pi-adapter', async (importOriginal) => 
   return { ...actual, PiAdapter: RecordingPiAdapter };
 });
 
-const { createDaemon } = await import('../lifecycle/create-daemon');
+const { openCliDevice } = await import('../lifecycle/create-daemon');
 
 /** A single-file product configures one helper host; the Pi adapter re-enters it too. */
-describe('createDaemon: DaemonConfig.sdkHelperHost reaches the Pi adapter', () => {
-  it.each([undefined, { mode: 'self-executable' as const }])('passes %j to PiAdapter', (sdkHelperHost) => {
+describe('openCliDevice: DeviceEngineOptions.sdkHelperHost reaches the Pi adapter', () => {
+  it.each([undefined, { mode: 'self-executable' as const }])('passes %j to PiAdapter', async (sdkHelperHost) => {
     seen.length = 0;
-    createDaemon({ storage: { scratchRoot: testScratchRoot() },
+    const device = await openCliDevice({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'pi-sdk-helper-host-test',
       serverUrl: 'http://127.0.0.1:1',
       agentHome: testAgentHomeConfig(),
       storeDir: path.join(os.tmpdir(), 'byok-pi-helper-host-store'),
       ...(sdkHelperHost === undefined ? {} : { sdkHelperHost }),
     });
+    await device.close();
     expect(seen).toHaveLength(1);
     expect(seen[0]?.sdkHelperHost).toEqual(sdkHelperHost);
   });

@@ -30,7 +30,7 @@ export interface LockedToolsetView {
   readonly servers: readonly { name: string; transport: 'stdio' | 'http'; approveTools: readonly string[] }[];
 }
 
-/** Whether the owner lets the Bots' agents run without asking (`DaemonConfig.runWithoutAsking`). `unasked` counts as off. */
+/** Whether the owner lets the Bots' agents run without asking (`DeviceEngineOptions.runWithoutAsking`). `unasked` counts as off. */
 export type RunWithoutAsking = 'unasked' | 'off' | 'on';
 
 export interface PermissionRulesView {

@@ -1,4 +1,4 @@
-import type { ProviderStatus } from "@byok-sdk/device";
+import type { ProviderStatus } from "../../../../src/custody/protocol.ts";
 import { platform, Storage } from "nsh";
 import { describe, expect, open, test, type App } from "nsh/test";
 import type { SupervisedHostState } from "../../../../src/bridge/protocol.ts";

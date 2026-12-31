@@ -20,14 +20,13 @@ import { runDoctorCommand } from '../bin/commands/doctor';
 import { collectDiagnostics } from '../diagnostics/diagnostics';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
-import { delegateAdmissionDetection, projectRuntimeObservation } from '@byok-sdk/runtime';
+import { projectRuntimeObservation } from '@byok-sdk/runtime';
 import { observeAdmissionDetection, validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import type {
-  RuntimeAdapter,
-  RuntimeAdapterDescriptor,
   RuntimeDetectResult,
-} from '@byok-sdk/runtime';
-import type { DaemonConfig } from '@byok-sdk/device';
+} from '@byok-sdk/runtime/internal';
+import type { DaemonConfig } from '@byok-sdk/device/internal';
+import { runtimeFromAdapter } from './fixtures/test-device';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -299,70 +298,6 @@ describe.skipIf(process.platform === 'win32')('observeAdmissionDetection (#2468)
       vi.unstubAllEnvs();
     }
   });
-
-  /** A Host decorator that forwards `detect()` and `prepare()` to `inner`. */
-  function decorate(inner: RuntimeAdapter, descriptor: RuntimeAdapterDescriptor = inner.descriptor) {
-    const detect = vi.fn((signal?: AbortSignal) => inner.detect(signal));
-    return { descriptor, detect, prepare: inner.prepare.bind(inner), runtimeEnvironment: inner.runtimeEnvironment.bind(inner) } satisfies RuntimeAdapter;
-  }
-
-  async function claudeWithAuthLog(): Promise<{ adapter: ClaudeAdapter; log: string }> {
-    const log = path.join(await directory(), 'auth.log');
-    vi.stubEnv('AUTH_LOG', log);
-    const command = await executable(authProbe);
-    return { adapter: new ClaudeAdapter({ resolveBin: () => ({ command, source: 'env' }) }), log };
-  }
-
-  it('#2495: a delegated decorator, and a decorator stacked on it, keep the built-in fast detection', async () => {
-    try {
-      const { adapter, log } = await claudeWithAuthLog();
-      const decorator = decorate(adapter);
-      const outer = decorate(decorator);
-      delegateAdmissionDetection(decorator, adapter);
-      delegateAdmissionDetection(outer, decorator);
-      for (const admitted of [await observeAdmissionDetection(decorator), await observeAdmissionDetection(outer)]) {
-        expect(admitted).toMatchObject({ kind: 'available', version: 'fixture-v1' });
-        expect(admitted).not.toHaveProperty('authPresent');
-      }
-      expect(decorator.detect).not.toHaveBeenCalled();
-      expect(outer.detect).not.toHaveBeenCalled();
-      await expect(fs.readFile(log, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it('#2495: admission calls the decorator detect() when the inner adapter has no fast path or its detect() is replaced', async () => {
-    try {
-      const custom = new StubRuntimeAdapter('custom');
-      const overCustom = decorate(custom);
-      delegateAdmissionDetection(overCustom, custom);
-      expect(await observeAdmissionDetection(overCustom)).toMatchObject({ kind: 'available' });
-      expect(overCustom.detect).toHaveBeenCalledOnce();
-
-      const { adapter } = await claudeWithAuthLog();
-      const decorator = decorate(adapter);
-      delegateAdmissionDetection(decorator, adapter);
-      const spied = vi.spyOn(adapter, 'detect');
-      expect(await observeAdmissionDetection(decorator)).toMatchObject({ kind: 'available', authPresent: true });
-      expect(decorator.detect).toHaveBeenCalledOnce();
-      expect(spied).toHaveBeenCalledOnce();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it('#2495: refuses a delegation cycle and a decorator for another versionPolicy or wider platforms', () => {
-    const inner = new ClaudeAdapter();
-    const first = decorate(inner);
-    const second = decorate(inner);
-    delegateAdmissionDetection(first, second);
-    expect(() => delegateAdmissionDetection(second, first)).toThrow(TypeError);
-    expect(() => delegateAdmissionDetection(first, first)).toThrow(TypeError);
-    const policy = { ...inner.descriptor.versionPolicy!, minimumVersion: '0.0.1' };
-    expect(() => delegateAdmissionDetection(decorate(inner, { ...inner.descriptor, versionPolicy: policy }), inner)).toThrow(TypeError);
-    expect(() => delegateAdmissionDetection(decorate(inner, { ...inner.descriptor, platforms: [...inner.descriptor.platforms!, 'aix'] }), inner)).toThrow(TypeError);
-  });
 });
 
 describe('one runtime detection authoring contract', () => {
@@ -373,7 +308,7 @@ describe('one runtime detection authoring contract', () => {
   ])('rejects malformed or mixed results without translating them: %j', async (value) => {
     expect(() => validateRuntimeDetectResult(value)).toThrow('invalid runtime detection result');
     const adapter = new StubRuntimeAdapter('test', value as RuntimeDetectResult);
-    const [result] = await probeRuntimes([adapter]);
+    const [result] = await probeRuntimes([runtimeFromAdapter(adapter)]);
     expect(result).toMatchObject({ present: false, outcome: 'probe-failed' });
     expect(JSON.stringify(result)).not.toContain(secret);
   });
@@ -384,7 +319,7 @@ describe('one runtime detection authoring contract', () => {
     throwing.detect = async () => { throw new Error(secret); };
     const silent = new StubRuntimeAdapter('silent');
     silent.detect = () => new Promise<RuntimeDetectResult>(() => {});
-    const results = await probeRuntimes([...adapters, throwing, silent], { timeoutMs: 20 });
+    const results = await probeRuntimes([...adapters, throwing, silent].map(runtimeFromAdapter), { timeoutMs: 20 });
     expect(results.map(({ outcome }) => outcome)).toEqual([...kinds, 'probe-failed', 'timeout']);
     expect(results.map(({ present }) => present)).toEqual([true, false, false, false, false, false, false]);
     expect(JSON.stringify(results)).not.toContain(secret);
@@ -428,23 +363,23 @@ it('carries failure outcomes through runtimes/status and doctor JSON/text withou
   const connectControl = async () => ({ ok: false as const, reason: 'offline' });
   const lines: string[] = [];
   const log = (line: string) => { lines.push(line); };
-  await runRuntimesCommand(config, { adapters, log });
+  await runRuntimesCommand(config, { runtimes: adapters.map(runtimeFromAdapter), log });
   await appendAuditRecord(dir, createDaemonRecordProjector().project({ kind: 'runtimes-detected', ts: '2026-10-14T00:00:00.000Z', runtimes: await Promise.all(adapters.map(async adapter => projectRuntimeObservation(adapter.descriptor, await adapter.detect()))) })[0]!);
   await runStatusCommand(config, { log, connectControl });
   for (const kind of kinds.filter((kind) => kind !== 'available')) {
     expect(lines).toContain(`${kind}: ${kind}`);
     expect(lines.find((line) => line.startsWith('runtimes:'))).toContain(`${kind}=${kind}`);
   }
-  const snapshot = await collectDiagnostics(config, dir, { adapters, connectControl });
+  const snapshot = await collectDiagnostics(config, dir, { runtimes: adapters.map(runtimeFromAdapter), connectControl });
   expect(snapshot.runtimes.map(({ outcome }) => outcome)).toEqual(kinds);
   expect(snapshot.runtimes.map(({ present }) => present)).toEqual([true, false, false, false, false]);
   const check = snapshot.checks.find(({ id }) => id === 'runtimes');
   expect(check?.status).toBe('pass');
   expect(check?.summary).toBe('local-shell: 1/5 present; not-found=1 not-executable=1 timeout=1 probe-failed=1');
-  await runDoctorCommand(config, { adapters, connectControl, log });
+  await runDoctorCommand(config, { runtimes: adapters.map(runtimeFromAdapter), connectControl, log });
   expect(lines.some((line) => line.includes(check!.summary))).toBe(true);
   const json: string[] = [];
-  await runDoctorCommand(config, { adapters, connectControl, json: true, log: (line) => { json.push(line); } });
+  await runDoctorCommand(config, { runtimes: adapters.map(runtimeFromAdapter), connectControl, json: true, log: (line) => { json.push(line); } });
   expect(JSON.parse(json[0]!).diagnostics.runtimes.map((runtime: { outcome: string }) => runtime.outcome)).toEqual(kinds);
   expect(json.join('')).not.toContain(secret);
 });

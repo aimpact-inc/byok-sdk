@@ -5,17 +5,21 @@ import { serve } from '@hono/node-server';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { openEmbeddedHost } from '@byok-sdk/host/node';
 import { DEFAULT_KEEP } from '@byok-sdk/kernel';
-import { createDaemonWithAdapters } from '@byok-sdk/device';
+import { type OpenedDevice, openDevice } from '@byok-sdk/device';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import {
-  type RuntimeAdapter,
+  type Control,
+  type Descriptor,
+  type Event,
+  type Found,
+  type Launch,
+  type Runtime,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
-  type RuntimeEnvironment,
   type Session,
-  freezeRuntimeAdapterDescriptor,
+  type UserInput,
 } from '@byok-sdk/runtime';
-import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import { createRuntimes } from '@byok-sdk/worker';
 import {
   type BlobRef,
   type Envelope,
@@ -28,16 +32,47 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { BetaLedger, Routines, createBetaMcpServer, createRoutineTools, createTaskTools } from './index';
 import { AGENT_EXECUTION_CAPABILITIES, newDirectory, policy } from './store.test-support';
 
-type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
+const FAKE_DESCRIPTOR: Descriptor = Object.freeze({
+  id: 'pi',
+  steer: false,
+  resume: false,
+  mcpServers: true,
+  toolGate: false,
+  providerKey: false,
+  effort: false,
+  instructions: true,
+  fileScope: false,
+  readOnly: false,
+  provider: false,
+  usagePerRequest: false,
+  subscription: false,
+  images: false,
+  skills: false,
+  search: false,
+  prepareInput: false,
+  onlyWithoutAsking: false,
+});
+
 export const PRODUCT_ID = 'mcp-example-test';
 export const cleanup: Array<() => void | Promise<void>> = [];
 
-/** A scripted coding agent behind the public RuntimeAdapter contract. Tests emit its events. */
+/** A scripted coding agent behind the public Runtime contract. Tests emit its events. */
 export class FakeSession implements Session {
   readonly sessionRef = `fake-${Math.random().toString(36).slice(2)}`;
+  readonly control: Control;
   interrupted = false; closed = false;
   private pending: Event[] = [];
   private wake: (() => void) | undefined;
+  constructor() {
+    this.control = {
+      sessionRef: () => this.sessionRef,
+      prompt: async (_input: UserInput) => {},
+      steer: async () => { throw new Error('fake runtime does not steer'); },
+      followUp: async () => { throw new Error('fake runtime takes one instruction'); },
+      interrupt: async () => { this.interrupted = true; },
+      close: async () => { this.closed = true; this.wake?.(); this.wake = undefined; },
+    };
+  }
   readonly events: AsyncIterable<Event> = {
     [Symbol.asyncIterator]: async function* (this: FakeSession) {
       while (!this.closed) {
@@ -48,31 +83,32 @@ export class FakeSession implements Session {
     }.bind(this),
   };
   emit(event: Event): void { this.pending.push(event); this.wake?.(); this.wake = undefined; }
-  async steer(): Promise<void> { throw new Error('fake runtime does not steer'); }
-  async followUp(): Promise<void> { throw new Error('fake runtime takes one instruction'); }
-  async interrupt(): Promise<void> { this.interrupted = true; }
-  async close(): Promise<void> { this.closed = true; this.wake?.(); this.wake = undefined; }
 }
-export class FakeRuntime implements RuntimeAdapter {
+export class FakeRuntime implements Runtime {
   // Pi projects MCP toolsets. An Agent offer carries the Agent memory MCP whenever the daemon admits it.
-  readonly descriptor = freezeRuntimeAdapterDescriptor({ id: 'pi', selectionModes: ['device-default'],
-    capabilities: { steer: false, resume: false, mcpToolsets: true, approvalInteractive: false } });
   readonly sessions = new Map<string, FakeSession>();
+  readonly sessionList: FakeSession[] = [];
   readonly offers: RuntimeAdapterPrepareInput['offer'][] = [];
+  readonly starts: Launch[] = [];
   /** What the daemon reported, quoted when a session does not start. */
   diagnostics: () => unknown = () => undefined;
-  // A fake runtime spawns nothing: the allowlist environment takes no login-shell capture.
-  runtimeEnvironment(): Promise<RuntimeEnvironment> { return buildRuntimeEnvironment({ base: 'allowlist' }); }
-  async detect(): Promise<RuntimeDetectResult> { return { kind: 'available', version: '0.0.0-fake' }; }
+  descriptor(): Descriptor { return FAKE_DESCRIPTOR; }
+  async probe(launch: Launch): Promise<Found> { return { executable: launch.executable ?? '/usr/bin/fake', version: '0.0.0-fake' }; }
   async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
     this.offers.push(input.offer);
     return { kind: 'prepared', operation: { start: async start => {
-      const session = new FakeSession(); this.sessions.set(start.manifest.taskId, session); return session;
+      const session = new FakeSession(); this.sessions.set(start.manifest.taskId, session); this.sessionList.push(session); return session as unknown as Awaited<ReturnType<Extract<RuntimeAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
     } } };
   }
-  async session(taskId: string): Promise<FakeSession> {
-    await vi.waitFor(() => expect(this.sessions.has(taskId), JSON.stringify(this.diagnostics())).toBe(true), { timeout: 3000, interval: 20 });
-    return this.sessions.get(taskId)!;
+  async start(launch: Launch): Promise<Session> {
+    const session = new FakeSession();
+    this.starts.push(launch);
+    this.sessionList.push(session);
+    return session;
+  }
+  async session(instruction: string): Promise<FakeSession> {
+    await vi.waitFor(() => expect(this.starts.some(start => start.instructions?.includes(instruction)), JSON.stringify(this.diagnostics())).toBe(true), { timeout: 3000, interval: 20 });
+    return this.sessionList[this.starts.findIndex(start => start.instructions?.includes(instruction))]!;
   }
 }
 
@@ -113,18 +149,27 @@ export async function openDaemonHost() {
   runtime.diagnostics = opened.diagnostics;
   return { ...opened, runtime };
 }
-export async function withDaemon(adapter: RuntimeAdapter) {
+export async function withDaemon(adapter: Runtime) {
   const opened = await openHost();
-  const daemon = createDaemonWithAdapters({ productId: PRODUCT_ID, productName: 'MCP example test', deviceName: 'ci-smoke', localAgentRelease: { version: '0.0.0-test' },
-    serverUrl: opened.origin, storeDir: join(opened.root, 'sdk'),
-    agentHome: { hostStorageRoot: join(opened.root, 'homes') }, agentEgress: { policy } },
-  [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
+  const storeDir = join(opened.root, 'sdk');
+  const device: OpenedDevice = await openDevice({
+    rootPath: storeDir,
+    settings: { productId: PRODUCT_ID, deviceName: 'ci-smoke', serverUrl: opened.origin },
+    runtimes: [{ runtime: adapter }],
+    providerSecrets: new InMemoryKeyStore(),
+    engine: {
+      productId: PRODUCT_ID, productName: 'MCP example test', deviceName: 'ci-smoke', localAgentRelease: { version: '0.0.0-test' },
+      serverUrl: opened.origin, storeDir,
+      agentHome: { hostStorageRoot: join(opened.root, 'homes') }, agentEgress: { policy },
+    },
+    engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },
+  });
   const events: unknown[] = [];
-  const unsubscribe = daemon.subscribe(event => events.push(event)); cleanup.push(unsubscribe);
-  const { deviceId } = await daemon.pair((await opened.host.createPairingCode()).code);
-  await daemon.start(); cleanup.push(() => daemon.stop());
-  await vi.waitFor(() => expect(daemon.status().lifecycle).toEqual({ phase: 'running', connection: 'open' }), { timeout: 3000, interval: 20 });
-  return { ...opened, daemon, deviceId, diagnostics: (): unknown => ({ events, status: daemon.status() }) };
+  const unsubscribe = device.subscribe(event => events.push(event)); cleanup.push(unsubscribe);
+  const { installation: deviceId } = await device.pair((await opened.host.createPairingCode()).code);
+  await device.start(); cleanup.push(() => device.close());
+  await vi.waitFor(() => expect(device.connection.lifecycle()).toEqual({ phase: 'running', connection: 'open' }), { timeout: 3000, interval: 20 });
+  return { ...opened, device, deviceId, diagnostics: (): unknown => ({ events, lifecycle: device.connection.lifecycle() }) };
 }
 
 /** The device simulator of the testkit over HTTP, for reports that the real daemon does not send (`artifactRefs`). */

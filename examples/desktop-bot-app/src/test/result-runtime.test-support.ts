@@ -4,20 +4,52 @@ import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import {
-  type RuntimeAdapter,
-  type RuntimeAdapterDescriptor,
+  type Control,
+  type Descriptor,
+  type Event,
+  type Found,
+  type Launch,
+  type Runtime,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeEnvironment,
   type RuntimeOperationStartInput,
   type Session,
+  type UserInput,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
 import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 import { buildRuntimeEnvironment } from '@byok-sdk/worker';
 
-type SessionEvent = Session['events'] extends AsyncIterable<infer Event> ? Event : never;
+type DriverSession = Awaited<ReturnType<Extract<RuntimeAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
+type DriverEvent = DriverSession['events'] extends AsyncIterable<infer E> ? E : never;
+
+function toDriverDescriptor(desc: typeof stubRuntimeDescriptor) {
+  return freezeRuntimeAdapterDescriptor(desc);
+}
+
+function toRustDescriptor(desc: ReturnType<typeof toDriverDescriptor>): Descriptor {
+  return Object.freeze({
+    id: desc.id,
+    steer: Boolean(desc.capabilities.steer),
+    resume: Boolean(desc.capabilities.resume),
+    mcpServers: Boolean(desc.capabilities.mcpToolsets),
+    toolGate: Boolean(desc.capabilities.approvalInteractive),
+    providerKey: desc.selectionModes.includes('byok'),
+    effort: Boolean(desc.supportsEffort),
+    instructions: true,
+    fileScope: Boolean(desc.readerResourceFolders),
+    readOnly: desc.coordinator === 'tools-off',
+    provider: desc.selectionModes.includes('byok-profile'),
+    usagePerRequest: false,
+    subscription: desc.selectionModes.includes('subscription'),
+    images: Boolean(desc.capabilities.images),
+    skills: Boolean(desc.capabilities.skills),
+    search: false,
+    prepareInput: Boolean(desc.capabilities.preparedLane),
+    onlyWithoutAsking: Boolean(desc.onlyWithoutAsking),
+  });
+}
 
 /** How long a session can take to close its helper before it says that it could not. */
 const CLOSE_MS = 1_000;
@@ -62,23 +94,33 @@ async function submitResult({ mcpServers }: RuntimeOperationStartInput, result: 
 /** One run. It goes on until the test calls {@link finish} or {@link fail}. */
 export class ResultStubSession implements Session {
   readonly sessionRef: string;
+  readonly control: Control;
   interrupted = false;
   closed = false;
   steered = 0;
   followedUp = 0;
-  readonly events: AsyncIterable<SessionEvent> = { [Symbol.asyncIterator]: () => this.#read() };
+  readonly events: AsyncIterable<Event> = { [Symbol.asyncIterator]: () => this.#read() };
+  readonly driverEvents: AsyncIterable<DriverEvent> = { [Symbol.asyncIterator]: () => this.#readDriver() };
   readonly #closing = new AbortController();
   readonly #finishing = new Set<Promise<void>>();
-  #waiting: SessionEvent[] = [];
+  #waiting: DriverEvent[] = [];
   #failure: Error | null = null;
   #wake = (): void => {};
   #closed: Promise<void> | null = null;
 
   constructor(private readonly input: RuntimeOperationStartInput, sessionRef: string = randomUUID()) {
     this.sessionRef = sessionRef;
+    this.control = {
+      sessionRef: () => this.sessionRef,
+      prompt: async (_input: UserInput) => {},
+      steer: async () => { this.steered += 1; },
+      followUp: async () => { this.followedUp += 1; },
+      interrupt: async () => { this.interrupted = true; },
+      close: () => this.close(),
+    };
   }
 
-  emit(event: SessionEvent): void {
+  emit(event: DriverEvent): void {
     this.#waiting.push(event);
     this.#wake();
   }
@@ -122,6 +164,18 @@ export class ResultStubSession implements Session {
     return { decodeDropped: 0, unmappedFrames: 0, syntheticToolResults: 0 };
   }
 
+  asDriverSession(): DriverSession {
+    return {
+      sessionRef: this.sessionRef,
+      events: this.driverEvents,
+      steer: () => this.steer(),
+      followUp: () => this.followUp(),
+      interrupt: () => this.interrupt(),
+      evidence: () => this.evidence(),
+      close: () => this.close(),
+    };
+  }
+
   close(): Promise<void> {
     return this.#closed ??= this.#close();
   }
@@ -142,7 +196,7 @@ export class ResultStubSession implements Session {
     this.#wake();
   }
 
-  async *#read(): AsyncGenerator<SessionEvent, void> {
+  async *#readDriver(): AsyncGenerator<DriverEvent, void> {
     while (!this.closed) {
       if (this.#failure !== null) throw this.#failure;
       const next = this.#waiting.shift();
@@ -150,23 +204,46 @@ export class ResultStubSession implements Session {
       else await new Promise<void>(resolve => { this.#wake = resolve; });
     }
   }
+
+  async *#read(): AsyncGenerator<Event, void> {
+    for await (const event of this.#readDriver()) {
+      if (event.type === 'progress') yield { kind: 'text', delta: event.text };
+      else if (event.type === 'turn_end') yield { kind: 'turn_ended', end: { kind: 'completed' } };
+    }
+  }
 }
 
 /** A runtime with the smallest set of abilities. `sessions` has the run of each task. */
-export class ResultStubAdapter implements RuntimeAdapter {
-  readonly descriptor: RuntimeAdapterDescriptor = freezeRuntimeAdapterDescriptor({ ...stubRuntimeDescriptor, coordinator: 'tools-off' });
+export class ResultStubAdapter implements Runtime {
+  readonly driverDescriptor = toDriverDescriptor({ ...stubRuntimeDescriptor, coordinator: 'tools-off' });
+  readonly #rustDescriptor = toRustDescriptor(this.driverDescriptor);
   readonly sessions = new Map<string, ResultStubSession>();
   readonly starts: RuntimeOperationStartInput[] = [];
   /** The next run is refused. */
   rejectNext = false;
+
+  descriptor(): Descriptor {
+    return this.#rustDescriptor;
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return { executable: launch.executable ?? '/usr/bin/stub', version: '0.0.0' };
+  }
+
+  async start(launch: Launch): Promise<Session> {
+    const taskId = launch.cwd.split(/[\\/]/).at(-1) ?? launch.cwd;
+    const session = new ResultStubSession({ manifest: { taskId, sessionRef: launch.resume } } as unknown as RuntimeOperationStartInput, launch.resume);
+    this.sessions.set(taskId, session);
+    return session;
+  }
 
   /** It reads no login shell, because nothing is started. */
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
     return buildRuntimeEnvironment({ base: 'allowlist' });
   }
 
-  async detect(): Promise<RuntimeDetectResult> {
-    return { kind: 'available', version: '0.0.0' };
+  async detect() {
+    return { kind: 'available' as const, version: '0.0.0' };
   }
 
   async prepare(_input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
@@ -182,14 +259,14 @@ export class ResultStubAdapter implements RuntimeAdapter {
           const session = new ResultStubSession(input, sessionRef);
           this.starts.push(input);
           this.sessions.set(taskId, session);
-          return session;
+          return session.asDriverSession();
         },
       },
     };
   }
 }
 
-export const desktopStubDescriptor = freezeRuntimeAdapterDescriptor({
+export const desktopStubDescriptor = toDriverDescriptor({
   ...stubRuntimeDescriptor,
   mcpLoopbackGateway: true,
   // These tests supply tool observations themselves or never invoke the placeholder servers.
@@ -199,12 +276,18 @@ export const desktopStubDescriptor = freezeRuntimeAdapterDescriptor({
 
 /** A runtime with the abilities that the desktop uses. */
 export class DesktopResultRuntime extends ResultStubAdapter {
-  override readonly descriptor: RuntimeAdapterDescriptor;
+  override readonly driverDescriptor: typeof desktopStubDescriptor;
+  readonly #desktopRustDescriptor: Descriptor;
 
   constructor(id = desktopStubDescriptor.id, skills = true) {
     super();
-    this.descriptor = freezeRuntimeAdapterDescriptor({
+    this.driverDescriptor = toDriverDescriptor({
       ...desktopStubDescriptor, id, capabilities: { ...desktopStubDescriptor.capabilities, skills },
     });
+    this.#desktopRustDescriptor = toRustDescriptor(this.driverDescriptor);
+  }
+
+  override descriptor(): Descriptor {
+    return this.#desktopRustDescriptor;
   }
 }

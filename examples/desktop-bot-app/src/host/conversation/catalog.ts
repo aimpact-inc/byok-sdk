@@ -1,4 +1,5 @@
-import type { ModelProviderProfile, RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { ModelProviderProfile, Runtime } from '@byok-sdk/runtime';
+import { desktopRuntimeInfo, type DesktopRuntimeInfo } from '../runtime-view.ts';
 import type { AgentEgressPolicy, ExecutionTarget } from '@byok-sdk/wire';
 import { keyTarget, profileOfKeyModel } from '../keys/catalog.ts';
 import { MODEL_PROFILES, type ModelProfileBase } from '../keys/model-profiles.ts';
@@ -60,7 +61,7 @@ export interface ModelChoice {
   /** Whether it can have folders and files of the owner. */
   readonly resources: boolean;
   /** How the runtime keeps a main thread from doing the work itself. Absent when it cannot lead a main thread. */
-  readonly coordinator?: RuntimeAdapterDescriptor['coordinator'];
+  readonly coordinator?: DesktopRuntimeInfo['coordinator'];
   /** It runs with a saved key, so it needs no login. */
   readonly keyProfile: boolean;
   /** The runtime never asks, so it takes no work until the owner lets agents run without asking. */
@@ -102,11 +103,11 @@ export const profileModelId = (profileRef: string): string => `pi:${profileRef}`
  * @throws {Error} when no runtime can run its usual model, and when a runtime has the id of a saved key.
  */
 export function modelCatalog(
-  labels: ConversationBrand['models'], adapters: readonly Pick<RuntimeAdapter, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
+  labels: ConversationBrand['models'], adapters: readonly Pick<Runtime, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
 ): ModelCatalog {
   const order = Object.keys(labels);
   const rank = (id: string) => order.includes(id) ? order.indexOf(id) : order.length;
-  const runtimes = adapters.map(adapter => adapter.descriptor)
+  const runtimes = adapters.map(adapter => desktopRuntimeInfo(adapter.descriptor()))
     .filter(descriptor => descriptor.selectionModes.includes('device-default'))
     .sort((one, other) => rank(one.id) - rank(other.id));
   if (runtimes.length === 0) throw new Error('No runtime of this app can run its usual model');
@@ -161,7 +162,7 @@ export function modelCatalog(
   return { models, choices: [...usual, ...keys].map(choiceOf), providers: providers.map(choiceOf) };
 }
 
-function abilities(descriptor: RuntimeAdapterDescriptor) {
+function abilities(descriptor: DesktopRuntimeInfo) {
   const { id, capabilities, readerResourceFolders, coordinator } = descriptor;
   return {
     runtime: id,

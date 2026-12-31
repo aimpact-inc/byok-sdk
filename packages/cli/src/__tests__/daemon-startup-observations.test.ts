@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestEngineWithAdapters } from './fixtures/test-device';
 import type { DaemonEvent } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
@@ -14,6 +14,7 @@ import * as runtimeProbe from '../diagnostics/runtime-probe';
 import * as serviceEnvironment from '../../../platform/src/login-shell-environment';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
+import { runtimeFromAdapter } from './fixtures/test-device';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
@@ -27,7 +28,7 @@ describe('#392: daemon startup observations are the live authority', () => {
     const detects = adapters.map(adapter => vi.spyOn(adapter, 'detect'));
     const environment = { source: 'login-shell' as const, shell: 'fish', durationMs: 12 };
     vi.spyOn(serviceEnvironment, 'serviceEnvironmentStatus').mockReturnValue(environment);
-    const daemon = createTestDaemonWithAdapters(config, adapters);
+    const daemon = createTestEngineWithAdapters(config, adapters);
     const events: DaemonEvent[] = [];
     const appender = createAuditAppender(dir);
     const projector = createDaemonRecordProjector();
@@ -66,11 +67,11 @@ describe('#392: daemon startup observations are the live authority', () => {
       await runStatusCommand(config, { log: line => lines.push(line) });
       expect(lines).toContain('live-runtimes: pi=available claude=not-found');
       expect(lines).toContain('live-environment: login-shell shell=fish durationMs=12');
-      const snapshot = await collectDiagnostics(config, dir, { adapters });
+      const snapshot = await collectDiagnostics(config, dir, { runtimes: adapters.map(runtimeFromAdapter) });
       expect(snapshot.runtimeSource).toBe('daemon');
       expect(snapshot.runtimes.map(runtime => runtime.outcome)).toEqual(['available', 'not-found']);
       expect(snapshot.environment).toEqual({ ts: resolved?.ts, status: environment });
-      const bundle = await createSupportBundle(config, dir, { adapters });
+      const bundle = await createSupportBundle(config, dir, { runtimes: adapters.map(runtimeFromAdapter) });
       expect(bundle.runtimeSource).toBe('daemon');
       expect(bundle.environment).toEqual(snapshot.environment);
       expect(probe).not.toHaveBeenCalled();
@@ -98,7 +99,7 @@ describe('#392: daemon startup observations are the live authority', () => {
     const server = await TestServer.start();
     const config = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'obs-392-restart', serverUrl: server.url, storeDir: dir };
     const adapter = new StubRuntimeAdapter('pi');
-    const daemon = createTestDaemonWithAdapters(config, [adapter]);
+    const daemon = createTestEngineWithAdapters(config, [adapter]);
     let releaseDetect: (() => void) | undefined;
     try {
       await daemon.pair('pairing-code');

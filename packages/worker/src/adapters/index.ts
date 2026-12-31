@@ -1,18 +1,19 @@
 export type {
+  Descriptor,
+  Found,
   PreparedRuntimeOperation,
-  RuntimeAdapter,
-  RuntimeAdapterDescriptor,
+  Runtime,
   RuntimeAdapterPrepareInput,
   RuntimeAdapterPrepareResult,
   RuntimeAdapterPreparedOperation,
   RuntimeAdapterRejectedOperation,
   RuntimeCapabilities,
-  RuntimeDetectResult,
   RuntimeDetectionRefusalReason,
   RuntimeLaunchResources,
   RuntimeOperationManifest,
   RuntimeOperationStartInput,
   RuntimeSessionLease,
+  Session,
 } from '@byok-sdk/runtime';
 export type {
   RuntimeAccountUsage,
@@ -25,7 +26,6 @@ export type {
   RuntimeReadOptions,
   RuntimeUnsupportedVersion,
 } from '@byok-sdk/runtime';
-export { delegateAdmissionDetection, observeRuntimeDetection } from '@byok-sdk/runtime';
 export {
   isWireRuntimeId,
   taskRuntimeTarget,
@@ -43,7 +43,7 @@ export type {
 export { RuntimeDisposalFailure } from '@byok-sdk/platform';
 export type { RuntimeDisposalFailureInput, RuntimeDisposalStage } from '@byok-sdk/platform';
 
-export { createRuntimeAdapters } from './runtime-adapters.js';
+export { createRuntimes } from './runtime-adapters.js';
 export type { PiRuntimeConfig, RuntimeAdaptersConfig, RuntimeAdaptersRuntimes } from './runtime-adapters.js';
 
 export { PiAdapter } from './pi/pi-adapter.js';

@@ -9,8 +9,8 @@ import { ClaudeNativeArtifacts } from '../adapters/claude/native-artifacts';
 import { ClaudeToolAuthorizationBridge } from '../adapters/claude/tool-authorization';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { type ToolAuthorizationGate, type ToolCall } from '@byok-sdk/runtime';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { type ToolAuthorizationGate } from '@byok-sdk/runtime';
+import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import { AGENT_MEMORY_RECALL_TOOL_NAME } from '@byok-sdk/runtime';
 import {
   AGENT_MEMORY_MCP_SERVER_NAME,
@@ -21,20 +21,16 @@ import {
   SDK_RESERVED_MCP_TOOL_NAMES,
 } from '@byok-sdk/runtime/internal';
 import type { AgentEvent } from '@byok-sdk/wire';
-import type {
-  McpStdioServerConfig,
-  MessageDraftDelta,
-  RuntimeTaskInput,
-  Session,
-} from '@byok-sdk/runtime';
+import type { McpStdioServerConfig, MessageDraftDelta, RuntimeTaskInput } from '@byok-sdk/runtime';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
 const fixture = fileURLToPath(new URL('./fixtures/fake-claude-tool-authorization.mjs', import.meta.url));
 const roots: string[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 afterEach(async () => {
   await Promise.all(sessions.splice(0).map(session => session.close()));
   await Promise.all(roots.splice(0).map(root => fs.rm(root, { recursive: true, force: true })));
@@ -47,7 +43,7 @@ async function tempRoot(): Promise<string> {
 async function start(
   workspace: string, toolAuthorization?: ToolAuthorizationGate, env: NodeJS.ProcessEnv = process.env,
   mcpServers?: Record<string, McpStdioServerConfig>, mcpToolApprovals?: Record<string, readonly string[]>, withoutAsking = false,
-): Promise<Session> {
+): Promise<DriverSession> {
   const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: fixture, source: 'env' }) });
   const session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'write' }, {
     workspaceDir: workspace, agentHome: workspace, env, withoutAsking, ...(toolAuthorization === undefined ? {} : { toolAuthorization }),
@@ -57,14 +53,14 @@ async function start(
   sessions.push(session);
   return session;
 }
-async function takeTurn(session: Session): Promise<Array<AgentEvent | MessageDraftDelta>> {
+async function takeTurn(session: DriverSession): Promise<Array<AgentEvent | MessageDraftDelta>> {
   const events: Array<AgentEvent | MessageDraftDelta> = [];
   for await (const event of session.events) { events.push(event); if (event.type === 'turn_end') break; }
   return events;
 }
 function recordingGate(approved: boolean, workspace: string) {
   const summaries: string[] = [];
-  const calls: ToolCall[] = [];
+  const calls: ToolAuthorizationCall[] = [];
   const inner = createAutoToolAuthorizationGate({ workspace, timeoutMs: 1_000, requestAuthorization: async summary => {
     summaries.push(summary);
     return approved ? { approved } : { approved, reason: 'owner said no' };

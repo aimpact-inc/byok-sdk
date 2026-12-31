@@ -19,11 +19,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
-import { createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
+import { resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
+import { createRuntimes } from '@byok-sdk/worker';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
-import { SqliteProviderProfileStore } from '@byok-sdk/device';
+import { SqliteProviderProfileStore, openDevice } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
@@ -108,24 +109,36 @@ async function host(): Promise<void> {
   if (profile === undefined) throw new Error('packaging provider profile could not be read back');
   const binding = exactProviderProfileBinding(profile);
   const providerProfile = { ...binding, requiredCapabilities: [...binding.requiredCapabilities] };
-  const daemon = createDaemon({
-    localAgentRelease: { version: '0.0.0-packaging' }, productName: 'BYOK Packaging', productId: PRODUCT_ID, deviceName: 'packaging-host', serverUrl,
-    storeDir: path.join(root, 'store'), storage: { scratchRoot: path.join(root, 'scratch') },
-    agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
-    runtimeAllowlist: openCode ? ['pi', 'opencode'] : ['pi'], ...hosting.daemon,
-    // OpenCode runs only with this consent.
-    runWithoutAsking: openCode,
+  const storeDir = path.join(root, 'store');
+  const runtimes = createRuntimes({
+    runtimeAllowlist: openCode ? ['pi', 'opencode'] : ['pi'],
+    ...hosting.adapters,
     runtimes: { ...hosting.adapters.runtimes, ...(openCode ? { opencode: { executable: process.execPath, models: [FAKE_CLI_MODEL] } } : {}) },
     piByokLauncher: { command: helperHost.executable, args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), LAUNCHER_COMMAND],
       profileDbPath, sessionDir: path.join(root, 'sessions') },
-  }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+  });
+  const device = await openDevice({
+    rootPath: storeDir,
+    settings: { productId: PRODUCT_ID, deviceName: 'packaging-host', serverUrl },
+    runtimes: runtimes.map(runtime => ({ runtime })),
+    providerSecrets: new InMemoryKeyStore(),
+    engine: {
+      localAgentRelease: { version: '0.0.0-packaging' }, productName: 'BYOK Packaging', productId: PRODUCT_ID, deviceName: 'packaging-host', serverUrl,
+      storeDir, storage: { scratchRoot: path.join(root, 'scratch') },
+      agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
+      runtimeAllowlist: openCode ? ['pi', 'opencode'] : ['pi'], ...hosting.daemon,
+      // OpenCode runs only with this consent.
+      runWithoutAsking: openCode,
+    },
+    engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend() },
+  });
   try {
-    const { deviceId } = await daemon.pairEmbedded({
+    const { installation: deviceId } = await device.pairEmbedded({
       pairing: { createPairingCode: () => byok.createPairingCode() },
       machines: { list: () => byok.app.listMachines(byok.tenant) },
     });
-    await daemon.start();
-    await daemon.whenOpen({ signal: AbortSignal.timeout(60_000) });
+    await device.start();
+    await device.whenOpen({ signal: AbortSignal.timeout(60_000) });
     const run = async (target: Work['offer']['target'], expected: string) => {
       const id = randomUUID() as Work['run'];
       await byok.runs.submit(byok.tenant, {
@@ -144,10 +157,11 @@ async function host(): Promise<void> {
     const ok = pi.ok && (openCodeTask?.ok ?? true);
     console.log(`${MARKER} ${JSON.stringify({ ok, pi, agyModels, openCode: openCodeTask,
       modelRequests: requests, helperHost: compiled ? 'executable' : 'node-entry',
-      agentMemoryMcp: daemon.status().agentMemoryMcp })}`);
+      agentMemoryMcp: device.status().agentMemoryMcp,
+      lifecycle: device.connection.lifecycle() })}`);
     if (!ok) process.exitCode = 1;
   } finally {
-    await daemon.stop();
+    await device.close();
     await listener.close();
     await byok.close();
     model.close();

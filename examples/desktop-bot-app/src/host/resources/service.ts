@@ -1,13 +1,13 @@
 /**
  * Bot resources (#2713, ADR-043 revised): the folders an owner links to a Bot and the files they upload to it. The Host
- * store is the authority; the threads of the Bot beside its main one get them through `DaemonConfig.resolveOfferOptions`
+ * store is the authority; the threads of the Bot beside its main one get them through `DeviceEngineOptions.resolveOfferOptions`
  * (`compose.ts`).
  */
 import { createHash } from 'node:crypto';
 import { constants, realpathSync, type Stats } from 'node:fs';
 import { lstat, mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { DaemonOfferOptions } from '@byok-sdk/device';
+import type { OfferOptions } from '@byok-sdk/device';
 import {
   BOT_FILE_MAX_BYTES, BOT_FILES_MAX, BOT_FOLDERS_MAX, type BotResourceRefusal, type BotResourcesView, type BotResourceView,
 } from '../../bridge/domains/bot.ts';
@@ -24,7 +24,7 @@ export function botFilesDir(hostStorageRoot: string, botId: string): string {
  * The canonical local resource folders granted to a Bot's executor reader Turns (ADR-043): each linked folder in store
  * order, plus the Bot's uploaded-files directory when it has uploaded files.
  */
-export function botResourceFolders(resources: readonly BotResource[], filesDir: string): NonNullable<DaemonOfferOptions['resourceFolders']> {
+export function botResourceFolders(resources: readonly BotResource[], filesDir: string): NonNullable<OfferOptions['resourceFolders']> {
   const folders = resources.filter(resource => resource.kind === 'folder').map(({ path, access }) => ({ path, access }));
   if (resources.some(resource => resource.kind === 'file')) folders.push({ path: filesDir, access: 'read' });
   return folders;
@@ -99,7 +99,7 @@ export class BotResources {
   }
 
   /** Local resource grants for an unarchived Bot's reader Turns (ADR-043). */
-  folders(botId: string): NonNullable<DaemonOfferOptions['resourceFolders']> {
+  folders(botId: string): NonNullable<OfferOptions['resourceFolders']> {
     const resources = this.#store.allResources().get(botId);
     if (!resources || resources.length === 0) return [];
     return botResourceFolders(resources, botFilesDir(this.#hostStorageRoot, botId));

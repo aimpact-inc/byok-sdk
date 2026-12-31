@@ -1,7 +1,7 @@
 /**
  * The custody child: the Host executable re-entered with `CUSTODY_COMMAND`.
  * It reads one request from stdin, writes the provider profile and the OS
- * credential through `ProviderRegistry` (or lists every profile's status),
+ * credential through `Providers` (or lists every profile's status),
  * prints one secret-free receipt line and exits. Only this process and main
  * ever hold the secret.
  */
@@ -9,9 +9,13 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import {
+  type DeviceRoot,
+  type KeyChange,
   type ModelProviderSecretName,
-  type ProviderConfiguration,
-  ProviderRegistry,
+  type Profile,
+  type Provider,
+  ProviderError,
+  Providers,
   SqliteProviderProfileStore,
   inspectProviderProfileStore,
 } from '@byok-sdk/device';
@@ -19,7 +23,7 @@ import { ByokKeysError, type KeyStore } from '@byok-sdk/platform';
 import { ProviderProfileRefSchema } from '@byok-sdk/runtime';
 import { storeToolKey, storeToolToken } from './tool.ts';
 import { ccSwitchDbPath, ccSwitchKey, readCcSwitch } from './cc-switch.ts';
-import { CustodyError, type CustodyReceipt, type CustodyRequest, type CustodyResult } from './protocol.ts';
+import { CustodyError, type CustodyReceipt, type CustodyRequest, type CustodyResult, type ProviderConfiguration, type ProviderStatus } from './protocol.ts';
 import { credentialEntry, WATCH_CREDENTIAL_NAMESPACE, type WatchCredential } from '../watch/custody/protocol.ts';
 
 const REQUEST_MAX_BYTES = 64 * 1024;
@@ -126,10 +130,53 @@ export async function runCustody(
   }
   if (request.op === 'list' && store.verdict === 'absent') return { statuses: [] };
   await mkdir(path.dirname(keysDb), { recursive: true, mode: 0o700 });
-  const registry = new ProviderRegistry({ profileStore: new SqliteProviderProfileStore({ path: keysDb }), secretStore });
+  const profileStore = new SqliteProviderProfileStore({ path: keysDb });
+  const registry = Providers.open({ path: path.dirname(keysDb) } as DeviceRoot, { profileStore, secretStore });
+  const toStatus = async (profile: Profile): Promise<ProviderStatus> => {
+    const raw = await profileStore.get(profile.binding.profileRef);
+    const pending = await profileStore.getPending(profile.binding.profileRef);
+    const protocol = profile.provider.protocol;
+    const adapter = protocol === 'anthropic_messages' ? 'anthropic' : 'openai_compatible';
+    const auth_mode = raw?.auth_mode ?? (adapter === 'anthropic' ? 'x_api_key' : 'bearer');
+    return {
+      ...(profile.provider.piModel === undefined ? {} : { pi_model: profile.provider.piModel }),
+      adapter,
+      auth_mode,
+      base_url: profile.provider.baseUrl,
+      capabilities: [...profile.binding.requiredCapabilities],
+      created_at: raw?.created_at ?? '',
+      display_name: profile.provider.displayName ?? profile.binding.profileRef,
+      enabled: profile.provider.enabled ?? true,
+      model: profile.provider.model,
+      profile_ref: profile.binding.profileRef,
+      profile_revision: profile.binding.profileRevision,
+      profile_hash: profile.binding.profileHash,
+      provider_kind: (profile.provider.vendor ?? raw?.provider_kind ?? 'custom') as ProviderStatus['provider_kind'],
+      secret_configured: profile.key === 'stored',
+      configuration_pending: pending !== undefined,
+      updated_at: raw?.updated_at ?? '',
+    };
+  };
+  const toProvider = (cfg: ProviderConfiguration): Provider => ({
+    protocol: cfg.adapter === 'anthropic' ? 'anthropic_messages' : cfg.pi_model?.api === 'openai-responses' ? 'openai_responses' : 'openai_chat',
+    ...(cfg.provider_kind === 'custom' ? {} : { vendor: cfg.provider_kind }),
+    baseUrl: cfg.base_url,
+    model: cfg.model,
+    contextTokens: cfg.pi_model?.contextWindow ?? 0,
+    outputTokens: cfg.pi_model?.maxTokens ?? 0,
+    displayName: cfg.display_name,
+    ...(cfg.enabled === undefined ? {} : { enabled: cfg.enabled }),
+    ...(cfg.pi_model === undefined ? {} : { piModel: cfg.pi_model }),
+  });
+  const keyChangeOf = (cfg: ProviderConfiguration, secret: string | undefined): KeyChange =>
+    cfg.auth_mode === 'none'
+      ? { kind: 'not_needed' }
+      : secret !== undefined
+        ? { kind: 'set', key: secret }
+        : { kind: 'keep' };
   try {
     switch (request.op) {
-      case 'list': return { statuses: await registry.list() };
+      case 'list': return { statuses: await Promise.all((await registry.list()).map(toStatus)) };
       case 'configure': {
         // A profile the store does not hold brings its own secret. The OS store may still hold one under the same ref,
         // left by stores that start fresh moved aside, and that secret belongs to the old profile, not this one.
@@ -137,7 +184,8 @@ export async function runCustody(
         if (request.secret === undefined && request.configuration.auth_mode !== 'none' && ref.success && await registry.get(ref.data) === undefined) {
           throw new CustodyError('custody_request_invalid', 'A new provider profile needs its secret');
         }
-        return { status: await registry.configure(request.configuration, request.secret) };
+        const saved = await registry.put(request.configuration.profile_ref, toProvider(request.configuration), request.configuration.capabilities, keyChangeOf(request.configuration, request.secret));
+        return { status: await toStatus(saved) };
       }
       case 'import': {
         // ADR-0071 D2: the key goes only to the host the owner already sent it to from cc-switch.
@@ -145,11 +193,17 @@ export async function runCustody(
         if (hostOf(baseUrl) !== hostOf(request.configuration.base_url)) {
           throw new CustodyError('import_host_mismatch', 'An imported key is stored only for the server cc-switch sends it to.');
         }
-        return { status: await registry.configure(request.configuration, key) };
+        const saved = await registry.put(request.configuration.profile_ref, toProvider(request.configuration), request.configuration.capabilities, keyChangeOf(request.configuration, key));
+        return { status: await toStatus(saved) };
       }
-      case 'replace_secret': return { status: await registry.replaceSecret(request.profileRef, request.secret) };
+      case 'replace_secret': {
+        const existing = await registry.get(request.profileRef);
+        if (existing === undefined) throw new CustodyError('custody_request_invalid', 'No such provider profile');
+        const saved = await registry.put(request.profileRef, existing.provider, existing.binding.requiredCapabilities, { kind: 'set', key: request.secret });
+        return { status: await toStatus(saved) };
+      }
       // The registry deletes the key from the OS store, then the profile, through its pending/commit path (#2840).
-      case 'remove': return { status: { profileRef: request.profileRef, removed: await registry.delete(request.profileRef) } };
+      case 'remove': return { status: { profileRef: request.profileRef, removed: await registry.remove(request.profileRef) } };
     }
   } finally {
     await registry.close();
@@ -163,6 +217,10 @@ function hostOf(url: string): string {
 
 /** The receipt for a refusal: codes and messages only, never the request. */
 export function refusalReceipt(error: unknown): CustodyReceipt {
+  if (error instanceof ProviderError) {
+    if (error.cause instanceof ByokKeysError) return { ok: false, code: error.cause.code, message: error.cause.message };
+    return { ok: false, code: error.code, message: error.message };
+  }
   if (error instanceof CustodyError || error instanceof ByokKeysError) return { ok: false, code: error.code, message: error.message };
   return { ok: false, code: 'custody_failed', message: error instanceof Error ? error.message : String(error) };
 }

@@ -23,7 +23,7 @@ globalThis[Symbol.for('@byok-sdk/client:agent-home-lease-writer')] = { probe: {
     try { process.kill(pid, 0); return 'exists'; } catch (error) { return error.code === 'ESRCH' ? 'gone' : 'denied'; }
   },
 } };
-const { AgentHomeLeaseManager, AgentHomeManager, createAgentHomeProjectionConsumer } = await import(input.clientEntry);
+const { AgentHomeLeaseManager, AgentHomeManager } = await import(new URL('./internal.js', input.clientEntry).href);
 const [kind, file] = (input.checkpoint ?? ':').split(':');
 
 const content = (name, revision) => `${name} revision ${revision}\n`.repeat(4096);
@@ -59,11 +59,11 @@ fs.rename = async (from, to) => {
 const manager = new AgentHomeManager({
   hostStorageRoot: input.root,
   leaseManager: new AgentHomeLeaseManager({ ownerId: input.ownerId }),
-  projection: createAgentHomeProjectionConsumer(async ({ agentRef, writeHomeFile }) => {
+  projection: Object.freeze({ apply: async ({ agentRef, writeHomeFile }) => {
     for (const name of input.files) {
       const body = content(name, agentRef.profileRevision);
       await writeHomeFile(name, name.endsWith('.json') ? new TextEncoder().encode(body) : body);
     }
-  }),
+  } }),
 });
 process.stdout.write(`outcome ${await manager.project(input.payload)}\n`);

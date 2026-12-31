@@ -10,7 +10,8 @@ import { serve } from '@hono/node-server';
 import { type EmbeddedHost, openEmbeddedHost } from '@byok-sdk/host/node';
 import { runConclusion, runId } from '@byok-sdk/kernel';
 import { RunIdReusedError } from '@byok-sdk/store';
-import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type OpenedDevice, openDevice } from '@byok-sdk/device';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoalBtwHost, GOAL_RESULT_CONTRACT, BTW_RESULT_CONTRACT, GOAL_RESULT_SCHEMA, BTW_RESULT_SCHEMA, type BotTarget, type RunHost, onlyAttempt, submitInput } from './goal-btw';
@@ -27,7 +28,7 @@ const admit = (contract: string, schema: unknown, result: unknown) => new Result
 const result = (outcome: string, rest: object = {}) => ({ contract: GOAL_RESULT_CONTRACT, outcome, ...rest });
 
 describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
-  let root: string; let sdk: EmbeddedHost; let daemon: Daemon; let adapter: BotStubAdapter;
+  let root: string; let sdk: EmbeddedHost; let device: OpenedDevice; let adapter: BotStubAdapter;
   let closeHttp: () => Promise<void>; let store: SqliteGoalBtwStore; let host: GoalBtwHost;
   let deviceId: string; let now: number; let dbPath: string;
   let extraStores: SqliteGoalBtwStore[];
@@ -43,7 +44,8 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
     const run = await runOf(taskId);
     return run?.phase.phase === 'stopping' || (run !== null && runConclusion(run)?.kind === 'cancelled');
   }
-  const session = (taskId: string) => adapter.sessions.get(onlyAttempt(taskId))!;
+  let sessionsByTask: Map<string, BotStubAdapter['sessionList'][number]>;
+  const session = (taskId: string) => sessionsByTask.get(taskId)!;
   /** The Host of the SDK with another `submit`. */
   const withSubmit = (submit: RunHost['runs']['submit']): RunHost => ({ tenant: sdk.tenant, runs: {
     submit, get: (...args) => sdk.runs.get(...args), terminal: (...args) => sdk.runs.terminal(...args), cancel: (...args) => sdk.runs.cancel(...args),
@@ -52,8 +54,13 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
     return host.startGoal({ id, objective: 'Complete the approved task', target: target(agent), maxSteps: budget, deadline });
   }
   async function running(taskId: string): Promise<void> {
+    const before = sessionsByTask.has(taskId) ? undefined : sessionsByTask.size;
     await vi.waitFor(async () => expect((await sdk.runs.attempt(sdk.tenant, onlyAttempt(taskId)))?.phase.phase).toBe('running'), { timeout: 5000 });
-    expect(adapter.sessions.has(onlyAttempt(taskId))).toBe(true);
+    if (before !== undefined) {
+      await vi.waitFor(() => expect(adapter.sessionList.length).toBeGreaterThan(before), { timeout: 5000 });
+      sessionsByTask.set(taskId, adapter.sessionList[before]!);
+    }
+    expect(sessionsByTask.has(taskId)).toBe(true);
   }
   async function terminal(taskId: string): Promise<void> {
     await vi.waitFor(async () => expect(await terminalOf(taskId)).not.toBeNull(), { timeout: 5000 });
@@ -77,19 +84,26 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
       }));
     });
     closeHttp = listening.close;
-    adapter = new BotStubAdapter();
-    daemon = createDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'Example Bot', deviceName: 'ci-smoke',
-      productId: 'goal-btw-test', serverUrl: listening.url, storeDir: path.join(root, 'sdk'),
-      agentHome: { hostStorageRoot: path.join(root, 'homes') }, agentEgress: { policy },
-    }, [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 10, idleDelayMs: 10 } });
+    adapter = new BotStubAdapter(); sessionsByTask = new Map();
+    const storeDir = path.join(root, 'sdk');
+    device = await openDevice({
+      rootPath: storeDir,
+      settings: { productId: 'goal-btw-test', deviceName: 'ci-smoke', serverUrl: listening.url },
+      runtimes: [{ runtime: adapter }],
+      providerSecrets: new InMemoryKeyStore(),
+      engine: { localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'Example Bot', deviceName: 'ci-smoke',
+        productId: 'goal-btw-test', serverUrl: listening.url, storeDir,
+        agentHome: { hostStorageRoot: path.join(root, 'homes') }, agentEgress: { policy } },
+      engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend(), longPoll: { retryDelayMs: 10, idleDelayMs: 10 } },
+    });
     const pair = await sdk.createPairingCode();
-    deviceId = (await daemon.pair(pair.code)).deviceId;
-    await daemon.start(); await waitForReady(daemon);
+    deviceId = (await device.pair(pair.code)).installation;
+    await device.start(); await waitForReady(device);
     dbPath = path.join(root, 'host.sqlite'); store = new SqliteGoalBtwStore(dbPath, 'goal-btw-test');
     host = new GoalBtwHost(sdk, store, () => now, (_goal, verdict) => accepted(verdict));
   });
   afterEach(async () => {
-    await daemon?.stop(); await sdk?.close(); await closeHttp?.(); store?.close(); extraStores?.forEach(s => s.close());
+    await device?.close(); await sdk?.close(); await closeHttp?.(); store?.close(); extraStores?.forEach(s => s.close());
     if (root) await rm(root, { recursive: true, force: true });
   });
 
@@ -103,14 +117,14 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
     session('step-1').finish(result('continue')); await terminal('step-1');
     const continued = await host.reconcileGoal('goal', sent.revision);
     expect(continued.value).toMatchObject({ status: 'active', steps: 1, lastTaskId: 'step-1', pending: null });
-    await waitForTaskCleanup(daemon, session('step-1'));
+    await waitForTaskCleanup(device, session('step-1'));
     const second = host.reserveGoalStep('goal', continued.revision, 'step-2', 'Host accepted the first step');
     const sent2 = await host.sendGoalStep('goal', second.revision); await running('step-2');
     session('step-2').finish(result('complete')); await terminal('step-2');
     expect((await host.reconcileGoal('goal', sent2.revision)).value.status).toBe('complete');
     expect(adapter.starts).toHaveLength(2);
-    expect(adapter.starts.every(s => s.kind === 'instruction' && s.manifest.sessionRef === undefined)).toBe(true);
-    expect([...adapter.sessions.values()].every(s => s.steered === 0 && s.followedUp === 0)).toBe(true);
+    expect(adapter.starts.every(s => s.resume === undefined)).toBe(true);
+    expect(adapter.sessionList.every(s => s.steered === 0 && s.followedUp === 0)).toBe(true);
   });
 
   it('T1: B answers while A keeps running; work for the same A home waits before adapter start', async () => {
@@ -122,12 +136,11 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
       terminalProjection: { mode: 'result-document', contract: BTW_RESULT_CONTRACT, schema: BTW_RESULT_SCHEMA } } });
     expect((await runOf('same-home-side'))?.phase.phase).toBe('queued');
     expect(adapter.starts).toHaveLength(starts);
-    expect(adapter.sessions.has(onlyAttempt('same-home-side'))).toBe(false);
     session('side-1').finish({ contract: BTW_RESULT_CONTRACT, answer: 'An independent answer' }); await terminal('side-1');
     expect((await host.reconcileBtw('side', sent.revision)).value).toMatchObject({ status: 'complete', answer: 'An independent answer', destination: 'btw:side' });
     expect(host.goal('goal')).toEqual(main);
     expect((await runOf('step-1'))?.phase.phase).toBe('working'); expect((await runOf('same-home-side'))?.phase.phase).toBe('queued');
-    expect(adapter.starts[0]!.manifest.workspace.workspaceDir).not.toBe(adapter.starts[1]!.manifest.workspace.workspaceDir);
+    expect(adapter.starts[0]!.cwd).not.toBe(adapter.starts[1]!.cwd);
     expect(session('step-1').steered).toBe(0);
   });
 
@@ -194,12 +207,16 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
     expect((await runOf('waiting-step'))?.phase.phase).toBe('queued'); expect(adapter.starts).toHaveLength(1);
     expect(await host.reconcileGoal('goal', sent.revision)).toEqual(sent);
     session('occupying').finish(result('complete')); await running('waiting-step');
-    expect(adapter.starts.map(start => start.manifest.taskId)).toEqual([onlyAttempt('occupying'), onlyAttempt('waiting-step')]);
+    expect(adapter.starts).toHaveLength(2);
+    expect((await runOf('occupying'))?.attempts).toBe(1);
+    expect((await runOf('waiting-step'))?.attempts).toBe(1);
   });
 
   it.each(['failed', 'cancelled', 'declined'] as const)('%s is blocked with no automatic new execution', async mode => {
-    if (mode === 'declined') adapter.rejectNext = true;
-    const goal = newGoal(); const r = host.reserveGoalStep('goal', goal.revision, 'blocked-step', ''); const sent = await host.sendGoalStep('goal', r.revision);
+    const goal = mode === 'declined'
+      ? host.startGoal({ id: 'goal', objective: 'Complete the approved task', target: { ...target(), egressPolicy: { ...policy, policyRevision: 'different' } }, maxSteps: 3, deadline: now + 10_000 })
+      : newGoal();
+    const r = host.reserveGoalStep('goal', goal.revision, 'blocked-step', ''); const sent = await host.sendGoalStep('goal', r.revision);
     if (mode === 'failed') { await running('blocked-step'); session('blocked-step').fail(); }
     if (mode === 'cancelled') { await running('blocked-step'); await sdk.runs.cancel(sdk.tenant, runId('blocked-step'), 'external cancel', BigInt(Date.now())); }
     await terminal('blocked-step');
@@ -270,7 +287,7 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
     expect(await isCancelled('cancel-before-offer')).toBe(true);
     await host.recoverGoalStep('goal', host.goal('goal').revision);
     expect(adapter.starts.length).toBeLessThanOrEqual(1); expect(host.goal('goal').value.status).toBe('cancelled');
-    expect(adapter.sessions.get(onlyAttempt('cancel-before-offer'))?.steered ?? 0).toBe(0);
+    expect(adapter.sessionList.every(s => s.steered === 0)).toBe(true);
   });
 
   it('malformed verdict is blocked by the frozen result schema', async () => {
@@ -361,7 +378,8 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
     const unknown = host.goal('goal'); expect(unknown.value.pending!.phase).toBe('sending');
     expect(unknown.value.pending!.input).toEqual(reserved.value.pending!.input); expect(unknown.value.steps).toBe(1);
     await onceRejected.recoverGoalStep('goal', unknown.revision); await running('retry-same-id');
-    expect(adapter.starts.map(start => start.manifest.taskId)).toEqual([onlyAttempt('retry-same-id')]);
+    expect(adapter.starts).toHaveLength(1);
+    expect((await runOf('retry-same-id'))?.attempts).toBe(1);
   });
 
   it('Host namespace isolates shared SQLite files', () => {

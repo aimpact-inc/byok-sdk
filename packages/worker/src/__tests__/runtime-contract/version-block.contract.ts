@@ -6,13 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device/internal';
 import {
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareResult,
   type RuntimeVersionPolicy,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '../../../../runtime/src/types.js';
 import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields } from '@byok-sdk/runtime/internal';
 import { runtimeVersionVerdict } from '../../../../runtime/src/runtime-version-policy.js';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';

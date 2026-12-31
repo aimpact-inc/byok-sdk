@@ -5,7 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
+import { fakeRuntime } from '@byok-sdk/worker/testing';
 import {
   type PairedHost,
   PendingPairing,
@@ -51,8 +51,8 @@ const makeRoot = async () => {
 };
 
 function useFakeRuntimeAdapters(): void {
-  const spy = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters')
-    .mockReturnValue([fakeRuntimeAdapter('pi'), fakeRuntimeAdapter('claude'), fakeRuntimeAdapter('codex')]);
+  const spy = vi.spyOn(runtimeAdapters, 'createRuntimes')
+    .mockReturnValue([fakeRuntime('pi'), fakeRuntime('claude'), fakeRuntime('codex')]);
   onTestFinished(() => spy.mockRestore());
 }
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessagePublishPlainPayload, Envelope } from '@byok-sdk/wire';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { type Daemon } from '../daemon/create-daemon.js';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
@@ -108,7 +108,7 @@ async function setup(options: { adapter?: RuntimeAdapter; gateReply?: boolean } 
     submitted = await submitAgentRun(server.host, {
       deviceId, agentRef, instruction: 'Write a reply.',
       target: providerProfile === undefined
-        ? { lane: 'harness', harnessId: adapter.descriptor.id, selection: { mode: 'device-default' } }
+        ? { lane: 'harness', harnessId: typeof adapter.descriptor === 'function' ? adapter.descriptor().id : adapter.descriptor.id, selection: { mode: 'device-default' } }
         : { lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile } },
       offer: {
         egressPolicy: policy,

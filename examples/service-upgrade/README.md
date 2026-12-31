@@ -22,7 +22,7 @@ node app-installer.ts clear-enrollment --install-root ./app --config device.json
 ```
 
 `uninstall` leaves the store and its device enrollment. `clear-enrollment`
-calls `clearDeviceEnrollment` once the daemon has exited: it removes the
+calls `DeviceRoot.open` and `forget` once the daemon has exited: it removes the
 enrollment from this account's OS credential set and keeps the store
 directory. A store whose owner lease another process still holds prints
 `{ "error": "store_owned" }` and exits 3, as does a store that did not pair

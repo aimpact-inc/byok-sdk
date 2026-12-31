@@ -7,7 +7,7 @@ import { SkillRegistry } from '../skill-registry.js';
 import { resolveStorageConfig } from '../retention/config.js';
 import { ScratchRoot } from '@byok-sdk/platform/internal';
 import { StoragePressure } from '../retention/pressure.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { createPreparedToolSurfaceAssembler } from '../prepared-tool-surface.js';
 import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
 import * as path from 'node:path';

@@ -178,7 +178,7 @@ describe('the model of a main thread', () => {
 
   it('can be gone, and the turn waits until the owner chooses another one', async () => {
     await stage.bot();
-    await stage.changed({ missing: ['claude'], models: stage.settings.models.filter(({ descriptor }) => descriptor.id !== 'claude') });
+    await stage.changed({ missing: ['claude'], models: stage.settings.models.filter((model) => model.descriptor().id !== 'claude') });
     await stage.say(MAIN, 'Hello');
     await stage.advance();
     expect(await stage.block()).toEqual({ kind: 'no_offer', reason: 'model_unavailable' });
@@ -319,7 +319,7 @@ describe('the model of another thread', () => {
 describe('the settings of the models', () => {
   it('offer the usual model of each runtime in the order of the brand, and then what the brand does not name', () => {
     const [claude, codex, agy] = stage.settings.models;
-    const keyOnly = { descriptor: { ...claude!.descriptor, id: 'key-only', selectionModes: ['byok-profile' as const] } };
+    const keyOnly = { descriptor: () => ({ ...claude!.descriptor(), id: 'opencode', subscription: false, providerKey: false, provider: true }) };
     const labels = { codex: { label: 'Codex' }, claude: { label: 'Claude Code' } };
     const { choices } = modelCatalog(labels, [agy!, keyOnly, claude!, codex!], []);
     expect(choices.map(({ id, label }) => [id, label])).toEqual([['codex', 'Codex'], ['claude', 'Claude Code'], ['agy', 'agy']]);

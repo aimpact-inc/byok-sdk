@@ -1,5 +1,5 @@
 import type { Envelope } from '@byok-sdk/wire';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';
 import type { AgentReliableEgressRecord } from '../agent-egress-spool.js';
 import type { ApprovalRegistry } from '../approvals.js';
@@ -26,6 +26,7 @@ export interface DaemonInputs {
   readonly adapters: RuntimeAdapter[];
   readonly overrides: DaemonOverrides;
   readonly assertionProbe: AssertionIssueProbe | undefined;
+  readonly sharedOwnerLease: import('../../util/daemon-owner.js').DaemonOwnerLease | undefined;
 }
 
 /** The values `buildDaemonWithAdapters` still constructs in its own body. */

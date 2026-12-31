@@ -3,8 +3,49 @@
  * to its stdin and reads one receipt line from its stdout. Types only, no SDK
  * runtime code.
  */
-import type { ProviderConfiguration, ProviderStatus } from '@byok-sdk/device';
+import type {
+  ModelProviderAdapter,
+  ModelProviderKind,
+  PiModelConfig,
+  ProviderAuthMode,
+  ProviderModelCapability,
+  ProviderProfileRef,
+} from '@byok-sdk/runtime';
 import type { ImportSource, ImportSources } from '../keys/import-sources.ts';
+
+/** App-local custody IPC configuration payload projected onto `@byok-sdk/device`'s `Providers`. */
+export interface ProviderConfiguration {
+  pi_model?: PiModelConfig;
+  adapter: ModelProviderAdapter;
+  auth_mode: ProviderAuthMode;
+  base_url: string;
+  capabilities: readonly ProviderModelCapability[];
+  display_name: string;
+  enabled?: boolean;
+  model: string;
+  profile_ref: ProviderProfileRef;
+  provider_kind: ModelProviderKind;
+}
+
+/** Secret-free status receipt returned over the custody IPC boundary. */
+export interface ProviderStatus {
+  pi_model?: PiModelConfig;
+  adapter: ModelProviderAdapter;
+  auth_mode: ProviderAuthMode;
+  base_url: string;
+  capabilities: readonly ProviderModelCapability[];
+  created_at: string;
+  display_name: string;
+  enabled: boolean;
+  model: string;
+  profile_ref: ProviderProfileRef;
+  profile_revision: string;
+  profile_hash: string;
+  provider_kind: ModelProviderKind;
+  secret_configured: boolean;
+  configuration_pending: boolean;
+  updated_at: string;
+}
 
 /**
  * A data-source API secret the owner enters (ADR-058 D5) through the keys custody flow, by its catalog name.

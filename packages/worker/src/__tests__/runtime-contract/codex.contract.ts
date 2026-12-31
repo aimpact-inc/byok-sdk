@@ -174,7 +174,7 @@ const ownRules = once(async () => {
 
 const excluded = once(() => turn('excluded'));
 const inherited = once(() => turn('inherit'));
-const descriptor = adapter({ agentUserContext: 'excluded', agentUserMcpServers: 'excluded' }).descriptor;
+const descriptor = adapter({ agentUserContext: 'excluded', agentUserMcpServers: 'excluded' }).driverDescriptor;
 
 defineRuntimeContract(`codex runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {

@@ -70,7 +70,7 @@ export async function createUsageDomain(context: HostContext): Promise<HostDomai
   const meter = context.usage?.productMeter;
   const billingUrl = typeof meter?.managePlanUrl === 'string' ? parseHostExternalUrl(meter.managePlanUrl, brand.externalOrigins) : null;
   const runtimes = context.adapters.map(adapter => {
-    const runtimeId = adapter.descriptor.id;
+    const runtimeId = adapter.descriptor().id;
     const label = (Object.hasOwn(brand.models, runtimeId) ? brand.models[runtimeId]?.label : undefined) ?? runtimeId;
     return { runtimeId, read: cachedRead(async (): Promise<RuntimeQuotaView> => {
       let usage: RuntimeQuotaView['usage'] = { kind: 'unsupported', reason: 'capability_unavailable' };

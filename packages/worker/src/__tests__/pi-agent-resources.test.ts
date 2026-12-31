@@ -8,15 +8,16 @@ import { PiAdapter, type PiAdapterOptions } from '../adapters/pi/pi-adapter';
 import { parsePiAgentResources } from '../adapters/pi/agent-resources';
 import { serializePiHostConfig } from '../adapters/pi/runtime-host-binding';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import { type Session, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
 
 const FAKE_PI = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
 const roots: string[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 afterEach(async () => {
   await Promise.all(sessions.splice(0).map(session=>session.close()));
   await Promise.all(roots.splice(0).map(root=>fs.rm(root,{recursive:true,force:true})));
@@ -70,13 +71,13 @@ describe('Pi Agent resources', () => {
     roots.push(root);
     let spawned = false;
     const adapter = new PiAdapter({agentUserContext:'excluded',resolveBin:()=>({command:FAKE_PI,source:'env'}),spawnFn:(()=>{spawned=true;throw new Error('unexpected spawn');}) as never});
-    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'hello'},descriptor:adapter.descriptor,requiredToolsetIds:[]});
+    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'hello'},descriptor:adapter.driverDescriptor,requiredToolsetIds:[]});
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch = await testExecutionScratch();
     try {
       const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({kind:'instruction',cwd:root,env:process.env,scratch});
       const manifest = sealRuntimeOperationManifest({
-        taskId:'unleased',runtimeId:'pi',descriptor:adapter.descriptor,requiredToolsetIds:[], requiredSkillIds:[],
+        taskId:'unleased',runtimeId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:[],
         cwd:root,agentRef:{agentId:'unleased',profileRevision:'r1'},
         workspace:{workspaceDir:root},forwardedEnvironmentNames:[],
       });
@@ -116,13 +117,13 @@ describe('Pi Agent resources', () => {
     roots.push(root);
     let spawned = false;
     const adapter = new PiAdapter({resolveBin:()=>({command:FAKE_PI,source:'env'}),spawnFn:(()=>{spawned=true;throw new Error('unexpected spawn');}) as never});
-    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'hello'},descriptor:adapter.descriptor,requiredToolsetIds:[]});
+    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'hello'},descriptor:adapter.driverDescriptor,requiredToolsetIds:[]});
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch = await testExecutionScratch();
     try {
       const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({kind:'instruction',cwd:root,env:process.env,scratch});
       const manifest = sealRuntimeOperationManifest({
-        taskId:'missing-skill',runtimeId:'pi',descriptor:adapter.descriptor,requiredToolsetIds:[], requiredSkillIds:['missing'],
+        taskId:'missing-skill',runtimeId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:['missing'],
         cwd:root,agentRef:{agentId:'missing-skill',profileRevision:'r1'},lease:{leaseId:'lease',canonicalHome:root},
         workspace:{workspaceDir:root},forwardedEnvironmentNames:[],
       });
@@ -137,13 +138,13 @@ describe('Pi Agent resources', () => {
     roots.push(root);
     let spawned = false;
     const adapter = new PiAdapter({...options,resolveBin:()=>({command:FAKE_PI,source:'env'}),spawnFn:(()=>{spawned=true;throw new Error('unexpected spawn');}) as never});
-    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'hello'},descriptor:adapter.descriptor,requiredToolsetIds:[]});
+    const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'hello'},descriptor:adapter.driverDescriptor,requiredToolsetIds:[]});
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch = await testExecutionScratch();
     try {
       const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({kind:'prepared',cwd:root,env:process.env,scratch});
       const manifest = sealRuntimeOperationManifest({
-        taskId:'restricted',runtimeId:'pi',descriptor:adapter.descriptor,requiredToolsetIds:[], requiredSkillIds:[],
+        taskId:'restricted',runtimeId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:[],
         cwd:root,agentRef:{agentId:'restricted',profileRevision:'r1'},lease:{leaseId:'lease',canonicalHome:root},
         workspace:{workspaceDir:root},forwardedEnvironmentNames:[],
       });

@@ -314,13 +314,7 @@ describe('authenticated enrollment tenant projection', () => {
     expect(daemon.status().lifecycle).toEqual({ phase: 'stopped' });
     expect((await createTestDeviceStore(storeDir).load())?.tenantId).toBe('tenant-active-replacement');
     expect(server.httpRequests.filter((request) => request.pathname === '/byok/pair')).toHaveLength(2);
-    await expect(daemon.publishReliableAgentEgress?.({
-      agentRef: { agentId: 'active-repair-agent', profileRevision: 'r1' },
-      sessionRef: 'active-repair-session',
-      runtimeId: 'pi',
-      taskId: 'active-repair-task',
-      payload: { status: 'must-not-use-stale-tenant' },
-    })).rejects.toThrow(/handoff/i);
+    expect(Object.hasOwn(daemon, 'publishReliableAgentEgress')).toBe(false);
   });
 
   it('binds final egress and journal composition to the loaded enrollment record, not host config', async () => {
@@ -356,14 +350,7 @@ describe('authenticated enrollment tenant projection', () => {
 
     const record = await daemon.pair('daemon-code');
     await daemon.start();
-    const appended = await daemon.publishReliableAgentEgress?.({
-      agentRef,
-      sessionRef: 'enrollment-session',
-      runtimeId: 'pi',
-      taskId: 'enrollment-egress-task',
-      payload: { status: 'authenticated' },
-    });
-    expect(appended).toMatchObject({ ok: true, record: { tenantId: 'tenant-daemon' } });
+    expect(Object.hasOwn(daemon, 'publishReliableAgentEgress')).toBe(false);
 
     const sequence = server.nextSeq();
     server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'journal identity' }, {
@@ -376,7 +363,7 @@ describe('authenticated enrollment tenant projection', () => {
       productId: 'enrollment-test',
       deviceId: record.deviceId,
     });
-    const observableEgress = JSON.stringify({ appended, journal: journal.appended, wire: server.received });
+    const observableEgress = JSON.stringify({ journal: journal.appended, wire: server.received });
     const credentials = await createTestDeviceStore(storeDir, undefined, 'enrollment-test').credentials.read();
     expect(credentials).toBeDefined();
     // The access token lives only in the daemon's memory (#2045); the cloud names the one it holds.

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type {
-  DaemonTaskMcpObservation,
-  DaemonTaskMcpObservations,
+  TaskMcpObservation as DaemonTaskMcpObservation,
+  TaskMcpObservations as DaemonTaskMcpObservations,
   SnapshotSource,
 } from '@byok-sdk/device';
 export type { SnapshotSource } from '@byok-sdk/device';

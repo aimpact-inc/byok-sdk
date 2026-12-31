@@ -12,11 +12,7 @@ import type { AgentEvent } from '@byok-sdk/wire';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { createGrokAgentHome, grokUserInstructionsRefusal } from '../adapters/grok/agent-user-context';
 import { HELD_LOGIN_RESOLUTION } from '../adapters/grok/held-login';
-import {
-  type McpToolsetToolObservation,
-  type RuntimeAdapter,
-  type Session,
-} from '@byok-sdk/runtime';
+import { type McpToolsetToolObservation } from '@byok-sdk/runtime';
 import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
@@ -33,11 +29,12 @@ import {
   projectReaderResourceFolders,
   removeReaderResourceWorktrees,
 } from '../../../device/src/daemon/task-runner/resource-worktrees.js';
+import type { DriverSession, DriverHost } from '../adapters/runtime-session.js';
 
 const GROK_TARGET = { lane: 'harness', harnessId: 'grok', selection: { mode: 'device-default' } } as const;
 
 const fixture = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const dirs: string[] = [];
 
 function adapter(options: ConstructorParameters<typeof GrokAdapter>[0] = {}) {
@@ -56,12 +53,12 @@ async function ctx(env: NodeJS.ProcessEnv = {}): Promise<PreparedOperationResour
 function facts(log: string): Array<Record<string, any>> {
   return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
 }
-async function open(a: RuntimeAdapter, offer: RuntimeTaskInput, resources: PreparedOperationResources): Promise<Session> {
+async function open(a: DriverHost, offer: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   const session = await startPreparedOperation(a, offer, resources);
   sessions.push(session);
   return session;
 }
-async function turn(s: Session): Promise<AgentEvent[]> {
+async function turn(s: DriverSession): Promise<AgentEvent[]> {
   const out: AgentEvent[] = [];
   for await (const e of s.events) {
     if (e.type === 'message_draft_delta') continue; // Display-only; the draft lane has its own tests.
@@ -70,7 +67,7 @@ async function turn(s: Session): Promise<AgentEvent[]> {
   }
   return out;
 }
-async function failureOf(s: Session): Promise<unknown> {
+async function failureOf(s: DriverSession): Promise<unknown> {
   try { await turn(s); } catch (error) { return error; }
   throw new Error('the turn did not fail');
 }
@@ -173,7 +170,7 @@ describe('GrokAdapter detect signal and prepare reuse (#2469)', () => {
     const detected = await runtime.detect();
     if (detected.kind !== 'available') throw new Error('fixture grok is unavailable');
     expect(await readProbes(log)).toEqual(['--version', 'agent stdio --help']);
-    const input = { offer: { target: GROK_TARGET, instruction: 'x' }, descriptor: runtime.descriptor, requiredToolsetIds: [] };
+    const input = { offer: { target: GROK_TARGET, instruction: 'x' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] };
     expect(await runtime.prepare({ ...input, detected })).toMatchObject({ kind: 'prepared', detected: { version: detected.version } });
     expect(await readProbes(log)).toEqual([]);
     expect(await runtime.prepare({ ...input, detected: { ...detected, executablePath: '/elsewhere/grok' } })).toMatchObject({ kind: 'prepared' });
@@ -276,7 +273,7 @@ describe('GrokAdapter public OAR reads', () => {
 describe('GrokAdapter sessions', () => {
   it('declares resume and MCP toolsets, no steer, no approvals and no dispatch selection', async () => {
     const a = adapter();
-    expect(a.descriptor).toEqual({
+    expect(a.driverDescriptor).toEqual({
       id: 'grok', selectionModes: ['device-default', 'adapter-model'], supportsEffort: true, requiresMcpToolsetToolObservation: true, mcpLoopbackGateway: true, platforms: ['darwin', 'linux'],
       readerResourceFolders: false, onlyWithoutAsking: true,
       versionPolicy: { minimumVersion: '1.0.112' },
@@ -456,7 +453,7 @@ describe('GrokAdapter sessions', () => {
   });
 
   // OAR 0.99 adopts a turn Grok runs on its own as the active turn (native-turns.ts) and refuses a prompt as busy meanwhile.
-  async function ownTurnStarted(s: Session): Promise<void> {
+  async function ownTurnStarted(s: DriverSession): Promise<void> {
     for await (const e of s.events) if (e.type === 'message_draft_delta' && e.text === 'background') return;
   }
   const prompts = (log: string) => facts(log).filter(fact => fact.kind === 'prompt').map(fact => String(fact.text).trim().split('\n').at(-1));
@@ -805,8 +802,8 @@ describe('GrokAdapter agentUserContext (#2239)', () => {
 
   it('validates the option and declares userInstructions only under excluded', () => {
     expect(() => adapter({ agentUserContext: 'strict' as never })).toThrow(new TypeError('GrokAdapterOptions.agentUserContext must be inherit or excluded'));
-    expect(adapter().descriptor.capabilities.isolation?.userInstructions).toBe(false);
-    expect(adapter({ agentUserContext: 'excluded' }).descriptor.capabilities.isolation?.userInstructions).toBe(true);
+    expect(adapter().driverDescriptor.capabilities.isolation?.userInstructions).toBe(false);
+    expect(adapter({ agentUserContext: 'excluded' }).driverDescriptor.capabilities.isolation?.userInstructions).toBe(true);
   });
 
   it('runs inspect and the agent in an SDK-owned GROK_HOME that links the login and configuration, and keeps sessions in the Agent home', async () => {
@@ -925,7 +922,7 @@ describe('AgyAdapter', () => {
     expect(() => new AgyAdapter({ home: '/owned' } as AgyAdapterOptions)).toThrow(/resolveKey must be a function/);
     expect(() => new AgyAdapter({ resolveKey: async () => 'agy-task-resolver-key-fixture' })).toThrow(/absolute/);
     expect(() => new AgyAdapter({ model: '   ' })).toThrow(/must not be blank/);
-    expect(new AgyAdapter({ model: 'gemini-3.8-flash' }).descriptor).toMatchObject({
+    expect(new AgyAdapter({ model: 'gemini-3.8-flash' }).driverDescriptor).toMatchObject({
       id: 'agy', selectionModes: ['device-default', 'subscription'], platforms: ['darwin', 'linux', 'win32'],
       capabilities: {
         messageDraft: true,
@@ -935,8 +932,8 @@ describe('AgyAdapter', () => {
         },
       },
     });
-    expect(new AgyAdapter().descriptor).not.toHaveProperty('byokProviderId');
-    expect(new AgyAdapter({ resolveKey: async () => 'agy-task-resolver-key-fixture', home: '/owned' }).descriptor).toMatchObject({
+    expect(new AgyAdapter().driverDescriptor).not.toHaveProperty('byokProviderId');
+    expect(new AgyAdapter({ resolveKey: async () => 'agy-task-resolver-key-fixture', home: '/owned' }).driverDescriptor).toMatchObject({
       id: 'agy', selectionModes: ['device-default', 'subscription', 'byok'], byokProviderId: 'google', platforms: ['darwin', 'linux', 'win32'],
     });
   });
@@ -964,7 +961,7 @@ describe('AgyAdapter', () => {
 
   it('#2469: a plain object never skips the version refusal', async () => {
     const home = await agyVersion('1.4.9');
-    expect(await agy(home).prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: agy(home).descriptor, requiredToolsetIds: [], detected: { kind: 'available', version: '1.6.1' } }))
+    expect(await agy(home).prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: agy(home).driverDescriptor, requiredToolsetIds: [], detected: { kind: 'available', version: '1.6.1' } }))
       .toEqual({ kind: 'reject', reason: 'agy installation refused: version_unsupported', retryable: false });
   });
 
@@ -981,7 +978,7 @@ describe('AgyAdapter', () => {
     expect(admission).toMatchObject({ kind: 'available', version: '1.6.1' });
     expect(admission).not.toHaveProperty('authPresent');
     expect(await readProbes(log)).toEqual(['--version']);
-    const input = { offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.descriptor, requiredToolsetIds: [] };
+    const input = { offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] };
     expect(await runtime.prepare({ ...input, detected: admission })).toMatchObject({ kind: 'prepared', detected: { version: detected.version } });
     expect(await readProbes(log)).toEqual([]);
     expect(await runtime.prepare(input)).toMatchObject({ kind: 'prepared' });
@@ -1030,11 +1027,11 @@ describe('AgyAdapter', () => {
   it('without home and resolveKey runs on the user native login without overriding HOME, GEMINI_HOME or starting a proxy', async () => {
     vi.stubEnv('FAKE_ACP_VERSION', '1.6.1');
     const runtime = agyNative();
-    expect(runtime.descriptor.selectionModes).toEqual(['device-default', 'subscription']);
-    expect(runtime.descriptor).not.toHaveProperty('byokProviderId');
+    expect(runtime.driverDescriptor.selectionModes).toEqual(['device-default', 'subscription']);
+    expect(runtime.driverDescriptor).not.toHaveProperty('byokProviderId');
     expect(agySessionStoreOf(runtime)).toBeUndefined();
     expect(await runtime.detect()).toMatchObject({ kind: 'available', version: '1.6.1', authPresent: true });
-    expect(await runtime.prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.descriptor, requiredToolsetIds: [] }))
+    expect(await runtime.prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] }))
       .toMatchObject({ kind: 'reject', retryable: false });
 
     const nativeHome = path.join(await tempDir('byok-native-home-'), 'user');
@@ -1052,7 +1049,7 @@ describe('AgyAdapter', () => {
       FAKE_ACP_MODEL_CATALOG: 'gemini-3.5-pro,gemini-3.8-flash',
     };
     const defaultCtx = await agyCtx(env);
-    const preparedDefault = await runtime.prepare({ offer: { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, descriptor: runtime.descriptor, requiredToolsetIds: [] });
+    const preparedDefault = await runtime.prepare({ offer: { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] });
     expect(preparedDefault.kind).toBe('prepared');
     if (preparedDefault.kind !== 'prepared') throw new Error('expected prepared');
     expect(preparedDefault.operation.acquireSessionLease).toBeUndefined();

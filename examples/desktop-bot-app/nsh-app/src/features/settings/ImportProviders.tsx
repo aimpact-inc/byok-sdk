@@ -1,4 +1,4 @@
-import type { ProviderStatus } from "@byok-sdk/device";
+import type { ProviderStatus } from "../../../../src/custody/protocol.ts";
 import { cleanup, resource, signal, Text, View } from "nsh";
 import { asDefault, ccSwitchOffers, magpieOffers, type ImportOffer } from "../../../../src/keys/import.ts";
 import type { MagpieGateway } from "../../../../src/keys/import-sources.ts";

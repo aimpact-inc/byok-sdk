@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
-import type { RuntimeDetectResult } from '@byok-sdk/runtime';
+import type { DriverDetectResult } from './runtime-session.js';
 
-type ProbeFailure = Exclude<RuntimeDetectResult, { kind: 'available' }>;
+type ProbeFailure = Exclude<DriverDetectResult, { kind: 'available' }>;
 type VersionProbeResult = ProbeFailure | { kind: 'available'; stdout: string; stderr: string };
 
 /**

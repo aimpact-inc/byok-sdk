@@ -302,7 +302,7 @@ const inherited = once(() => turn('inherit'));
 const skillsInherited = once(() => skillTurn('inherit'));
 const skillsExcluded = once(() => skillTurn('excluded'));
 const gated = once(gateTurn);
-const descriptor = adapter({ agentUserContext: 'excluded', agentSessionPersistence: 'disabled' }).descriptor;
+const descriptor = adapter({ agentUserContext: 'excluded', agentSessionPersistence: 'disabled' }).driverDescriptor;
 
 defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {

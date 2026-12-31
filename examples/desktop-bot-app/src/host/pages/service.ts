@@ -1,6 +1,6 @@
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { DaemonOfferOptions } from '@byok-sdk/device';
+import type { OfferOptions } from '@byok-sdk/device';
 import type { NativeArtifactHost } from '@byok-sdk/runtime';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import { BridgeError } from '../../bridge/protocol.ts';
@@ -37,7 +37,7 @@ export interface PageTask {
 export function latePageRoute(): {
   readonly matches: (request: Request) => boolean;
   readonly handle: PageHandler;
-  readonly nativeArtifacts: (task: PageTask) => NonNullable<DaemonOfferOptions['nativeArtifacts']>;
+  readonly nativeArtifacts: (task: PageTask) => NonNullable<OfferOptions['nativeArtifacts']>;
   bind(handlers: PageToolsetHandlers, nativeArtifacts: (task: PageTask) => NativeArtifactHost): void;
 } {
   const unavailable: PageHandler = async () => refused(503, 'unavailable');

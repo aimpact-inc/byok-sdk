@@ -1,4 +1,10 @@
-import type { McpAuthorizationEvent, McpRemoteConnectionState } from '@byok-sdk/device';
+export type McpRemoteConnectionState = 'none' | 'connected' | 'expired';
+export type McpAuthorizationEvent =
+  | { readonly state: 'starting' }
+  | { readonly state: 'challenge'; readonly authorizationUrl: string }
+  | { readonly state: 'succeeded' }
+  | { readonly state: 'failed'; readonly code: string; readonly message: string }
+  | { readonly state: 'cancelled' };
 import type { BridgeDomain } from '../domain.ts';
 
 export const NOTION_ORIGINS = ['https://mcp.notion.com', 'https://www.notion.so', 'https://notion.so'] as const;

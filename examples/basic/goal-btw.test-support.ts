@@ -2,73 +2,94 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
 import { createInterface } from 'node:readline';
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Daemon } from '@byok-sdk/device';
+import type { DaemonTaskInfo, OpenedDevice } from '@byok-sdk/device';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import {
-  type RuntimeAdapter,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
-  type RuntimeEnvironment,
-  type RuntimeOperationStartInput,
+  type Control,
+  type Descriptor,
+  type Event,
+  type Found,
+  type Launch,
+  OpenError,
+  type Runtime,
   type Session,
-  freezeRuntimeAdapterDescriptor,
+  type UserInput,
 } from '@byok-sdk/runtime';
-import { buildRuntimeEnvironment } from '@byok-sdk/worker';
-import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 import { expect, onTestFinished, vi } from 'vitest';
 
 /** Embedded tests exercise redelivery on loopback without the deployed client's reconnect backoff. */
 export const TEST_LOOPBACK_LONG_POLL = { retryDelayMs: 20, idleDelayMs: 10 };
 
-type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
-async function submitResult(input: RuntimeOperationStartInput, outcome: unknown, signal: AbortSignal): Promise<unknown> {
-  const server = input.mcpServers?.byokagentresult;
-  if (!server || 'url' in server) throw new Error('result-document fixture did not receive stdio byokagentresult');
+const STUB_DESCRIPTOR: Descriptor = Object.freeze({
+  id: 'pi',
+  steer: false,
+  resume: false,
+  mcpServers: true,
+  toolGate: false,
+  providerKey: false,
+  effort: false,
+  instructions: true,
+  fileScope: false,
+  readOnly: false,
+  provider: false,
+  usagePerRequest: false,
+  subscription: false,
+  images: false,
+  skills: false,
+  search: false,
+  prepareInput: false,
+  onlyWithoutAsking: false,
+});
+
+async function submitResult(launch: Launch, outcome: unknown, signal: AbortSignal): Promise<unknown> {
+  const server = launch.mcpServers.find(entry => entry.name === 'byokagentresult');
+  if (!server) throw new Error('result-document fixture did not receive byokagentresult');
   signal.throwIfAborted();
-  const child = spawn(server.command, [...(server.args ?? [])], { env: { ...process.env, ...server.env }, stdio: ['pipe', 'pipe', 'pipe'] });
-  const lines = createInterface({ input: child.stdout });
-  let nextId = 0;
-  const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
-  // `close` proves stdio is closed too, and also fires after a failed spawn.
-  const ended = new Promise<void>(resolve => child.once('close', () => resolve()));
-  const abort = () => { for (const request of pending.values()) request.reject(new Error('result helper closed')); pending.clear(); };
-  signal.addEventListener('abort', abort, { once: true });
-  child.on('error', error => { for (const request of pending.values()) request.reject(error); pending.clear(); });
-  child.on('exit', () => { for (const request of pending.values()) request.reject(new Error('result helper exited before response')); pending.clear(); });
-  child.stderr.resume();
-  lines.on('line', line => {
-    const response = JSON.parse(line) as { id?: number; result?: unknown; error?: { message: string } };
-    if (response.id === undefined) return;
-    const request = pending.get(response.id); if (!request) return;
-    pending.delete(response.id);
-    if (response.error) request.reject(new Error(response.error.message)); else request.resolve(response.result);
+  const baseHeaders = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+  const init = await fetch(server.url, {
+    method: 'POST',
+    headers: baseHeaders,
+    signal,
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'bot-stub', version: '0.0.0' } },
+    }),
   });
-  const request = (method: string, params: unknown): Promise<unknown> => new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const id = ++nextId; pending.set(id, { resolve, reject });
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  if (!init.ok) throw new Error(`submit_result initialize failed: HTTP ${init.status}`);
+  const sessionId = init.headers.get('mcp-session-id');
+  const response = await fetch(server.url, {
+    method: 'POST',
+    headers: {
+      ...baseHeaders,
+      'mcp-protocol-version': '2025-11-25',
+      ...(sessionId === null ? {} : { 'mcp-session-id': sessionId }),
+    },
+    signal,
+    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'submit_result', arguments: outcome } }),
   });
-  try {
-    await request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'example-stub', version: '1' } });
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-    return await request('tools/call', { name: 'submit_result', arguments: outcome });
-  } finally {
-    signal.removeEventListener('abort', abort);
-    lines.close();
-    // If signaling fails, retain ownership until close; Session.close reports
-    // bounded disposal failure rather than pretending the process is gone.
-    try { child.kill('SIGKILL'); } catch { /* disposal receipt remains pending */ }
-    await ended;
-  }
+  if (!response.ok) throw new Error(`submit_result failed: HTTP ${response.status}`);
+  return response.json();
 }
 
 export class BotStubSession implements Session {
-  constructor(private readonly input: RuntimeOperationStartInput, readonly sessionRef: string = randomUUID()) {}
+  readonly control: Control;
+  constructor(private readonly launch: Launch, readonly sessionRef: string = randomUUID()) {
+    this.control = {
+      sessionRef: () => this.sessionRef,
+      prompt: async (_input: UserInput) => {},
+      steer: async (_input: UserInput) => { this.steered += 1; },
+      followUp: async (_input: UserInput) => { this.followedUp += 1; },
+      interrupt: async () => { this.interrupted = true; },
+      close: () => this.close(),
+    };
+  }
 
-  /** The task's run directory, where the daemon reads an artifact the session names. */
-  get workspaceDir(): string { return this.input.manifest.cwd!; }
+  /** The task's run directory, where the device reads an artifact the session names. */
+  get workspaceDir(): string { return this.launch.cwd; }
   interrupted = false; closed = false; steered = 0; followedUp = 0;
   private readonly resultAbort = new AbortController();
   private readonly finishing = new Set<Promise<void>>();
@@ -91,9 +112,12 @@ export class BotStubSession implements Session {
   finish(document: unknown, submit = true): Promise<void> {
     if (this.closed) return Promise.resolve();
     const finishing = (async () => {
-      if (submit && this.input.mcpServers?.byokagentresult) await submitResult(this.input, document, this.resultAbort.signal);
+      if (submit && this.launch.mcpServers.some(entry => entry.name === 'byokagentresult')) {
+        await submitResult(this.launch, document, this.resultAbort.signal);
+      }
       if (this.closed) return;
-      this.emit({ type: 'progress', text: JSON.stringify(document) }); this.emit({ type: 'turn_end' });
+      this.emit({ kind: 'text', delta: JSON.stringify(document) });
+      this.emit({ kind: 'turn_ended', end: { kind: 'completed' } });
     })().catch(error => {
       if (!this.closed) { this.failure = error; this.wake?.(); this.wake = undefined; }
     }).finally(() => { this.finishing.delete(finishing); });
@@ -101,11 +125,6 @@ export class BotStubSession implements Session {
     return finishing;
   }
   fail(): void { this.failure = new Error('stub failed'); this.wake?.(); this.wake = undefined; }
-  async steer(): Promise<void> { this.steered += 1; }
-  async followUp(): Promise<void> { this.followedUp += 1; }
-  async interrupt(): Promise<void> { this.interrupted = true; }
-  /** Read only for a descriptor that declares `trajectoryEvidence`; the stub drops no runtime output. */
-  evidence() { return { decodeDropped: 0, unmappedFrames: 0, syntheticToolResults: 0 }; }
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true; this.wake?.(); this.wake = undefined;
@@ -121,12 +140,34 @@ export class BotStubSession implements Session {
     return this.closing;
   }
 }
-export class BotStubAdapter implements RuntimeAdapter {
-  readonly descriptor = freezeRuntimeAdapterDescriptor(stubRuntimeDescriptor);
+
+export class BotStubAdapter implements Runtime {
+  private readonly desc = STUB_DESCRIPTOR;
   readonly sessions = new Map<string, BotStubSession>();
-  readonly starts: RuntimeOperationStartInput[] = [];
+  readonly sessionList: BotStubSession[] = [];
+  readonly starts: Launch[] = [];
   readonly #started = new EventEmitter();
   rejectNext = false;
+
+  descriptor(): Descriptor { return this.desc; }
+
+  async probe(launch: Launch): Promise<Found> {
+    return { executable: launch.executable ?? '/usr/bin/stub', version: '0.0.0' };
+  }
+
+  async start(launch: Launch): Promise<Session> {
+    if (this.rejectNext) {
+      this.rejectNext = false;
+      throw OpenError.unavailable('timed_out', 'stub declined');
+    }
+    const key = path.basename(launch.cwd);
+    const session = new BotStubSession(launch, launch.resume);
+    this.starts.push(launch);
+    this.sessionList.push(session);
+    this.sessions.set(this.sessions.has(key) ? session.sessionRef : key, session);
+    this.#started.emit(key);
+    return session;
+  }
 
   async whenStarted(taskId: string): Promise<BotStubSession> {
     const existing = this.sessions.get(taskId);
@@ -136,40 +177,25 @@ export class BotStubAdapter implements RuntimeAdapter {
     await once(this.#started, taskId, { signal: lifetime.signal });
     return this.sessions.get(taskId)!;
   }
-  // A fake runtime spawns nothing: the allowlist environment takes no login-shell capture.
-  runtimeEnvironment(): Promise<RuntimeEnvironment> { return buildRuntimeEnvironment({ base: 'allowlist' }); }
-  async detect(): Promise<RuntimeDetectResult> { return { kind: 'available', version: '0.0.0' }; }
-  async prepare(_input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
-    if (this.rejectNext) { this.rejectNext = false; return { kind: 'reject', reason: 'stub declined', retryable: true }; }
-    return { kind: 'prepared', operation: { start: async input => {
-      const session = new BotStubSession(input, input.manifest.sessionRef); this.starts.push(input);
-      this.sessions.set(input.manifest.taskId, session);
-      this.#started.emit(input.manifest.taskId);
-      return session;
-    } } };
-  }
 }
 
 /**
  * Wait for the client's own ready fact: the server accepted this run's
- * `conn.hello` (`lifecycle` `{ phase: 'running', connection: 'open' }`). The
- * server-side `MachineInfo.connected` is not readiness: it reads true while a
- * daemon that failed to settle is still polling.
+ * `conn.hello` (`lifecycle` `{ phase: 'running', connection: 'open' }`).
  */
-export async function waitForReady(daemon: Pick<Daemon, 'status'>, timeoutMs = 5_000): Promise<void> {
+export async function waitForReady(device: Pick<OpenedDevice, 'connection'>, timeoutMs = 5_000): Promise<void> {
   await vi.waitFor(() => {
-    expect(daemon.status().lifecycle).toEqual({ phase: 'running', connection: 'open' });
+    expect(device.connection.lifecycle()).toEqual({ phase: 'running', connection: 'open' });
   }, { timeout: timeoutMs, interval: 25 });
 }
 
 /**
- * Wait for the cleanup of the daemon. Session.close() comes before the memory
- * snapshot and the release of the Agent home, and an offer during that cleanup
- * waits for the release.
+ * Wait for session disposal and task cleanup after the turn completes.
  */
-export async function waitForTaskCleanup(daemon: Pick<Daemon, 'status'>, session: Pick<BotStubSession, 'closed'>): Promise<void> {
+export async function waitForTaskCleanup(device: Pick<OpenedDevice, 'tasks'>, session: Pick<BotStubSession, 'closed'>): Promise<void> {
   await vi.waitFor(() => {
     expect(session.closed).toBe(true);
-    expect(daemon.status().activeTaskCount).toBe(0);
+    const tasks = device.tasks.list() as readonly DaemonTaskInfo[];
+    expect(tasks.filter(t => t.state !== 'Complete' && t.state !== 'Failed' && t.state !== 'Cancelled')).toHaveLength(0);
   }, { timeout: 5000 });
 }

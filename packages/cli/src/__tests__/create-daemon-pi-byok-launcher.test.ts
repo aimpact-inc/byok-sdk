@@ -3,8 +3,8 @@ import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execut
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { DaemonConfig } from '@byok-sdk/device';
-import { createTestDaemon } from './fixtures/test-device';
+import type { DaemonConfig } from '@byok-sdk/device/internal';
+import { createTestEngine } from './fixtures/test-device';
 
 function config(piByokLauncher: DaemonConfig['piByokLauncher']): DaemonConfig {
   return {
@@ -19,12 +19,12 @@ function config(piByokLauncher: DaemonConfig['piByokLauncher']): DaemonConfig {
 
 describe('DaemonConfig.piByokLauncher', () => {
   it('runtimes.pi.durableLane refuses missing home, journal or custody configuration before daemon work', () => {
-    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() },  ...config(undefined), runtimes: { pi: { durableLane: true } } })).toThrow('runtimes.pi.durableLane requires');
-    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() },  ...config(undefined), runtimes: { pi: { durableLane: 'true' as never } } })).toThrow('durableLane must be boolean');
+    expect(() => createTestEngine({ storage: { scratchRoot: testScratchRoot() },  ...config(undefined), runtimes: { pi: { durableLane: true } } })).toThrow('runtimes.pi.durableLane requires');
+    expect(() => createTestEngine({ storage: { scratchRoot: testScratchRoot() },  ...config(undefined), runtimes: { pi: { durableLane: 'true' as never } } })).toThrow('durableLane must be boolean');
   });
   it('rejects empty or relative custody paths at daemon construction', () => {
     expect(() =>
-      createTestDaemon(
+      createTestEngine(
         { storage: { scratchRoot: testScratchRoot() }, ...(config({
           command: 'byok-pi-provider-launcher',
           profileDbPath: 'providers.sqlite',
@@ -33,7 +33,7 @@ describe('DaemonConfig.piByokLauncher', () => {
       ),
     ).toThrow(/must be absolute paths/);
     expect(() =>
-      createTestDaemon(
+      createTestEngine(
         { storage: { scratchRoot: testScratchRoot() }, ...(config({
           command: '',
           profileDbPath: '/private/providers.sqlite',
@@ -45,7 +45,7 @@ describe('DaemonConfig.piByokLauncher', () => {
 
   it('rejects fixed args that could override authoritative launcher fields', () => {
     expect(() =>
-      createTestDaemon(
+      createTestEngine(
         { storage: { scratchRoot: testScratchRoot() }, ...(config({
           command: 'node',
           args: ['/opt/launcher.js', '--provider', 'other'],
@@ -63,22 +63,22 @@ describe('DaemonConfig.piByokLauncher', () => {
       sessionDir: '/private/pi-sessions',
     };
 
-    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({
+    expect(() => createTestEngine({ storage: { scratchRoot: testScratchRoot() }, ...(config({
       ...baseLauncher,
       macosKeychainPath: 'Library/Keychains/login.keychain-db',
     })) })).toThrow(/macosKeychainPath must be an absolute path/);
-    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({
+    expect(() => createTestEngine({ storage: { scratchRoot: testScratchRoot() }, ...(config({
       ...baseLauncher,
       macosKeychainPath: '',
     })) })).toThrow(/macosKeychainPath must be a non-empty single-line string/);
-    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({
+    expect(() => createTestEngine({ storage: { scratchRoot: testScratchRoot() }, ...(config({
       ...baseLauncher,
       macosKeychainPath: '/private/keychains/login\n.keychain-db',
     })) })).toThrow(/macosKeychainPath must be a non-empty single-line string/);
   });
 
   it('rejects fixed args that could spoof the explicit macOS keychain path', () => {
-    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({
+    expect(() => createTestEngine({ storage: { scratchRoot: testScratchRoot() }, ...(config({
       command: 'byok-pi-provider-launcher',
       args: ['--macos-keychain-path', '/private/other.keychain-db'],
       profileDbPath: '/private/providers.sqlite',

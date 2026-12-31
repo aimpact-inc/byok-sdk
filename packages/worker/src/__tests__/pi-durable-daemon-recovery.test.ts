@@ -13,7 +13,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import { type Session, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
@@ -30,7 +31,7 @@ const RECOVERY_TIMEOUT_MS = 60_000;
 const SENTINEL = 'BYOK_KNIFE3_PROVIDER_SECRET_SENTINEL';
 const clientRoot = path.resolve(import.meta.dirname,'../..');
 const cliRoot = path.resolve(clientRoot, '../cli');
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const roots: string[] = [], children: ChildProcess[] = [];
 let server: TestServer | undefined, provider: Server | undefined;
 const secretCleanup: Array<() => Promise<void>> = [];
@@ -217,7 +218,6 @@ const RECOVERY_INTERPRETERS=[{name:'node-current',binary:process.execPath},...(B
 recoveryTest.each(RECOVERY_INTERPRETERS)('daemon-only SIGKILL stops launcher worker detached tools through $name', ({binary}) => recoveryScenario(true,binary), RECOVERY_TIMEOUT_MS);
 recoveryTest.each(RECOVERY_INTERPRETERS)('daemon-only SIGKILL cancels in-flight model through $name', ({binary}) => recoveryScenario(true,binary,true), RECOVERY_TIMEOUT_MS);
 
-
 recoveryTest('N1 real custody startPiProvider and unmodified built worker agree on private IPC and keep key out of env', async () => {
 const __executionScratch = await testExecutionScratch();
 
@@ -234,7 +234,7 @@ const __executionScratch = await testExecutionScratch();
   const prepared=await adapter.prepare({offer:{instruction:'N1 fresh Host context',target:selection}} as never);if(prepared.kind!=='prepared')throw new Error(prepared.reason);
   const env=testRuntimeEnv();
   const launch=await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch, kind:'instruction',cwd:home,env,});
-  const manifest=sealRuntimeOperationManifest({taskId:'ipc-task',runtimeId:'pi',descriptor:adapter.descriptor,selection:selection.selection,requiredToolsetIds:[], requiredSkillIds:[],cwd:home,workspace:{workspaceDir:home},agentRef:{agentId:'ipc-agent',profileRevision:'1'},lease:{leaseId:'ipc-lease',canonicalHome:home},forwardedEnvironmentNames:Object.keys(env)});
+  const manifest=sealRuntimeOperationManifest({taskId:'ipc-task',runtimeId:'pi',descriptor:adapter.driverDescriptor,selection:selection.selection,requiredToolsetIds:[], requiredSkillIds:[],cwd:home,workspace:{workspaceDir:home},agentRef:{agentId:'ipc-agent',profileRevision:'1'},lease:{leaseId:'ipc-lease',canonicalHome:home},forwardedEnvironmentNames:Object.keys(env)});
   const session=await prepared.operation.start({ scratch: (launch).scratch, kind:'instruction',instruction:'N1 fresh Host context',manifest,env,runtimeLaunch:launch,mcpEnv:projectPiMcpEnvironment(env),durableContext:{replicaRoot:path.join(store,'durable-replicas'),tenantId:'tenant-test',lifecycle:{ownsLease:()=>true,record:async()=>{}}}});sessions.push(session);
   const events=[];for await(const event of session.events)events.push(event);
   expect(events.some(event=>event.type==='error')).toBe(false);expect(events.at(-1)).toEqual({type:'turn_end'});
@@ -269,7 +269,7 @@ const __executionScratch = await testExecutionScratch();
   const adapter=new PiAdapter({durableLane:true,byokLauncher:{command:process.execPath,args:[path.join(cliRoot,'dist/bin/pi-provider-launcher.js')],profileDbPath:profilePath,sessionDir:path.join(root,'sessions'),secretServicePrefix:servicePrefix,macosKeychainPath:keychain.path}});
   const selection={ lane: 'harness' as const, harnessId: 'pi' as const, selection: { mode: 'byok-profile' as const, providerProfile: { ...exactProviderProfileBinding(profile), requiredCapabilities: [] } } };const prepared=await adapter.prepare({offer:{instruction:'real bin',target:selection}} as never);if(prepared.kind!=='prepared')throw new Error(prepared.reason);
   const env=testRuntimeEnv();const launch=await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch, kind:'instruction',cwd:home,env,});
-  const manifest=sealRuntimeOperationManifest({taskId:'real-bin',runtimeId:'pi',descriptor:adapter.descriptor,selection:selection.selection,requiredToolsetIds:[], requiredSkillIds:[],cwd:home,workspace:{workspaceDir:home},agentRef:{agentId:'real-bin-agent',profileRevision:'1'},lease:{leaseId:'real-bin-lease',canonicalHome:home},forwardedEnvironmentNames:Object.keys(env)});
+  const manifest=sealRuntimeOperationManifest({taskId:'real-bin',runtimeId:'pi',descriptor:adapter.driverDescriptor,selection:selection.selection,requiredToolsetIds:[], requiredSkillIds:[],cwd:home,workspace:{workspaceDir:home},agentRef:{agentId:'real-bin-agent',profileRevision:'1'},lease:{leaseId:'real-bin-lease',canonicalHome:home},forwardedEnvironmentNames:Object.keys(env)});
   const session=await prepared.operation.start({ scratch: (launch).scratch, kind:'instruction',instruction:'real bin',manifest,env,runtimeLaunch:launch,mcpEnv:projectPiMcpEnvironment(env),durableContext:{replicaRoot:path.join(store,'durable-replicas'),tenantId:'tenant-test',lifecycle:{ownsLease:()=>true,record:async()=>{}}}});sessions.push(session);
   const events=[];for await(const event of session.events)events.push(event);expect(events.some(event=>event.type==='error')).toBe(false);expect(events.at(-1)).toEqual({type:'turn_end'});expect(headers).toEqual([`Bearer ${SENTINEL}`]);
 });

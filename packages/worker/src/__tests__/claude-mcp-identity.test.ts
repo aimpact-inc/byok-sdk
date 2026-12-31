@@ -10,9 +10,10 @@ import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { claudeMcpEventIdentities, createClaudeMcpIdentityResolver } from '../adapters/claude/mcp-identity';
 import { AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
-import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/runtime';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
@@ -147,7 +148,7 @@ describe('Claude mcp_status control request', () => {
 });
 
 describe('ordinary ClaudeAdapter MCP event identity against fake-claude', () => {
-  const sessions: Session[] = [];
+  const sessions: DriverSession[] = [];
   afterEach(async () => { await Promise.all(sessions.splice(0).map(session => session.close())); });
 
   async function runTurn(instruction: string, env: NodeJS.ProcessEnv = {}): Promise<{ events: Array<AgentEvent | MessageDraftDelta>; receipt: string }> {

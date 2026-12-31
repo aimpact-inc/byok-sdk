@@ -12,14 +12,15 @@ import type { SpawnFn } from '../adapters/claude/claude-adapter';
 import { CodexAdapter, type CodexAdapterOptions } from '../adapters/codex/codex-adapter';
 import { windowsSandboxConfig } from '../adapters/codex/windows-sandbox';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
-import type { Session } from '@byok-sdk/runtime';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device/internal';
+
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 /**
  * Minimal guardrails: no PermissionPolicy reaches a runtime. The user's own
@@ -35,7 +36,7 @@ const CLAUDE_NATIVE = fileURLToPath(new URL('./fixtures/claude-native-interactio
 const FAKE_CODEX = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
 const FAKE_PI = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
 
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const directories: string[] = [];
 
 afterEach(async () => {
@@ -65,7 +66,7 @@ function capturing(argv: string[][]): SpawnFn {
   }) as unknown as SpawnFn;
 }
 
-async function drainTurn(session: Session): Promise<void> {
+async function drainTurn(session: DriverSession): Promise<void> {
   for await (const event of session.events) if (event.type === 'turn_end') return;
 }
 

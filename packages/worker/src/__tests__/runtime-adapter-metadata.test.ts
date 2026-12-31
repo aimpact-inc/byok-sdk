@@ -9,17 +9,17 @@ import { RUNTIME_IDS } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AgyAdapter, ClaudeAdapter, CodexAdapter, DshAdapter, GrokAdapter, OpenCodeAdapter, PiAdapter,
-  isWireRuntimeId, observeRuntimeDetection, projectRuntimeObservation, taskRuntimeTarget, validateRuntimeDetectResult,
+  isWireRuntimeId, projectRuntimeObservation, taskRuntimeTarget, validateRuntimeDetectResult,
 } from '../adapters/index';
-import { fakeRuntimeAdapter, type FakeRuntimeAdapterId } from '../testing/index';
-import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import type { DriverDescriptor, DriverHost } from '../adapters/runtime-session.js';
+import { fakeRuntime, type FakeRuntimeId } from '../testing/index';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device/internal';
 import type { DaemonEvent } from '@byok-sdk/device';
-import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
+import { observeAdmissionDetection, parseRuntimeObservations } from '@byok-sdk/runtime/internal';
 import {
-  type RuntimeAdapter,
-  type RuntimeAdapterDescriptor,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import type { RuntimeAdapter, RuntimeAdapterDescriptor } from '../../../runtime/src/types.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 
@@ -40,7 +40,7 @@ async function tempDir(): Promise<string> {
 }
 
 /** The real built-in adapters, constructed with their defaults. */
-function builtIns(home: string): Record<FakeRuntimeAdapterId, RuntimeAdapter> {
+function builtIns(home: string): Record<FakeRuntimeId, DriverHost & { projectMcpEnvironment?: RuntimeAdapter['projectMcpEnvironment'] }> {
   return {
     claude: new ClaudeAdapter(),
     codex: new CodexAdapter(),
@@ -79,7 +79,7 @@ describe('session limits', () => {
 
 describe('selection target', () => {
   it('declares agy steering', async () => {
-    const descriptor = builtIns(await tempDir()).agy.descriptor;
+    const descriptor = builtIns(await tempDir()).agy.driverDescriptor;
     expect(descriptor.capabilities.steer).toBe(true);
     expect(descriptor.requiresMcpToolsetToolObservation).toBe(true);
   });
@@ -92,13 +92,13 @@ describe('selection target', () => {
   it('selects every built-in adapter exactly as RuntimeIdSchema says', async () => {
     const adapters = builtIns(await tempDir());
     for (const adapter of Object.values(adapters)) {
-      const { id } = adapter.descriptor;
+      const { id } = adapter.driverDescriptor;
       const wire = RuntimeIdSchema.safeParse(id).success;
       expect(isWireRuntimeId(id)).toBe(wire);
-      expect(taskRuntimeTarget(adapter.descriptor)).toEqual({ lane: 'harness', harnessId: id, selection: { mode: 'device-default' } });
+      expect(taskRuntimeTarget(adapter.driverDescriptor)).toEqual({ lane: 'harness', harnessId: id, selection: { mode: 'device-default' } });
       expect(HarnessIdSchema.parse(id)).toBe(id);
     }
-    expect(Object.values(adapters).map(adapter => taskRuntimeTarget(adapter.descriptor))).toEqual([
+    expect(Object.values(adapters).map(adapter => taskRuntimeTarget(adapter.driverDescriptor))).toEqual([
       { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
       { lane: 'harness', harnessId: 'grok', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'dsh', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'agy', selection: { mode: 'device-default' } },
     ]);
@@ -108,7 +108,7 @@ describe('selection target', () => {
 describe('supported platforms', () => {
   it('every built-in adapter declares its platforms', async () => {
     const adapters = builtIns(await tempDir());
-    expect(Object.fromEntries(Object.entries(adapters).map(([id, adapter]) => [id, adapter.descriptor.platforms]))).toEqual({
+    expect(Object.fromEntries(Object.entries(adapters).map(([id, adapter]) => [id, adapter.driverDescriptor.platforms]))).toEqual({
       claude: ['darwin', 'linux', 'win32'],
       codex: ['darwin', 'linux', 'win32'],
       pi: ['darwin', 'linux', 'win32'],
@@ -116,8 +116,8 @@ describe('supported platforms', () => {
       dsh: ['darwin', 'linux'],
       agy: ['darwin', 'linux', 'win32'],
     });
-    expect(new PiAdapter({ durableLane: true }).descriptor.platforms).toEqual(['darwin', 'linux']);
-    expect(Object.isFrozen(adapters.grok.descriptor.platforms)).toBe(true);
+    expect(new PiAdapter({ durableLane: true }).driverDescriptor.platforms).toEqual(['darwin', 'linux']);
+    expect(Object.isFrozen(adapters.grok.driverDescriptor.platforms)).toBe(true);
   });
 
   it('a custom descriptor without platforms keeps no restriction', () => {
@@ -129,23 +129,23 @@ describe('supported platforms', () => {
     const resolveBin = vi.fn(() => { throw new Error('the probe must not run'); });
     const adapter = new GrokAdapter({ resolveBin });
     const detect = vi.spyOn(adapter, 'detect');
-    const detected = await onPlatform('win32', () => observeRuntimeDetection(adapter));
+    const detected = await onPlatform('win32', () => observeAdmissionDetection(adapter));
     expect(detected).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
     expect(detect).not.toHaveBeenCalled();
     expect(resolveBin).not.toHaveBeenCalled();
-    expect(projectRuntimeObservation(adapter.descriptor, detected)).toMatchObject({ id, present: false, outcome: 'refused', reason: 'platform_unsupported' });
+    expect(projectRuntimeObservation(adapter.driverDescriptor, detected)).toMatchObject({ id, present: false, outcome: 'refused', reason: 'platform_unsupported' });
   });
 
   it('Windows refuses dsh with platform_unsupported before any probe', async () => {
     const resolveBin = vi.fn(() => { throw new Error('the probe must not run'); });
     const adapter = new DshAdapter({ resolveKey: async () => 'fixture-key', home: await tempDir(), model: { provider: 'deepseek', model: 'deepseek-v4-flash' }, resolveBin });
-    expect(await onPlatform('win32', () => observeRuntimeDetection(adapter))).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
+    expect(await onPlatform('win32', () => observeAdmissionDetection(adapter))).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
     expect(resolveBin).not.toHaveBeenCalled();
   });
 
   it('Windows still probes an adapter that supports it', async () => {
     const adapter = new ClaudeAdapter({ resolveBin: () => { throw new Error('resolver failed'); } });
-    expect(await onPlatform('win32', () => observeRuntimeDetection(adapter))).toEqual({ kind: 'probe-failed' });
+    expect(await onPlatform('win32', () => observeAdmissionDetection(adapter))).toEqual({ kind: 'probe-failed' });
   });
 
   it('the strict decoders accept the platform refusal', () => {
@@ -158,27 +158,27 @@ describe('supported platforms', () => {
 describe('adapter-declared facts the daemon reads instead of the runtime id', () => {
   it('declares each built-in coordinator mode', async () => {
     const { agy, claude, codex, dsh, grok, pi } = builtIns(await tempDir());
-    expect(await onPlatform('darwin', async () => agy.descriptor.coordinator)).toBe('tools-off');
+    expect(await onPlatform('darwin', async () => agy.driverDescriptor.coordinator)).toBe('tools-off');
     for (const platform of ['linux', 'win32'] as const) {
-      expect(await onPlatform(platform, async () => agy.descriptor.coordinator)).toBe('prompt-only');
+      expect(await onPlatform(platform, async () => agy.driverDescriptor.coordinator)).toBe('prompt-only');
     }
     for (const adapter of [claude, codex, pi]) {
-      expect(adapter.descriptor.coordinator).toBe('tools-off');
+      expect(adapter.driverDescriptor.coordinator).toBe('tools-off');
     }
     for (const adapter of [new PiAdapter({ durableLane: true }), new OpenCodeAdapter(), grok, dsh]) {
-      expect(adapter.descriptor).not.toHaveProperty('coordinator');
+      expect(adapter.driverDescriptor).not.toHaveProperty('coordinator');
     }
   });
 
   it('rejects an unknown coordinator mode when freezing a descriptor', () => {
     const coordinator = 'unknown' as RuntimeAdapterDescriptor['coordinator'];
-    expect(() => freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator })).toThrow(TypeError);
+    expect(() => freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator })).toThrow(TypeError);
   });
 
   it('only Pi declares provider profile binding, also as the durable worker', async () => {
     const adapters = builtIns(await tempDir());
     expect(Object.fromEntries(Object.entries(adapters).map(([id, adapter]) => [id, {
-      providerProfileBinding: adapter.descriptor.providerProfileBinding,
+      providerProfileBinding: adapter.driverDescriptor.providerProfileBinding,
     }]))).toEqual({
       claude: { providerProfileBinding: undefined },
       codex: { providerProfileBinding: undefined },
@@ -187,7 +187,7 @@ describe('adapter-declared facts the daemon reads instead of the runtime id', ()
       dsh: { providerProfileBinding: undefined },
       agy: { providerProfileBinding: undefined },
     });
-    const durable = new PiAdapter({ durableLane: true }).descriptor;
+    const durable = new PiAdapter({ durableLane: true }).driverDescriptor;
     expect(durable.providerProfileBinding).toBe(true);
   });
 
@@ -212,12 +212,12 @@ describe('adapter-declared facts the daemon reads instead of the runtime id', ()
 describe('daemon detection authority', () => {
   /** A real adapter descriptor narrowed to a platform this host is not. */
   function unsupportedHere(): RuntimeAdapter & { detect: ReturnType<typeof vi.fn> } {
-    const real = fakeRuntimeAdapter('claude');
+    const real = new ClaudeAdapter();
     return {
-      descriptor: freezeRuntimeAdapterDescriptor({ ...real.descriptor, platforms: [process.platform === 'aix' ? 'sunos' : 'aix'] }),
-      detect: vi.fn(real.detect),
-      prepare: real.prepare,
-      runtimeEnvironment: real.runtimeEnvironment,
+      descriptor: freezeRuntimeAdapterDescriptor({ ...real.driverDescriptor, platforms: [process.platform === 'aix' ? 'sunos' : 'aix'] }),
+      detect: vi.fn(real.detect.bind(real)),
+      prepare: real.prepare.bind(real),
+      runtimeEnvironment: real.runtimeEnvironment.bind(real),
     };
   }
 
@@ -225,9 +225,13 @@ describe('daemon detection authority', () => {
     const root = await tempDir();
     const server = await TestServer.start(); servers.push(server);
     const refused = unsupportedHere();
-    const available = fakeRuntimeAdapter('codex', {
-      detect: { kind: 'available', version: 'codex-cli 9.9.9', authPresent: true, versionVerdict: { state: 'allow', minimumVersion: '0.175.0' } },
-    });
+    const realCodex = new CodexAdapter();
+    const available: RuntimeAdapter = {
+      descriptor: realCodex.driverDescriptor,
+      detect: async () => ({ kind: 'available', version: 'codex-cli 9.9.9', authPresent: true, versionVerdict: { state: 'allow', minimumVersion: '0.175.0' } }),
+      prepare: realCodex.prepare.bind(realCodex),
+      runtimeEnvironment: realCodex.runtimeEnvironment.bind(realCodex),
+    };
     const daemon = createDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Metadata', productId: 'metadata',
       storeDir: path.join(root, 'store'), serverUrl: server.url,
@@ -247,7 +251,7 @@ describe('daemon detection authority', () => {
     const detected = events.find(event => event.kind === 'runtimes-detected');
     if (detected?.kind !== 'runtimes-detected') throw new Error('no runtimes-detected event');
     expect(detected.runtimes).toEqual(await Promise.all([refused, available].map(async adapter =>
-      projectRuntimeObservation(adapter.descriptor, await observeRuntimeDetection(adapter)))));
+      projectRuntimeObservation(adapter.descriptor, await observeAdmissionDetection({ driverDescriptor: adapter.descriptor, detect: adapter.detect.bind(adapter) })))));
     expect(detected.runtimes[0]).toMatchObject({ id: 'claude', outcome: 'refused', reason: 'platform_unsupported' });
     expect(detected.runtimes[1]).toMatchObject({ id: 'codex', version: 'codex-cli 9.9.9', versionVerdict: { state: 'allow', minimumVersion: '0.175.0' }, authPresent: true });
 
@@ -260,22 +264,23 @@ describe('daemon detection authority', () => {
   });
 });
 
-describe('fakeRuntimeAdapter', () => {
+describe('fakeRuntime', () => {
   it.each(['claude', 'codex', 'pi', 'grok', 'agy'] as const)('%s carries the real adapter descriptor', async (id) => {
     const real = builtIns(await tempDir())[id];
-    const fake = fakeRuntimeAdapter(id);
-    expect(fake.descriptor).toEqual(real.descriptor);
-    expect(fake.descriptor.capabilities).toEqual(real.descriptor.capabilities);
+    const fake = fakeRuntime(id);
+    expect(fake.descriptor()).toEqual((real as unknown as { descriptor(): DriverDescriptor }).descriptor());
   });
 
   it('runs only the behavior the test supplies', async () => {
-    const fake = fakeRuntimeAdapter('codex');
-    expect(await fake.detect()).toEqual({ kind: 'available' });
-    expect(await fake.prepare({} as never)).toEqual({ kind: 'reject', reason: 'fake codex adapter has no prepare behavior', retryable: false });
+    const fake = fakeRuntime('codex');
+    await expect(fake.probe({ cwd: '/ws', scratch: '/sc', state: '/state', env: {}, subscription: false, mcpServers: [], readOnly: false, withoutAsking: false, images: false, skills: [] }))
+      .resolves.toEqual({ executable: '/usr/bin/codex' });
+    expect(await fake.prepare!({} as never)).toEqual({ kind: 'reject', reason: 'fake codex runtime has no prepare behavior', retryable: false });
     const prepare = vi.fn(async () => ({ kind: 'reject' as const, reason: 'custom', retryable: true }));
-    const custom = fakeRuntimeAdapter('pi', { detect: async () => ({ kind: 'not-found' }), prepare });
-    expect(await custom.detect()).toEqual({ kind: 'not-found' });
-    expect(await custom.prepare({} as never)).toEqual({ kind: 'reject', reason: 'custom', retryable: true });
-    expect(() => fakeRuntimeAdapter('nope' as FakeRuntimeAdapterId)).toThrow('unknown runtime adapter id: nope');
+    const custom = fakeRuntime('pi', { detect: async () => ({ kind: 'not-found' }), prepare });
+    await expect(custom.probe({ cwd: '/ws', scratch: '/sc', state: '/state', env: {}, subscription: false, mcpServers: [], readOnly: false, withoutAsking: false, images: false, skills: [] }))
+      .rejects.toMatchObject({ name: 'OpenError', kind: 'unavailable', unavailable: { cause: 'not_installed' } });
+    expect(await custom.prepare!({} as never)).toEqual({ kind: 'reject', reason: 'custom', retryable: true });
+    expect(() => fakeRuntime('nope' as FakeRuntimeId)).toThrow('unknown runtime id: nope');
   });
 });

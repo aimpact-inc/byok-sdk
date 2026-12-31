@@ -149,7 +149,7 @@ const __executionScratch = await testExecutionScratch();
   });
   const prepared = await adapter.prepare({
     offer: { instruction: 'summarise the repository', target: { lane: 'auto' } },
-    descriptor: adapter.descriptor,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [],
   });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
@@ -157,7 +157,7 @@ const __executionScratch = await testExecutionScratch();
     agentMemory: 'none',
     taskId: 'prepared-timing-task',
     runtimeId: 'pi',
-    descriptor: adapter.descriptor,
+    descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [],
     workspace: { workspaceDir: workspace },
     forwardedEnvironmentNames: Object.keys(env).sort(),

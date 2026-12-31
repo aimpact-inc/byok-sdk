@@ -1,4 +1,5 @@
-import type { RuntimeAdapter, RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { echoedTestAgentRef, freshTestAgentRef, testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { promises as fs } from 'node:fs';

@@ -1,13 +1,17 @@
 import type { Readable, Writable } from 'node:stream';
+import type { CodexAdapter } from '@byok-sdk/worker/codex';
 import type {
   NativeInteractionChannel,
   NativeInteractionHostOptions,
   NativeInteractionReceipt,
   NativeInteractionRequest,
   NativeInteractionResponse,
-  Session,
 } from '@byok-sdk/runtime';
 import { NativeInteractionError } from '@byok-sdk/runtime';
+
+export type CodexInteractionSession = Awaited<
+  ReturnType<Extract<Awaited<ReturnType<CodexAdapter['prepare']>>, { kind: 'prepared' }>['operation']['start']>
+>;
 
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_REQUESTS = 256;
@@ -31,7 +35,7 @@ function record(value: unknown): value is Record<string, unknown> {
 /** Local single-operator presentation, not remote authentication or a persistence layer. */
 export class TerminalInteractionHost {
   readonly nativeInteractions: NativeInteractionHostOptions;
-  private session?: Session;
+  private session?: CodexInteractionSession;
   private readonly entries = new Map<string, Entry>();
   private readonly printedReceipts = new Set<string>();
   private ended = false;
@@ -66,7 +70,7 @@ export class TerminalInteractionHost {
     };
   }
 
-  bind(session: Session): void {
+  bind(session: CodexInteractionSession): void {
     this.assertOutputAvailable();
     if (this.session || this.ended || !session.interactions) throw new Error('Host session cannot bind');
     this.session = session;

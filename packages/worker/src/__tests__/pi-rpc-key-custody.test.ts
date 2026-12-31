@@ -10,7 +10,7 @@ import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { PI_RPC_IPC_KEY_MARKER } from '../adapters/pi/launcher-credential';
 import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
-import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/runtime';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -18,6 +18,7 @@ import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/e
 import { buildPiProviderProjection } from '../pi-provider-projection';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 /**
  * #385. The pi-rpc BYOK lane, end to end: the adapter, the real keys launch
@@ -30,7 +31,7 @@ import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config'
 const BUN_BIN = resolveBunBin();
 const CANARY = 'sk-byok-385-rpc-custody-canary';
 const clientRoot = path.resolve(import.meta.dirname, '../..');
-const roots: string[] = [], servers: Server[] = [], sessions: Session[] = [];
+const roots: string[] = [], servers: Server[] = [], sessions: DriverSession[] = [];
 afterEach(async () => {
   for (const session of sessions.splice(0)) await session.close();
   for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }

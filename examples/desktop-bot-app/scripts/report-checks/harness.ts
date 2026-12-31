@@ -9,8 +9,9 @@
  * and login state. Nothing here reads a credential.
  */
 import { randomUUID } from 'node:crypto';
+import { attemptId } from '@byok-sdk/kernel';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Daemon, DaemonTaskMcpObservation } from '@byok-sdk/device';
+import type { OpenedDevice, TaskMcpObservation as DaemonTaskMcpObservation } from '@byok-sdk/device';
 import type { HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/runtime';
 import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
 import type { ComposedHost } from '../../src/host/compose.ts';
@@ -27,7 +28,7 @@ import scenarioFile from './scenarios.json' with { type: 'json' };
 import type { ToolBytes, ToolsListMeasurement } from './tools-list.ts';
 
 export type Handlers = ComposedDomains['handlers'];
-export type ObservationSource = Pick<Daemon, 'readTaskMcpObservations' | 'waitForTaskMcpObservations' | 'whenTaskSettled'>;
+export type ObservationSource = Pick<OpenedDevice, 'readTaskMcpObservations' | 'waitForTaskMcpObservations' | 'whenTaskSettled'>;
 /** The Host store's stored reports: the gen-ui record behind each `thread.report` read (citations, bindings, evidence). */
 export type ReportReader = Pick<HostStore, 'report'>;
 export type Locale = 'en' | 'zh-Hans';
@@ -180,11 +181,11 @@ function followObservations(source: ObservationSource, taskId: string, stop: Abo
   const state = { entries: [] as DaemonTaskMcpObservation[], active: false, incomplete: false, closed: false };
   const done = (async () => {
     while (!stop.aborted) {
-      const read = source.readTaskMcpObservations(taskId);
+      const read = source.readTaskMcpObservations(attemptId(taskId));
       if (read.status === 'active') {
         state.active = true;
         state.entries.push(...read.entries.slice(state.entries.length).map(entry => structuredClone(entry)));
-        await source.waitForTaskMcpObservations(taskId, read.revision, stop).catch(() => undefined);
+        await source.waitForTaskMcpObservations(attemptId(taskId), read.revision, stop).catch(() => undefined);
         continue;
       }
       if (read.status === 'incomplete') state.incomplete = true;
@@ -509,7 +510,7 @@ async function settleTasks(daemon: ObservationSource, taskIds: readonly string[]
   if (taskIds.length === 0) return undefined;
   const started = Date.now();
   const signal = AbortSignal.timeout(SETTLE_TIMEOUT_MS);
-  const settled = await Promise.all(taskIds.map(taskId => daemon.whenTaskSettled(taskId, { signal }).then(() => true, () => false)));
+  const settled = await Promise.all(taskIds.map(taskId => daemon.whenTaskSettled(attemptId(taskId), { signal }).then(() => true, () => false)));
   return { ms: Date.now() - started, settled: settled.every(Boolean) };
 }
 

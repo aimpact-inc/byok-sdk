@@ -3,11 +3,13 @@ import { requireRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type {
-  RuntimeAccountUsage,
-  RuntimeAccountUsageOptions,
+  AccountProbeConfig,
+  AccountUsage,
+  Descriptor,
+  Found,
+  Launch,
   RuntimeListModelsOptions,
   RuntimeModelCatalog,
-  RuntimeReadOptions,
 } from '@byok-sdk/runtime';
 import { type RuntimeTaskInput } from '@byok-sdk/runtime';
 import { offerSelection } from '@byok-sdk/runtime/internal';
@@ -31,10 +33,8 @@ import {
   type MessageDraftDelta,
   type PreparedRuntimeOperation,
   type Runtime,
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeLaunchResources,
   type RuntimeOperationManifest,
   type RuntimeOperationStartInput,
@@ -46,8 +46,17 @@ import {
   PolicyUnsupportedError,
   SteerUnsupportedError,
   isMcpHttpServerConfig,
-  runtimeFromAdapter,
 } from '@byok-sdk/runtime/internal';
+import {
+  accountProbeConfigDir,
+  accountUsageFromDriver,
+  descriptorFromDriver,
+  foundFromDetectResult,
+  startDriverSession,
+  type DriverDescriptor,
+  type DriverDetectResult,
+  type DriverSession,
+} from '../runtime-session.js';
 import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
@@ -258,7 +267,7 @@ const claudeEnvironmentConflicts: RuntimeEnvironmentConflictRule = (passed) =>
     ? ['ANTHROPIC_*', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_OAUTH_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK']
     : [];
 
-export class ClaudeAdapter implements RuntimeAdapter {
+export class ClaudeAdapter implements Runtime {
   #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
 
   private get readers() {
@@ -275,11 +284,15 @@ export class ClaudeAdapter implements RuntimeAdapter {
     return this.readers.listModels(options, (installation, reader) => readNpmRuntime('claude.models', installation, reader, this.options.spawnFn));
   }
 
-  accountUsage(options: RuntimeAccountUsageOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, (installation, reader) => readNpmRuntime('claude.usage', installation, reader, this.options.spawnFn));
+  async accountUsage(config?: AccountProbeConfig): Promise<AccountUsage> {
+    const configDir = accountProbeConfigDir(this.descriptor(), config);
+    return accountUsageFromDriver(await this.readers.accountUsage({
+      ...(configDir === undefined ? {} : { configDir }),
+      ...(config?.signal === undefined ? {} : { signal: config.signal }),
+    }, (installation, reader) => readNpmRuntime('claude.usage', installation, reader, this.options.spawnFn)));
   }
 
-  readonly descriptor;
+  readonly driverDescriptor: DriverDescriptor;
   private readonly byok?: NonNullable<ClaudeAdapterOptions['byok']>;
   private readonly nativeOptions?: NativeInteractionHostOptions;
   private readonly environmentPolicy: RuntimeEnvironmentPolicy;
@@ -304,7 +317,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
       }
       this.byok = Object.freeze({ ...options.byok });
     }
-    this.descriptor = freezeRuntimeAdapterDescriptor({
+    this.driverDescriptor = freezeRuntimeAdapterDescriptor({
       id: 'claude',
       selectionModes: ['device-default', 'subscription', ...(this.byok === undefined ? [] : ['byok' as const])],
       ...(this.byok === undefined ? {} : { byokProviderId: this.byok.providerId }),
@@ -338,33 +351,38 @@ export class ClaudeAdapter implements RuntimeAdapter {
     });
   }
 
-  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
-  toRuntime(): Runtime {
-    return runtimeFromAdapter(this, {
-      descriptorOverrides: {
-        toolGate: true,
-        providerKey: this.byok !== undefined,
-        instructions: true,
-        fileScope: false,
-        readOnly: true,
-        provider: false,
-        usagePerRequest: false,
-        subscription: true,
-        images: true,
-        skills: true,
-        search: false,
-        accounts: { configDirEnv: 'CLAUDE_CONFIG_DIR', usageProbe: true },
-        prepareInput: false,
-        onlyWithoutAsking: false,
-      },
+  descriptor(): Descriptor {
+    return descriptorFromDriver(this.driverDescriptor, {
+      toolGate: true,
+      providerKey: this.byok !== undefined,
+      instructions: true,
+      fileScope: false,
+      readOnly: true,
+      provider: false,
+      usagePerRequest: false,
+      subscription: true,
+      images: true,
+      skills: true,
+      search: false,
+      accounts: { configDirEnv: 'CLAUDE_CONFIG_DIR', usageProbe: true },
+      prepareInput: false,
+      onlyWithoutAsking: false,
     });
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return foundFromDetectResult('claude', await this.detect(launch.signal), launch.executable);
+  }
+
+  start(launch: Launch, signal?: AbortSignal): Promise<Session> {
+    return startDriverSession(this, launch, signal);
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
     return buildRuntimeEnvironment(this.environmentPolicy, claudeEnvironmentConflicts);
   }
 
-  async detect(signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     return this.#detectInstallation({ checkAuth: true, signal });
   }
 
@@ -373,7 +391,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
    * subscription launch reads the login itself, in its exact launch context.
    * A caller abort rethrows its reason.
    */
-  async #detectInstallation(options: { readonly checkAuth: boolean; readonly signal?: AbortSignal }): Promise<RuntimeDetectResult> {
+  async #detectInstallation(options: { readonly checkAuth: boolean; readonly signal?: AbortSignal }): Promise<DriverDetectResult> {
     const { checkAuth, signal } = options;
     signal?.throwIfAborted();
     try {
@@ -400,7 +418,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
       return bindVerifiedDetection(this, {
         kind: 'available', version, ...(authPresent === undefined ? {} : { authPresent }),
         ...(subscriptionAuth === undefined ? {} : { subscriptionAuth }),
-        sessionCapabilities: { ...capabilities, steer: this.descriptor.capabilities.steer },
+        sessionCapabilities: { ...capabilities, steer: this.driverDescriptor.capabilities.steer },
         ...runtimeExecutableFields(resolved, invocation.executable),
         ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
       }, invocation);
@@ -426,7 +444,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
     // Launch the invocation this offer's admission observation probed, when
     // this adapter made it; otherwise resolve the installation here.
     let invocation = takeVerifiedDetection<RuntimeInvocation>(this, input.detected);
-    const detected = invocation === undefined ? undefined : input.detected as Extract<RuntimeDetectResult, { kind: 'available' }>;
+    const detected = invocation === undefined ? undefined : input.detected as Extract<DriverDetectResult, { kind: 'available' }>;
     let runtimeEnv: Readonly<Record<string, string>> | undefined;
     if (invocation === undefined) {
       let bin: { command: string };
@@ -495,7 +513,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
     installationVersion: string | undefined,
     executionOptions: Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
     admittedLaunch: ClaudeSubscriptionLaunch | undefined,
-  ): Promise<Session> {
+  ): Promise<DriverSession> {
     const { effort, serviceTier, serviceTierFallback } = executionOptions;
     const signal = startInput.signal;
     const rawEnv = { ...startInput.env, ...startInput.scratch.env };
@@ -903,7 +921,7 @@ class ClaudeServedModel {
   }
 }
 
-class ClaudeSession implements Session {
+class ClaudeSession implements DriverSession {
   declare readonly interactions?: NativeInteractionChannel;
   private readonly correlation: ToolUseCorrelation;
   private readonly assistantMessages = new AssistantMessageTracker();

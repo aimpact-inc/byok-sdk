@@ -7,7 +7,8 @@ import { expect, vi } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
-import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
+import type { DriverSession, RuntimeAdapter } from '../../../runtime/src/types.js';
+import type { DriverHost } from '../adapters/runtime-session.js';
 import {
   runAdapterCapabilityConformance,
   type AdapterCapabilityFixture,
@@ -24,15 +25,22 @@ async function createFixture(id: QualifiedRuntime): Promise<AdapterCapabilityFix
   const receipt = path.join(directory, 'rpc.jsonl');
   const binary = fileURLToPath(new URL(id === 'grok' ? './fixtures/fake-acp-agent.mjs' : `./fixtures/fake-${id}.mjs`, import.meta.url));
   const invocations: string[][] = [];
-  const sessions: Session[] = [];
+  const sessions: DriverSession[] = [];
   const resolveBin = vi.fn(() => ({ command: binary, source: 'path' as const }));
   const spawnFn: typeof spawn = ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
     invocations.push([...args]);
     return spawn(command, args, options);
   }) as typeof spawn;
-  const adapter: RuntimeAdapter = id === 'claude'
+  const driver = id === 'claude'
     ? new ClaudeAdapter({ resolveBin, spawnFn })
     : id === 'codex' ? new CodexAdapter({ resolveBin, spawnFn }) : new GrokAdapter({ resolveBin, spawnFn });
+  const adapter: RuntimeAdapter = {
+    descriptor: driver.driverDescriptor,
+    detect: driver.detect.bind(driver),
+    prepare: driver.prepare.bind(driver),
+    runtimeEnvironment: driver.runtimeEnvironment.bind(driver),
+  };
+  const host: DriverHost = driver;
   const sessionRef = { claude: 'fake-claude-session-1', codex: 'fake-thread-1', grok: 'fake-grok-session' }[id];
 
   async function frames(): Promise<Array<{ method?: string; params?: unknown }>> {
@@ -48,7 +56,7 @@ async function createFixture(id: QualifiedRuntime): Promise<AdapterCapabilityFix
         : { FAKE_CODEX_REPORTED_THREAD_ID: 'different-thread' },
     }),
     async start(input = {}) {
-      const session = await startPreparedOperation(adapter, {
+      const session = await startPreparedOperation(host, {
         target: taskRuntimeTarget(adapter.descriptor),
         instruction: 'conformance turn',
         ...(input.sessionRef === undefined ? {} : { sessionRef: input.sessionRef }),

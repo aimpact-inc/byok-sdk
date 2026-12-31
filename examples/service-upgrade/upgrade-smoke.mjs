@@ -9,7 +9,7 @@
 //   [Windows: taskkill /F the daemon → the SCM (cli) or the launcher (app) restarts it → running]
 //   stop → the daemon no longer answers → start → running
 //   uninstall → no service, no versions; the store stays
-//   clear the enrollment (app: clearDeviceEnrollment; cli: byok-agent unpair, not on Windows)
+//   clear the enrollment (app: DeviceRoot.open + forget; cli: byok-agent unpair, not on Windows)
 //
 // On Windows the cli run keeps its store on an 8.3 short-name path and the app
 // run on a path longer than 260 characters (#1030).
@@ -195,18 +195,27 @@ async function diagnose(variant) {
  */
 async function captureStartError(variant, cmd) {
   await run(cmd.uninstall());
-  const { createDaemon } = await import('@byok-sdk/cli');
+  const { openDevice } = await import('@byok-sdk/device');
+  const { openKeyStore } = await import('@byok-sdk/platform');
   // byok-agent start adds its own release identity to the file's config.
   const { version } = (await import('@byok-sdk/cli/package.json', { with: { type: 'json' } })).default;
-  let daemon;
+  const raw = JSON.parse(await fs.readFile(variant.config, 'utf8'));
+  const rootPath = raw.storeDir;
+  let device;
   try {
-    daemon = createDaemon({ ...JSON.parse(await fs.readFile(variant.config, 'utf8')), localAgentRelease: { version } });
-    await daemon.start();
-    console.log(`--- ${variant.owner} in-process start: reached ${daemon.status().lifecycle.phase}; the failure is specific to the service context`);
+    device = await openDevice({
+      rootPath,
+      settings: { productId: raw.productId, deviceName: raw.deviceName ?? raw.productName, serverUrl: raw.serverUrl },
+      runtimes: [],
+      providerSecrets: openKeyStore(),
+      engine: { ...raw, localAgentRelease: { version } },
+    });
+    await device.start();
+    console.log(`--- ${variant.owner} in-process start: reached ${device.connection.lifecycle().phase}; the failure is specific to the service context`);
   } catch (error) {
     console.log(`--- ${variant.owner} in-process start error\n${error?.stack ?? error}`);
   } finally {
-    await daemon?.stop().catch(() => undefined);
+    await device?.close().catch(() => undefined);
   }
 }
 
@@ -272,7 +281,7 @@ async function lifecycle(variant, cmd, server, payload) {
 
   await ok(cmd.uninstall());
   // Leave no enrollment in this user's keychain, Secret Service or Credential Manager. The app run clears it
-  // with clearDeviceEnrollment, as an App's uninstaller does. The cli run's WinSW service enrolled as
+  // with DeviceRoot.open + forget, as an App's uninstaller does. The cli run's WinSW service enrolled as
   // LocalSystem, out of this user's reach, and `byok-agent unpair` checks only a WinSW service, so the cli
   // run unpairs outside Windows only.
   if (owner === 'app' || !isWindows) {

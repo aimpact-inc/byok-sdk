@@ -20,7 +20,6 @@
 //   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
 //   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
 //   copySdkNativeAssets -> dist/sdk-native-assets.d.ts
-//   createRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
 //   createRuntimes -> dist/adapters/runtime-adapters.d.ts
 //   sdkDistributionManifest -> dist/sdk-native-assets.d.ts
 //   sdkNativeAssetTargets -> dist/sdk-native-assets.d.ts
@@ -62,21 +61,20 @@
 //   runPiRpcHost -> dist/bin/pi-rpc-host.d.ts
 //   usePiJitiSeed -> dist/adapters/pi/jiti-seed.d.mts
 // entry @byok-sdk/worker/testing
-//   FakeRuntimeAdapterBehavior -> dist/testing/index.d.ts
-//   FakeRuntimeAdapterId -> dist/testing/index.d.ts
 //   FakeRuntimeBehavior -> dist/testing/index.d.ts
+//   FakeRuntimeId -> dist/testing/index.d.ts
 //   InMemoryDeviceCredentialBackend -> @byok-sdk/platform/testing#InMemoryDeviceCredentialBackend
 //   LoginShellSnapshot -> @byok-sdk/platform#LoginShellSnapshot
 //   WindowsLogonRegistry -> @byok-sdk/platform#WindowsLogonRegistry
 //   fakeRuntime -> dist/testing/index.d.ts
-//   fakeRuntimeAdapter -> dist/testing/index.d.ts
 //   setLoginShellSnapshotSource -> @byok-sdk/platform#setLoginShellSnapshotSource
 //   setWindowsLogonRegistrySource -> @byok-sdk/platform#setWindowsLogonRegistrySource
 //   stubRuntimeDescriptor -> @byok-sdk/runtime/testing#stubRuntimeDescriptor
 // ==== @byok-sdk/worker dist/adapters/antigravity/agy-adapter.d.ts ====
-import type { RuntimeAccountUsage, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import type { spawn as nodeSpawn } from 'node:child_process';
-import { type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 export declare const agyProbeTimeouts: {
@@ -101,30 +99,33 @@ export interface AgyAdapterOptions {
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class AgyAdapter implements RuntimeAdapter {
+export declare class AgyAdapter implements Runtime {
     #private;
     private get readers();
     listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
-    accountUsage(options?: RuntimeReadOptions): Promise<RuntimeAccountUsage>;
+    accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
     private readonly byok;
     private readonly options;
     private readonly environmentPolicy;
     private readonly effectiveVersionPolicy;
     private readonly interruptTimeoutMs;
     private readonly maxRetainedBytes;
-    get descriptor(): import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
+    get driverDescriptor(): DriverDescriptor;
     constructor(options?: AgyAdapterOptions);
-    toRuntime(): Runtime;
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
     runtimeEnvironment(): Promise<RuntimeEnvironment>;
     private authenticatedEnvironment;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+    detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     private executionSelection;
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
-    private start;
+    private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/claude/claude-adapter.d.ts ====
-import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import { type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { type ResolvedBin } from './resolve-bin.js';
 import { type NativeInteractionHostOptions } from '@byok-sdk/runtime';
@@ -157,13 +158,13 @@ export interface ClaudeAdapterOptions {
     agentSessionPersistence?: 'enabled' | 'disabled';
     versionPolicy?: RuntimeVersionPolicy;
 }
-export declare class ClaudeAdapter implements RuntimeAdapter {
+export declare class ClaudeAdapter implements Runtime {
     #private;
     private readonly options;
     private get readers();
     listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
-    accountUsage(options?: RuntimeAccountUsageOptions): Promise<RuntimeAccountUsage>;
-    readonly descriptor: import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
+    accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
+    readonly driverDescriptor: DriverDescriptor;
     private readonly byok?;
     private readonly nativeOptions?;
     private readonly environmentPolicy;
@@ -171,9 +172,11 @@ export declare class ClaudeAdapter implements RuntimeAdapter {
     private readonly interruptTimeoutMs;
     private readonly maxRetainedBytes;
     constructor(options?: ClaudeAdapterOptions);
-    toRuntime(): Runtime;
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
     runtimeEnvironment(): Promise<RuntimeEnvironment>;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+    detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private executionSelection;
     private startPrepared;
@@ -186,10 +189,11 @@ export interface ResolvedBin {
     source: 'env' | 'path';
 }
 // ==== @byok-sdk/worker dist/adapters/codex/codex-adapter.d.ts ====
-import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type NativeInteractionHostOptions } from '@byok-sdk/runtime';
 import { type spawn as nodeSpawn } from 'node:child_process';
-import { type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { type ResolvedBin } from './resolve-bin.js';
 export declare const codexProbeTimeouts: {
@@ -221,24 +225,26 @@ export interface CodexAdapterOptions {
     agentUserContext?: 'inherit' | 'excluded';
     versionPolicy?: RuntimeVersionPolicy;
 }
-export declare class CodexAdapter implements RuntimeAdapter {
+export declare class CodexAdapter implements Runtime {
     #private;
     private readonly options;
     private get readers();
     listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
-    accountUsage(options?: RuntimeAccountUsageOptions): Promise<RuntimeAccountUsage>;
-    get descriptor(): import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
+    accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
+    get driverDescriptor(): DriverDescriptor;
     private readonly environmentPolicy;
     private readonly effectiveVersionPolicy;
     private readonly interruptTimeoutMs;
     private readonly maxRetainedBytes;
     constructor(options?: CodexAdapterOptions);
-    toRuntime(): Runtime;
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
     runtimeEnvironment(): Promise<RuntimeEnvironment>;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+    detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     private detectInstallation;
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
-    private start;
+    private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/codex/resolve-bin.d.ts ====
 // support
@@ -249,7 +255,8 @@ export interface ResolvedBin {
 // ==== @byok-sdk/worker dist/adapters/dsh/dsh-adapter.d.ts ====
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type spawn as nodeSpawn } from 'node:child_process';
-import { type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { type Descriptor, type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 import type { DshModelSelection, DshSandboxMode } from '@byok-sdk/runtime';
@@ -268,7 +275,7 @@ export interface DshAdapterOptions {
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class DshAdapter implements RuntimeAdapter {
+export declare class DshAdapter implements Runtime {
     #private;
     private get readers();
     listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
@@ -280,19 +287,22 @@ export declare class DshAdapter implements RuntimeAdapter {
     private readonly interruptTimeoutMs;
     private readonly maxRetainedBytes;
     private providerId;
-    get descriptor(): import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
+    get driverDescriptor(): DriverDescriptor;
     constructor(options: DshAdapterOptions);
-    toRuntime(): Runtime;
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
     runtimeEnvironment(): Promise<RuntimeEnvironment>;
     private ensureRoot;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+    detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
-    private start;
+    private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/grok/grok-adapter.d.ts ====
-import type { RuntimeAccountUsage, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type spawn as nodeSpawn } from 'node:child_process';
-import { type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 export interface GrokAdapterOptions {
@@ -308,28 +318,31 @@ export interface GrokAdapterOptions {
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class GrokAdapter implements RuntimeAdapter {
+export declare class GrokAdapter implements Runtime {
     #private;
     private readonly options;
     private get readers();
     listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
-    accountUsage(options?: RuntimeReadOptions): Promise<RuntimeAccountUsage>;
-    get descriptor(): import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
+    accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
+    get driverDescriptor(): DriverDescriptor;
     private readonly environmentPolicy;
     private readonly effectiveVersionPolicy;
     private readonly interruptTimeoutMs;
     private readonly maxRetainedBytes;
     constructor(options?: GrokAdapterOptions);
-    toRuntime(): Runtime;
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
     runtimeEnvironment(): Promise<RuntimeEnvironment>;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+    detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
-    private start;
+    private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/opencode/opencode-adapter.d.ts ====
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import { type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { type Descriptor, type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 export interface OpenCodeAdapterOptions {
     runtimeInstallRoot?: string;
@@ -340,7 +353,7 @@ export interface OpenCodeAdapterOptions {
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class OpenCodeAdapter implements RuntimeAdapter {
+export declare class OpenCodeAdapter implements Runtime {
     #private;
     private get readers();
     listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
@@ -348,13 +361,15 @@ export declare class OpenCodeAdapter implements RuntimeAdapter {
     private readonly environment;
     private readonly policy?;
     constructor(options?: OpenCodeAdapterOptions);
-    get descriptor(): import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
-    toRuntime(): Runtime;
+    get driverDescriptor(): DriverDescriptor;
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
     runtimeEnvironment(): Promise<import("@byok-sdk/runtime").RuntimeEnvironment>;
-    private probe;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+    private probeInstallation;
+    detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
-    private start;
+    private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/pi-durable/replica.d.ts ====
 export type { SqliteFileProbe } from '@byok-sdk/runtime/internal';
@@ -370,7 +385,8 @@ export function usePiJitiSeed(seedRoot: string | undefined, loaderUrls: readonly
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import type { ProviderProfileBinding } from '@byok-sdk/runtime';
-import { type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { type Descriptor, type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import { type SdkHelperHostConfig } from '../../sdk-reserved-helper-host.js';
 import { type ResolvedBin } from './resolve-bin.js';
 import { type SpawnFn } from './rpc-client.js';
@@ -390,18 +406,20 @@ export interface PiAdapterOptions {
 }
 import type { PiByokLauncherConfig } from '@byok-sdk/runtime';
 export type { PiByokLauncherConfig } from '@byok-sdk/runtime';
-export declare class PiAdapter implements RuntimeAdapter {
+export declare class PiAdapter implements Runtime {
     private readonly options;
-    readonly descriptor: import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
+    readonly driverDescriptor: DriverDescriptor;
     private readonly agentResources;
     private readonly environmentPolicy;
     private readonly effectiveVersionPolicy;
     constructor(options?: PiAdapterOptions);
-    toRuntime(): Runtime;
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
     runtimeEnvironment(): Promise<RuntimeEnvironment>;
     listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
     projectMcpEnvironment(env: Readonly<Record<string, string>>): Readonly<Record<string, string>>;
-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+    detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private resolveBin;
 }
@@ -423,7 +441,7 @@ export interface CopyPiRuntimeAssetsOptions {
 }
 export declare function copyPiRuntimeAssets(options: CopyPiRuntimeAssetsOptions): Promise<readonly string[]>;
 // ==== @byok-sdk/worker dist/adapters/runtime-adapters.d.ts ====
-import type { Runtime, RuntimeAdapter, RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+import type { Runtime, RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import { type CodexSandboxSetting, type PiByokLauncherConfig, type RuntimeAdaptersRuntimes } from '@byok-sdk/runtime';
 export interface RuntimeAdaptersConfig {
@@ -436,8 +454,13 @@ export interface RuntimeAdaptersConfig {
     piByokLauncher?: PiByokLauncherConfig;
     codexSandbox?: CodexSandboxSetting;
 }
-export declare function createRuntimeAdapters(config: RuntimeAdaptersConfig): RuntimeAdapter[];
 export declare function createRuntimes(config: RuntimeAdaptersConfig): Runtime[];
+// ==== @byok-sdk/worker dist/adapters/runtime-session.d.ts ====
+import type { RuntimeAdapterPrepareInput } from '@byok-sdk/runtime';
+// support
+export type DriverDescriptor = RuntimeAdapterPrepareInput['descriptor'];
+// support
+export type DriverDetectResult = NonNullable<RuntimeAdapterPrepareInput['detected']>;
 // ==== @byok-sdk/worker dist/bin/pi-durable-host.d.ts ====
 import { type SqliteFileProbe } from '../adapters/pi-durable/replica.js';
 export declare function runPiDurableHost(argv: readonly string[], sqliteProbe: SqliteFileProbe): Promise<void>;
@@ -455,7 +478,7 @@ export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
 export type { SpawnFn } from './adapters/pi/rpc-client.js';
 export { copyPiRuntimeAssets } from './adapters/pi/runtime-assets.js';
 export type { CopyPiRuntimeAssetsOptions, PiRuntimeAssetForm } from './adapters/pi/runtime-assets.js';
-export { createRuntimeAdapters, createRuntimes } from './adapters/runtime-adapters.js';
+export { createRuntimes } from './adapters/runtime-adapters.js';
 export type { RuntimeAdaptersConfig } from './adapters/runtime-adapters.js';
 export { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
 export { PI_LAUNCHER_RUNTIME_ENTRIES, buildPiProviderProjection } from './pi-provider-projection.js';
@@ -583,24 +606,18 @@ export declare const sdkDistributionManifest: Readonly<{
 // ==== @byok-sdk/worker dist/sdk-reserved-helper-host.d.ts ====
 export type { SdkHelperHostConfig, SdkReservedHelperKind } from '@byok-sdk/platform';
 // ==== @byok-sdk/worker dist/testing/index.d.ts ====
-import { type RuntimeEnvironment } from '../runtime/environment.js';
-import { type Found, type Launch, type Runtime, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult } from '@byok-sdk/runtime';
-export type FakeRuntimeAdapterId = 'agy' | 'claude' | 'codex' | 'dsh' | 'grok' | 'pi';
-export interface FakeRuntimeAdapterBehavior {
-    readonly detect?: RuntimeDetectResult | ((signal?: AbortSignal) => Promise<RuntimeDetectResult>);
-    readonly prepare?: (input: RuntimeAdapterPrepareInput) => Promise<RuntimeAdapterPrepareResult>;
-    readonly runtimeEnvironment?: () => Promise<RuntimeEnvironment>;
-}
+import { type DriverDetectResult } from '../adapters/runtime-session.js';
+import { type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
+export type FakeRuntimeId = 'agy' | 'claude' | 'codex' | 'dsh' | 'grok' | 'pi';
 export interface FakeRuntimeBehavior {
     readonly probe?: Found | ((launch: Launch) => Promise<Found>);
-    readonly detect?: RuntimeDetectResult | ((signal?: AbortSignal) => Promise<RuntimeDetectResult>);
+    readonly detect?: DriverDetectResult | ((signal?: AbortSignal) => Promise<DriverDetectResult>);
     readonly prepare?: (input: RuntimeAdapterPrepareInput) => Promise<RuntimeAdapterPrepareResult>;
     readonly start?: Runtime['start'];
     readonly accountStatus?: Runtime['accountStatus'];
     readonly accountUsage?: Runtime['accountUsage'];
 }
-export declare function fakeRuntime(id: FakeRuntimeAdapterId, behavior?: FakeRuntimeBehavior): Runtime;
-export declare function fakeRuntimeAdapter(id: FakeRuntimeAdapterId, behavior?: FakeRuntimeAdapterBehavior): RuntimeAdapter;
+export declare function fakeRuntime(id: FakeRuntimeId, behavior?: FakeRuntimeBehavior): Runtime;
 export { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 export { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 export { type LoginShellSnapshot, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, } from '@byok-sdk/platform';

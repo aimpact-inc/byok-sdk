@@ -148,7 +148,7 @@ export type {
   TaskFailure,
   TerminalProjectionSelection,
 } from './runtime-contract/types.js';
-export { delegateAdmissionDetection, observeRuntimeDetection, projectRuntimeObservation } from './runtime-detection.js';
+export { projectRuntimeObservation } from './runtime-detection.js';
 export type { RuntimeObservation, RuntimeVersionChange, RuntimeVersionChangeDirection } from './runtime-detection.js';
 export { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from './runtime-failure.js';
 export type {
@@ -173,7 +173,6 @@ export type {
   ToolAuthorizationPolicy,
   ToolAuthorizationReason,
   ToolAuthorizationVerdict,
-  ToolCall,
   ToolFileAccess,
   ToolReminder,
   ToolRiskReason,
@@ -206,14 +205,11 @@ export type {
   NativeArtifactHost,
   PreparedRuntimeOperation,
   ProjectedSkill,
-  RuntimeAdapter,
-  RuntimeAdapterDescriptor,
   RuntimeAdapterPrepareInput,
   RuntimeAdapterPrepareResult,
   RuntimeAdapterPreparedOperation,
   RuntimeAdapterRejectedOperation,
   RuntimeCapabilities,
-  RuntimeDetectResult,
   RuntimeDetectionRefusalReason,
   RuntimeExecutableSource,
   RuntimeInputImage,
@@ -227,7 +223,6 @@ export type {
   RuntimeTaskInput,
   RuntimeVersionPolicy,
   RuntimeVersionVerdict,
-  Session,
   SessionEvidence,
   SkillEntryStatus,
   SkillRegistryStatus,
@@ -283,8 +278,10 @@ export type {
   Protocol,
   Provider,
   Runtime,
+  Session,
   SessionRef,
   Skill,
+  ToolCall,
   ToolGate,
   ToolText,
   TurnEnd,

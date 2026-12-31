@@ -23,16 +23,17 @@ import {
 } from '@byok-sdk/device';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { sdkPackagingAssetLayout } from '@byok-sdk/worker';
-import { resolveHostLayout } from '@byok-sdk/device';
+import { DeviceRoot } from '@byok-sdk/device';
 import brand from '../../brand.config.ts';
 import manifest from '../../package.json' with { type: 'json' };
 import { joinHandlers } from '../bridge/domain.ts';
 import { encodeMessage, type HostBridgeEvent, type HostState } from '../bridge/protocol.ts';
 import { serveBridge, type BridgeHandlers } from '../bridge/server.ts';
-import { composeHost, HostEnrollmentRefusedError, HostStoppedError, runningHostState, stoppedDaemonConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
+import { composeHost, HostEnrollmentRefusedError, HostStoppedError, runningHostState, stoppedDeviceConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
 import type { ActionGroup, ConfirmableExtension, ExtensionDeps } from './bots/contract.ts';
 import { exportDiagnostics } from './settings/device.ts';
 import { hostIdentity } from './identity.ts';
+const resolveHostLayout = DeviceRoot.resolveLayout;
 import { isKeysCommand, runKeysCommand } from './keys/commands.ts';
 import { runRestoreCommand, runSnapshotCommand, runSnapshotStatusCommand, runStartFreshCommand } from './recovery.ts';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND } from '../recovery/protocol.ts';
@@ -117,7 +118,7 @@ export async function superviseHost(
         storeRefused: error instanceof HostStoreRefusedError || enrollmentRefused,
         ...(enrollmentRefused && error.reason === 'store_not_bound' ? { storeNotBound: true as const } : {}),
       } as const;
-      if (!closing) methods = { status, 'settings.exportDiagnostics': track(async () => exportDiagnostics(options.hostStorageRoot, await stoppedDaemonConfig(options), { reportsDir: options.reportsDir, host: { state: 'stopped', reason: stopped.reason, storeRefused: stopped.storeRefused } })) };
+      if (!closing) methods = { status, 'settings.exportDiagnostics': track(async () => exportDiagnostics(options.hostStorageRoot, await stoppedDeviceConfig(options), { reportsDir: options.reportsDir, host: { state: 'stopped', reason: stopped.reason, storeRefused: stopped.storeRefused } })) };
       push(stopped);
       return undefined;
     }

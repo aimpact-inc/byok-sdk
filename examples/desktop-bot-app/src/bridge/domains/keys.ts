@@ -4,7 +4,7 @@
  * The secret travels renderer -> main -> custody child stdin and nowhere else:
  * main answers `keys.submit` and `keys.list` itself, and no method returns a secret.
  */
-import type { ProviderStatus } from '@byok-sdk/device';
+import type { ProviderStatus } from '../../custody/protocol.ts';
 import type { CustodyChange, CustodyStatusOf } from '../../custody/protocol.ts';
 import type { ImportSources, MagpieGateway } from '../../keys/import-sources.ts';
 import type { BridgeDomain } from '../domain.ts';

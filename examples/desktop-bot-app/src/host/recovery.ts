@@ -7,9 +7,8 @@
  */
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { DeviceEnrollmentClearError, clearDeviceEnrollment } from '@byok-sdk/device';
+import { DeviceCredentialStore, DeviceRoot, IdentityError, SqliteProviderProfileStore, forget, inspectProviderProfileStore } from '@byok-sdk/device';
 import type { DeviceCredentialBackend } from '@byok-sdk/platform';
-import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
 import { ByokKeysError, type KeyStore } from '@byok-sdk/platform';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND, type RestoreReceipt, type SnapshotReceipt, type SnapshotStatusReceipt, type StartFreshReceipt } from '../recovery/protocol.ts';
 import { allRemoteSecretNames } from './connect/mobile-custody.ts';
@@ -46,7 +45,7 @@ export interface StartFreshOptions {
   /** `HostIdentity.secretServicePrefix`; omitted, the SDK default prefix of the default profile. */
   readonly secretServicePrefix?: string;
   readonly stamp: string;
-  /** `DaemonConfig.nativeAssetRoot` of a packaged Windows Host. */
+  /** `DeviceEngineOptions.nativeAssetRoot` of a packaged Windows Host. */
   readonly nativeAssetRoot?: string;
   /** Tests inject the device credential backend, as the daemon takes one. */
   readonly deviceCredentials?: DeviceCredentialBackend;
@@ -135,18 +134,20 @@ export async function startFresh(options: StartFreshOptions): Promise<readonly M
       catch { throw new Error('Could not clear product account custody'); }
     }
     if (store !== undefined) {
-      await clearDeviceEnrollment(
-        {
+      const root = await DeviceRoot.open(store.to);
+      try {
+        const credentials = options.deviceCredentials ?? new DeviceCredentialStore({
           productId: options.productId,
           storeDir: store.to,
           ...(options.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: options.nativeAssetRoot }),
-          ...(macosKeychainPath === undefined ? {} : { deviceCredentials: { macosKeychainPath } }),
-        },
-        {
-          ...(options.deviceCredentials === undefined ? {} : { deviceCredentials: options.deviceCredentials }),
+          ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
+        });
+        await forget(root, options.productId, credentials, {
           ...(options.replaceOtherStore ? { replaceOtherStore: true } : {}),
-        },
-      );
+        });
+      } finally {
+        await root.close();
+      }
     }
     if (hadRemoteBeforeMove) {
       const remoteSecrets = options.remoteSecrets ?? platformSecretStore<string>({
@@ -177,7 +178,7 @@ export async function runStartFreshCommand(args: readonly string[], options: Omi
     receipt = { ok: true, moved: await startFresh({ ...options, stamp, ...(replaceOtherStore ? { replaceOtherStore } : {}) }) };
   } catch (error) {
     const failure = error instanceof MoveBackError ? error.cause : error;
-    const code = failure instanceof ByokKeysError || failure instanceof DeviceEnrollmentClearError ? failure.code : 'start_fresh_failed';
+    const code = failure instanceof ByokKeysError || failure instanceof IdentityError ? failure.code : 'start_fresh_failed';
     receipt = { ok: false, code, message: (error as Error).message, movedBack: !(error instanceof MoveBackError) };
   }
   return writeReceipt(receipt);

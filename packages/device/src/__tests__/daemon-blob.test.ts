@@ -10,12 +10,12 @@ import { type InputImageBlobRef, createEnvelope } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { type Daemon } from '../daemon/create-daemon';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestDaemonWithAdapters, toDriverAdapter } from './fixtures/test-device';
 
 const FAKE_CLAUDE_PATH = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
 
@@ -55,7 +55,7 @@ describe('blob client (protocol §7)', () => {
     const adapter = new StubRuntimeAdapter();
     adapter.decorateSession = session => { session.capabilities = { images: true }; };
     server.seedBlob(inputImage.blob.blobId, imageBytes, inputImage.mediaType);
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
     const taskId = 'image-task';
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'auto' },
       instruction: 'see the image', images: [inputImage] }, { taskId, seq: server.nextSeq() }));
@@ -83,7 +83,7 @@ describe('blob client (protocol §7)', () => {
   it('rejects a task whose image does not match its SHA-256 before invoking the runtime', async () => {
     const adapter = new StubRuntimeAdapter();
     server.seedBlob(inputImage.blob.blobId, Buffer.alloc(imageBytes.length, 42), inputImage.mediaType);
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
     const taskId = 'image-integrity';
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'auto' },
       instruction: 'see the image', images: [inputImage] }, { taskId, seq: server.nextSeq() }));
@@ -98,7 +98,7 @@ describe('blob client (protocol §7)', () => {
   ])('rejects image size $size without invoking the runtime', async ({ size, fetches }) => {
     const adapter = new StubRuntimeAdapter();
     server.seedBlob(inputImage.blob.blobId, imageBytes, inputImage.mediaType);
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
     const taskId = 'image-size';
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'auto' },
       instruction: 'see the image', images: [{ ...inputImage, blob: { ...inputImage.blob, size } }] },
@@ -125,7 +125,7 @@ describe('blob client (protocol §7)', () => {
   it('refuses image steers with no session image support before downloading a blob', async () => {
     const adapter = new StubRuntimeAdapter();
     adapter.decorateSession = session => { session.capabilities = { images: false }; };
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
     const taskId = 'image-steer-unsupported';
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'auto' },
       instruction: 'text only' }, { taskId, seq: server.nextSeq() }));
@@ -143,7 +143,7 @@ describe('blob client (protocol §7)', () => {
     const instructionHash = `sha256:${createHash('sha256').update(bigInstruction).digest('hex')}`;
 
     const adapter = new StubRuntimeAdapter();
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
       createEnvelope(
@@ -175,7 +175,7 @@ describe('blob client (protocol §7)', () => {
     const adapter = new ClaudeAdapter({
       resolveBin: () => ({ command: FAKE_CLAUDE_PATH, source: 'path' }),
     });
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
       createEnvelope(
@@ -207,7 +207,7 @@ describe('blob client (protocol §7)', () => {
 
   it('fails the task (not a pre-claim decline) if the referenced blob cannot be resolved', async () => {
     const adapter = new StubRuntimeAdapter();
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
       createEnvelope(
@@ -238,7 +238,7 @@ describe('blob client (protocol §7)', () => {
   it('fails closed when downloaded bytes do not match the BlobRef digest', async () => {
     server.seedBlob('instr-blob-tampered', 'tampered bytes', 'text/plain');
     const adapter = new StubRuntimeAdapter();
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
       createEnvelope(
@@ -266,7 +266,7 @@ describe('blob client (protocol §7)', () => {
 
   it('sends a small artifact inline (base64), without ever calling POST /byok/blobs', async () => {
     const adapter = new StubRuntimeAdapter();
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
       createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'auto' },  instruction: 'x' }, { taskId: 'task-artifact-small', seq: server.nextSeq() }),
@@ -290,7 +290,7 @@ describe('blob client (protocol §7)', () => {
 
   it('uploads an artifact >64KB via POST /byok/blobs + PUT, and reports task.artifact with a sha-256 blobRef', async () => {
     const adapter = new StubRuntimeAdapter();
-    await setupDaemon(adapter);
+    await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
       createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'auto' },  instruction: 'x' }, { taskId: 'task-artifact-big', seq: server.nextSeq() }),
@@ -335,7 +335,7 @@ describe('blob client (protocol §7)', () => {
   describe('artifact path safety and failure visibility (finding F7/N5)', () => {
     it('rejects a "../../etc"-style traversal name — never reads or sends the escaped file, and surfaces a loud error event', async () => {
       const adapter = new StubRuntimeAdapter();
-      await setupDaemon(adapter);
+      await setupDaemon(toDriverAdapter(adapter));
 
       server.send(
         createEnvelope(
@@ -376,7 +376,7 @@ describe('blob client (protocol §7)', () => {
 
     it('rejects an absolute artifact name — path.resolve would otherwise let it override the workspace base entirely', async () => {
       const adapter = new StubRuntimeAdapter();
-      await setupDaemon(adapter);
+      await setupDaemon(toDriverAdapter(adapter));
 
       server.send(
         createEnvelope(
@@ -415,7 +415,7 @@ describe('blob client (protocol §7)', () => {
 
     it('surfaces a failed artifact upload as a loud error event instead of swallowing it — the task still completes', async () => {
       const adapter = new StubRuntimeAdapter();
-      await setupDaemon(adapter);
+      await setupDaemon(toDriverAdapter(adapter));
       server.setFailBlobUploads(true);
 
       server.send(
@@ -458,7 +458,7 @@ describe('blob client (protocol §7)', () => {
 
     it('still uploads a normal in-workspace regular-file artifact correctly (blobRef + sha-256 contentHash) — the open-then-verify fix does not regress the happy path', async () => {
       const adapter = new StubRuntimeAdapter();
-      await setupDaemon(adapter);
+      await setupDaemon(toDriverAdapter(adapter));
 
       server.send(
         createEnvelope(
@@ -503,7 +503,7 @@ describe('blob client (protocol §7)', () => {
       // describe keeps running on every platform.
       it.skipIf(process.platform === 'win32')('rejects an artifact name that is already a symlink pointing outside the workspace', async () => {
         const adapter = new StubRuntimeAdapter();
-        await setupDaemon(adapter);
+        await setupDaemon(toDriverAdapter(adapter));
 
         server.send(
           createEnvelope(
@@ -542,7 +542,7 @@ describe('blob client (protocol §7)', () => {
 
       it.skipIf(process.platform === 'win32')('rejects an artifact name whose INTERMEDIATE directory component is a symlink pointing outside the workspace (finding P4/Codex) — a lexical containment check alone would wrongly pass this', async () => {
         const adapter = new StubRuntimeAdapter();
-        await setupDaemon(adapter);
+        await setupDaemon(toDriverAdapter(adapter));
 
         server.send(
           createEnvelope(
@@ -601,7 +601,7 @@ describe('blob client (protocol §7)', () => {
 
       it.skipIf(process.platform === 'win32')('rejects an artifact swapped from a regular file to an outside-pointing symlink inside openArtifact\'s own internal gap — the narrowest TOCTOU window the fix leaves, still closed by O_NOFOLLOW', async () => {
         const adapter = new StubRuntimeAdapter();
-        await setupDaemon(adapter);
+        await setupDaemon(toDriverAdapter(adapter));
 
         server.send(
           createEnvelope(

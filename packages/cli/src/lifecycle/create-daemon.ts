@@ -1,28 +1,46 @@
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
-import { buildRuntimeAdapters } from '@byok-sdk/worker/internal';
+import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import {
-  type Daemon,
-  type DaemonConfig,
-  type DaemonOverrides,
+  DeviceStore,
+  type DeviceEngineOptions,
+  type DeviceEngineOverrides,
+  type ModelProviderSecretName,
+  type OpenedDevice,
+  openDevice,
 } from '@byok-sdk/device';
-import { buildSdkDaemon } from '@byok-sdk/device/internal';
+import { assertDaemonConfigValid } from '@byok-sdk/device/internal';
+import { openKeyStore } from '@byok-sdk/platform';
 import { assertCodexSandboxSetting } from '@byok-sdk/runtime';
 import { assertRuntimeEnvironmentPolicies } from '@byok-sdk/runtime/internal';
 
 /**
- * Public white-label entry point (M0-M3): composes the device daemon with
- * SDK-built runtime adapters and the worker input-preparation compiler. Lives in `cli` so `device` never imports `worker`.
+ * CLI composition helper over `openDevice` (`#3610`): constructs the SDK-built
+ * `Runtime` instances in `cli` so `device` never imports `worker`.
  */
-export function createDaemon(config: DaemonConfig, overrides: DaemonOverrides = {}): Daemon {
-  if (config.codexSandbox !== undefined) assertCodexSandboxSetting(config.codexSandbox, 'DaemonConfig.codexSandbox');
+export async function openCliDevice(
+  config: DeviceEngineOptions,
+  overrides: DeviceEngineOverrides = {},
+): Promise<OpenedDevice> {
+  if (config.codexSandbox !== undefined) {
+    assertCodexSandboxSetting(config.codexSandbox, 'DeviceEngineOptions.codexSandbox');
+  }
   assertRuntimeEnvironmentPolicies(config);
-  return buildSdkDaemon(
-    config,
-    (piByokLauncher) => buildRuntimeAdapters(config, piByokLauncher),
-    {
-      ...overrides,
-      inputPreparationCompiler: overrides.inputPreparationCompiler
-        ?? (() => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity())),
+  assertDaemonConfigValid(config);
+  const runtimes = buildRuntimes(config, resolvePiByokLauncher(config));
+  const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
+  const providerSecrets = openKeyStore<ModelProviderSecretName>({
+    servicePrefix: `${config.productId}.provider`,
+  });
+  return openDevice({
+    rootPath: storeDir,
+    settings: {
+      serverUrl: config.serverUrl,
+      productId: config.productId,
+      deviceName: config.deviceName ?? config.productName,
     },
-  );
+    runtimes: runtimes.map((runtime) => ({ runtime })),
+    providerSecrets,
+    engine: config,
+    engineOverrides: overrides,
+    ...(overrides.deviceCredentials === undefined ? {} : { credentials: overrides.deviceCredentials }),
+  });
 }

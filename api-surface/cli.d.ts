@@ -12,7 +12,7 @@
 //   DiagnosticCheck -> dist/diagnostics/types.d.ts
 //   DiagnosticStatus -> dist/diagnostics/types.d.ts
 //   DiagnosticsSnapshot -> dist/diagnostics/types.d.ts
-//   PersonalHostPairingError -> @byok-sdk/device#EmbeddedPairingError
+//   PersonalHostPairingError -> @byok-sdk/device/internal#EmbeddedPairingError
 //   PersonalHostPaths -> dist/personal-host-device.d.ts
 //   SdkHosting -> dist/sdk-hosting.d.ts
 //   SdkHostingAssetsMissingError -> dist/sdk-hosting.d.ts
@@ -28,7 +28,6 @@
 //   assertPiPreparedProviderProfile -> dist/pi-provider-launcher-core.d.ts
 //   checkDaemonConfig -> dist/daemon/config-schema/check.d.ts
 //   checkUpgradeFrom -> dist/lifecycle/upgrade-from.d.ts
-//   createDaemon -> dist/lifecycle/create-daemon.d.ts
 //   createDaemonRuntimeAccess -> dist/personal-host-device.d.ts
 //   createServiceInstallation -> dist/lifecycle/service-installation.d.ts
 //   diagnoseDevice -> dist/diagnostics/device-doctor.d.ts
@@ -132,15 +131,12 @@ export interface SdkPackagingAssets {
 }
 export declare function copySdkPackagingAssets(options: CopySdkPackagingAssetsOptions): Promise<SdkPackagingAssets>;
 // ==== @byok-sdk/cli dist/daemon/config-schema/check.d.ts ====
-import type { LocalAgentReleaseIdentity } from '@byok-sdk/device';
-import { type DaemonConfigIssue } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { type DaemonEffectiveConfig } from '@byok-sdk/device';
-import { type DaemonConfigSource } from '@byok-sdk/device';
+import type { DaemonConfigSource, DaemonEffectiveConfig, LocalAgentReleaseIdentity } from '@byok-sdk/device';
+import { type DaemonConfigIssue, type Runtime } from '@byok-sdk/runtime';
 export interface DaemonConfigCheckOptions {
     readonly source: DaemonConfigSource;
     readonly localAgentRelease?: LocalAgentReleaseIdentity;
-    readonly adapters?: readonly RuntimeAdapter[];
+    readonly runtimes?: readonly Runtime[];
 }
 export interface DaemonConfigCheck {
     readonly ok: boolean;
@@ -149,14 +145,14 @@ export interface DaemonConfigCheck {
 }
 export declare function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOptions): DaemonConfigCheck;
 // ==== @byok-sdk/cli dist/diagnostics/device-doctor.d.ts ====
-import type { DaemonConfig } from '@byok-sdk/device';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
+import type { Runtime } from '@byok-sdk/runtime';
 import type { DiagnosticsSnapshot } from './types.js';
 export interface DiagnoseDeviceOptions {
-    adapters?: RuntimeAdapter[];
+    runtimes?: Runtime[];
     runtimeProbeTimeoutMs?: number;
 }
-export declare function diagnoseDevice(config: DaemonConfig, options?: DiagnoseDeviceOptions): Promise<DiagnosticsSnapshot>;
+export declare function diagnoseDevice(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, options?: DiagnoseDeviceOptions): Promise<DiagnosticsSnapshot>;
 // support
 export interface RepairDeviceEnrollmentMetadataInput {
     confirmed: true;
@@ -187,11 +183,11 @@ export declare class DeviceMetadataRepairError extends Error {
     readonly code: DeviceMetadataRepairErrorCode;
     constructor(code: DeviceMetadataRepairErrorCode);
 }
-export declare function repairDeviceEnrollmentMetadata(config: DaemonConfig, input: RepairDeviceEnrollmentMetadataInput): Promise<DeviceMetadataRepairResult>;
+export declare function repairDeviceEnrollmentMetadata(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, input: RepairDeviceEnrollmentMetadataInput): Promise<DeviceMetadataRepairResult>;
 // ==== @byok-sdk/cli dist/diagnostics/operator-actions.d.ts ====
 import { type AgentRef } from '@byok-sdk/wire';
-import { type AgentHomeLeaseBlock } from '@byok-sdk/device';
-import type { DaemonConfig } from '@byok-sdk/device';
+import { type AgentHomeLeaseBlock } from '@byok-sdk/device/internal';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import type { OperationalHealthFixResult } from './types.js';
 import type { DiagnoseDeviceOptions } from './device-doctor.js';
 // support
@@ -253,9 +249,9 @@ export type AgentTerminalMessagesArchiveResult = {
     archivedRecords: number;
     archiveFileName: string;
 });
-export declare function quarantineDeviceOperationalHealth(config: DaemonConfig, input: ConfirmDeviceMaintenanceInput): Promise<DeviceHealthQuarantineResult>;
-export declare function exportDeviceSupportBundle(config: DaemonConfig, input: ExportDeviceSupportBundleInput): Promise<DeviceSupportBundleExportResult>;
-export declare function archiveAgentTerminalMessages(config: DaemonConfig, input: ArchiveAgentTerminalMessagesInput): Promise<AgentTerminalMessagesArchiveResult>;
+export declare function quarantineDeviceOperationalHealth(config: DeviceEngineOptions, input: ConfirmDeviceMaintenanceInput): Promise<DeviceHealthQuarantineResult>;
+export declare function exportDeviceSupportBundle(config: DeviceEngineOptions, input: ExportDeviceSupportBundleInput): Promise<DeviceSupportBundleExportResult>;
+export declare function archiveAgentTerminalMessages(config: DeviceEngineOptions, input: ArchiveAgentTerminalMessagesInput): Promise<AgentTerminalMessagesArchiveResult>;
 // ==== @byok-sdk/cli dist/diagnostics/store-compatibility.d.ts ====
 import type { StoreCompatibility } from '@byok-sdk/store';
 // support
@@ -264,15 +260,33 @@ export interface InspectDaemonStoresInput {
 }
 export declare function inspectDaemonStores(input: InspectDaemonStoresInput): Promise<readonly StoreCompatibility[]>;
 // ==== @byok-sdk/cli dist/diagnostics/types.d.ts ====
-import type { RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeVersionVerdict } from '@byok-sdk/runtime';
-import type { RuntimeVersionChange } from '@byok-sdk/runtime';
-import type { RuntimeUnsupportedVersion } from '@byok-sdk/runtime';
-import type { RuntimeUpgradeAdvice } from '@byok-sdk/runtime';
+import type { RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeObservation, RuntimeUnsupportedVersion, RuntimeUpgradeAdvice, RuntimeVersionChange, RuntimeVersionVerdict, ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { OperationalHealthFileInspection } from '@byok-sdk/device';
-import type { DaemonLifecycle } from '@byok-sdk/device';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
-import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
+// support
+export type DiagnosticsHaltReason = 'unpaired' | 're_pair_required' | 'store_not_bound' | 'store_owned' | 'device_revoked' | 'handshake_rejected' | 'protocol_negotiation_failed' | 'replay_cursor_too_old' | 'cursor_unreadable' | 'config_invalid';
+// support
+export type DiagnosticsLifecycle = {
+    phase: 'stopped';
+} | {
+    phase: 'awaiting-enrollment';
+} | {
+    phase: 'running';
+    connection: 'connecting' | 'open';
+} | {
+    phase: 'halted';
+    at: string;
+    reason: Exclude<DiagnosticsHaltReason, 'protocol_negotiation_failed'>;
+} | {
+    phase: 'halted';
+    at: string;
+    reason: 'protocol_negotiation_failed';
+    httpStatus: number;
+} | {
+    phase: 'crashed';
+    at: string;
+};
 export type DiagnosticStatus = 'pass' | 'warn' | 'fail';
 export interface DiagnosticCheck {
     id: 'config' | 'device' | 'runtimes' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
@@ -304,7 +318,7 @@ export interface DiagnosticsSnapshot {
     runtimes: Array<{
         idHash: string;
         present: boolean;
-        outcome: RuntimeDetectResult['kind'];
+        outcome: RuntimeObservation['outcome'];
         reason?: RuntimeDetectionRefusalReason;
         versionPresent: boolean;
         unsupportedVersion?: RuntimeUnsupportedVersion;
@@ -339,7 +353,7 @@ export interface DiagnosticsSnapshot {
     } | {
         status: 'known';
         source: 'live' | 'audit';
-        lifecycle: DaemonLifecycle;
+        lifecycle: DiagnosticsLifecycle;
     };
     clockSkew: {
         status: 'unknown';
@@ -431,7 +445,6 @@ export { DeviceOperatorError, archiveAgentTerminalMessages, exportDeviceSupportB
 export { inspectDaemonStores } from './diagnostics/store-compatibility.js';
 export type { DiagnosticCheck, DiagnosticStatus, DiagnosticsSnapshot } from './diagnostics/types.js';
 export { agentServiceDefinition, agentServiceInstallation } from './lifecycle/agent-service.js';
-export { createDaemon } from './lifecycle/create-daemon.js';
 export { runSdkReservedHelperCommand } from './lifecycle/sdk-reserved-helper-command.js';
 export { ServiceInstallationError, createServiceInstallation } from './lifecycle/service-installation.js';
 export { checkUpgradeFrom } from './lifecycle/upgrade-from.js';
@@ -443,12 +456,12 @@ export { SdkHostingAssetsMissingError, resolveSdkHosting } from './sdk-hosting.j
 export type { SdkHosting, SdkHostingOptions } from './sdk-hosting.js';
 export { writeServicePayloadManifest } from './service-payload-manifest.js';
 // ==== @byok-sdk/cli dist/lifecycle/agent-service.d.ts ====
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import type { ServiceInstallationOptions } from './service-installation.js';
 import { type ServiceDefinition } from '@byok-sdk/platform';
 // support
 export interface AgentServiceDefinitionInput {
-    config: Pick<DaemonConfig, 'productId' | 'productName' | 'storeDir' | 'branding'>;
+    config: Pick<DeviceEngineOptions, 'productId' | 'productName' | 'storeDir' | 'branding'>;
     configPath: string;
     agentBin: string;
     nodeBin?: string;
@@ -459,13 +472,10 @@ export interface AgentServiceDefinitionInput {
 export declare function agentServiceDefinition(input: AgentServiceDefinitionInput): ServiceDefinition;
 // support
 export interface AgentServiceInstallationInput extends Omit<AgentServiceDefinitionInput, 'agentBin' | 'config'> {
-    config: AgentServiceDefinitionInput['config'] & Pick<DaemonConfig, 'agentHome'>;
+    config: AgentServiceDefinitionInput['config'] & Pick<DeviceEngineOptions, 'agentHome'>;
     installRoot: string;
 }
 export declare function agentServiceInstallation(input: AgentServiceInstallationInput): ServiceInstallationOptions;
-// ==== @byok-sdk/cli dist/lifecycle/create-daemon.d.ts ====
-import { type Daemon, type DaemonConfig, type DaemonOverrides } from '@byok-sdk/device';
-export declare function createDaemon(config: DaemonConfig, overrides?: DaemonOverrides): Daemon;
 // ==== @byok-sdk/cli dist/lifecycle/sdk-reserved-helper-command.d.ts ====
 export declare function runSdkReservedHelperCommand(argv?: readonly string[]): Promise<boolean>;
 // ==== @byok-sdk/cli dist/lifecycle/service-installation.d.ts ====
@@ -607,9 +617,11 @@ export declare function checkUpgradeFrom(fromVersion: string, options?: {
     readonly resolveFrom?: string;
 }): UpgradeFromReport;
 // ==== @byok-sdk/cli dist/personal-host-device.d.ts ====
-import { type Daemon, type DaemonConfig, EmbeddedPairingError, createDaemonWithAdapters } from '@byok-sdk/device';
-import type { DeviceCredentialBackend } from '@byok-sdk/platform';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import { type DeviceEngineOptions, type DeviceEngineOverrides, type ModelProviderSecretName, type OpenedDevice } from '@byok-sdk/device';
+import { EmbeddedPairingError } from '@byok-sdk/device/internal';
+import type { InstallationId } from '@byok-sdk/kernel';
+import { type DeviceCredentialBackend, type KeyStore } from '@byok-sdk/platform';
+import type { Runtime } from '@byok-sdk/runtime';
 import type { AgentRef, TaskOfferPayload } from '@byok-sdk/wire';
 import { type EmbeddedHost, type EmbeddedHostOptions, type LoopbackPortStore } from '@byok-sdk/host/node';
 export interface PersonalHostPaths {
@@ -628,8 +640,8 @@ export interface DeviceWork {
     readonly deviceId: string;
     readonly payload: Pick<TaskOfferPayload, 'target' | 'requiredToolsets' | 'requiredSkills'>;
 }
-export declare function createDaemonRuntimeAccess(daemon: Pick<Daemon, 'status' | 'pinReaderSessions' | 'accounts'>, adapters: readonly RuntimeAdapter[], shutdownSignal?: AbortSignal): {
-    describe(deviceId: string, runtimeId: string): import("@byok-sdk/runtime").RuntimeAdapterDescriptor | undefined;
+export declare function createDaemonRuntimeAccess(device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>, runtimes: readonly Runtime[], shutdownSignal?: AbortSignal): {
+    describe(deviceId: string, runtimeId: string): import("@byok-sdk/runtime").Descriptor | undefined;
     defaultAccountSubscription(deviceId: string, runtimeId: string): boolean | undefined;
     turnAdmitted: (work: DeviceWork) => boolean;
     turnWithheld: (work: DeviceWork) => boolean;
@@ -648,23 +660,24 @@ export interface PersonalHostDeviceOptions {
     readonly productName: string;
     readonly releaseVersion: string;
     readonly storageRoot: string;
-    readonly adapters: readonly RuntimeAdapter[];
-    readonly agentEgress: NonNullable<DaemonConfig['agentEgress']>;
+    readonly runtimes: readonly Runtime[];
+    readonly agentEgress: NonNullable<DeviceEngineOptions['agentEgress']>;
+    readonly providerSecrets?: KeyStore<ModelProviderSecretName>;
     readonly deviceCredentials?: DeviceCredentialBackend;
     readonly portFileError?: (message: string) => Error;
-    readonly daemon?: Omit<Partial<DaemonConfig>, OwnedPersonalHostDaemonKeys>;
-    readonly daemonRuntime?: Omit<NonNullable<Parameters<typeof createDaemonWithAdapters>[2]>, 'deviceCredentials'>;
+    readonly daemon?: Omit<Partial<DeviceEngineOptions>, OwnedPersonalHostDaemonKeys>;
+    readonly daemonRuntime?: Omit<DeviceEngineOverrides, 'deviceCredentials'>;
     readonly host: Omit<EmbeddedHostOptions, 'productId' | 'path'>;
     readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
-    readonly defaultAgentHomeProjection?: NonNullable<DaemonConfig['agentHome']>['projection'];
+    readonly defaultAgentHomeProjection?: NonNullable<DeviceEngineOptions['agentHome']>['projection'];
 }
 // support
 export interface PersonalHostDevice {
     readonly paths: PersonalHostPaths;
     readonly host: EmbeddedHost;
-    readonly daemon: Daemon;
+    readonly device: OpenedDevice;
     readonly serverUrl: string;
-    readonly deviceId: string;
+    readonly installation: InstallationId;
     close(): Promise<void>;
 }
 // support

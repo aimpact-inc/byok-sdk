@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import type { RuntimeAccountUsage } from '@byok-sdk/runtime';
 import { accountEnvironment } from '@byok-sdk/runtime/internal';
 import { ACCOUNT_IDENTITY_READERS, sameAccount, type AccountIdentityReader } from './account-identity.js';
@@ -160,7 +160,7 @@ export class RuntimeAccounts {
     if (target.kind === 'account') {
       const configDir = this.#store.configDir(runtime, target.id);
       return this.#sessions.start({
-        runtime, slot, accountId: target.id, executable, env: accountEnvironment(adapter, env, configDir),
+        runtime, slot, accountId: target.id, executable, env: accountEnvironment({ descriptor: () => ({ id: adapter.descriptor.id, ...(adapter.descriptor.accounts === undefined ? {} : { accounts: adapter.descriptor.accounts }) }) as never }, env, configDir),
         completed: async () => {
           const identity = await readIdentity?.(configDir);
           const others = this.#store.list(runtime).filter(account => account.id !== target.id);
@@ -180,7 +180,7 @@ export class RuntimeAccounts {
     }
     const { id, configDir } = await this.#store.allocate(runtime);
     return this.#sessions.start({
-      runtime, slot, executable, env: accountEnvironment(adapter, env, configDir),
+      runtime, slot, executable, env: accountEnvironment({ descriptor: () => ({ id: adapter.descriptor.id, ...(adapter.descriptor.accounts === undefined ? {} : { accounts: adapter.descriptor.accounts }) }) as never }, env, configDir),
       completed: async () => {
         const identity = await readIdentity?.(configDir);
         if (identity === undefined) return { error: 'no_identity' };

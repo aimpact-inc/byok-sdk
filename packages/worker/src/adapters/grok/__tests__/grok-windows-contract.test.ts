@@ -7,6 +7,7 @@
  * live Grok run.
  */
 import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
 import { promises as fs, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,8 +16,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { AgentEvent } from '@byok-sdk/wire';
 import type { RuntimeTaskInput } from '@byok-sdk/runtime';
 import { GrokAdapter } from '../grok-adapter';
-import { observeRuntimeDetection } from '@byok-sdk/runtime';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession } from '../../runtime-session.js';
+
 import { startPreparedOperation, type PreparedOperationResources } from '../../../__tests__/fixtures/prepared-operation';
 import { resolveBunBin } from '../../../../../platform/src/__tests__/support/test-bun-bin';
 
@@ -26,7 +27,7 @@ const FAKE_AGENT = fileURLToPath(new URL('../../../__tests__/fixtures/fake-acp-a
 const usage = { type: 'usage', inputTokens: 100, cachedInputTokens: 64, outputTokens: 7, contextTokens: 1001, contextSource: 'provider' } as const;
 // Windows process start and job assignment are slower than vi.waitFor's 1 s default.
 const WAIT = { timeout: 10_000 } as const;
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const dirs: string[] = [];
 let launcherDir: string;
 let command: string;
@@ -65,12 +66,12 @@ async function ctx(): Promise<PreparedOperationResources & { log: string }> {
 function facts(log: string): Array<Record<string, any>> {
   return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
 }
-async function open(a: GrokAdapter, offer: RuntimeTaskInput, resources: PreparedOperationResources): Promise<Session> {
+async function open(a: GrokAdapter, offer: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   const session = await startPreparedOperation(a, offer, resources);
   sessions.push(session);
   return session;
 }
-async function turn(s: Session): Promise<AgentEvent[]> {
+async function turn(s: DriverSession): Promise<AgentEvent[]> {
   const out: AgentEvent[] = [];
   for await (const e of s.events) {
     if (e.type === 'message_draft_delta') continue; // Display-only; the draft lane has its own tests.
@@ -103,7 +104,7 @@ afterAll(async () => {
 
 describe('GrokAdapter fixture contract on the host platform', { timeout: 30_000 }, () => {
   it.runIf(process.platform === 'win32')('keeps Windows detection refused before any probe', async () => {
-    expect(await observeRuntimeDetection(adapter())).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
+    expect(await observeAdmissionDetection(adapter())).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
   });
 
   it('runs a turn in an owned agent tree and ends the tree on close', async () => {

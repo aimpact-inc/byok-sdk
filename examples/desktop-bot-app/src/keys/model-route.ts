@@ -403,7 +403,7 @@ export function validateModelRoute(draft: ModelRouteDraft, context: ModelRouteCo
 /**
  * The profile input and the secret action for a valid draft, or the field
  * errors. The device parses `profile` with `ModelProviderProfileSchema` and
- * passes a `replace` key to `ProviderRegistry.configure`.
+ * passes a `replace` key to `Providers.put`.
  */
 export function modelRouteSubmission(draft: ModelRouteDraft, context: ModelRouteContext): ModelRouteSubmission {
   const errors = validateModelRoute(draft, context);

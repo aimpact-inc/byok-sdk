@@ -2,7 +2,8 @@ import { inertScratch } from '../../../platform/src/__tests__/fixtures/inert-scr
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import type { PiRpcMessage } from '../adapters/pi/rpc-client';
-import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const sandbox = vi.hoisted(() => {
   const forbidden: string[] = [];
@@ -114,7 +115,7 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 
-let session: Session | undefined;
+let session: DriverSession | undefined;
 beforeEach(() => {
   sandbox.forbidden.length = 0; sandbox.frames.length = 0; sandbox.commands.length = 0; sandbox.files.clear();
   sandbox.stats = async () => ({ type: 'response', success: true, data: { contextUsage: { tokens: 11, contextWindow: 128 } } });
@@ -133,12 +134,12 @@ const __executionScratch = inertScratch();
   sandbox.frames.push({ type: 'agent_settled', aborted });
   const adapter = new PiAdapter({ resolveBin: () => sandbox.deny('resolve bin') });
   const offer = { target: { lane: 'auto' } as const, instruction: 'synthetic settlement only' };
-  const admitted = await adapter.prepare({ offer, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+  const admitted = await adapter.prepare({ offer, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
   if (admitted.kind !== 'prepared') throw new Error('synthetic ordinary operation refused');
   const cwd = `${process.env.TMPDIR}/virtual-workspace`;
   const runtimeLaunch = await admitted.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd, env: {},  });
   const manifest = sealRuntimeOperationManifest({
-    taskId: 'p2-synthetic', runtimeId: adapter.descriptor.id, descriptor: adapter.descriptor,
+    taskId: 'p2-synthetic', runtimeId: adapter.driverDescriptor.id, descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: cwd }, forwardedEnvironmentNames: [],
   });
   session = await admitted.operation.start({ scratch: (runtimeLaunch).scratch,  kind: 'instruction', runtimeLaunch, manifest, instruction: offer.instruction, env: {}, mcpEnv: {}, withoutAsking: true });

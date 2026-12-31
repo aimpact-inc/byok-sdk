@@ -21,25 +21,27 @@ import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
 import * as driver from '../adapters/opencode/opencode-driver';
 import type { RawAcpSession } from '../adapters/acp-types';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
+import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
 import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter';
 import { OPENCODE_RUNTIME_CAPABILITIES } from '../adapters/opencode/opencode-capabilities';
 import { opencodeVersionToken } from '../adapters/opencode/opencode-version';
 import { resolveOpenCodeBin } from '../adapters/opencode/resolve-bin';
-import { createRuntimeAdapters } from '../adapters/runtime-adapters';
+import { createRuntimes } from '../adapters/runtime-adapters';
 import { resolveRuntimeInvocation } from '../adapters/runtime-invocation';
 import { npmNodeShim } from './fixtures/npm-node-shim';
 import { check, defineRuntimeCases } from './runtime-contract/contract';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { captureProcessIdentity, expectProcessNotLive, type ProcessIdentity } from '../../../platform/src/__tests__/support/process-liveness';
 import { validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
-import type { MessageDraftDelta, Session } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const OPENCODE_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } } as const;
 
 const fake = path.join(import.meta.dirname, 'fixtures/fake-acp-agent.mjs');
 const models = ['fixture/first', 'fixture/next', 'fixture/third'];
 const TASK_MODEL_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'adapter-model', modelId: 'fixture/task' } } as const;
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const runtime = opencodeRuntime.withPlacement('isolated');
 
 // Keep a real npm session and inject failures at the API BYOK actually owns.
@@ -138,7 +140,7 @@ it('keeps non-ENOENT OpenCode data directory failures typed and path-free', asyn
   expect(existsSync(box.log)).toBe(false);
 });
 
-async function collect(session: Session) {
+async function collect(session: DriverSession) {
   const events: AgentEvent[] = [];
   for await (const event of session.events) events.push(event as AgentEvent);
   return events;
@@ -196,7 +198,7 @@ it('#2469: prepare() reuses the admission observation of the same executable and
   const detected = await box.adapter.detect();
   if (detected.kind !== 'available') throw new Error('fixture opencode is unavailable');
   expect(probes()).toEqual(['--version']);
-  const input = { offer: { target: OPENCODE_TARGET, instruction: 'x' }, descriptor: box.adapter.descriptor, requiredToolsetIds: [] };
+  const input = { offer: { target: OPENCODE_TARGET, instruction: 'x' }, descriptor: box.adapter.driverDescriptor, requiredToolsetIds: [] };
   expect(await box.adapter.prepare({ ...input, detected })).toMatchObject({ kind: 'prepared', detected: { version: '1.18.35' } });
   expect(probes()).toEqual([]);
   expect(await box.adapter.prepare({ ...input, detected: { ...detected, executableSource: 'path' } })).toMatchObject({ kind: 'prepared' });
@@ -378,8 +380,8 @@ it('distinguishes declared v1 steering from v2 negotiation', async () => {
 
 it('registers an opt-in adapter with truthful capabilities', async () => {
   const box = setup();
-  const [adapter] = createRuntimeAdapters({ runtimeAllowlist: ['opencode'], runtimes: { opencode: { models, executable: fake } } });
-  expect(adapter!.descriptor).toEqual(expect.objectContaining({ id: 'opencode', platforms: ['darwin', 'win32'], capabilities: OPENCODE_RUNTIME_CAPABILITIES, versionPolicy: { minimumVersion: '1.19.5' } }));
+  const [adapter] = createRuntimes({ runtimeAllowlist: ['opencode'], runtimes: { opencode: { models, executable: fake } } });
+  expect((adapter as OpenCodeAdapter).driverDescriptor).toEqual(expect.objectContaining({ id: 'opencode', platforms: ['darwin', 'win32'], capabilities: OPENCODE_RUNTIME_CAPABILITIES, versionPolicy: { minimumVersion: '1.19.5' } }));
   expect(validateRuntimeDetectResult(await box.adapter.detect())).toMatchObject({ kind: 'available', version: '1.18.35', rawVersion: '1.18.35\n', executableSource: 'config' });
   expect(OPENCODE_RUNTIME_CAPABILITIES.mcpToolsets).toBe(true);
 });
@@ -399,10 +401,10 @@ it.each([undefined, 'ses_opencode_fixture'])('applies OpenCode task options and 
 
 it('uses an explicit model without a configured list and keeps native model refusal typed', async () => {
   const box = setup('opencode v2.3.0', { FAKE_ACP_REFUSE_MODEL: 'fixture/task' });
-  const [adapter] = createRuntimeAdapters({ runtimeAllowlist: ['opencode'], runtimes: { opencode: { executable: fake,
+  const [adapter] = createRuntimes({ runtimeAllowlist: ['opencode'], runtimes: { opencode: { executable: fake,
     runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } } } });
-  expect(adapter!.descriptor.selectionModes).toEqual(['adapter-model']);
-  await expect(startPreparedOperation(adapter!, { target: TASK_MODEL_TARGET, instruction: 'hello' }, { workspaceDir: box.cwd, env: box.env }))
+  expect((adapter as OpenCodeAdapter).driverDescriptor.selectionModes).toEqual(['adapter-model']);
+  await expect(startPreparedOperation(adapter as OpenCodeAdapter, { target: TASK_MODEL_TARGET, instruction: 'hello' }, { workspaceDir: box.cwd, env: box.env }))
     .rejects.toMatchObject({ phase: 'start', failure: { class: 'model_unavailable' } });
 });
 
@@ -410,10 +412,10 @@ it('rejects omitted or out-of-list models before probing the installation', asyn
   const resolveBin = vi.fn(() => ({ command: fake, source: 'env' as const }));
   const dynamic = new OpenCodeAdapter({ resolveBin });
   const fixed = new OpenCodeAdapter({ models, resolveBin });
-  expect(fixed.descriptor.defaultModelModes).toEqual(['adapter-model']);
-  await expect(dynamic.prepare({ offer: { target: OPENCODE_TARGET, instruction: 'test' }, descriptor: dynamic.descriptor, requiredToolsetIds: [] }))
+  expect(fixed.driverDescriptor.defaultModelModes).toEqual(['adapter-model']);
+  await expect(dynamic.prepare({ offer: { target: OPENCODE_TARGET, instruction: 'test' }, descriptor: dynamic.driverDescriptor, requiredToolsetIds: [] }))
     .resolves.toMatchObject({ kind: 'reject', code: 'invalid_request' });
-  await expect(fixed.prepare({ offer: { target: TASK_MODEL_TARGET, instruction: 'test' }, descriptor: fixed.descriptor, requiredToolsetIds: [] }))
+  await expect(fixed.prepare({ offer: { target: TASK_MODEL_TARGET, instruction: 'test' }, descriptor: fixed.driverDescriptor, requiredToolsetIds: [] }))
     .resolves.toMatchObject({ kind: 'reject', code: 'model_unavailable' });
   expect(resolveBin).not.toHaveBeenCalled();
 });
@@ -452,7 +454,7 @@ it.each(['1.19.5', 'opencode v2.3.0'])('uses MCP servers supplied at start on %s
 });
 
 it.each([{ '': { command: 'server' } }, { host: { command: '' } }, { host: { command: 'server', env: { KEY: null } } }])('rejects malformed MCP authority during preparation', async mcpServers => {
-  const box = setup(); const result = await box.adapter.prepare({ offer: { target: OPENCODE_TARGET, instruction: 'hello' }, descriptor: box.adapter.descriptor, requiredToolsetIds: [], mcpServers: mcpServers as any });
+  const box = setup(); const result = await box.adapter.prepare({ offer: { target: OPENCODE_TARGET, instruction: 'hello' }, descriptor: box.adapter.driverDescriptor, requiredToolsetIds: [], mcpServers: mcpServers as any });
   expect(result).toMatchObject({ kind: 'reject', retryable: false }); expect(existsSync(box.log)).toBe(false);
 });
 
@@ -470,7 +472,6 @@ it('uses the exact npm command-shim entry and node through the owned-process inv
     command: node, args: ['C:\\npm\\node_modules\\@opencode\\cli\\bin\\opencode.js'], executable: shim,
   });
 });
-
 
 it('retains the v1 appended-persona overlay and removes its private instruction file on disposal', async () => {
   const box = setup();
@@ -505,12 +506,12 @@ it('reports native model refusal after claim as task.fail', async () => {
   const box = setup('opencode v2.3.0', { FAKE_ACP_REFUSE_MODEL: 'fixture/task' });
   const adapter = new OpenCodeAdapter({ resolveBin: () => ({ command: fake, source: 'env' }),
     runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } });
-  const descriptor = adapter.descriptor;
-  vi.spyOn(adapter, 'descriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
+  const descriptor = adapter.driverDescriptor;
+  vi.spyOn(adapter, 'driverDescriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
   const sent: Envelope[] = [];
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }),
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
-    adapters: [adapter], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }),
+    adapters: [driverAdapterFromRuntime(adapter)!], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }),
     agentSessionHandoffs: new AgentSessionHandoffStore(),
     deviceId: 'device-1', productId: 'opencode-test', storeDir: path.join(box.cwd, 'store'),
     send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
@@ -533,19 +534,18 @@ it('refuses a v2 Agent-memory reader before launching ACP', async () => {
   expect(existsSync(box.log)).toBe(false);
 });
 
-
 it('keeps the admitted native identity in task.complete and persisted terminal evidence after fallback', async () => {
   const box = setup();
   const gate = path.join(box.cwd, 'release-rate-limit');
   vi.stubEnv('FAKE_ACP_SESSION_STORE', path.join(box.cwd, 'native-session.json'));
   vi.stubEnv('FAKE_ACP_RATE_GATE', gate);
-  const descriptor = box.adapter.descriptor;
-  vi.spyOn(box.adapter, 'descriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
+  const descriptor = box.adapter.driverDescriptor;
+  vi.spyOn(box.adapter, 'driverDescriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
   const sent: Envelope[] = [];
   const handoffs = new AgentSessionHandoffStore();
   const recorded = vi.spyOn(handoffs, 'recordTerminal');
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
-    adapters: [box.adapter], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }), agentSessionHandoffs: handoffs,
+    adapters: [driverAdapterFromRuntime(box.adapter)!], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }), agentSessionHandoffs: handoffs,
     deviceId: 'device-1', productId: 'opencode-test', storeDir: path.join(box.cwd, 'store'),
     send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     blobClient: { resolveInstruction: async () => { throw new Error('unused'); }, uploadArtifact: async () => { throw new Error('unused'); } },
@@ -565,7 +565,6 @@ it('keeps the admitted native identity in task.complete and persisted terminal e
     await expect(handoffs.get(recorded.mock.calls[0]![0])).resolves.toMatchObject({ sessionRef: published, terminalCause: 'complete' });
   } finally { await runner.shutdownActiveTasks('test cleanup'); }
 });
-
 
 it.each([
   ['1.18.35', 'resume'], ['1.18.35', 'model'],
@@ -600,7 +599,6 @@ it.each([
   expect(box.facts().filter(fact => fact.kind === 'prompt')).toHaveLength(1);
   expect(box.facts().some(fact => fact.kind === 'open' && fact.method === 'session/resume')).toBe(false);
 });
-
 
 it('classifies OpenCode process exits during start and a turn', async () => {
   const opening = setup('1.18.35', { FAKE_ACP_INITIALIZE: 'exit' });

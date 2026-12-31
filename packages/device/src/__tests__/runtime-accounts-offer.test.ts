@@ -20,7 +20,8 @@ import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execu
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import type { BlobResolver } from '../daemon/blob-client';
-import type { PreparedRuntimeOperation, RuntimeAdapter } from '@byok-sdk/runtime';
+import type { PreparedRuntimeOperation } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 
 const ACCOUNT = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 const unusedBlobClient: BlobResolver = {

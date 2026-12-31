@@ -170,11 +170,11 @@ const __executionScratch = await testExecutionScratch();
     }) as unknown as SpawnFn,
   });
   const offer = { target: { lane: 'auto' } as const, instruction: 'report cwd' };
-  const prepared = await adapter.prepare({ offer, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+  const prepared = await adapter.prepare({ offer, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
   const manifest = sealRuntimeOperationManifest({
     agentMemory: 'none',
-    taskId: 'cwd-marker-task', runtimeId: 'pi', descriptor: adapter.descriptor,
+    taskId: 'cwd-marker-task', runtimeId: 'pi', descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: home }, forwardedEnvironmentNames: Object.keys(env).sort(),
   });
   const preparation = lane === 'prepared'

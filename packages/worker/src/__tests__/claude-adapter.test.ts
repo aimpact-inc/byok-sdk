@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { ClaudeAdapter, claudeProbeTimeouts, type SpawnFn } from '../adapters/claude/claude-adapter';
-import { type MessageDraftDelta, type Session } from '@byok-sdk/runtime';
+import { type MessageDraftDelta } from '@byok-sdk/runtime';
 import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { RuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
@@ -23,6 +23,7 @@ import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import type { RawEvent } from '@botiverse/oar/browser';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
@@ -32,7 +33,7 @@ function fakeClaudeAdapter(): ClaudeAdapter {
   return new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] } });
 }
 
-async function takeEvents(session: Session, count: number): Promise<Array<AgentEvent | MessageDraftDelta>> {
+async function takeEvents(session: DriverSession, count: number): Promise<Array<AgentEvent | MessageDraftDelta>> {
   const results: Array<AgentEvent | MessageDraftDelta> = [];
   for await (const event of session.events) {
     results.push(event);
@@ -41,7 +42,7 @@ async function takeEvents(session: Session, count: number): Promise<Array<AgentE
   return results;
 }
 
-async function takeTurn(session: Session): Promise<Array<AgentEvent | MessageDraftDelta>> {
+async function takeTurn(session: DriverSession): Promise<Array<AgentEvent | MessageDraftDelta>> {
   const events: Array<AgentEvent | MessageDraftDelta>=[];
   for await (const event of session.events) { events.push(event); if(event.type==='turn_end')break; }
   return events;
@@ -52,7 +53,7 @@ async function makeCtx(env: NodeJS.ProcessEnv = process.env): Promise<PreparedOp
   return { workspaceDir, env };
 }
 
-async function startAdapter(adapter: ClaudeAdapter, task: RuntimeTaskInput, resources: PreparedOperationResources): Promise<Session> {
+async function startAdapter(adapter: ClaudeAdapter, task: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   return startPreparedOperation(adapter, task, resources);
 }
 
@@ -61,7 +62,7 @@ const baseTask: RuntimeTaskInput = { target: CLAUDE_TARGET,
 };
 
 describe('ClaudeAdapter against the fake-claude fixture', () => {
-  const openSessions: Session[] = [];
+  const openSessions: DriverSession[] = [];
 
   afterEach(async () => {
     await Promise.all(openSessions.splice(0).map((s) => s.close()));
@@ -343,7 +344,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
 
   it('descriptor advertises exactly what was empirically confirmed (no mid-turn steer, resume yes, confirm rejected)', () => {
     const adapter = fakeClaudeAdapter();
-    expect(adapter.descriptor.capabilities).toEqual({
+    expect(adapter.driverDescriptor.capabilities).toEqual({
       steer: false,
       resume: true,
       approvalInteractive: false,
@@ -355,7 +356,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
       isolation: { userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false, userMcpServers: false, sessionPersistence: false },
     });
     // Claude reads MCP tools itself; the daemon takes no tools/list observation for it.
-    expect(adapter.descriptor.requiresMcpToolsetToolObservation).not.toBe(true);
+    expect(adapter.driverDescriptor.requiresMcpToolsetToolObservation).not.toBe(true);
   });
 
   it('start() drives the canned prompt sequence into normalized AgentEvents (Bash tool_use/tool_result, progress, turn_end)', async () => {
@@ -494,12 +495,12 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
       mode: 'byok', providerId: 'anthropic', modelId: 'opus',
     } } as const;
     const mismatched = { ...target, selection: { ...target.selection, providerId: 'openai' } };
-    expect(adapter.descriptor.byokProviderId).toBe('anthropic');
-    expect(adapter.descriptor.defaultModelModes).toBeUndefined();
-    await expect(adapter.prepare({ descriptor: adapter.descriptor, requiredToolsetIds: [], offer: { ...baseTask,
+    expect(adapter.driverDescriptor.byokProviderId).toBe('anthropic');
+    expect(adapter.driverDescriptor.defaultModelModes).toBeUndefined();
+    await expect(adapter.prepare({ descriptor: adapter.driverDescriptor, requiredToolsetIds: [], offer: { ...baseTask,
       target: { ...target, selection: { mode: 'byok', providerId: 'anthropic' } },
     } })).resolves.toMatchObject({ kind: 'reject', code: 'invalid_request' });
-    await expect(adapter.prepare({ descriptor: adapter.descriptor, requiredToolsetIds: [], offer: { ...baseTask, target: mismatched } }))
+    await expect(adapter.prepare({ descriptor: adapter.driverDescriptor, requiredToolsetIds: [], offer: { ...baseTask, target: mismatched } }))
       .resolves.toMatchObject({ kind: 'reject', retryable: false });
     expect(resolveKey).not.toHaveBeenCalled();
     const session = await startAdapter(adapter, { ...baseTask, target }, await makeCtx({ ...process.env,
@@ -872,7 +873,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     };
     await expect(adapter.prepare({
       offer: task,
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [],
     })).resolves.toMatchObject({ kind: 'prepared' });
   });
@@ -881,7 +882,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const adapter = fakeClaudeAdapter();
     const detected = await observeAdmissionDetection(adapter);
     if (detected.kind !== 'available') throw new Error('fixture claude is unavailable');
-    const input = { offer: baseTask, descriptor: adapter.descriptor, requiredToolsetIds: [] };
+    const input = { offer: baseTask, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] };
     expect(await adapter.prepare({ ...input, detected })).toMatchObject({ kind: 'prepared', detected: { version: detected.version } });
     expect(await adapter.prepare(input)).not.toHaveProperty('detected');
   });
@@ -1349,7 +1350,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
 });
 
 describe('ClaudeAdapter agentUserContext', () => {
-  const openSessions: Session[] = [];
+  const openSessions: DriverSession[] = [];
   afterEach(async () => { await Promise.all(openSessions.splice(0).map((s) => s.close())); });
 
   function recordingAdapter(agentUserContext?: 'inherit' | 'excluded'): { adapter: ClaudeAdapter; spawned: string[][] } {
@@ -1484,7 +1485,7 @@ describe('ClaudeAdapter agentUserContext', () => {
 });
 
 describe('ClaudeAdapter agentSessionPersistence', () => {
-  const openSessions: Session[] = [];
+  const openSessions: DriverSession[] = [];
   afterEach(async () => { await Promise.all(openSessions.splice(0).map((s) => s.close())); });
 
   function recordingAdapter(options: Pick<ConstructorParameters<typeof ClaudeAdapter>[0] & object, 'agentSessionPersistence' | 'agentUserContext'> = {}): { adapter: ClaudeAdapter; spawned: string[][] } {
@@ -1522,7 +1523,7 @@ describe('ClaudeAdapter agentSessionPersistence', () => {
     }
   }
 
-  async function runTwoTurns(session: Session): Promise<void> {
+  async function runTwoTurns(session: DriverSession): Promise<void> {
     await takeTurn(session);
     await session.followUp({ target: CLAUDE_TARGET, instruction: 'say bye' });
     await takeTurn(session);
@@ -1584,8 +1585,8 @@ describe('ClaudeAdapter agentSessionPersistence', () => {
   });
 
   it('declares resume unavailable when Agent session persistence is disabled', () => {
-    expect(new ClaudeAdapter({ agentSessionPersistence: 'disabled' }).descriptor.capabilities.resume).toBe(false);
-    expect(new ClaudeAdapter().descriptor.capabilities.resume).toBe(true);
+    expect(new ClaudeAdapter({ agentSessionPersistence: 'disabled' }).driverDescriptor.capabilities.resume).toBe(false);
+    expect(new ClaudeAdapter().driverDescriptor.capabilities.resume).toBe(true);
   });
 
   it('stages task-scoped Host skills into an isolated session --plugin-dir and refuses paths outside execution scratch', async () => {

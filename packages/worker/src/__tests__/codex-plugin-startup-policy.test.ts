@@ -5,13 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
-import type { Session } from '@byok-sdk/runtime';
+
 import { startPreparedOperation } from './fixtures/prepared-operation';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;
 
 const fixture = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
   await Promise.all(sessions.splice(0).map(session => session.close()));

@@ -294,7 +294,7 @@ export function parseToolAuthorizationPolicy(value: unknown): ToolAuthorizationP
 }
 
 /** One native tool call, before execution. `input` is the runtime's own argument object. */
-export interface ToolCall {
+export interface ToolAuthorizationCall {
   readonly toolCallId: string;
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>>;
@@ -393,7 +393,7 @@ function nearestRealPath(target: string): string | undefined {
  * `workspace` is the daemon's grant, not the runtime-reported cwd.
  */
 export function classifyToolCall(
-  call: Pick<ToolCall, 'toolName' | 'input' | 'cwd' | 'mcp'>, workspace: string, home: string = homedir(),
+  call: Pick<ToolAuthorizationCall, 'toolName' | 'input' | 'cwd' | 'mcp'>, workspace: string, home: string = homedir(),
   rules?: ToolAuthorizationRules,
   context: { readonly platform?: NodeJS.Platform } = {},
 ): ToolRisk {
@@ -413,7 +413,7 @@ interface WorkflowChildLaunchEffect { readonly text: string; readonly risk: Tool
  * allow rule loosens any part of it. The hook has validated the input shape.
  */
 function workflowChildLaunchEffects(
-  call: Pick<ToolCall, 'toolName' | 'input' | 'cwd' | 'mcp'>, workspace: string, home: string,
+  call: Pick<ToolAuthorizationCall, 'toolName' | 'input' | 'cwd' | 'mcp'>, workspace: string, home: string,
   rules: ToolAuthorizationRules | undefined, context: { readonly platform?: NodeJS.Platform },
 ): readonly WorkflowChildLaunchEffect[] {
   const strict = rules === undefined ? undefined : { ...rules, allowWithoutAsking: [] };
@@ -443,7 +443,7 @@ function mergeRisks(parts: readonly ToolRisk[]): ToolRisk {
 }
 
 function classifySingleToolCall(
-  call: Pick<ToolCall, 'toolName' | 'input' | 'cwd' | 'mcp'>, workspace: string, home: string,
+  call: Pick<ToolAuthorizationCall, 'toolName' | 'input' | 'cwd' | 'mcp'>, workspace: string, home: string,
   rules: ToolAuthorizationRules | undefined,
   context: { readonly platform?: NodeJS.Platform },
 ): ToolRisk {
@@ -598,12 +598,12 @@ export interface ToolAuthorizationGate {
    */
   readonly timeoutMs: number;
   /** The adapter may supply its trusted runtime observation, never identity from tool arguments. */
-  authorize(call: ToolCall, resolveMcpIdentity?: () => Promise<{ readonly server: string; readonly tool: string } | undefined>): Promise<ToolAuthorizationVerdict>;
+  authorize(call: ToolAuthorizationCall, resolveMcpIdentity?: () => Promise<{ readonly server: string; readonly tool: string } | undefined>): Promise<ToolAuthorizationVerdict>;
 }
 
 export interface CancellableToolAuthorizationGate extends ToolAuthorizationGate {
   /** The private IPC caller may withdraw its own request. */
-  authorize(call: ToolCall, resolveMcpIdentity?: Parameters<ToolAuthorizationGate['authorize']>[1], signal?: AbortSignal): Promise<ToolAuthorizationVerdict>;
+  authorize(call: ToolAuthorizationCall, resolveMcpIdentity?: Parameters<ToolAuthorizationGate['authorize']>[1], signal?: AbortSignal): Promise<ToolAuthorizationVerdict>;
 }
 
 /**
@@ -624,7 +624,7 @@ function scopedFileToolNames(gate: ToolAuthorizationGate): readonly string[] | u
 const MAX_SUMMARY_CHARS = 1_000;
 const MIN_EFFECT_SLOT_CHARS = 60;
 export function describeHighRiskToolCall(
-  call: Pick<ToolCall, 'toolName' | 'input' | 'mcp'>, reasons: readonly ToolRiskReason[], authorization?: ToolAuthorizationReason,
+  call: Pick<ToolAuthorizationCall, 'toolName' | 'input' | 'mcp'>, reasons: readonly ToolRiskReason[], authorization?: ToolAuthorizationReason,
 ): string {
   const subject = commandText(call.input)
     ?? PATH_KEYS.map(key => call.input[key]).find((value): value is string => typeof value === 'string')
@@ -638,7 +638,7 @@ export function describeHighRiskToolCall(
  * silently.
  */
 function describeWorkflowChildLaunch(
-  call: Pick<ToolCall, 'toolName' | 'input' | 'mcp'>, risk: Extract<ToolRisk, { level: 'high' }>, effects: readonly WorkflowChildLaunchEffect[],
+  call: Pick<ToolAuthorizationCall, 'toolName' | 'input' | 'mcp'>, risk: Extract<ToolRisk, { level: 'high' }>, effects: readonly WorkflowChildLaunchEffect[],
 ): string {
   const ordered = [...effects.filter(effect => effect.risk.level === 'high'), ...effects.filter(effect => effect.risk.level !== 'high')]
     .map(effect => effect.risk.level === 'high' ? `${effect.text} (${effect.risk.reasons.join(', ')})` : effect.text);
@@ -668,7 +668,7 @@ function describeWorkflowChildLaunch(
 }
 
 function toolCallLabel(
-  call: Pick<ToolCall, 'toolName' | 'mcp'>, reasons: readonly ToolRiskReason[], authorization: ToolAuthorizationReason | undefined,
+  call: Pick<ToolAuthorizationCall, 'toolName' | 'mcp'>, reasons: readonly ToolRiskReason[], authorization: ToolAuthorizationReason | undefined,
 ): string {
   // A human decides on this card, so it names the concrete identity: the
   // shell command/path when the call has one, and the trusted MCP server/tool
@@ -681,7 +681,7 @@ function toolCallLabel(
 }
 
 function toolCallSummary(
-  call: Pick<ToolCall, 'toolName' | 'mcp'>, reasons: readonly ToolRiskReason[], authorization: ToolAuthorizationReason | undefined, subject: string,
+  call: Pick<ToolAuthorizationCall, 'toolName' | 'mcp'>, reasons: readonly ToolRiskReason[], authorization: ToolAuthorizationReason | undefined, subject: string,
 ): string {
   const summary = `${toolCallLabel(call, reasons, authorization)}${subject ? ` ${subject}` : ''}`;
   return summary.length > MAX_SUMMARY_CHARS ? `${summary.slice(0, MAX_SUMMARY_CHARS - 1)}…` : summary;
@@ -697,7 +697,7 @@ export function createAutoToolAuthorizationGate(input: {
   readonly mcpIdentities?: ReadonlyMap<string, { readonly server: string; readonly tool: string }>;
   readonly mediatedMcpServers?: ReadonlySet<string>;
   /** Called for every classified decision and for a denial that happened before classification. */
-  readonly onDecision?: (decision: { readonly call: ToolCall; readonly risk?: ToolRisk; readonly verdict: ToolAuthorizationVerdict }) => void;
+  readonly onDecision?: (decision: { readonly call: ToolAuthorizationCall; readonly risk?: ToolRisk; readonly verdict: ToolAuthorizationVerdict }) => void;
   /** Aborting `signal` must withdraw the request so a later decision cannot revive it. */
   readonly requestAuthorization: (summary: string, signal: AbortSignal) => Promise<{ approved: boolean; reason?: string }>;
 }): ToolAuthorizationGate {
@@ -738,7 +738,7 @@ export function createAutoToolAuthorizationGate(input: {
         // Resolve runtime identity only when a selector needs it.
         const { mcp: _untrustedMcp, ...nativeCall } = rawCall;
         call = nativeCall;
-        let mcp: ToolCall['mcp'] | 'expired';
+        let mcp: ToolAuthorizationCall['mcp'] | 'expired';
         if (resolveMcpIdentity === undefined) mcp = input.mcpIdentities?.get(nativeCall.toolName);
         else if (needsMcpIdentity) mcp = await Promise.race([resolveMcpIdentity(), expired]);
         const timedOut = (): ToolAuthorizationVerdict => {

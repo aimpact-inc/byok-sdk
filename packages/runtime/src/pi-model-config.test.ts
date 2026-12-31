@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PI_MODEL_FIXTURE } from './fixtures/pi-model-config';
 import { parseModelProviderProfile } from './provider-profile';
@@ -5,9 +8,7 @@ import { exactProviderProfileBinding, assertExactProviderProfileBinding } from '
 import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { assertPiLaunchArgs, buildPiProviderArgs } from '@byok-sdk/worker/internal';
 import { assertPiPreparedProviderProfile } from '@byok-sdk/cli';
-import { SqliteProviderProfileStore } from '@byok-sdk/device';
-import { InMemoryProviderProfileStore } from '@byok-sdk/device';
-import { ProviderRegistry } from '@byok-sdk/device';
+import { DeviceRoot, InMemoryProviderProfileStore, Providers, SqliteProviderProfileStore } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { ModelProviderProfileSchema } from './provider-profile';
 
@@ -118,17 +119,34 @@ describe('explicit Pi model authority', () => {
   });
 
   it.each(['memory', 'sqlite'] as const)('persists and returns Pi configuration through %s registry', async (kind) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'byok-pi-model-'));
+    const root = await DeviceRoot.open(dir);
     const store = kind === 'memory' ? new InMemoryProviderProfileStore() : new SqliteProviderProfileStore({ path: ':memory:' });
     try {
-      const registry = new ProviderRegistry({ profileStore: store, secretStore: new InMemoryKeyStore(), now: () => new Date(profileInput.updated_at) });
+      const providers = Providers.open(root, { profileStore: store, secretStore: new InMemoryKeyStore(), now: () => new Date(profileInput.updated_at) });
       const original = parseModelProviderProfile(profileInput);
-      const status = await registry.configure(original);
-      expect((status as any).pi_model).toEqual(PI_MODEL_FIXTURE);
+      const toProvider = (p: typeof original) => ({
+        protocol: 'openai_chat' as const,
+        baseUrl: p.base_url,
+        model: p.model,
+        contextTokens: p.pi_model?.contextWindow ?? 0,
+        outputTokens: p.pi_model?.maxTokens ?? 0,
+        displayName: p.display_name,
+        enabled: p.enabled,
+        ...(p.pi_model === undefined ? {} : { piModel: p.pi_model }),
+      });
+      const saved = await providers.put(original.profile_ref, toProvider(original), [], { kind: 'not_needed' });
+      expect(saved.provider.piModel).toEqual(PI_MODEL_FIXTURE);
       expect((await store.get(original.profile_ref) as any).pi_model).toEqual(PI_MODEL_FIXTURE);
-      const changed = await registry.configure(parseModelProviderProfile({ ...profileInput, pi_model: { ...PI_MODEL_FIXTURE, maxTokens: 16_384 } }));
-      expect(changed.profile_hash).not.toBe(status.profile_hash);
-      expect(BigInt(changed.profile_revision)).toBeGreaterThan(BigInt(status.profile_revision));
-    } finally { await store.close(); }
+      const updated = parseModelProviderProfile({ ...profileInput, pi_model: { ...PI_MODEL_FIXTURE, maxTokens: 16_384 } });
+      const changed = await providers.put(updated.profile_ref, toProvider(updated), [], { kind: 'not_needed' });
+      expect(changed.binding.profileHash).not.toBe(saved.binding.profileHash);
+      expect(BigInt(changed.binding.profileRevision)).toBeGreaterThan(BigInt(saved.binding.profileRevision));
+    } finally {
+      await store.close();
+      await root.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -237,16 +255,31 @@ describe('Pi configuration without a thinkingLevelMap', () => {
   });
 
   it.each(['memory', 'sqlite'] as const)('persists it through %s registry unchanged, with the same hash', async (kind) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'byok-pi-model-nomap-'));
+    const root = await DeviceRoot.open(dir);
     const store = kind === 'memory' ? new InMemoryProviderProfileStore() : new SqliteProviderProfileStore({ path: ':memory:' });
     try {
-      const registry = new ProviderRegistry({ profileStore: store, secretStore: new InMemoryKeyStore(), now: () => new Date(profileInput.updated_at) });
+      const providers = Providers.open(root, { profileStore: store, secretStore: new InMemoryKeyStore(), now: () => new Date(profileInput.updated_at) });
       const original = parseModelProviderProfile({ ...profileInput, pi_model: NO_MAP });
-      const status = await registry.configure(original);
+      const saved = await providers.put(original.profile_ref, {
+        protocol: 'openai_chat',
+        baseUrl: original.base_url,
+        model: original.model,
+        contextTokens: original.pi_model?.contextWindow ?? 0,
+        outputTokens: original.pi_model?.maxTokens ?? 0,
+        displayName: original.display_name,
+        enabled: original.enabled,
+        ...(original.pi_model === undefined ? {} : { piModel: original.pi_model }),
+      }, [], { kind: 'not_needed' });
       const stored = await store.get(original.profile_ref);
       expect(stored?.pi_model).toEqual(NO_MAP);
       expect(Object.hasOwn(stored!.pi_model!, 'thinkingLevelMap')).toBe(false);
-      expect(exactProviderProfileBinding(stored!).profileHash).toBe(status.profile_hash);
-    } finally { await store.close(); }
+      expect(exactProviderProfileBinding(stored!).profileHash).toBe(saved.binding.profileHash);
+    } finally {
+      await store.close();
+      await root.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

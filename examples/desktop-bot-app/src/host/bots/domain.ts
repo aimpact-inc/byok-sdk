@@ -122,7 +122,7 @@ export async function createBotsDomain(context: BotsContext): Promise<BotsDomain
     }),
   ];
   const device = (): string => {
-    const { deviceId } = daemon.status();
+    const { installation: deviceId } = daemon.status();
     if (deviceId === undefined) throw new Error('This computer is not connected to the Host yet');
     return deviceId;
   };

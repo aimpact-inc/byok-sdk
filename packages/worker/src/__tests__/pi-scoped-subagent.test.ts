@@ -12,16 +12,15 @@ import {
   resolveFileScopeGrant, type FileScopeGrant, type FileScopeIdentity,
 } from '../file-scope-guard';
 import { serializeFileScopeGrant, type SerializedFileScopeGrant } from '../file-scope-serialization';
-import { type ToolCall } from '@byok-sdk/runtime';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import type { ToolAuthorizationIpcConfig } from '../tool-authorization-ipc';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
 
 const roots: string[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const servers: Server[] = [];
 afterEach(async () => {
   delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for('byok.pi-subagent.file-scope.tool-source')];
@@ -245,7 +244,7 @@ async function scriptedSubagentProvider(childScript: readonly ScriptedTool[]) {
   return { requests, address: server.address() as { port: number } };
 }
 
-async function finish(session: Session): Promise<void> {
+async function finish(session: DriverSession): Promise<void> {
   for await (const event of session.events) if (event.type === 'turn_end') return;
   throw new Error('Pi ended without turn_end');
 }
@@ -287,7 +286,7 @@ describe('a scoped parent through the real Pi subagent scheduler (#1061 D11/S1)'
     const grant = await homeGrant(cwd);
     const summaries: string[] = [];
     const denials: string[] = [];
-    const calls: ToolCall[] = [];
+    const calls: ToolAuthorizationCall[] = [];
     const rules: ToolAuthorizationRules = { allowWithoutAsking: [{ id: 'allow-subagent', match: { toolName: 'subagent' } }] };
     const inner = createAutoToolAuthorizationGate({
       workspace: cwd, timeoutMs: 5_000, rules,

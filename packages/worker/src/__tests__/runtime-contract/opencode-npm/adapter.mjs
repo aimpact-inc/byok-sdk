@@ -24,9 +24,9 @@ async function run(instruction, id) {
   const { env } = await adapter.runtimeEnvironment();
   env.FAKE_ACP_LOG = log;
   const offer = { target, instruction };
-  const prepared = await adapter.prepare({ descriptor: adapter.descriptor, offer, requiredToolsetIds: [] });
+  const prepared = await adapter.prepare({ descriptor: adapter.driverDescriptor, offer, requiredToolsetIds: [] });
   assert.equal(prepared.kind, 'prepared');
-  const manifest = sealRuntimeOperationManifest({ taskId: id, runtimeId: 'opencode', descriptor: adapter.descriptor,
+  const manifest = sealRuntimeOperationManifest({ taskId: id, runtimeId: 'opencode', descriptor: adapter.driverDescriptor,
     selection, workspace: { workspaceDir: cwd }, requiredSkillIds: [], requiredToolsetIds: [], forwardedEnvironmentNames: Object.keys(env) });
   const scratch = { env: { TMPDIR: process.env.TMPDIR }, release: async () => {} };
   const session = await prepared.operation.start({ kind: 'instruction', manifest, instruction, env, scratch, mcpEnv: {} });

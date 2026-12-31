@@ -5,11 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { DaemonConfig } from '@byok-sdk/device';
-import type { Daemon } from '@byok-sdk/device';
-import type { DaemonEvent } from '@byok-sdk/device';
+import type { DaemonEvent, DaemonRecord, DeviceEngineOptions, OpenedDevice } from '@byok-sdk/device';
 import type { DaemonEventListener } from '../../../device/src/daemon/observer.js';
-import type { DaemonRecord } from '@byok-sdk/device';
 import {
   auditLogPath,
   createAuditAppender,
@@ -43,7 +40,7 @@ function offline(): Promise<ConnectControlResult> {
   return Promise.resolve({ ok: false, reason: 'daemon is not running' });
 }
 
-function config(storeDir: string): DaemonConfig {
+function config(storeDir: string): DeviceEngineOptions {
   return {
     localAgentRelease: { version: '0.0.0-test' },
     productName: 'Acme',
@@ -54,43 +51,28 @@ function config(storeDir: string): DaemonConfig {
   };
 }
 
-function fakeDaemon(): { daemon: Daemon; emit: (event: DaemonEvent) => void } {
+function fakeDevice(): { device: OpenedDevice; emit: (event: DaemonEvent) => void } {
   const listeners = new Set<DaemonEventListener>();
-  const daemon: Daemon = {
-    pair: vi.fn(),
-    pairEmbedded: vi.fn(),
-    whenOpen: vi.fn(),
-    whenCapabilitiesSettled: vi.fn(),
-    readTaskMcpObservations: vi.fn(),
-    waitForTaskMcpObservations: vi.fn(),
-    whenTaskSettled: vi.fn(),
+  const device = {
     start: vi.fn().mockImplementation(async () => { for (const listener of listeners) listener({ kind: 'environment-resolved', ts: new Date().toISOString(), status: { source: 'inherited' } }); }),
-    stop: vi.fn().mockResolvedValue(undefined),
-    status: vi.fn().mockReturnValue({ paired: true, lifecycle: { phase: 'running', connection: 'open' }, activeTaskCount: 0 }),
-    reloadMcpToolsets: vi.fn(),
-    reportMcpToolsetObservation: vi.fn(),
-    reloadSkills: vi.fn(), pinReaderSessions: vi.fn(), accounts: {} as Daemon['accounts'], requestToolAuthorization: vi.fn(),
-    subscribe: (listener) => {
+    close: vi.fn().mockResolvedValue(undefined),
+    subscribe: (listener: DaemonEventListener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    tasks: () => [],
-    unpair: vi.fn(),
-    approve: vi.fn(),
-    reject: vi.fn(),
-  };
-  return { daemon, emit: (event) => { for (const listener of listeners) listener(event); } };
+  } as unknown as OpenedDevice;
+  return { device, emit: (event) => { for (const listener of listeners) listener(event); } };
 }
 
 describe('bin/commands/start: stdout is the audit log (issue #395)', () => {
   it('every stdout line is a JSON record equal to its audit.jsonl line; no SENTINEL; a 30-delta, 3-tool turn is one record', async () => {
     const storeDir = await tmpDir('byok-stdout-');
-    const { daemon, emit } = fakeDaemon();
+    const { device, emit } = fakeDevice();
     const lines: string[] = [];
     const controller = new AbortController();
     const gate = readyGate();
     const run = runStartCommand(config(storeDir), {
-      daemon, log: (l) => lines.push(l), signal: controller.signal, onReady: gate.onReady,
+      device, log: (l) => lines.push(l), signal: controller.signal, onReady: gate.onReady,
     });
     await gate.ready(run);
     const progress = (taskId: string, event: AgentEvent): DaemonEvent => ({ kind: 'progress', ts: 'T', taskId, event });
@@ -143,10 +125,10 @@ describe('bin/commands/start: stdout is the audit log (issue #395)', () => {
 describe('daemon/audit-log: environment-resolved record (issue #392)', () => {
   it('start persists the daemon environment event; status/doctor/bundle read it back without paths', async () => {
     const storeDir = await tmpDir('byok-envrec-');
-    const { daemon, emit } = fakeDaemon();
+    const { device, emit } = fakeDevice();
     const lines: string[] = [];
     const controller = new AbortController();
-    const run = runStartCommand(config(storeDir), { daemon, log: (l) => lines.push(l), signal: controller.signal, onReady: () => { controller.abort(); } });
+    const run = runStartCommand(config(storeDir), { device, log: (l) => lines.push(l), signal: controller.signal, onReady: () => { controller.abort(); } });
     await run;
     expect(lines.map(line => JSON.parse(line)).filter(record => record.kind === 'environment-resolved')).toEqual([expect.objectContaining({ source: 'inherited' })]);
     expect(await readLastEnvironmentRecord(storeDir)).toMatchObject({ status: { source: 'inherited' } });
@@ -158,7 +140,7 @@ describe('daemon/audit-log: environment-resolved record (issue #392)', () => {
     const doctor: string[] = [];
     await runDoctorCommand(config(storeDir), { connectControl: offline, log: (l) => doctor.push(l) });
     expect(doctor).toContain('environment: login-shell shell=zsh durationMs=530 at=2026-10-13T00:00:00.000Z');
-    const bundle = await createSupportBundle(config(storeDir), storeDir, { adapters: [], connectControl: offline });
+    const bundle = await createSupportBundle(config(storeDir), storeDir, { runtimes: [], connectControl: offline });
     expect(bundle.environment).toEqual({ ts: '2026-10-13T00:00:00.000Z', status: { source: 'login-shell', shell: 'zsh', durationMs: 530 } });
     expect(JSON.stringify(bundle)).not.toContain(storeDir);
   });

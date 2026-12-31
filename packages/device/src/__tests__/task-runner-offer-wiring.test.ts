@@ -181,11 +181,8 @@ import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
 import * as nativeRenderer from '../daemon/native-sessions/renderer';
 import { vi } from 'vitest';
 import { NATIVE_SESSIONS_GUIDANCE } from '../daemon/memory-guidance';
-import type {
-  PreparedRuntimeOperation,
-  RuntimeAdapter,
-  RuntimeOperationStartInput,
-} from '@byok-sdk/runtime';
+import type { PreparedRuntimeOperation, RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 
 function memoryAdapter(): { adapter: RuntimeAdapter; stub: StubRuntimeAdapter; starts: RuntimeOperationStartInput[] } {
   const stub = new StubRuntimeAdapter();

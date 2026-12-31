@@ -9,7 +9,7 @@ import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DaemonConfig } from '@byok-sdk/device';
+import type { DeviceEngineOptions } from '@byok-sdk/device';
 import type { ControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ConnectControlResult } from '../../../device/src/daemon/control-client.js';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
@@ -43,7 +43,8 @@ import { stableAgentHomeOwnerId } from '@byok-sdk/device/internal';
 import { currentAgentHomeLeaseWriter } from '../../../device/src/agent-home-writer.js';
 import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js';
-import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { Runtime } from '@byok-sdk/runtime';
+import { stubRuntime } from './fixtures/test-device';
 import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device/internal/cli-control';
 
 const dirs: string[] = [];
@@ -58,7 +59,7 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-function config(storeDir: string): DaemonConfig {
+function config(storeDir: string): DeviceEngineOptions {
   return {
     localAgentRelease: { version: '0.0.0-test' },
     productName: 'Acme',
@@ -130,30 +131,31 @@ async function unusedLoopbackPort(): Promise<number> {
 describe('diagnostics collector', () => {
   it('#392: old or malformed online observations remain unknown and never trigger local probes', async () => {
     const dir = await tempDir();
-    const adapter = { descriptor: freezeRuntimeAdapterDescriptor({ id: 'private', selectionModes: ['device-default'], capabilities: { steer: false, resume: false, approvalInteractive: false } }), detect: vi.fn(), prepare: vi.fn(), runtimeEnvironment: vi.fn() };
+    const probe = vi.fn();
+    const runtime = stubRuntime('private', { descriptor: { steer: false, resume: false }, probe });
     for (const overrides of [
       { runtimes: undefined, environment: undefined },
       { runtimes: [{ id: 'pi' }], environment: { source: 'login-shell', shell: '/private/secret', durationMs: 1 } },
     ]) {
-      const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [adapter], connectControl: () => connected(overrides) });
+      const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [runtime], connectControl: () => connected(overrides) });
       expect(snapshot.control.status).toBe('online');
       expect(snapshot.runtimeSource).toBe('unknown');
       expect(snapshot.runtimes).toEqual([]);
       expect(snapshot.environment).toEqual({ status: 'unknown' });
       expect(JSON.stringify(snapshot)).not.toContain('/private/secret');
     }
-    expect(adapter.detect).not.toHaveBeenCalled();
+    expect(probe).not.toHaveBeenCalled();
   });
 
   it('#394: the lifecycle check warns when unknown, fails a halted daemon with its remedy, and prefers the live answer', async () => {
     const dir = await tempDir();
-    const unknown = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const unknown = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(unknown.lifecycle).toEqual({ status: 'unknown' });
     expect(unknown.checks.find((check) => check.id === 'lifecycle')?.status).toBe('warn');
 
     const at = '2026-10-13T00:00:00.000Z';
     await appendAuditRecord(dir, { kind: 'lifecycle', ts: at, lifecycle: { phase: 'halted', reason: 'device_revoked', at } });
-    const halted = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const halted = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(halted.lifecycle).toEqual({ status: 'known', source: 'audit', lifecycle: { phase: 'halted', reason: 'device_revoked', at } });
     expect(halted.checks.find((check) => check.id === 'lifecycle')).toEqual({
       id: 'lifecycle',
@@ -161,7 +163,7 @@ describe('diagnostics collector', () => {
       summary: `audit phase=halted reason=device_revoked; ${formatHaltRemedy('device_revoked')}`,
     });
 
-    const live = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: () => connected() });
+    const live = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: () => connected() });
     expect(live.lifecycle).toEqual({ status: 'known', source: 'live', lifecycle: { phase: 'running', connection: 'open' } });
     expect(live.checks.find((check) => check.id === 'lifecycle')?.status).toBe('pass');
   });
@@ -170,7 +172,7 @@ describe('diagnostics collector', () => {
     const dir = await tempDir();
     auditRead.fail = true;
     try {
-      const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+      const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
       expect(snapshot.lifecycle).toEqual({ status: 'unknown' });
       for (const id of ['lifecycle', 'environment'] as const) {
         expect(snapshot.checks.find((check) => check.id === id)).toEqual({ id, status: 'fail', summary: 'unknown (audit log unreadable)' });
@@ -181,7 +183,7 @@ describe('diagnostics collector', () => {
   it.skipIf(process.platform === 'win32')('#1732: an offline daemon with an owned store root that is not 0700 names secure_dir_mode', async () => {
     const dir = await tempDir();
     const control = async (): Promise<string | undefined> =>
-      (await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable })).checks.find((check) => check.id === 'control')?.summary;
+      (await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable })).checks.find((check) => check.id === 'control')?.summary;
     expect(await control()).toBe('daemon offline');
     await fs.chmod(dir, 0o755);
     expect(await control()).toContain(`secure_dir_mode ${path.resolve(dir)}`);
@@ -193,7 +195,7 @@ describe('diagnostics collector', () => {
 
     it('is unknown while the daemon is offline, without inventing a measurement', async () => {
       const dir = await tempDir();
-      const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+      const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
       expect(snapshot.clockSkew).toEqual({ status: 'unknown', reason: 'daemon-offline' });
       expect(clockSkewCheck(snapshot)).toEqual({ id: 'clock-skew', status: 'warn', summary: 'unknown (daemon offline)' });
     });
@@ -207,7 +209,7 @@ describe('diagnostics collector', () => {
         { deviceAheadMs: 5, uncertaintyMs: '1000', observedAt },
         { deviceAheadMs: 5, uncertaintyMs: 1000 },
       ]) {
-        const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: () => connected({ clockSkew }) });
+        const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: () => connected({ clockSkew }) });
         expect(snapshot.clockSkew).toEqual({ status: 'unknown', reason: 'not-observed' });
         expect(clockSkewCheck(snapshot)).toEqual({ id: 'clock-skew', status: 'warn', summary: 'unknown (no server Date observed since start)' });
       }
@@ -216,12 +218,12 @@ describe('diagnostics collector', () => {
     it('passes a skew inside the default 60 s device-proof window', async () => {
       const dir = await tempDir();
       const clockSkew = { deviceAheadMs: 400, uncertaintyMs: 1100, observedAt };
-      const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: () => connected({ clockSkew }) });
+      const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: () => connected({ clockSkew }) });
       expect(snapshot.clockSkew).toEqual({ status: 'measured', ...clockSkew });
       expect(clockSkewCheck(snapshot)).toEqual({ id: 'clock-skew', status: 'pass', summary: 'device clock 0.4 s ahead of server (\u00b11.1 s)' });
 
       const edge = await collectDiagnostics(config(dir), dir, {
-        adapters: [],
+        runtimes: [],
         connectControl: () => connected({ clockSkew: { ...clockSkew, deviceAheadMs: -60_000 } }),
       });
       expect(clockSkewCheck(edge)?.status).toBe('pass');
@@ -234,7 +236,7 @@ describe('diagnostics collector', () => {
     ])('warns a device clock %s the server by %i ms', async (direction, deviceAheadMs, amount) => {
       const dir = await tempDir();
       const clockSkew = { deviceAheadMs, uncertaintyMs: 1100, observedAt };
-      const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: () => connected({ clockSkew }) });
+      const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: () => connected({ clockSkew }) });
       expect(clockSkewCheck(snapshot)).toEqual({
         id: 'clock-skew',
         status: 'warn',
@@ -246,13 +248,13 @@ describe('diagnostics collector', () => {
       const dir = await tempDir();
       const clockSkew = { deviceAheadMs: -7_200_000, uncertaintyMs: 1100, observedAt };
       const text: string[] = [];
-      await runDoctorCommand(config(dir), { adapters: [], connectControl: () => connected({ clockSkew }), log: (line) => text.push(line) });
+      await runDoctorCommand(config(dir), { runtimes: [], connectControl: () => connected({ clockSkew }), log: (line) => text.push(line) });
       expect(text).toContain(
         `check clock-skew: warn (device clock 2.0 h behind server (\u00b11.1 s); device proofs fail outside the Host's skew window (default 60 s, up to 5 min))`,
       );
 
       const json: string[] = [];
-      await runDoctorCommand(config(dir), { adapters: [], connectControl: () => connected({ clockSkew }), json: true, log: (line) => json.push(line) });
+      await runDoctorCommand(config(dir), { runtimes: [], connectControl: () => connected({ clockSkew }), json: true, log: (line) => json.push(line) });
       const parsed = JSON.parse(json.join('')) as { diagnostics: { clockSkew: unknown } };
       expect(parsed.diagnostics.clockSkew).toEqual({ status: 'measured', ...clockSkew });
     });
@@ -276,7 +278,7 @@ describe('diagnostics collector', () => {
 
     it('the snapshot and so the support bundle keep counts and hashed runtime ids, never a name', async () => {
       const dir = await tempDir();
-      const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: () => connected({}, async () => report) });
+      const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: () => connected({}, async () => report) });
       expect(snapshot.runtimeEnvironment).toEqual({
         status: 'known',
         runtimes: [
@@ -292,7 +294,7 @@ describe('diagnostics collector', () => {
     it('doctor prints each name with its source and each removed name with its rule; --json carries them outside the snapshot', async () => {
       const dir = await tempDir();
       const text: string[] = [];
-      await runDoctorCommand(config(dir), { adapters: [], connectControl: () => connected({}, async () => report), log: (line) => text.push(line) });
+      await runDoctorCommand(config(dir), { runtimes: [], connectControl: () => connected({}, async () => report), log: (line) => text.push(line) });
       expect(text).toEqual(expect.arrayContaining([
         'runtime-environment claude: 3 names, 2 removed',
         '  HOME (login-shell)',
@@ -308,7 +310,7 @@ describe('diagnostics collector', () => {
       expect(text.join('\n')).not.toContain('gate-token-value-sentinel');
 
       const json: string[] = [];
-      await runDoctorCommand(config(dir), { adapters: [], connectControl: () => connected({}, async () => report), json: true, log: (line) => json.push(line) });
+      await runDoctorCommand(config(dir), { runtimes: [], connectControl: () => connected({}, async () => report), json: true, log: (line) => json.push(line) });
       const parsed = JSON.parse(json.join('')) as { diagnostics: unknown; runtimeEnvironment: unknown };
       expect(parsed.runtimeEnvironment).toEqual({ status: 'known', ...report });
       expect(JSON.stringify(parsed.diagnostics)).not.toContain('HOST_PASSED_SENTINEL');
@@ -317,9 +319,9 @@ describe('diagnostics collector', () => {
     it('offline, or a daemon that does not answer the method with the exact shape, is unknown', async () => {
       const dir = await tempDir();
       const offline: string[] = [];
-      await runDoctorCommand(config(dir), { adapters: [], connectControl: unreachable, log: (line) => offline.push(line) });
+      await runDoctorCommand(config(dir), { runtimes: [], connectControl: unreachable, log: (line) => offline.push(line) });
       expect(offline).toContain('runtime-environment: unknown (daemon offline)');
-      expect((await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable })).runtimeEnvironment)
+      expect((await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable })).runtimeEnvironment)
         .toEqual({ status: 'unknown', reason: 'daemon-offline' });
 
       for (const answer of [
@@ -329,7 +331,7 @@ describe('diagnostics collector', () => {
         async () => ({ runtimes: [{ runtimeId: 'pi', status: 'built', names: [], removed: [], lanes: [{ lane: 'pi-keys-profile', narrowedBy: 'keys-launcher', removed: [] }] }] }),
         async () => ({ runtimes: [{ runtimeId: 'pi', status: 'built', names: [], removed: [], lanes: [{ lane: 'pi-rpc', narrowedBy: 'sdk', removed: [] }] }] }),
       ]) {
-        const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: () => connected({}, answer) });
+        const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: () => connected({}, answer) });
         expect(snapshot.control.status).toBe('online');
         expect(snapshot.runtimeEnvironment).toEqual({ status: 'unknown', reason: 'request-failed' });
       }
@@ -337,10 +339,10 @@ describe('diagnostics collector', () => {
         { lane: 'pi-prepared', narrowedBy: 'sdk', removed: ['PI_OFFLINE'] }, { lane: 'pi-keys-profile', narrowedBy: 'keys-launcher' },
       ] }] };
       const json: string[] = [];
-      await runDoctorCommand(config(dir), { adapters: [], connectControl: () => connected({}, async () => lanes), json: true, log: (line) => json.push(line) });
+      await runDoctorCommand(config(dir), { runtimes: [], connectControl: () => connected({}, async () => lanes), json: true, log: (line) => json.push(line) });
       expect((JSON.parse(json.join('')) as { runtimeEnvironment: unknown }).runtimeEnvironment).toEqual({ status: 'known', ...lanes });
       const failed: string[] = [];
-      await runDoctorCommand(config(dir), { adapters: [], connectControl: () => connected({}, async () => { throw new Error('unknown method'); }), log: (line) => failed.push(line) });
+      await runDoctorCommand(config(dir), { runtimes: [], connectControl: () => connected({}, async () => { throw new Error('unknown method'); }), log: (line) => failed.push(line) });
       expect(failed).toContain('runtime-environment: unknown (the daemon did not report it)');
     });
   });
@@ -351,7 +353,7 @@ describe('diagnostics collector', () => {
     await fs.writeFile(healthPath, '{corrupt-health', { mode: 0o600 });
     const before = await digest(healthPath);
 
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(snapshot.health).toMatchObject({ status: 'corrupt', reason: 'operational health state is corrupt JSON' });
     expect(snapshot.checks.find((check) => check.id === 'health')?.status).toBe('fail');
@@ -365,7 +367,7 @@ describe('diagnostics collector', () => {
     await tracker.noteControlEndpoint({ code: 'private_dir_symlink', path: '/tmp/byok-0123456789abcdef' });
     await tracker.startRun();
 
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(snapshot.checks.find((check) => check.id === 'control')).toEqual({
       id: 'control',
@@ -375,18 +377,18 @@ describe('diagnostics collector', () => {
     });
 
     await tracker.noteControlEndpoint({ code: 'socket_path_not_socket', path: '/tmp/byok-0123456789abcdef/control.sock' });
-    const socket = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const socket = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(socket.checks.find((check) => check.id === 'control')?.summary).toBe(
       'control endpoint refused: socket_path_not_socket /tmp/byok-0123456789abcdef/control.sock (recorded 2026-08-09T00:00:00.000Z); '
         + 'remove /tmp/byok-0123456789abcdef/control.sock if no byok process uses it',
     );
 
     await tracker.noteControlEndpoint({ code: 'socket_mode', path: '/tmp/byok-0123456789abcdef/control.sock' });
-    const mode = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const mode = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(mode.checks.find((check) => check.id === 'control')?.summary).toContain('refused setting the mode to 0600');
 
     await tracker.noteControlEndpoint({ code: 'private_dir_mode', path: '/tmp/byok-0123456789abcdef' });
-    const dirMode = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const dirMode = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(dirMode.checks.find((check) => check.id === 'control')?.summary)
       .toContain('shorten storeDir so the socket needs no fallback directory, or allow chmod on /tmp/byok-0123456789abcdef');
   });
@@ -418,7 +420,7 @@ describe('diagnostics collector', () => {
       }),
     );
 
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(snapshot.health.status).toBe('valid');
     expect(snapshot.quarantine.entries).toHaveLength(MAX_QUARANTINE_ENTRIES);
@@ -446,13 +448,13 @@ describe('diagnostics collector', () => {
     const unverifiable = await writeMarker('unverifiable', stableAgentHomeOwnerId(dir, 'acme-product'), null);
     const withLeases = { ...config(dir), agentHome: { hostStorageRoot } };
 
-    const snapshot = await collectDiagnostics(withLeases, dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(withLeases, dir, { runtimes: [], connectControl: unreachable });
     expect(snapshot.agentHomeLeases).toEqual({ status: 'measured', own: 2, ownReclaimable: 1, foreignOwner: 1, corrupt: 0, truncated: false });
     expect(JSON.stringify(snapshot)).not.toContain(hostStorageRoot);
     expect(JSON.stringify(snapshot)).not.toContain('store-product:retired');
 
     const lines: string[] = [];
-    await runDoctorCommand(withLeases, { adapters: [], connectControl: unreachable, log: (line) => lines.push(line) });
+    await runDoctorCommand(withLeases, { runtimes: [], connectControl: unreachable, log: (line) => lines.push(line) });
     const leaseLines = lines.filter((line) => line.startsWith('agent-home-leases') || line.startsWith('  '));
     expect(leaseLines.join('\n')).toContain(`${foreign} owner=store-product:retired blockedBy=other-host`);
     expect(leaseLines.join('\n')).toContain(`only once you have confirmed that the machine or container that wrote it no longer writes to this store, delete ${foreign}`);
@@ -461,7 +463,7 @@ describe('diagnostics collector', () => {
     expect(leaseLines.join('\n')).not.toContain(own);
     expect(leaseLines.join('\n')).not.toContain('releaseAgentHomeLeases(');
     const json: string[] = [];
-    await runDoctorCommand(withLeases, { adapters: [], connectControl: unreachable, json: true, log: (line) => json.push(line) });
+    await runDoctorCommand(withLeases, { runtimes: [], connectControl: unreachable, json: true, log: (line) => json.push(line) });
     expect(json.join('\n')).not.toContain(hostStorageRoot);
   });
 
@@ -471,7 +473,7 @@ describe('diagnostics collector', () => {
     await fs.writeFile(path.join(outside, 'secret.manifest.json'), '{not-readable-evidence');
     await fs.symlink(outside, path.join(dir, 'quarantine'));
 
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(snapshot.quarantine).toMatchObject({ status: 'unavailable', count: 0 });
     expect(snapshot.checks.find((check) => check.id === 'quarantine')?.status).toBe('fail');
@@ -485,7 +487,7 @@ describe('diagnostics collector', () => {
     await fs.writeFile(path.join(quarantineDir, 'evidence'), 'bytes');
     await fs.writeFile(path.join(quarantineDir, 'evidence.manifest.json'), '{invalid-json');
 
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
 
     expect(snapshot.quarantine).toMatchObject({ status: 'unavailable', count: 0 });
     expect(snapshot.checks.find((check) => check.id === 'quarantine')?.status).toBe('fail');
@@ -500,7 +502,7 @@ describe('diagnostics collector', () => {
     const before = await digest(healthPath);
     await fs.chmod(healthPath, 0o000);
     try {
-      const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+      const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
       expect(snapshot.health).toMatchObject({ status: 'unavailable' });
       expect(snapshot.checks.find((check) => check.id === 'health')?.status).toBe('fail');
       await expect(quarantineCorruptOperationalHealth(dir)).rejects.toThrow(/unconfirmed corruption|opened safely/);
@@ -516,7 +518,7 @@ describe('diagnostics collector', () => {
     await fs.writeFile(healthPath, JSON.stringify({ version: 1, state: 'healthy', failures: [], crashes: [] }));
     await fs.truncate(healthPath, MAX_OPERATIONAL_HEALTH_FILE_BYTES + 1);
 
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(snapshot.health).toMatchObject({ status: 'unavailable', sizeBytes: MAX_OPERATIONAL_HEALTH_FILE_BYTES + 1 });
     await expect(quarantineCorruptOperationalHealth(dir)).rejects.toThrow(/unconfirmed corruption/);
     expect((await fs.stat(healthPath)).size).toBe(MAX_OPERATIONAL_HEALTH_FILE_BYTES + 1);
@@ -527,7 +529,7 @@ describe('diagnostics collector', () => {
     const dir = await tempDir();
     execFileSync('mkfifo', [path.join(dir, 'device.json')]);
     const started = Date.now();
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(snapshot.device.status).toBe('unavailable');
   });
@@ -536,7 +538,7 @@ describe('diagnostics collector', () => {
     const dir = await tempDir();
     await fs.writeFile(path.join(dir, 'control.token'), 'x'.repeat(257));
 
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [] });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [] });
 
     expect(snapshot.control).toMatchObject({ status: 'offline' });
   });
@@ -546,7 +548,7 @@ describe('diagnostics collector', () => {
     execFileSync('mkfifo', [path.join(dir, 'control.token')]);
 
     const started = Date.now();
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [] });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [] });
 
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(snapshot.control).toMatchObject({ status: 'offline' });
@@ -557,7 +559,7 @@ describe('diagnostics collector', () => {
     const journalPath = path.join(dir, 'daemon.db');
     await fs.writeFile(journalPath, 'not a sqlite database');
     const before = await digest(journalPath);
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(snapshot.journal).toMatchObject({ status: 'corrupt' });
     expect(await digest(journalPath)).toBe(before);
     expect(await fs.readdir(dir)).toEqual(['daemon.db', 'tmp']);
@@ -571,7 +573,7 @@ describe('diagnostics collector', () => {
     try {
       const beforeNames = (await fs.readdir(dir)).sort();
       const before = new Map(await Promise.all(beforeNames.map(async (name) => [name, await digest(path.join(dir, name))] as const)));
-      await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+      await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
       const afterNames = (await fs.readdir(dir)).filter(name => name !== 'tmp').sort();
       expect(afterNames).toEqual(beforeNames);
       for (const name of afterNames) expect(await digest(path.join(dir, name))).toBe(before.get(name));
@@ -584,7 +586,7 @@ describe('diagnostics collector', () => {
     const dir = await tempDir();
     execFileSync('mkfifo', [path.join(dir, 'daemon.db')]);
     const started = Date.now();
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(snapshot.journal.status).toBe('unavailable');
   });
@@ -592,19 +594,13 @@ describe('diagnostics collector', () => {
   it('bounds runtime detection and oversized device input', async () => {
     const dir = await tempDir();
     await fs.writeFile(path.join(dir, 'device.json'), 'x'.repeat(70 * 1024));
-    const hanging: RuntimeAdapter = {
-      runtimeEnvironment: async () => testRuntimeEnvironment(),
-      descriptor: freezeRuntimeAdapterDescriptor({
-        id: 'hanging',
-        selectionModes: ['device-default'],
-        capabilities: { steer: false, resume: false, approvalInteractive: false },
-      }),
-      detect: () => new Promise(() => undefined),
-      prepare: async () => ({ kind: 'reject', reason: 'not used', retryable: false }),
-    };
+    const hanging: Runtime = stubRuntime('hanging', {
+      descriptor: { steer: false, resume: false },
+      probe: () => new Promise(() => undefined),
+    });
     const started = Date.now();
     const snapshot = await collectDiagnostics(config(dir), dir, {
-      adapters: [hanging],
+      runtimes: [hanging],
       connectControl: unreachable,
       runtimeProbeTimeoutMs: 20,
     });
@@ -615,7 +611,7 @@ describe('diagnostics collector', () => {
   });
 
   async function deviceCheckSummary(dir: string): Promise<string | undefined> {
-    const snapshot = await collectDiagnostics(config(dir), dir, { adapters: [], connectControl: unreachable });
+    const snapshot = await collectDiagnostics(config(dir), dir, { runtimes: [], connectControl: unreachable });
     expect(snapshot.device).toEqual({ status: 'unavailable' });
     return snapshot.checks.find((check) => check.id === 'device')?.summary;
   }
@@ -666,11 +662,11 @@ describe('doctor explicit fix', () => {
   it('requires --yes and refuses to mutate while a daemon is reachable', async () => {
     const dir = await fs.realpath(await tempDir());
     await fs.writeFile(path.join(dir, OPERATIONAL_HEALTH_FILENAME), '{bad');
-    await expect(runDoctorCommand(config(dir), { fix: true, adapters: [], connectControl: unreachable })).rejects.toBeInstanceOf(
+    await expect(runDoctorCommand(config(dir), { fix: true, runtimes: [], connectControl: unreachable })).rejects.toBeInstanceOf(
       DoctorConfirmationRequiredError,
     );
     await expect(
-      runDoctorCommand(config(dir), { fix: true, confirmed: true, adapters: [], connectControl: () => connected() }),
+      runDoctorCommand(config(dir), { fix: true, confirmed: true, runtimes: [], connectControl: () => connected() }),
     ).rejects.toBeInstanceOf(DoctorDaemonRunningError);
     expect(await fs.readFile(path.join(dir, OPERATIONAL_HEALTH_FILENAME), 'utf8')).toBe('{bad');
   });
@@ -820,7 +816,7 @@ describe('doctor explicit fix', () => {
     await runDoctorCommand(config(dir), {
       fix: true,
       confirmed: true,
-      adapters: [],
+      runtimes: [],
       connectControl: unreachable,
       log: (line) => lines.push(line),
     });

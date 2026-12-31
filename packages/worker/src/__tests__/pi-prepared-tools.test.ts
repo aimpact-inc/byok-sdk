@@ -339,7 +339,6 @@ it('resolves its MCP fixture server', async () => {
   await expect(fs.access(FIXTURE)).resolves.toBeUndefined();
 });
 
-
 it('K7 launches exactly the counted submit_result tool and dispatches through its SDK helper', async () => {
   const selection = { mode: 'result-document' as const, contract: 'test.summary.v1', schema: {
     type: 'object' as const, additionalProperties: false as const, required: ['summary'],

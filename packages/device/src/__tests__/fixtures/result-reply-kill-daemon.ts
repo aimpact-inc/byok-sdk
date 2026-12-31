@@ -5,7 +5,7 @@ import { InMemoryDeviceCredentialBackend } from '../../../../platform/src/__test
 import { waitForDaemonOpen } from './lifecycle-barrier';
 
 const input = JSON.parse(readFileSync(process.argv[2]!, 'utf8'));
-const { createDaemonWithAdapters } = await import(input.clientEntry);
+const { createDaemonWithAdapters } = await import(new URL('./internal.js', input.clientEntry).href);
 const credentials = new InMemoryDeviceCredentialBackend();
 await credentials.replace(input.credentials);
 const journal = new SqliteLocalTaskJournal({ storeDir: input.config.storeDir });

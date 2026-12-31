@@ -1,20 +1,17 @@
-import type { LocalAgentReleaseIdentity } from '@byok-sdk/device';
-import { DaemonConfigInvalidError, type DaemonConfigIssue } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { AgentEgressPolicyError, resolveAgentEgressPolicy } from '@byok-sdk/device/internal';
+import type { DaemonConfigSource, DaemonEffectiveConfig, LocalAgentReleaseIdentity } from '@byok-sdk/device';
+import { DaemonConfigInvalidError, type DaemonConfigIssue, type Runtime } from '@byok-sdk/runtime';
+import { AgentEgressPolicyError, type DaemonConfig, resolveAgentEgressPolicy } from '@byok-sdk/device/internal';
 import { resolveDaemonConfig } from '@byok-sdk/device/internal';
 import { resolveDaemonOperationalConfig } from '@byok-sdk/device/internal';
 import { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from '@byok-sdk/device/internal';
-import { buildRuntimeAdapters } from '@byok-sdk/worker/internal';
+import { buildRuntimes } from '@byok-sdk/worker/internal';
 import { runtimeEnvironmentPolicyIssues } from '@byok-sdk/runtime/internal';
-import type { DaemonConfig } from '@byok-sdk/device';
 import { resolveStorageConfig } from '@byok-sdk/device/internal';
 import { ScratchRootPathError } from '@byok-sdk/platform';
 import { DeviceStore } from '@byok-sdk/device';
-import { type DaemonEffectiveConfig } from '@byok-sdk/device';
-import { describeEffectiveDaemonConfig } from '@byok-sdk/device/internal';
+import { describeEffectiveDaemonConfig, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { toolAuthorizationIssues } from '@byok-sdk/device/internal';
-import { type DaemonConfigSource } from '@byok-sdk/device';
 import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import { versionPolicyConfigIssues } from '@byok-sdk/device/internal';
 import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, isPairingText } from '@byok-sdk/wire/internal';
@@ -26,8 +23,8 @@ export interface DaemonConfigCheckOptions {
    * because a config file must not carry `localAgentRelease`.
    */
   readonly localAgentRelease?: LocalAgentReleaseIdentity;
-  /** The adapters a Host passes to `createDaemonWithAdapters`. Absent: the set `createDaemon` builds. */
-  readonly adapters?: readonly RuntimeAdapter[];
+  /** The runtimes a Host passes to `openDevice`. Absent: the set `openCliDevice` builds. */
+  readonly runtimes?: readonly Runtime[];
 }
 
 export interface DaemonConfigCheck {
@@ -50,12 +47,23 @@ export interface DaemonConfigCheck {
 export function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOptions): DaemonConfigCheck {
   const { issues } = validateDaemonConfig(input, { source: options.source });
   if (issues.length > 0) return { ok: false, issues };
-  if (options.adapters !== undefined) {
+  const toAdapter = (r: Runtime): RuntimeAdapter => {
+    const adapter = driverAdapterFromRuntime(r);
+    if (adapter !== undefined) return adapter;
+    const d = r.descriptor();
+    return {
+      descriptor: { id: d.id, capabilities: { steer: d.steer, resume: d.resume, approvalInteractive: d.toolGate, mcpToolsets: d.mcpServers, toolAuthorizationAuto: d.toolGate, images: d.images, skills: d.skills, preparedLane: d.prepareInput }, selectionModes: [] },
+      detect: async () => ({ kind: 'not-found' }),
+      prepare: async () => ({ kind: 'reject', reason: 'runtime lacks driver prepare', retryable: false }),
+      runtimeEnvironment: async () => ({ env: {}, report: { names: [], removed: [] } }),
+    };
+  };
+  if (options.runtimes !== undefined) {
     const conflicts = injectedAdapterConfigConflicts(input as object);
     if (conflicts.length > 0) {
       return { ok: false, issues: conflicts.map(({ key, message }): DaemonConfigIssue => ({ code: 'invalid_value', path: key, message })) };
     }
-    const duplicateIssues = duplicateAdapterIdIssues(options.adapters);
+    const duplicateIssues = duplicateAdapterIdIssues(options.runtimes.map(toAdapter));
     if (duplicateIssues.length > 0) return { ok: false, issues: duplicateIssues };
   }
   const policyIssues = versionPolicyConfigIssues(input);
@@ -74,8 +82,8 @@ export function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOpti
     const storage = resolveStorageConfig(storeDir, config.storage);
     const environmentIssues = runtimeEnvironmentPolicyIssues(config);
     if (environmentIssues.length > 0) return { ok: false, issues: environmentIssues };
-    const adapters = options.adapters ?? buildRuntimeAdapters(config, scope.piByokLauncher);
-    const runtimeSource = options.adapters === undefined ? 'sdk-built' : 'injected';
+    const adapters = (options.runtimes ?? buildRuntimes(config, scope.piByokLauncher)).map(toAdapter);
+    const runtimeSource = options.runtimes === undefined ? 'sdk-built' : 'injected';
     const authorizationIssues = toolAuthorizationIssues(config, adapters, runtimeSource);
     if (authorizationIssues.length > 0) return { ok: false, issues: authorizationIssues };
     const effective = describeEffectiveDaemonConfig({

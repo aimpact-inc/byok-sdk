@@ -5,18 +5,18 @@ import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, TestRunner, vi } from 'vitest';
-import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device/internal';
 import { type ControlStatusResult, controlTokenPath } from '@byok-sdk/device/internal/cli-control';
 import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js';
 import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
 import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
 import { connectControlClient, isControlDaemonGone } from '@byok-sdk/device/internal/cli-control';
 import { runUnpairCommand } from '../bin/commands/unpair';
-import type { RuntimeDetectResult } from '@byok-sdk/runtime';
+import type { RuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { nextEvent, until } from '../../../device/src/__tests__/fixtures/until';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestEngineWithAdapters } from './fixtures/test-device';
 
 /**
  * A service daemon waiting for enrollment holds the store lease, pairs, and
@@ -78,7 +78,7 @@ describe('service enrollment handover (#1165 WinSW unpair)', () => {
   });
 
   const build = (adapter: StubRuntimeAdapter = new StubRuntimeAdapter('pi')) =>
-    createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...config }, [adapter]);
+    createTestEngineWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...config }, [adapter]);
   const ownerPath = () => path.join(storeDir, DAEMON_OWNER_FILENAME);
   const leaseHeld = () => existsSync(ownerPath());
   const ownerNonce = async () => {

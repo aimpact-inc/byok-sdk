@@ -14,6 +14,7 @@ import {
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderScript } from './loopback';
 import { openCodeFixtureConfig } from './opencode-fixture';
+import type { DriverDescriptor } from '../../adapters/runtime-session.js';
 
 const OPENCODE_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } } as const;
 
@@ -29,7 +30,15 @@ const PROJECT_MARKER = 'BYOK-CONTRACT-OPENCODE-PROJECT-3e91';
  */
 export function openCodeContract(
   runtime: Extract<ContractRuntime, 'opencode1' | 'opencode2'>, line: string, floorVersion: string, declaredHosts: readonly DeclaredHost[] = [],
-) {
+): {
+  title: string;
+  descriptor: DriverDescriptor;
+  plan: ContractPlan;
+  lifecycle: ReturnType<typeof openCodeLifecycle>;
+  target: ReturnType<typeof contractTarget>;
+  openCodeEnv: (label: string, baseURL: string, bash?: 'allow' | 'ask' | 'deny') => Promise<{ box: Awaited<ReturnType<typeof createSandbox>>; env: NodeJS.ProcessEnv }>;
+  declaredHosts: readonly DeclaredHost[];
+} {
   // Both lines run under the default policy; each leg installs its own line's floor release.
   const target = contractTarget(runtime, MINIMUM_OPENCODE_VERSION, floorVersion);
   const resolveBin = () => ({ command: target.bin, source: 'env' as const });
@@ -135,7 +144,7 @@ export function openCodeContract(
     } finally { await provider.close(); }
   });
 
-  const descriptor = adapter().descriptor;
+  const descriptor = adapter().driverDescriptor;
   const lifecycle = openCodeLifecycle(runtime, target, openCodeEnv);
   const plan: ContractPlan = {
     'detect.version': check(async () => {

@@ -5,11 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import type { DiagnosticsSnapshot } from '@byok-sdk/cli';
-import { type Daemon, type DaemonConfig, SkillRegistry } from '@byok-sdk/device';
+import { type DeviceEngineOptions, type OpenedDevice as Daemon } from '@byok-sdk/device';
+import { TestSkillRegistry as SkillRegistry } from '../../test/skill-registry.test-support.ts';
 import type {
   McpToolsetConfig,
   McpToolsetStatus,
-  RuntimeAdapter,
+  Runtime as RuntimeAdapter,
   RuntimeObservation,
 } from '@byok-sdk/runtime';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -179,34 +180,23 @@ describe('device view', () => {
 
   it('re-probes configured adapters only when checkAuth is true and keeps timeout distinct', async () => {
     const storeDir = await mkdtemp(path.join(tmpdir(), 'device-check-auth-'));
-    const detectClaude = vi.fn<RuntimeAdapter['detect']>().mockResolvedValue({
-      kind: 'available',
+    const detectClaude = vi.fn<RuntimeAdapter['probe']>().mockResolvedValue({
+      executable: '/opt/bin/claude',
       version: '2.1.0',
-      authPresent: true,
-      executablePath: '/opt/bin/claude',
-      executableSource: 'path',
     });
-    const detectSlow = vi.fn<RuntimeAdapter['detect']>(
-      (signal?: AbortSignal) => new Promise((_resolve, reject) => {
-        signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    const detectSlow = vi.fn<RuntimeAdapter['probe']>(
+      (launch) => new Promise((_resolve, reject) => {
+        launch.signal?.addEventListener('abort', () => reject(new Error('aborted')));
       }),
     );
     const adapters: RuntimeAdapter[] = [
       {
-        descriptor: {
-          id: 'claude',
-          selectionModes: ['subscription'],
-          capabilities: { steer: true, resume: true, approvalInteractive: false },
-        },
-        detect: detectClaude,
+        descriptor: () => ({ id: 'claude', steer: true, resume: true, onlyWithoutAsking: false }),
+        probe: detectClaude,
       } as unknown as RuntimeAdapter,
       {
-        descriptor: {
-          id: 'codex',
-          selectionModes: ['subscription'],
-          capabilities: { steer: true, resume: true, approvalInteractive: false },
-        },
-        detect: detectSlow,
+        descriptor: () => ({ id: 'codex', steer: true, resume: true, onlyWithoutAsking: false }),
+        probe: detectSlow,
       } as unknown as RuntimeAdapter,
     ];
     const daemon = {
@@ -224,9 +214,8 @@ describe('device view', () => {
       deviceName: 'Test',
       serverUrl: 'http://127.0.0.1:1',
       storeDir,
-    } as DaemonConfig;
+    } as DeviceEngineOptions;
     const settings = deviceSettings(daemon, config, adapters, {
-      adapters: [],
       runtimeProbeTimeoutMs: 40,
     });
 
@@ -245,9 +234,7 @@ describe('device view', () => {
     expect(reprobed.runtimes.find(r => r.id === 'claude')).toMatchObject({
       present: true,
       outcome: 'available',
-      authPresent: true,
       executablePath: '/opt/bin/claude',
-      executableSource: 'path',
     });
     expect(reprobed.runtimes.find(r => r.id === 'codex')).toEqual({
       id: 'codex',
@@ -258,32 +245,22 @@ describe('device view', () => {
 
   it('skips Pi full detection on checkAuth and keeps its existing observation', async () => {
     const storeDir = await mkdtemp(path.join(tmpdir(), 'device-skip-pi-'));
-    const detectPi = vi.fn<RuntimeAdapter['detect']>().mockResolvedValue({
-      kind: 'available',
+    const detectPi = vi.fn<RuntimeAdapter['probe']>().mockResolvedValue({
+      executable: '/opt/bin/pi',
       version: '9.9.9',
-      authPresent: true,
     });
-    const detectClaude = vi.fn<RuntimeAdapter['detect']>().mockResolvedValue({
-      kind: 'available',
+    const detectClaude = vi.fn<RuntimeAdapter['probe']>().mockResolvedValue({
+      executable: '/opt/bin/claude',
       version: '2.1.0',
-      authPresent: true,
     });
     const adapters: RuntimeAdapter[] = [
       {
-        descriptor: {
-          id: 'pi',
-          selectionModes: ['byok-profile'],
-          capabilities: { steer: true, resume: true, approvalInteractive: false },
-        },
-        detect: detectPi,
+        descriptor: () => ({ id: 'pi', steer: true, resume: true, onlyWithoutAsking: false }),
+        probe: detectPi,
       } as unknown as RuntimeAdapter,
       {
-        descriptor: {
-          id: 'claude',
-          selectionModes: ['subscription'],
-          capabilities: { steer: true, resume: true, approvalInteractive: false },
-        },
-        detect: detectClaude,
+        descriptor: () => ({ id: 'claude', steer: true, resume: true, onlyWithoutAsking: false }),
+        probe: detectClaude,
       } as unknown as RuntimeAdapter,
     ];
     const daemon = {
@@ -301,9 +278,8 @@ describe('device view', () => {
       deviceName: 'Test',
       serverUrl: 'http://127.0.0.1:1',
       storeDir,
-    } as DaemonConfig;
+    } as DeviceEngineOptions;
     const settings = deviceSettings(daemon, config, adapters, {
-      adapters: [],
       runtimeProbeTimeoutMs: 500,
     });
 
@@ -312,7 +288,7 @@ describe('device view', () => {
     expect(detectClaude).toHaveBeenCalledOnce();
     expect(reprobed.runtimes).toHaveLength(2);
     expect(reprobed.runtimes[0]).toEqual({ id: 'pi', present: true, outcome: 'available', version: '1.3.0', authPresent: false });
-    expect(reprobed.runtimes[1]).toMatchObject({ id: 'claude', present: true, outcome: 'available', version: '2.1.0', authPresent: true });
+    expect(reprobed.runtimes[1]).toMatchObject({ id: 'claude', present: true, outcome: 'available', version: '2.1.0' });
   });
 
   it('cancels an in-flight checkAuth recheck on Host shutdown with method_failed before draining RPCs', async () => {
@@ -323,14 +299,10 @@ describe('device view', () => {
     let probeAborted = false;
     const adapters: RuntimeAdapter[] = [
       {
-        descriptor: {
-          id: 'claude',
-          selectionModes: ['subscription'],
-          capabilities: { steer: true, resume: true, approvalInteractive: false },
-        },
-        detect: (signal?: AbortSignal) => new Promise((_resolve, reject) => {
+        descriptor: () => ({ id: 'claude', steer: true, resume: true, onlyWithoutAsking: false }),
+        probe: (launch: Parameters<RuntimeAdapter['probe']>[0]) => new Promise((_resolve, reject) => {
           probeStarted();
-          signal?.addEventListener('abort', () => {
+          launch.signal?.addEventListener('abort', () => {
             probeAborted = true;
             reject(new Error('aborted'));
           });
@@ -345,7 +317,7 @@ describe('device view', () => {
         ],
       }),
     } as unknown as Daemon;
-    const daemonConfig: DaemonConfig = {
+    const daemonConfig: DeviceEngineOptions = {
       productId: 'test',
       productName: 'Test',
       deviceName: 'Test',

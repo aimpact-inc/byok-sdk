@@ -194,26 +194,21 @@ export async function runShutdownSequence(daemonScope: DaemonScope, reason: stri
       daemonState.scratchOwnerLease = undefined;
     }, false);
   }
+  const ownerBorrowed = daemonScope.sharedOwnerLease !== undefined;
   if (mutationBarrierComplete && daemonState.daemonOwnerLease) {
     await attempt(() => operationalHealth.markCleanStop(), false);
-    await attempt(async () => {
-      await daemonState.daemonOwnerLease?.release();
-      daemonState.daemonOwnerLease = undefined;
-      daemonState.reconciledOwnerLease = undefined;
-    }, false);
+    if (!ownerBorrowed) {
+      await attempt(async () => {
+        await daemonState.daemonOwnerLease?.release();
+        daemonState.daemonOwnerLease = undefined;
+        daemonState.reconciledOwnerLease = undefined;
+      }, false);
+    }
   }
   // Stage 2, the last observable act of this daemon, and gated on the ONE
   // condition that makes "gone" honest: this process no longer holds the
-  // lease. That gate also fixes the `mutationBarrierComplete === false`
-  // branch, which used to remove the signal (publishing "exited") while
-  // deliberately retaining the lease forever — the combination that turned
-  // `unpair`'s intended `UnpairExitUnconfirmedError` into a confusing
-  // `DaemonOwnerActiveError` from its post-exit reacquire. Keeping the
-  // files in place instead leaves `isControlDaemonGone` false, so unpair's
-  // exit poll times out and fails closed with its own typed error, exactly
-  // as its "unknown state is unsafe" contract intends. Same gate covers a
-  // failed `release()`: the lease is still held, so nothing is published.
-  if (daemonState.daemonOwnerLease === undefined) {
+  // lease (or `openDevice` holds it and is closing the engine).
+  if (daemonState.daemonOwnerLease === undefined || (mutationBarrierComplete && ownerBorrowed)) {
     await attempt(async () => {
       await daemonState.controlServerHandle?.close();
       daemonState.controlServerHandle = undefined;

@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import { resolveHostLayout } from '@byok-sdk/device';
+import { resolveHostLayout } from '@byok-sdk/device/host-layout';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import brand from '../../brand.config.ts';
 import { profileModelId } from '../../src/host/conversation/catalog.ts';

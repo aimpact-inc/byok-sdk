@@ -4,13 +4,17 @@ import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  type Daemon,
-  type DaemonConfig,
-  EmbeddedPairingError,
-  createDaemonWithAdapters,
+  type DeviceEngineOptions,
+  type DeviceEngineOverrides,
+  IdentityError,
+  type ModelProviderSecretName,
+  type OpenedDevice,
+  openDevice,
 } from '@byok-sdk/device';
-import type { DeviceCredentialBackend } from '@byok-sdk/platform';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import { EmbeddedPairingError, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
+import type { InstallationId } from '@byok-sdk/kernel';
+import { openKeyStore, type DeviceCredentialBackend, type KeyStore } from '@byok-sdk/platform';
+import type { Runtime } from '@byok-sdk/runtime';
 import type { AgentRef, TaskOfferPayload } from '@byok-sdk/wire';
 import { harnessSupportsTarget } from '@byok-sdk/wire/internal';
 import {
@@ -108,75 +112,77 @@ export interface DeviceWork {
 }
 
 /**
- * Runtime access from the daemon and the adapters it runs (ADR-064 D5/D6, ADR-066): descriptors, Turn admission
- * against the daemon's observed runtimes, accounts and their quota, and reader session pins.
+ * Runtime access from the opened device and the runtimes it runs (ADR-064 D5/D6, ADR-066): descriptors, Turn admission
+ * against the device's configured runtimes, accounts and their quota, and reader session pins.
  */
 export function createDaemonRuntimeAccess(
-  daemon: Pick<Daemon, 'status' | 'pinReaderSessions' | 'accounts'>,
-  adapters: readonly RuntimeAdapter[],
+  device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
+  runtimes: readonly Runtime[],
   shutdownSignal?: AbortSignal,
 ) {
-  const byId = new Map(adapters.map(adapter => [adapter.descriptor.id, adapter] as const));
-  const localDeviceId = () => daemon.status().deviceId;
+  const byId = new Map(runtimes.map((runtime) => [runtime.descriptor().id, runtime] as const));
+  const localInstallation = () => device.installation;
   /** `withheld`: the runtime could take the Turn, but it never asks and the user lets no agent run without asking. */
   const admission = (work: DeviceWork): 'admitted' | 'withheld' | 'refused' => {
-    const status = daemon.status();
-    if (work.deviceId !== status.deviceId) return 'refused';
+    const installation = localInstallation();
+    if (installation === undefined || work.deviceId !== installation) return 'refused';
     const { target } = work.payload;
     if (target.lane !== 'harness') return 'refused';
-    const adapter = byId.get(target.harnessId);
-    if (!adapter) return 'refused';
-    const descriptor = adapter.descriptor;
+    const runtime = byId.get(target.harnessId);
+    if (!runtime) return 'refused';
+    const descriptor = runtime.descriptor();
+    const driverDescriptor = driverAdapterFromRuntime(runtime).descriptor;
     if (!harnessSupportsTarget({
       id: descriptor.id,
       capabilities: {
-        selectionModes: descriptor.selectionModes,
-        defaultModelModes: descriptor.defaultModelModes,
-        effort: descriptor.supportsEffort === true,
-        serviceTier: descriptor.supportsServiceTier === true,
-        serviceTierFallback: descriptor.supportsServiceTierFallback === true,
-        byokProviderId: descriptor.byokProviderId,
+        selectionModes: driverDescriptor.selectionModes,
+        defaultModelModes: driverDescriptor.defaultModelModes,
+        effort: descriptor.effort,
+        serviceTier: driverDescriptor.supportsServiceTier === true,
+        serviceTierFallback: driverDescriptor.supportsServiceTierFallback === true,
+        byokProviderId: driverDescriptor.byokProviderId,
         accounts: descriptor.accounts !== undefined,
       },
     }, target)) return 'refused';
-    if (work.payload.requiredToolsets?.length && descriptor.capabilities.mcpToolsets !== true) return 'refused';
-    if (work.payload.requiredSkills?.length && descriptor.capabilities.skills !== true) return 'refused';
-    const observed = status.runtimes.find(runtime => runtime.id === target.harnessId);
+    if (work.payload.requiredToolsets?.length && !descriptor.mcpServers) return 'refused';
+    if (work.payload.requiredSkills?.length && !descriptor.skills) return 'refused';
+    const status = device.status();
+    const observed = status.runtimes.find(entry => entry.id === target.harnessId);
     if (!observed || !observed.present || observed.outcome !== 'available') return 'refused';
     if (observed.versionVerdict?.state === 'block') return 'refused';
     if (observed.authPresent === false && target.selection.mode !== 'byok-profile') return 'refused';
-    return descriptor.onlyWithoutAsking === true && !status.runWithoutAsking ? 'withheld' : 'admitted';
+    return descriptor.onlyWithoutAsking && device.runtimes.consent !== 'everybody' ? 'withheld' : 'admitted';
   };
   return {
     describe(deviceId: string, runtimeId: string) {
-      if (deviceId !== localDeviceId()) return undefined;
-      return byId.get(runtimeId)?.descriptor;
+      if (deviceId !== localInstallation()) return undefined;
+      return byId.get(runtimeId)?.descriptor();
     },
     defaultAccountSubscription(deviceId: string, runtimeId: string) {
-      const status = daemon.status();
-      if (deviceId !== status.deviceId) return undefined;
+      const status = device.status();
+      if (deviceId !== status.installation) return undefined;
       return status.runtimes.find(runtime => runtime.id === runtimeId)?.subscriptionAuth;
     },
     turnAdmitted: (work: DeviceWork) => admission(work) === 'admitted',
     turnWithheld: (work: DeviceWork) => admission(work) === 'withheld',
     accounts(deviceId: string, runtimeId: string) {
-      if (deviceId !== localDeviceId()) return [];
-      return daemon.accounts.list(runtimeId).map(({ id, paused }) => ({ id, paused }));
+      if (deviceId !== localInstallation()) return [];
+      return device.accounts.list(runtimeId).map(({ id, paused }) => ({ id, paused }));
     },
     async accountUsage(deviceId: string, runtimeId: string, account: string | null) {
-      if (deviceId !== localDeviceId()) throw new Error('device_mismatch');
+      if (deviceId !== localInstallation()) throw new Error('device_mismatch');
       const timeout = AbortSignal.timeout(10_000);
       const signal = shutdownSignal ? AbortSignal.any([shutdownSignal, timeout]) : timeout;
-      return daemon.accounts.usage(runtimeId, account, signal);
+      return device.accounts.usage(runtimeId, account, signal);
     },
     pinReaderSessions(deviceId: string, agentRef: AgentRef, sessionRefs: readonly string[]) {
-      if (deviceId !== localDeviceId()) return;
-      daemon.pinReaderSessions(agentRef, sessionRefs);
+      if (deviceId !== localInstallation()) return;
+      device.pinReaderSessions(agentRef, sessionRefs);
     },
   };
 }
 
-/** Daemon settings the module owns; the product sets every other `DaemonConfig` field through `daemon`. */
+/** Device settings the module owns; the product sets every other `DeviceEngineOptions` field through `daemon`. */
 export type OwnedPersonalHostDaemonKeys =
   | 'productId'
   | 'productName'
@@ -191,27 +197,28 @@ export interface PersonalHostDeviceOptions {
   readonly productName: string;
   readonly releaseVersion: string;
   readonly storageRoot: string;
-  readonly adapters: readonly RuntimeAdapter[];
-  readonly agentEgress: NonNullable<DaemonConfig['agentEgress']>;
+  readonly runtimes: readonly Runtime[];
+  readonly agentEgress: NonNullable<DeviceEngineOptions['agentEgress']>;
+  readonly providerSecrets?: KeyStore<ModelProviderSecretName>;
   readonly deviceCredentials?: DeviceCredentialBackend;
   readonly portFileError?: (message: string) => Error;
-  readonly daemon?: Omit<Partial<DaemonConfig>, OwnedPersonalHostDaemonKeys>;
-  readonly daemonRuntime?: Omit<NonNullable<Parameters<typeof createDaemonWithAdapters>[2]>, 'deviceCredentials'>;
+  readonly daemon?: Omit<Partial<DeviceEngineOptions>, OwnedPersonalHostDaemonKeys>;
+  readonly daemonRuntime?: Omit<DeviceEngineOverrides, 'deviceCredentials'>;
   /** The embedded Host. Its file is `hostDb` of {@link personalHostPaths}. */
   readonly host: Omit<EmbeddedHostOptions, 'productId' | 'path'>;
   /** Sees each request first, and returns `undefined` to pass it to the Host. */
   readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
-  readonly defaultAgentHomeProjection?: NonNullable<DaemonConfig['agentHome']>['projection'];
+  readonly defaultAgentHomeProjection?: NonNullable<DeviceEngineOptions['agentHome']>['projection'];
 }
 
 export interface PersonalHostDevice {
   readonly paths: PersonalHostPaths;
   readonly host: EmbeddedHost;
-  readonly daemon: Daemon;
+  readonly device: OpenedDevice;
   readonly serverUrl: string;
-  readonly deviceId: string;
+  readonly installation: InstallationId;
   /**
-   * Aborts `shutdownSignal`, runs what `registerCloseBeforeDevice` got, then stops the daemon (and the runtime sessions
+   * Aborts `shutdownSignal`, runs what `registerCloseBeforeDevice` got, then closes the device (and the runtime sessions
    * it owns), the listener and the Host. Idempotent.
    */
   close(): Promise<void>;
@@ -223,8 +230,8 @@ export interface PersonalHostDeviceContext extends Omit<PersonalHostDevice, 'clo
   readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
 }
 
-/** The side of the Host that {@link Daemon.pairEmbedded} pairs with. */
-const pairingOf = (host: EmbeddedHost): Parameters<Daemon['pairEmbedded']>[0] => ({
+/** The side of the Host that {@link OpenedDevice.pairEmbedded} pairs with. */
+const pairingOf = (host: EmbeddedHost): Parameters<OpenedDevice['pairEmbedded']>[0] => ({
   pairing: { createPairingCode: () => host.createPairingCode() },
   machines: { list: () => host.app.listMachines(host.tenant) },
 });
@@ -256,7 +263,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
   const beforeDeviceClose: Array<() => Promise<void> | void> = [];
   const host = await openEmbeddedHost({ ...options.host, productId: options.productId, path: paths.hostDb });
   let listener: LoopbackListener | undefined;
-  let daemon: Daemon | undefined;
+  let opened: OpenedDevice | undefined;
   let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {
     shutdown.abort();
@@ -264,7 +271,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
       await runCloseHooks(beforeDeviceClose);
     } finally {
       try {
-        await daemon?.stop();
+        await opened?.close();
       } finally {
         try { await listener?.close(); } finally { await host.close(); }
       }
@@ -283,12 +290,12 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
       ?? (process.platform === 'linux' && options.deviceCredentials === undefined
         ? { filePath: paths.deviceCredentials }
         : undefined);
-    const config: DaemonConfig = {
+    const engine: DeviceEngineOptions = {
       ...options.daemon,
       ...(deviceCredentials === undefined ? {} : { deviceCredentials }),
       productId: options.productId,
       productName: options.productName,
-      // The daemon pairs only with its own embedded Host, so the product name identifies the device.
+      // The device pairs only with its own embedded Host, so the product name identifies the device.
       deviceName: options.productName,
       serverUrl,
       storeDir: paths.storeDir,
@@ -300,24 +307,43 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
         ...options.daemon?.agentHome,
       },
     };
-    const adapters = [...options.adapters];
-    daemon = createDaemonWithAdapters(config, adapters, {
-      ...options.daemonRuntime,
-      ...(options.deviceCredentials ? { deviceCredentials: options.deviceCredentials } : {}),
+    const runtimes = [...options.runtimes];
+    const providerSecrets = options.providerSecrets ?? openKeyStore<ModelProviderSecretName>({
+      servicePrefix: `${options.productId}.provider`,
     });
-    const { deviceId } = await daemon.pairEmbedded(pairingOf(host));
-    const device = { paths, host, daemon, serverUrl, deviceId };
+    opened = await openDevice({
+      rootPath: paths.storeDir,
+      settings: {
+        serverUrl,
+        productId: options.productId,
+        deviceName: options.productName,
+      },
+      runtimes: runtimes.map((runtime) => ({ runtime })),
+      providerSecrets,
+      engine,
+      engineOverrides: {
+        ...options.daemonRuntime,
+        ...(options.deviceCredentials ? { deviceCredentials: options.deviceCredentials } : {}),
+      },
+      credentials: options.deviceCredentials,
+    });
+    const { installation } = await opened.pairEmbedded(pairingOf(host));
+    const device = { paths, host, device: opened, serverUrl, installation };
     const extension = await attach({
       ...device,
-      runtime: createDaemonRuntimeAccess(daemon, adapters, shutdown.signal),
+      runtime: createDaemonRuntimeAccess(opened, runtimes, shutdown.signal),
       shutdownSignal: shutdown.signal,
       registerCloseBeforeDevice: hook => { beforeDeviceClose.push(hook); },
     });
-    await daemon.start();
-    await daemon.whenOpen({ signal: shutdown.signal });
+    await opened.start();
+    await opened.whenOpen({ signal: shutdown.signal });
     return { ...extension, ...device, close };
   } catch (error) {
     await close();
+    if (error instanceof IdentityError) {
+      if (error.code === 'entry') throw new EmbeddedPairingError('re_pair_required', { cause: error });
+      if (error.code === 'installed_elsewhere') throw new EmbeddedPairingError('store_not_bound', { cause: error });
+    }
     throw error;
   }
 }

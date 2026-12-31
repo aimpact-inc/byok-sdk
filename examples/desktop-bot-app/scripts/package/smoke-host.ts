@@ -18,10 +18,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
-import { createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
+import { resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
-import { SqliteProviderProfileStore } from '@byok-sdk/device';
+import { SqliteProviderProfileStore, openDevice } from '@byok-sdk/device';
+import { createRuntimes } from '@byok-sdk/worker';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
@@ -131,19 +132,30 @@ async function smoke(): Promise<void> {
   if (profile === undefined) throw new Error('smoke provider profile could not be read back');
   const binding = exactProviderProfileBinding(profile);
   const providerProfile = { ...binding, requiredCapabilities: [...binding.requiredCapabilities] };
-  const daemon = createDaemon({
-    localAgentRelease: { version: '0.0.0-desktop-smoke' }, productName: 'BYOK Desktop Smoke', productId: PRODUCT_ID, deviceName: 'desktop-smoke', serverUrl: listener.serverUrl,
-    storeDir: path.join(root, 'store'), storage: { scratchRoot: path.join(root, 'scratch') },
-    agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
-    runtimeAllowlist: ['pi'], ...hosting.daemon,
-    // Leg 2 exercises the bundled pi-subagents SEA refusal, which loads only with runWithoutAsking.
-    runWithoutAsking: true,
+  const storeDir = path.join(root, 'store');
+  const runtimes = createRuntimes({
+    ...hosting.adapters,
     runtimes: { pi: { ...hosting.adapters.runtimes.pi, runtimeEnvironment: { pass: ['PI_CODING_AGENT_DIR'] } } },
     piByokLauncher: { command: helperHost.executable, args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), LAUNCHER_COMMAND],
       profileDbPath, sessionDir: path.join(root, 'sessions') },
-  }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+  });
+  const daemon = await openDevice({
+    rootPath: storeDir,
+    settings: { productId: PRODUCT_ID, deviceName: 'desktop-smoke', serverUrl: listener.serverUrl },
+    runtimes: runtimes.map(runtime => ({ runtime })),
+    providerSecrets: new InMemoryKeyStore(),
+    engine: {
+      localAgentRelease: { version: '0.0.0-desktop-smoke' }, productName: 'BYOK Desktop Smoke', productId: PRODUCT_ID, deviceName: 'desktop-smoke', serverUrl: listener.serverUrl,
+      storeDir, storage: { scratchRoot: path.join(root, 'scratch') },
+      agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
+      runtimeAllowlist: ['pi'], ...hosting.daemon,
+      // Leg 2 exercises the bundled pi-subagents SEA refusal, which loads only with runWithoutAsking.
+      runWithoutAsking: true,
+    },
+    engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend() },
+  });
   try {
-    const { deviceId } = await daemon.pairEmbedded({
+    const { installation: deviceId } = await daemon.pairEmbedded({
       pairing: { createPairingCode: () => byok.createPairingCode() },
       machines: { list: () => byok.app.listMachines(byok.tenant) },
     });
@@ -170,7 +182,7 @@ async function smoke(): Promise<void> {
       modelRequests: log.requests.length, offeredTools: log.offeredTools, toolResults: log.toolResults })}`);
     if (!ok) process.exitCode = 1;
   } finally {
-    await daemon.stop();
+    await daemon.close();
     await listener.close();
     await byok.close();
     model.close();

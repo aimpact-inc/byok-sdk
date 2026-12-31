@@ -4,8 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { createTestKeychain } from '../../../../scripts/testing/macos-keychain.mjs';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
-import { readDeviceEnrollmentStatus } from '@byok-sdk/device';
+import { createDaemonWithAdapters, readDeviceEnrollmentStatus } from '@byok-sdk/device/internal';
 import { readDeviceEnrollmentIdentity } from '../../../device/src/daemon/store.js';
 import { createStoredDeviceProofSigner } from '../../../device/src/daemon/device-proof-signer.js';
 import { repairDeviceEnrollmentMetadata } from '../diagnostics/device-doctor';
@@ -24,7 +23,7 @@ it.runIf(process.platform === 'darwin')('shares explicit custody across pair, co
     serverUrl: server.url, storeDir: root,
     storage: { scratchRoot: testScratchRoot() }, deviceCredentials: { macosKeychainPath: keychain.path },
   };
-  const daemon = createTestDaemonWithAdapters(config, []);
+  const daemon = createDaemonWithAdapters(config, []);
   try {
     expect(await readDeviceEnrollmentStatus(config)).toEqual({ state: 'unpaired' });
     const paired = await daemon.pair('pairing-code');

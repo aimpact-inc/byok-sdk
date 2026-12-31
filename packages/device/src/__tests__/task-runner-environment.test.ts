@@ -19,6 +19,7 @@ import type { SpawnFn as ClaudeSpawnFn } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import type { spawn as codexNodeSpawn } from 'node:child_process';
 type CodexSpawnFn = typeof codexNodeSpawn;
+import { toDriverAdapter } from './fixtures/test-device';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
@@ -100,7 +101,7 @@ async function makeHarness(): Promise<Harness> {
 
   const sent: Envelope[] = [];
   const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(), ...freshOfferRunnerDeps(),
-    adapters: [piAdapter, claudeAdapter, codexAdapter],
+    adapters: [toDriverAdapter(piAdapter), toDriverAdapter(claudeAdapter), toDriverAdapter(codexAdapter)],
     ...testAgentHomeDeps(),
     deviceId: 'device-1',
     send: (envelope) => {

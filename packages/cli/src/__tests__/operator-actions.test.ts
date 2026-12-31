@@ -4,8 +4,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgentHomeManager, type DaemonConfig } from '@byok-sdk/device';
-import { stableAgentHomeOwnerId } from '@byok-sdk/device/internal';
+import { type DeviceEngineOptions } from '@byok-sdk/device';
+import { AgentHomeManager, stableAgentHomeOwnerId } from '@byok-sdk/device/internal';
 import {
   DeviceOperatorError,
   archiveAgentTerminalMessages,
@@ -19,7 +19,7 @@ import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { AgentMessageOutbox } from '@byok-sdk/device/internal';
 import { OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { stubRuntime } from './fixtures/test-device';
 import { currentBootId } from '../../../platform/src/platform/process-tree.js';
 import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device/internal';
 import { OWNED_PROCESSES_DIRECTORY } from '../../../device/src/daemon/owned-process-ledger.js';
@@ -27,7 +27,7 @@ import { readProcessTable } from '../../../platform/src/platform/process-table.j
 
 vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 let root: string;
-let config: DaemonConfig;
+let config: DeviceEngineOptions;
 const agentRef = { agentId: '11111111-1111-4111-8111-111111111111', profileRevision: '2' };
 const target = { confirmed: true as const, expectedDeviceId: 'device-a', expectedTenantId: 'tenant-a', agentRef };
 beforeEach(async () => {
@@ -99,7 +99,7 @@ describe('public device operator boundaries', () => {
 
   it('exports host adapter observations with redaction and never overwrites a bundle', async () => {
     const outputPath = path.join(root, 'support.json');
-    const result = await exportDeviceSupportBundle(config, { outputPath, adapters: [new StubRuntimeAdapter()] });
+    const result = await exportDeviceSupportBundle(config, { outputPath, runtimes: [stubRuntime()] });
     expect(result).toMatchObject({ status: 'written', bundleVersion: 1 });
     const bytes = await fs.readFile(outputPath, 'utf8');
     const report = JSON.parse(bytes);
@@ -107,7 +107,7 @@ describe('public device operator boundaries', () => {
     expect(report.redaction.policy).toBe('allowlist-v1');
     expect(bytes).not.toContain(root);
     expect(bytes).not.toContain('redacted.example.invalid');
-    await expect(exportDeviceSupportBundle(config, { outputPath, adapters: [] })).rejects.toMatchObject({ code: 'output-exists' });
+    await expect(exportDeviceSupportBundle(config, { outputPath, runtimes: [] })).rejects.toMatchObject({ code: 'output-exists' });
     expect(await fs.readFile(outputPath, 'utf8')).toBe(bytes);
     await expect(fs.stat(config.storeDir!)).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -205,7 +205,7 @@ describe('public device operator boundaries', () => {
     await fs.symlink(external, outbox.outboxPath);
     await expect(archiveAgentTerminalMessages(config, { ...target, archiveDirectory: path.join(root, 'audit') })).rejects.toMatchObject({ code: 'source-unavailable' });
     expect(await fs.readFile(external, 'utf8')).toBe(before);
-    try { await exportDeviceSupportBundle(config, { outputPath: path.join(root, 'private-secret-missing', 'bundle'), adapters: [] }); }
+    try { await exportDeviceSupportBundle(config, { outputPath: path.join(root, 'private-secret-missing', 'bundle'), runtimes: [] }); }
     catch (error) {
       expect(error).toBeInstanceOf(DeviceOperatorError);
       expect(String(error)).not.toContain('private-secret-missing');
@@ -269,7 +269,7 @@ describe('public device operator boundaries', () => {
 
     it('frees a home a retired store\'s crash left for another store sharing the root', async () => {
       await seed();
-      const retired: DaemonConfig = { ...config, storeDir: path.join(root, 'retired-store') };
+      const retired: DeviceEngineOptions = { ...config, storeDir: path.join(root, 'retired-store') };
       const residue = await marker(agentRef.agentId, { ownerId: ownerOf(retired.storeDir!), agentRef, writer: await gone() });
       const archive = { ...target, archiveDirectory: path.join(root, 'audit') };
       await expect(archiveAgentTerminalMessages(config, archive)).rejects.toMatchObject({ code: 'agent-busy' });

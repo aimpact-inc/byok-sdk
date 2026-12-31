@@ -1,3 +1,4 @@
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 // Quickstart smoke (#389 item 2, #384 item 1, #418): the README's "Run it" loop
 // against the unmodified `server.ts`, with every network and lifecycle default
@@ -10,7 +11,7 @@ import type { ChildProcess } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { type AgentEgressConfig, type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type OpenedDevice, openDevice } from '@byok-sdk/device';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BotStubAdapter } from './goal-btw.test-support';
 import { startExampleServer, stopExampleServer } from './quickstart-server.test-support';
@@ -25,11 +26,11 @@ const OPEN = { phase: 'running', connection: 'open' } as const;
 
 describe('examples/basic quickstart with default settings', () => {
   let server: { child: ChildProcess; url: string } | undefined;
-  let daemon: Daemon | undefined;
+  let device: OpenedDevice | undefined;
   let root: string | undefined;
 
   afterEach(async () => {
-    await daemon?.stop();
+    await device?.close();
     if (server) await stopExampleServer(server.child);
     if (root) await rm(root, { recursive: true, force: true });
   });
@@ -40,31 +41,36 @@ describe('examples/basic quickstart with default settings', () => {
     server = await startExampleServer({ BYOK_SQLITE_PATH: path.join(root, 'byok.sqlite') });
     const adapter = new BotStubAdapter();
     // The README daemon config; no network or lifecycle overrides.
-    daemon = createDaemonWithAdapters({
-      localAgentRelease: { version: '0.0.0-example-stub' },
-      productName: 'BYOK Example',
-      deviceName: 'ci-smoke',
-      productId: PRODUCT_ID,
-      serverUrl: server.url,
-      storeDir: path.join(root, 'store'),
-      agentHome: { hostStorageRoot: path.join(root, 'home') },
-      // The README's JSON `"agentEgress": {}`, cast as the CLI config loader
-      // casts it: an absent policy is the client default policy.
-      agentEgress: {} as AgentEgressConfig,
-    }, [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+    const storeDir = path.join(root, 'store');
+    device = await openDevice({
+      rootPath: storeDir,
+      settings: { productId: PRODUCT_ID, deviceName: 'ci-smoke', serverUrl: server.url },
+      runtimes: [{ runtime: adapter }],
+      providerSecrets: new InMemoryKeyStore(),
+      engine: {
+        localAgentRelease: { version: '0.0.0-example-stub' },
+        productName: 'BYOK Example',
+        deviceName: 'ci-smoke',
+        productId: PRODUCT_ID,
+        serverUrl: server.url,
+        storeDir,
+        agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: {},
+      },
+      engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend() },
+    });
 
     // Step 1 of the README: the page's "Create pairing code" button.
     const pairing = await fetch(`${server.url}/api/pair`, { method: 'POST' });
     expect(pairing.status).toBe(200);
     const { code } = (await pairing.json()) as { code: string };
-    const { deviceId } = await daemon.pair(code);
+    const { installation: deviceId } = await device.pair(code);
 
     // Step 2: start() resolves on local startup; the client's ready fact is `lifecycle` open.
     const startedAt = Date.now();
-    await daemon.start();
+    await device.start();
     expect(Date.now() - startedAt).toBeLessThan(START_DEADLINE_MS);
     await vi.waitFor(() => {
-      expect(daemon!.status().lifecycle).toEqual(OPEN);
+      expect(device!.connection.lifecycle()).toEqual(OPEN);
     }, { timeout: DEADLINE_MS, interval: 25 });
 
     // ...and the machine is listed with the runtime the daemon reported.
@@ -81,13 +87,12 @@ describe('examples/basic quickstart with default settings', () => {
     });
     expect(dispatched.status).toBe(200);
     const { taskId } = (await dispatched.json()) as { taskId: string };
-    // The device names the first attempt of the task.
-    const attempt = `${taskId}.1`;
+    // Wait for the runtime session started for this task.
     await vi.waitFor(() => {
-      expect(adapter.sessions.has(attempt)).toBe(true);
+      expect(adapter.sessionList).toHaveLength(1);
     }, { timeout: DEADLINE_MS, interval: 25 });
-    adapter.sessions.get(attempt)!.emit({ type: 'progress', text: 'stub done' });
-    adapter.sessions.get(attempt)!.emit({ type: 'turn_end' });
+    adapter.sessionList[0]!.emit({ kind: 'text', delta: 'stub done' });
+    adapter.sessionList[0]!.emit({ kind: 'turn_ended', end: { kind: 'completed' } });
     await vi.waitFor(async () => {
       const task = (await (await fetch(`${server!.url}/api/tasks/${taskId}`)).json()) as { state: string };
       expect(task.state).toBe('Complete');
@@ -95,7 +100,7 @@ describe('examples/basic quickstart with default settings', () => {
 
     // Shutdown: the daemon stops with a poll in flight, the server exits 0 on SIGTERM.
     const stoppedAt = Date.now();
-    await daemon.stop();
+    await device.close();
     expect(Date.now() - stoppedAt).toBeLessThan(DEADLINE_MS);
     const ended = await stopExampleServer(server.child);
     expect(ended).toEqual({ code: 0, signal: null, forced: false });

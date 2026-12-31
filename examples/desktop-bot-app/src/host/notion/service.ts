@@ -1,5 +1,15 @@
-import type { McpAuthorizationEvent, McpRemoteOAuth } from '@byok-sdk/device';
-import type { NotionArtifactRef, NotionLocale, NotionSaved, NotionView } from '../../bridge/domains/notion.ts';
+import type { McpAuthorizationEvent, McpRemoteConnectionState, NotionArtifactRef, NotionLocale, NotionSaved, NotionView } from '../../bridge/domains/notion.ts';
+import type { McpRemoteAuthRequirement } from '@byok-sdk/device';
+import type { McpRemoteClient } from '@byok-sdk/runtime';
+
+export interface McpRemoteOAuthLike {
+  authorize(options: { readonly serverUrl: string; readonly openUrl: (url: string) => void | Promise<void>; readonly onProgress?: (event: McpAuthorizationEvent) => void; readonly signal?: AbortSignal }): Promise<McpAuthorizationEvent>;
+  status(serverUrl: string): Promise<McpRemoteConnectionState>;
+  connect(serverUrl: string, signal?: AbortSignal): Promise<McpRemoteClient>;
+  disconnect(serverUrl: string): Promise<void>;
+  probe(serverUrl: string, signal?: AbortSignal): Promise<McpRemoteAuthRequirement>;
+}
+type McpRemoteOAuth = McpRemoteOAuthLike;
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';
 import { NotionApi, NotionPageGoneError } from './api.ts';

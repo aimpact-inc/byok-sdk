@@ -4,7 +4,7 @@
  *    Speaks JSON lines on stdin/stdout: `open` -> `ready` | `refused`; `call` -> optional `authorize` / `authorization`
  *    round-trip -> `result`; `abort` cancels an in-flight call; `close` or stdin EOF closes the backend cleanly.
  * 2. With `mcp <browser|desktop> <serverUrl> [contextFile]`: serves the controlled stdio MCP proxy mounted via
- *    `DaemonConfig.hostReservedToolsets` and `readerToolsetDefaults`.
+ *    `DeviceEngineOptions.hostReservedToolsets` and `readerToolsetDefaults`.
  * 3. With `import-cookies`: decrypts the chosen sites' sign-ins from the person's browser once and exits (ADR-0073 D6).
  */
 import { createInterface } from 'node:readline';

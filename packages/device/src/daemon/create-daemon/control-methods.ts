@@ -18,7 +18,7 @@ import { RUNTIMES_ENVIRONMENT_METHOD, type ControlRuntimeEnvironment, type Contr
 import { RUNTIMES_MODELS_METHOD, RUNTIMES_USAGE_METHOD, parseRuntimeReadParams } from '../control-protocol.js';
 import { boundRuntimeRead } from '@byok-sdk/runtime/internal';
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';
 
 /** The control-socket methods of one daemon (#926). */

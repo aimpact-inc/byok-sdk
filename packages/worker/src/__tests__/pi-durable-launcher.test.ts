@@ -10,12 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import {
-  type MessageDraftDelta,
-  type RuntimeOperationStartInput,
-  type Session,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+import { type MessageDraftDelta, type RuntimeOperationStartInput, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
 import { buildPiPreparedArgs, buildPiProviderProjection, piProjectionProviderId } from '../pi-provider-projection';
@@ -25,9 +20,10 @@ import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
 import type { ToolAuthorizationGate } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 vi.mock('node:child_process', { spy: true });
 const ownedGroups=new Set<number>();
-const roots: string[] = [], servers: Server[] = [], sessions: Session[] = [];
+const roots: string[] = [], servers: Server[] = [], sessions: DriverSession[] = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
   for (const session of sessions.splice(0)) await session.close();
@@ -90,7 +86,7 @@ const __executionScratch = await testExecutionScratch();
   await writeFile(path.join(ambientAgent, 'auth.json'), JSON.stringify({ 'opencode-go': { type: 'api_key', key: 'AMBIENT_AUTH_KEY' } }));
   const env = { ...testRuntimeEnv(), HOME: root, PI_CODING_AGENT_DIR: ambientAgent };
   const launch = await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd: home, env,  });
-  const manifest = sealRuntimeOperationManifest({ taskId: 'task', runtimeId: 'pi', descriptor: adapter.descriptor, selection: selection.selection, requiredToolsetIds: [], requiredSkillIds: [], cwd: home, workspace: { workspaceDir: home }, agentRef: { agentId: 'agent', profileRevision: 'revision' }, lease: { leaseId: 'lease', canonicalHome: home }, forwardedEnvironmentNames: Object.keys(env) });
+  const manifest = sealRuntimeOperationManifest({ taskId: 'task', runtimeId: 'pi', descriptor: adapter.driverDescriptor, selection: selection.selection, requiredToolsetIds: [], requiredSkillIds: [], cwd: home, workspace: { workspaceDir: home }, agentRef: { agentId: 'agent', profileRevision: 'revision' }, lease: { leaseId: 'lease', canonicalHome: home }, forwardedEnvironmentNames: Object.keys(env) });
   const journal: string[] = [];
   const toolAuthorization = await gateFor?.(home);
   const session = await prepared.operation.start({ ...mcp, ...(withoutAsking ? { withoutAsking: true } : {}), ...(toolAuthorization === undefined ? {} : { toolAuthorization }), scratch: (launch).scratch,  kind: 'instruction', instruction: 'Host authority input\nHost context second line', manifest, env, runtimeLaunch: launch, mcpEnv: projectPiMcpEnvironment(env), durableContext: { replicaRoot: path.join(store, 'durable-replicas'), tenantId: 'tenant', lifecycle: { ownsLease: () => lifecycle?.ownsLease?.() ?? true, record: async (kind,n) => { journal.push(`${kind}:${n}`); await lifecycle?.record?.(kind,n); } } } }); sessions.push(session);

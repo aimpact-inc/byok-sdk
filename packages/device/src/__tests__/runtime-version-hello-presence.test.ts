@@ -91,12 +91,12 @@ it('reports onlyWithoutAsking runtimes with needs_user_consent while off, keepin
     Object.defineProperty(stub, 'descriptor', { value: descriptor });
     return stub;
   };
-  const agyMac = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'tools-off' }));
-  const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }));
-  const opencode = withDescriptor('opencode', freezeRuntimeAdapterDescriptor({ ...new OpenCodeAdapter().descriptor, platforms: [process.platform] }));
+  const agyMac = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'tools-off' }));
+  const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }));
+  const opencode = withDescriptor('opencode', freezeRuntimeAdapterDescriptor({ ...new OpenCodeAdapter().driverDescriptor, platforms: [process.platform] }));
   const missingOnlyWithoutAsking = withDescriptor(
     'custom-consent',
-    freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, id: 'custom-consent', platforms: [process.platform] }),
+    freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, id: 'custom-consent', platforms: [process.platform] }),
     { kind: 'not-found' },
   );
   const pi = new StubRuntimeAdapter('pi');
@@ -117,7 +117,7 @@ it('reports onlyWithoutAsking runtimes with needs_user_consent while off, keepin
   ]);
 
   // Non-macOS agy uses prompt-only coordinator and does not stay in harnesses while off.
-  const agyPromptOnly = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'prompt-only' }));
+  const agyPromptOnly = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'prompt-only' }));
   const offPromptOnly = await detectRuntimes([agyPromptOnly], undefined, undefined, false);
   expect(offPromptOnly.harnesses).toEqual([]);
   expect(offPromptOnly.runtimeUnavailable).toEqual([{ id: 'agy', cause: 'needs_user_consent', retryable: false }]);

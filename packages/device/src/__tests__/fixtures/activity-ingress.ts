@@ -1,6 +1,6 @@
 import type { TaskRunnerDeps } from '../../daemon/task-runner/deps';
 import type { ActivityIngress, HarnessInfo } from '@byok-sdk/wire';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 
 export function testHarnesses(adapters: readonly RuntimeAdapter[]): HarnessInfo[] {
   return adapters.map(({ descriptor }) => ({ id: descriptor.id, capabilities: {

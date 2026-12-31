@@ -1,8 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { runSdkReservedHelperCommand } from '@byok-sdk/cli';
-import { readDeviceEnrollmentStatus } from '@byok-sdk/device';
-import { DeviceCredentialStore } from '@byok-sdk/device';
-import { exportPrivateKeyPem, generateDeviceKeyPair } from '@byok-sdk/device';
+import { DeviceCredentialStore, exportPrivateKeyPem, generateDeviceKeyPair, stored } from '@byok-sdk/device';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 
 /** One Credential Manager round trip of the packaged Host, through its own native asset root. */
@@ -13,12 +11,15 @@ async function credentialRoundTrip(nativeAssetRoot: string, storeDir: string): P
     devicePrivateKeyPem: await exportPrivateKeyPem(key.privateKey) };
   const store = new DeviceCredentialStore({ productId, storeDir, nativeAssetRoot });
   try {
-    const status = await readDeviceEnrollmentStatus({ productId, storeDir, nativeAssetRoot });
+    const status = await stored({ origin: '', productId, rootPath: storeDir, credentials: store });
     await store.replace(record);
-    const stored = await new DeviceCredentialStore({ productId, storeDir, nativeAssetRoot }).read();
-    process.stdout.write(`${JSON.stringify({ status: status.state, roundTrip: stored?.devicePrivateKeyPem === record.devicePrivateKeyPem, cleared: await store.clear() })}\n`);
+    const readBack = await new DeviceCredentialStore({ productId, storeDir, nativeAssetRoot }).read();
+    process.stdout.write(`${JSON.stringify({ status: status.paired === undefined ? 'unpaired' : 'paired', roundTrip: readBack?.devicePrivateKeyPem === record.devicePrivateKeyPem, cleared: await store.clear() })}\n`);
   } catch (error) {
-    process.stdout.write(`${JSON.stringify({ failed: error instanceof Error ? error.name : String(error) })}\n`);
+    const reported = error instanceof Error && error.name === 'IdentityError' && error.cause instanceof Error
+      ? error.cause
+      : error;
+    process.stdout.write(`${JSON.stringify({ failed: reported instanceof Error ? reported.name : String(reported) })}\n`);
   }
 }
 

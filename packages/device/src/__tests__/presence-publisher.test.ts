@@ -485,10 +485,10 @@ describe('daemon presence wiring against a real Host', () => {
       return stub;
     };
     const pi = new StubRuntimeAdapter('pi');
-    const agy = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'tools-off' }));
-    const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }));
+    const agy = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'tools-off' }));
+    const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }));
     const opencode = withDescriptor('opencode', freezeRuntimeAdapterDescriptor({
-      ...new OpenCodeAdapter({ models: ['fixture/model'] }).descriptor, platforms: [process.platform],
+      ...new OpenCodeAdapter({ models: ['fixture/model'] }).driverDescriptor, platforms: [process.platform],
     }));
 
     let consent = false;
@@ -576,7 +576,7 @@ describe('daemon presence wiring against a real Host', () => {
     });
     const grok = new StubRuntimeAdapter('grok');
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
 
     // Armed after startup presence settles: `true -> throw -> true`.

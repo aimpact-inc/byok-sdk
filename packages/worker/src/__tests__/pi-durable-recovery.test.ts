@@ -16,24 +16,24 @@ describe('durable parent recovery authority', () => {
     const adapter=new PiAdapter({durableLane:true});
     const result = await adapter.prepare({
       offer: { target: { lane: 'auto' }, instruction: 'unused' },
-      descriptor: adapter.descriptor,
+      descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [],
     });
     expect(result).toMatchObject({kind:'reject',retryable:false});if(result.kind==='reject')expect(result.reason).toContain('Windows');
   });
   it('feature defaults off and enabled adapter advertises only the capabilities it provides', async () => {
-    expect(new PiAdapter().descriptor.capabilities.durableLane).toBeUndefined();
-    expect(new PiAdapter({ durableLane: false }).descriptor.capabilities.durableLane).toBeUndefined();
+    expect(new PiAdapter().driverDescriptor.capabilities.durableLane).toBeUndefined();
+    expect(new PiAdapter({ durableLane: false }).driverDescriptor.capabilities.durableLane).toBeUndefined();
     expect(() => new PiAdapter({ durableLane: { replicaRoot: '/removed' } as never })).toThrow(/must be boolean/);
     const adapter = new PiAdapter({ durableLane: true });
-    expect(adapter.descriptor.capabilities).toMatchObject({ durableLane: true, steer: false, resume: false, toolAuthorizationAuto: true, preparedLane: false });
+    expect(adapter.driverDescriptor.capabilities).toMatchObject({ durableLane: true, steer: false, resume: false, toolAuthorizationAuto: true, preparedLane: false });
     // #1197: the durable worker refuses excluded user context, so neither its
     // descriptor nor the wire projection may claim the capability. The
     // ordinary RPC lane still provides it.
-    expect(adapter.descriptor.capabilities.isolation).toEqual({ userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false, userMcpServers: false, sessionPersistence: false });
-    expect(toRuntimeInfoCapabilities(adapter.descriptor.capabilities).isolation?.userInstructions).toBe(false);
-    expect(new PiAdapter({ agentUserContext: 'excluded' }).descriptor.capabilities.isolation?.userInstructions).toBe(true);
-    expect(Object.isFrozen(adapter.descriptor.capabilities.isolation)).toBe(true);
+    expect(adapter.driverDescriptor.capabilities.isolation).toEqual({ userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false, userMcpServers: false, sessionPersistence: false });
+    expect(toRuntimeInfoCapabilities(adapter.driverDescriptor.capabilities).isolation?.userInstructions).toBe(false);
+    expect(new PiAdapter({ agentUserContext: 'excluded' }).driverDescriptor.capabilities.isolation?.userInstructions).toBe(true);
+    expect(Object.isFrozen(adapter.driverDescriptor.capabilities.isolation)).toBe(true);
     expect((await adapter.prepare({ offer: { target: { lane: 'auto' } } } as never)).kind).toBe('reject');
   });
 

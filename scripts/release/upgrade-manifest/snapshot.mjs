@@ -47,10 +47,10 @@ export const UNIONS = [
     members: (text) => matchAll(text, /^ {4}type: z\.ZodLiteral<"([^"]+)">;$/gm),
   },
   {
-    // What a runtime `Session.events` may yield beyond `AgentEvent`.
+    // What a runtime driver `DriverSession.events` (formerly `Session.events`) may yield beyond `AgentEvent`.
     id: 'session-event',
     golden: 'runtime',
-    statement: /^export interface Session \{/,
+    statement: /^export interface DriverSession \{/,
     members: (text, context) => {
       const match = /^ {4}events: AsyncIterable<([^>]+)>;$/m.exec(text);
       if (!match) throw new Error('Session.events is not AsyncIterable<...>');

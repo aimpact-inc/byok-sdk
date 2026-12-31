@@ -6,13 +6,12 @@ import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
   RuntimeStartupDisposalFailure,
-  type Session,
   isRuntimeStartupDisposalFailure,
   sealRuntimeOperationManifest,
 } from '@byok-sdk/runtime';
 import { type ExecutionScratch, createExecutionScratch } from '@byok-sdk/platform';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
-import { TerminalInteractionHost } from './terminal-host';
+import { type CodexInteractionSession, TerminalInteractionHost } from './terminal-host';
 import { fixtureScenarios, type FixtureScenario } from './scenarios';
 
 export { TerminalInteractionHost } from './terminal-host';
@@ -32,7 +31,7 @@ export interface FixtureHostOptions {
  * executable, instruction, workspace, provider, credentials, MCP config or live mode.
  */
 export async function startFixtureHost(options: FixtureHostOptions): Promise<{
-  host: TerminalInteractionHost; session: Session; done: Promise<void>; close(): Promise<void>;
+  host: TerminalInteractionHost; session: CodexInteractionSession; done: Promise<void>; close(): Promise<void>;
 }> {
   if (!fixtureScenarios.includes(options.scenario)) throw new Error('unknown fixture scenario');
   options.signal?.throwIfAborted();
@@ -44,7 +43,7 @@ export async function startFixtureHost(options: FixtureHostOptions): Promise<{
   const instruction = 'Synthetic native-interaction fixture. Do not execute any command.';
   const env = { PATH: process.env.PATH, FAKE_HOST_SCENARIO: options.scenario,
     ...(options.fixtureReceiptPath ? { FAKE_HOST_RECEIPT: options.fixtureReceiptPath } : {}) };
-  let started: Session | undefined;
+  let started: CodexInteractionSession | undefined;
   let detachAbort = () => {};
   try {
     const command = fileURLToPath(new URL('../fixtures/fake-codex.mjs', import.meta.url));
@@ -56,12 +55,12 @@ export async function startFixtureHost(options: FixtureHostOptions): Promise<{
     scratchRoot = await mkdtemp(path.join(await realpath(process.platform === 'win32' ? tmpdir() : '/tmp'), 's-'));
     scratch = await createExecutionScratch({ root: scratchRoot });
     const prepared = await adapter.prepare({ offer: { instruction, target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } },
-      descriptor: adapter.descriptor, requiredToolsetIds: [] });
+      descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
     if (prepared.kind === 'reject') throw new Error('fixture adapter refused');
     host.assertOutputAvailable();
     options.signal?.throwIfAborted();
     const manifest = sealRuntimeOperationManifest({ taskId: host.taskId, runtimeId: 'codex',
-      descriptor: adapter.descriptor, requiredToolsetIds: [], requiredSkillIds: [],
+      descriptor: adapter.driverDescriptor, requiredToolsetIds: [], requiredSkillIds: [],
       workspace: { workspaceDir: workspace }, forwardedEnvironmentNames: Object.keys(env).sort() });
     started = await prepared.operation.start({ scratch, kind: 'instruction', manifest, instruction, env, signal: options.signal });
     const session = started;

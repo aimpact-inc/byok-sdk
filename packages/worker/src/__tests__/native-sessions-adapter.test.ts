@@ -7,13 +7,14 @@ import { tmpdir } from 'node:os';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolveFileScopeGrant } from '../file-scope-guard';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import type { RuntimeAdapter, RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 import * as trees from '../../../platform/src/platform/process-tree';
 import {
   AgentSessionHandoffStore,
 } from '../../../device/src/daemon/agent-session-handoff-store.js';
 import { renderNativeSessions } from '../../../device/src/daemon/native-sessions/renderer.js';
 import { nativeSessionsIO } from '../../../device/src/daemon/native-sessions/io.js';
+import type { DriverHost } from '../adapters/runtime-session.js';
 
 // These transport tests own no OS process. Real-host suites retain process-tree enforcement.
 vi.mock('../../../platform/src/platform/process-tree', () => ({
@@ -46,8 +47,8 @@ async function fixture(memory = false, readyFrames: unknown[] = [{ type: 'byok_h
     queueMicrotask(() => { for (const ready of readyFrames) frame(ready); }); return child;
   }) as never });
   const grant = memory ? await resolveFileScopeGrant({ fileScope: { mode: 'memory' }, home: { path: cwd, identity: await fs.stat(cwd, { bigint: true }) }, attempt: { homeAccess: 'writer' } }) : undefined;
-  const wrapped: RuntimeAdapter = {
-    descriptor: adapter.descriptor, runtimeEnvironment: () => adapter.runtimeEnvironment(), detect: () => adapter.detect(),
+  const wrapped: DriverHost = {
+    driverDescriptor: adapter.driverDescriptor, detect: () => adapter.detect(),
     prepare: async input => {
       const prepared = await adapter.prepare(input); if (prepared.kind !== 'prepared') return prepared;
       return { ...prepared, operation: { ...prepared.operation, start: (input: RuntimeOperationStartInput) => prepared.operation.start({ ...input,

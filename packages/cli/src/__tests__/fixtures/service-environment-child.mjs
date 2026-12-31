@@ -5,13 +5,24 @@
 // Prints one JSON line once started; stops on SIGTERM.
 import { readFileSync } from 'node:fs';
 import { applyLoginShellEnvironment } from '../../../../platform/dist/index.js';
-import { createDaemon } from '../../../dist/index.js';
+import { createDaemonWithAdapters } from '../../../../device/dist/internal.js';
+import { buildRuntimes, resolvePiByokLauncher } from '../../../../worker/dist/internal.js';
 import { InMemoryDeviceCredentialBackend } from '../../../../platform/dist/testing/device-credentials.js';
 
 const [configPath, flag] = process.argv.slice(2);
 if (flag === '--service') await applyLoginShellEnvironment();
 const config = { deviceName: 'ci-smoke', ...JSON.parse(readFileSync(configPath, 'utf8')), localAgentRelease: { version: '0.0.0-test' } };
-const daemon = createDaemon(config, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+const adapters = buildRuntimes(config, resolvePiByokLauncher(config)).map((runtime) => ({
+  get descriptor() { return runtime.driverDescriptor; },
+  detect: (signal) => runtime.detect(signal),
+  prepare: (input) => runtime.prepare(input),
+  runtimeEnvironment: () => runtime.runtimeEnvironment(),
+}));
+const daemon = createDaemonWithAdapters(
+  config,
+  adapters,
+  { deviceCredentials: new InMemoryDeviceCredentialBackend() },
+);
 let detected = [];
 daemon.subscribe((event) => {
   if (event.kind === 'runtimes-detected') detected = event.runtimes.filter((runtime) => runtime.outcome === 'available').map((runtime) => runtime.id);

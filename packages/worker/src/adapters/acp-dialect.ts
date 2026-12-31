@@ -12,12 +12,10 @@ import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import type { AcpRecord, RawAcpSession } from './acp-types.js';
 import type {
   MessageDraftDelta,
-  RuntimeAdapter,
   RuntimeAdapterPrepareResult,
-  RuntimeDetectResult,
   RuntimeInputImage,
-  Session,
 } from '@byok-sdk/runtime';
+import type { DriverDetectResult, DriverSession } from './runtime-session.js';
 import { AsyncQueue } from '../util/async-queue.js';
 import { AcpChildTurns, AcpTurnBuffer } from './acp-turn-buffer.js';
 import { requireImageInput } from './input-images.js';
@@ -120,14 +118,14 @@ export class AcpProjection<E extends AgentEvent | MessageDraftDelta = AgentEvent
 }
 
 export type VerifiedAdapterProbe<T> =
-  | { readonly ok: true; readonly value: T; readonly detected: Extract<RuntimeDetectResult, { kind: 'available' }> }
+  | { readonly ok: true; readonly value: T; readonly detected: Extract<DriverDetectResult, { kind: 'available' }> }
   | { readonly ok: false; readonly rejection: Extract<RuntimeAdapterPrepareResult, { kind: 'reject' }> };
 
 /** Reuse an admission observation made by `adapter`, else run `probe`, failing closed on unverified detection. */
 export async function verifyAdapterDetection<T>(
-  adapter: RuntimeAdapter,
-  provided: RuntimeDetectResult | undefined,
-  probe: () => Promise<RuntimeDetectResult>,
+  adapter: object,
+  provided: DriverDetectResult | undefined,
+  probe: () => Promise<DriverDetectResult>,
   runtime: string,
   refusalDetail: 'reason' | 'kind' = 'reason',
 ): Promise<VerifiedAdapterProbe<T>> {
@@ -180,7 +178,7 @@ export interface OwnedRawRuntime {
 }
 
 /** Shared ACP/OAR session base handling owned process disposal, event draining, interrupts, and scratch cleanup. */
-export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = AgentEvent, R extends OwnedRawRuntime = RawAcpSession> implements Session {
+export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = AgentEvent, R extends OwnedRawRuntime = RawAcpSession> implements DriverSession {
   sessionRef = '';
   protected raw?: R;
   protected child?: OwnedSessionChild;

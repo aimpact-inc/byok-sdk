@@ -6,22 +6,24 @@ import type { RuntimeInputOptions, RuntimeTaskInput } from '@byok-sdk/runtime';
 import type { AgentEvent } from '@byok-sdk/wire';
 import {
   type MessageDraftDelta,
-  type RuntimeAdapter,
-  type RuntimeAdapterDescriptor,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
   type RuntimeCapabilities,
-  type RuntimeDetectResult,
   type RuntimeOperationStartInput,
   type RuntimePreparedLaunchV1,
-  type Session,
   type SessionEvidence,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import type {
+  RuntimeAdapter,
+  RuntimeAdapterDescriptor,
+  RuntimeDetectResult,
+  DriverSession,
+} from '../../../../runtime/src/types.js';
 import { AsyncQueue } from '../../util/async-queue';
 
 /** In-memory Session double: tests push AgentEvents, request approvals and record interrupt/steer/close calls. */
-export class StubSession implements Session {
+export class StubSession implements DriverSession {
   readonly queue = new AsyncQueue<AgentEvent | MessageDraftDelta>();
   interruptCalled = false;
   closeCalled = false;
@@ -211,7 +213,7 @@ export const PI_STUB_DECLARATIONS: StubAdapterDeclarations = Object.freeze({
 
 /** In-memory RuntimeAdapter double: records every start() call and its resulting session. */
 export class StubRuntimeAdapter implements RuntimeAdapter {
-  readonly descriptor;
+  readonly descriptor: RuntimeAdapterDescriptor;
   projectMcpEnvironment?: RuntimeAdapter['projectMcpEnvironment'];
   readonly startCalls: Array<{
     task: RuntimeTaskInput;
@@ -331,7 +333,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     };
   }
 
-  private async startPrepared(prepared: RuntimeAdapterPrepareInput, startInput: RuntimeOperationStartInput): Promise<Session> {
+  private async startPrepared(prepared: RuntimeAdapterPrepareInput, startInput: RuntimeOperationStartInput): Promise<DriverSession> {
     // The prepared lane carries no instruction at all, so it is recorded as
     // itself rather than as an instruction start with an empty string.
     if (startInput.kind === 'prepared') {

@@ -9,12 +9,13 @@ import type {
   McpStdioServerConfig,
   McpToolsetToolObservation,
   MessageDraftDelta,
-  RuntimeAdapter,
+  RuntimeTaskInput,
+} from '@byok-sdk/runtime';
+import type {
   RuntimeAdapterDescriptor,
   RuntimeDetectResult,
-  RuntimeTaskInput,
-  Session,
-} from '@byok-sdk/runtime';
+} from '../../../../runtime/src/types.js';
+import type { DriverHost, DriverSession } from '../../adapters/runtime-session.js';
 import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
 import type { RuntimeIsolationSource } from '../../../../runtime/src/types.js';
 import { startPreparedOperation, type PreparedOperationResources } from '../fixtures/prepared-operation';
@@ -281,7 +282,7 @@ export function egressCheck(prerequisites: () => Promise<unknown>, declaredHosts
 }
 
 /** detect() with exactly `env` as the process environment, behind the egress recorder. */
-export async function detectWith(adapter: Pick<RuntimeAdapter, 'detect'>, env: NodeJS.ProcessEnv): Promise<RuntimeDetectResult> {
+export async function detectWith(adapter: Pick<DriverHost, 'detect'>, env: NodeJS.ProcessEnv): Promise<RuntimeDetectResult> {
   const recorder = await fileEgress();
   recorder.phase = 'detect';
   try {
@@ -389,18 +390,18 @@ export type TurnEvent = AgentEvent | MessageDraftDelta;
 
 /** Start one prepared operation and read it to `turn_end`. */
 export async function runTurn(
-  adapter: RuntimeAdapter,
+  adapter: DriverHost,
   instruction: string,
   resources: PreparedOperationResources,
   target: RuntimeTaskInput['target'] = { lane: 'auto' },
 ): Promise<TurnEvent[]> {
   const timeoutMs = 120_000;
-  const session: Session = await startPreparedOperation(adapter, { instruction, target }, resources);
+  const session: DriverSession = await startPreparedOperation(adapter, { instruction, target }, resources);
   const events: TurnEvent[] = [];
   let timer: NodeJS.Timeout | undefined;
   try {
     // The real Session carries every member its descriptor declares (#1323).
-    expect(bindDeclaredSessionMembers(adapter.descriptor, session).evidence).not.toBe('missing');
+    expect(bindDeclaredSessionMembers(adapter.driverDescriptor, session as never).evidence).not.toBe('missing');
     await Promise.race([
       (async () => {
         for await (const event of session.events) {

@@ -14,17 +14,25 @@ import path, { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import type { ProviderProfileBinding } from '@byok-sdk/runtime';
 import {
+  type Descriptor,
+  type Found,
+  type Launch,
   type Runtime,
-  type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
-  type RuntimeDetectResult,
   type RuntimeOperationStartInput,
   type RuntimeVersionPolicy,
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { runtimeFromAdapter } from '@byok-sdk/runtime/internal';
+import {
+  descriptorFromDriver,
+  foundFromDetectResult,
+  startDriverSession,
+  type DriverDescriptor,
+  type DriverDetectResult,
+  type DriverSession,
+} from '../runtime-session.js';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { clientPackageRoot, readClientPiRuntimePin } from './client-manifest.js';
 import { PI_VERSION_POLICY } from './pi-version.js';
@@ -113,8 +121,8 @@ import type { PiByokLauncherConfig } from '@byok-sdk/runtime';
 
 export type { PiByokLauncherConfig } from '@byok-sdk/runtime';
 
-export class PiAdapter implements RuntimeAdapter {
-  readonly descriptor = freezeRuntimeAdapterDescriptor({
+export class PiAdapter implements Runtime {
+  readonly driverDescriptor: DriverDescriptor = freezeRuntimeAdapterDescriptor({
     id: 'pi',
     selectionModes: [],
     supportsEffort: true,
@@ -150,8 +158,8 @@ export class PiAdapter implements RuntimeAdapter {
     if (options.packageDir !== undefined && !isAbsolute(options.packageDir)) throw new TypeError('PiAdapterOptions.packageDir must be an absolute path');
     if (options.durableLane !== undefined && typeof options.durableLane !== 'boolean') throw new Error('PiAdapterOptions.durableLane must be boolean; pass replicaRoot through durableContext');
     const profileModes = options.byokLauncher === undefined ? [] : ['byok-profile' as const];
-    this.descriptor = freezeRuntimeAdapterDescriptor({
-      ...this.descriptor,
+    this.driverDescriptor = freezeRuntimeAdapterDescriptor({
+      ...this.driverDescriptor,
       selectionModes: options.durableLane === true ? profileModes : ['device-default', 'adapter-model', ...profileModes],
       ...(options.byokLauncher === undefined ? {} : { defaultModelModes: profileModes }),
       capabilities: {
@@ -165,32 +173,37 @@ export class PiAdapter implements RuntimeAdapter {
       },
       ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),
     });
-    if (options.durableLane === true) this.descriptor = freezeRuntimeAdapterDescriptor({ ...this.descriptor, supportsEffort: false, coordinator: undefined, readerResourceFolders: false, memoryLane: undefined, trajectoryEvidence: undefined, scopedReaderRpc: undefined, platforms: ['darwin', 'linux'], capabilities: PI_DURABLE_RUNTIME_CAPABILITIES });
+    if (options.durableLane === true) this.driverDescriptor = freezeRuntimeAdapterDescriptor({ ...this.driverDescriptor, supportsEffort: false, coordinator: undefined, readerResourceFolders: false, memoryLane: undefined, trajectoryEvidence: undefined, scopedReaderRpc: undefined, platforms: ['darwin', 'linux'], capabilities: PI_DURABLE_RUNTIME_CAPABILITIES });
     validatePiByokLauncherConfig(options.byokLauncher);
     if (options.sdkHelperHost !== undefined) resolveSdkReservedHelperBin('pi-rpc', options.sdkHelperHost);
     brandInputPreparationCompiler(this, () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()));
   }
 
-  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
-  toRuntime(): Runtime {
+  descriptor(): Descriptor {
     const durable = this.options.durableLane === true;
-    return runtimeFromAdapter(this, {
-      descriptorOverrides: {
-        toolGate: true,
-        providerKey: this.options.byokLauncher !== undefined,
-        instructions: true,
-        fileScope: true,
-        readOnly: !durable,
-        provider: this.options.byokLauncher !== undefined,
-        usagePerRequest: true,
-        subscription: false,
-        images: !durable,
-        skills: !durable,
-        search: false,
-        prepareInput: !durable,
-        onlyWithoutAsking: false,
-      },
+    return descriptorFromDriver(this.driverDescriptor, {
+      toolGate: true,
+      providerKey: this.options.byokLauncher !== undefined,
+      instructions: true,
+      fileScope: true,
+      readOnly: !durable,
+      provider: this.options.byokLauncher !== undefined,
+      usagePerRequest: true,
+      subscription: false,
+      images: !durable,
+      skills: !durable,
+      search: false,
+      prepareInput: !durable,
+      onlyWithoutAsking: false,
     });
+  }
+
+  async probe(launch: Launch): Promise<Found> {
+    return foundFromDetectResult('pi', await this.detect(launch.signal), launch.executable);
+  }
+
+  start(launch: Launch, signal?: AbortSignal): Promise<Session> {
+    return startDriverSession(this, launch, signal);
   }
 
   async runtimeEnvironment(): Promise<RuntimeEnvironment> {
@@ -231,7 +244,7 @@ export class PiAdapter implements RuntimeAdapter {
   }
 
   /** A caller abort rethrows its reason, on the packaged and the CLI branch alike. */
-  async detect(signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     signal?.throwIfAborted();
     try {
       const env = withoutProviderCredentials((await this.runtimeEnvironment()).env);
@@ -395,7 +408,7 @@ export class PiAdapter implements RuntimeAdapter {
           });
           return boundRuntime;
         },
-        start: async (input: RuntimeOperationStartInput): Promise<Session> => {
+        start: async (input: RuntimeOperationStartInput): Promise<DriverSession> => {
           let startInput = input;
           const runtimeLaunch = boundRuntime;
           if (runtimeLaunch === undefined || startInput.runtimeLaunch !== runtimeLaunch) throw authorityFailure('Pi start requires its resolved runtime launch');

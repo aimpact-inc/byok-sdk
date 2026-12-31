@@ -125,11 +125,11 @@ function makeAdapter(executable?: string) {
 const adapter = makeAdapter(process.env.OC_EXECUTABLE);
 async function start(instruction: string, cwd: string, sessionRef?: string, runtime = adapter) {
   mkdirSync(cwd, { recursive: true });
-  const prepared = await runtime.prepare({ offer: { instruction, target: { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, ...(sessionRef ? { sessionRef } : {}) }, descriptor: runtime.descriptor, requiredToolsetIds: [] });
+  const prepared = await runtime.prepare({ offer: { instruction, target: { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, ...(sessionRef ? { sessionRef } : {}) }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
   const scratch = await createExecutionScratch({ root: scratchRoot });
   const env = (await runtime.runtimeEnvironment()).env;
-  const manifest = sealRuntimeOperationManifest({ taskId: 'native-canary', runtimeId: 'opencode', descriptor: runtime.descriptor,
+  const manifest = sealRuntimeOperationManifest({ taskId: 'native-canary', runtimeId: 'opencode', descriptor: runtime.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [], ...(sessionRef ? { sessionRef } : {}), cwd,
     workspace: { workspaceDir: cwd }, forwardedEnvironmentNames: Object.keys(env).sort() });
   try { return await prepared.operation.start({ kind: 'instruction', instruction, manifest, scratch, env, mcpEnv: {} }); }

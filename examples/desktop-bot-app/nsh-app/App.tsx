@@ -186,7 +186,7 @@ export function App() {
   const noticeMap = new Map<string, ToastData>();
   const activeToastIds: string[] = [];
   let nextToastSeq = 0;
-  let toastTimer: number | undefined;
+  let toastTimer: ReturnType<typeof setInterval> | undefined;
 
   const stopToastTimer = () => {
     if (toastTimer !== undefined) {

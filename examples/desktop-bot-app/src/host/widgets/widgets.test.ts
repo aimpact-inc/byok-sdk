@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
+import { attemptId } from '@byok-sdk/kernel';
 import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { requestTaskAssertion } from '@byok-sdk/device';
@@ -104,13 +105,13 @@ const failureOf = ({ result }: Reply) => {
 /** A real Host: server, listener, daemon, Bots and store. Only the runtime that would run the model is a stub. */
 async function openHost({ inMain = false, ...options }: Pick<HostCompositionOptions, 'reportExtensions'> & { readonly inMain?: boolean } = {}) {
   const adapter = new DesktopResultRuntime();
-  vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
+  vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
   const openEmbedded = vi.spyOn(sdkServer, 'openEmbeddedHost');
   // A second audience lets a test mint a real assertion that the widget route must refuse.
-  const createDaemon = sdkClient.createDaemonWithAdapters;
-  vi.spyOn(sdkClient, 'createDaemonWithAdapters').mockImplementation((config, ...rest) =>
-    createDaemon({ ...config, deviceAssertion: { audiences: [WIDGET_TOOLSET_AUDIENCE, OTHER_AUDIENCE] } }, ...rest));
+  const openRealDevice = sdkClient.openDevice;
+  vi.spyOn(sdkClient, 'openDevice').mockImplementation((options) =>
+    openRealDevice({ ...options, engine: { ...options.engine, deviceAssertion: { audiences: [WIDGET_TOOLSET_AUDIENCE, OTHER_AUDIENCE] } } }));
   const changed = vi.fn();
   const host: ComposedHost = await composeHost({
     productId: 'byok-widget-test', productName: 'BYOK Widget Test', releaseVersion: '0.0.1', storeDir: path.join(root, 'store'),
@@ -378,7 +379,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
   });
 
   it('answers 503 until the Bots are there, and a failed start closes the listener', async () => {
-    vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new DesktopResultRuntime()]);
+    vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([new DesktopResultRuntime()]);
     const listen = vi.spyOn(sdkServer, 'listenLoopback');
     let url: URL | undefined;
     vi.spyOn(sdkServer, 'openEmbeddedHost').mockImplementationOnce(async () => {
@@ -599,10 +600,10 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
   });
 });
 
-type Observation = sdkClient.DaemonTaskMcpObservation;
-type Observations = sdkClient.DaemonTaskMcpObservations;
+type Observation = sdkClient.TaskMcpObservation;
+type Observations = sdkClient.TaskMcpObservations;
 type ResultObservation = Extract<Observation, { type: 'tool_result' }>;
-type WaitForObservations = sdkClient.Daemon['waitForTaskMcpObservations'];
+type WaitForObservations = sdkClient.OpenedDevice['waitForTaskMcpObservations'];
 
 function financeArgs(args: ModelArgs): FinanceModelArgs {
   if (!('snapshotRef' in args) || args.component === 'data_table') throw new Error('Expected a finance fixture');
@@ -710,7 +711,7 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
   const taskId = 'current-task';
   const indexes = new Map([[taskId, index]]);
   const read = vi.fn((task: string): Observations => indexes.get(task) ?? { status: 'unavailable' });
-  const wait = vi.fn<WaitForObservations>().mockImplementation((_task, _revision, signal) => new Promise<void>((_resolve, reject) => {
+  const wait = vi.fn<WaitForObservations>().mockImplementation((_task: string, _revision: number, signal: AbortSignal) => new Promise<void>((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   }));
   const agent = { agentId: WRITER.id, profileRevision: '1' };
@@ -931,7 +932,7 @@ describe('render_widget with task observations', () => {
     const resolved = { ok: true, value: payload };
     task.session.emit({ ...toolUse(snapshotRef), tool });
     task.session.emit(single);
-    const read = () => host.daemon.readTaskMcpObservations(task.taskId);
+    const read = () => host.daemon.readTaskMcpObservations(attemptId(task.taskId));
     await vi.waitFor(() => expect(resolveSnapshot(read(), snapshotRef, 'test-task', snapshotSources)).toEqual(resolved));
 
     const oversizedRef = { ...snapshotRef, input: { ...snapshotRef.input, includeText: true } };

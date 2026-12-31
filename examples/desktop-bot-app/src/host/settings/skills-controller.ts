@@ -1,23 +1,25 @@
 import { createHash } from 'node:crypto';
+import { statSync } from 'node:fs';
+import path from 'node:path';
 import {
-  type Daemon,
-  SkillRegistry,
-  SkillRegistryError,
-  type SkillRegistryErrorCode,
-  SkillRevisionConflictError,
+  type DeviceStatus,
+  type OpenedDevice,
+  SkillError,
+  type SkillErrorCode,
+  Skills,
 } from '@byok-sdk/device';
 import type { SkillEntryStatus, SkillRegistryStatus, SkillSource } from '@byok-sdk/runtime';
-import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/wire';
+import { CONFIGURED_SKILLS_MAX_ITEMS, SkillIdSchema } from '@byok-sdk/wire';
 import { isPluginEntrySource, isRecord } from './mcp-store.ts';
 import { SkillsDamagedError, type SkillsFile, type StoredSkillEntry, type skillsStore } from './skills-store.ts';
 import type { PluginEntrySource, SkillFolderParams, BrokenSkill, RemoveSkillParams, SkillBot,
-  SkillsLibraryView, SkillsMutationResult, SkillsRevisionConflict, SkillsSelectionRefusal,
+  SkillRegistryErrorCode, SkillsLibraryView, SkillsMutationResult, SkillsRevisionConflict, SkillsSelectionRefusal,
 } from './types.ts';
 
 /** Reserved skill id for the Host's per-offer Cloudflare CLI binding (ADR-058 D1). */
 export const CLOUDFLARE_CLI_SKILL_ID = 'cloudflare-cli';
 
-export type SkillsDaemon = Pick<Daemon, 'reloadSkills'> & { status(): Pick<ReturnType<Daemon['status']>, 'skills'> };
+export type SkillsDaemon = Pick<OpenedDevice, 'reloadSkills'> & { status(): Pick<DeviceStatus, 'skills'> };
 type SkillsStore = ReturnType<typeof skillsStore>;
 
 export interface SkillsUsePolicy {
@@ -80,14 +82,70 @@ function stripSkillOwner(file: string, id: string, entry: unknown): { readonly s
   return { sdkSource: rest, owner };
 }
 
+const SKILL_ERROR_TO_REGISTRY_CODE: Record<SkillErrorCode, SkillRegistryErrorCode> = {
+  invalid_path: 'path_not_absolute',
+  symlink: 'symlink_forbidden',
+  hardlink: 'hardlink_forbidden',
+  unsupported_file_type: 'unsupported_file_type',
+  unsafe_path: 'path_unsafe',
+  missing_entry: 'entry_missing',
+  frontmatter: 'frontmatter_invalid',
+  too_many_files: 'file_count_over_cap',
+  file_too_large: 'file_over_cap',
+  skill_too_large: 'pack_over_cap',
+  too_many_skills: 'invalid_config',
+  invalid_id: 'invalid_skill_id',
+  changed: 'io_error',
+  io: 'io_error',
+};
+const isSkillRegistryError = (error: unknown): error is { readonly name: string; readonly code: SkillRegistryErrorCode; readonly skillId?: string; readonly message: string } =>
+  error instanceof Error && error.name === 'SkillRegistryError' && 'code' in error;
+const isSkillRevisionConflict = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'SkillRevisionConflictError';
+
 function probeSingleSkillFolder(id: string, source: unknown): SkillEntryStatus['source'] {
+  if (!SkillIdSchema.safeParse(id).success) {
+    throw new SkillChangeError('invalid_skill_id', `Invalid skill id ${JSON.stringify(id)}`);
+  }
+  if (!isRecord(source) || Object.keys(source).some(key => key !== 'path') || typeof source.path !== 'string') {
+    throw new SkillChangeError('invalid_config', `Skill ${JSON.stringify(id)} must specify a local folder path`);
+  }
   // A network share is not a local folder, and probing it can contact the server.
   if (hasNetworkPathPrefix(source)) {
-    throw new SkillRegistryError('path_unsafe', 'Choose a local skill folder.', { skillId: id });
+    throw new SkillChangeError('path_unsafe', 'Choose a local skill folder.');
   }
-  const entry = new SkillRegistry({ [id]: source as SkillSource }).snapshot().skills.get(id)!;
-  if (entry.sourceKind !== 'directory') {
-    throw new SkillRegistryError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.', { skillId: id });
+  const sourcePath = source.path;
+  if (sourcePath === '') {
+    throw new SkillChangeError('invalid_config', `Skill ${JSON.stringify(id)} must specify a local folder path`);
+  }
+  if (!path.isAbsolute(sourcePath)) {
+    throw new SkillChangeError('path_not_absolute', `Skill folder ${JSON.stringify(sourcePath)} must be an absolute path`);
+  }
+  try {
+    if (!statSync(sourcePath).isDirectory()) {
+      throw new SkillChangeError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.');
+    }
+  } catch (error) {
+    if (error instanceof SkillChangeError) throw error;
+    if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+      throw new SkillChangeError('path_not_found', `Skill folder ${JSON.stringify(sourcePath)} does not exist`);
+    }
+  }
+  const lib = new Skills();
+  try {
+    lib.pin(id, sourcePath);
+  } catch (error) {
+    if (error instanceof SkillError) {
+      if (error.code === 'io' && (error.cause as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+        throw new SkillChangeError('path_not_found', error.message);
+      }
+      throw new SkillChangeError(SKILL_ERROR_TO_REGISTRY_CODE[error.code], error.message);
+    }
+    throw error;
+  }
+  const entry = lib.snapshot().get(id as never);
+  if (entry === undefined || entry.sourceKind !== 'directory') {
+    throw new SkillChangeError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.');
   }
   return entry.source;
 }
@@ -117,7 +175,16 @@ function probeLibrary(
     try {
       verified.push([id, probeSingleSkillFolder(id, sdkSource)]);
     } catch (error) {
-      if (!(error instanceof SkillRegistryError)) throw error;
+      if (error instanceof SkillChangeError) {
+        if (error.code === 'skill_library_full') throw error;
+        const status = probeFailure[error.code];
+        if (status === 'unexpected') throw error;
+        if (id === changedId) throw error;
+        if (status === 'damaged') throw new SkillsDamagedError(file, error.message, error);
+        broken.push({ id, status, code: error.code, message: error.message });
+        continue;
+      }
+      if (!isSkillRegistryError(error)) throw error;
       const status = probeFailure[error.code];
       if (status === 'unexpected') throw error;
       if (id === changedId) throw new SkillChangeError(error.code, error.message);
@@ -260,7 +327,11 @@ export class SkillsController {
   probePluginSkill(id: string, dir: string): { readonly ok: true } | { readonly ok: false; readonly code: SkillRegistryErrorCode; readonly message: string } {
     if (id === CLOUDFLARE_CLI_SKILL_ID) return { ok: false, code: 'invalid_skill_id', message: `Skill ${JSON.stringify(id)} uses an id that this app reserves` };
     try { probeSingleSkillFolder(id, { path: dir }); return { ok: true }; }
-    catch (error) { if (error instanceof SkillRegistryError) return { ok: false, code: error.code, message: error.message }; throw error; }
+    catch (error) {
+      if (error instanceof SkillChangeError && error.code !== 'skill_library_full') return { ok: false, code: error.code, message: error.message };
+      if (isSkillRegistryError(error)) return { ok: false, code: error.code, message: error.message };
+      throw error;
+    }
   }
 
   async runningUsersOfLocked(ids: readonly string[]): Promise<SkillBot[]> {
@@ -384,8 +455,11 @@ export class SkillsController {
     try {
       receipt = this.daemon.reloadSkills(candidate.verified, sdkRevision);
     } catch (error) {
-      if (error instanceof SkillRevisionConflictError) return revisionConflict;
-      if ('id' in operation && error instanceof SkillRegistryError && error.skillId === operation.id) {
+      if (isSkillRevisionConflict(error)) return revisionConflict;
+      if ('id' in operation && error instanceof SkillError && error.skillId === operation.id) {
+        return { ok: false, code: SKILL_ERROR_TO_REGISTRY_CODE[error.code], message: error.message };
+      }
+      if ('id' in operation && isSkillRegistryError(error) && error.skillId === operation.id) {
         return { ok: false, code: error.code, message: error.message };
       }
       throw error;

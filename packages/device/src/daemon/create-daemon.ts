@@ -8,18 +8,8 @@ import type { RuntimeObservation } from '@byok-sdk/runtime';
 import { type ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import { serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
 import type { AgentEgressPolicy, AgentHomeAccess, Envelope, RuntimeId } from '@byok-sdk/wire';
-import type {
-  HostReservedToolsetConfig,
-  McpToolsetConfig,
-  McpToolsetConnectionResolver,
-  McpToolsetObservation,
-  McpToolsetRegistryStatus,
-  McpToolsetReloadReceipt,
-  RuntimeAdapter,
-  SkillRegistryStatus,
-  SkillReloadReceipt,
-  SkillSource,
-} from '@byok-sdk/runtime';
+import type { HostReservedToolsetConfig, McpToolsetConfig, McpToolsetConnectionResolver, McpToolsetRegistryStatus, McpToolsetReloadReceipt, SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import {
   type AgentHomeExecutionStatus,
   type AgentHomeProjection,
@@ -39,7 +29,7 @@ import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import { ApprovalRegistry, type LocalToolApprovalPolicy } from './approvals.js';
 import { AuthManager } from './auth-manager.js';
 import { resolveMachineId } from '@byok-sdk/platform/internal';
-import type { DaemonCapabilitiesSettlement, DaemonLifecycle } from './daemon-lifecycle.js';
+import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import {
   type ControlStorageStatus,
 } from './control-protocol.js';
@@ -63,10 +53,9 @@ import { createRetentionRegistry } from './retention/producers.js';
 import {
   type ProgressBatcherOptions,
 } from './progress-batcher.js';
-import { type AgentEgressReliableAppendResult } from './agent-egress-controller.js';
 import { type AgentEgressStatus } from './agent-egress-policy.js';
 import type { AgentReliableEgressRecord } from './agent-egress-spool.js';
-import { exportAgentMemoryHome, type AgentMemoryExportOptions } from './agent-memory-export.js';
+import type { DaemonOwnerLease } from '../util/daemon-owner.js';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import {
   type AgentContentReadRoot,
@@ -84,7 +73,6 @@ import type { ToolAuthorizationPolicy } from '@byok-sdk/runtime';
 import { describeEffectiveDaemonConfig, type DaemonEffectiveConfig } from './config-schema/effective.js';
 import { DaemonConfigInvalidError } from '../daemon-config-invalid-error.js';
 import { toolAuthorizationIssues } from './config-schema/static-tool-authorization.js';
-import type { AgentMemoryExport } from '@byok-sdk/wire/agent-memory';
 
 /**
  * Optional white-label product display info — purely opaque passthrough
@@ -607,17 +595,6 @@ export interface AgentContentReadConfig {
   readonly runtimeAllowlistedRoots?: readonly string[];
 }
 
-export interface AgentReliableEgressInput {
-  agentRef: AgentRef;
-  sessionRef: string;
-  /** Exact runtime identity from the durable Agent-home handoff. */
-  runtimeId: string;
-  /** Exact task identity from the same durable Agent-home handoff. */
-  taskId: string;
-  payload: unknown;
-  eventId?: string;
-}
-
 /**
  * Plan `device-assertion-broker`. Two fields, both about what this daemon will
  * refuse.
@@ -738,8 +715,6 @@ export interface EmbeddedPairingServer {
 }
 
 export interface Daemon {
-  /** Present only with agentMemoryExport: true. Holds the home writer lease; AgentHomeBusyError is retryable. Raw contents remain Host-owned. */
-  exportAgentMemory?(agentRef: AgentRef, options?: AgentMemoryExportOptions): Promise<AgentMemoryExport>;
   /**
    * Pairing result is intentionally credential-blind. With
    * `verificationSecret`, the base32 secret the web client shows after the
@@ -777,18 +752,6 @@ export interface Daemon {
    * `signal.reason` on abort (`AbortSignal.timeout(ms)` bounds the wait).
    */
   whenOpen(options: { readonly signal: AbortSignal }): Promise<void>;
-  /**
-   * Valid after `start()` resolved (#2471). Resolves once the current open
-   * connection generation has finished its initial local memory-backend proof
-   * attempt, its deployment capability discovery (`GET /byok/capabilities`),
-   * and received a server HTTP-200 acknowledgment for a `conn.hello` at or
-   * after the resulting capability revision. Returns `{ status: 'disconnected',
-   * connectionGeneration }` if the bound generation disconnects before
-   * settling. Rejects with {@link import('./daemon-lifecycle.js').DaemonHaltError}
-   * on a halt, {@link import('./daemon-lifecycle.js').DaemonNotOpenError} on
-   * `crashed` or `stopped`, and with `signal.reason` on abort.
-   */
-  whenCapabilitiesSettled(options: { readonly signal: AbortSignal }): Promise<DaemonCapabilitiesSettlement>;
   stop(): Promise<void>;
   /** Synchronously reads the in-process MCP observations recorded for a live task. */
   readTaskMcpObservations(taskId: string): import('./task-mcp-observations.js').DaemonTaskMcpObservations;
@@ -822,19 +785,11 @@ export interface Daemon {
    */
   whenTaskSettled(taskId: string, options?: { readonly signal?: AbortSignal }): Promise<DaemonTaskSettlement>;
   status(): DaemonStatus;
-  /** Append one sanitized reliable record before its first transport attempt. */
-  publishReliableAgentEgress?(input: AgentReliableEgressInput): Promise<AgentEgressReliableAppendResult>;
   /** Atomically replace the local registry when its current revision matches. */
   reloadMcpToolsets(
     mcpToolsets: Record<string, McpToolsetConfig> | undefined,
     expectedRevision: string,
   ): McpToolsetReloadReceipt;
-  /** Record one explicit host-owned lifecycle observation for a configured toolset. */
-  reportMcpToolsetObservation(
-    toolsetId: string,
-    expectedDefinitionRevision: string,
-    observation: McpToolsetObservation,
-  ): void;
   /** Atomically replace the local skill registry when its current revision matches. */
   reloadSkills(
     skills: Record<string, SkillSource> | undefined,
@@ -981,8 +936,10 @@ export function buildDaemonWithAdapters(
   adapters: RuntimeAdapter[],
   overrides: DaemonOverrides = {},
   assertionProbe?: AssertionIssueProbe,
+  sharedOwnerLease?: DaemonOwnerLease,
+  runtimeSource: DaemonEffectiveConfig['runtimes'][number]['source'] = 'injected',
 ): Daemon {
-  return buildDaemon(config, () => adapters, 'injected', overrides, assertionProbe);
+  return buildDaemon(config, () => adapters, runtimeSource, overrides, assertionProbe, sharedOwnerLease);
 }
 
 /** `buildAdapters` receives the resolved Pi launcher, so default adapters and retention share one sessionDir. */
@@ -992,6 +949,7 @@ function buildDaemon(
   runtimeSource: DaemonEffectiveConfig['runtimes'][number]['source'],
   overrides: DaemonOverrides,
   assertionProbe: AssertionIssueProbe | undefined,
+  sharedOwnerLease?: DaemonOwnerLease,
 ): Daemon {
   const {
     agentMemoryMcpEnabled, resolveAgentMemoryFilesystemHelperBin, agentMemoryMcpBin,
@@ -1146,7 +1104,7 @@ function buildDaemon(
     controlServerHandle: undefined,
     serviceEnrollmentEpoch: undefined,
     serviceEnrollmentTransitioning: false,
-    daemonOwnerLease: undefined,
+    daemonOwnerLease: sharedOwnerLease,
     scratchOwnerLease: undefined,
     reconciledOwnerLease: undefined,
     presencePublisher: undefined,
@@ -1171,7 +1129,7 @@ function buildDaemon(
   };
 
   const daemonScope: DaemonScope = {
-    config, adapters, overrides, assertionProbe, agentMemoryMcpEnabled, piByokLauncher,
+    config, adapters, overrides, assertionProbe, sharedOwnerLease, agentMemoryMcpEnabled, piByokLauncher,
     resolveAgentMemoryFilesystemHelperBin, agentMemoryMcpBin, agentMemoryDescribeBin,
     agentMemoryMcpAdmission, localAgentRelease, toolsetRegistry, memoryHelper, toolAuthorizationResolver, readerToolsetDefaults, effectiveConfig,
     agentHomeReaderLimit, egressPolicy,
@@ -1193,27 +1151,17 @@ function buildDaemon(
   const reliableEnvelopes = new WeakMap<AgentReliableEgressRecord, Envelope>();
 
   const {
-    pair, pairEmbedded, start, whenOpen, whenCapabilitiesSettled, stop, status, publishReliableAgentEgress, reloadMcpToolsets,
-    reportMcpToolsetObservation, reloadSkills, subscribe, tasks, readTaskMcpObservations, waitForTaskMcpObservations, unpair, approve, reject,
+    pair, pairEmbedded, start, whenOpen, stop, status, reloadMcpToolsets,
+    reloadSkills, subscribe, tasks, readTaskMcpObservations, waitForTaskMcpObservations, unpair, approve, reject,
   } = daemonScope;
   return {
     pair,
     pairEmbedded,
     start,
     whenOpen,
-    whenCapabilitiesSettled,
     stop,
     status,
-    publishReliableAgentEgress,
-    ...(config.agentMemoryExport !== true ? {} : {
-      exportAgentMemory: (agentRef: AgentRef, options?: AgentMemoryExportOptions) => {
-        const bin = resolveAgentMemoryFilesystemHelperBin?.();
-        return exportAgentMemoryHome(agentHomeManager!, agentRef, options,
-          bin === undefined ? undefined : { bin, assetRoot: config.agentMemoryHelperAssetRoot });
-      },
-    }),
     reloadMcpToolsets,
-    reportMcpToolsetObservation,
     reloadSkills,
     accounts: runtimeAccounts,
     pinReaderSessions(agentRef, sessionRefs) {

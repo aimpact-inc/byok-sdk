@@ -10,13 +10,13 @@ import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
 import { type Daemon } from '../daemon/create-daemon.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { submitAgentRun, waitForTerminal } from './fixtures/agent-run';
 import { type AgentMessageDraftEvent, startRealServer, type RealServerHandle } from './fixtures/real-server';
-import { createTestDaemonWithAdapters } from './fixtures/test-device';
+import { createTestDaemonWithAdapters, toDriverAdapter } from './fixtures/test-device';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const agentRef = { agentId: 'draft-runtime-agent', profileRevision: '1' };
@@ -53,19 +53,19 @@ const cases: Record<'claude' | 'codex' | 'grok', RuntimeCase> = {
     fixture: 'fake-claude.mjs',
     held: /^reply-1:[\s\S]*Write a reply\.$/,
     env: gate => ({ FAKE_CLAUDE_PARTIAL_MESSAGES: '1', FAKE_CLAUDE_REPLY_GATE: gate }),
-    adapter: command => new ClaudeAdapter({ resolveBin: () => ({ command, source: 'path' }) }),
+    adapter: command => toDriverAdapter(new ClaudeAdapter({ resolveBin: () => ({ command, source: 'path' }) })),
   },
   codex: {
     fixture: 'fake-codex.mjs',
     held: /^hello from fake codex$/,
     env: gate => ({ FAKE_CODEX_MESSAGE_DELTAS: '1', FAKE_CODEX_REPLY_GATE: gate }),
-    adapter: command => new CodexAdapter({ resolveBin: () => ({ command, source: 'path' }) }),
+    adapter: command => toDriverAdapter(new CodexAdapter({ resolveBin: () => ({ command, source: 'path' }) })),
   },
   grok: {
     fixture: 'fake-acp-agent.mjs',
     held: /^echo:Write a reply\.$/,
     env: gate => ({ FAKE_ACP_REPLY_GATE: gate }),
-    adapter: command => new GrokAdapter({ resolveBin: () => ({ command, source: 'path' }) }),
+    adapter: command => toDriverAdapter(new GrokAdapter({ resolveBin: () => ({ command, source: 'path' }) })),
   },
 };
 

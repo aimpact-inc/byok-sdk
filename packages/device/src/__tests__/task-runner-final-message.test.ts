@@ -9,13 +9,11 @@ import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { prependAgentMemoryGuidance } from '../daemon/memory-guidance';
+import { toDriverAdapter } from './fixtures/test-device';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import {
-  type RuntimeAdapter,
-  type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapter, DriverSession as Session } from '@byok-sdk/runtime/internal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 
@@ -50,7 +48,7 @@ function wrappedClaude(forwardProgressStartsMessage: boolean): RuntimeAdapter {
     ...(forwardProgressStartsMessage ? { progressStartsMessage: event => session.progressStartsMessage!(event) } : {}),
   });
   return {
-    descriptor: inner.descriptor,
+    descriptor: inner.driverDescriptor,
     detect: () => inner.detect(),
     runtimeEnvironment: () => inner.runtimeEnvironment(),
     prepare: async input => {
@@ -103,7 +101,7 @@ async function completion(sent: Envelope[], taskId: string) {
 
 describe('TaskRunner task.complete.finalMessage (#322)', () => {
   it('the bundled Codex adapter declares whole-message progress events', () => {
-    expect(new CodexAdapter().descriptor.progressMessageBoundary).toBe('event');
+    expect(new CodexAdapter().driverDescriptor.progressMessageBoundary).toBe('event');
   });
 
   it('fails a Claude task whose wrapped Session drops progressStartsMessage (aiphabee#427)', async () => {
@@ -142,7 +140,7 @@ describe('TaskRunner task.complete.finalMessage (#322)', () => {
     try {
       const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: CLAUDE_FIXTURE, source: 'path' }) });
       const sent: Envelope[] = [];
-      const runner = await makeRunner(adapter, sent);
+      const runner = await makeRunner(toDriverAdapter(adapter), sent);
       await startTask(runner, 'claude-repeated-reply', 'claude');
 
       const payload = await completion(sent, 'claude-repeated-reply');
@@ -159,7 +157,7 @@ describe('TaskRunner task.complete.finalMessage (#322)', () => {
     try {
       const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: CLAUDE_FIXTURE, source: 'path' }) });
       const sent: Envelope[] = [];
-      const runner = await makeRunner(adapter, sent);
+      const runner = await makeRunner(toDriverAdapter(adapter), sent);
       await startTask(runner, 'claude-split-reply', 'claude');
 
       const payload = await completion(sent, 'claude-split-reply');
@@ -179,7 +177,7 @@ describe('TaskRunner task.complete.finalMessage (#322)', () => {
     try {
       const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: CLAUDE_FIXTURE, source: 'path' }) });
       const sent: Envelope[] = [];
-      const runner = await makeRunner(adapter, sent);
+      const runner = await makeRunner(toDriverAdapter(adapter), sent);
       await startTask(runner, `claude-partial-${copies}`, 'claude');
 
       const payload = await completion(sent, `claude-partial-${copies}`);

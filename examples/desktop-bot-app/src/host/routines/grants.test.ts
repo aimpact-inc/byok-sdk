@@ -1,5 +1,6 @@
 /** Permissions of routines over the real Bots and files. The test plays the device and asks for each tool call. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { attemptId } from '@byok-sdk/kernel';
 import { type ThreadId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { asksOf } from '@byok-sdk/bot-collaboration/rules';
 import { Schedule } from '@byok-sdk/host';
@@ -94,7 +95,7 @@ async function calls(thread: ThreadId = ROUTINE, tool = 'renewals_due', server =
   return asks(attempt, agentRef, tool, server);
 }
 const asks = (taskId: string, agentRef: AgentRef, tool = 'renewals_due', server = 'example-renewals') =>
-  grants.authorize({ taskId, agentRef, server, tool, signal: new AbortController().signal } as Parameters<RoutineGrants['authorize']>[0]);
+  grants.authorize({ attempt: attemptId(taskId), agentRef, server, tool, arguments: {}, signal: new AbortController().signal });
 const denial = (code: string) => ({ decision: 'deny', code: 'tool_authorization_denied', reason: expect.stringContaining(`${code}: `) });
 const ends = (thread: ThreadId = ROUTINE, answer: Answer = {}): Promise<TurnView> => stage.finish(thread, answer);
 

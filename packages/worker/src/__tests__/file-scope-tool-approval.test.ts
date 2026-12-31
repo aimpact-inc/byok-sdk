@@ -6,15 +6,15 @@ import path from 'node:path';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
-import { type ToolAuthorizationGate, type ToolCall } from '@byok-sdk/runtime';
-import { classifyToolCall, createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { type ToolAuthorizationGate } from '@byok-sdk/runtime';
+import { classifyToolCall, createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant, type FileScopeIdentity } from '../file-scope-guard';
-import type { Session } from '@byok-sdk/runtime';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 const roots: string[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 const servers: Server[] = [];
 afterEach(async () => {
   await Promise.all(sessions.splice(0).map(session => session.close()));
@@ -78,7 +78,7 @@ function scopedGate(options: {
   return { toolAuthorization: inner, summaries, decisions, denials };
 }
 
-const call = (toolName: string, input: Record<string, unknown>, cwd: string): ToolCall =>
+const call = (toolName: string, input: Record<string, unknown>, cwd: string): ToolAuthorizationCall =>
   ({ toolCallId: 'call-' + toolName, toolName, input, cwd });
 
 describe('scoped-session per-call approval floor (#1061 slice 4)', () => {
@@ -239,7 +239,7 @@ async function realPiFixture(script: readonly ScriptedTool[]) {
   };
 }
 
-async function finish(session: Session): Promise<void> {
+async function finish(session: DriverSession): Promise<void> {
   for await (const event of session.events) if (event.type === 'turn_end') return;
   throw new Error('Pi ended without turn_end');
 }

@@ -1,25 +1,25 @@
 import { initializeInputPreparation, runInputPreparation, initializeOwnedHostedStorage } from './services.js';
 import { memberClient, startDeviceMember } from './member.js';
 import { checkServerUrl, pair, pairEmbedded, pairUnderLease, unpair, unpairUnderLease } from './pairing.js';
-import { runLifecycleMutation, replaceControlServer, notifyCapabilitySettlement, setLifecycle, halted, crashed, start, startupHaltReason, startUnderLease, stop, requestShutdown, whenOpen, whenCapabilitiesSettled } from './lifecycle.js';
+import { runLifecycleMutation, replaceControlServer, notifyCapabilitySettlement, setLifecycle, halted, crashed, start, startupHaltReason, startUnderLease, stop, requestShutdown, whenOpen } from './lifecycle.js';
 import { runStartUnderLease } from './start.js';
 import { taskContextCapabilityAvailable, applyCapabilityDeclaration, setHelloCapability, startPresenceProducer, waitForHostTaskContext, runPresenceDiscovery } from './presence.js';
 import { runShutdownSequence, performControlShutdown } from './shutdown.js';
-import { approve, reject, subscribe, tasks, readTaskMcpObservations, waitForTaskMcpObservations, reloadMcpToolsets, reportMcpToolsetObservation, reloadSkills } from './operations.js';
+import { approve, reject, subscribe, tasks, readTaskMcpObservations, waitForTaskMcpObservations, reloadMcpToolsets, reloadSkills } from './operations.js';
 import { buildStorageStatus, buildControlStatus, agentHomeExecutionStatus, outboundStatus, status } from './status.js';
-import { dispatchReliableRecord, publishReliableAgentEgress } from './egress.js';
+import { dispatchReliableRecord } from './egress.js';
 import type { DaemonScope } from './scope.js';
 
 const daemonFunctions = {
   initializeInputPreparation, runInputPreparation, initializeOwnedHostedStorage,
   memberClient, startDeviceMember, checkServerUrl, pair,
   pairEmbedded, pairUnderLease, unpair, unpairUnderLease, runLifecycleMutation, replaceControlServer, notifyCapabilitySettlement, setLifecycle,
-  halted, crashed, start, startupHaltReason, startUnderLease, stop, requestShutdown, whenOpen, whenCapabilitiesSettled,
+  halted, crashed, start, startupHaltReason, startUnderLease, stop, requestShutdown, whenOpen,
   runStartUnderLease, taskContextCapabilityAvailable, applyCapabilityDeclaration, setHelloCapability,
   startPresenceProducer, waitForHostTaskContext, runPresenceDiscovery, runShutdownSequence,
   performControlShutdown, approve, reject, subscribe, tasks, readTaskMcpObservations, waitForTaskMcpObservations, reloadMcpToolsets,
-  reportMcpToolsetObservation, reloadSkills, buildStorageStatus, buildControlStatus, agentHomeExecutionStatus,
-  outboundStatus, status, dispatchReliableRecord, publishReliableAgentEgress,
+  reloadSkills, buildStorageStatus, buildControlStatus, agentHomeExecutionStatus,
+  outboundStatus, status, dispatchReliableRecord,
 };
 
 type Bound<F> = F extends (daemonScope: DaemonScope, ...args: infer A) => infer R ? (...args: A) => R : never;
@@ -61,7 +61,6 @@ export function bindDaemonFunctions(scope: () => DaemonScope): DaemonFunctions {
     stop: (...args) => stop(scope(), ...args),
     requestShutdown: (...args) => requestShutdown(scope(), ...args),
     whenOpen: (...args) => whenOpen(scope(), ...args),
-    whenCapabilitiesSettled: (...args) => whenCapabilitiesSettled(scope(), ...args),
     runStartUnderLease: (...args) => runStartUnderLease(scope(), ...args),
     taskContextCapabilityAvailable: (...args) => taskContextCapabilityAvailable(scope(), ...args),
     applyCapabilityDeclaration: (...args) => applyCapabilityDeclaration(scope(), ...args),
@@ -78,7 +77,6 @@ export function bindDaemonFunctions(scope: () => DaemonScope): DaemonFunctions {
     readTaskMcpObservations: (...args) => readTaskMcpObservations(scope(), ...args),
     waitForTaskMcpObservations: (...args) => waitForTaskMcpObservations(scope(), ...args),
     reloadMcpToolsets: (...args) => reloadMcpToolsets(scope(), ...args),
-    reportMcpToolsetObservation: (...args) => reportMcpToolsetObservation(scope(), ...args),
     reloadSkills: (...args) => reloadSkills(scope(), ...args),
     buildStorageStatus: (...args) => buildStorageStatus(scope(), ...args),
     buildControlStatus: (...args) => buildControlStatus(scope(), ...args),
@@ -86,6 +84,5 @@ export function bindDaemonFunctions(scope: () => DaemonScope): DaemonFunctions {
     outboundStatus: (...args) => outboundStatus(scope(), ...args),
     status: (...args) => status(scope(), ...args),
     dispatchReliableRecord: (...args) => dispatchReliableRecord(scope(), ...args),
-    publishReliableAgentEgress: (...args) => publishReliableAgentEgress(scope(), ...args),
   };
 }

@@ -6,13 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { startDurablePi } from '../adapters/pi-durable/session';
-import {
-  type MessageDraftDelta,
-  type Session,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+import { type MessageDraftDelta, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import type { DriverSession } from '../adapters/runtime-session.js';
 
 interface WorkerPlan {
   complete?: boolean;
@@ -25,7 +22,7 @@ interface WorkerPlan {
   projectionDigest?: string;
 }
 const roots: string[] = [];
-const sessions: Session[] = [];
+const sessions: DriverSession[] = [];
 afterEach(async () => {
   for (const session of sessions.splice(0)) await session.close();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
@@ -73,7 +70,7 @@ async function start(plan: WorkerPlan[], options: { blockConfigWrite?: boolean; 
       return child;
     }) as typeof spawn,
   });
-  let session: Session;
+  let session: DriverSession;
   try { session = await starting; }
   catch (startError) { return { startError, children, release }; }
   sessions.push(session);

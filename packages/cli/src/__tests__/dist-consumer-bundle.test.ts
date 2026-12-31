@@ -7,11 +7,9 @@ import { promisify } from 'node:util';
 import os from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import type * as DeviceEntry from '@byok-sdk/device';
-import type * as RuntimeEntry from '@byok-sdk/runtime';
+import type * as RuntimeInternalEntry from '@byok-sdk/runtime/internal';
 import type * as ClaudeEntry from '@byok-sdk/worker/claude';
 import type * as PlatformTestingEntry from '@byok-sdk/platform/testing';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
@@ -68,8 +66,8 @@ describe('dist/index.js inside a consumer single-file bundle', () => {
  */
 describe.skipIf(process.platform === 'win32')('packaged root and adapters entries (#2505)', () => {
   it('a root-entry daemon keeps an adapters-entry delegation and reuses its verified detection in prepare()', async () => {
-    const deviceMod = builtEntry('device/dist/index.js') as typeof DeviceEntry;
-    const runtimeMod = builtEntry('runtime/dist/index.js') as typeof RuntimeEntry;
+    const deviceMod = builtEntry('device/dist/internal.js') as typeof import('@byok-sdk/device/internal');
+    const runtimeMod = builtEntry('runtime/dist/internal.js') as typeof RuntimeInternalEntry;
     const claudeMod = builtEntry('worker/dist/adapters/claude/claude-adapter.js') as typeof ClaudeEntry;
     const platformTesting = builtEntry('platform/dist/testing/device-credentials.js') as typeof PlatformTestingEntry;
     const command = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
@@ -78,29 +76,37 @@ describe.skipIf(process.platform === 'win32')('packaged root and adapters entrie
     const runtimeEnvironment = testRuntimeEnvironment();
     vi.spyOn(claude, 'runtimeEnvironment').mockResolvedValue({ ...runtimeEnvironment, env: { ...runtimeEnvironment.env,
       FAKE_CLAUDE_AUTH_STATUS: JSON.stringify({ loggedIn: true, authMethod: 'api_key', apiKeySource: 'apiKeyHelper' }) } });
-    const detect = vi.fn((signal?: AbortSignal) => claude.detect(signal));
-    const decorator = { descriptor: claude.descriptor, detect, prepare: claude.prepare.bind(claude),
-      runtimeEnvironment: claude.runtimeEnvironment.bind(claude) } satisfies RuntimeAdapter;
-    runtimeMod.delegateAdmissionDetection(decorator, claude);
+    const originalPrepare = claude.prepare.bind(claude);
+    const seenDetected: RuntimeInternalEntry.RuntimeDetectResult[] = [];
+    vi.spyOn(claude, 'prepare').mockImplementation(async (input) => {
+      if (input.detected !== undefined) seenDetected.push(input.detected);
+      return originalPrepare(input);
+    });
     const server = await TestServer.start();
     const daemon = deviceMod.createDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test Product', productId: 'test-product-dist-detection', serverUrl: server.url,
       agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       storeDir: await fs.mkdtemp(path.join(os.tmpdir(), 'byok-dist-detection-')),
-    }, [decorator], { deviceCredentials: new platformTesting.InMemoryDeviceCredentialBackend() });
+    }, [deviceMod.driverAdapterFromRuntime(claude)], { deviceCredentials: new platformTesting.InMemoryDeviceCredentialBackend() });
+    expect(typeof runtimeMod.observeAdmissionDetection).toBe('function');
     try {
       await daemon.pair('pairing-code');
       await daemon.start();
       await server.waitFor(envelope => envelope.type === 'conn.hello');
-      detect.mockClear();
+      seenDetected.splice(0);
       resolveBin.mockClear();
       const taskId = 'dist-shared-detection';
       server.send(createEnvelope('task.offer', { target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'subscription', modelId: 'fixture-model' } },
         agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
       await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
-      // Admission took the delegated fast path, and prepare() launched what it verified.
-      expect(detect).not.toHaveBeenCalled();
+      // Leave claude.detect untouched: shadowing ClaudeAdapter.prototype.detect breaks
+      // runtime-detection.ts's identity check and bypasses registerAdmissionDetect.
+      // Full detect() always sets boolean authPresent on available results, so
+      // authPresent === undefined proves admission took the fast path.
+      expect(seenDetected).toHaveLength(1);
+      expect(seenDetected[0]?.kind).toBe('available');
+      expect('authPresent' in seenDetected[0]!).toBe(false);
       expect(resolveBin).toHaveBeenCalledOnce();
     } finally {
       await daemon.stop();

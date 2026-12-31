@@ -1,6 +1,6 @@
 import { afterEach, expect, expectTypeOf, test, vi } from 'vitest';
 import { marketWidgetPointer } from '@byok-sdk/market-data';
-import type { DaemonTaskMcpObservations } from '@byok-sdk/device';
+import type { TaskMcpObservations as DaemonTaskMcpObservations } from '@byok-sdk/device';
 import { marketFetch, recordedDates } from '../../test/market-data/market-fetch.ts';
 import { declareReadToolset, inspectOperation } from '@byok-sdk/host';
 import starter, { renewals } from '../../../extensions/starter.ts';

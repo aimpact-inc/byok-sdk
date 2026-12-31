@@ -102,12 +102,8 @@ import {
   INPUT_PREPARATION_CONTRACT_VERSION,
   TASK_DECLINE_CODES,
 } from '../../../runtime/src/runtime-contract/types.js';
-import {
-  type RuntimeAdapterDescriptor,
-  type RuntimeCapabilities,
-  type RuntimeDetectResult,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+import { type RuntimeCapabilities, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import type { RuntimeIsolationCapabilities } from '../../../runtime/src/types.js';
 import {
   CONTRACT_CASES,

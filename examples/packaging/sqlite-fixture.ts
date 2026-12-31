@@ -5,8 +5,8 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openEmbeddedHost } from '@byok-sdk/host/node';
-import { SqliteLocalTaskJournal, createDaemonWithAdapters, journalHash } from '@byok-sdk/device';
-import { SqliteProviderProfileStore } from '@byok-sdk/device';
+import { SqliteLocalTaskJournal, SqliteProviderProfileStore, journalHash, openDevice } from '@byok-sdk/device';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
@@ -27,15 +27,23 @@ async function main() {
     finally { await host.close(); }
 
     const storeDir = join(root, 'daemon');
-    const daemon = createDaemonWithAdapters({ productId: 'sqlite-bundle', productName: 'SQLite bundle probe',
-      localAgentRelease: { version: '0.0.0-test' }, serverUrl: 'http://127.0.0.1:0', storeDir,
-      storage: { scratchRoot: join(root, 'scratch') },
-    }, [], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+    const device = await openDevice({
+      rootPath: storeDir,
+      settings: { productId: 'sqlite-bundle', deviceName: 'sqlite-bundle', serverUrl: 'http://127.0.0.1:0' },
+      runtimes: [],
+      providerSecrets: new InMemoryKeyStore(),
+      engine: {
+        productId: 'sqlite-bundle', productName: 'SQLite bundle probe',
+        localAgentRelease: { version: '0.0.0-test' }, serverUrl: 'http://127.0.0.1:0', storeDir,
+        storage: { scratchRoot: join(root, 'scratch') },
+      },
+      engineOverrides: { deviceCredentials: new InMemoryDeviceCredentialBackend() },
+    });
     try {
       // Startup opens its owned journal before reporting the empty enrollment.
       // It never pairs or connects, and never selects OS credential custody.
-      await assert.rejects(daemon.start(), { reason: 'unpaired' });
-    } finally { await daemon.stop(); }
+      await assert.rejects(device.start(), { reason: 'unpaired' });
+    } finally { await device.close(); }
     const schema = new DatabaseSync(join(storeDir, 'daemon.db'), { readOnly: true });
     try { assert.ok(schema.prepare("SELECT name FROM sqlite_schema WHERE name='journal_task'").get()); }
     finally { schema.close(); }

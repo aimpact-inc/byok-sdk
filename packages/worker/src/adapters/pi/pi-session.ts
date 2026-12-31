@@ -7,12 +7,12 @@ import {
   type RuntimeRetryDisposition,
   isRuntimeExecutionFailure,
 } from '@byok-sdk/runtime/internal';
-import {
-  type RuntimeInputOptions,
-  type RuntimeTaskInput,
-  type Session,
-  type SessionEvidence,
+import type {
+  RuntimeInputOptions,
+  RuntimeTaskInput,
+  SessionEvidence,
 } from '@byok-sdk/runtime';
+import type { DriverSession } from '../runtime-session.js';
 import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/runtime/internal';
 import { SteerNotDeliveredError } from '@byok-sdk/runtime/internal';
 import { requireImageInput } from '../input-images.js';
@@ -120,7 +120,7 @@ export function piTransportRetry(rpc: PiRpcClient, firstFrame: number | undefine
  * - a `queued` response is written while the run it joined is active, so that
  *   run's settlement ends the turn, with the rest of that run's output.
  */
-export class PiSession implements Session {
+export class PiSession implements DriverSession {
   readonly capabilities: { readonly images: boolean };
   private pendingTurnEnd: boolean;
   private closeAttempt: Promise<void> | undefined;

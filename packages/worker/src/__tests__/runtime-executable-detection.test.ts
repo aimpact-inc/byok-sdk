@@ -14,7 +14,7 @@ import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../adapters/runtime-executable';
 import { validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { DriverHost } from '../adapters/runtime-session.js';
 import { npmNodeShim } from './fixtures/npm-node-shim';
 
 const fixture = (name: string): string => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -66,7 +66,7 @@ interface Case {
   readonly envName: string;
   readonly fixture: string;
   /** Built without `resolveBin`; the runtime environment searches the live PATH. */
-  readonly create: () => Promise<RuntimeAdapter>;
+  readonly create: () => Promise<DriverHost>;
 }
 
 const allowlist = { base: 'allowlist' as const };

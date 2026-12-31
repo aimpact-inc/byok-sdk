@@ -99,9 +99,9 @@ describe('markdownToSimpleHtml', () => {
 describe('the Outlook toolset', { timeout: 60_000 }, () => {
   it('registers byok-desktop-outlook with read/write allow rules, enforces reservation, and gates by switch and connection', async () => {
     const adapter = new DesktopResultRuntime();
-    vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
+    vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
     const openStore = vi.spyOn(HostStore, 'open');
-    const createDaemon = vi.spyOn(sdkClient, 'createDaemonWithAdapters');
+    const createDaemon = vi.spyOn(sdkClient, 'openDevice');
     const hostStorageRoot = path.join(root, 'home');
     const host: ComposedHost = await composeHost({
       productId: 'byok-outlook-test',
@@ -119,7 +119,7 @@ describe('the Outlook toolset', { timeout: 60_000 }, () => {
     await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
     const { handlers } = host.domains;
     const store = openStore.mock.results.at(-1)!.value as HostStore;
-    const daemonConfig = createDaemon.mock.calls[0]![0];
+    const daemonConfig = createDaemon.mock.calls[0]![0].engine;
 
     expect(daemonConfig.deviceAssertion?.audiences).toContain(OUTLOOK_TOOLSET_AUDIENCE);
     expect(daemonConfig.hostReservedToolsets?.[OUTLOOK_TOOLSET_ID]).toBeDefined();

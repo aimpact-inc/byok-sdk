@@ -286,12 +286,12 @@ try {
     `synthetic home authority escaped isolation: ${os.homedir()}`,
   );
 
-  const [{ openEmbeddedHost }, { runConclusion }, { serve }, { createDaemonWithAdapters },
+  const [{ openEmbeddedHost }, { runConclusion }, { serve }, { createDaemonWithAdapters, driverAdapterFromRuntime },
     { ClaudeAdapter }, { CodexAdapter }, { PiAdapter }, { AgyAdapter }] = await Promise.all([
     import(pathToFileURL(serverDistIndex).href),
     import('@byok-sdk/kernel'),
     import('@hono/node-server'),
-    import(pathToFileURL(deviceDistIndex).href),
+    import(pathToFileURL(path.join(path.dirname(deviceDistIndex), 'internal.js')).href),
     import('@byok-sdk/worker/claude'),
     import('@byok-sdk/worker/codex'),
     import('@byok-sdk/worker/pi'),
@@ -319,7 +319,7 @@ try {
   const lifecycleAdapter = (adapter) =>
     process.platform === 'win32'
       ? {
-          descriptor: adapter.descriptor,
+          descriptor: adapter.driverDescriptor,
           detect: async () => ({ kind: 'available', version: 'fixture' }),
           prepare: (input) => adapter.prepare(input),
           runtimeEnvironment: () => adapter.runtimeEnvironment(),
@@ -372,7 +372,7 @@ try {
       agentHome: { hostStorageRoot: path.join(workDir, 'agent-home') },
       agentEgress: {},
     },
-    adapters,
+    adapters.map((adapter) => (typeof adapter.descriptor === 'function' ? driverAdapterFromRuntime(adapter) : adapter)),
     {
       deviceCredentials: new InMemoryDeviceCredentialBackend(),
       backoff: { baseMs: 10, maxMs: 100, factor: 1.5 },

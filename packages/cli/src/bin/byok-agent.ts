@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { type Service, createService } from '@byok-sdk/platform';
-import { createDaemon } from '../lifecycle/create-daemon.js';
+import { openCliDevice } from '../lifecycle/create-daemon.js';
 import { argValue, ConfigError, hasFlag, loadConfig, positionalArgs, resolveStoreDir } from './config.js';
 import { formatHaltRemedy } from '../diagnostics/format.js';
 import { applyLoginShellEnvironment } from '@byok-sdk/platform';
@@ -23,7 +23,7 @@ import {
 import { formatStartErrorReason, runStartCommand, type StartOutcome } from './commands/start.js';
 import { daemonExitCode, EXIT_FAILURE } from '../lifecycle/exit-codes.js';
 import { boundServiceRedirectLogs, routeProcessOutputToDaemonLog } from '@byok-sdk/platform/internal';
-import { serviceLogDir } from '@byok-sdk/device/internal';
+import { clearDeviceEnrollment, serviceLogDir } from '@byok-sdk/device/internal';
 import { runStatusCommand } from './commands/status.js';
 import { runSupportBundleCommand } from './commands/support-bundle.js';
 import { runTasksFollowCommand, runTasksListCommand } from './commands/tasks.js';
@@ -263,7 +263,6 @@ async function main(): Promise<void> {
   if (command === 'unpair') {
     const configPath = configPathFrom(rest);
     const config = loadConfig(configPath);
-    const daemon = createDaemon(config);
     // Finding P1 #2: best-effort — reuses the exact same
     // ServiceDefinition/lifecycle `service.ts`'s own commands build, so
     // "is a service installed/running" is answered from the SAME identity
@@ -282,13 +281,27 @@ async function main(): Promise<void> {
         lifecycle = undefined;
       }
     }
-    return runUnpairCommand(daemon, {
-      confirmed: hasFlag(rest, '--yes'),
-      lifecycle,
-      force: hasFlag(rest, '--force'),
-      storeDir: resolveStoreDir(config),
-      productId: config.productId,
-    });
+    // Clear enrollment directly without Identity.open(), which rejects a valid
+    // device.json whose OS credential belongs to another account (e.g. WinSW LocalSystem).
+    return runUnpairCommand(
+      {
+        unpair: async () => {
+          await clearDeviceEnrollment({
+            productId: config.productId,
+            storeDir: resolveStoreDir(config),
+            ...(config.deviceCredentials === undefined ? {} : { deviceCredentials: config.deviceCredentials }),
+            ...(config.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: config.nativeAssetRoot }),
+          });
+        },
+      },
+      {
+        confirmed: hasFlag(rest, '--yes'),
+        lifecycle,
+        force: hasFlag(rest, '--force'),
+        storeDir: resolveStoreDir(config),
+        productId: config.productId,
+      },
+    );
   }
 
   if (command === 'upgrade') {

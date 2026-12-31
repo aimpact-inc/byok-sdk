@@ -25,12 +25,12 @@ import {
   AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY,
   AGENT_MEMORY_SELECTION_CAPABILITY,
 } from '@byok-sdk/wire/internal';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { RuntimeAdapter, RuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import type { DaemonConfigIssue } from '../config-schema/validate.js';
 import { type HarnessInfo } from '@byok-sdk/wire';
 import { HarnessIdSchema } from '@byok-sdk/wire/internal';
-import { type RuntimeObservation, observeRuntimeDetection } from '@byok-sdk/runtime';
-import { detectedRuntimeCapabilities } from '@byok-sdk/runtime/internal';
+import { type RuntimeObservation } from '@byok-sdk/runtime';
+import { detectedRuntimeCapabilities, validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
 import { projectRuntimeObservationWithUpgrade } from '@byok-sdk/runtime/internal';
 import { runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '@byok-sdk/runtime/internal';
 import { runtimeVersionPolicyProjection } from '@byok-sdk/runtime/internal';
@@ -178,6 +178,14 @@ export function projectHarnessInventory(
     harnesses.push(item.harness);
   }
   return { harnesses, runtimeUnavailable };
+}
+
+/** Runs adapter detection, refusing platforms outside `adapter.descriptor.platforms`. */
+async function observeRuntimeDetection(adapter: RuntimeAdapter, signal?: AbortSignal): Promise<RuntimeDetectResult> {
+  if (adapter.descriptor.platforms !== undefined && !adapter.descriptor.platforms.includes(process.platform)) {
+    return validateRuntimeDetectResult({ kind: 'refused', reason: 'platform_unsupported' });
+  }
+  return validateRuntimeDetectResult(await adapter.detect(signal));
 }
 
 /** Scan the configured adapters for executor inventory and local diagnostics. */

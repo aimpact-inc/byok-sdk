@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { attemptId } from '@byok-sdk/kernel';
 import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
@@ -69,9 +70,9 @@ function probeMcpTools(command: string, args: readonly string[]) {
 
 async function openHost() {
   const adapter = new DesktopResultRuntime();
-  vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
+  vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
-  const createDaemon = vi.spyOn(sdkClient, 'createDaemonWithAdapters');
+  const createDaemon = vi.spyOn(sdkClient, 'openDevice');
   const hostStorageRoot = path.join(root, 'home');
   const changed = vi.fn();
   const host: ComposedHost = await composeHost({
@@ -92,7 +93,7 @@ async function openHost() {
   await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
   const { handlers } = host.domains;
   const store = openStore.mock.results.at(-1)!.value as HostStore;
-  const daemonConfig = createDaemon.mock.calls[0]![0];
+  const daemonConfig = createDaemon.mock.calls[0]![0].engine;
   await handlers['settings.setProviders']({
     configuration: {
       coordinator: 'pi',
@@ -290,7 +291,7 @@ describe('pages Claude publishes with its own Artifact tool', { timeout: 60_000 
     const { handlers, hostStorageRoot, threadId, changed, daemonConfig, sendTurn } = await openHost();
     const turn = await sendTurn('turn-artifact');
     const { taskId, agentRef } = turn.start.manifest;
-    const artifacts = daemonConfig.resolveOfferOptions!({ taskId, agentRef: agentRef! })!.nativeArtifacts!;
+    const artifacts = daemonConfig.resolveOfferOptions!({ attempt: attemptId(taskId), agentRef: agentRef! })!.nativeArtifacts!;
     const url = 'https://claude.ai/artifact/synthetic';
 
     expect(await artifacts.admit({ html: '<p>v1</p>' })).toBeUndefined();

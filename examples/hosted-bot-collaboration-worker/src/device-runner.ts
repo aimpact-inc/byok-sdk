@@ -81,7 +81,7 @@ export async function runDeviceRunner(
   const iterator = lines[Symbol.asyncIterator]();
   const close = () => lines.close();
   let hasDied = false;
-  const unsubscribe = device.daemon.subscribe(event => {
+  const unsubscribe = device.subscribe(event => {
     if (event.kind !== 'lifecycle' || (event.lifecycle.phase !== 'halted' && event.lifecycle.phase !== 'crashed')) return;
     hasDied = true;
     close();
