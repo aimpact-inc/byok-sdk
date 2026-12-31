@@ -10,6 +10,7 @@ import {
   RuntimeExecutionFailure,
   brandInputPreparationCompiler,
   inputPreparationCompilerOf,
+  runtimeUnavailableRetryable,
   type DriverSession,
   type RuntimeAdapter,
   type RuntimeAdapterDescriptor,
@@ -212,7 +213,12 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
             } catch (error) {
               await gateway?.close().catch(() => {});
               if (error instanceof OpenError && error.kind === 'unavailable') {
-                throw new RuntimeExecutionFailure({ phase: 'start', retry: 'retryable', reason: error.message }, { cause: error });
+                const wireCause = error.unavailable?.cause === 'timed_out' ? 'probe_timeout'
+                  : error.unavailable?.cause === 'too_old' ? 'version_blocked'
+                  : error.unavailable?.cause === 'unrecognized' ? 'probe_failed'
+                  : error.unavailable?.cause ?? 'probe_failed';
+                const retry = runtimeUnavailableRetryable(wireCause) ? 'retryable' : 'non-retryable';
+                throw new RuntimeExecutionFailure({ phase: 'start', retry, reason: error.message }, { cause: error });
               }
               throw error;
             }

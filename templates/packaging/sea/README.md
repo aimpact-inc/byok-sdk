@@ -81,7 +81,7 @@ top-level await in product code still fails: this recipe does not wrap the
 entry in an async function, externalize dependencies or insert stubs.
 
 This recipe does not run the Pi host. The smoke launcher calls only
-`createDaemon().status()` and `PiAdapter.detect()`, so the host is bundled but
+`openDevice()` / `device.connection.lifecycle()` and `PiAdapter.detect()`, so the host is bundled but
 never evaluated. Pi reads `import.meta.url` when it evaluates, and CJS output
 has no `import.meta`. A product whose CJS bundle runs Pi through
 `runSdkReservedHelperCommand()` builds it with the SDK packaging plugin

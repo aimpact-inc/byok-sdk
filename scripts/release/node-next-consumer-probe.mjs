@@ -61,7 +61,7 @@ function compilerOptions() {
 export async function nodeNextConsumerProbe(installRoot, entries) {
   const consumer = path.join(installRoot, 'node-next-consumer-node');
   mkdirSync(consumer);
-  const { source, wrongLine } = probeSource(entries, { from: '@byok-sdk/device', name: 'createDaemonWithAdapters' });
+  const { source, wrongLine } = probeSource(entries, { from: '@byok-sdk/device', name: 'openDevice' });
   writeFileSync(path.join(consumer, 'package.json'), `${JSON.stringify({ name: 'node-next-consumer-node', private: true, type: 'module' })}\n`);
   writeFileSync(path.join(consumer, 'probe.ts'), source);
   writeFileSync(path.join(consumer, 'tsconfig.json'), `${JSON.stringify({

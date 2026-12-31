@@ -353,7 +353,7 @@ async function performUnpair(target: Pick<OpenedDevice, 'unpair'> | (() => Promi
   try {
     await device.unpair();
   } finally {
-    await device.close();
+    await device.close().catch(() => {});
   }
 }
 

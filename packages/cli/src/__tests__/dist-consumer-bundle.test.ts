@@ -77,9 +77,9 @@ describe.skipIf(process.platform === 'win32')('packaged root and adapters entrie
     vi.spyOn(claude, 'runtimeEnvironment').mockResolvedValue({ ...runtimeEnvironment, env: { ...runtimeEnvironment.env,
       FAKE_CLAUDE_AUTH_STATUS: JSON.stringify({ loggedIn: true, authMethod: 'api_key', apiKeySource: 'apiKeyHelper' }) } });
     const originalPrepare = claude.prepare.bind(claude);
-    let admissionDetected: { authPresent?: boolean } | undefined;
+    const seenDetected: RuntimeInternalEntry.RuntimeDetectResult[] = [];
     vi.spyOn(claude, 'prepare').mockImplementation(async (input) => {
-      admissionDetected = input.detected;
+      if (input.detected !== undefined) seenDetected.push(input.detected);
       return originalPrepare(input);
     });
     const server = await TestServer.start();
@@ -94,15 +94,19 @@ describe.skipIf(process.platform === 'win32')('packaged root and adapters entrie
       await daemon.pair('pairing-code');
       await daemon.start();
       await server.waitFor(envelope => envelope.type === 'conn.hello');
-      admissionDetected = undefined;
+      seenDetected.splice(0);
       resolveBin.mockClear();
       const taskId = 'dist-shared-detection';
       server.send(createEnvelope('task.offer', { target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'subscription', modelId: 'fixture-model' } },
         agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
       await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
-      // Admission took the fast path (no authPresent probe), and prepare() launched what it verified.
-      expect(admissionDetected).toBeDefined();
-      expect(admissionDetected?.authPresent).toBeUndefined();
+      // Leave claude.detect untouched: shadowing ClaudeAdapter.prototype.detect breaks
+      // runtime-detection.ts's identity check and bypasses registerAdmissionDetect.
+      // Full detect() always sets boolean authPresent on available results, so
+      // authPresent === undefined proves admission took the fast path.
+      expect(seenDetected).toHaveLength(1);
+      expect(seenDetected[0]?.kind).toBe('available');
+      expect('authPresent' in seenDetected[0]!).toBe(false);
       expect(resolveBin).toHaveBeenCalledOnce();
     } finally {
       await daemon.stop();

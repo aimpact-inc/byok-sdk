@@ -7,7 +7,7 @@ import { expect, test } from 'vitest';
 import { createEnvelope } from '../../packages/wire/dist/index.js';
 import { readClientPiRuntimePin } from '../../packages/worker/src/adapters/pi/client-manifest';
 import { MINIMUM_CODEX_VERSION } from '../../packages/worker/src/adapters/codex/codex-version';
-import { createDaemon } from '../../packages/cli/src/lifecycle/create-daemon';
+import { openCliDevice } from '../../packages/cli/src/lifecycle/create-daemon';
 import { testScratchRoot } from '../../packages/platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from '../../packages/device/src/__tests__/fixtures/fresh-offer';
 import { freshTestAgentRef } from '../../packages/device/src/__tests__/fixtures/test-agent';
@@ -79,7 +79,7 @@ async function withDaemon(runtime, box, provider, mcpToolsets, run) {
     // The SDK resolves this executable in the parent. Its child policy rejects BYOK_* names.
     const env = { ...baseEnv(box.home), ...recorder.env, ...providerEnv, ...(runtime === 'codex' ? { BYOK_CODEX_BIN: codex } : {}) };
     await withProcessEnv(env, async () => {
-      const daemon = createDaemon({
+      const daemon = await openCliDevice({
         productName: 'Host toolset qualification', productId: 'host-toolset-qualification',
         deviceName: 'host-toolset-qualification', localAgentRelease: { version: '0.0.0-test' },
         serverUrl: server.url, storeDir: join(box.root, 'store'),
@@ -101,7 +101,7 @@ async function withDaemon(runtime, box, provider, mcpToolsets, run) {
         console.log(`${runtime} ${expected} on ${process.platform}/${process.arch}`);
         await run(server);
       } finally {
-        await daemon.stop();
+        await daemon.close();
       }
     });
     expect(recorder.attempts.slice(previousAttempts), 'runtime attempted outbound traffic through the recorder').toEqual([]);
