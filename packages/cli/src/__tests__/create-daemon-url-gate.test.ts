@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Daemon } from '@byok-sdk/device';
-import { createDaemon } from '../lifecycle/create-daemon';
+import { createTestDaemon } from './fixtures/test-device';
 import { InsecureServerUrlError } from '../../../device/src/daemon/url.js';
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -50,7 +50,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
     });
 
     it('rejects pairing against an insecure remote URL with the typed error, before any network call', async () => {
-      const daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-pair-fail',
         serverUrl: 'http://example.com',
@@ -69,7 +69,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
         { status: 200, headers: { 'content-type': 'application/json' } },
       ));
 
-      const daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-pair-hatch',
         serverUrl: 'http://example.com',
@@ -94,7 +94,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
         { status: 200, headers: { 'content-type': 'application/json' } },
       ));
 
-      const daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-pair-inert-hatch',
         serverUrl: 'http://127.0.0.1:1',
@@ -110,7 +110,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
     });
 
     it('F2: with dangerouslyAllowInsecureRemote: true, an unsupported scheme (ftp:) still throws the typed error unconditionally — the hatch only covers plaintext-to-non-loopback, never a scheme this transport has no meaning for at all', async () => {
-      const daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-pair-unsupported-scheme',
         serverUrl: 'ftp://x',
@@ -127,7 +127,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
 
   describe('start()', () => {
     it('rejects starting against an insecure remote config URL with the typed error — even for a never-paired device (runs before the "not paired" check)', async () => {
-      const daemon: Daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon: Daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-start-fail',
         serverUrl: 'http://example.com',
@@ -140,7 +140,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
     });
 
     it('with dangerouslyAllowInsecureRemote: true, proceeds past the gate (fails on "not paired" instead) and logs a warning', async () => {
-      const daemon: Daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon: Daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-start-hatch',
         serverUrl: 'http://example.com',
@@ -160,7 +160,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
     });
 
     it('a loopback config URL never triggers the gate at all, with or without the escape hatch set', async () => {
-      const daemon: Daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon: Daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-start-loopback',
         serverUrl: 'http://127.0.0.1:1',
@@ -174,7 +174,7 @@ describe('create-daemon.ts: server-URL transport-security gate', () => {
     });
 
     it('F2: with dangerouslyAllowInsecureRemote: true, an unsupported scheme (ftp:) still throws the typed error unconditionally, with no warning emitted', async () => {
-      const daemon: Daemon = createDaemon({ storage: { scratchRoot: testScratchRoot() },
+      const daemon: Daemon = createTestDaemon({ storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-gate-start-unsupported-scheme',
         serverUrl: 'ftp://x',

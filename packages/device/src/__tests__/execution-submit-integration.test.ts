@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { type EmbeddedHost, openEmbeddedHost } from '@byok-sdk/host/node';
 import type { AgentMessagePublishPlainPayload } from '@byok-sdk/wire';
 import { AgentHomeManager } from '../agent-home.js';
-import { createDaemonWithAdapters } from '../daemon/create-daemon.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { connectControlClient } from '../daemon/control-client';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -30,7 +30,7 @@ it('runs two recurring executions through real HTTP and TaskRunner with distinct
     agentMessage: { consume: async ({ taskId, payload }) => { accepted.push({ taskId, payload }); return { outcome: 'accepted' }; } } });
   const sdk = real.host;
   const adapter = new StubRuntimeAdapter('pi');
-  const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+  const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-recurring-test' }, productName: 'recurring test', productId: 'execution-submit-integration',
     serverUrl: real.url, storeDir: path.join(root, 'store'),
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
@@ -96,7 +96,7 @@ it.each(['document', 'missing', 'invalid'] as const)('persists strict fresh Summ
   // Synthetic model output, not a production Summary schema/quality assessment.
   const document = { schemaVersion: 'test.internal-summary.v1', text: 'User constraint: 中文 🐝, no external tools.' };
   const storeDir = path.join(root, 'store');
-  const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+  const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-summary-test' }, productName: 'summary test', productId: options.productId,
     serverUrl: real.url, storeDir,
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessagePublishPlainPayload, Envelope } from '@byok-sdk/wire';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import { type Daemon, createDaemonWithAdapters } from '../daemon/create-daemon.js';
+import { type Daemon } from '../daemon/create-daemon.js';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { SqliteProviderProfileStore } from '../sqlite-profile-store';
@@ -19,6 +19,7 @@ import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { type SubmittedRun, now, submitAgentRun, waitForTerminal } from './fixtures/agent-run';
 import { type AgentMessageDraftEvent, startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const piFixture = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 const agentRef = { agentId: 'stream-agent', profileRevision: '1' };
@@ -93,7 +94,7 @@ async function setup(options: { adapter?: RuntimeAdapter; gateReply?: boolean } 
     if (body.rejected) rejections.push(body);
     return response;
   }) as typeof fetch;
-  daemon = createDaemonWithAdapters({
+  daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-draft-test' },
     productName: 'Draft test', productId, serverUrl: server.url,
     storeDir: path.join(root, 'store'),

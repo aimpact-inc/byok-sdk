@@ -4,11 +4,12 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { startRealServer, submitResumedAgentRun, type RealServerHandle } from './fixtures/real-server';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 let daemon: Daemon | undefined;
 let server: RealServerHandle | undefined;
@@ -23,7 +24,7 @@ it('default daemon/cloud limits deliver two 40 KiB tool results in separate acce
   server = await startRealServer({ productId: 'test-product', longPollHoldMs: 20 });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settle-real-')); dirs.push(dir);
   const adapter = new StubRuntimeAdapter();
-  daemon = createDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
+  daemon = createTestDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
     productId: 'test-product', serverUrl: server.url, storeDir: path.join(dir, 'store'),
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } }, [adapter],
     { longPoll: { retryDelayMs: 10, idleDelayMs: 10 } });
@@ -62,7 +63,7 @@ it('starts the runtime when a claim whose answer was lost is resent and answered
   server = await startRealServer({ productId: 'test-product', longPollHoldMs: 20 });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settle-real-')); dirs.push(dir);
   const adapter = new StubRuntimeAdapter();
-  daemon = createDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
+  daemon = createTestDaemonWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
     productId: 'test-product', serverUrl: server.url, storeDir: path.join(dir, 'store'),
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } }, [adapter],
     { longPoll: { retryDelayMs: 10, idleDelayMs: 10 } });

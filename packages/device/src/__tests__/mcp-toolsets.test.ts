@@ -11,7 +11,7 @@ import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
-import { createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
+import { type DaemonConfig } from '../daemon/create-daemon';
 import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
@@ -44,6 +44,7 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { AgentEgressController } from '../daemon/agent-egress-controller';
 import { hostToolsetToken, reservedMcpContext, reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -802,7 +803,7 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
 
   it('accepts a bounded stdio definition', () => {
     expect(() =>
-      createDaemonWithAdapters(
+      createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },
           ...baseConfig,
           mcpToolsets: {
@@ -816,7 +817,7 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
 
   it('refuses a server name runtimes cannot express at daemon start', () => {
     expect(() =>
-      createDaemonWithAdapters(
+      createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { acme: { mcpServers: { 'acme.probe': { command: '/opt/acme/mcp' } } } } },
         [new StubRuntimeAdapter('codex', { kind: 'available' }, MCP_CAPABLE)],
       ),
@@ -826,13 +827,13 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
   it('rejects malformed ids, reserved names, and env/header fields synchronously', () => {
     const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     expect(() =>
-      createDaemonWithAdapters(
+      createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { Acme: { mcpServers: { acme: { command: '/bin/true' } } } } },
         [adapter],
       ),
     ).toThrow(/invalid toolset id/);
     expect(() =>
-      createDaemonWithAdapters(
+      createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },
           ...baseConfig,
           mcpToolsets: {
@@ -843,7 +844,7 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
       ),
     ).toThrow(/reserved/);
     expect(() =>
-      createDaemonWithAdapters(
+      createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },
           ...baseConfig,
           mcpToolsets: {
@@ -873,11 +874,11 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
 
     // Writer 1: daemon construction, which is the only place `DaemonConfig`
     // reaches the registry.
-    expect(() => createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: bare }, [adapter]))
+    expect(() => createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: bare }, [adapter]))
       .toThrow(/mcp_toolset_command_not_absolute/);
-    expect(() => createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: relative }, [adapter]))
+    expect(() => createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: relative }, [adapter]))
       .toThrow(/mcp_toolset_command_not_absolute/);
-    expect(() => createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: optionLike }, [adapter]))
+    expect(() => createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: optionLike }, [adapter]))
       .toThrow(/mcp_toolset_command_option_like/);
 
     // Writer 2: the registry's own constructor, reached directly by hosts that
@@ -930,7 +931,7 @@ describe('absolute toolset command, consistently across every runtime', () => {
   it('never probes, claims or starts a toolset whose command the registry refused, on pi, codex or claude', async () => {
     for (const runtime of ['pi', 'codex', 'claude'] as const) {
       const adapter = new StubRuntimeAdapter(runtime, { kind: 'available' }, MCP_CAPABLE);
-      expect(() => createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: configured }, [adapter]))
+      expect(() => createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: configured }, [adapter]))
         .toThrow(/mcp_toolset_command_not_absolute/);
 
       // A daemon that refused the definition holds no snapshot carrying it, so

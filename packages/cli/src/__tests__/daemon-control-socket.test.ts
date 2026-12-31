@@ -8,12 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import {
-  type Daemon,
-  type DaemonConfig,
-  type DaemonOverrides,
-  createDaemonWithAdapters,
-} from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig, type DaemonOverrides } from '@byok-sdk/device';
 import { type ControlStatusResult, controlTokenPath } from '@byok-sdk/device/internal/cli-control';
 import { controlSocketPath } from '../../../device/src/daemon/control-protocol.js';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
@@ -27,6 +22,7 @@ import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import type { McpToolsetReloadReceipt } from '@byok-sdk/runtime';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -72,7 +68,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   ): Promise<{ daemon: Daemon; config: DaemonConfig; storeDir: string }> {
     const storeDir = await tmpDir(`byok-ctl-e2e-${productId}-store-`);
     const config: DaemonConfig = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId, serverUrl: server.url, storeDir };
-    const built = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter], overrides);
+    const built = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter], overrides);
     await built.pair('pairing-code');
     await built.start();
     // #391: start() no longer waits for the server; these tests drive an open session.
@@ -92,7 +88,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
       storeDir,
       serviceEnrollment: { enabled: true },
     };
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
+    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
 
     await daemon.start();
     const enrollment = await connectControlClient({ storeDir, productId: config.productId });
@@ -398,7 +394,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
     const adapter = new StubRuntimeAdapter('pi');
     const storeDir = await tmpDir('byok-ctl-e2e-startcmd-store-');
     const config: DaemonConfig = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-ctl-startcmd', serverUrl: server.url, storeDir };
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
+    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
     await daemon.pair('pairing-code');
 
     const lines: string[] = [];
@@ -441,7 +437,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
       agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,
       storeDir,
     };
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
+    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
     await daemon.pair('pairing-code');
 
     const lines: string[] = [];

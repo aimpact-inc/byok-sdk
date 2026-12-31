@@ -14,7 +14,7 @@ import {
 } from '@byok-sdk/wire/internal';
 import { AGENT_HOME_DIRECTORY, AgentHomeManager } from '../agent-home';
 import { AGENT_MEMORY_RECOVERY } from '../daemon/agent-memory-start-record';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { AgentMemorySnapshotLimitError, isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { resolveAgentMemoryMcpBin } from '../daemon/resolve-agent-memory-mcp-bin';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
@@ -160,7 +160,7 @@ describe('Agent memory guidance', () => {
     if (isAgentMemorySecureFilesystemAvailable(process.platform === 'darwin')) return;
     const hostStorageRoot = await makeRoot();
 
-    expect(() => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Agent memory unsupported platform test',
       productId: 'agent-memory-unsupported-platform-test',
@@ -185,10 +185,10 @@ describe('Agent memory guidance', () => {
     } as const;
 
     if (process.platform === 'darwin') {
-      expect(() => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
+      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
       expect(resolveAgentMemoryMcpBin(true)).toBeDefined();
     } else {
-      expect(() => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
+      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
       expect(resolveAgentMemoryMcpBin(true)).toBeUndefined();
     }
   });

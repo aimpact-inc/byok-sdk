@@ -9,7 +9,7 @@ import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { createDaemon } from '@byok-sdk/cli';
 import { createRuntimeAdapters } from '@byok-sdk/worker';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -23,6 +23,7 @@ import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * #1095: every adapter builds its children's environment from the login-shell
@@ -220,7 +221,7 @@ describe('daemon wiring', () => {
     const base = await config();
     const [adapter] = createRuntimeAdapters({ runtimeAllowlist: ['claude'], runtimeEnvironment: { pass: ['HOST_PASSED_SENTINEL'] } });
     expect((await adapter!.runtimeEnvironment()).env.HOST_PASSED_SENTINEL).toBe('passed');
-    expect(() => createDaemonWithAdapters({ ...base, runtimeEnvironment: {} }, [new StubRuntimeAdapter()]))
+    expect(() => createTestDaemonWithAdapters({ ...base, runtimeEnvironment: {} }, [new StubRuntimeAdapter()]))
       .toThrow('DaemonConfig.runtimeEnvironment is only supported by createDaemon');
     expect(() => createDaemon({ ...base, runtimeEnvironment: { base: 'inherit' } as never })).toThrow(new TypeError('DaemonConfig.runtimeEnvironment.base must be login-shell or allowlist'));
     expect(() => createDaemon({ ...base, runtimeEnvironment: { base: 'inherit' } as never })).toThrow(TypeError);
@@ -232,7 +233,7 @@ describe('daemon wiring', () => {
     useSnapshot(captured);
     const adapter = new StubRuntimeAdapter();
     adapter.runtimeEnvironment = async () => ({ env: { PATH: '/usr/bin', ADAPTER_ENV_SENTINEL: '1' }, report: { names: [], removed: [] } });
-    daemon = createDaemonWithAdapters(await config(), [adapter]);
+    daemon = createTestDaemonWithAdapters(await config(), [adapter]);
     await daemon.pair('code');
     await daemon.start();
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'auto' }, instruction: 'go' }, { taskId: 'env-task', seq: server.nextSeq() }));
@@ -255,7 +256,7 @@ describe('daemon wiring', () => {
 
   it('status reports a failed capture as the environment and as each runtime refusal', async () => {
     useSnapshot(failed);
-    daemon = createDaemonWithAdapters(await config(), [new ClaudeAdapter()]);
+    daemon = createTestDaemonWithAdapters(await config(), [new ClaudeAdapter()]);
     await daemon.pair('code');
     await daemon.start();
     expect(daemon.status().environment).toEqual({ source: 'unavailable', code: 'shell-exit-nonzero' });

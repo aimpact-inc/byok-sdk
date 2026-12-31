@@ -13,12 +13,13 @@ import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { SEALED_CONTENT_CAPABILITY, TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { E2EE_MEMBER_CAPABILITY, E2EE_MEMBER_KEM_EPOCH_CAPABILITY } from '../daemon/capabilities-client';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { MEMBER_CHAIN_MAX_ENTRIES } from '../daemon/e2ee-member-client';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const dirs: string[] = [];
 const daemons: Daemon[] = [];
@@ -44,7 +45,7 @@ async function setup() {
   server.setCapabilityDeclaration(E2EE_DECLARATION);
   const productId = `key-notice-${randomUUID()}`;
   const storeDir = path.join(root, 'store');
-  const daemon = createDaemonWithAdapters({
+  const daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Key notice test', productId,
     serverUrl: server.url, storeDir,

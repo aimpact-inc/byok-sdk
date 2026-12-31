@@ -7,7 +7,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
@@ -26,6 +26,7 @@ import {
   copyAgentMemoryHelperAssets,
   resolveAgentMemoryFilesystemHelper,
 } from '@byok-sdk/platform';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const helperBuilt = builtAgentMemoryFilesystemHelperBin() !== undefined;
 const itProvenBackend = process.platform === 'darwin' && !helperBuilt ? it.skip : it;
@@ -83,7 +84,7 @@ describe('conn.hello harnesses', () => {
     });
     const claude = new ClaudeAdapter({ resolveBin: () => ({ command: claudeCommand, source: 'path' }) });
     const codex = new CodexAdapter({ resolveBin: () => ({ command: codexCommand, source: 'path' }) });
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
         productId: 'test-product',
@@ -227,7 +228,7 @@ describe('conn.hello.capabilities', () => {
     };
 
     const storeDir = await tmpDir('byok-conn-hello-capflags-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product', serverUrl: server.url, storeDir },
       [pi],
     );
@@ -245,7 +246,7 @@ describe('conn.hello.capabilities', () => {
   ] as const)('withholds skill-selection with %s only', async (_label, makeAdapters) => {
     const adapters = makeAdapters();
     for (const adapter of adapters) vi.spyOn(adapter as RuntimeAdapter, 'detect').mockResolvedValue({ kind: 'available' });
-    daemon = createDaemonWithAdapters({
+    daemon = createTestDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test Product', productId: 'test-product', serverUrl: server.url,
       agentHome: testAgentHomeConfig(), storeDir: await tmpDir('byok-conn-hello-no-skills-'),
@@ -277,7 +278,7 @@ describe('conn.hello.capabilities', () => {
       },
     };
     const storeDir = await tmpDir('byok-conn-hello-capflags-custom-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product', serverUrl: server.url, storeDir },
       [opaquePi],
     );
@@ -292,7 +293,7 @@ describe('conn.hello.capabilities', () => {
 
   it('withholds dispatch-selection when no selectable runtime adapter is configured', async () => {
     const storeDir = await tmpDir('byok-conn-hello-capflags-empty-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product', serverUrl: server.url, storeDir },
       [],
     );
@@ -307,7 +308,7 @@ describe('conn.hello.capabilities', () => {
   it('advertises agent-home-contract only when an absolute hostStorageRoot is configured', async () => {
     const storeDir = await tmpDir('byok-conn-hello-agent-store-');
     const hostStorageRoot = await tmpDir('byok-conn-hello-agent-root-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test Product',
@@ -330,7 +331,7 @@ describe('conn.hello.capabilities', () => {
   it('advertises agent-memory-selection with the Agent home, also when agentMemoryMcp is off', async () => {
     const storeDir = await tmpDir('byok-conn-hello-memory-store-');
     const hostStorageRoot = await tmpDir('byok-conn-hello-memory-root-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test Product',
@@ -354,7 +355,7 @@ describe('conn.hello.capabilities', () => {
   it('advertises agent-memory-read-if-admitted with the Agent home, also when agentMemoryMcp is off', async () => {
     const storeDir = await tmpDir('byok-conn-hello-memory-if-store-');
     const hostStorageRoot = await tmpDir('byok-conn-hello-memory-if-root-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test Product',
@@ -378,7 +379,7 @@ describe('conn.hello.capabilities', () => {
   it('advertises agent-memory-read-write-if-admitted with the Agent home, also when agentMemoryMcp is off', async () => {
     const storeDir = await tmpDir('byok-conn-hello-memory-rw-if-store-');
     const hostStorageRoot = await tmpDir('byok-conn-hello-memory-rw-if-root-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test Product',
@@ -403,7 +404,7 @@ describe('conn.hello.capabilities', () => {
     const parent = await tmpDir('byok-conn-hello-agent-invalid-root-');
     const hostStorageRoot = path.join(parent, 'not-a-directory');
     await fs.writeFile(hostStorageRoot, 'not a directory');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test Product',
@@ -445,7 +446,7 @@ describe('conn.hello.capabilities (agent-memory-commit-on-success)', () => {
   async function helloCapabilities(overrides: { agentHome?: boolean; helperBin?: string; helperAssetRoot?: string; waitForProof?: boolean }): Promise<readonly string[]> {
     const storeDir = await tmpDir('byok-conn-hello-commit-store-');
     const hostStorageRoot = await tmpDir('byok-conn-hello-commit-root-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
         productName: 'Test Product',

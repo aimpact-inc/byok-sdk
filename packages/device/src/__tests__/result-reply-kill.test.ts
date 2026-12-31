@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runId } from '@byok-sdk/kernel';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 import { AgentMessageOutbox } from '../daemon/agent-message-outbox';
@@ -16,6 +16,7 @@ import { startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { journalWorkerBunConfig } from '../../scripts/journal-worker-source';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 let root: string | undefined;
 let child: ChildProcess | undefined;
@@ -54,7 +55,7 @@ it.skipIf(process.platform === 'win32').each([
     storage: { scratchRoot: testScratchRoot() }, agentHome: { hostStorageRoot: path.join(root, 'homes') },
     agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } };
   const credentials = new InMemoryDeviceCredentialBackend();
-  const pairing = createDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
+  const pairing = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
   const { deviceId } = await pairing.pair((await server.createPairingCode()).code);
   const checkpoint = path.join(root, 'checkpoint');
   const input = path.join(root, 'input.json');
@@ -94,7 +95,7 @@ it.skipIf(process.platform === 'win32').each([
   expect((await journal.listRecoverable()).find(row => row.taskId === taskId)?.localState).toBe(checkpointMode === 'accepted-before-terminal' ? 'required-reply-result-missing-accepted' : 'required-reply-result-missing');
   await journal.close();
   const adapter = new StubRuntimeAdapter();
-  daemon = createDaemonWithAdapters(config, [adapter], { deviceCredentials: credentials });
+  daemon = createTestDaemonWithAdapters(config, [adapter], { deviceCredentials: credentials });
   await daemon.start(); await waitForDaemonOpen(daemon);
   await vi.waitFor(async () => expect(await messageOf()).toMatchObject({ disposition: { outcome } }), { timeout: 10_000 });
   expect(consumed).toEqual(['Crash-safe required reply.']);
@@ -104,7 +105,7 @@ it.skipIf(process.platform === 'win32').each([
     expect(adapter.sessions).toHaveLength(0);
     await daemon.stop();
     const restartedAdapter = new StubRuntimeAdapter();
-    daemon = createDaemonWithAdapters(config, [restartedAdapter], { deviceCredentials: credentials });
+    daemon = createTestDaemonWithAdapters(config, [restartedAdapter], { deviceCredentials: credentials });
     await daemon.start(); await waitForDaemonOpen(daemon);
     expect(await messageOf()).toMatchObject({ disposition: { outcome: 'held' } });
     expect(await terminalOf()).toBeNull();
@@ -116,7 +117,7 @@ it.skipIf(process.platform === 'win32').each([
     // A recovered held reply has no active runtime task, but cancellation must
     // still settle the durable recovery lane and revoke its replayable draft.
     const cancelAdapter = new StubRuntimeAdapter();
-    daemon = createDaemonWithAdapters(config, [cancelAdapter], { deviceCredentials: credentials });
+    daemon = createTestDaemonWithAdapters(config, [cancelAdapter], { deviceCredentials: credentials });
     await daemon.start(); await waitForDaemonOpen(daemon);
     const consumedBeforeCancel = [...consumed];
     await server.host.runs.cancel(server.host.tenant, run, 'cancel recovered held reply', now());
@@ -130,7 +131,7 @@ it.skipIf(process.platform === 'win32').each([
     expect(cancelledOutbox.terminalRecords().map(record => record.taskId)).toContain(taskId);
     expect(cancelledOutbox.retryableRecords()).toEqual([]);
     const afterCancelAdapter = new StubRuntimeAdapter();
-    daemon = createDaemonWithAdapters(config, [afterCancelAdapter], { deviceCredentials: credentials });
+    daemon = createTestDaemonWithAdapters(config, [afterCancelAdapter], { deviceCredentials: credentials });
     await daemon.start(); await waitForDaemonOpen(daemon);
     expect(consumed).toEqual(consumedBeforeCancel);
     expect(afterCancelAdapter.sessions).toHaveLength(0);
@@ -147,7 +148,7 @@ it.skipIf(process.platform === 'win32').each([
   expect(terminal!.envelope.payload).not.toHaveProperty('document');
   expect(adapter.sessions).toHaveLength(0);
   await daemon.stop();
-  daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
+  daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
   await daemon.start(); await waitForDaemonOpen(daemon);
   expect(consumed).toEqual(['Crash-safe required reply.']);
   expect(await terminalOf()).toEqual(terminal);

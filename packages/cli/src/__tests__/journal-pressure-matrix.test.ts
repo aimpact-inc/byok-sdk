@@ -32,7 +32,7 @@ import { createEnvelope } from '@byok-sdk/wire';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatLiveStatusLines } from '../diagnostics/format';
-import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { CursorStore } from '@byok-sdk/device/internal';
 import { journalHash } from '@byok-sdk/device';
@@ -58,6 +58,7 @@ import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execut
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, target: { lane: 'auto' as const } };
@@ -166,7 +167,7 @@ describe('S3.4 disk-pressure matrix, points 7-12', () => {
         pressure = this; return originalUpdate.call(this, used, free);
       });
       const adapter = new StubRuntimeAdapter('pi');
-      daemon = createDaemonWithAdapters(
+      daemon = createTestDaemonWithAdapters(
         {
           localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
           productId: 'test-product-pressure',
@@ -272,7 +273,7 @@ describe('S3.4 disk-pressure matrix, points 7-12', () => {
       });
 
       const adapter = new StubRuntimeAdapter('pi');
-      daemon = createDaemonWithAdapters(
+      daemon = createTestDaemonWithAdapters(
         {
           localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
           productId: 'test-product-pressure',

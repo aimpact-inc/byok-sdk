@@ -9,7 +9,7 @@ import {
   AGENT_HOME_INTERNAL_DIRECTORY,
   stableAgentHomeOwnerId,
 } from '../agent-home';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
@@ -20,6 +20,7 @@ import { type ControlStatusResult } from '../daemon/control-protocol';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * WP0 regression suite for the per-canonical-Agent-home single-writer gate
@@ -84,7 +85,7 @@ describe('canonical Agent home single writer (WP0)', () => {
     const productId = fixed.productId ?? `single-writer-${path.basename(storeDir)}`;
     const pi = new LaneAdapter('pi');
     const claude = new LaneAdapter('claude');
-    const started = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const started = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Single writer',
       productId,
@@ -345,7 +346,7 @@ describe('canonical Agent home single writer (WP0)', () => {
     const hostStorageRoot = await temp('byok-single-writer-veto-home-');
     const journal = new SqliteLocalTaskJournal({ storeDir });
     const pi = new LaneAdapter('pi');
-    const started = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 100 * 1024 * 1024 } },
+    const started = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 100 * 1024 * 1024 } },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Single writer',
       productId: `single-writer-veto-${path.basename(storeDir)}`,
@@ -462,7 +463,7 @@ describe('canonical Agent home single writer (WP0)', () => {
   it('rejects an unusable reader concurrency limit at construction instead of reinterpreting it', async () => {
     const storeDir = await temp('byok-single-writer-invalid-store-');
     const hostStorageRoot = await temp('byok-single-writer-invalid-home-');
-    const build = (limit: number): Daemon => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const build = (limit: number): Daemon => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Single writer',
       productId: `single-writer-invalid-${limit}`,

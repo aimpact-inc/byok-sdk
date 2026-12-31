@@ -4,12 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 function terminalRows(storeDir: string, taskId: string): Array<{ truth_state: string }> {
   const db = openJournalDatabase(path.join(storeDir, JOURNAL_DB_FILENAME), DEFAULT_JOURNAL_BUSY_TIMEOUT_MS);
@@ -34,7 +35,7 @@ describe('#1119 a halted daemon ends its active tasks', () => {
   let shutdownGraceMs: number | undefined;
 
   function createTestDaemon(): void {
-    daemon = createDaemonWithAdapters({
+    daemon = createTestDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Halt test',
       productId: `halt-${path.basename(storeDir)}`, serverUrl: server.url, storeDir,
       agentHome: { hostStorageRoot }, agentEgress: FRESH_DAEMON_EGRESS,

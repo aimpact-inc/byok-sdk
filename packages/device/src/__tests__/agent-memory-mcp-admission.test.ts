@@ -23,8 +23,9 @@ vi.mock('../daemon/prepared-tool-surface', async importOriginal => {
     return capture.surface;
   } };
 });
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { isAgentMemoryFilesystemHelperSupported } from '../daemon/agent-memory-fs-helper';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 let daemon: Daemon | undefined;
 let server: TestServer | undefined;
@@ -47,7 +48,7 @@ async function config(mode: unknown) {
 
 it.each(['disabled', false, null, 1])('rejects malformed memory MCP admission %s', async mode => {
   const input = await config(mode);
-  expect(() => createDaemonWithAdapters(input, [])).toThrow('DaemonConfig.agentMemoryMcp must be one of "auto", "off"');
+  expect(() => createTestDaemonWithAdapters(input, [])).toThrow('DaemonConfig.agentMemoryMcp must be one of "auto", "off"');
 });
 
 // Supported admission backends: native Linux and the helper resolver seam above.
@@ -56,7 +57,7 @@ it.skipIf(process.platform !== 'linux' && !isAgentMemoryFilesystemHelperSupporte
   'ordinary Agent admission with memory mode %s preserves the non-MCP adapter boundary', async mode => {
     server = await TestServer.start();
     const adapter = new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true });
-    daemon = createDaemonWithAdapters({ ...await config(mode), agentEgress: FRESH_DAEMON_EGRESS }, [adapter], { longPoll: { idleDelayMs: 10, retryDelayMs: 10 } });
+    daemon = createTestDaemonWithAdapters({ ...await config(mode), agentEgress: FRESH_DAEMON_EGRESS }, [adapter], { longPoll: { idleDelayMs: 10, retryDelayMs: 10 } });
     await daemon.pair('pairing-code'); await daemon.start();
     await server.waitFor(envelope => envelope.type === 'conn.hello');
     server.pushLongPollEvent(createEnvelope('task.offer', {
@@ -82,20 +83,20 @@ it.skipIf(process.platform !== 'linux' && !isAgentMemoryFilesystemHelperSupporte
 
 // #614: a Host reads the effective admission instead of inferring it from configuration.
 it('reports the effective memory MCP admission in status', async () => {
-  expect(createDaemonWithAdapters(await config('off'), []).status().agentMemoryMcp).toBe('off');
+  expect(createTestDaemonWithAdapters(await config('off'), []).status().agentMemoryMcp).toBe('off');
   const noHome = await config(undefined);
   delete noHome.agentHome;
-  expect(createDaemonWithAdapters(noHome, []).status().agentMemoryMcp).toBe('unavailable');
+  expect(createTestDaemonWithAdapters(noHome, []).status().agentMemoryMcp).toBe('unavailable');
   for (const mode of [undefined, 'auto'] as const) {
     // Native Linux and the helper resolver seam above admit memory; Windows arm64 has no backend.
-    expect(createDaemonWithAdapters(await config(mode), []).status().agentMemoryMcp)
+    expect(createTestDaemonWithAdapters(await config(mode), []).status().agentMemoryMcp)
       .toBe(process.platform === 'linux' || isAgentMemoryFilesystemHelperSupported() ? 'admitted' : 'unavailable');
   }
 });
 
 it('refuses prepared memory selections when disabled, without degrading them to none', async () => {
   // The prepared lane binds the Pi adapter's runtime environment (#1095).
-  daemon = createDaemonWithAdapters(await config('off'), [fakeRuntimeAdapter('pi')]);
+  daemon = createTestDaemonWithAdapters(await config('off'), [fakeRuntimeAdapter('pi')]);
   for (const agentMemory of ['read', 'read-write'] as const) {
     expect(await capture.surface!.resolveBinding({ requiredToolsets: [], agentMemory })).toMatchObject({
       ok: false, code: 'unsupported_input', detail: 'agent_memory_unavailable',
@@ -106,7 +107,7 @@ it('refuses prepared memory selections when disabled, without degrading them to 
 });
 
 it('refuses every prepared binding on a daemon without a Pi adapter (#1095)', async () => {
-  daemon = createDaemonWithAdapters(await config('off'), []);
+  daemon = createTestDaemonWithAdapters(await config('off'), []);
   expect(await capture.surface!.resolveBinding({ requiredToolsets: [], agentMemory: 'none' })).toMatchObject({
     ok: false, code: 'unsupported_input', detail: 'pi_runtime_unconfigured',
   });
@@ -118,7 +119,7 @@ it.skipIf(!isAgentMemoryFilesystemHelperSupported())(
     const input = await config('off');
     input.agentMemoryExport = true;
     capture.helper.mockImplementationOnce(() => { throw new Error('invalid release helper'); });
-    expect(() => createDaemonWithAdapters(input, [])).toThrow('invalid release helper');
+    expect(() => createTestDaemonWithAdapters(input, [])).toThrow('invalid release helper');
     expect(capture.helper).toHaveBeenCalledOnce();
   },
 );

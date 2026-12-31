@@ -19,7 +19,7 @@ vi.mock('../daemon/prepared-tool-surface', async importOriginal => {
     return capture.surface;
   } };
 });
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
 import { isAgentMemoryFilesystemHelperSupported } from '../daemon/agent-memory-fs-helper';
 
@@ -120,7 +120,7 @@ describe.skipIf(!isAgentMemoryFilesystemHelperSupported())('helper platform nati
   it.each(['missing SDK package', 'missing binary', 'digest mismatch'])('refuses prepared memory before probing when the helper has %s', async message => {
     capture.helper.mockImplementation(() => { throw new Error(message); });
     // The prepared lane binds the Pi adapter's runtime environment (#1095).
-    createDaemonWithAdapters(config(await root()), [fakeRuntimeAdapter('pi')]);
+    createTestDaemonWithAdapters(config(await root()), [fakeRuntimeAdapter('pi')]);
     expect(capture.helper).toHaveBeenCalledOnce();
     expect(await capture.surface!.resolveBinding({ requiredToolsets: [], agentMemory: 'read' })).toMatchObject({
       ok: false, code: 'unsupported_input', detail: 'agent_memory_unavailable',
@@ -130,7 +130,7 @@ describe.skipIf(!isAgentMemoryFilesystemHelperSupported())('helper platform nati
 
   it('fails closed for an explicit asset root that nothing uses', async () => {
     capture.helper.mockImplementation(() => { throw new Error('SDK deployment digest mismatch'); });
-    expect(() => createDaemonWithAdapters({ ...config('/tmp/byok-explicit-assets'), agentMemoryHelperAssetRoot: '/tmp/product/assets' }, [])).toThrow('SDK deployment digest mismatch');
+    expect(() => createTestDaemonWithAdapters({ ...config('/tmp/byok-explicit-assets'), agentMemoryHelperAssetRoot: '/tmp/product/assets' }, [])).toThrow('SDK deployment digest mismatch');
     expect(capture.helper).toHaveBeenCalledWith('/tmp/product/assets');
   });
 

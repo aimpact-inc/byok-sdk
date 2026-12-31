@@ -5,10 +5,11 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { steer, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { findMachine, startRealServer, submitResumedAgentRun, type RealServerHandle } from './fixtures/real-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -37,7 +38,7 @@ describe('task.steer over long-poll (real Host)', () => {
     const adapter = new StubRuntimeAdapter('acme-harness');
     expect(adapter.descriptor.capabilities.steer).toBe(true);
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapter],
       {
@@ -95,7 +96,7 @@ describe('task.steer over long-poll (real Host)', () => {
       mcpToolsets: true,
     });
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapter],
       {

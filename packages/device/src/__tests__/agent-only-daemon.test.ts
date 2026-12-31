@@ -4,10 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function temp(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -27,7 +28,7 @@ describe('Agent-only daemon admission (#925)', () => {
     const storeDir = await temp('byok-agent-only-store-');
     const hostStorageRoot = await temp('byok-agent-only-home-');
     const adapter = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Agent-only test',
       productId: `agent-only-${path.basename(storeDir)}`,
@@ -61,7 +62,7 @@ describe('Agent-only daemon admission (#925)', () => {
   it('keeps construction filesystem-free until daemon ownership and async preflight', async () => {
     const root = await temp('byok-agent-only-construction-');
     const hostStorageRoot = path.join(root, 'not-created-yet');
-    daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Agent-only test',
       productId: `agent-only-construction-${path.basename(root)}`,

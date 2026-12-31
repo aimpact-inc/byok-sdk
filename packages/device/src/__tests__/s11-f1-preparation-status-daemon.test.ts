@@ -9,7 +9,7 @@ import {
   createEnvelope,
 } from '@byok-sdk/wire';
 import { CursorStore } from '../daemon/cursor-store';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
@@ -34,7 +34,7 @@ describe('S11-F1 daemon status-read lifetime', () => {
     const server = await TestServer.start();
     cleanup.push(() => server.close());
     server.setPairingTenantId('fixture-code', 'tenant');
-    const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir: path.join(dir, 'store') }, [new StubRuntimeAdapter()]);
+    const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir: path.join(dir, 'store') }, [new StubRuntimeAdapter()]);
     cleanup.push(() => daemon.stop());
     const device = await daemon.pair('fixture-code');
     const originalFetch = globalThis.fetch;

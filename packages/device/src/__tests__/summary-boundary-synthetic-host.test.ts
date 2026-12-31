@@ -7,7 +7,7 @@ import { runId } from '@byok-sdk/kernel';
 import { expect, it, vi } from 'vitest';
 import { type EmbeddedHost, openEmbeddedHost } from '@byok-sdk/host/node';
 import type { AgentMessagePublishPlainPayload } from '@byok-sdk/wire';
-import { createDaemonWithAdapters } from '../daemon/create-daemon.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { testDeviceCredentials } from './fixtures/device-credentials';
 import { connectControlClient } from '../daemon/control-client';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -125,7 +125,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
   } };
   const agentRef = { agentId: 'summary-boundary-agent', profileRevision: 'profile-v1' };
   const storeDir = path.join(root, 'store');
-  const daemon = createDaemonWithAdapters({
+  const daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-summary-boundary-test' }, productName: 'summary boundary test', productId: options.productId,
     serverUrl: real.url, storeDir,

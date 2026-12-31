@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { projectRuntimeObservation } from '@byok-sdk/runtime';
@@ -24,6 +24,7 @@ import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const ALLOW = { state: 'allow' as const, minimumVersion: '1.8.0' };
 const BLOCK = { state: 'block' as const, minimumVersion: '0.175.0', matched: '0.175.1' };
@@ -65,7 +66,7 @@ describe('#1103 / #2772: version verdicts and below-minimum refusals in local st
       serverUrl: server.url, storeDir: dir,
     };
     const runtimeAdapters = adapters();
-    daemon = createDaemonWithAdapters(config, runtimeAdapters);
+    daemon = createTestDaemonWithAdapters(config, runtimeAdapters);
     const events: DaemonEvent[] = [];
     const appender = createAuditAppender(dir);
     const projector = createDaemonRecordProjector();

@@ -25,7 +25,7 @@ import type { BlobResolver } from '../daemon/blob-client';
 import { CursorStore } from '../daemon/cursor-store';
 import { TaskRunner } from '../daemon/task-runner';
 import type { AdmissionGuardDecision, TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { DaemonConfigInvalidError } from '../daemon-config-invalid-error';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
@@ -36,6 +36,7 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { AgentEgressController } from '../daemon/agent-egress-controller';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, target: { lane: 'auto' as const } };
@@ -195,7 +196,7 @@ describe('hosted journal integration (L-002)', () => {
   ): Promise<{ adapter: StubRuntimeAdapter; storeDir: string; deviceId: string }> {
     const adapter = new StubRuntimeAdapter('pi');
     const storeDir = await tmpDir('byok-journal-int-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
         productId: 'test-product-journal',
@@ -334,7 +335,7 @@ describe('hosted journal integration (L-002)', () => {
       };
 
       expect(() =>
-        createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...base, hostedJournal: { mode: 'sqlite' } } as DaemonConfig, []),
+        createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  storage: { scratchRoot: testScratchRoot() }, ...base, hostedJournal: { mode: 'sqlite' } } as DaemonConfig, []),
       ).toThrow(DaemonConfigInvalidError);
       // Nothing was constructed on the rejected path.
       expect(journalConstructions.storeDirs).toEqual([]);
@@ -431,7 +432,7 @@ describe('hosted journal integration (L-002)', () => {
         await seeded.close();
 
         const adapter = new StubRuntimeAdapter('pi');
-        daemon = createDaemonWithAdapters(
+        daemon = createTestDaemonWithAdapters(
           { storage: { scratchRoot: testScratchRoot() },
             localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
             productId: 'test-product-journal',

@@ -10,10 +10,11 @@ import { currentAgentHomeLeaseWriter } from '../agent-home-writer';
 import { DeviceStore } from '../daemon/store';
 import { AgentMemoryService, AgentMemorySnapshotLimitError } from '../daemon/agent-memory';
 import { openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
-import { createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
+import { type DaemonConfig } from '../daemon/create-daemon';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { AgentMemoryValidationError } from '@byok-sdk/wire/agent-memory';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const AGENT: AgentRef = { agentId: 'export-synthetic', profileRevision: '3' };
 const sha = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -37,13 +38,13 @@ async function harness(enabled = true) {
     agentHome: { hostStorageRoot, projection }, agentMemoryMcp: 'off',
     ...(enabled ? { agentMemoryExport: true } : {}),
   };
-  return { root, config, projection, homes: new AgentHomeManager({ hostStorageRoot }), daemon: createDaemonWithAdapters(config, []) };
+  return { root, config, projection, homes: new AgentHomeManager({ hostStorageRoot }), daemon: createTestDaemonWithAdapters(config, []) };
 }
 
 it('omits the raw export entry without explicit opt-in', async () => {
   const { daemon, config } = await harness(false);
   expect(Object.hasOwn(daemon, 'exportAgentMemory')).toBe(false);
-  expect(() => createDaemonWithAdapters({ ...config, agentMemoryExport: false } as unknown as DaemonConfig, [])).toThrow('must be true');
+  expect(() => createTestDaemonWithAdapters({ ...config, agentMemoryExport: false } as unknown as DaemonConfig, [])).toThrow('must be true');
 });
 
 describe.skipIf(!supported)('native task-free raw memory export (synthetic homes only)', () => {

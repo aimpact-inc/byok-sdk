@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthManager, DeviceRevokedError, TokenRenewalRefusedError } from '../daemon/auth-manager';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import {
   DeviceCredentialCommandAbortedError,
   DeviceCredentialStore,
@@ -20,6 +20,7 @@ import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier'
 import { type RealServerHandle, startRealServer } from './fixtures/real-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -232,7 +233,7 @@ describe('#1117 renewal 401 end to end against the real Host', () => {
 
   it('a daemon whose renewals a proxy answers with 401 stays paired and opens once the proxy recovers', async () => {
     const storeDir = await tmpDir('byok-real-proxy-401-');
-    const makeDaemon = () => createDaemonWithAdapters(
+    const makeDaemon = () => createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir },
       [new StubRuntimeAdapter()],
       { longPoll: { retryDelayMs: 100, idleDelayMs: 20 } },
@@ -257,7 +258,7 @@ describe('#1117 renewal 401 end to end against the real Host', () => {
   }, 30_000);
 
   it('a running daemon whose device is revoked halts as device_revoked with no recheck', async () => {
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir: await tmpDir('byok-real-typed-daemon-') },
       [new StubRuntimeAdapter()],
     );
@@ -332,7 +333,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
     const keyring = linuxKeyring();
     const storeDir = await tmpDir('byok-auth-after-stop-');
     const config = { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir };
-    const makeDaemon = () => createDaemonWithAdapters(config, [new StubRuntimeAdapter()], {
+    const makeDaemon = () => createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], {
       deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }),
     });
     daemon = makeDaemon();
@@ -350,7 +351,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
   it.each(['pair', 'start'] as const)('a later coalesced stop cancels a queued %s before credential access', async (operation) => {
     const keyring = linuxKeyring();
     const storeDir = await tmpDir('byok-auth-queued-stop-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }) },
@@ -387,14 +388,14 @@ describe('#1117 keychain command deadline and cancellation', () => {
       return child;
     };
     const commandDeadlineMs = 10_000;
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: run, commandDeadlineMs }) },
     );
     await daemon.pair('pairing-code');
     // A fresh daemon of the same store, as after a process restart: its start must read the keychain.
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: run, commandDeadlineMs }) },
@@ -419,7 +420,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
   it('daemon.stop() cancels a pair hung in its keychain write', async () => {
     const keyring = linuxKeyring();
     const storeDir = await tmpDir('byok-keychain-pair-stop-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }) },
@@ -443,7 +444,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
     server.setTokenTtlMs(63_000);
     const keyring = linuxKeyring();
     const storeDir = await tmpDir('byok-keychain-daemon-stop-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }) },

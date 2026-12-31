@@ -6,10 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { AGENT_HOME_PROJECTION_STATE_FILE, AgentHomeManager, createAgentHomeProjectionConsumer } from '../agent-home';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -45,7 +46,7 @@ describe('terminal evidence of the applied Agent-home projection (#318)', () => 
   async function start(hostStorageRoot: string): Promise<StubRuntimeAdapter> {
     const storeDir = await temp('byok-projection-terminal-store-');
     const adapter = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Projection terminal test',
       productId: `projection-terminal-${path.basename(storeDir)}`,

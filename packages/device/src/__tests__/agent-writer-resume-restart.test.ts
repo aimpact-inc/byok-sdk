@@ -6,11 +6,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { AGENT_HOME_DIRECTORY } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // Replaces the removed daemon-session-resume.test.ts (#925). A writer
 // session's handoff lives in its Agent home, so a resume finds it after the
@@ -49,7 +50,7 @@ describe('Agent writer session resume across a daemon restart', () => {
     }, { taskId, seq: server.nextSeq() }));
 
     const first = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters(config, [first]);
+    daemon = createTestDaemonWithAdapters(config, [first]);
     await daemon.pair('pairing-code');
     await daemon.start();
     offer('writer-first');
@@ -63,7 +64,7 @@ describe('Agent writer session resume across a daemon restart', () => {
 
     // A new daemon process: same storeDir and Agent home root, no re-pair.
     const second = new StubRuntimeAdapter('pi');
-    daemon = createDaemonWithAdapters(config, [second]);
+    daemon = createTestDaemonWithAdapters(config, [second]);
     await daemon.start();
     offer('writer-resumed', sessionRef);
     await server.waitFor((e) => e.type === 'task.started' && e.task_id === 'writer-resumed');

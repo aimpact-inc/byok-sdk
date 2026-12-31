@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthManager } from '../daemon/auth-manager';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { DeviceMemberRecords } from '../daemon/device-member-custody';
 import {
   PAIRING_VERIFICATION_TTL_MS, enrollDeviceMember, resumeDeviceMember, type ResumeDeviceMemberOptions,
@@ -37,7 +37,7 @@ async function device() {
   dirs.push(root);
   server = await TestServer.start();
   const productId = `member-resume-${randomUUID()}`;
-  const daemon = createDaemonWithAdapters({
+  const daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Member resume test', productId,
     serverUrl: server.url, storeDir: path.join(root, 'store'),

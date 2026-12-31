@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { DaemonHaltError, type DaemonLifecycle } from '../daemon/daemon-lifecycle';
 import { OPERATIONAL_HEALTH_FILENAME } from '../daemon/operational-health';
 import { TaskRunner } from '../daemon/task-runner';
@@ -14,6 +14,7 @@ import { CursorStore } from '../daemon/cursor-store';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * Issue #391 acceptance: readiness is the server accepting this run's
@@ -49,7 +50,7 @@ function eventsPolls(): number {
 
 async function startDaemon(config: Record<string, unknown> = {}): Promise<{ lifecycles: DaemonLifecycle[] }> {
   const storeDir = await tmpDir('byok-lifecycle-store-');
-  daemon = createDaemonWithAdapters(
+  daemon = createTestDaemonWithAdapters(
     { storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-lifecycle-test' },
       productName: 'Lifecycle test',
@@ -126,7 +127,7 @@ describe('daemon lifecycle (#391)', () => {
     const taskId = 'lifecycle-egress-task';
     const adapter = new StubRuntimeAdapter('pi');
     const storeDir = await tmpDir('byok-lifecycle-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-lifecycle-test' },
         productName: 'Lifecycle test',
@@ -186,7 +187,7 @@ describe('daemon lifecycle (#391)', () => {
   it('a start failure that is not a halt is a crash: start() throws it and operational health records a lifecycle failure (#394)', async () => {
     server = await TestServer.start();
     const storeDir = await tmpDir('byok-lifecycle-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-lifecycle-test' }, productName: 'Lifecycle test', productId: 'lifecycle-test', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter('pi')],
     );
@@ -217,7 +218,7 @@ describe('daemon lifecycle (#391)', () => {
     try {
       server = await TestServer.start();
       const storeDir = await tmpDir('byok-lifecycle-store-');
-      daemon = createDaemonWithAdapters(
+      daemon = createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(), localAgentRelease: { version: '0.0.0-lifecycle-test' }, productName: 'Lifecycle test', productId: 'lifecycle-test', serverUrl: server.url, storeDir },
         [new StubRuntimeAdapter('pi')],
         { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },

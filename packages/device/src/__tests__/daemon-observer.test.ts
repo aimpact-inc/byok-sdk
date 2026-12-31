@@ -7,10 +7,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, CONFIGURED_TOOLSETS_MAX_ITEMS, createEnvelope } from '@byok-sdk/wire';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { DaemonObserver, MAX_TRACKED_TASKS, type DaemonEvent } from '../daemon/observer';
 import { StubRuntimeAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -62,7 +63,7 @@ describe('daemon local observability (DaemonObserver)', () => {
   });
 
   function buildDaemon(adapter: StubRuntimeAdapter, storeDir: string, config?: Partial<DaemonConfig>): Daemon {
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer', serverUrl: server.url, storeDir, ...config },
       [adapter],
     );
@@ -256,7 +257,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     const adapter = new StubRuntimeAdapter();
     const events: DaemonEvent[] = [];
     const storeDir = await tmpDir('byok-observer-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer', serverUrl: server.url, storeDir },
       [adapter],
     );
@@ -321,7 +322,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     // combined with a built-in runtime selection is refused before claim.
     const adapter = new StubRuntimeAdapter();
     const storeDir = await tmpDir('byok-observer-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
         productId: 'test-product-observer-decline',
@@ -412,7 +413,7 @@ describe('daemon local observability (DaemonObserver)', () => {
 
   it('unpair() is safe to call on a daemon that was never paired/started', async () => {
     const storeDir = await tmpDir('byok-observer-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer-fresh', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter()],
     );
@@ -788,7 +789,7 @@ describe('daemon local observability (DaemonObserver)', () => {
 
     it('approve()/reject() before start() throw a clear precondition error', async () => {
       const storeDir = await tmpDir('byok-observer-store-');
-      daemon = createDaemonWithAdapters(
+      daemon = createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer-not-started', serverUrl: server.url, storeDir },
         [new StubRuntimeAdapter()],
       );
@@ -797,7 +798,6 @@ describe('daemon local observability (DaemonObserver)', () => {
     });
   });
 });
-
 
 it('freezes approval identity at queue time across delayed settlement and a newer dispatch', () => {
   const observer = new DaemonObserver();
@@ -811,7 +811,6 @@ it('freezes approval identity at queue time across delayed settlement and a newe
   observer.handleOutboundEnvelope(first); observer.handleOutboundEnvelope(second);
   expect(events.filter((event) => event.kind === 'awaiting-approval').map((event) => event.approvalId)).toEqual(['approval-first', 'approval-second']);
 });
-
 
 it('projects a refused terminal after restart without an accepted lifecycle event; progress refusal is not terminal delivery', () => {
   const observer = new DaemonObserver();

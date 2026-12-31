@@ -5,12 +5,13 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig } from '@byok-sdk/device';
 import { DaemonHaltError } from '@byok-sdk/device';
 import { resetDeviceCursor, DeviceCursorResetError } from '../diagnostics/device-doctor';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { submitAgentRun, waitForConclusion } from '../../../device/src/__tests__/fixtures/agent-run';
 import { type RealServerHandle, startRealServer, waitForConnected } from '../../../device/src/__tests__/fixtures/real-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const LONG_POLL_DAEMON_OPTIONS = {
   longPoll: { retryDelayMs: 20, idleDelayMs: 20 },
@@ -49,7 +50,7 @@ describe('an unreadable delivery cursor halts until the operator resets it (real
       agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
     };
     const adapter = new StubRuntimeAdapter();
-    daemon = createDaemonWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
+    daemon = createTestDaemonWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
     const record = await daemon.pair((await real.createPairingCode()).code);
     await daemon.start();
     await waitForConnected(real, record.deviceId);
@@ -66,7 +67,7 @@ describe('an unreadable delivery cursor halts until the operator resets it (real
     await daemon.stop();
 
     await fs.writeFile(file, '{"cursor":');
-    const halted = createDaemonWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
+    const halted = createTestDaemonWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
     daemon = halted;
     const thrown = await halted.start().then(() => undefined, (error: unknown) => error);
     expect(thrown).toBeInstanceOf(DaemonHaltError);
@@ -79,7 +80,7 @@ describe('an unreadable delivery cursor halts until the operator resets it (real
     expect(await resetDeviceCursor(config, { confirmed: true })).toEqual({ action: 'reset-cursor', scope: 'device', status: 'reset' });
     expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({ cursor: 0 });
 
-    const resumed = createDaemonWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
+    const resumed = createTestDaemonWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
     daemon = resumed;
     await resumed.start();
     expect(resumed.status().lifecycle.phase).toBe('running');

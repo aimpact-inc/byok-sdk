@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { createDeviceCredentialStore, createDeviceMemberCustody } from '../daemon/device-credential-provider';
 import {
   DeviceCredentialCommandAbortedError,
@@ -102,7 +102,7 @@ describe('private 0600 file device credential custody', () => {
       storage: { scratchRoot: testScratchRoot() },
       deviceCredentials: { filePath },
     };
-    const daemon = createDaemonWithAdapters(config, []);
+    const daemon = createTestDaemonWithAdapters(config, []);
     try {
       expect(await readDeviceEnrollmentStatus(config)).toEqual({ state: 'unpaired' });
       const paired = await daemon.pair('pairing-code');
@@ -173,12 +173,12 @@ describe('private 0600 file device credential custody', () => {
       agentHome: { hostStorageRoot: root },
     };
 
-    expect(() => createDaemonWithAdapters({
+    expect(() => createTestDaemonWithAdapters({
       ...baseConfig,
       deviceCredentials: { filePath: path.join(root, 'agents', 'bot-1', 'creds.json') },
     }, [])).toThrow(DeviceCredentialStoreError);
 
-    expect(() => createDaemonWithAdapters({
+    expect(() => createTestDaemonWithAdapters({
       ...baseConfig,
       deviceCredentials: { filePath: path.join(scratchRoot, 'creds.json') },
     }, [])).toThrow(DeviceCredentialStoreError);

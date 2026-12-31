@@ -7,7 +7,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { createEnvelope } from '@byok-sdk/wire';
 import { expect, it, vi } from 'vitest';
 import { AgentHomeLayout } from '../agent-home';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import {
   copyAgentMemoryHelperAssets,
   resolveAgentMemoryFilesystemHelper,
@@ -39,7 +39,7 @@ it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMem
     if (options?.timeout !== undefined) await probeGate;
     return realOpen(input, options); // real verification and helper I/O after the readiness gate
   });
-  let daemon: ReturnType<typeof createDaemonWithAdapters> | undefined;
+  let daemon: ReturnType<typeof createTestDaemonWithAdapters> | undefined;
   let restoreRootInput: (() => void) | undefined;
   try {
     await copyAgentMemoryHelperAssets({ outDir: assetRoot, platform: process.platform === 'win32' ? 'win32' : 'darwin' });
@@ -49,7 +49,7 @@ it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMem
     await fs.writeFile(entry, `import { runSdkReservedHelperCommand } from ${JSON.stringify(sdk)};\nif (!await runSdkReservedHelperCommand(process.argv.slice(2))) throw new Error('not an SDK helper');\n`);
     const adapter = new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
     const agentRef = { agentId: 'relocated', profileRevision: '1' };
-    daemon = createDaemonWithAdapters({
+    daemon = createTestDaemonWithAdapters({
       productId: 'relocated-memory', productName: 'Relocated memory', serverUrl: server.url,
       storeDir: path.join(root, 'store'), localAgentRelease: { version: '0.0.0-test' }, storage: { scratchRoot: testScratchRoot() },
       sdkHelperHost: { mode: 'self-executable', executable: process.execPath, entry },

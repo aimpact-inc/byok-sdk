@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CodexAdapterOptions } from '@byok-sdk/worker/codex';
-import { type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
-import { createDaemon } from '../lifecycle/create-daemon';
+import { type DaemonConfig } from '@byok-sdk/device';
+import { createTestDaemon, createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * `DaemonConfig.codexSandbox` of the bundled Codex adapter. The recording subclass captures the options
@@ -40,37 +40,36 @@ afterEach(() => { constructed.splice(0); });
 
 describe('DaemonConfig.codexSandbox', () => {
   it('leaves the adapter default when unset', () => {
-    createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config()) });
+    createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config()) });
     expect(constructed).toHaveLength(1);
     expect(constructed[0]).not.toHaveProperty('sandbox');
   });
 
   it.each(['read-only', 'workspace-write', 'inherit'] as const)('passes %s to the bundled Codex adapter', (codexSandbox) => {
-    createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox })) });
+    createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox })) });
     expect(constructed).toHaveLength(1);
     expect(constructed[0]?.sandbox).toBe(codexSandbox);
   });
 
   it.each(['yolo', '', 'READ-ONLY', 1])('throws a TypeError for %j before any adapter is built', (codexSandbox) => {
-    expect(() => createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) })).toThrow(TypeError);
-    expect(() => createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) })).toThrow(/DaemonConfig\.codexSandbox must be one of/);
+    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) })).toThrow(TypeError);
+    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) })).toThrow(/DaemonConfig\.codexSandbox must be one of/);
     expect(constructed).toHaveLength(0);
   });
 
   it('names the setting of the user for danger-full-access', () => {
-    expect(() => createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: 'danger-full-access' as never })) })).toThrow(/runWithoutAsking/);
+    expect(() => createTestDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: 'danger-full-access' as never })) })).toThrow(/runWithoutAsking/);
   });
 });
 
-
 describe('injected adapter sandbox configuration', () => {
   it.each(['inherit', 'read-only', 'invalid', null, undefined])('rejects an explicit codexSandbox (%j)', (codexSandbox) => {
-    expect(() => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) }, []))
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) }, []))
       .toThrow(/codexSandbox.*createDaemon.*adapter/i);
     expect(constructed).toHaveLength(0);
   });
 
   it('accepts injected adapters when no default-adapter option is present', () => {
-    expect(() => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config()) }, [])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config()) }, [])).not.toThrow();
   });
 });

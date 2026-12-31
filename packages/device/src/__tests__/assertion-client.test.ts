@@ -10,11 +10,12 @@ import * as publicApi from '../index';
 import { createEnvelope } from '@byok-sdk/wire';
 import { requestDeviceAssertion, requestTaskAssertion } from '../daemon/assertion-client';
 import { connectControlClient } from '../daemon/control-client';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { verifiedClaims } from './fixtures/verified-claims';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // Pass-through spy: the real control client still dials the daemon; the spy
 // only records the request timeout each call asked for (#1437).
@@ -220,7 +221,7 @@ describe('requestDeviceAssertion', () => {
       storeDir,
       ...(deviceAssertion === undefined ? {} : { deviceAssertion }),
     };
-    const built = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')]);
+    const built = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')]);
     daemons.push(built);
     await built.pair('pairing-code');
     await built.start();
@@ -335,7 +336,7 @@ describe('requestTaskAssertion', () => {
       deviceAssertion: { audiences: [ALLOWED_AUDIENCE] },
       mcpToolsets: { [TOOLSET]: { mcpServers: { [SERVER_NAME]: { command: '/opt/acme/read', taskContext: true } } } },
     };
-    const built = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
+    const built = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
     daemons.push(built);
     await built.pair('pairing-code');
     await built.start();

@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { VERSION, createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
+import { type DaemonConfig } from '../daemon/create-daemon';
 import { DaemonJournalProtocolUnsupportedError } from '../daemon/daemon-errors';
 import { CursorStore } from '../daemon/cursor-store';
 import { journalHash } from '../daemon/journal/journal';
@@ -15,6 +15,7 @@ import { JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '../daemon/journal/s
 import { createTestDeviceStore } from './fixtures/device-credentials';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -64,7 +65,7 @@ describe('startup refuses a journal of another wire major', () => {
   async function pairedDaemonStore() {
     const server = await TestServer.start(); cleanup.push(() => server.close());
     const config = { ...(await baseConfig(server.url)) };
-    const pairing = createDaemonWithAdapters(config, [new StubRuntimeAdapter()]);
+    const pairing = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()]);
     await pairing.pair('pairing-code');
     const device = (await createTestDeviceStore(config.storeDir!, undefined, config.productId).credentials.read())!;
     const identity = { tenantId: device.tenantId, productId: config.productId, deviceId: device.deviceId };
@@ -80,7 +81,7 @@ describe('startup refuses a journal of another wire major', () => {
   async function expectStartupRefused(config: DaemonConfig, expected: Partial<DaemonJournalProtocolUnsupportedError>): Promise<void> {
     const before = snapshot(config.storeDir!);
     const journal = new SqliteLocalTaskJournal({ storeDir: config.storeDir! });
-    const daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter()], { journal });
+    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], { journal });
     cleanup.push(async () => { await daemon.stop().catch(() => {}); await journal.close().catch(() => {}); });
     let thrown: unknown;
     try { await daemon.start(); } catch (error) { thrown = error; }
@@ -142,7 +143,7 @@ describe('result-document recovery from the journal', () => {
     const root = await tmpDir('byok-result-recovery-');
     const config: DaemonConfig = { ...(await baseConfig(server.url)),
       agentHome: { hostStorageRoot: path.join(root, 'agent-home') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } };
-    await createDaemonWithAdapters(config, [new StubRuntimeAdapter()]).pair('pairing-code');
+    await createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()]).pair('pairing-code');
     const device = (await createTestDeviceStore(config.storeDir!, undefined, config.productId).credentials.read())!;
     const identity = { tenantId: device.tenantId, productId: config.productId, deviceId: device.deviceId };
     const offerBytes = (taskId: string) => encodeEnvelope(createEnvelope('task.offer', {
@@ -154,7 +155,7 @@ describe('result-document recovery from the journal', () => {
   }
 
   async function startWith(config: DaemonConfig, journal: SqliteLocalTaskJournal) {
-    const daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter()], { journal });
+    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], { journal });
     cleanup.push(async () => { await daemon.stop().catch(() => {}); await journal.close().catch(() => {}); });
     await daemon.start();
     return daemon;
@@ -169,7 +170,7 @@ describe('result-document recovery from the journal', () => {
     await journal.appendEnvelope({ identity, taskId, envelopeId: JSON.parse(bytes).id, seq: 1, bytes, bytesHash: journalHash(bytes), opensTask: true, receivedAt: new Date().toISOString() });
     await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'pi', decidedAt: new Date().toISOString() });
     await journal.recordTransition({ transitionId: `result-reply:${taskId}`, taskId, to: 'required-reply-result-missing', occurredAt: new Date().toISOString() });
-    const daemon = createDaemonWithAdapters(config, [new StubRuntimeAdapter()], { journal });
+    const daemon = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], { journal });
     cleanup.push(() => daemon.stop().catch(() => {}));
     await expect(daemon.start()).rejects.toThrow('does not match its original offer');
     expect(await journal.listPendingTerminals(identity)).toEqual([]);

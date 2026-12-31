@@ -5,10 +5,11 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { submitAgentRun, waitForConclusion } from './fixtures/agent-run';
 import { type RealServerHandle, startRealServer, waitForConnected } from './fixtures/real-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -47,7 +48,7 @@ describe('re-pair does not inherit a stale cursor from the previous device (find
     const storeDir = await tmpDir('byok-e2e-store-'); // shared across both pair()/start() cycles below
     const adapterA = new StubRuntimeAdapter();
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapterA],
       LONG_POLL_DAEMON_OPTIONS,
@@ -75,7 +76,7 @@ describe('re-pair does not inherit a stale cursor from the previous device (find
     expect(recordB.deviceId).not.toBe(recordA.deviceId);
 
     const adapterB = new StubRuntimeAdapter();
-    const daemon2 = createDaemonWithAdapters(
+    const daemon2 = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapterB],
       LONG_POLL_DAEMON_OPTIONS,

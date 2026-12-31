@@ -57,7 +57,7 @@ import {
   RetentionRegistry,
   type SweepBudget,
 } from '../../../device/src/daemon/retention/registry.js';
-import { createDaemonWithAdapters } from '@byok-sdk/device';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { createSupportBundle } from '../diagnostics/support-bundle';
 import { testScratchRoot, testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
@@ -206,14 +206,14 @@ it('refuses a second daemon sharing an explicit external storage.scratchRoot whi
   productId,productName:`Shared Scratch ${productId}`,localAgentRelease:{version:'0.0.0-test'},
   serverUrl:server.url,storeDir,storage:{scratchRoot:sharedScratch},
  });
- const daemonA=createDaemonWithAdapters(baseConfig('shared-scratch-a',storeA),[new StubRuntimeAdapter('pi')]);
+ const daemonA=createTestDaemonWithAdapters(baseConfig('shared-scratch-a',storeA),[new StubRuntimeAdapter('pi')]);
  cleanups.push(()=>daemonA.stop().catch(()=>undefined));
  await daemonA.pair('code-a');await daemonA.start();
  const liveExec=path.join(sharedScratch,'exec','1','sdk');
  await fs.mkdir(liveExec,{recursive:true});
  await fs.writeFile(path.join(liveExec,'live-config.json'),'active');
 
- const daemonB=createDaemonWithAdapters(baseConfig('shared-scratch-b',storeB),[new StubRuntimeAdapter('pi')]);
+ const daemonB=createTestDaemonWithAdapters(baseConfig('shared-scratch-b',storeB),[new StubRuntimeAdapter('pi')]);
  cleanups.push(()=>daemonB.stop().catch(()=>undefined));
  await daemonB.pair('code-b');
  await expect(daemonB.start()).rejects.toMatchObject({name:'DaemonHaltError',reason:'store_owned'});
@@ -230,8 +230,8 @@ it('enforces exclusive scratch ownership in both startup orders between a defaul
  const defaultScratchA=path.join(storeA,'tmp');
  const configA={productId:'scratch-order-a',productName:'Order A',localAgentRelease:{version:'0.0.0-test'},serverUrl:server.url,storeDir:storeA};
  const configB={productId:'scratch-order-b',productName:'Order B',localAgentRelease:{version:'0.0.0-test'},serverUrl:server.url,storeDir:storeB,storage:{scratchRoot:defaultScratchA}};
- const daemonA=createDaemonWithAdapters(configA,[new StubRuntimeAdapter('pi')]);
- const daemonB=createDaemonWithAdapters(configB,[new StubRuntimeAdapter('pi')]);
+ const daemonA=createTestDaemonWithAdapters(configA,[new StubRuntimeAdapter('pi')]);
+ const daemonB=createTestDaemonWithAdapters(configB,[new StubRuntimeAdapter('pi')]);
  cleanups.push(()=>daemonA.stop().catch(()=>undefined),()=>daemonB.stop().catch(()=>undefined));
  await daemonA.pair('code-order-a');await daemonB.pair('code-order-b');
 
@@ -308,7 +308,7 @@ it('locked and unknown replicas survive; journal-terminal replicas require an ex
 });
 it('a daemon built with createDaemonWithAdapters and no replica option removes the replica of an ended task at startup',async()=>{
  const server=await TestServer.start();cleanups.push(()=>server.close());const store=testScratchRoot();
- const daemon=createDaemonWithAdapters({localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:store,storage:{scratchRoot:testScratchRoot()}},[new StubRuntimeAdapter()]);
+ const daemon=createTestDaemonWithAdapters({localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:store,storage:{scratchRoot:testScratchRoot()}},[new StubRuntimeAdapter()]);
  cleanups.push(()=>daemon.stop());const device=await daemon.pair('pairing-code');
  const journal=new SqliteLocalTaskJournal({storeDir:store});
  await terminal(journal,'ended','confirmed',new Date().toISOString(),{productId:'retention',tenantId:'tenant-test',deviceId:device.deviceId});await journal.close();
@@ -354,7 +354,7 @@ it.skipIf(process.platform==='win32'||process.getuid?.()===0)('a real walk error
 it('a daemon runs a jittered retention timer and reports path-free classes in status and support bundle',async()=>{
  const server=await TestServer.start();cleanups.push(()=>server.close());let handler:(()=>void)|undefined;const delays:number[]=[];
  const config={localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:testScratchRoot(),storage:{scratchRoot:testScratchRoot()}};
- const daemon=createDaemonWithAdapters(config,[new StubRuntimeAdapter()],{retention:{timers:{setTimeout:(h,ms)=>{handler=h;delays.push(ms);return 'timer';},clearTimeout:()=>{}}}});
+ const daemon=createTestDaemonWithAdapters(config,[new StubRuntimeAdapter()],{retention:{timers:{setTimeout:(h,ms)=>{handler=h;delays.push(ms);return 'timer';},clearTimeout:()=>{}}}});
  cleanups.push(()=>daemon.stop());await daemon.pair('pairing-code');await daemon.start();expect(delays[0]).toBeGreaterThanOrEqual(675_000);expect(delays[0]).toBeLessThanOrEqual(1_125_000);
  expect(daemon.status().storage.classes).toHaveLength(23);handler!();await vi.waitFor(()=>expect(daemon.status().storage.lastSweep?.trigger).toBe('periodic'));
  const bundle=await createSupportBundle(config,config.storeDir);expect(bundle.storage.classes).toHaveLength(23);expect(bundle.storage.lastSweep?.trigger).toBe('periodic');

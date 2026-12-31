@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type Daemon } from '@byok-sdk/device';
 import type { DaemonEventListener } from '../../../device/src/daemon/observer.js';
 import type { DaemonRecord } from '@byok-sdk/device';
 import { auditLogPath, readAuditRecords } from '@byok-sdk/device/internal';
@@ -21,6 +21,7 @@ import { readyGate } from './fixtures/start-ready';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, target: { lane: 'auto' as const } };
@@ -55,7 +56,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
   it('writes every record to the audit log and the identical JSON line to stdout, then stops cleanly on abort', async () => {
     const adapter = new StubRuntimeAdapter('pi');
     const storeDir = await tmpDir('byok-start-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
         productId: 'acme-start-product',
@@ -128,7 +129,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const storeDir = path.join(parent, 'SENTINEL-395-audit-not-a-directory');
     await fs.writeFile(storeDir, 'x');
 
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-badlog', serverUrl: server.url, storeDir: parent },
       [adapter],
     );
@@ -170,7 +171,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-sentinel', serverUrl: server.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
     };
-    daemon = createDaemonWithAdapters(config, [adapter]);
+    daemon = createTestDaemonWithAdapters(config, [adapter]);
     await daemon.pair('pairing-code');
 
     const stdout: string[] = [];
@@ -326,7 +327,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
 
   it('#394: a revoked device ends start as halted/device_revoked after one authentication, recorded in the audit log', async () => {
     const storeDir = await tmpDir('byok-start-store-revoked-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-revoked', serverUrl: server.url, storeDir },
       [new StubRuntimeAdapter('pi')],
     );

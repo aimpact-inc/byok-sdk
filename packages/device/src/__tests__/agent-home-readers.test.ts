@@ -26,7 +26,7 @@ import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { resolveFileScopeTarget } from '../../../worker/src/file-scope-guard.js';
 import { readResidentMemory } from '../resident-memory';
 import { selectReaderRuns } from '../agent-home-reader-retention';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig, type DaemonOfferOptions } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig, type DaemonOfferOptions } from '../daemon/create-daemon';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
@@ -39,6 +39,7 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
  * #317 acceptance: one canonical Agent home runs up to N `memory-reader`
@@ -150,7 +151,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
 
   async function start(
     overrides: Partial<DaemonConfig> = {},
-    options?: Parameters<typeof createDaemonWithAdapters>[2],
+    options?: Parameters<typeof createTestDaemonWithAdapters>[2],
     extraAdapters: StubRuntimeAdapter[] = [],
   ): Promise<Harness> {
     const storeDir = await temp('byok-readers-store-');
@@ -161,7 +162,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       // As the real Pi adapter: its reader lane runs under the Host's file-scope gate (ADR-043).
       capabilities: { ...pi.descriptor.capabilities, toolAuthorizationAuto: true },
     }) });
-    const started = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const started = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Readers',
       productId: `readers-${path.basename(storeDir)}`,
@@ -1164,7 +1165,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     await sweepUntil(harness, sweep, async () => (await fs.readdir(ledgers)).every((name) => name.includes('-task-')));
     return ledgers;
   }
-  const manualRetention = (): { options: Parameters<typeof createDaemonWithAdapters>[2]; sweep: () => (() => void) | undefined } => {
+  const manualRetention = (): { options: Parameters<typeof createTestDaemonWithAdapters>[2]; sweep: () => (() => void) | undefined } => {
     let handler: (() => void) | undefined;
     return { options: { retention: { timers: { setTimeout: (next) => { handler = next; return 'timer'; }, clearTimeout: () => {} } } }, sweep: () => handler };
   };

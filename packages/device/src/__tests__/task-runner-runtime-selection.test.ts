@@ -13,7 +13,7 @@ import { ClaudeAdapter, type SpawnFn, claudeProbeTimeouts } from '@byok-sdk/work
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import {
   type RuntimeAdapter,
   type RuntimeOperationStartInput,
@@ -25,6 +25,7 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import * as taskRunnerAgentMemory from '../daemon/task-runner/agent-memory';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const PI_FIXTURE_PATH = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 
@@ -65,7 +66,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
 
   async function setup(adapters: RuntimeAdapter[], configOverrides: Partial<DaemonConfig> = {}): Promise<Daemon> {
     const storeDir = await tmpDir('byok-selection-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
         productId: 'test-product-selection',
@@ -703,7 +704,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
         }) as never,
       });
       const prepareSpy = vi.spyOn(pi, 'prepare');
-      daemon = createDaemonWithAdapters(
+      daemon = createTestDaemonWithAdapters(
         { storage: { scratchRoot: testScratchRoot() },
           localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
           productId: 'test-product-pi-falsifier',

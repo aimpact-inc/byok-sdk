@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createDaemonWithAdapters } from '@byok-sdk/device';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import type { DaemonEvent } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
@@ -27,7 +27,7 @@ describe('#392: daemon startup observations are the live authority', () => {
     const detects = adapters.map(adapter => vi.spyOn(adapter, 'detect'));
     const environment = { source: 'login-shell' as const, shell: 'fish', durationMs: 12 };
     vi.spyOn(serviceEnvironment, 'serviceEnvironmentStatus').mockReturnValue(environment);
-    const daemon = createDaemonWithAdapters(config, adapters);
+    const daemon = createTestDaemonWithAdapters(config, adapters);
     const events: DaemonEvent[] = [];
     const appender = createAuditAppender(dir);
     const projector = createDaemonRecordProjector();
@@ -98,7 +98,7 @@ describe('#392: daemon startup observations are the live authority', () => {
     const server = await TestServer.start();
     const config = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'obs-392-restart', serverUrl: server.url, storeDir: dir };
     const adapter = new StubRuntimeAdapter('pi');
-    const daemon = createDaemonWithAdapters(config, [adapter]);
+    const daemon = createTestDaemonWithAdapters(config, [adapter]);
     let releaseDetect: (() => void) | undefined;
     try {
       await daemon.pair('pairing-code');

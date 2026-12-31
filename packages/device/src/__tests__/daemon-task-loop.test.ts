@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { SteerNotDeliveredError } from '@byok-sdk/runtime/internal';
 import { createEnvelope } from '@byok-sdk/wire';
 import { HARNESS_SERVICE_TIER_CAPABILITY, steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON } from '../../../runtime/src/runtime-failure.js';
 import { TestServer } from './fixtures/test-server';
@@ -17,6 +17,7 @@ import { CursorStore } from '../daemon/cursor-store';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { resumeSession } from './fixtures/fresh-offer';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -40,11 +41,11 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
 
   async function setupDaemon(
     adapter: RuntimeAdapter,
-    configOverrides: Partial<Parameters<typeof createDaemonWithAdapters>[0]> = {},
+    configOverrides: Partial<Parameters<typeof createTestDaemonWithAdapters>[0]> = {},
     pair = true,
   ): Promise<Daemon> {
     const storeDir = await tmpDir('byok-client-store-');
-    daemon = createDaemonWithAdapters(
+    daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
         productId: 'test-product',

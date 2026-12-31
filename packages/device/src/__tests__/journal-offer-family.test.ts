@@ -10,12 +10,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { JOURNAL_DB_FILENAME, DEFAULT_JOURNAL_BUSY_TIMEOUT_MS } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 // Independent completeness oracle: the declared wire family is one type, and
 // the cases below are the variants its payload can take. Payloads still pass
@@ -130,7 +131,7 @@ async function setup(offerCase: OfferCase) {
     } finally { await binding.lease.release(); }
   }
   const adapter = new StubRuntimeAdapter('pi');
-  daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
+  daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
   const device = await daemon.pair('pair-code');
   await daemon.start();
   const seq = server.nextSeq();
@@ -178,7 +179,7 @@ describe('issue #147 protocol offer family through real hosted SQLite journal', 
     // POST can be accepted (and confirmed locally) before start() returns. Hold
     // that acceptance so the read below sees the row strictly before confirmation.
     const releaseConfirmation = server.holdNextMessagesResponse((event) => event.type === 'task.fail' && event.task_id === 'task-147');
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [restartedAdapter]);
+    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [restartedAdapter]);
     await daemon.start();
     const interrupted = await server.waitFor((event) => event.type === 'task.fail' && event.task_id === 'task-147');
     const recovered = rows(storeDir, 'SELECT recovery_marker FROM journal_task');

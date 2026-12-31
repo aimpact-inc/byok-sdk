@@ -1,4 +1,4 @@
-import { createDaemonWithAdapters } from '../../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './test-device';
 import { resolveAgentMemoryFilesystemHelper } from '@byok-sdk/platform';
 
 const root = process.argv[2]!;
@@ -8,10 +8,10 @@ const config = {
   localAgentRelease: { version: '0.0.0-test' }, agentHome: { hostStorageRoot: `${root}/homes` },
   sdkHelperHost: { mode: 'self-executable' as const },
 };
-createDaemonWithAdapters(config, []);
+createTestDaemonWithAdapters(config, []);
 let memoryAdmitted = false;
 let memoryError: string | undefined;
-try { createDaemonWithAdapters({ ...config, agentMemoryExport: true }, []); memoryAdmitted = true; }
+try { createTestDaemonWithAdapters({ ...config, agentMemoryExport: true }, []); memoryAdmitted = true; }
 catch (error) { memoryError = String(error); }
 let assetError: string | undefined;
 try { resolveAgentMemoryFilesystemHelper(); }

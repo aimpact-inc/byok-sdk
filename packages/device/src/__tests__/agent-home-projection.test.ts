@@ -13,12 +13,13 @@ import {
   AgentHomeManager,
   createAgentHomeProjectionConsumer,
 } from '../agent-home';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { CursorStore } from '../daemon/cursor-store';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { now, submitAgentRun, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const roots: string[] = [];
 const daemons: Daemon[] = [];
@@ -207,7 +208,7 @@ describe('task-free Agent-home projection', () => {
     const hostStorageRoot = await makeRoot();
     const apply = vi.fn();
     const adapter = new StubRuntimeAdapter();
-    const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test', productId, serverUrl: real.url, storeDir,
       agentHome: { hostStorageRoot, projection: createAgentHomeProjectionConsumer(apply) },
@@ -273,7 +274,7 @@ describe('task-free Agent-home projection', () => {
       hookCwds.push(cwd);
     });
     const adapterA = new StubRuntimeAdapter();
-    const daemonA = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const daemonA = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test',
       productId: 'agent-home-projection-test',
@@ -346,7 +347,7 @@ describe('task-free Agent-home projection', () => {
     daemons.splice(daemons.indexOf(daemonA), 1);
     vi.unstubAllGlobals();
     const adapterB = new StubRuntimeAdapter();
-    const daemonB = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    const daemonB = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test',
       productId: 'agent-home-projection-test',

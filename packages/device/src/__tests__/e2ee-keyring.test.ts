@@ -24,7 +24,7 @@ import {
 } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthManager } from '../daemon/auth-manager';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { DeviceMemberRecords } from '../daemon/device-member-custody';
 import { enrollDeviceMember, resumeDeviceMember } from '../daemon/device-member';
 import { StoredDeviceProofSigner } from '../daemon/device-proof-signer';
@@ -70,7 +70,7 @@ async function member(keyringOptions: { readonly requestTimeoutMs?: number; read
   dirs.push(root);
   server = await TestServer.start();
   const productId = `keyring-${randomUUID()}`;
-  const daemon = createDaemonWithAdapters({
+  const daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Keyring test', productId,
     serverUrl: server.url, storeDir: path.join(root, 'store'),

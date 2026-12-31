@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
 import { testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -43,6 +43,7 @@ import {
   toolAuthorizationResolver,
 } from '@byok-sdk/runtime/internal';
 import type { ToolAuthorizationTask } from '../../../runtime/src/tool-authorization.js';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used in this test'); },
@@ -755,7 +756,6 @@ describe('daemon tool authorization', () => {
   });
 });
 
-
 async function withPublicDaemon(
   run: (daemon: Daemon, server: TestServer, adapter: GateCapturingAdapter, storeDir: string) => Promise<void>,
   extra: { localToolApproval?: 'allow' } = {},
@@ -763,7 +763,7 @@ async function withPublicDaemon(
   const server = await TestServer.start();
   const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-tool-auth-public-'));
   const adapter = new GateCapturingAdapter({ ...AUTO_CAPABLE, approvalInteractive: true });
-  const daemon = createDaemonWithAdapters({
+  const daemon = createTestDaemonWithAdapters({
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'tool-auth-public',
     serverUrl: server.url, storeDir, agentMemoryMcp: 'off',
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
@@ -881,7 +881,7 @@ describe('public tool authorization decisions', () => {
 /** #1101: the control socket (`byok-agent approve`) is a same-user channel, not the Host. */
 describe('control-socket decisions on tool authorization', () => {
   it("rejects a localToolApproval value other than 'allow' at construction", () => {
-    expect(() => createDaemonWithAdapters({
+    expect(() => createTestDaemonWithAdapters({
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'tool-auth-config',
       serverUrl: 'http://127.0.0.1:1', storeDir: path.join(os.tmpdir(), 'byok-tool-auth-config-unused'), agentMemoryMcp: 'off',
       agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },

@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createDaemonWithAdapters } from '../daemon/create-daemon';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import {
   resolveLocalAgentReleaseIdentity,
   type LocalAgentReleaseIdentity,
@@ -51,7 +51,7 @@ describe('LocalAgentReleaseIdentity', () => {
   it('copies and freezes the identity once at daemon construction', async () => {
     const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-release-store-'));
     const input: LocalAgentReleaseIdentity = { version: '1.2.3', buildId: 'build-a' };
-    const daemon = createDaemonWithAdapters(
+    const daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         productName: 'Release Test',
         productId: 'release-test',
@@ -70,7 +70,7 @@ describe('LocalAgentReleaseIdentity', () => {
   });
 
   it('rejects a missing identity at the runtime boundary for untyped JavaScript callers', async () => {
-    expect(() => createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       productName: 'Release Test',
       productId: 'release-test-missing',
       serverUrl: 'http://127.0.0.1:1',

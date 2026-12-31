@@ -12,12 +12,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectControlClient } from '../daemon/control-client';
 import { parseEnrollmentPairParams, type ControlStatusResult } from '../daemon/control-protocol';
-import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
 import { SqliteDeviceMemberStateStore } from '../daemon/device-member-state-store';
 import { InMemoryDeviceCredentialBackend, testDeviceMemberCustody } from '../../../platform/src/__tests__/fixtures/credential-backend';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const dirs: string[] = [];
 const daemons: Daemon[] = [];
@@ -41,7 +42,7 @@ async function setup() {
     serverUrl: server.url, storeDir: path.join(root, 'store'),
   };
   const daemon = (overrides = {}) => {
-    const created = createDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')], overrides);
+    const created = createTestDaemonWithAdapters(config, [new StubRuntimeAdapter('pi')], overrides);
     daemons.push(created);
     return created;
   };
@@ -203,7 +204,7 @@ describe('E2EE member enrollment (E2d-1)', () => {
   it('starts a service daemon whose member entries cannot be deleted after the pairing is saved (#861 L4)', async () => {
     const { custody, config } = await setup();
     custody.delete = async () => { throw new Error('provider unavailable'); };
-    const service = createDaemonWithAdapters({ ...config, serviceEnrollment: { enabled: true } }, [new StubRuntimeAdapter('pi')]);
+    const service = createTestDaemonWithAdapters({ ...config, serviceEnrollment: { enabled: true } }, [new StubRuntimeAdapter('pi')]);
     daemons.push(service);
     await service.start();
     const enrollment = await connectControlClient({ storeDir: config.storeDir, productId: config.productId });
