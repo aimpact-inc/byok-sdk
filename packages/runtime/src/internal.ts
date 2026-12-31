@@ -239,3 +239,14 @@ export { isLoopbackProviderUrl, modelApiUrl } from './url.js';
 export { compareCodeUnits } from './util/compare-code-units.js';
 export { pickPlainDataProperties, snapshotPlainData } from './util/plain-data.js';
 export { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from './util/rpc-frame.js';
+export {
+  INTERNAL_AUTH_RECEIPT,
+  accountUsageFromRuntimeAccountUsage,
+  adapterSessionToSession,
+  descriptorFromAdapterDescriptor,
+  failureClassFromTaskFailure,
+  foundFromDetectResult,
+  runtimeFromAdapter,
+  unavailableFromDetectResult,
+} from './runtime-bridge.js';
+export type { ReceiptVerdict, RuntimeFromAdapterOptions } from './runtime-bridge.js';

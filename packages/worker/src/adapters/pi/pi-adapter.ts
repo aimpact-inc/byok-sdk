@@ -14,6 +14,7 @@ import path, { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import type { ProviderProfileBinding } from '@byok-sdk/runtime';
 import {
+  type Runtime,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -23,6 +24,7 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import { runtimeFromAdapter } from '@byok-sdk/runtime/internal';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { clientPackageRoot, readClientPiRuntimePin } from './client-manifest.js';
 import { PI_VERSION_POLICY } from './pi-version.js';
@@ -167,6 +169,28 @@ export class PiAdapter implements RuntimeAdapter {
     validatePiByokLauncherConfig(options.byokLauncher);
     if (options.sdkHelperHost !== undefined) resolveSdkReservedHelperBin('pi-rpc', options.sdkHelperHost);
     brandInputPreparationCompiler(this, () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()));
+  }
+
+  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
+  toRuntime(): Runtime {
+    const durable = this.options.durableLane === true;
+    return runtimeFromAdapter(this, {
+      descriptorOverrides: {
+        toolGate: true,
+        providerKey: this.options.byokLauncher !== undefined,
+        instructions: true,
+        fileScope: true,
+        readOnly: !durable,
+        provider: this.options.byokLauncher !== undefined,
+        usagePerRequest: true,
+        subscription: false,
+        images: !durable,
+        skills: !durable,
+        search: false,
+        prepareInput: !durable,
+        onlyWithoutAsking: false,
+      },
+    });
   }
 
   async runtimeEnvironment(): Promise<RuntimeEnvironment> {

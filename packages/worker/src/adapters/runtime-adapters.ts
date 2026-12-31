@@ -1,7 +1,6 @@
 import { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
 import { isAbsolute } from 'node:path';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+import type { Runtime, RuntimeAdapter, RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import { foldNameAliases } from '@byok-sdk/platform/internal';
 import {
@@ -103,6 +102,16 @@ export function createRuntimeAdapters(config: RuntimeAdaptersConfig): RuntimeAda
   return buildRuntimeAdapters(config, resolvePiByokLauncher(config));
 }
 
+type RuntimeBridgeAdapter = RuntimeAdapter & { toRuntime(): Runtime };
+
+/**
+ * Builds Rust-aligned {@link Runtime} instances for the same configuration as
+ * {@link createRuntimeAdapters}.
+ */
+export function createRuntimes(config: RuntimeAdaptersConfig): Runtime[] {
+  return createRuntimeAdapters(config).map((adapter) => (adapter as RuntimeBridgeAdapter).toRuntime());
+}
+
 /**
  * The adapter set of a validated `DaemonConfig`: `createDaemon`, config check,
  * `byok-agent runtimes` and doctor build through it, and
@@ -118,6 +127,11 @@ export function buildRuntimeAdapters(config: DaemonRuntimeAdaptersConfig, piByok
     ? SDK_BUILT_RUNTIME_IDS.filter((id) => config.runtimeAllowlist?.includes(id))
     : DEFAULT_RUNTIME_IDS;
   return ids.map((id) => buildAdapter(id, config, piByokLauncher));
+}
+
+/** Builds Rust-aligned {@link Runtime} instances from a validated `DaemonConfig`. */
+export function buildRuntimes(config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Runtime[] {
+  return buildRuntimeAdapters(config, piByokLauncher).map((adapter) => (adapter as RuntimeBridgeAdapter).toRuntime());
 }
 
 /** Validates `piByokLauncher` and folds its `sessionDir`; the daemon and its retention build Pi from this one value. */

@@ -14,6 +14,7 @@ import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failur
 import type { AgentEvent, TaskFailure } from '@byok-sdk/runtime';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import {
+  type Runtime,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -23,7 +24,7 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
@@ -278,6 +279,27 @@ export class DshAdapter implements RuntimeAdapter {
     this.root = root;
     this.sandbox = sandbox;
     this.options = { ...options, model: Object.freeze({ ...options.model }) };
+  }
+
+  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
+  toRuntime(): Runtime {
+    return runtimeFromAdapter(this, {
+      descriptorOverrides: {
+        toolGate: false,
+        providerKey: true,
+        instructions: true,
+        fileScope: false,
+        readOnly: false,
+        provider: false,
+        usagePerRequest: false,
+        subscription: false,
+        images: false,
+        skills: false,
+        search: false,
+        prepareInput: false,
+        onlyWithoutAsking: false,
+      },
+    });
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {

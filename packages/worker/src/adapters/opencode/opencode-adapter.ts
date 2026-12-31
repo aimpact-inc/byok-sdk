@@ -11,6 +11,7 @@ import type { RuntimeInputOptions } from '@byok-sdk/runtime';
 import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
 import type { AcpRecord } from '../acp-types.js';
 import {
+  type Runtime,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -20,7 +21,7 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, isMcpHttpServerConfig, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
 import {
   resolveRuntimeVersionPolicy,
   runtimeVersionDetectionFields,
@@ -102,6 +103,27 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       ...(this.policy === undefined ? {} : { versionPolicy: this.policy }),
     });
   }
+  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
+  toRuntime(): Runtime {
+    return runtimeFromAdapter(this, {
+      descriptorOverrides: {
+        toolGate: false,
+        providerKey: false,
+        instructions: true,
+        fileScope: false,
+        readOnly: false,
+        provider: false,
+        usagePerRequest: false,
+        subscription: false,
+        images: false,
+        skills: false,
+        search: false,
+        prepareInput: false,
+        onlyWithoutAsking: true,
+      },
+    });
+  }
+
   runtimeEnvironment() { return buildRuntimeEnvironment(this.environment); }
 
   private async probe(signal?: AbortSignal): Promise<{ detected: RuntimeDetectResult; command?: string; version?: string }> {

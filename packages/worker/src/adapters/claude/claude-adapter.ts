@@ -30,6 +30,7 @@ import type { AgentEvent, HarnessSelection } from '@byok-sdk/runtime';
 import {
   type MessageDraftDelta,
   type PreparedRuntimeOperation,
+  type Runtime,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -45,6 +46,7 @@ import {
   PolicyUnsupportedError,
   SteerUnsupportedError,
   isMcpHttpServerConfig,
+  runtimeFromAdapter,
 } from '@byok-sdk/runtime/internal';
 import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
@@ -333,6 +335,28 @@ export class ClaudeAdapter implements RuntimeAdapter {
         ...(this.nativeOptions === undefined ? {} : { nativeInteractions: CLAUDE_NATIVE_INTERACTION_CAPABILITIES }),
       },
       ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),
+    });
+  }
+
+  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
+  toRuntime(): Runtime {
+    return runtimeFromAdapter(this, {
+      descriptorOverrides: {
+        toolGate: true,
+        providerKey: this.byok !== undefined,
+        instructions: true,
+        fileScope: false,
+        readOnly: true,
+        provider: false,
+        usagePerRequest: false,
+        subscription: true,
+        images: true,
+        skills: true,
+        search: false,
+        accounts: { configDirEnv: 'CLAUDE_CONFIG_DIR', usageProbe: true },
+        prepareInput: false,
+        onlyWithoutAsking: false,
+      },
     });
   }
 

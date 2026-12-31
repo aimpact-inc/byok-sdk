@@ -6,27 +6,45 @@
 // entry @byok-sdk/runtime
 //   AGENT_MEMORY_RECALL_TOOL_NAME -> dist/runtime-contract/agent-memory-manifest.d.ts
 //   AGENT_MEMORY_SAVE_TOOL_NAME -> dist/runtime-contract/agent-memory-manifest.d.ts
+//   AccountConfig -> dist/runtime.d.ts
+//   AccountCredits -> dist/runtime.d.ts
+//   AccountIdentity -> dist/runtime.d.ts
+//   AccountProbeConfig -> dist/runtime.d.ts
+//   AccountStatus -> dist/runtime.d.ts
+//   AccountUsage -> dist/runtime.d.ts
+//   AccountUsageScope -> dist/runtime.d.ts
+//   AccountUsageWindow -> dist/runtime.d.ts
 //   AgentEvent -> dist/runtime-contract/types.d.ts
 //   AgentMemoryOperation -> dist/runtime-contract/agent-memory-manifest.d.ts
 //   AgentRef -> dist/runtime-contract/types.d.ts
+//   CacheRetention -> dist/runtime.d.ts
 //   CodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
 //   CompilePreparedInputRequest -> dist/runtime-contract/prepared-input.d.ts
 //   CompiledPreparedInput -> dist/runtime-contract/prepared-input.d.ts
+//   Control -> dist/runtime.d.ts
+//   ControlError -> dist/runtime.d.ts
+//   ControlErrorCode -> dist/runtime.d.ts
 //   DaemonConfigInvalidError -> dist/runtime-contract/runtime-config.d.ts
 //   DaemonConfigIssue -> dist/runtime-contract/runtime-config.d.ts
 //   DaemonConfigIssueCode -> dist/runtime-contract/runtime-config.d.ts
 //   DaemonPiRuntimeConfig -> dist/runtime-contract/runtime-config.d.ts
 //   DaemonRuntimesConfig -> dist/runtime-contract/runtime-config.d.ts
 //   DefaultModelSelectionMode -> dist/runtime-contract/types.d.ts
+//   Descriptor -> dist/runtime.d.ts
+//   DiscoveredModel -> dist/runtime.d.ts
 //   DshModelSelection -> dist/runtime-contract/runtime-config.d.ts
 //   DshSandboxMode -> dist/runtime-contract/runtime-config.d.ts
 //   DurableLifecycle -> dist/types.d.ts
+//   Event -> dist/runtime.d.ts
 //   ExactProviderProfileBinding -> dist/provider-profile-binding.d.ts
 //   ExecutionScratch -> dist/runtime-contract/types.d.ts
 //   ExecutionTarget -> dist/runtime-contract/types.d.ts
+//   FailureClass -> dist/runtime.d.ts
+//   FileRoot -> dist/runtime.d.ts
 //   FileScopeGrant -> dist/file-scope-types.d.ts
 //   FileScopeIdentity -> dist/file-scope-types.d.ts
 //   FileScopeRootGrant -> dist/file-scope-types.d.ts
+//   Found -> dist/runtime.d.ts
 //   GRANTABLE_MCP_SERVER_NAME -> dist/mcp/observation.d.ts
 //   GRANTABLE_TOOL_NAME -> dist/mcp/observation.d.ts
 //   HARNESS_TODO_TOOLS -> dist/runtime-contract/types.d.ts
@@ -57,12 +75,15 @@
 //   InputPreparationSourceAuthorityOutcomeV1 -> dist/input-preparation.d.ts
 //   InputPreparationSourceAuthorityRequestV1 -> dist/input-preparation.d.ts
 //   InputPreparationToolV1 -> dist/input-preparation.d.ts
+//   Launch -> dist/runtime.d.ts
+//   MAX_TOOL_TEXT -> dist/runtime.d.ts
 //   MCP_MAX_FRAME_BYTES -> dist/mcp/frame-limit.d.ts
 //   MODEL_PROVIDER_ADAPTERS -> dist/provider-profile.d.ts
 //   MODEL_PROVIDER_KINDS -> dist/provider-profile.d.ts
 //   MODEL_PROVIDER_VENDOR_IDS -> dist/provider-profile.d.ts
 //   McpHttpServerConfig -> dist/types.d.ts
 //   McpRemoteClient -> dist/types.d.ts
+//   McpServer -> dist/runtime.d.ts
 //   McpServerConfig -> dist/types.d.ts
 //   McpServerObservation -> dist/mcp/observation.d.ts
 //   McpServerSpec -> dist/runtime-contract/mcp-types.d.ts
@@ -103,6 +124,8 @@
 //   NativeInteractionResponse -> dist/native-interactions.d.ts
 //   NativeQuestion -> dist/native-interactions.d.ts
 //   NativeQuestionAnswer -> dist/native-interactions.d.ts
+//   OpenError -> dist/runtime.d.ts
+//   OpenErrorKind -> dist/runtime.d.ts
 //   PI_COMPAT_KEYS_BY_API -> dist/pi-model-config.d.ts
 //   PI_MEMORY_LANE -> dist/adapters/pi/memory-lane-contract.d.ts
 //   PI_MODEL_APIS -> dist/pi-model-config.d.ts
@@ -120,17 +143,25 @@
 //   PiModelConfigSchema -> dist/pi-model-config.d.ts
 //   PiRuntimeConfig -> dist/runtime-contract/runtime-config.d.ts
 //   PiThinkingLevel -> dist/pi-model-config.d.ts
+//   PrepareInput -> dist/runtime.d.ts
 //   PreparedAgentMemoryMode -> dist/runtime-contract/types.d.ts
 //   PreparedAgentMemoryState -> dist/agent-memory/prepared-agent-memory.d.ts
+//   PreparedHistoryMessage -> dist/runtime.d.ts
+//   PreparedLaunch -> dist/runtime.d.ts
+//   PreparedOutput -> dist/runtime.d.ts
 //   PreparedPiBindingV1 -> dist/runtime-contract/prepared-input.d.ts
 //   PreparedPiInputV1 -> dist/runtime-contract/prepared-input.d.ts
 //   PreparedPiProviderRequestV1 -> dist/runtime-contract/prepared-input.d.ts
 //   PreparedPiToolManifestV1 -> dist/runtime-contract/prepared-input.d.ts
 //   PreparedRequestOptionsV1 -> dist/runtime-contract/prepared-input.d.ts
+//   PreparedRole -> dist/runtime.d.ts
 //   PreparedRuntimeOperation -> dist/types.d.ts
 //   PreparedTranscriptV1 -> dist/runtime-contract/prepared-input.d.ts
 //   ProjectedSkill -> dist/types.d.ts
+//   Protocol -> dist/runtime.d.ts
+//   Provider -> dist/runtime.d.ts
 //   ProviderAuthMode -> dist/provider-profile.d.ts
+//   ProviderKey -> dist/runtime.d.ts
 //   ProviderModelCapability -> dist/provider-profile.d.ts
 //   ProviderModelCapabilitySchema -> dist/provider-profile.d.ts
 //   ProviderProfileBinding -> dist/runtime-contract/types.d.ts
@@ -141,6 +172,7 @@
 //   RUNTIME_IDS -> dist/runtime-contract/types.d.ts
 //   RUNTIME_QUOTA_SCOPES -> dist/runtime-contract/types.d.ts
 //   RUNTIME_UNAVAILABLE_CAUSES -> dist/runtime-contract/types.d.ts
+//   Runtime -> dist/runtime.d.ts
 //   RuntimeAccountUsage -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeAccountUsageOptions -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeAccountUsageUnsupportedReason -> dist/runtime/runtime-reader-types.d.ts
@@ -194,11 +226,14 @@
 //   ServiceEnvironmentUnavailableCode -> dist/service-environment-unavailable.d.ts
 //   Session -> dist/types.d.ts
 //   SessionEvidence -> dist/types.d.ts
+//   SessionRef -> dist/runtime.d.ts
+//   Skill -> dist/runtime.d.ts
 //   SkillEntryStatus -> dist/types.d.ts
 //   SkillId -> dist/runtime-contract/types.d.ts
 //   SkillRegistryStatus -> dist/types.d.ts
 //   SkillReloadReceipt -> dist/types.d.ts
 //   SkillSource -> dist/types.d.ts
+//   StillRunning -> dist/runtime.d.ts
 //   TaskDeclineCode -> dist/runtime-contract/types.d.ts
 //   TaskFailure -> dist/runtime-contract/types.d.ts
 //   TerminalProjectionSelection -> dist/runtime-contract/types.d.ts
@@ -210,9 +245,24 @@
 //   ToolAuthorizationVerdict -> dist/tool-authorization.d.ts
 //   ToolCall -> dist/tool-authorization.d.ts
 //   ToolFileAccess -> dist/tool-authorization.d.ts
+//   ToolGate -> dist/runtime.d.ts
 //   ToolReminder -> dist/tool-authorization.d.ts
 //   ToolRiskReason -> dist/tool-authorization.d.ts
+//   ToolText -> dist/runtime.d.ts
+//   TurnEnd -> dist/runtime.d.ts
+//   Unavailable -> dist/runtime.d.ts
+//   UnavailableCause -> dist/runtime.d.ts
+//   UserInput -> dist/runtime.d.ts
+//   Verdict -> dist/runtime.d.ts
+//   WITHOUT_ASKING -> dist/runtime.d.ts
+//   applyAccountEnv -> dist/runtime.d.ts
 //   assertCodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
+//   boundToolText -> dist/runtime.d.ts
+//   checkLaunch -> dist/runtime.d.ts
+//   checkProviderCaCert -> dist/runtime.d.ts
+//   checkProviderHeaders -> dist/runtime.d.ts
+//   checkProviderSecrets -> dist/runtime.d.ts
+//   checkProviderTemperature -> dist/runtime.d.ts
 //   delegateAdmissionDetection -> dist/runtime-detection.d.ts
 //   exactProviderProfileBinding -> dist/provider-profile-binding.d.ts
 //   freezeRuntimeAdapterDescriptor -> dist/types.d.ts
@@ -220,10 +270,13 @@
 //   isRuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
 //   normalizeProviderUrl -> dist/url.d.ts
 //   observeRuntimeDetection -> dist/runtime-detection.d.ts
+//   open -> dist/runtime.d.ts
 //   parseModelProviderProfile -> dist/provider-profile.d.ts
 //   piClampThinkingLevel -> dist/pi-model-config.d.ts
 //   piSupportedThinkingLevels -> dist/pi-model-config.d.ts
+//   probe -> dist/runtime.d.ts
 //   projectRuntimeObservation -> dist/runtime-detection.d.ts
+//   sameAccount -> dist/runtime.d.ts
 //   sealRuntimeOperationManifest -> dist/types.d.ts
 //   validateInputPreparationLimits -> dist/input-preparation.d.ts
 // entry @byok-sdk/runtime/provider-profile
@@ -364,6 +417,8 @@ export type { HostMcpToolRule, ToolAuthorizationDecision, ToolAuthorizationGate,
 export { RUNTIME_DETECTION_FAILURE_KINDS, freezeRuntimeAdapterDescriptor, sealRuntimeOperationManifest, } from './types.js';
 export type { DurableLifecycle, HostReservedToolsetConfig, HostReservedToolsetServerConfig, McpHttpServerConfig, McpRemoteClient, McpServerConfig, McpStdioServerConfig, McpToolsetConfig, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetRegistryStatus, McpToolsetReloadReceipt, McpToolsetStatus, McpToolsetToolObservation, MessageDraftDelta, NativeArtifactHost, PreparedRuntimeOperation, ProjectedSkill, RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult, RuntimeAdapterPreparedOperation, RuntimeAdapterRejectedOperation, RuntimeCapabilities, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeInputImage, RuntimeInputOptions, RuntimeLaunchResources, RuntimeOperationInstructionStartInput, RuntimeOperationManifest, RuntimeOperationStartInput, RuntimePreparedLaunchV1, RuntimeSessionLease, RuntimeTaskInput, RuntimeVersionPolicy, RuntimeVersionVerdict, Session, SessionEvidence, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, SkillSource, } from './types.js';
 export { normalizeProviderUrl } from './url.js';
+export { ControlError, MAX_TOOL_TEXT, OpenError, ProviderKey, StillRunning, WITHOUT_ASKING, applyAccountEnv, boundToolText, checkLaunch, checkProviderCaCert, checkProviderHeaders, checkProviderSecrets, checkProviderTemperature, open, probe, sameAccount, } from './runtime.js';
+export type { AccountConfig, AccountCredits, AccountIdentity, AccountProbeConfig, AccountStatus, AccountUsage, AccountUsageScope, AccountUsageWindow, CacheRetention, Control, ControlErrorCode, Descriptor, DiscoveredModel, Event, FailureClass, FileRoot, Found, Launch, McpServer, OpenErrorKind, PrepareInput, PreparedHistoryMessage, PreparedLaunch, PreparedOutput, PreparedRole, Protocol, Provider, Runtime, SessionRef, Skill, ToolGate, ToolText, TurnEnd, Unavailable, UnavailableCause, UserInput, Verdict, } from './runtime.js';
 // ==== @byok-sdk/runtime dist/input-preparation.d.ts ====
 import { type PreparedAgentMemoryMode } from './runtime-contract/types.js';
 export interface InputPreparationScopeClaimV1 {
@@ -1437,6 +1492,364 @@ export declare class RuntimeStartupDisposalFailure extends Error {
     constructor(retryDisposal: () => Promise<void>, options?: ErrorOptions);
 }
 export declare function isRuntimeStartupDisposalFailure(value: unknown): value is RuntimeStartupDisposalFailure;
+// ==== @byok-sdk/runtime dist/runtime.d.ts ====
+import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from './types.js';
+export declare const WITHOUT_ASKING: 'without_asking';
+export declare const MAX_TOOL_TEXT: number;
+// support
+declare const NODE_INSPECT_CUSTOM: unique symbol;
+export interface AccountConfig {
+    readonly configDirEnv: string;
+    readonly keychainServicePrefix?: string;
+    readonly loginArgs?: readonly string[];
+    readonly loginOrigins?: readonly string[];
+    readonly usageProbe?: boolean;
+}
+export declare function applyAccountEnv(config: AccountConfig, env: Readonly<Record<string, string>>, configDir: string): Record<string, string>;
+export interface AccountIdentity {
+    readonly email?: string;
+    readonly organization?: string;
+    readonly organizationName?: string;
+    readonly plan?: string;
+}
+export declare function sameAccount(a: AccountIdentity, b: AccountIdentity): boolean;
+export type AccountStatus = {
+    readonly kind: 'signed_in';
+    readonly subscription: boolean;
+    readonly identity?: AccountIdentity;
+} | {
+    readonly kind: 'signed_out';
+    readonly reason?: string;
+} | {
+    readonly kind: 'unknown';
+    readonly reason?: string;
+};
+export type AccountUsageScope = {
+    readonly kind: 'account';
+} | {
+    readonly kind: 'model';
+    readonly name: string;
+} | {
+    readonly kind: 'models';
+    readonly name: string;
+};
+export interface AccountUsageWindow {
+    readonly label: string;
+    readonly usedRatio: number;
+    readonly resetsAt?: string;
+    readonly id?: string;
+    readonly durationMs?: number;
+    readonly scope?: AccountUsageScope;
+}
+export interface AccountCredits {
+    readonly available: boolean;
+    readonly unlimited?: boolean;
+    readonly balance?: string;
+}
+export type AccountUsage = {
+    readonly kind: 'available';
+    readonly plan?: string;
+    readonly email?: string;
+    readonly displayName?: string;
+    readonly rateLimited: boolean;
+    readonly windows: readonly AccountUsageWindow[];
+    readonly credits?: AccountCredits;
+} | {
+    readonly kind: 'reauth_required';
+    readonly reason?: string;
+} | {
+    readonly kind: 'unavailable';
+    readonly reason: string;
+} | {
+    readonly kind: 'unsupported';
+    readonly reason: string;
+};
+export interface AccountProbeConfig {
+    readonly configDir?: string;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly signal?: AbortSignal;
+}
+export interface Descriptor {
+    readonly id: string;
+    readonly steer: boolean;
+    readonly resume: boolean;
+    readonly mcpServers: boolean;
+    readonly toolGate: boolean;
+    readonly providerKey: boolean;
+    readonly effort: boolean;
+    readonly instructions: boolean;
+    readonly fileScope: boolean;
+    readonly readOnly: boolean;
+    readonly provider: boolean;
+    readonly usagePerRequest: boolean;
+    readonly subscription: boolean;
+    readonly images: boolean;
+    readonly skills: boolean;
+    readonly search: boolean;
+    readonly accounts?: AccountConfig;
+    readonly prepareInput: boolean;
+    readonly onlyWithoutAsking: boolean;
+}
+export type PreparedRole = 'user' | 'assistant';
+export interface PreparedHistoryMessage {
+    readonly role: PreparedRole;
+    readonly text: string;
+}
+export interface PreparedLaunch {
+    readonly sessionId: string;
+    readonly history: readonly PreparedHistoryMessage[];
+    readonly expectedRequestBodySha256: string;
+    readonly hideBuiltInTools: boolean;
+}
+export interface PrepareInput {
+    readonly effort?: string;
+    readonly cwd: string;
+    readonly scratch: string;
+    readonly records: string;
+    readonly env: Readonly<Record<string, string>>;
+    readonly executable?: string;
+    readonly instructions?: string;
+    readonly provider: Provider;
+    readonly mcpServers: readonly McpServer[];
+    readonly images: boolean;
+    readonly sessionId: string;
+    readonly history: readonly PreparedHistoryMessage[];
+    readonly prompt: string;
+    readonly hideBuiltInTools: boolean;
+}
+export interface PreparedOutput {
+    readonly runtimeName: string;
+    readonly runtimeVersion: string;
+    readonly runtimeCommit: string;
+    readonly bodySha256: string;
+    readonly bodyBytes: number;
+    readonly toolDefinitionsJson: string;
+    readonly toolNames: readonly string[];
+}
+export interface Skill {
+    readonly id: string;
+    readonly name: string;
+    readonly description?: string;
+    readonly dir: string;
+}
+export interface FileRoot {
+    readonly path: string;
+    readonly writable: boolean;
+}
+export type CacheRetention = 'short' | 'long' | 'off';
+export type Protocol = 'openai-chat' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai';
+export interface DiscoveredModel {
+    readonly id: string;
+    readonly name?: string;
+    readonly contextWindow?: number;
+    readonly maxTokens?: number;
+    readonly supportsTools?: boolean;
+    readonly inputModalities?: readonly string[];
+    readonly supportsReasoning?: boolean;
+    readonly nativeApis?: readonly Protocol[];
+    readonly recommended?: Protocol;
+}
+export interface Provider {
+    readonly protocol: Protocol;
+    readonly vendor?: string;
+    readonly plan?: string;
+    readonly baseUrl: string;
+    readonly model: string;
+    readonly contextTokens: number;
+    readonly outputTokens: number;
+    readonly cacheRetention?: CacheRetention;
+    readonly temperature?: number;
+    readonly allowLanHttp?: boolean;
+    readonly caCertPath?: string;
+    readonly headers?: Readonly<Record<string, string>>;
+}
+export declare function checkProviderTemperature(provider: Pick<Provider, 'temperature'>): string | undefined;
+export declare function checkProviderCaCert(provider: Pick<Provider, 'caCertPath'>): string | undefined;
+export declare function checkProviderSecrets(provider: Pick<Provider, 'headers'>, secrets: Iterable<string>): string | undefined;
+export declare function checkProviderHeaders(provider: Pick<Provider, 'headers'>, key?: ProviderKey): string | undefined;
+export type SessionRef = string;
+export interface UserInput {
+    readonly text: string;
+    readonly images: readonly string[];
+}
+export interface McpServer {
+    readonly name: string;
+    readonly url: string;
+}
+export declare class ProviderKey {
+    #private;
+    constructor(secret: string);
+    expose(): string;
+    toJSON(): string;
+    toString(): string;
+    [NODE_INSPECT_CUSTOM](): string;
+}
+// support
+export interface ToolCall {
+    readonly name: string;
+    readonly arguments: string;
+}
+export type Verdict = {
+    readonly kind: 'allow';
+} | {
+    readonly kind: 'deny';
+    readonly reason: string;
+};
+export interface ToolGate {
+    authorize(call: ToolCall): Promise<Verdict>;
+}
+export type ToolText = {
+    readonly kind: 'whole';
+    readonly text: string;
+} | {
+    readonly kind: 'cut';
+    readonly head: string;
+    readonly tail: string;
+    readonly total: number;
+};
+export declare function boundToolText(text: string): ToolText;
+export type FailureClass = {
+    readonly kind: 'auth';
+} | {
+    readonly kind: 'quota';
+    readonly resetsAt?: string;
+} | {
+    readonly kind: 'rate_limited';
+} | {
+    readonly kind: 'billing';
+} | {
+    readonly kind: 'model_unavailable';
+} | {
+    readonly kind: 'input_too_large';
+} | {
+    readonly kind: 'invalid_request';
+} | {
+    readonly kind: 'overloaded';
+} | {
+    readonly kind: 'provider';
+} | {
+    readonly kind: 'runtime_exited';
+} | {
+    readonly kind: 'limit_reached';
+} | {
+    readonly kind: 'output_schema';
+} | {
+    readonly kind: 'unknown';
+};
+export type TurnEnd = {
+    readonly kind: 'completed';
+} | {
+    readonly kind: 'interrupted';
+} | {
+    readonly kind: 'failed';
+    readonly message: string;
+    readonly class: FailureClass;
+};
+export type Event = {
+    readonly kind: 'text';
+    readonly delta: string;
+} | {
+    readonly kind: 'tool_started';
+    readonly call: string;
+    readonly name: string;
+    readonly input?: ToolText;
+} | {
+    readonly kind: 'tool_ended';
+    readonly call: string;
+    readonly failed: boolean;
+    readonly output?: ToolText;
+} | {
+    readonly kind: 'usage';
+    readonly inputTokens?: number;
+    readonly outputTokens?: number;
+    readonly cacheReadTokens?: number;
+    readonly cacheWriteTokens?: number;
+} | {
+    readonly kind: 'turn_ended';
+    readonly end: TurnEnd;
+};
+export type UnavailableCause = 'not_installed' | 'not_executable' | 'too_old' | 'timed_out' | 'unrecognized';
+export interface Unavailable {
+    readonly cause: UnavailableCause;
+    readonly reason: string;
+}
+export declare class StillRunning extends Error {
+    constructor(message: string, options?: ErrorOptions);
+}
+export type OpenErrorKind = 'unsupported' | 'missing' | 'not_resumable' | 'unavailable' | 'failed' | 'still_running';
+export declare class OpenError extends Error {
+    readonly kind: OpenErrorKind;
+    readonly detail: string;
+    readonly unavailable?: Unavailable;
+    readonly stillRunning?: StillRunning;
+    constructor(kind: OpenErrorKind, detail: string, extra?: {
+        readonly unavailable?: Unavailable;
+        readonly stillRunning?: StillRunning;
+        readonly cause?: unknown;
+    });
+    static unsupported(option: string): OpenError;
+    static missing(option: string): OpenError;
+    static notResumable(reason: string): OpenError;
+    static unavailable(cause: UnavailableCause, reason: string): OpenError;
+    static failed(reason: string, cause?: unknown): OpenError;
+    static fromStillRunning(error: StillRunning): OpenError;
+}
+export type ControlErrorCode = 'not_running' | 'busy' | 'closed' | 'unsupported' | 'too_long';
+export declare class ControlError extends Error {
+    readonly code: ControlErrorCode;
+    constructor(code: ControlErrorCode, message?: string);
+}
+export interface Found {
+    readonly executable: string;
+    readonly version?: string;
+}
+export interface Launch {
+    readonly cwd: string;
+    readonly scratch: string;
+    readonly state: string;
+    readonly env: Readonly<Record<string, string>>;
+    readonly executable?: string;
+    readonly model?: string;
+    readonly effort?: string;
+    readonly instructions?: string;
+    readonly provider?: Provider;
+    readonly subscription: boolean;
+    readonly resume?: SessionRef;
+    readonly providerKey?: ProviderKey;
+    readonly mcpServers: readonly McpServer[];
+    readonly toolGate?: ToolGate;
+    readonly fileScope?: readonly FileRoot[];
+    readonly readOnly: boolean;
+    readonly withoutAsking: boolean;
+    readonly images: boolean;
+    readonly skills: readonly Skill[];
+    readonly prepared?: PreparedLaunch;
+    readonly signal?: AbortSignal;
+}
+export interface Control {
+    sessionRef(): SessionRef;
+    prompt(input: UserInput): Promise<void>;
+    steer(input: UserInput): Promise<void>;
+    followUp(input: UserInput): Promise<void>;
+    interrupt(): Promise<void>;
+    close(): Promise<void>;
+}
+// support
+export type Session = {
+    readonly control: Control;
+    readonly events: AsyncIterable<Event>;
+};
+export interface Runtime {
+    descriptor(): Descriptor;
+    probe(launch: Launch): Promise<Found>;
+    prepare?(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    start(launch: Launch, signal?: AbortSignal): Promise<Session>;
+    accountStatus?(config?: AccountProbeConfig): Promise<AccountStatus>;
+    accountUsage?(config?: AccountProbeConfig): Promise<AccountUsage>;
+}
+export declare function checkLaunch(can: Descriptor, launch: Launch): void;
+export declare function open(runtime: Runtime, launch: Launch): Promise<Session>;
+export declare function probe(runtime: Runtime, launch: Launch): Promise<Found>;
 // ==== @byok-sdk/runtime dist/runtime/runtime-reader-types.d.ts ====
 export interface RuntimeReadOptions {
     readonly signal?: AbortSignal;

@@ -48,7 +48,7 @@
 //   DeviceRootOpenOptions -> dist/homes.d.ts
 //   DeviceRootRecoverOptions -> dist/homes.d.ts
 //   DeviceStore -> dist/daemon/store.d.ts
-//   DiscoveredModel -> dist/model-discovery.d.ts
+//   DiscoveredModel -> @byok-sdk/runtime#DiscoveredModel
 //   EmbeddedPairingError -> dist/daemon/daemon-errors.d.ts
 //   GatePermission -> dist/gateway.d.ts
 //   Gateway -> dist/gateway.d.ts
@@ -3546,16 +3546,13 @@ export interface McpLoopbackGateway {
 export declare function startMcpLoopbackGateway(options: McpLoopbackGatewayOptions): Promise<McpLoopbackGateway>;
 // ==== @byok-sdk/device dist/model-discovery.d.ts ====
 import { type ProviderFetch } from './http.js';
-import type { ProviderAuthMode } from '@byok-sdk/runtime';
+import type { DiscoveredModel, ProviderAuthMode } from '@byok-sdk/runtime';
+export type { DiscoveredModel };
 // support
 export interface ModelDiscoveryConnection {
     adapter: 'openai_compatible' | 'anthropic';
     auth_mode: ProviderAuthMode;
     base_url: string;
-}
-export interface DiscoveredModel {
-    id: string;
-    name: string;
 }
 export declare function discoverProviderModels(connection: ModelDiscoveryConnection, secret: string | undefined, fetchImpl?: ProviderFetch): Promise<DiscoveredModel[]>;
 // ==== @byok-sdk/device dist/openai-client.d.ts ====

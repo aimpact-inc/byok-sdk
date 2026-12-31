@@ -1,8 +1,10 @@
 import { ByokKeysError } from '@byok-sdk/platform';
 import { providerHeaders, requiredProviderSecret } from './headers.js';
 import { fetchWithProviderGuards, isProviderTransportError, objectValue, parseBoundedJsonResponseWithReadError, PROVIDER_TIMEOUT_MS, type ProviderFetch } from './http.js';
-import type { ProviderAuthMode } from '@byok-sdk/runtime';
+import type { DiscoveredModel, Protocol, ProviderAuthMode } from '@byok-sdk/runtime';
 import { normalizeProviderUrl } from '@byok-sdk/runtime';
+
+export type { DiscoveredModel };
 
 export interface ModelDiscoveryConnection {
   adapter: 'openai_compatible' | 'anthropic';
@@ -10,7 +12,53 @@ export interface ModelDiscoveryConnection {
   base_url: string;
 }
 
-export interface DiscoveredModel { id: string; name: string }
+const KNOWN_PROTOCOLS = new Set<Protocol>([
+  'openai-chat',
+  'openai-responses',
+  'anthropic-messages',
+  'google-generative-ai',
+]);
+
+function optionalPositiveInt(record: Record<string, unknown>, ...keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
+  }
+  return undefined;
+}
+
+function optionalBoolean(record: Record<string, unknown>, ...keys: string[]): boolean | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'boolean') return value;
+  }
+  return undefined;
+}
+
+function optionalProtocol(value: unknown): Protocol | undefined {
+  return typeof value === 'string' && KNOWN_PROTOCOLS.has(value as Protocol) ? (value as Protocol) : undefined;
+}
+
+function optionalProtocolList(record: Record<string, unknown>, ...keys: string[]): Protocol[] | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (Array.isArray(value)) {
+      const parsed = value.map(optionalProtocol).filter((item): item is Protocol => item !== undefined);
+      if (parsed.length > 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function optionalStringList(record: Record<string, unknown>, ...keys: string[]): string[] | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (Array.isArray(value) && value.every((item): item is string => typeof item === 'string')) {
+      return value;
+    }
+  }
+  return undefined;
+}
 
 const MAX_MODELS = 2_000;
 const MAX_PAGES = 20;
@@ -66,7 +114,24 @@ export async function discoverProviderModels(
       }
       const id = model.id.trim();
       const label = typeof model.display_name === 'string' ? model.display_name : model.name;
-      models.set(id, { id, name: typeof label === 'string' && label.length <= 256 ? label : id });
+      const contextWindow = optionalPositiveInt(model, 'contextWindow', 'context_window');
+      const maxTokens = optionalPositiveInt(model, 'maxTokens', 'max_tokens');
+      const supportsTools = optionalBoolean(model, 'supportsTools', 'supports_tools');
+      const inputModalities = optionalStringList(model, 'inputModalities', 'input_modalities');
+      const supportsReasoning = optionalBoolean(model, 'supportsReasoning', 'supports_reasoning');
+      const nativeApis = optionalProtocolList(model, 'nativeApis', 'native_apis');
+      const recommended = optionalProtocol(model.recommended);
+      models.set(id, {
+        id,
+        name: typeof label === 'string' && label.length <= 256 ? label : id,
+        ...(contextWindow === undefined ? {} : { contextWindow }),
+        ...(maxTokens === undefined ? {} : { maxTokens }),
+        ...(supportsTools === undefined ? {} : { supportsTools }),
+        ...(inputModalities === undefined ? {} : { inputModalities }),
+        ...(supportsReasoning === undefined ? {} : { supportsReasoning }),
+        ...(nativeApis === undefined ? {} : { nativeApis }),
+        ...(recommended === undefined ? {} : { recommended }),
+      });
       if (models.size > MAX_MODELS) throw new ByokKeysError('MODEL_LIST_INVALID_RESPONSE', 'Model list is too large');
     }
     if (connection.adapter === 'openai_compatible' || payload.has_more !== true) {

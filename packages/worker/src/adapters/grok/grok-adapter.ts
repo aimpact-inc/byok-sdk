@@ -22,6 +22,7 @@ import type { ExecutionScratch } from '@byok-sdk/platform';
 import { HELD_LOGIN_RESOLUTION, heldLogins } from './held-login.js';
 import {
   type MessageDraftDelta,
+  type Runtime,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult,
@@ -31,7 +32,7 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, SteerUnsupportedError, runtimeFromAdapter } from '@byok-sdk/runtime/internal';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
@@ -222,6 +223,28 @@ export class GrokAdapter implements RuntimeAdapter {
       throw new TypeError('GrokAdapterOptions.agentUserContext must be inherit or excluded');
     this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(GROK_VERSION_POLICY, options.versionPolicy);
     this.options = { ...options };
+  }
+
+  /** Returns this adapter as a Rust-aligned {@link Runtime} with flat {@link Descriptor}. */
+  toRuntime(): Runtime {
+    return runtimeFromAdapter(this, {
+      descriptorOverrides: {
+        toolGate: false,
+        providerKey: false,
+        instructions: true,
+        fileScope: false,
+        readOnly: false,
+        provider: false,
+        usagePerRequest: false,
+        subscription: false,
+        images: false,
+        skills: false,
+        search: false,
+        prepareInput: false,
+        // TS keeps true because `--permission-mode dontAsk` does not hold in `grok agent stdio`.
+        onlyWithoutAsking: true,
+      },
+    });
   }
 
   runtimeEnvironment(): Promise<RuntimeEnvironment> {
