@@ -97,17 +97,6 @@ export function dependencyLockImpact(before, after, { cwd, admitted = [] }) {
     }
     if (fields.some(field => !isDeepStrictEqual(before.workspaces[dir]?.[field] ?? {}, record[field] ?? {}))) roots.add(dir);
     const old = structuredClone(before.workspaces[dir]), next = structuredClone(record);
-    // Match the removed MCP hub bin in both the lockfile and package manifest.
-    if (dir === 'packages/device' && old.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
-      && !Object.hasOwn(next.bin ?? {}, 'byok-mcp-hub') && !Object.hasOwn(manifest.bin ?? {}, 'byok-mcp-hub')) {
-      delete old.bin['byok-mcp-hub'];
-      roots.add(dir);
-    }
-    // #3612: only the removal of all peers of K8, which were optional, may change this metadata. Remove it once the base has it.
-    if (dir === 'packages/bot-collaboration' && next.peerDependencies === undefined && next.optionalPeers === undefined
-      && isDeepStrictEqual(old.optionalPeers, Object.keys(old.peerDependencies ?? {}).sort())) {
-      delete old.optionalPeers;
-    }
     for (const value of [old, next]) { delete value.version; for (const field of fields) delete value[field]; }
     if (!isDeepStrictEqual(old, next)) fail('lock workspace changes more than dependency fields');
   }

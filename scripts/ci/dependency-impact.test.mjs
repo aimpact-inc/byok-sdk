@@ -79,58 +79,6 @@ test('unrelated manifest edits and lock mismatches are not hidden by a version u
   assert.throws(() => selectImpact(['bun.lock'], f), /differs from manifest/);
 });
 
-test('#3612: only K8 may drop optionalPeers, and only with all of its peers', t => {
-  const f = fixture(t), dir = 'packages/bot-collaboration';
-  const manifest = { name: '@byok-sdk/bot-collaboration', version: '0.57.1', devDependencies: { vitest: '5.1.0' } };
-  f.write(`${dir}/package.json`, manifest);
-  f.lock.packages.vitest = ['vitest@5.1.0', '', {}]; f.lock.packages.hono = ['hono@1.0.0', '', {}];
-  f.lock.workspaces[dir] = { ...manifest, peerDependencies: { hono: '1.0.0', vitest: '5.1.0' }, optionalPeers: ['hono', 'vitest'] };
-  const next = structuredClone(f.lock);
-  next.workspaces[dir] = manifest;
-  const check = (before, after) => dependencyLockImpact(structuredClone(before), structuredClone(after), { cwd: f.cwd });
-  assert.doesNotThrow(() => check(f.lock, next));
-  for (const change of [
-    lock => { lock.workspaces[dir].optionalPeers = ['hono']; },
-    lock => { lock.workspaces[dir].optionalPeers = []; },
-    lock => { lock.workspaces[dir].other = true; },
-    lock => { lock.workspaces['packages/device'].optionalPeers = ['other']; },
-  ]) {
-    const altered = structuredClone(next); change(altered);
-    assert.throws(() => check(f.lock, altered), /lock workspace changes more than dependency fields/);
-  }
-  const partly = structuredClone(f.lock); partly.workspaces[dir].optionalPeers = ['hono'];
-  assert.throws(() => check(partly, next), /lock workspace changes more than dependency fields/);
-  const otherBefore = structuredClone(f.lock);
-  otherBefore.workspaces['packages/device'].optionalPeers = ['vitest'];
-  assert.throws(() => check(otherBefore, next), /lock workspace changes more than dependency fields/);
-});
-
-test('#3502: only the matching client MCP hub bin removal is admitted', t => {
-  const f = fixture(t), dir = 'packages/device', name = 'byok-mcp-hub';
-  const kept = { existing: './dist/existing.js' };
-  f.lock.workspaces[dir] = { ...f.client, bin: { ...kept, [name]: './dist/bin/byok-mcp-hub.js' } };
-  f.client.bin = kept;
-  f.write(`${dir}/package.json`, f.client);
-  const next = structuredClone(f.lock);
-  next.workspaces[dir].bin = { ...kept };
-  const check = (before, after) => dependencyLockImpact(structuredClone(before), structuredClone(after), { cwd: f.cwd });
-  assert.doesNotThrow(() => check(f.lock, next));
-  for (const change of [
-    lock => { lock.workspaces[dir].bin[name] = './dist/other.js'; },
-    lock => { lock.workspaces[dir].bin.existing = './dist/other.js'; },
-    lock => { lock.workspaces[dir].bin.extra = './dist/extra.js'; },
-    lock => { lock.workspaces[dir].other = true; },
-  ]) {
-    const altered = structuredClone(next); change(altered);
-    assert.throws(() => check(f.lock, altered), /lock workspace changes more than dependency fields/);
-  }
-  const otherTarget = structuredClone(f.lock);
-  otherTarget.workspaces[dir].bin[name] = './dist/old.js';
-  assert.throws(() => check(otherTarget, next), /lock workspace changes more than dependency fields/);
-  f.write(`${dir}/package.json`, { ...f.client, bin: f.lock.workspaces[dir].bin });
-  assert.throws(() => check(f.lock, next), /lock workspace changes more than dependency fields/);
-});
-
 test('an orphan lock row is rejected even beside a valid transitive upgrade', t => {
   const f = fixture(t);
   f.lock.packages.nested[0] = 'nested@1.0.1';

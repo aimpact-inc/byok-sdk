@@ -38,7 +38,7 @@ appliesTo:
 | 决定 | 现在 | 依据 |
 | --- | --- | --- |
 | 时间由调用方给，等待用时长表示 | Host 的 `Runs` 已经这样做：改变状态的步骤由调用方给时间，等待、重试和保留期是时长。`App` 用组装时给的时钟。设备端还有很多代码自己读系统时间 | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
-| 技能和 MCP 网关的机制归 SDK，领域内容归插件 | 机制已经在 SDK；报告布局和 `cloudflareCli` 还在协议包和设备端 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
+| 技能和 MCP 网关的机制归 SDK，领域内容归插件 | 机制已经在 SDK；`@byok-sdk/protocol` 已移除，报告布局移至 `examples/desktop-bot-app/src/reports/layout/`；设备端仅剩 `DeviceEngineOptions.resolveOfferOptions` 中的 `cloudflareCli` | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
 
 已完成并从上表移除的条目（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524)）：
 - 纯状态核单次提交与统一按行存储（`decideAttempt` / `decideRun` / `decideHeadApproval` + SQLite/Postgres `runs`/`requests`/`queues`/`extension_rows`/`extension_places`，`run.json` 与 `attempt.json` 全量一致）。
@@ -50,6 +50,10 @@ appliesTo:
 已完成并从上表移除的条目（[#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)）：
 - [ADR-0026](ADR-0026-domain-model-and-authority.md) §ADR-026：设备端公开 API（`openDevice`、`OpenedDevice`、`DeviceStatus.installation`、`McpToolCallContext.attempt`、`DeviceEngineOptions.resolveOfferOptions({ attempt })`、`whenTaskSettled`、`readTaskMcpObservations`、`waitForTaskMcpObservations`、`requestToolAuthorization`）已改用 `InstallationId` 和 `AttemptId`（wire v9 报文字段与 `EmbeddedPairingServer` 宿主机契约保留既有字段名）。
 - [ADR-0064](ADR-0064-model-profiles-and-provider-selection.md) D2：逻辑模型档案已归产品/Host 拥有（`@byok-sdk/protocol` 已在 [#3613](https://github.com/aimpact-inc/byok-sdk/pull/3613) 拆包中移除，桌面端放在 `examples/desktop-bot-app/src/host/keys/model-profiles.ts`）。
+
+0.58.0 发版前对齐（[#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526)）：
+- [#3649](https://github.com/aimpact-inc/byok-sdk/pull/3649)（`ecdae89d0`）`AccessToken`（`@byok-sdk/store` / `@byok-sdk/host`）：移除 `TokenSigner`、`AccessTokenClaims` 和 `createHmacTokenSigner`，改为随机不透明令牌（仅存 SHA-256 哈希和 `expires_at`），与 `byok-rust@63597647` 对齐。
+- [#3650](https://github.com/aimpact-inc/byok-sdk/pull/3650)（`b0baeb8d8`）`Schedule`、`AgentMessageInput`、`AgentMessage`、`Work`、`readRequest`、`Follower.preparation` 和 Unicode `\p{White_Space}` trim（`@byok-sdk/host` / `@byok-sdk/wire/internal` / `@byok-sdk/bot-collaboration`）：`checkRoutineSchedule` / `nextRoutineOccurrence` 移入 `@byok-sdk/wire/internal`，`Schedule.next` 超范围返回 `null`、`Schedule.local` 返回 `'an unknown time'`；`AgentMessageInput` 改为带类型的 `{ tenant, installation, run, attempt, payload }` 并移除 `context` / `Work.messageContext` / `RunRequest` / `AgentMessage.decidedAt`；`readRequest` 直接返回 `TaskOfferPayload`。
 
 盯盘已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 完整移出 `bot-collaboration` 和 `protocol`，成为产品组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。核心只有通用的 `trigger` 命令；命中以 `outside` 权限送到主线程 `main`，主线程可以回复和提问，用户回答之后才开始做事，[ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 已同步修订。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 

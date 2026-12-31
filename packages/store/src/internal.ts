@@ -1,4 +1,3 @@
-// @stage-e-manual-barrel
 /** Names that only the other SDK packages use. No public API: they change without a note. */
 export { agentMessageDraftSuffix } from './agent-message-draft.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
