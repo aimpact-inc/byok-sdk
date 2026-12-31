@@ -105,6 +105,7 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
       ...(flat.subscription ? ['subscription' as const] : []),
       ...(flat.provider ? ['byok-profile' as const] : []),
     ],
+    ...(flat.readOnly ? { coordinator: 'tools-off' as const } : {}),
     ...(flat.onlyWithoutAsking ? { onlyWithoutAsking: true } : {}),
   });
 

@@ -448,6 +448,7 @@ export class DeviceRoot {
     if (!path.isAbsolute(rootPath)) {
       throw new HomeError('io', 'DeviceRoot path must be absolute');
     }
+    // Deviation from byok_device::home::LONGEST_ROOT (160): allow Windows LongPathsEnabled=1 stores >260 chars (#1030, 0.57.1 compat).
     await fs.mkdir(rootPath, { recursive: true, mode: 0o700 });
     const canonicalRoot = await fs.realpath(rootPath);
     let ownerLease: DaemonOwnerLease;

@@ -2399,6 +2399,9 @@ describe('desktop Host composition', () => {
         const actual = await vi.importActual<typeof import('@byok-sdk/device')>('@byok-sdk/device');
         return {
           ...actual,
+          DeviceRoot: {
+            open: vi.fn(async (p: string) => ({ path: p, close: async () => {} })),
+          },
           DeviceCredentialStore: class MockDeviceCredentialStore {
             constructor(readonly options: unknown) {
               this.options = options;

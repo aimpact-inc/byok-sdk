@@ -984,7 +984,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 2107227,
+      "budgetBytes": 2107273,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

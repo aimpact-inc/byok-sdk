@@ -70,6 +70,11 @@ async function start() {
     if (typeof runtime.descriptor === 'function') {
       const baseDescriptor = runtime.descriptor.bind(runtime);
       Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseDescriptor(), coordinator: 'tools-off' }) });
+      if ('driverDescriptor' in runtime && runtime.driverDescriptor && typeof runtime.driverDescriptor === 'object') {
+        Object.defineProperty(runtime, 'driverDescriptor', {
+          value: Object.freeze({ ...(runtime.driverDescriptor as object), coordinator: 'tools-off' }),
+        });
+      }
     } else {
       Object.defineProperty(runtime, 'descriptor', { value: { ...(runtime.descriptor as object), coordinator: 'tools-off' } });
     }

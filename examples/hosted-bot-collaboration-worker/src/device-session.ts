@@ -1,6 +1,9 @@
 /** One device of the example: it pairs with the Host, keeps the homes of its Bots, and runs their work. */
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   type DaemonEvent,
@@ -9,15 +12,17 @@ import {
   type OpenedDevice,
   openDevice,
 } from '@byok-sdk/device';
-import { InMemoryKeyStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore, RuntimeDisposalFailure } from '@byok-sdk/platform';
 import {
   OpenError,
   type Descriptor,
   type Runtime,
+  type RuntimeAdapterPrepareResult,
+  type RuntimeOperationStartInput,
+  freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 import { buildRuntimeEnvironment, createRuntimes } from '@byok-sdk/worker';
-import type { BotStubSession } from '../../basic/goal-btw.test-support';
-import { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import { EGRESS, PRODUCT_ID } from './product';
 
 /** What a device tells whoever drives it. A task is an attempt of a run, and nothing here holds its content. */
@@ -103,31 +108,166 @@ function reportStarts(runtime: Runtime, send: (event: DeviceEvent) => void): Run
   return wrapped;
 }
 
-function stubDriverHost(stub: BotStubAdapter, sessionsByTask: Map<string, BotStubSession>): Runtime {
-  const flat: Descriptor = stub.descriptor();
-  const driverDescriptor = Object.freeze({
-    id: flat.id,
-    capabilities: Object.freeze({
-      steer: flat.steer,
-      resume: flat.resume,
-      approvalInteractive: flat.toolGate,
-      mcpToolsets: flat.mcpServers,
-      toolAuthorizationAuto: flat.toolGate,
-      images: flat.images,
-      skills: flat.skills,
-      preparedLane: flat.prepareInput,
-    }),
-    selectionModes: Object.freeze([
-      'device-default',
-      ...(flat.subscription ? ['subscription' as const] : []),
-      ...(flat.provider ? ['byok-profile' as const] : []),
-    ]),
-    ...(flat.onlyWithoutAsking ? { onlyWithoutAsking: true } : {}),
+type DriverSession = Awaited<ReturnType<Extract<RuntimeAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
+type DriverEvent = DriverSession['events'] extends AsyncIterable<infer E> ? E : never;
+
+const STUB_CLOSE_MS = 1_000;
+
+async function callStubSubmitResult(
+  { mcpServers }: RuntimeOperationStartInput,
+  result: unknown,
+  signal: AbortSignal,
+): Promise<void> {
+  const server = mcpServers?.byokagentresult;
+  if (server === undefined || 'url' in server) throw new Error('The run has no local tool for its result');
+  signal.throwIfAborted();
+  const helper = spawn(server.command, [...(server.args ?? [])], {
+    env: { ...process.env, ...server.env },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const ended = new Promise<void>(resolve => { helper.once('close', () => resolve()); });
+  const failed = new Promise<never>((_resolve, reject) => {
+    helper.once('error', reject);
+    helper.once('exit', () => reject(new Error('The tool for the result ended before it answered')));
+    signal.addEventListener('abort', () => reject(new Error('The session was closed')), { once: true });
+  });
+  failed.catch(() => {});
+  const answers = createInterface({ input: helper.stdout })[Symbol.asyncIterator]();
+  const ask = async (id: number, method: string, params: object): Promise<void> => {
+    helper.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    for (;;) {
+      const line = await Promise.race([answers.next(), failed]);
+      if (line.done === true) throw new Error('The tool for the result said nothing more');
+      const answer = JSON.parse(line.value) as { id?: number; error?: { message: string } };
+      if (answer.id !== id) continue;
+      if (answer.error !== undefined) throw new Error(answer.error.message);
+      return;
+    }
+  };
+  try {
+    await ask(1, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'worker-stub', version: '1' } });
+    helper.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    await ask(2, 'tools/call', { name: 'submit_result', arguments: result });
+  } finally {
+    helper.kill('SIGKILL');
+    await ended;
+  }
+}
+
+class WorkerStubSession {
+  readonly sessionRef: string;
+  readonly workspaceDir: string;
+  readonly #closing = new AbortController();
+  readonly #finishing = new Set<Promise<void>>();
+  #closed = false;
+  #waiting: DriverEvent[] = [];
+  #failure: Error | null = null;
+  #wake = (): void => {};
+  #closePromise: Promise<void> | null = null;
+
+  constructor(private readonly input: RuntimeOperationStartInput, sessionRef: string = randomUUID()) {
+    this.sessionRef = sessionRef;
+    this.workspaceDir = input.manifest.cwd ?? input.scratch.runtimeDir;
+  }
+
+  emit(event: DriverEvent): void {
+    this.#waiting.push(event);
+    this.#wake();
+  }
+
+  finish(document: unknown, submit = true): Promise<void> {
+    if (this.#closed) return Promise.resolve();
+    const work = async (): Promise<void> => {
+      if (submit && this.input.mcpServers?.byokagentresult !== undefined) {
+        await callStubSubmitResult(this.input, document, this.#closing.signal);
+      }
+      if (this.#closed) return;
+      this.emit({ type: 'progress', text: JSON.stringify(document) });
+      this.emit({ type: 'turn_end' });
+    };
+    const finishing = work()
+      .catch(error => {
+        if (!this.#closed) {
+          this.#failure = error instanceof Error ? error : new Error(String(error));
+          this.#wake();
+        }
+      })
+      .finally(() => { this.#finishing.delete(finishing); });
+    this.#finishing.add(finishing);
+    return finishing;
+  }
+
+  close(): Promise<void> {
+    if (this.#closePromise !== null) return this.#closePromise;
+    this.#closed = true;
+    this.#wake();
+    this.#closing.abort();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    this.#closePromise = Promise.race([
+      Promise.all([...this.#finishing]).then(() => {}),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'result helper did not close' })),
+          STUB_CLOSE_MS,
+        );
+      }),
+    ]).finally(() => {
+      clearTimeout(timer);
+      this.#closePromise = null;
+    });
+    return this.#closePromise;
+  }
+
+  async *#read(): AsyncIterable<DriverEvent> {
+    while (!this.#closed) {
+      if (this.#failure !== null) throw this.#failure;
+      const next = this.#waiting.shift();
+      if (next !== undefined) {
+        yield next;
+        continue;
+      }
+      await new Promise<void>(resolve => { this.#wake = resolve; });
+    }
+  }
+
+  asDriverSession(): DriverSession {
+    return {
+      sessionRef: this.sessionRef,
+      events: this.#read(),
+      steer: async () => {},
+      followUp: async () => {},
+      interrupt: async () => {},
+      close: () => this.close(),
+    };
+  }
+}
+
+function stubDriverHost(sessionsByTask: Map<string, WorkerStubSession>): Runtime {
+  const driverDescriptor = freezeRuntimeAdapterDescriptor(stubRuntimeDescriptor);
+  const flat: Descriptor = Object.freeze({
+    id: driverDescriptor.id,
+    steer: Boolean(driverDescriptor.capabilities.steer),
+    resume: Boolean(driverDescriptor.capabilities.resume),
+    mcpServers: Boolean(driverDescriptor.capabilities.mcpToolsets),
+    toolGate: Boolean(driverDescriptor.capabilities.approvalInteractive),
+    providerKey: driverDescriptor.selectionModes.includes('byok'),
+    effort: Boolean(driverDescriptor.supportsEffort),
+    instructions: true,
+    fileScope: Boolean(driverDescriptor.readerResourceFolders),
+    readOnly: driverDescriptor.coordinator === 'tools-off',
+    provider: driverDescriptor.selectionModes.includes('byok-profile'),
+    usagePerRequest: false,
+    subscription: driverDescriptor.selectionModes.includes('subscription'),
+    images: Boolean(driverDescriptor.capabilities.images),
+    skills: Boolean(driverDescriptor.capabilities.skills),
+    search: false,
+    prepareInput: Boolean(driverDescriptor.capabilities.preparedLane),
+    onlyWithoutAsking: Boolean(driverDescriptor.onlyWithoutAsking),
   });
   return {
     descriptor: () => flat,
-    probe: launch => stub.probe(launch),
-    start: (launch) => stub.start(launch),
+    probe: async launch => ({ executable: launch.executable ?? '/usr/bin/stub', version: '0.0.0' }),
+    start: async () => { throw OpenError.unsupported('direct_start'); },
     driverDescriptor,
     detect: async () => ({ kind: 'available', version: '0.0.0' }),
     runtimeEnvironment: () => buildRuntimeEnvironment({ base: 'allowlist' }),
@@ -137,50 +277,9 @@ function stubDriverHost(stub: BotStubAdapter, sessionsByTask: Map<string, BotStu
         kind: 'prepared',
         operation: {
           async start(startInput) {
-            if (startInput.kind === 'prepared') throw OpenError.unsupported('prepared');
-            const env: Record<string, string> = {};
-            for (const [key, value] of Object.entries(startInput.env)) {
-              if (value !== undefined) env[key] = value;
-            }
-            const cwd = startInput.manifest.cwd ?? startInput.scratch.runtimeDir;
-            const session = await stub.start({
-              cwd,
-              scratch: startInput.scratch.runtimeDir,
-              state: cwd,
-              env,
-              ...(startInput.kind === 'instruction' ? { instructions: startInput.instruction } : {}),
-              ...(resumeRef === undefined ? {} : { resume: resumeRef }),
-              subscription: flat.subscription,
-              mcpServers: Object.entries(startInput.mcpServers ?? {}).flatMap(([name, cfg]) => ('url' in cfg ? [{ name, url: cfg.url }] : [])),
-              readOnly: startInput.disableNativeWriteTools === true,
-              withoutAsking: startInput.withoutAsking === true,
-              images: flat.images,
-              skills: [],
-              ...(startInput.signal === undefined ? {} : { signal: startInput.signal }),
-            }) as BotStubSession;
+            const session = new WorkerStubSession(startInput, resumeRef);
             sessionsByTask.set(startInput.manifest.taskId, session);
-            const toolNames = new Map<string, string>();
-            return {
-              sessionRef: session.control.sessionRef(),
-              events: (async function* () {
-                for await (const event of session.events) {
-                  if (event.kind === 'text') yield { type: 'progress', text: event.delta };
-                  else if (event.kind === 'tool_started') {
-                    toolNames.set(event.call, event.name);
-                    yield { type: 'tool_use', tool: event.name, toolCallId: event.call, ...(event.input?.kind === 'whole' ? { input: event.input.text } : {}) };
-                  } else if (event.kind === 'tool_ended') {
-                    yield { type: 'tool_result', tool: toolNames.get(event.call) ?? event.call, toolCallId: event.call, isError: event.failed, ...(event.output?.kind === 'whole' ? { output: event.output.text } : {}) };
-                  } else if (event.kind === 'turn_ended') {
-                    if (event.end.kind === 'failed') throw new Error(event.end.message);
-                    yield { type: 'turn_end' };
-                  }
-                }
-              })(),
-              steer: (text, options) => session.control.steer({ text, images: options?.images?.map(img => img.path) ?? [] }),
-              followUp: task => session.control.followUp({ text: typeof task.instruction === 'string' ? task.instruction : '', images: task.images?.map(img => img.path) ?? [] }),
-              interrupt: () => session.control.interrupt(),
-              close: () => session.control.close(),
-            };
+            return session.asDriverSession();
           },
         },
       };
@@ -190,9 +289,9 @@ function stubDriverHost(stub: BotStubAdapter, sessionsByTask: Map<string, BotStu
 
 /** `overrides` are for tests. Without them, the SDK keeps the key of the device in the store of the operating system. */
 export function createDeviceSession(config: DeviceEngineOptions, runtime: RuntimeMode, send: (event: DeviceEvent) => void, overrides: DeviceEngineOverrides = {}) {
-  const stub = runtime === 'stub' ? new BotStubAdapter() : undefined;
-  const stubSessions = new Map<string, BotStubSession>();
-  const runtimes = (stub ? [stubDriverHost(stub, stubSessions)] : createRuntimes({})).map(entry => reportStarts(entry, send));
+  const isStub = runtime === 'stub';
+  const stubSessions = new Map<string, WorkerStubSession>();
+  const runtimes = (isStub ? [stubDriverHost(stubSessions)] : createRuntimes({})).map(entry => reportStarts(entry, send));
   const lifetime = new AbortController();
   const listeners = new Set<(event: DaemonEvent) => void>();
   let opened: OpenedDevice | undefined;
@@ -217,7 +316,7 @@ export function createDeviceSession(config: DeviceEngineOptions, runtime: Runtim
     unsubDevice = opened.subscribe(event => {
       for (const listener of listeners) listener(event);
       // The stub tells of its end itself, see `finish`.
-      if (stub) return;
+      if (isStub) return;
       if (event.kind === 'completed') send({ type: 'finished', taskId: event.taskId });
       if (event.kind === 'failed' || event.kind === 'cancelled') send({ type: 'error', taskId: event.taskId, message: 'runtime task did not complete' });
     });
@@ -246,12 +345,12 @@ export function createDeviceSession(config: DeviceEngineOptions, runtime: Runtim
     },
     /** Ends a session of the stub with this result, after it sent the artifact. */
     async finish(taskId: string, document: unknown, artifact?: { readonly name: string; readonly content: string }): Promise<void> {
-      if (!stub) throw new Error('finish is only available with the stub runtime');
+      if (!isStub) throw new Error('finish is only available with the stub runtime');
       const session = stubSessions.get(taskId);
       if (!session) throw new Error(`no runtime session for ${taskId}`);
       if (artifact !== undefined) {
         await writeFile(path.join(session.workspaceDir, artifact.name), artifact.content);
-        session.emit({ kind: 'text', delta: `${artifact.name}: ${artifact.content}` });
+        session.emit({ type: 'artifact', name: artifact.name, contentType: 'text/plain' });
       }
       await session.finish(document);
       send({ type: 'finished', taskId });

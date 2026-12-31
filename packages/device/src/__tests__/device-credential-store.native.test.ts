@@ -194,7 +194,7 @@ describe.skipIf(!nativeWindowsSmoke)('Windows Credential Manager native smoke', 
 
   it('meets the first-call, warm-call and pairing time bounds', async () => {
     const scratch = testScratchRoot();
-    const client = pathToFileURL(path.resolve('dist/index.js')).href;
+    const client = pathToFileURL(path.resolve('dist/internal.js')).href;
     const script = path.join(await mkdtemp(path.join(scratch, 'timing-')), 'first-call.mjs');
     await writeFile(script, `import { readDeviceEnrollmentStatus } from ${JSON.stringify(client)};
 const startedAt = performance.now();
