@@ -67,8 +67,12 @@ async function start() {
   const codex = new DesktopResultRuntime('codex'), claude = new DesktopResultRuntime('claude');
   // As the real ones. A hit of a watch starts only on a runtime that can switch its own write tools off.
   for (const runtime of [codex, claude]) {
-    const baseDescriptor = runtime.descriptor.bind(runtime);
-    Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseDescriptor(), coordinator: 'tools-off' }) });
+    if (typeof runtime.descriptor === 'function') {
+      const baseDescriptor = runtime.descriptor.bind(runtime);
+      Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseDescriptor(), coordinator: 'tools-off' }) });
+    } else {
+      Object.defineProperty(runtime, 'descriptor', { value: { ...(runtime.descriptor as object), coordinator: 'tools-off' } });
+    }
   }
   const host = await composeHost({
     productId: PRODUCT, productName: 'Way back', releaseVersion: '0.0.1', storeDir: layout.storeDir, hostStorageRoot: layout.hostStorageRoot,

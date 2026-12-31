@@ -63,8 +63,6 @@ const UNKNOWN_TENANT_MARK = 'unknown';
 const TENANT_MARK_CHARS = 32;
 const TENANT_HOME_DIRS = [AGENT_HOME_DIRECTORY, STATE_DIRECTORY, READERS_DIRECTORY] as const;
 
-/** Windows programs fail below 260 chars once reader run dirs add ~90 chars. */
-const WINDOWS_MAX_ROOT_UTF16 = 160;
 const INITIAL_RECOVERY_RETRY_MS = 1_000;
 const MAX_RECOVERY_RETRY_MS = 60_000;
 
@@ -450,15 +448,8 @@ export class DeviceRoot {
     if (!path.isAbsolute(rootPath)) {
       throw new HomeError('io', 'DeviceRoot path must be absolute');
     }
-    const platform = options.platform ?? process.platform;
     await fs.mkdir(rootPath, { recursive: true, mode: 0o700 });
     const canonicalRoot = await fs.realpath(rootPath);
-    if (platform === 'win32' && canonicalRoot.length > WINDOWS_MAX_ROOT_UTF16) {
-      throw new HomeError(
-        'io',
-        `its path has more than ${WINDOWS_MAX_ROOT_UTF16} characters, so programs could not open what agents write below it`,
-      );
-    }
     let ownerLease: DaemonOwnerLease;
     try {
       ownerLease = await acquireDaemonOwner(canonicalRoot, options.role ?? 'daemon');

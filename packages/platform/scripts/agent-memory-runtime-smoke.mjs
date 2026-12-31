@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, realpathSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentHomeManager } from '../../device/dist/index.js';
+import { AgentHomeManager } from '../../device/dist/internal.js';
 import { openAgentMemoryFilesystemHelper } from '../../device/dist/agent-memory/index.js';
 
 // The helper release targets: darwin-arm64, darwin-x64 and win32-x64.

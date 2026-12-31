@@ -104,7 +104,7 @@ test('a packed example fails when a case is skipped or missing', () => {
 });
 
 test('NodeNext probe accepts real declarations and rejects an any-typed consumer', async t => {
-  for (const declaration of ['export declare function createDaemonWithAdapters(): void;', 'export declare const createDaemonWithAdapters: any;']) {
+  for (const declaration of ['export declare function openDevice(): void;', 'export declare const openDevice: any;']) {
     const root = mkdtempSync(path.join(os.tmpdir(), 'byok-node-next-probe-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const pkg = path.join(root, 'node_modules/@byok-sdk/device');

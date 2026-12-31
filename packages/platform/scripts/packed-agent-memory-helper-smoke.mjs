@@ -80,7 +80,7 @@ if (process.platform === 'win32') {
   }
 }
 if (process.platform === 'darwin') {
-  const deviceSdk = await import(pathToFileURL(path.resolve(deviceRoot, deviceManifest.exports['.'].import)));
+  const deviceSdk = await import(pathToFileURL(path.resolve(deviceRoot, deviceManifest.exports['./internal'].import)));
   const bin = memory.resolveAgentMemoryFilesystemHelper();
   const original = readFileSync(bin);
   const manifestFile = path.join(directory, 'manifest.json');

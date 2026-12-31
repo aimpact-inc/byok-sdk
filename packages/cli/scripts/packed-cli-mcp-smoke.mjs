@@ -10,8 +10,10 @@ import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs'
 const installRoot = path.resolve(process.argv[process.argv.indexOf('--install-root') + 1]);
 const load = (pkg, entry = 'index.js') => import(pathToFileURL(path.join(installRoot, 'node_modules', '@byok-sdk', pkg, 'dist', entry)).href);
 const { openEmbeddedHost } = await load('host', 'node.js');
-const cliPkg = await load('cli');
-const { createDaemonWithAdapters } = await load('device');
+const { openDevice } = await load('device');
+const { clearDeviceEnrollment } = await load('device', 'internal.js');
+const { InMemoryKeyStore } = await load('platform');
+const { buildRuntimes, resolvePiByokLauncher } = await load('worker', 'internal.js');
 const codexAdapter = await load('worker', 'adapters/codex/codex-adapter.js');
 const root = realpathSync(mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-pm-')));
 const fakeCodex = path.join(root, process.platform === 'win32' ? 'codex-probe.exe' : 'codex-probe');
@@ -75,7 +77,16 @@ try {
         await runCli(['pair', pairing.code, '--server', serverUrl, '--config', configFile], env);
       } else {
         const runtimeConfig = { ...config, localAgentRelease: { version: '0.0.0-test' } };
-        daemon = entry === 'root' ? cliPkg.createDaemon(runtimeConfig) : createDaemonWithAdapters(runtimeConfig, [new codexAdapter.CodexAdapter()]);
+        const runtimes = entry === 'root'
+          ? buildRuntimes(runtimeConfig, resolvePiByokLauncher(runtimeConfig))
+          : [new codexAdapter.CodexAdapter()];
+        daemon = await openDevice({
+          rootPath: storeDir,
+          settings: { serverUrl: config.serverUrl, productId: config.productId, deviceName: config.deviceName },
+          runtimes: runtimes.map((runtime) => ({ runtime })),
+          providerSecrets: new InMemoryKeyStore(),
+          engine: runtimeConfig,
+        });
         await daemon.pair(pairing.code); await daemon.start();
       }
       const device = await wait(async () => (await host.app.listDevices(host.tenant)).find(device => device.capabilities?.includes('toolset-selection')), `${entry} discovery`);
@@ -95,12 +106,21 @@ try {
       console.log(`[packed-cli-mcp] ${entry}: actual MCP tools/call passed${entry === 'cli' ? ' with submit_result document' : ''}`);
     } finally {
       try {
-        await daemon?.stop();
+        if (daemon) {
+          await daemon.unpair();
+          await daemon.close();
+        }
         if (processChild && processChild.exitCode === null) {
           const exited = new Promise(resolve => processChild.once('close', resolve));
           processChild.kill(); await exited;
         }
-        await (daemon ?? cliPkg.createDaemon({ ...config, localAgentRelease: { version: '0.0.0-test' } })).unpair();
+        if (!daemon) {
+          await clearDeviceEnrollment({
+            productId: config.productId,
+            storeDir,
+            ...(config.deviceCredentials === undefined ? {} : { deviceCredentials: config.deviceCredentials }),
+          });
+        }
       } finally {
         await keychain?.dispose();
         await host.close();

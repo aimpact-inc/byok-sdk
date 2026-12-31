@@ -7,7 +7,6 @@ import {
   type DeviceEngineOptions,
   type DeviceEngineOverrides,
   type OpenedDevice,
-  createHomeProfileConsumer,
   openDevice,
 } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
@@ -45,7 +44,13 @@ export function deviceConfig(serverUrl: string, root: string, macosKeychainPath?
     agentHome: {
       hostStorageRoot: path.join(root, 'homes'),
       // The Host sends who the Bot is before its first turn. Every runtime reads this file at the start of a session.
-      projection: createHomeProfileConsumer(),
+      projection: Object.freeze({
+        async apply({ projection, writeHomeFile }: { readonly projection: unknown; readonly writeHomeFile: (name: string, content: string | Uint8Array) => Promise<void> }) {
+          const { persona } = projection as { readonly persona?: unknown };
+          if (typeof persona !== 'string') throw new Error('The Host sent no introduction of the Bot');
+          await writeHomeFile('AGENTS.md', persona);
+        },
+      }),
     },
     agentEgress: { policy: EGRESS },
     ...(macosKeychainPath === undefined ? {} : { deviceCredentials: { macosKeychainPath } }),
@@ -146,7 +151,7 @@ function stubDriverHost(stub: BotStubAdapter, sessionsByTask: Map<string, BotStu
               ...(startInput.kind === 'instruction' ? { instructions: startInput.instruction } : {}),
               ...(resumeRef === undefined ? {} : { resume: resumeRef }),
               subscription: flat.subscription,
-              mcpServers: [],
+              mcpServers: Object.entries(startInput.mcpServers ?? {}).flatMap(([name, cfg]) => ('url' in cfg ? [{ name, url: cfg.url }] : [])),
               readOnly: startInput.disableNativeWriteTools === true,
               withoutAsking: startInput.withoutAsking === true,
               images: flat.images,
