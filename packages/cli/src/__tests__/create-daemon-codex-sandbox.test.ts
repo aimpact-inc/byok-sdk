@@ -65,7 +65,7 @@ describe('DaemonConfig.codexSandbox', () => {
 describe('injected adapter sandbox configuration', () => {
   it.each(['inherit', 'read-only', 'invalid', null, undefined])('rejects an explicit codexSandbox (%j)', (codexSandbox) => {
     expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) }, []))
-      .toThrow(/codexSandbox.*createTestDaemon.*adapter/i);
+      .toThrow(/codexSandbox.*createDaemon.*adapter/i);
     expect(constructed).toHaveLength(0);
   });
 
