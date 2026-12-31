@@ -114,7 +114,6 @@ async function setup(options: { adapter?: RuntimeAdapter; gateReply?: boolean } 
         egressPolicy: policy,
         ...(required ? { messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 1024 } } : {}),
       },
-      ...(required ? { messageContext: { destinationBinding: 'chat' } } : {}),
     });
     await vi.waitFor(() => {
       expect(sent.some(event => event.type === 'task.started'), JSON.stringify(sent.filter(event => event.type === 'task.decline' || event.type === 'task.fail'))).toBe(true);

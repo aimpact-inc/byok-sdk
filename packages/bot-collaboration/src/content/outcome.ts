@@ -1,6 +1,6 @@
 /** What a product allows in one turn. It is applied once, before the digest of the session and the offer are made. */
-import { BotTurnOutcomeSchemaError, type ResultSchemaJson, checkRoutineSchedule } from '@byok-sdk/wire';
-import { botTurnOutcomeFragments } from '@byok-sdk/wire/internal';
+import { BotTurnOutcomeSchemaError, type ResultSchemaJson } from '@byok-sdk/wire';
+import { botTurnOutcomeFragments, checkRoutineSchedule } from '@byok-sdk/wire/internal';
 import { CONFIRM, OfferError, type Proposable, RULE, admitted } from './schema.js';
 
 /** The most values that can replace the values of one field of a draft. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ROUTINE_DAYS_OF_WEEK, ROUTINE_HORIZON_MS, ROUTINE_MIN_NOW, ROUTINE_MAX_NOW,
+  ROUTINE_DAYS_OF_WEEK, ROUTINE_HORIZON_MS, ROUTINE_MAX_DATE_MS,
   checkRoutineSchedule, nextRoutineOccurrence, type RoutineDayOfWeek, type RoutineSchedule,
 } from '../routine-schedule';
 import { directed, fieldCases, tzCases } from './fixtures/routine-cases';
@@ -19,7 +19,7 @@ describe('routine schedule contract', () => {
     const schedule = value as RoutineSchedule;
     const check = checkRoutineSchedule(schedule);
     expect(check.ok ? 'ok' : check.code).toBe(expected);
-    if (!check.ok) expect(() => nextRoutineOccurrence(schedule, ROUTINE_MIN_NOW))
+    if (!check.ok) expect(() => nextRoutineOccurrence(schedule, Date.UTC(2000, 0, 1)))
       .toThrow(expect.objectContaining({ code: 'routine_schedule_invalid' }));
   });
   it.each(tzCases)('checks zone %s', (tz, expected) => {
@@ -29,11 +29,15 @@ describe('routine schedule contract', () => {
   it('checks the explicit now domain and the exact horizon constant', () => {
     const schedule = { minute: 0, hour: 9, tz: 'UTC' };
     expect(ROUTINE_HORIZON_MS).toBe(368 * 86_400_000);
-    for (const now of [NaN, Infinity, 1.5, ROUTINE_MIN_NOW - 1, ROUTINE_MAX_NOW, Number.MAX_SAFE_INTEGER]) {
-      expect(() => nextRoutineOccurrence(schedule, now)).toThrow(RangeError);
+    for (const now of [NaN, Infinity, 1.5, -1, ROUTINE_MAX_DATE_MS + 1, Number.MAX_SAFE_INTEGER]) {
+      expect(nextRoutineOccurrence(schedule, now)).toBeNull();
     }
-    for (const now of [ROUTINE_MIN_NOW, ROUTINE_MAX_NOW - 1]) {
+    for (const now of [0, Date.UTC(2000, 0, 1), Date.UTC(2200, 0, 1) - 1]) {
       expect(nextRoutineOccurrence(schedule, now)).toBeGreaterThan(now);
+    }
+    expect(nextRoutineOccurrence(schedule, ROUTINE_MAX_DATE_MS)).toBeNull();
+    for (const tz of ['Etc/Unknown', 'Factory', 'factory']) {
+      expect(checkRoutineSchedule({ minute: 0, hour: 9, tz })).toMatchObject({ ok: false, code: 'tz_invalid' });
     }
   });
   it.each([null, [], {}, { minute: 0, hour: 9, tz: null }])('refuses malformed input %j', value => {

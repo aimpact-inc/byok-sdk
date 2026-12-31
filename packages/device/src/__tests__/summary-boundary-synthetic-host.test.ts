@@ -107,8 +107,8 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
   const accepted: Array<{ taskId: string; body: string }> = [];
   const options = { productId: 'summary-boundary', longPollHoldMs: 50,
     path: path.join(root, 'host.sqlite'),
-    agentMessage: { consume: async ({ taskId, payload }: { taskId: string; payload: AgentMessagePublishPlainPayload }) => {
-      accepted.push({ taskId, body: payload.body }); return { outcome: 'accepted' as const };
+    agentMessage: { consume: async ({ attempt, payload }: { attempt: string; payload: AgentMessagePublishPlainPayload }) => {
+      accepted.push({ taskId: attempt, body: payload.body }); return { outcome: 'accepted' as const };
     } } };
   const real = await startRealServer(options);
   let sdk: EmbeddedHost = real.host;
@@ -169,7 +169,6 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
       const messageEgress = { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 1024 } as const;
       await submitAgentRun(sdk, {
         deviceId, run: taskId, instruction, agentRef, offer: { messageEgress },
-        messageContext: { destinationBinding: 'conversation', freshnessCursor: `turn-${seq}` },
       });
       await vi.waitFor(() => expect(adapter.sessions).toHaveLength(index + 1), { timeout: 10000 });
       expect(adapter.startCalls[index]?.task.sessionRef).toBeUndefined();

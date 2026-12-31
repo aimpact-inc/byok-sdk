@@ -54,7 +54,7 @@ export { SteerNotTakenError, SteerReusedError } from './runs/steers.js';
 export type { SteerPayload, SteerRefusal, SteerRejection } from './runs/steers.js';
 export type { DeviceTerminal } from './runs/terminal.js';
 export { readRequest } from './runs/work.js';
-export type { RunRequest, Work } from './runs/work.js';
+export type { Work } from './runs/work.js';
 export { Schedule, ScheduleUnfitError } from './schedule.js';
 export { HostMcpTaskAssertionError } from './task-assertion.js';
 export type { HostMcpTaskAssertionErrorCode, VerifyHostMcpTaskAssertionInput } from './task-assertion.js';

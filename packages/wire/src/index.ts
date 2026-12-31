@@ -223,7 +223,6 @@ export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRe
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 export { ResultContract, ResultSchema, UnknownContract } from './result-schema.js';
 export type { Mismatch, ResultAdmission, ResultSchemaJson } from './result-schema.js';
-export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
 export { SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength } from './sealed-payload.js';
 export type { SealedPayloadCategory, TaskSealing } from './sealed-payload.js';

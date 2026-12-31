@@ -109,7 +109,6 @@ async function setup(runtime: RuntimeCase) {
   const { attempt } = await submitAgentRun(server.host, {
     deviceId, agentRef, instruction: 'Write a reply.', target: taskRuntimeTarget(adapter.descriptor),
     offer: { egressPolicy: policy, messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 4096 } },
-    messageContext: { destinationBinding: 'chat' },
   });
   readerAbort = new AbortController();
   const events: AgentMessageDraftEvent[] = [];

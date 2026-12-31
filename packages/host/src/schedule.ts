@@ -1,4 +1,7 @@
-import { type RoutineScheduleFields, checkRoutineSchedule, nextRoutineOccurrence } from '@byok-sdk/wire';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
+import { checkRoutineSchedule, nextRoutineOccurrence } from '@byok-sdk/wire/internal';
+
+const MAX_DATE_MS = 8_640_000_000_000_000n;
 
 /** Why something is no schedule. The message tells whoever wrote it what to change. */
 export class ScheduleUnfitError extends Error {
@@ -27,20 +30,25 @@ export class Schedule {
 
   /**
    * The first time after `now`, both in milliseconds since 1970. A local time that the clocks skip comes
-   * later by as much as they skip, and one that they repeat counts once, the first time. It throws a
-   * `RangeError` for a time before 2000 or after 2199.
+   * later by as much as they skip, and one that they repeat counts once, the first time. Returns `null`
+   * only outside the calendar range.
    */
-  next(now: bigint): bigint {
+  next(now: bigint): bigint | null {
+    if (now < 0n || now > MAX_DATE_MS) return null;
     const next = nextRoutineOccurrence(this.fields, Number(now));
-    // A year has every day that a schedule can name, and the days of 368 days are searched.
-    if (next === null) throw new RangeError('no time was found for the schedule');
-    return BigInt(next);
+    return next === null ? null : BigInt(next);
   }
 
-  /** A time as a person in the zone of the schedule reads it. It throws a `RangeError` for a time that no `Date` has. */
+  /** A time as a person in the zone of the schedule reads it. */
   local(at: bigint): string {
-    const parts = Object.fromEntries(this.#zone.formatToParts(Number(at)).map(({ type, value }) => [type, value]));
-    return `${parts['year']}-${parts['month']}-${parts['day']} ${parts['hour']}:${parts['minute']} ${this.fields.tz}`;
+    if (at < 0n || at > MAX_DATE_MS) return 'an unknown time';
+    try {
+      const parts = Object.fromEntries(this.#zone.formatToParts(Number(at)).map(({ type, value }) => [type, value]));
+      return `${parts['year']}-${parts['month']}-${parts['day']} ${parts['hour']}:${parts['minute']} ${this.fields.tz}`;
+    } catch (error) {
+      if (error instanceof RangeError) return 'an unknown time';
+      throw error;
+    }
   }
 
   /** What is stored. {@link of} reads it back. */

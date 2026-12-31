@@ -7,7 +7,7 @@ import { outcome } from '@byok-sdk/kernel/attempt';
 import type { Delivery } from '@byok-sdk/store';
 import { type AgentRef, type Envelope, type MessageType, createEnvelope } from '@byok-sdk/wire';
 import { hashedId } from '../message-id.js';
-import { AGENT_MESSAGES, loadAgentMessage } from '../runs/agent-messages.js';
+import { AGENT_MESSAGES, loadAgentMessageRecord } from '../runs/agent-messages.js';
 import { APPROVALS, storedVerdict } from '../runs/approvals.js';
 import { ACK, CONTENT_READS, type ContentRecord, EGRESS, type EgressRecord, ackOf, loadReport } from '../runs/egress.js';
 import { HOMES, loadHome } from '../runs/homes.js';
@@ -74,7 +74,7 @@ async function renderRow(
       return steer.payload === undefined ? null : say('task.steer', steer.payload, version, steer.at);
     }
     case AGENT_MESSAGES: {
-      const message = await loadAgentMessage(store, tenant, about);
+      const message = await loadAgentMessageRecord(store, tenant, about);
       return message?.disposition === undefined || message.decidedAt === undefined
         ? null
         : say('agent.message.disposition', message.disposition, version, message.decidedAt);

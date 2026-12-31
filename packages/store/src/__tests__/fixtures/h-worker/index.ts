@@ -33,7 +33,7 @@
  */
 import { attemptId, installationId, runId, tenantId } from '@byok-sdk/kernel';
 import type { Runs, Work } from '@byok-sdk/host';
-import type { AgentMessageServerContext, AgentRef, Envelope } from '@byok-sdk/wire';
+import type { AgentRef, Envelope } from '@byok-sdk/wire';
 import { type HostEnv, type HostHooks, now, openPool, openWorkerHost } from '../worker-host.js';
 
 // The Workers runtime surface this fixture touches, written out because the
@@ -139,12 +139,11 @@ function productHooks(env: Env, ctx: ExecutionContext, fault: string | null, inj
     agentMessage: {
       async consume(input) {
         const decision = await ledger(env, input.tenant)<{ outcome: 'accepted' }>('consume', {
-          deviceId: input.deviceId,
-          taskId: input.taskId,
+          deviceId: input.installation,
+          taskId: input.attempt,
           agentRef: input.payload.agentRef,
           messageId: input.payload.messageId,
           contentHash: input.payload.contentHash,
-          context: input.context,
         });
         if (fault === 'consume-throw-after-commit') {
           throw new Error('injected: the product committed its effect, then its transport failed');
@@ -190,7 +189,7 @@ async function serveDevice(request: Request, env: Env, ctx: ExecutionContext): P
 interface ProbeBody {
   readonly tenant: string;
   readonly productId?: string;
-  readonly work?: Pick<Work, 'run' | 'installation' | 'offer' | 'messageContext'>;
+  readonly work?: Pick<Work, 'run' | 'installation' | 'offer'>;
   readonly taskId?: string;
 }
 
@@ -262,7 +261,6 @@ interface ConsumeEntry {
   readonly agentRef: AgentRef;
   readonly messageId: string;
   readonly contentHash: string;
-  readonly context: AgentMessageServerContext;
   readonly outcome: 'accepted';
   /** Every consumer call for this exact message identity. */
   readonly calls: number;
@@ -315,7 +313,6 @@ export class ProductLedger {
             agentRef,
             messageId: String(body.messageId),
             contentHash: String(body.contentHash),
-            context: body.context as AgentMessageServerContext,
             outcome: 'accepted',
             calls: 1,
             commits: 1,

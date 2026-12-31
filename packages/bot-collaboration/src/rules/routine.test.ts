@@ -111,8 +111,10 @@ it('stays ended', () => {
 });
 
 it('has a prompt of 1 to 500 characters, whose first line names the thread', () => {
-  for (const text of ['', ' \n', 'x'.repeat(501)]) expect(() => toPrompt(text)).toThrow('1 to 500 characters');
+  for (const text of ['', ' \n', '\u0085', 'x'.repeat(501)]) expect(() => toPrompt(text)).toThrow('1 to 500 characters');
+  // Unicode White_Space excludes U+FEFF (BOM), matching Rust char::is_whitespace.
+  expect(titleOfPrompt(toPrompt('\uFEFF'))).toBe('\uFEFF');
   const long = '😀'.repeat(500);
   expect(titleOfPrompt(toPrompt(long))).toBe('😀'.repeat(80));
-  expect(titleOfPrompt(toPrompt('\n Daily report\r\nShort.'))).toBe('Daily report');
+  expect(titleOfPrompt(toPrompt('\n\u0085 Daily report\r\nShort.'))).toBe('Daily report');
 });

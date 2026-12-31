@@ -18,7 +18,7 @@ const occurrence = () => structuredClone(lines[0]!.payload);
 let harness: AppHarness;
 let device: PairedDevice;
 const submit = (run: string, payload: Payload) => submitRun(harness, device, run, {
-  offer: payload as unknown as Work['offer'], messageContext: { destinationBinding: 'conversation' },
+  offer: payload as unknown as Work['offer'],
 });
 const offers = async () => (await polled(harness, device)).filter(({ type }) => type === 'task.offer').map(({ payload }) => payload);
 const template = (payload: Payload, instruction: string) =>

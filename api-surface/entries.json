@@ -127,7 +127,7 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/wire",
+        "@byok-sdk/wire/internal",
         "@cfworker/json-schema",
         "zod"
       ],

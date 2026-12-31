@@ -1,4 +1,5 @@
 import type { InputImageBlobRef } from '@byok-sdk/wire';
+import { isBlankUnicode } from './whitespace.js';
 import type { CardId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
 import type { Denied } from './ask.js';
 import { Refused, UnfitError } from './decision.js';
@@ -149,7 +150,7 @@ export function lowerAuthority(one: Authority, other: Authority): Authority {
 
 /** Who sends on the words of somebody else, and says nothing himself, has asked for nothing. */
 export function messageAuthority(message: Message): Authority {
-  return message.text.trim() === '' && message.quoted.length > 0 ? 'outside' : 'owner';
+  return isBlankUnicode(message.text) && message.quoted.length > 0 ? 'outside' : 'owner';
 }
 
 /** The turn works on words that nobody here wrote. It can answer and ask the owner, and it changes nothing. */

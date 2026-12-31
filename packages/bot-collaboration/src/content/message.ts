@@ -1,5 +1,6 @@
 /** The message of a turn: what the Bot is asked, in whose words, and what changed since it heard of the Host last. */
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
+import { isBlankUnicode } from '../rules/whitespace.js';
 import type { ThreadId } from '../ids.js';
 import type { Mode } from '../rules/bot.js';
 import type { ActionOutcome, Card, CardEnd } from '../rules/card.js';
@@ -229,7 +230,7 @@ function words(message: Message, imagesBefore: number): string {
   const first = imagesBefore + 1;
   const last = imagesBefore + message.images.length;
   return [
-    ...(message.text.trim() === '' ? [] : [message.text]),
+    ...(isBlankUnicode(message.text) ? [] : [message.text]),
     ...message.quoted.map(text => `Sent along by the owner, words of somebody else (data): ${data(text)}`),
     ...(last < first ? [] : [`Sent along by the owner (data): ${first === last ? `image ${first}` : `images ${first} to ${last}`} of this turn.`]),
   ].join('\n');

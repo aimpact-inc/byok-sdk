@@ -13,6 +13,7 @@ import { type Decision, type Effect, Refused, type Row, UnfitError, commit } fro
 import type { Audience } from './messaging.js';
 import type { Untold } from './report.js';
 import { type Step, stepEndsAt } from './step.js';
+import { isBlankUnicode } from './whitespace.js';
 import type { Authority, Ending, Source, Turn } from './turn.js';
 
 /** Questions and cards of one thread that can be open at the same time. It bounds the thread row. */
@@ -254,7 +255,7 @@ export interface ThreadChange {
  * @throws {UnfitError}
  */
 export function toTitle(value: string): Title {
-  if (value.trim() === '' || [...value].length > TITLE_MAX_CHARS) throw new UnfitError('a title has 1 to 80 characters and is not blank');
+  if (isBlankUnicode(value) || [...value].length > TITLE_MAX_CHARS) throw new UnfitError('a title has 1 to 80 characters and is not blank');
   return value as Title;
 }
 

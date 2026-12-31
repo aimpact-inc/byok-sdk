@@ -33,12 +33,10 @@ export interface AgentRunInput {
   readonly session?: HostOfferPlainPayload['session'];
   /** More terms of the offer, which replace the ones of this fixture. */
   readonly offer?: Partial<HostOfferPlainPayload>;
-  /** Goes with a `messageEgress` of the offer. */
-  readonly messageContext?: Work['messageContext'];
 }
 
 /** A run of one attempt: a test sees every outcome, and no retry hides one. */
-export function agentWork({ deviceId, run, harness, target, agentRef, session = { mode: 'fresh' }, offer, messageContext, instruction }: AgentRunInput): Work {
+export function agentWork({ deviceId, run, harness, target, agentRef, session = { mode: 'fresh' }, offer, instruction }: AgentRunInput): Work {
   return {
     run: runId(run ?? randomUUID()),
     installation: installationId(deviceId),
@@ -51,7 +49,6 @@ export function agentWork({ deviceId, run, harness, target, agentRef, session = 
       ...(session.mode === 'fresh' ? { egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, terminalProjection: { mode: 'none' as const } } : {}),
       ...offer,
     },
-    ...(messageContext === undefined ? {} : { messageContext }),
     home: { access: 'writer' },
     wait: 86_400_000n,
     retry: { delays: [], failures: false },

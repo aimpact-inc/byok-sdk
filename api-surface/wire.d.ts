@@ -214,14 +214,12 @@
 //   UnrecognizedToken -> dist/protocol-values.d.ts
 //   UpdateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   VERSION -> dist/version.d.ts
-//   checkRoutineSchedule -> dist/routine-schedule.d.ts
 //   collidingMcpToolsetServerName -> dist/protocol-values.d.ts
 //   createEnvelope -> dist/codec.d.ts
 //   decodeEnvelope -> dist/codec.d.ts
 //   deviceAssertion -> dist/proof.d.ts
 //   deviceProof -> dist/proof.d.ts
 //   encodeEnvelope -> dist/codec.d.ts
-//   nextRoutineOccurrence -> dist/routine-schedule.d.ts
 //   pairDeviceDigest -> dist/pair-device-digest.d.ts
 //   parseMessage -> dist/codec.d.ts
 //   plainOffer -> dist/opened-payload.d.ts
@@ -2151,7 +2149,6 @@ export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRe
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 export { ResultContract, ResultSchema, UnknownContract } from './result-schema.js';
 export type { Mismatch, ResultAdmission, ResultSchemaJson } from './result-schema.js';
-export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
 export { SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength } from './sealed-payload.js';
 export type { SealedPayloadCategory, TaskSealing } from './sealed-payload.js';
@@ -5511,18 +5508,6 @@ export interface RoutineSchedule {
     readonly month?: number;
     readonly tz: string;
 }
-// support
-export type RoutineScheduleIssueCode = 'schedule_invalid' | 'schedule_unreachable' | 'schedule_beyond_horizon' | 'tz_invalid';
-// support
-export type RoutineScheduleCheck = {
-    readonly ok: true;
-} | {
-    readonly ok: false;
-    readonly code: RoutineScheduleIssueCode;
-    readonly message: string;
-};
-export declare function checkRoutineSchedule(schedule: RoutineSchedule): RoutineScheduleCheck;
-export declare function nextRoutineOccurrence(schedule: RoutineSchedule, now: number): number | null;
 // ==== @byok-sdk/wire dist/sealed-payload.d.ts ====
 import { z } from 'zod';
 // support

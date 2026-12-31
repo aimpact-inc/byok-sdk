@@ -73,7 +73,6 @@ it.skipIf(process.platform === 'win32').each([
       messageEgress: { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 1024 },
       terminalProjection: { mode: 'result-document', contract: 'result.v1', schema: { type: 'object', required: ['done'], properties: { done: { type: 'boolean' } } } },
     },
-    messageContext: { destinationBinding: 'chat' },
   });
   await vi.waitFor(() => expect(child!.signalCode, stderr).toBe('SIGKILL'), { timeout: 10_000 });
   expect(await fs.readFile(checkpoint, 'utf8')).toBe(checkpointMode);

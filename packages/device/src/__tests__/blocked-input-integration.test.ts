@@ -44,7 +44,7 @@ async function withHarness(
   const real = await startRealServer({
     productId: PRODUCT_ID,
     longPollHoldMs: 50,
-    agentMessage: { consume: async ({ taskId }: { taskId: string }) => { accepted.push(taskId); return { outcome: 'accepted' as const }; } },
+    agentMessage: { consume: async ({ attempt }: { attempt: string }) => { accepted.push(attempt); return { outcome: 'accepted' as const }; } },
   });
   const adapter = new StubRuntimeAdapter('pi');
   const daemon = createTestDaemonWithAdapters({
@@ -76,7 +76,6 @@ const INSTRUCTION_B = 'Frozen input B: 中文 🐝 café, extended';
 
 const CONVERSATION_TURN = {
   offer: { messageEgress: { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 1024 } },
-  messageContext: { destinationBinding: 'conversation', freshnessCursor: 'turn-0' },
 } as const;
 
 it.each([

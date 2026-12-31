@@ -97,6 +97,7 @@ export function completeInputPreparation(
   installation: InstallationId,
   receipt: InputPreparationCompletionRequest,
   at: string,
+  follow: (readback: InputPreparationReadback) => Promise<readonly RowChange[]> = async () => [],
 ): Promise<InputPreparationReadback> {
   return untilWritten(async () => {
     const stored = await loadPreparation(store, tenant, agentKey(installation, receipt.agentRef, receipt.requestId));
@@ -121,8 +122,10 @@ export function completeInputPreparation(
       );
     }
     const record: Record = { ...stored.value, completion: receipt, completedAt: at };
-    await store.writeRows(tenant, { rows: [change(installation, stored.revision, record)] });
-    return readback(tenant, installation, record);
+    const value = readback(tenant, installation, record);
+    const followed = await follow(value);
+    await store.writeRows(tenant, { rows: [change(installation, stored.revision, record), ...followed] });
+    return value;
   });
 }
 

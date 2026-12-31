@@ -148,7 +148,6 @@ interface Ledger {
     readonly deviceId: string;
     readonly taskId: string;
     readonly messageId: string;
-    readonly context: unknown;
     readonly calls: number;
     readonly commits: number;
   }[];
@@ -296,9 +295,6 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
           ? { messageEgress: { mode: 'required', contract: MESSAGE_CONTRACT, contentType: 'text/markdown', maxBytes: 4_096 } }
           : {}),
       },
-      ...(withMessage
-        ? { messageContext: { destinationBinding: `conversation/${device.name}`, freshnessCursor: 'turn-1' } }
-        : {}),
     };
   }
 
@@ -411,8 +407,6 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
         deviceId: deviceA.deviceId,
         taskId: taskA,
         messageId: messageA.messageId,
-        // The consumer sees the Host-only context frozen at submit time.
-        context: { destinationBinding: 'conversation/a', freshnessCursor: 'turn-1' },
         calls: 1,
         commits: 1,
       }),
@@ -443,7 +437,6 @@ describe.skipIf(!RUN)('Topology H on a real workerd: two devices, one hosted Hos
     expect(afterThrow.consumes.find((entry) => entry.taskId === taskB)).toMatchObject({
       deviceId: deviceB.deviceId,
       messageId: messageB.messageId,
-      context: { destinationBinding: 'conversation/b', freshnessCursor: 'turn-1' },
       calls: 1,
       commits: 1,
     });

@@ -115,7 +115,6 @@ describe('a Host that opens its file again', () => {
     const device = await connect(host, AGENT_MESSAGE);
     const task = await submit(host, device, 'told', {
       offer: { ...offerPayload(), egressPolicy: EGRESS, messageEgress: { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 100 } },
-      messageContext: { destinationBinding: 'conversation' },
     });
     const message = createEnvelope('agent.message.publish', {
       agentRef: TEST_AGENT_REF, sessionRef: 'test-session', contract: 'reply.v1', messageId: '10000000-0000-4000-8000-000000000099', cursor: 1,

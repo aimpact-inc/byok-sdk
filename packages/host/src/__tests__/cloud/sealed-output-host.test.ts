@@ -401,7 +401,7 @@ describe('the sealed message of an agent', () => {
     return {
       harness, device, id,
       submit: () => submitRun(harness, device, 'message', {
-        offer: offer as Work['offer'], messageContext: { destinationBinding: 'conversation' },
+        offer: offer as Work['offer'],
         home: offer.homeAccess === 'memory-reader' ? { access: 'reader', lane: lane('reader') } : { access: 'writer' },
       }),
       async start() {
@@ -460,7 +460,7 @@ describe('the sealed message of an agent', () => {
       await harness.stores.devices.recordCapabilities(TENANT_A, {
         deviceId: device.deviceId, harnesses: corpusOfferInventory(offer), capabilities: requiredReceiverCapabilities('task.offer', offer),
       });
-      await submitRun(harness, device, 'draft', { offer: offer as Work['offer'], messageContext: { destinationBinding: 'conversation' } });
+      await submitRun(harness, device, 'draft', { offer: offer as Work['offer'] });
       const draft = draftOf(id, 'hello', 0, 1, offer.agentRef);
       // Twice, because a refusal does not use up the id.
       const answer = categories === undefined ? ['accepted', 'duplicate'] : ['rejected: not_permitted', 'rejected: not_permitted'];

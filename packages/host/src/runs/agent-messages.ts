@@ -4,7 +4,7 @@
  * Its row pins the exact payload before the product sees it. The decision and the message that tells
  * the device about it are one commit.
  */
-import type { TenantId } from '@byok-sdk/kernel';
+import type { AttemptId, InstallationId, RunId, TenantId } from '@byok-sdk/kernel';
 import { type Attempt, admits_calls } from '@byok-sdk/kernel/attempt';
 import { type Applied, type BlobHold, type RunStore, StoreConflictError, tellExtensionRow } from '@byok-sdk/store';
 import {
@@ -13,7 +13,6 @@ import {
   type AgentMessagePublishPayload,
   type AgentMessagePublishPlainPayload,
   type AgentMessagePublishSealedPayload,
-  type AgentMessageServerContext,
   type TaskOfferPayload,
   sealedAgentMessageMaxContentLength,
 } from '@byok-sdk/wire';
@@ -31,13 +30,12 @@ export interface AgentMessageDecision {
   readonly reasonCode?: string;
 }
 
-/** A message for the product, with the context that the offer of its run had. */
+/** Authenticated binding plus untrusted device content. Only the run, never the sender's body, identifies the destination. */
 export interface AgentMessageInput<Payload> {
   readonly tenant: TenantId;
-  readonly deviceId: string;
-  /** The attempt whose agent sent the message. */
-  readonly taskId: string;
-  readonly context: AgentMessageServerContext;
+  readonly installation: InstallationId;
+  readonly run: RunId;
+  readonly attempt: AttemptId;
   readonly payload: Payload;
 }
 
@@ -52,7 +50,6 @@ export interface AgentMessage {
   readonly payload: AgentMessagePublishPayload;
   /** Absent until the product decided. */
   readonly disposition?: AgentMessageDispositionPayload;
-  readonly decidedAt?: string;
 }
 
 export class AgentMessageRefusedError extends Error {
@@ -65,15 +62,24 @@ export class AgentMessageRefusedError extends Error {
 export interface PublishedMessage {
   readonly attempt: Attempt;
   readonly offer: TaskOfferPayload;
-  readonly context: AgentMessageServerContext | undefined;
   readonly payload: AgentMessagePublishPayload;
   readonly holds: readonly BlobHold[];
   readonly at: string;
 }
 
-export async function loadAgentMessage(store: RunStore, tenant: TenantId, attempt: Attempt['id']): Promise<AgentMessage | null> {
-  const row = await readRow<AgentMessage>(store, tenant, AGENT_MESSAGES, attempt);
+interface StoredAgentMessage extends AgentMessage {
+  readonly decidedAt?: string;
+}
+
+export async function loadAgentMessageRecord(store: RunStore, tenant: TenantId, attempt: Attempt['id']): Promise<StoredAgentMessage | null> {
+  const row = await readRow<StoredAgentMessage>(store, tenant, AGENT_MESSAGES, attempt);
   return row === null || row.value === 'forgotten' ? null : row.value;
+}
+
+export async function loadAgentMessage(store: RunStore, tenant: TenantId, attempt: Attempt['id']): Promise<AgentMessage | null> {
+  const stored = await loadAgentMessageRecord(store, tenant, attempt);
+  if (stored === null) return null;
+  return { payload: stored.payload, ...(stored.disposition === undefined ? {} : { disposition: stored.disposition }) };
 }
 
 /** The offer froze which message the attempt may send. */
@@ -118,16 +124,16 @@ export async function publishAgentMessage(
   const consume = consumer(consumers, tenant, message);
   // An earlier consumer can have taken it.
   if (consume === undefined) throw new Error('An agent message waits for a decision, and there is no consumer for it.');
-  const { disposition, ...decided } = decide(message, await consume());
+  const decided = decide(message, await consume());
   try {
     await tellExtensionRow(
       store,
       tenant,
       attempt.installation,
-      { area: AGENT_MESSAGES, key: attempt.id, expected: revision, body: JSON.stringify({ ...decided, disposition }) },
-      { version: disposition.receiptId, attempt: attempt.id },
+      { area: AGENT_MESSAGES, key: attempt.id, expected: revision, body: JSON.stringify(decided) },
+      { version: decided.disposition.receiptId, attempt: attempt.id },
     );
-    return { applied: 'committed', outcome: disposition.outcome };
+    return { applied: 'committed', outcome: decided.disposition.outcome };
   } catch (error) {
     // Another request decided about the same message, or `clean` removed it.
     const winner = error instanceof StoreConflictError ? await loadAgentMessage(store, tenant, attempt.id) : null;
@@ -137,7 +143,7 @@ export async function publishAgentMessage(
 }
 
 /** Refuses a decision that the device could not read, because its message would hold up every later one. */
-function decide({ payload, at }: PublishedMessage, decision: AgentMessageDecision | undefined): Required<AgentMessage> {
+function decide({ payload, at }: PublishedMessage, decision: AgentMessageDecision | undefined): Required<StoredAgentMessage> {
   const isPlain = payload.sealed === undefined;
   const checked = AgentMessageDispositionPayloadSchema.options[isPlain ? 0 : 1].safeParse({
     agentRef: payload.agentRef,
@@ -200,10 +206,10 @@ async function reserve(
 function consumer(
   consumers: AgentMessageConsumers | undefined,
   tenant: TenantId,
-  { attempt, context, payload }: PublishedMessage,
+  { attempt, payload }: PublishedMessage,
 ): (() => Promise<AgentMessageDecision>) | undefined {
-  if (context === undefined) throw new Error(`Attempt ${attempt.id} offers a message without a context`);
-  const input = { tenant, deviceId: attempt.installation, taskId: attempt.id, context };
+  if (attempt.run === undefined) throw new Error(`Attempt ${attempt.id} has no run`);
+  const input = { tenant, installation: attempt.installation, run: attempt.run, attempt: attempt.id };
   if (payload.sealed === undefined) {
     const consume = consumers?.consume;
     return consume === undefined ? undefined : () => consume({ ...input, payload: structuredClone(payload) });

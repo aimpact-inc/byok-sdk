@@ -4,6 +4,7 @@ import { isPending } from './ask.js';
 import type { Row } from './decision.js';
 import { type Block, type Thread, asksOf, isMain } from './thread.js';
 import { type Turn, isDream } from './turn.js';
+import { isBlankUnicode } from './whitespace.js';
 
 const ATTEMPTS_MAX = 3;
 const PAUSE_MS = 1_000;
@@ -233,7 +234,7 @@ export function contentsOf(thread: Thread, turn: Turn, text: string | null, made
   const ending = made.flatMap(({ kind, row }) => (kind === 'turn_end' && row.turn === turn.id ? [row.ending.kind] : [])).at(0);
   // Nobody waits for a dream.
   if (!isDream(turn)) {
-    if (ending === 'succeeded' && isMain(thread) && text !== null && text.trim() !== '') {
+    if (ending === 'succeeded' && isMain(thread) && text !== null && !isBlankUnicode(text)) {
       contents.push({ name: 'answer', content: { kind: 'answer', text } });
     }
     if (ending === 'failed') contents.push({ name: 'failed', content: needsYou('failed') });

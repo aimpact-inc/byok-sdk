@@ -7,6 +7,7 @@ import { type Decision, Refused, type Row, UnfitError, commit, unchanged } from 
 import type { CommandOf } from './index.js';
 import { yieldDream } from './running.js';
 import { type ThreadChange, checkBot, dropDefault, questionIn, settleQuestion } from './thread.js';
+import { isBlankUnicode } from './whitespace.js';
 
 /** The shortest and the longest time that the owner has before a {@link DefaultAnswer} holds. */
 export const DEFAULT_ANSWER_MIN_MS = 5 * 60 * 1000;
@@ -168,7 +169,7 @@ function isFromBeforeStop(question: Question, bot: Bot, expiresAt: number): bool
 
 function accepts({ answers }: Question, answer: string): boolean {
   switch (answers.kind) {
-    case 'text': return answer.trim() !== '';
+    case 'text': return !isBlankUnicode(answer);
     case 'choice': return answers.options.some(option => option.id === answer);
   }
 }

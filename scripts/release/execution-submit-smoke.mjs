@@ -44,7 +44,6 @@ const AGENT_MESSAGE_CAPABILITIES = [
   'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'agent-message-egress',
 ];
 const CODEX_INVENTORY = [{ id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }];
-const MESSAGE_CONTEXT = { destinationBinding: 'conversation', freshnessCursor: 'turn' };
 const OUTAGE = 'injected outage after the product committed';
 
 /** One run writes in the home of an agent at a time, so runs that overlap have agents of their own. */
@@ -60,9 +59,9 @@ function createProductConsumer(outcomes = {}) {
   const calls = [];
   const committed = new Map();
   let failing = false;
-  const consume = async ({ taskId, payload, context }) => {
-    calls.push({ taskId, messageId: payload.messageId, context });
-    if (!committed.has(payload.messageId)) committed.set(payload.messageId, outcomes[taskId] ?? { outcome: 'accepted' });
+  const consume = async ({ attempt, payload }) => {
+    calls.push({ taskId: attempt, messageId: payload.messageId });
+    if (!committed.has(payload.messageId)) committed.set(payload.messageId, outcomes[attempt] ?? { outcome: 'accepted' });
     if (failing) {
       failing = false;
       throw new Error(OUTAGE);
@@ -97,11 +96,11 @@ function createPersistentProductLedger(filePath) {
     scopeKey,
     lookup(identity) { return read()[scopeKey(identity)]; },
     size() { return Object.keys(read()).length; },
-    commit(identity, body, context, outcome) {
+    commit(identity, body, outcome) {
       const entries = read();
       const key = scopeKey(identity);
       if (entries[key] !== undefined) throw new Error(`product ledger double commit for identity ${key}`);
-      entries[key] = { body, context, outcome };
+      entries[key] = { body, outcome };
       writeFileSync(filePath, JSON.stringify(entries));
       return entries[key];
     },
@@ -151,7 +150,7 @@ const offerFor = (agentRef, instruction) => ({
 });
 
 const submit = (runs, tenant, device, run, agentRef, instruction = `resolve ${run}`) => runs.submit(tenant, {
-  run: runId(run), installation: installationId(device.deviceId), offer: offerFor(agentRef, instruction), messageContext: MESSAGE_CONTEXT,
+  run: runId(run), installation: installationId(device.deviceId), offer: offerFor(agentRef, instruction),
   home: { access: 'writer' }, wait: 3_600_000n, retry: { delays: [], failures: false },
 }, BigInt(Date.now()));
 
@@ -212,7 +211,7 @@ async function acceptedAndHeld(host, tenant, device, consumer) {
     // The route takes a message that the product holds. Only the decision says that it is held.
     assert.deepEqual(await say(host, device, publish(attempt, payload)), [200, 'accepted']);
     const message = await decidedMessage(host.runs, tenant, attempt, payload, outcome, reasonCode);
-    assert.deepEqual(consumer.calls.at(-1), { taskId: attempt, messageId: payload.messageId, context: MESSAGE_CONTEXT });
+    assert.deepEqual(consumer.calls.at(-1), { taskId: attempt, messageId: payload.messageId });
     decided.push({ attempt, payload, message });
   }
   assert.equal(consumer.calls.length, 2);
@@ -266,8 +265,8 @@ async function withReopened(handoffPath, label, consume, work) {
 
 const ledgerIdentityOf = (input) => ({
   tenant: input.tenant,
-  deviceId: input.deviceId,
-  taskId: input.taskId,
+  deviceId: input.installation,
+  taskId: input.attempt,
   agentRef: input.payload.agentRef,
   messageId: input.payload.messageId,
 });
@@ -295,7 +294,7 @@ if (reopenHandoffPath !== undefined) {
 const crashCommitHandoffPath = childArg('--recurring-crash-commit');
 if (crashCommitHandoffPath !== undefined) {
   const consume = async ({ ledgerPath }, input) => {
-    createPersistentProductLedger(ledgerPath).commit(ledgerIdentityOf(input), input.payload.body, input.context, { outcome: 'accepted' });
+    createPersistentProductLedger(ledgerPath).commit(ledgerIdentityOf(input), input.payload.body, { outcome: 'accepted' });
     process.exit(86);
   };
   await withReopened(crashCommitHandoffPath, 'the crash-commit handoff', consume, async (host, { run, device, envelope }, tenant) => {
@@ -530,7 +529,7 @@ if (substrateConfigured) {
       assert.equal(ledger.size(), 1); // the product committed exactly once
       const committed = ledger.lookup(crashIdentity);
       assert.notEqual(committed, undefined);
-      assert.deepEqual(committed, { body: crashPayload.body, context: MESSAGE_CONTEXT, outcome: { outcome: 'accepted' } });
+      assert.deepEqual(committed, { body: crashPayload.body, outcome: { outcome: 'accepted' } });
       const replayChild = spawnSync(process.execPath, [self, '--recurring-crash-replay', crashHandoffPath], {
         cwd: path.dirname(self),
         encoding: 'utf8',

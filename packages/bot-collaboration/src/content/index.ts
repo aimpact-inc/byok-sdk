@@ -10,6 +10,7 @@ import type {
   AgentEgressPolicy, AgentMemorySelection, AgentMessageEgressRequirement, ExecutionTarget, HostOfferPlainPayload, InputImageBlobRef, ResultSchemaJson,
 } from '@byok-sdk/wire';
 import { CONTRACT, HostOfferPlainPayloadSchema } from '@byok-sdk/wire/internal';
+import { trimUnicode } from '../rules/whitespace.js';
 import type { BotId } from '../ids.js';
 import type { Plan } from '../rules/thread.js';
 import { type Authority, type Turn, isFromOutside } from '../rules/turn.js';
@@ -173,7 +174,7 @@ function roleName({ role, hasTaskTools }: Opening): string {
  * so it describes every role, and each message says which one it has.
  */
 export function introduction(name: string, instructions: string): string {
-  const own = instructions.trim();
+  const own = trimUnicode(instructions);
   return [
     'You are a Bot with a main thread and other threads. Every message of the Host names the role that you have in it.',
     `# As the main thread\n${MAIN}`,

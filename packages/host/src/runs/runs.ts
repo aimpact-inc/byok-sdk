@@ -109,6 +109,17 @@ export interface Follower {
    * can pass.
    */
   home?(store: RunStore, tenant: TenantId, home: Home, now: bigint): readonly RowChange[] | Promise<readonly RowChange[]>;
+  /**
+   * Rows for the commit that stores what a device answered to {@link Runs.prepareInput}.
+   * As in {@link follow}, a lost race calls it again, and it throws only for what can pass.
+   */
+  preparation?(
+    store: RunStore,
+    tenant: TenantId,
+    installation: InstallationId,
+    readback: InputPreparationReadback,
+    now: bigint,
+  ): readonly RowChange[] | Promise<readonly RowChange[]>;
 }
 
 /** A step that the product takes. */
@@ -146,7 +157,7 @@ export class Runs {
       /** An item with the id of a run leaves the board together with the content of the run. */
       readonly board: Pick<CoreStores['board'], 'remove'>;
       readonly follower?: Follower;
-      /** Takes the message of the agent of a run, see {@link Work.messageContext}. */
+      /** Takes the message of the agent of a run. */
       readonly agentMessage?: AgentMessageConsumers;
     },
   ) {
@@ -215,7 +226,7 @@ export class Runs {
     const run = (await this.attempt(tenant, attempt))?.run;
     if (run === undefined) return null;
     const request = await this.store.loadRequest(tenant, run);
-    if (request !== null) return readRequest(request).offer;
+    if (request !== null) return readRequest(request);
     if ((await this.store.loadRun(tenant, run))?.forgotten == null) throw new Error(`Attempt ${attempt} has no stored offer`);
     return null;
   }
@@ -296,10 +307,10 @@ export class Runs {
   ): Promise<{ readonly applied: Applied; readonly outcome: AgentMessageDispositionPayload['outcome'] }> {
     const request = attempt.run === undefined ? null : await this.store.loadRequest(tenant, attempt.run);
     if (attempt.run === undefined || request === null) throw new AgentMessageRefusedError('agent_message_binding_mismatch');
-    const { offer, messageContext: context } = readRequest(request);
+    const offer = readRequest(request);
     const sealed = sealedCiphertextRef(payload);
     const holds = sealed === undefined ? [] : [hold(attempt.run, sealed)];
-    return publishAgentMessage(this.store, this.#agentMessage, tenant, { attempt, offer, context, payload, holds, at: iso(now) });
+    return publishAgentMessage(this.store, this.#agentMessage, tenant, { attempt, offer, payload, holds, at: iso(now) });
   }
 
   /** The message of the agent, as the device sent it. {@link clean} removes it. */
@@ -360,7 +371,8 @@ export class Runs {
    * answer what it was asked, because it takes no later message before.
    */
   completeInputPreparation(tenant: TenantId, installation: InstallationId, receipt: InputPreparationCompletionRequest, now: bigint): Promise<InputPreparationReadback> {
-    return completeInputPreparation(this.store, tenant, installation, receipt, iso(now));
+    return completeInputPreparation(this.store, tenant, installation, receipt, iso(now), async (readback) =>
+      await this.follower?.preparation?.(this.store, tenant, installation, readback, now) ?? []);
   }
 
   /** Removes the content of the preparations that were asked or answered at least `keepMs` ago, in all tenants. */
@@ -510,7 +522,7 @@ export class Runs {
       return readyWork(work, (capability) => device?.capabilities?.includes(capability) === true);
     }
     // A repetition means what the first call meant, whatever the device advertises by now.
-    const { offer } = readRequest(request);
+    const offer = readRequest(request);
     return readyWork(work, () => offer.agentMemoryCommit !== undefined || offer.nativeSessions !== undefined);
   }
 

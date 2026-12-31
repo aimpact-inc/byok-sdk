@@ -40,8 +40,8 @@ const host = await openEmbeddedHost({
   productId: config.productId,
   path: config.dbPath,
   keepMs: 7n * 86_400_000n,
-  agentMessage: { consume: async ({ taskId, payload }) => {
-    product.prepare('INSERT OR IGNORE INTO fixture_message (task_id, payload) VALUES (?, ?)').run(taskId, JSON.stringify(payload));
+  agentMessage: { consume: async ({ attempt, payload }) => {
+    product.prepare('INSERT OR IGNORE INTO fixture_message (task_id, payload) VALUES (?, ?)').run(attempt, JSON.stringify(payload));
     return { outcome: 'accepted' };
   } },
   longPollHoldMs: 100,
@@ -127,7 +127,7 @@ const httpServer = serve({
  */
 async function submit(
   { deviceId, taskId }: Record<string, unknown>,
-  { messageContext, ...offer }: Pick<HostOfferPlainPayload, 'instruction' | 'agentRef'> & Partial<HostOfferPlainPayload> & Pick<Work, 'messageContext'>,
+  offer: Pick<HostOfferPlainPayload, 'instruction' | 'agentRef'> & Partial<HostOfferPlainPayload>,
 ): Promise<{ readonly taskId: string }> {
   const work: Work = {
     run: runId(String(taskId ?? globalThis.crypto.randomUUID())),
@@ -139,7 +139,6 @@ async function submit(
       terminalProjection: { mode: 'none' },
       ...offer,
     },
-    ...(messageContext === undefined ? {} : { messageContext }),
     home: { access: 'writer' },
     wait: 86_400_000n,
     retry: { delays: [], failures: false },
@@ -185,7 +184,6 @@ lines.on('line', (line) => {
           instruction: 'publish durable reply',
           agentRef: { agentId: 'agent-message', profileRevision: 'profile-v1' },
           messageEgress: { mode: 'required', contract: 'fixture.chat.v1', contentType: 'text/markdown', maxBytes: 100_000 },
-          messageContext: { destinationBinding: 'fixture-conversation', freshnessCursor: 'fixture-turn' },
         });
       case 'submitResultRun':
         return submit(params, {
