@@ -1,4 +1,3 @@
-// @stage-e-manual-barrel
 /** Names that only the other SDK packages use. No public API: they change without a note. */
 export { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES } from './agent-egress.js';
 export { partitionAgentEvents } from './agent-event.js';

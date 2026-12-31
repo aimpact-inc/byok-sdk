@@ -1,8 +1,6 @@
-import { packageSplit } from './package-split.mjs';
-import { WORKSPACE_REMOVED_REASON } from './dependency-impact.mjs';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { verifyReviewedContent, changedApiOwners, publicManifests } from './reviewed-content.mjs';
 import { documentationChecks } from './documentation-checks.mjs';
 import { credentialSources, desktopModules, resolveScriptChecks, scriptTestInputs } from './script-test-inputs.mjs';
@@ -547,9 +545,6 @@ const migrationScripts = new Set(['scripts/stage-e/migrate.mjs', 'scripts/stage-
 
 export const scriptChecksForPaths = paths => {
   const resolved = resolveScriptChecks(paths, reviewedScripts);
-  if (paths.some(path => migrationScripts.has(path))) {
-    return { ...resolved, tests: [...resolved.tests, migrationTest].sort(), install: true };
-  }
   if (paths.some(path => path.startsWith('examples/mobile-remote-app/'))) {
     return { ...resolved, install: true };
   }
@@ -663,7 +658,6 @@ function requireMapping(path) {
 export function selectImpact(paths, context = {}) {
   context = { ...context, workspaceGraph };
   if (!Array.isArray(paths) || paths.length === 0) throw new Error('Changed paths must be a nonempty JSON array; reviewed CI mapping required');
-  const split = packageSplit(paths, context);
   const files = new Set();
   const dirs = new Set();
   const leafDirs = new Set();
@@ -671,19 +665,15 @@ export function selectImpact(paths, context = {}) {
   const families = new Set();
   let scripts = false;
   let fullMatrixReason;
-  if (split) {
-    if (split.removal) fullMatrixReason = WORKSPACE_REMOVED_REASON;
-    for (const dir of Object.keys(workspaceGraph)) dirs.add(dir);
-    for (const id of knownFamilies) if (id !== 'build-test' && id !== 'macos-client') families.add(id);
-  }
   for (const path of paths) {
     if (typeof path !== 'string' || !path || /[\\\x00-\x1f\x7f]/.test(path)
       || path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..')) requireMapping(path);
     files.add(path);
-    if (split?.removal && path === 'scripts/architecture/move-task-state.mjs' && !existsSync(resolve(context.cwd ?? process.cwd(), path))
-      && readBaseFile(path, context) !== undefined) continue;
-    if (split?.manifests.has(path) || split?.retired.has(path)) continue;
-    if (migrationScripts.has(path) || path === 'scripts/build-workspaces.mjs' || path === 'scripts/ci/build-workspaces.test.mjs') {
+    if (migrationScripts.has(path) && !existsSync(resolve(context.cwd ?? process.cwd(), path))
+      && readBaseFile(path, context) !== undefined) {
+      scripts = true; continue;
+    }
+    if (path === 'scripts/build-workspaces.mjs' || path === 'scripts/ci/build-workspaces.test.mjs') {
       for (const dir of Object.keys(workspaceGraph)) dirs.add(dir);
       for (const id of knownFamilies) if (id !== 'build-test' && id !== 'macos-client') families.add(id);
       continue;
@@ -819,13 +809,8 @@ export function selectImpact(paths, context = {}) {
     if (path === 'scripts/testing/desktop/notion.test.ts') {
       dirs.add('examples/desktop-bot-app'); families.add('desktop'); continue;
     }
-    if (split?.removal && /^api-surface\/(?:client|core|keys|protocol|server|cloud|cloud-dataplane)\.d\.ts$/.test(path)) {
-      scripts = true;
-      continue;
-    }
     if (path === 'api-surface/entries.json') {
       for (const dir of changedApiOwners(context)) {
-        if (split?.retired.has(dir + '/package.json')) continue;
         if (!workspaceGraph[dir]) requireMapping(path);
         dirs.add(dir);
       }

@@ -27,60 +27,6 @@ test('reviewed graph covers every workspace and all local dependency edges', () 
   assert.deepEqual(workspaceGraph, actual);
 });
 
-test('only the exact published rejection oracle cutover is admitted for wire v9', t => {
-  const cwd = mkdtempSync(join(tmpdir(), 'ci-v9-oracle-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  mkdirSync(join(cwd, 'packages/wire'), { recursive: true });
-  const path = 'packages/wire/package.json';
-  const oracle = 'byok-protocol-previous';
-  const baseline = 'byok-protocol-v8-baseline';
-  const tarball = version => `https://registry.npmjs.org/@byok-sdk/protocol/-/protocol-${version}.tgz`;
-  const manifest = {
-    name: '@byok-sdk/protocol', version: '0.48.0',
-    devDependencies: { [oracle]: tarball('0.44.1'), [baseline]: tarball('0.45.0') },
-  };
-  const write = value => writeFileSync(join(cwd, path), JSON.stringify(value));
-  const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
-  assert.equal(git('init').status, 0);
-  const commit = value => {
-    write(value);
-    assert.equal(git('add', path).status, 0);
-    assert.equal(git('-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'base').status, 0);
-    return git('rev-parse', 'HEAD').stdout.trim();
-  };
-  const base = commit(manifest);
-  const withOracle = spec => ({ ...manifest, devDependencies: { [oracle]: spec } });
-  const cutover = withOracle(tarball('0.48.0'));
-  write(cutover);
-  assert.ok(selectImpact([path], { cwd, base }).dirs.includes('packages/wire'));
-  for (const invalid of [
-    withOracle(tarball('0.44.1')),
-    withOracle(tarball('0.47.1')),
-    withOracle(`${tarball('0.48.0')}#sha512-other`),
-    withOracle('npm:@byok-sdk/protocol@0.48.0'),
-    { ...cutover, private: true },
-    { ...manifest, devDependencies: { ...manifest.devDependencies, [oracle]: tarball('0.48.0') } },
-    { ...cutover, devDependencies: { ...cutover.devDependencies, other: tarball('0.48.0') } },
-    { ...manifest, dependencies: cutover.devDependencies, devDependencies: {} },
-  ]) {
-    write(invalid);
-    assert.throws(() => selectImpact([path], { cwd, base }), /Reviewed CI mapping required/);
-  }
-
-  const pinnedBase = commit(cutover);
-  write(withOracle(tarball('0.47.1')));
-  assert.throws(() => selectImpact([path], { cwd, base: pinnedBase }), /Reviewed CI mapping required/);
-  write(manifest);
-  assert.throws(() => selectImpact([path], { cwd, base: pinnedBase }), /Reviewed CI mapping required/);
-
-  const v6Base = commit({ ...manifest, devDependencies: {
-    ...manifest.devDependencies,
-    'byok-protocol-v6-baseline': tarball('0.41.0'),
-  } });
-  write(cutover);
-  assert.throws(() => selectImpact([path], { cwd, base: v6Base }), /Reviewed CI mapping required/);
-});
-
 test('the Worker browser sources retain their workspace checks', () => {
   const dir = 'examples/hosted-bot-collaboration-worker';
   for (const relative of ['src/browser/vitest.config.ts', 'src/browser/vectors.browser.ts']) {
@@ -1312,13 +1258,26 @@ test('deleted files from a retired private example workspace or retired integrat
   );
 });
 
-test('the package migration selects its own regression and every routine family', () => {
-  const migration = 'scripts/stage-e/migrate.test.mjs';
-  for (const file of [migration, 'scripts/stage-e/migrate.mjs', 'scripts/stage-e/migration-plan.mjs']) {
-    const plan = selectImpact([file]);
-    assert.deepEqual(plan.dirs, Object.keys(workspaceGraph).sort());
-    assert.deepEqual(plan.families, knownFamilies.filter(f => f !== 'build-test' && f !== 'macos-client').sort());
-    assert.ok(scriptChecksForPaths(plan.files).tests.includes(migration));
+test('retiring scripts/stage-e selects only CI script checks; other paths under it still refuse', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'byok-retired-stage-e-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  git('init', '-b', 'main');
+  const retired = ['scripts/stage-e/migrate.test.mjs', 'scripts/stage-e/migrate.mjs', 'scripts/stage-e/migration-plan.mjs'];
+  for (const file of retired) {
+    mkdirSync(join(cwd, dirname(file)), { recursive: true });
+    writeFileSync(join(cwd, file), '');
   }
-  assert.throws(() => selectImpact(['scripts/stage-e/other.mjs']), /reviewed CI mapping required/i);
+  git('add', '.');
+  git('-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit', '-qm', 'base with stage-e');
+  const base = git('rev-parse', 'HEAD');
+  for (const file of retired) {
+    rmSync(join(cwd, file));
+    const plan = selectImpact([file], { base, cwd });
+    assert.deepEqual(plan.dirs, []);
+    assert.deepEqual(plan.families, []);
+    assert.equal(plan.reason, 'root-ci-scripts');
+    assert.equal(scriptChecksForPaths(plan.files).tests.includes('scripts/stage-e/migrate.test.mjs'), false);
+  }
+  assert.throws(() => selectImpact(['scripts/stage-e/other.mjs'], { base, cwd }), /reviewed CI mapping required/i);
 });

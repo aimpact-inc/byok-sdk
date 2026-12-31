@@ -37,18 +37,6 @@ test('version-only changes select packaging; ordinary dependency upgrades qualif
   f.lock.packages.x = ['x@2.0.0']; f.write('bun.lock', f.lock);
   assert.ok(selectImpact(['bun.lock'], f).dirs.includes('packages/device'));
 });
-test('the initial OpenCode runtime pin qualifies client and package installation', t => {
-  const f = fixture(t), path = 'packages/device/package.json';
-  const dependencies = { ...f.manifest.dependencies, '@botiverse/oar': '0.155.4' };
-  f.write(path, { ...f.manifest, dependencies });
-  const impact = selectImpact([path], f);
-  assert.ok(impact.dirs.includes('packages/device'));
-  assert.ok(impact.families.includes('npm-release-pack'));
-  for (const changed of [{ '@botiverse/oar': '^0.155.4' }, { unrelated: '1.0.0' }]) {
-    f.write(path, { ...f.manifest, dependencies: { ...dependencies, ...changed } });
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-});
 test('#2347: the Bun pin admits one exact bun@X.Y.Z alone and selects every routine family', t => {
   const f = fixture(t), routine = knownFamilies.filter(id => id !== 'build-test' && id !== 'macos-client').sort();
   const manifest = { ...f.rootManifest, packageManager: 'bun@1.4.2' };
@@ -77,17 +65,6 @@ test('root test command permits only existing additive CI tests, retaining comma
     f.write('package.json', { scripts: { 'test:scripts': command } });
     assert.throws(() => selectImpact(['package.json'], f));
   }
-});
-test('root admits only the removal of the retired provisioning check, together with its file', t => {
-  const f = fixture(t), old = f.rootManifest.scripts['test:scripts'];
-  const retired = 'scripts/api-surface/check-provisioning-code-alignment.test.mjs';
-  f.write(retired, ''); f.write('package.json', { scripts: { 'test:scripts': `${old} ${retired}` } }); commit(f, 'provisioning check');
-  f.write('package.json', { scripts: { 'test:scripts': old } });
-  assert.throws(() => selectImpact(['package.json'], f), 'the file still exists');
-  rmSync(join(f.cwd, retired));
-  assert.equal(selectImpact(['package.json'], f).reason, 'root-ci-scripts');
-  f.write('package.json', { scripts: { 'test:scripts': 'node --test --test-concurrency=1 scripts/ci/new.test.mjs' } });
-  assert.throws(() => selectImpact(['package.json'], f), 'another test left the command too');
 });
 test('root admits only rh script changes', t => {
   const f = fixture(t), old = f.rootManifest.scripts['test:scripts'];
@@ -284,64 +261,6 @@ test('the Node floor alignment admits only exact engines.node matching .node-ver
   assert.throws(() => selectImpact([publicPath], f), /more than the reviewed fields/);
 });
 
-test('the GitHub org move selects packaging and admits only the exact public metadata transition', t => {
-  const f = fixture(t), path = 'packages/device/package.json';
-  const metadata = owner => {
-    const url = `https://github.com/${owner}/byok-sdk`;
-    return { repository: { type: 'git', url: `git+${url}.git`, directory: 'packages/device' },
-      bugs: { url: `${url}/issues` }, homepage: `${url}#readme` };
-  };
-  const before = { ...f.manifest, ...metadata('Ancienttwo') };
-  const after = { ...f.manifest, ...metadata('aimpact-inc') };
-  f.write(path, before);
-  commit(f, 'previous GitHub owner');
-  f.write(path, after);
-  assert.deepEqual(selectImpact([path], f), { dirs: [], files: [path], families: ['npm-release-pack', 'packed-examples'], reason: 'impacted' });
-  for (const changes of [
-    { bugs: before.bugs },
-    { homepage: [after.homepage] },
-    { repository: { ...after.repository, directory: 'packages/wire' } },
-    { description: 'unreviewed change' },
-  ]) {
-    f.write(path, { ...after, ...changes });
-    assert.throws(() => selectImpact([path], f), /more than the reviewed fields/);
-  }
-});
-
-test('the Apache-2.0 relicense admits only the exact MIT -> Apache-2.0 transition', t => {
-  const f = fixture(t);
-  const rootBefore = { ...f.rootManifest, license: 'MIT' };
-  const pkgBefore = { ...f.manifest, license: 'MIT' };
-  const examplePath = 'examples/basic/package.json';
-  const exampleBefore = { name: '@byok-sdk/example-basic', version: '0.0.1', private: true, type: 'module', license: 'MIT' };
-  const absentPath = 'packages/testkit/package.json';
-  const absentBefore = { name: '@byok-sdk/testkit', version: '0.28.0', private: true };
-  f.write('package.json', rootBefore);
-  f.write('packages/device/package.json', pkgBefore);
-  f.write(examplePath, exampleBefore);
-  f.write(absentPath, absentBefore);
-  commit(f, 'MIT manifests');
-  f.write('package.json', { ...rootBefore, license: 'Apache-2.0' });
-  assert.deepEqual(selectImpact(['package.json'], f), { dirs: [], files: ['package.json'], families: [], reason: 'root-ci-scripts' });
-  f.write('packages/device/package.json', { ...pkgBefore, license: 'Apache-2.0' });
-  assert.deepEqual(selectImpact(['packages/device/package.json'], f), {
-    dirs: [], files: ['packages/device/package.json'], families: ['npm-release-pack', 'packed-examples'], reason: 'impacted',
-  });
-  f.write(examplePath, { ...exampleBefore, license: 'Apache-2.0' });
-  assert.deepEqual(selectImpact([examplePath], f), {
-    dirs: ['examples/basic'], files: [examplePath], families: ['npm-release-pack', 'packed-examples'], reason: 'impacted',
-  });
-  for (const [path, candidate] of [
-    ['packages/device/package.json', { ...pkgBefore, license: 'GPL-3.0-only' }],
-    ['packages/device/package.json', { ...pkgBefore, license: 'Apache-2.0', description: 'unreviewed change' }],
-    ['package.json', { ...rootBefore, license: 'Apache-2.0', description: 'unreviewed change' }],
-    [absentPath, { ...absentBefore, license: 'Apache-2.0' }],
-  ]) {
-    f.write(path, candidate);
-    assert.throws(() => selectImpact([path], f), /more than the reviewed fields/, path);
-  }
-});
-
 test('the public manifest list equals the non-private packages in the repository', () => {
   const root = new URL('../../', import.meta.url);
   const actual = [];
@@ -458,36 +377,6 @@ test('#1845: the published K8 manifest has one reviewed shape', t => {
   }
 });
 
-test('#3612: K8 may drop the entries, peers and devDependencies of the old rules, only all together', t => {
-  const { f, dir, path, manifest } = k8Fixture(t);
-  const peers = { '@byok-sdk/device': 'workspace:*', '@byok-sdk/platform': 'workspace:*', '@byok-sdk/runtime': 'workspace:*',
-    '@byok-sdk/worker': 'workspace:*', '@hono/node-server': '^2.1.6' };
-  const entry = name => ({ types: `./dist/${name}.d.ts`, import: `./dist/${name}.js` });
-  const old = { ...manifest,
-    exports: { ...manifest.exports, './host-kit': entry('host-kit'), './node': entry('node'), './testing/host': entry('testing-host') },
-    peerDependencies: peers, peerDependenciesMeta: Object.fromEntries(Object.keys(peers).map(name => [name, { optional: true }])),
-    devDependencies: { ...manifest.devDependencies, ...peers, '@byok-sdk/example-host-execution-core': 'workspace:*' } };
-  f.write(path, old); rebase(f, 'K8 with the old rules');
-  f.write(path, manifest);
-  assert.ok(selectImpact([path], f).dirs.includes(dir));
-
-  for (const [candidate, reason] of [
-    [old, /unreviewed field/],
-    [{ ...manifest, exports: { ...manifest.exports, './host-kit': entry('host-kit') } }, /unreviewed shape/],
-    [{ ...manifest, devDependencies: { ...manifest.devDependencies, '@byok-sdk/device': 'workspace:*' } }, /dependency names/],
-    [{ ...manifest, devDependencies: { '@types/node': '^24', vitest: '^5.1.0' } }, /dependency names/],
-    [{ ...manifest, files: [...manifest.files, 'src'] }, /unreviewed shape/],
-  ]) {
-    f.write(path, candidate);
-    assert.throws(() => selectImpact([path], f), reason);
-  }
-
-  const { '@hono/node-server': _hono, ...otherPeers } = peers;
-  f.write(path, { ...old, peerDependencies: otherPeers }); rebase(f, 'K8 with other peers');
-  f.write(path, manifest);
-  assert.throws(() => selectImpact([path], f), /peerDependencies differ from the reviewed base/);
-});
-
 test('#2118: published K8 dependency updates keep package identity and a nondecreasing stable registry floor', async t => {
   const { f, dir, path, manifest } = k8Fixture(t);
   const candidate = spec => ({ ...manifest, devDependencies: { ...manifest.devDependencies, vitest: spec } });
@@ -576,28 +465,6 @@ test('reviewed package manifests admit adding or removing #byok- imports into di
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
-test('#3502: only removing the exact MCP hub bin and its private import qualifies the client', t => {
-  const f = fixture(t), path = 'packages/device/package.json';
-  const kept = { bin: { existing: './dist/bin/existing.js' }, imports: { '#existing': './dist/existing.js' } };
-  const hub = target => ({
-    bin: { ...kept.bin, 'byok-mcp-hub': target },
-    imports: { ...kept.imports, '#byok-mcp-hub-runtime': { types: './dist/bin/mcp-hub-runtime.d.ts', default: './dist/bin/mcp-hub-runtime.js' } },
-  });
-  const write = changes => f.write(path, { ...f.manifest, ...changes });
-  write(hub('./dist/bin/byok-mcp-hub.js')); rebase(f, 'published MCP hub bin');
-  write(kept);
-  const plan = selectImpact([path], f);
-  assert.ok(plan.dirs.includes('packages/device'));
-  assert.ok(plan.families.includes('npm-release-pack'));
-  for (const changes of [{ bin: {} }, { bin: { ...kept.bin, 'byok-mcp-hub': './dist/bin/other.js' } }, { description: 'unreviewed' }]) {
-    write({ ...kept, ...changes });
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-  write(hub('./dist/bin/old.js')); rebase(f, 'client with a different MCP hub bin');
-  write(kept);
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
 test('a different package can add its first private import with local dist targets', t => {
   const f = fixture(t), path = 'packages/wire/package.json';
   const manifest = { name: '@byok-sdk/wire', version: '0.43.0' };
@@ -631,166 +498,6 @@ test('published K8 applies the same private import rule while keeping its fixed 
   assert.throws(() => selectImpact([path], f), /unreviewed shape/);
 });
 
-test('#2286: core admits exactly its sqlite-node entry', t => {
-  const f = fixture(t), path = 'packages/wire/package.json';
-  const manifest = { name: '@byok-sdk/wire', version: '0.43.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-  f.write(path, manifest); rebase(f, 'core before sqlite-node');
-  const entry = { types: './dist/sqlite-node.d.ts', default: './dist/sqlite-node.js' };
-  const write = value => f.write(path, { ...manifest, exports: { ...manifest.exports, './sqlite-node': value } });
-  write(entry);
-  assert.doesNotThrow(() => selectImpact([path], f));
-  // Part A shipped a node-only shape first; exactly that shape may move to this one.
-  const partA = { types: entry.types, node: { import: './dist/sqlite-node.js' } };
-  write(partA); rebase(f, 'core with the part A entry');
-  write(entry);
-  assert.doesNotThrow(() => selectImpact([path], f));
-  for (const invalid of [{ ...entry, types: './dist/other.d.ts' }, { ...entry, default: './dist/other.js' }, { ...partA, default: entry.default }]) {
-    write(invalid);
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-});
-
-for (const [key, target] of [
-  ['./provider-model', './dist/provider-model'],
-  ['./crypto', './dist/crypto'],
-  ['./direct-channel', './dist/direct-channel/index'],
-]) {
-  test(`core admits only the exact new ${key} entry`, t => {
-    const f = fixture(t), path = 'packages/wire/package.json';
-    const manifest = { name: '@byok-sdk/wire', version: '0.52.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-    f.write(path, manifest); rebase(f, 'core before subpath addition');
-    const entry = { types: `${target}.d.ts`, import: `${target}.js` };
-    const write = (value, extra = {}) => f.write(path, { ...manifest, exports: { ...manifest.exports, [key]: value, ...extra } });
-    write(entry);
-    assert.ok(selectImpact([path], f).dirs.includes('packages/wire'));
-    for (const invalid of [{ ...entry, types: './dist/other.d.ts' }, { ...entry, import: './dist/other.js' }, { ...entry, default: entry.import }]) {
-      write(invalid);
-      assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-    }
-    write(entry, { './other': './dist/other.js' });
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-    write({ ...entry, import: './dist/other.js' }); rebase(f, 'core with a different subpath target');
-    write(entry);
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  });
-}
-
-test('#2704: protocol admits only the exact report-layout and report-layout/testing entries', t => {
-  const f = fixture(t), path = 'packages/wire/package.json';
-  const manifest = { name: '@byok-sdk/wire', version: '0.48.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-  f.write(path, manifest); rebase(f, 'protocol before report-layout');
-  const layout = { types: './dist/report-layout.d.ts', import: './dist/report-layout.js' };
-  const testing = { types: './dist/report-layout-testing.d.ts', import: './dist/report-layout-testing.js' };
-  const write = (extra) => f.write(path, { ...manifest, exports: { ...manifest.exports, ...extra } });
-  write({ './report-layout': layout, './report-layout/testing': testing });
-  assert.ok(selectImpact([path], f).dirs.includes('packages/wire'));
-  write({ './report-layout': layout });
-  assert.ok(selectImpact([path], f).dirs.includes('packages/wire'));
-  for (const invalid of [
-    { './report-layout': { ...layout, import: './dist/other.js' } },
-    { './report-layout': layout, './report-layout/testing': { ...testing, types: './dist/other.d.ts' } },
-    { './report-layout/testing': { ...testing, default: testing.import } },
-    { './report-layout': layout, './other': './dist/other.js' },
-  ]) {
-    write(invalid);
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-  write({ './report-layout': { ...layout, import: './dist/other.js' } }); rebase(f, 'protocol with a different report-layout entry');
-  write({ './report-layout': layout });
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
-test('#3525: protocol admits retiring ./watch and refuses re-adding it', t => {
-  const f = fixture(t), path = 'packages/wire/package.json';
-  const watch = { types: './dist/watch.d.ts', import: './dist/watch.js' };
-  const manifest = { name: '@byok-sdk/wire', version: '0.57.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './watch': watch } };
-  f.write(path, manifest); rebase(f, 'protocol with watch');
-  f.write(path, { ...manifest, exports: { '.': manifest.exports['.'] } });
-  assert.ok(selectImpact([path], f).dirs.includes('packages/wire'));
-  // Once ./watch is gone from the base, re-adding it fails closed.
-  rebase(f, 'protocol without watch');
-  f.write(path, manifest);
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
-test('#3612: the Worker example may only drop the three workspaces that it no longer uses, together', t => {
-  const f = fixture(t);
-  const path = 'examples/hosted-bot-collaboration-worker/package.json';
-  const kept = { '@byok-sdk/device': 'workspace:*' };
-  const dropped = { '@byok-sdk/cli': 'workspace:*', '@byok-sdk/example-host-execution-core': 'workspace:*',
-    '@byok-sdk/example-hosted-bot-collaboration': 'workspace:*' };
-  const base = { name: '@byok-sdk/example-hosted-bot-collaboration-worker', version: '0.0.1', private: true, type: 'module' };
-  f.write(path, { ...base, dependencies: { ...kept, ...dropped } });
-  rebase(f, 'before the Worker example stands alone');
-  f.write(path, { ...base, dependencies: kept });
-  assert.ok(selectImpact([path], f).dirs.includes('examples/hosted-bot-collaboration-worker'));
-  for (const dependencies of [{}, { ...kept, '@byok-sdk/cli': 'workspace:*' }, { ...kept, x: '1.0.0' }]) {
-    f.write(path, { ...base, dependencies });
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-});
-
-test('#3166: protocol extension-preview and client @types/node admit only exact shapes', t => {
-  const f = fixture(t);
-  const protocolPath = 'packages/wire/package.json';
-  const protocolBase = { name: '@byok-sdk/wire', version: '0.53.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-  f.write(protocolPath, protocolBase);
-  rebase(f, 'before 3166 extension public surface');
-
-  const preview = { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' };
-  f.write(protocolPath, { ...protocolBase, exports: { ...protocolBase.exports, './extension-preview': preview } });
-  assert.ok(selectImpact([protocolPath], f).dirs.includes('packages/wire'));
-  f.write(protocolPath, { ...protocolBase, exports: { ...protocolBase.exports, './extension-preview': { ...preview, import: './dist/other.js' } } });
-  assert.throws(() => selectImpact([protocolPath], f), /changes more than the reviewed fields/);
-
-  const clientPath = 'packages/device/package.json';
-  f.write(clientPath, { ...f.manifest, dependencies: { ...f.manifest.dependencies, '@types/node': '^24' } });
-  assert.ok(selectImpact([clientPath], f).dirs.includes('packages/device'));
-  f.write(clientPath, { ...f.manifest, dependencies: { ...f.manifest.dependencies, '@types/node': '^22' } });
-  assert.throws(() => selectImpact([clientPath], f), /changes more than the reviewed fields/);
-});
-
-test('the Host may add exactly the ./extensions entry, and an entry that exists cannot change', t => {
-  const f = fixture(t);
-  const path = 'packages/host/package.json';
-  const base = {
-    name: '@byok-sdk/host',
-    version: '0.57.1',
-    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './package.json': './package.json' },
-  };
-  const withEntry = value => ({ ...base, exports: { ...base.exports, './extensions': value } });
-  f.write(path, base);
-  rebase(f, 'before the extensions entry');
-
-  const entry = { types: './dist/extensions/index.d.ts', import: './dist/extensions/index.js' };
-  f.write(path, withEntry(entry));
-  assert.ok(selectImpact([path], f).dirs.includes('packages/host'));
-  const refused = [{ ...entry, import: './dist/extensions/other.js' }, { ...entry, types: './dist/other.d.ts' }, './dist/extensions/index.js'];
-  for (const bad of refused) {
-    f.write(path, withEntry(bad));
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-
-  f.write(path, withEntry(entry));
-  rebase(f, 'with the extensions entry');
-  f.write(path, withEntry(refused[0]));
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
-test('the Host may drop exactly its experimental entry, and no other one', t => {
-  const f = fixture(t);
-  const path = 'packages/host/package.json';
-  const kept = { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './node': { types: './dist/node.d.ts', import: './dist/node.js' } };
-  const manifest = exports => ({ name: '@byok-sdk/host', version: '0.57.1', exports });
-  f.write(path, manifest({ ...kept, './experimental/saas-host': { types: './dist/experimental/saas-host.d.ts', import: './dist/experimental/saas-host.js' } }));
-  rebase(f, 'with the experimental entry');
-
-  f.write(path, manifest(kept));
-  assert.ok(selectImpact([path], f).dirs.includes('packages/host'));
-  f.write(path, manifest({ '.': kept['.'] }));
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
 test('an SDK package may add exactly one ./internal entry, and no other manifest change comes with it', t => {
   const f = fixture(t);
   const path = 'packages/store/package.json';
@@ -822,72 +529,6 @@ test('an SDK package may add exactly one ./internal entry, and no other manifest
   rebase(f, 'with the internal entry');
   f.write(path, withExports({ './internal': { ...internal, import: './dist/other.js' } }));
   assert.throws(() => selectImpact([path], f), /Reviewed CI mapping required/);
-});
-
-test('client admits only the exact per-runtime adapter subpath export shapes', t => {
-  const f = fixture(t);
-  const clientPath = 'packages/device/package.json';
-  const clientBase = {
-    ...f.manifest,
-    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './adapters': { types: './dist/adapters/index.d.ts', import: './dist/adapters/index.js' }, './package.json': './package.json' },
-  };
-  f.write(clientPath, clientBase);
-  rebase(f, 'before client per-runtime adapter subpaths');
-
-  const adapterExports = {
-    './adapters/claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },
-    './adapters/codex': { types: './dist/adapters/codex/codex-adapter.d.ts', import: './dist/adapters/codex/codex-adapter.js' },
-    './adapters/pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
-    './adapters/agy': { types: './dist/adapters/antigravity/agy-adapter.d.ts', import: './dist/adapters/antigravity/agy-adapter.js' },
-    './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
-    './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
-    './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
-  };
-  f.write(clientPath, { ...clientBase, exports: { ...clientBase.exports, ...adapterExports } });
-  assert.ok(selectImpact([clientPath], f).dirs.includes('packages/device'));
-
-  for (const badExports of [
-    { ...clientBase.exports, './adapters/claude': { ...adapterExports['./adapters/claude'], import: './dist/adapters/claude/other.js' } },
-    { ...clientBase.exports, './adapters/unknown': { types: './dist/adapters/unknown.d.ts', import: './dist/adapters/unknown.js' } },
-  ]) {
-    f.write(clientPath, { ...clientBase, exports: badExports });
-    assert.throws(() => selectImpact([clientPath], f), /changes more than the reviewed fields/);
-  }
-});
-
-test('#3438: only removing the published Cursor entry qualifies the client', t => {
-  const f = fixture(t), path = 'packages/device/package.json';
-  const kept = { '.': './dist/index.js', './adapters/grok': './dist/adapters/grok/grok-adapter.js' };
-  const cursor = { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' };
-  const write = entries => f.write(path, { ...f.manifest, exports: entries });
-  write({ ...kept, './adapters/cursor': cursor });
-  rebase(f, 'published Cursor entry');
-  write(kept);
-  const plan = selectImpact([path], f);
-  assert.ok(plan.dirs.includes('packages/device'));
-  assert.ok(plan.families.includes('npm-release-pack'));
-  write({ '.': kept['.'] });
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  write({ ...kept, './adapters/cursor': { ...cursor, import: kept['./adapters/grok'] } });
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  rebase(f, 'a different Cursor entry');
-  write(kept);
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
-test('#3081: watch-worker admits only adding the workspace core dependency', t => {
-  const f = fixture(t), path = 'packages/watch-worker/package.json';
-  const manifest = { name: '@byok-sdk/watch-worker', version: '0.52.0', dependencies: { '@byok-sdk/wire': 'workspace:*' } };
-  f.write(path, manifest); rebase(f, 'watch-worker before core');
-  f.write(path, { ...manifest, dependencies: { '@byok-sdk/store': 'workspace:*', '@byok-sdk/wire': 'workspace:*' } });
-  assert.ok(selectImpact([path], f).dirs.includes('packages/watch-worker'));
-  for (const deps of [
-    { '@byok-sdk/store': '0.52.0', '@byok-sdk/wire': 'workspace:*' },
-    { '@byok-sdk/store': 'workspace:*', '@byok-sdk/wire': 'workspace:*', zod: '^4.6.6' },
-  ]) {
-    f.write(path, { ...manifest, dependencies: deps });
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
 });
 
 function watchWorkerManifest() {
@@ -1202,39 +843,6 @@ test('new graph-registered private workspaces and matching lock rows are admitte
   assert.throws(() => selectImpact([`${desktop}/package.json`], f), /edges differ from reviewed graph/);
 });
 
-test('client admits moving bundled rpiv-i18n and rpiv-config together to devDependencies and qualifies client', t => {
-  const f = fixture(t), path = 'packages/device/package.json';
-  const manifest = {
-    name: '@byok-sdk/device', version: '0.52.0',
-    dependencies: { '@juicesharp/rpiv-i18n': '2.15.0', '@juicesharp/rpiv-config': '2.15.0', typebox: '1.3.27' },
-    devDependencies: { esbuild: '0.28.1' },
-  };
-  f.write(path, manifest);
-  f.lock.workspaces['packages/device'] = structuredClone(manifest);
-  f.write('bun.lock', f.lock);
-  rebase(f, 'client before moving bundled todo inputs');
-  const moved = {
-    ...manifest,
-    dependencies: { typebox: '1.3.27' },
-    devDependencies: { '@juicesharp/rpiv-config': '2.15.0', '@juicesharp/rpiv-i18n': '2.15.0', esbuild: '0.28.1' },
-  };
-  f.write(path, moved);
-  f.lock.workspaces['packages/device'] = structuredClone(moved);
-  f.write('bun.lock', f.lock);
-  const manifestImpact = selectImpact([path], f);
-  assert.ok(manifestImpact.dirs.includes('packages/device'));
-  assert.ok(manifestImpact.families.includes('npm-release-pack'));
-  assert.ok(selectImpact(['bun.lock'], f).dirs.includes('packages/device'));
-  for (const invalid of [
-    { ...manifest, dependencies: { '@juicesharp/rpiv-config': '2.15.0', typebox: '1.3.27' }, devDependencies: { '@juicesharp/rpiv-i18n': '2.15.0', esbuild: '0.28.1' } },
-    { ...moved, devDependencies: { '@juicesharp/rpiv-config': '2.15.0', '@juicesharp/rpiv-i18n': '2.16.0', esbuild: '0.28.1' } },
-    { ...moved, dependencies: {}, devDependencies: { ...moved.devDependencies, typebox: '1.3.27' } },
-  ]) {
-    f.write(path, invalid);
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-});
-
 test('.gitattributes admits pinning /docs/api-surface.md to LF and rejects other edits', t => {
   const f = fixture(t);
   const baseAttrs = '# Entry contracts\napi-surface/*.d.ts text eol=lf\n/README.md text eol=lf\npackages/*/package.json text eol=lf\n';
@@ -1246,83 +854,3 @@ test('.gitattributes admits pinning /docs/api-surface.md to LF and rejects other
   assert.throws(() => selectImpact(['.gitattributes'], f), /\.gitattributes changes need a new reviewed mapping/);
 });
 
-test('#3524: client admits adding @byok-sdk/conformance as a workspace devDependency and rejects other edges', t => {
-  const f = fixture(t), path = 'packages/device/package.json';
-  const conformance = { name: '@byok-sdk/conformance', version: '0.0.1', private: true };
-  f.write('packages/conformance/package.json', conformance);
-  f.lock.workspaces['packages/conformance'] = { name: conformance.name, version: conformance.version };
-  f.lock.packages[conformance.name] = [`${conformance.name}@workspace:packages/conformance`];
-  f.write('bun.lock', f.lock);
-  rebase(f, 'base before client conformance devDependency');
-
-  const withConformance = { ...f.manifest, devDependencies: { '@byok-sdk/conformance': 'workspace:*' } };
-  f.write(path, withConformance);
-  f.lock.workspaces['packages/device'] = { ...f.lock.workspaces['packages/device'], devDependencies: withConformance.devDependencies };
-  f.write('bun.lock', f.lock);
-  const impact = selectImpact([path, 'bun.lock'], f);
-  assert.ok(impact.dirs.includes('packages/device'));
-  assert.ok(impact.families.includes('npm-release-pack'));
-  assert.ok(impact.families.includes('packed-examples'));
-
-  for (const invalid of [
-    { ...f.manifest, dependencies: { ...f.manifest.dependencies, '@byok-sdk/conformance': 'workspace:*' } },
-    { ...f.manifest, devDependencies: { '@byok-sdk/conformance': '^0.0.1' } },
-    { ...f.manifest, devDependencies: { '@byok-sdk/conformance': 'workspace:*', extra: '1.0.0' } },
-  ]) {
-    f.write(path, invalid);
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-
-  f.write(path, withConformance);
-  rebase(f, 'client already declares conformance devDependency');
-  f.write(path, f.manifest);
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
-test('#3525: admits moving ./watch out of protocol and adding ./contract + ./host to watch-worker', t => {
-  const f = fixture(t);
-  const protocolPath = 'packages/wire/package.json';
-  const watchWorkerPath = 'packages/watch-worker/package.json';
-  const protocolBase = {
-    name: '@byok-sdk/wire',
-    version: '0.57.0',
-    exports: {
-      '.': { types: './dist/index.d.ts', import: './dist/index.js' },
-      './watch': { types: './dist/watch.d.ts', import: './dist/watch.js' },
-    },
-  };
-  const watchWorkerBase = {
-    name: '@byok-sdk/watch-worker',
-    version: '0.57.0',
-    exports: {
-      '.': { types: './dist/index.d.ts', import: './dist/index.js' },
-      './inbox': { types: './dist/inbox.d.ts', import: './dist/inbox.js' },
-      './custody': { types: './dist/custody.d.ts', import: './dist/custody.js' },
-    },
-  };
-  f.write(protocolPath, protocolBase);
-  f.write(watchWorkerPath, watchWorkerBase);
-  rebase(f, 'before watch plugin split');
-
-  f.write(protocolPath, { ...protocolBase, exports: { '.': protocolBase.exports['.'] } });
-  assert.ok(selectImpact([protocolPath], f).dirs.includes('packages/wire'));
-
-  f.write(watchWorkerPath, {
-    ...watchWorkerBase,
-    exports: {
-      ...watchWorkerBase.exports,
-      './contract': { types: './dist/contract.d.ts', import: './dist/contract.js' },
-      './host': { types: './dist/host.d.ts', import: './dist/host.js' },
-    },
-  });
-  assert.ok(selectImpact([watchWorkerPath], f).dirs.includes('packages/watch-worker'));
-
-  f.write(watchWorkerPath, {
-    ...watchWorkerBase,
-    exports: {
-      ...watchWorkerBase.exports,
-      './extra': { types: './dist/extra.d.ts', import: './dist/extra.js' },
-    },
-  });
-  assert.throws(() => selectImpact([watchWorkerPath], f), /changes more than the reviewed fields/);
-});

@@ -129,10 +129,6 @@ const K8_SCRIPTS = Object.freeze({
 const K8_RUNTIME = Object.freeze({
   '@byok-sdk/host': 'workspace:*', '@byok-sdk/kernel': 'workspace:*', '@byok-sdk/store': 'workspace:*', '@byok-sdk/wire': 'workspace:*',
 });
-// #3612: what only the old rules, their test Host and their measurement needed. All but the private example were optional
-// peers too. Remove this with its use below once the comparison base has the new manifest.
-const K8_RETIRED = Object.freeze(['@byok-sdk/device', '@byok-sdk/example-host-execution-core', '@byok-sdk/platform', '@byok-sdk/runtime',
-  '@byok-sdk/worker', '@hono/node-server']);
 // ADR-059 D5/D12: the new public watch Worker template. A manifest that is new
 // in this change has no base to compare with, so its whole reviewed shape is
 // the check: the three built entries, the published files, @byok-sdk/wire and
@@ -367,12 +363,7 @@ function stableRegistryFloor(spec) {
  * Unchanged specs (including existing abbreviated ranges) remain unchanged.
  */
 function verifyK8DependencyUpdates(before, after) {
-  // #3612: admit exactly the removal of all of these at once. A name that stays differs below.
-  const peers = K8_RETIRED.filter(name => name !== '@byok-sdk/example-host-execution-core');
-  if (isDeepStrictEqual(Object.keys(before.peerDependencies ?? {}).sort(), peers)
-    && K8_RETIRED.every(name => Object.hasOwn(before.devDependencies ?? {}, name))) {
-    before = { ...before, devDependencies: Object.fromEntries(Object.entries(before.devDependencies).filter(([name]) => !K8_RETIRED.includes(name))) };
-  } else if (before.peerDependencies !== undefined) {
+  if (before.peerDependencies !== undefined) {
     throw new Error('Reviewed CI mapping required: K8 peerDependencies differ from the reviewed base');
   }
   for (const field of DEPENDENCY_FIELDS) {
@@ -502,11 +493,6 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     const before = '/README.md text eol=lf\n';
     const after = '/README.md text eol=lf\n/docs/api-surface.md text eol=lf\n';
     const normalizedAfter = afterText.replace(/\r\n/g, '\n');
-    const moved = beforeText.replaceAll('packages/client/native/agent-memory-fs/', 'packages/platform/native/agent-memory-fs/')
-      .replace('packages/client/vendor/', 'packages/worker/vendor/')
-      .replaceAll('packages/client/src/adapters/pi/', 'packages/worker/src/adapters/pi/')
-      .replace('packages/client/src/util/agent-memory-helper-release-pin.ts', 'packages/platform/src/util/agent-memory-helper-release-pin.ts');
-    if (beforeText !== moved && moved === normalizedAfter) return { dirs: ['packages/platform'] };
     if (!beforeText.includes(before) || beforeText.replace(before, after) !== normalizedAfter) {
       throw new Error('Reviewed CI mapping required: .gitattributes changes need a new reviewed mapping');
     }
@@ -524,23 +510,6 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   const qualify = [];
   const before = parse(beforeText), after = parse(afterText);
   if (path.startsWith('examples/') && (before.private !== true || after.private !== true)) throw new Error('Example workspaces must stay private');
-  if (path === 'packages/wire/package.json') {
-    // Keep the released decoder pins outside generic dependency version normalization.
-    const oracle = 'byok-protocol-previous';
-    const baseline = 'byok-protocol-v8-baseline';
-    const beforeDev = before.devDependencies ?? {};
-    const afterDev = after.devDependencies ?? {};
-    if (beforeDev[oracle] !== afterDev[oracle] || beforeDev[baseline] !== afterDev[baseline]) {
-      const tarball = version => `https://registry.npmjs.org/@byok-sdk/protocol/-/protocol-${version}.tgz`;
-      if (beforeDev[oracle] !== tarball('0.44.1') || beforeDev[baseline] !== tarball('0.45.0')
-        || afterDev[oracle] !== tarball('0.48.0') || Object.hasOwn(afterDev, baseline)) {
-        throw new Error('Reviewed CI mapping required: #2780 admits only the exact published v8 rejection oracle cutover');
-      }
-      afterDev[oracle] = beforeDev[oracle];
-      afterDev[baseline] = beforeDev[baseline];
-      qualify.push('packages/wire');
-    }
-  }
   if (path !== 'bun.lock') qualify.push(...normalizeDependencyVersions(before, after, path, cwd));
   if (path === 'bun.lock') {
     // A newly introduced hosted workspace retains its shape/ownership gate.
@@ -604,10 +573,7 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     const prefix = 'node --test --test-concurrency=1 ';
     if (!oldCommand?.startsWith(prefix) || !newCommand?.startsWith(prefix)) throw new Error('Unreviewed test command');
     const newTests = newCommand.slice(prefix.length).split(' ');
-    // Admit the exact removal of the retired provisioning check while the previous command is the comparison base.
-    const retired = 'scripts/api-surface/check-provisioning-code-alignment.test.mjs';
-    const oldTests = oldCommand.slice(prefix.length).split(' ')
-      .filter(test => test !== retired || newTests.includes(test) || existsSync(resolve(cwd, test)));
+    const oldTests = oldCommand.slice(prefix.length).split(' ');
     let index = 0;
     for (const test of newTests) {
       if (test === oldTests[index]) { index++; continue; }
@@ -619,174 +585,8 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   } else {
     if (!version(before.version) || !version(after.version)) throw new Error('Invalid package version');
     delete before.version; delete after.version;
-    // Admit the GitHub org move only while the old metadata is in the comparison base.
-    if (publicManifests.includes(path)) {
-      const directory = path.slice(0, -'/package.json'.length);
-      const previous = repositoryMetadata(directory, 'Ancienttwo');
-      const canonical = repositoryMetadata(directory);
-      if (Object.keys(canonical).every(key => isDeepStrictEqual(before[key], previous[key])
-        && isDeepStrictEqual(after[key], canonical[key]))) {
-        Object.assign(after, previous);
-      }
-    }
     if (publicManifests.includes(path) && admitPrivateDistImports(before, after)) {
       qualify.push(path.slice(0, -'/package.json'.length));
-    }
-    // Admit the exact MCP hub bin removal while the previous manifest is the comparison base.
-    if (path === 'packages/device/package.json'
-      && before.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
-      && !Object.hasOwn(after.bin ?? {}, 'byok-mcp-hub')) {
-      delete before.bin['byok-mcp-hub'];
-      qualify.push('packages/device');
-    }
-    // Admit moving the bundled todo TS build inputs from client dependencies to devDependencies
-    // while the previous manifest is the comparison base.
-    const bundledTodoInputs = ['@juicesharp/rpiv-i18n', '@juicesharp/rpiv-config'];
-    if (path === 'packages/device/package.json'
-      && bundledTodoInputs.every(name => typeof before.dependencies?.[name] === 'string'
-        && !Object.hasOwn(after.dependencies ?? {}, name)
-        && !Object.hasOwn(before.devDependencies ?? {}, name)
-        && after.devDependencies?.[name] === before.dependencies[name])) {
-      for (const name of bundledTodoInputs) {
-        delete before.dependencies[name];
-        delete after.devDependencies[name];
-      }
-      if (after.dependencies === undefined && Object.keys(before.dependencies).length === 0) delete before.dependencies;
-      if (before.devDependencies === undefined && Object.keys(after.devDependencies).length === 0) delete after.devDependencies;
-      qualify.push('packages/device');
-    }
-    // The first published OpenCode driver dependency qualifies the client and its consumers.
-    // Subsequent upgrades use the existing external dependency version rule.
-    if (path === 'packages/device/package.json' && before.dependencies
-      && !Object.hasOwn(before.dependencies, '@botiverse/oar')
-      && after.dependencies?.['@botiverse/oar'] === '0.155.4') {
-      delete after.dependencies['@botiverse/oar'];
-      qualify.push('packages/device');
-    }
-    // #3166: admit adding @types/node to client dependencies so published .d.ts files resolve standalone.
-    if (path === 'packages/device/package.json'
-      && !Object.hasOwn(before.dependencies ?? {}, '@types/node')
-      && after.dependencies?.['@types/node'] === '^24') {
-      delete after.dependencies['@types/node'];
-      if (before.dependencies === undefined && Object.keys(after.dependencies).length === 0) delete after.dependencies;
-      qualify.push('packages/device');
-    }
-    // #3524: admit adding the private conformance workspace to client devDependencies for device.json rules tests.
-    if (path === 'packages/device/package.json'
-      && !Object.hasOwn(before.devDependencies ?? {}, '@byok-sdk/conformance')
-      && after.devDependencies?.['@byok-sdk/conformance'] === 'workspace:*') {
-      delete after.devDependencies['@byok-sdk/conformance'];
-      if (before.devDependencies === undefined && Object.keys(after.devDependencies).length === 0) delete after.devDependencies;
-      qualify.push('packages/device');
-    }
-    // Admit per-runtime client adapter subpaths until the release containing them becomes the comparison base.
-    const newClientAdapterEntries = {
-      './adapters/claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },
-      './adapters/codex': { types: './dist/adapters/codex/codex-adapter.d.ts', import: './dist/adapters/codex/codex-adapter.js' },
-      './adapters/pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
-      './adapters/agy': { types: './dist/adapters/antigravity/agy-adapter.d.ts', import: './dist/adapters/antigravity/agy-adapter.js' },
-      './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
-      './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
-      './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
-    };
-    if (path === 'packages/device/package.json') {
-      let admitted = false;
-      // #3438: qualify the client when the base still exports the retired Cursor adapter.
-      const cursor = './adapters/cursor';
-      if (!Object.hasOwn(after.exports ?? {}, cursor) && isDeepStrictEqual(before.exports?.[cursor], {
-        types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js',
-      })) {
-        delete before.exports[cursor];
-        admitted = true;
-      }
-      for (const [key, entry] of Object.entries(newClientAdapterEntries)) {
-        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
-          delete after.exports[key];
-          admitted = true;
-        }
-      }
-      if (admitted) qualify.push('packages/device');
-    }
-    // #2286: core gains exactly its sqlite-node entry, from none or from part A's node-only shape. One-time: remove
-    // this admission in the release that ships #2286, once that release's core manifest is the base (as #2218 did).
-    const sqliteNode = { types: './dist/sqlite-node.d.ts', default: './dist/sqlite-node.js' };
-    const partA = { types: './dist/sqlite-node.d.ts', node: { import: './dist/sqlite-node.js' } };
-    const prior = before.exports?.['./sqlite-node'];
-    if (path === 'packages/wire/package.json' && (prior === undefined || isDeepStrictEqual(prior, partA))
-      && isDeepStrictEqual(after.exports?.['./sqlite-node'], sqliteNode)) {
-      if (prior === undefined) delete after.exports['./sqlite-node']; else after.exports['./sqlite-node'] = prior;
-    }
-    // Admit each exact core export only while the comparison base lacks it.
-    if (path === 'packages/wire/package.json') {
-      const newEntries = {
-        './provider-model': { types: './dist/provider-model.d.ts', import: './dist/provider-model.js' },
-        './crypto': { types: './dist/crypto.d.ts', import: './dist/crypto.js' },
-        './direct-channel': { types: './dist/direct-channel/index.d.ts', import: './dist/direct-channel/index.js' },
-      };
-      for (const [key, entry] of Object.entries(newEntries)) {
-        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
-          delete after.exports[key];
-          qualify.push('packages/wire');
-        }
-      }
-    }
-    if (path === 'packages/watch-worker/package.json') {
-      let admitted = false;
-      if (!Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/store')
-        && after.dependencies?.['@byok-sdk/store'] === 'workspace:*') {
-        delete after.dependencies['@byok-sdk/store'];
-        admitted = true;
-      }
-      // #3525: admit the watch plugin's neutral contract and Node Host entries until the base includes them.
-      const newWatchWorkerEntries = {
-        './contract': { types: './dist/contract.d.ts', import: './dist/contract.js' },
-        './host': { types: './dist/host.d.ts', import: './dist/host.js' },
-      };
-      for (const [key, entry] of Object.entries(newWatchWorkerEntries)) {
-        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
-          delete after.exports[key];
-          admitted = true;
-        }
-      }
-      if (admitted) qualify.push('packages/watch-worker');
-    }
-    // #2704: admit exactly protocol's report-layout entry and its test-only fixtures entry, and
-    // #3525: admit removing protocol's retired ./watch entry (moved to @byok-sdk/watch-worker/contract),
-    // until the release containing the move becomes the base.
-    const newProtocolEntries = {
-      './extension-preview': { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' },
-      './report-layout': { types: './dist/report-layout.d.ts', import: './dist/report-layout.js' },
-      './report-layout/testing': { types: './dist/report-layout-testing.d.ts', import: './dist/report-layout-testing.js' },
-    };
-    const retiredProtocolWatch = { types: './dist/watch.d.ts', import: './dist/watch.js' };
-    if (path === 'packages/wire/package.json') {
-      let admitted = false;
-      if (!Object.hasOwn(after.exports ?? {}, './watch')
-        && isDeepStrictEqual(before.exports?.['./watch'], retiredProtocolWatch)) {
-        delete before.exports['./watch'];
-        admitted = true;
-      }
-      for (const [key, entry] of Object.entries(newProtocolEntries)) {
-        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
-          delete after.exports[key];
-          admitted = true;
-        }
-      }
-      if (admitted) qualify.push('packages/wire');
-    }
-    // #3611: admit exactly the entry of the Host's extensions until the comparison base has it.
-    const hostExtensions = { types: './dist/extensions/index.d.ts', import: './dist/extensions/index.js' };
-    if (path === 'packages/host/package.json' && !Object.hasOwn(before.exports ?? {}, './extensions')
-      && isDeepStrictEqual(after.exports?.['./extensions'], hostExtensions)) {
-      delete after.exports['./extensions'];
-      qualify.push('packages/host');
-    }
-    // #3611: admit exactly the removal of the experimental entry of the old Host until the comparison base has it.
-    const experimentalHost = { types: './dist/experimental/saas-host.d.ts', import: './dist/experimental/saas-host.js' };
-    if (path === 'packages/host/package.json' && !Object.hasOwn(after.exports ?? {}, './experimental/saas-host')
-      && isDeepStrictEqual(before.exports?.['./experimental/saas-host'], experimentalHost)) {
-      delete before.exports['./experimental/saas-host'];
-      qualify.push('packages/host');
     }
   }
   // Names that only SDK packages share live in one `./internal` entry. Admit its first addition, never a change of it.
@@ -794,13 +594,6 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     && isDeepStrictEqual(after.exports?.['./internal'], { types: './dist/internal.d.ts', import: './dist/internal.js' })) {
     delete after.exports['./internal'];
     qualify.push(path.slice(0, -'/package.json'.length));
-  }
-  // #3612: the Worker example stands alone. Admit exactly the removal of these three together, until the base has it.
-  const standalone = ['@byok-sdk/cli', '@byok-sdk/example-host-execution-core', '@byok-sdk/example-hosted-bot-collaboration'];
-  if (path === `${HOSTED_WORKER.dir}/package.json`
-    && standalone.every(name => before.dependencies?.[name] === 'workspace:*' && !Object.hasOwn(after.dependencies ?? {}, name))) {
-    for (const name of standalone) delete before.dependencies[name];
-    qualify.push(HOSTED_WORKER.dir);
   }
   // ADR-0079 D5: admit just the first addition of the private phone entry, never a redirect or extra entry.
   const desktop = 'examples/desktop-bot-app';
@@ -811,10 +604,6 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   }
   // Admit aligning engines.node to the single `.node-version` floor.
   if (path !== 'bun.lock') admitNodeEngineFloor(before, after, cwd);
-  // Admit the Apache-2.0 relicense only while MIT is in the comparison base.
-  if (before.license === 'MIT' && after.license === 'Apache-2.0') {
-    after.license = before.license;
-  }
   // After every dedicated admission, so an edge a branch above already reviewed is not taken here.
   qualify.push(...admitRegisteredPrivateManifest(before, after, path, { base, cwd, workspaceGraph }));
   if (!isDeepStrictEqual(before, after)) throw new Error(`Reviewed CI mapping required: ${path} changes more than the reviewed fields`);
@@ -840,14 +629,6 @@ export function changedApiOwners({ base, cwd = process.cwd() } = {}) {
     if (isDeepStrictEqual(before[key], after[key])) continue;
     const bin = /^bin:([a-z0-9-]+)$/.exec(key);
     if (bin) {
-      // The removed MCP hub bin's owner is the manifest that declared it on the base.
-      if (key === 'bin:byok-mcp-hub' && !Object.hasOwn(after, key)) {
-        const manifest = JSON.parse(execFileSync('git', ['show', `${base}:packages/device/package.json`], { cwd, encoding: 'utf8' }));
-        if (manifest.bin?.[bin[1]] === './dist/bin/byok-mcp-hub.js') {
-          owners.add('packages/device');
-          continue;
-        }
-      }
       owners.add(binOwner(bin[1], cwd));
       continue;
     }

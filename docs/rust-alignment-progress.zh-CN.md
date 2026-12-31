@@ -2,14 +2,14 @@
 
 [总 issue #3499](https://github.com/aimpact-inc/byok-sdk/issues/3499) · [阶段 E #3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) · [ADR-0094](adr/ADR-0094-align-with-rust.md) · [接口映射表](../scripts/api-surface/public-name-map.tsv)
 
-**核对时间：2026-12-31，基于 `origin/main` `1f784b300`（PR `#3642` 与 `#3610` PR 1–5 `#3643`–`#3647` 已合并；本 PR 6 完成 `#3610` 切换）。** 换一台电脑接手时先读这一页。范围和验收以各 issue 为准，这里只记做到哪里、下一步做什么。PR 或 CI 的状态和这里不同时，以 GitHub 为准。合并一个改变进度的 PR 时，在同一个 PR 里更新这张表。
+**核对时间：2026-12-31，基于 `origin/main` `b0baeb8d8`（`#3642`–`#3650` 均已合并）；本 PR 3 完成 0.58.0 发版前清理。** 换一台电脑接手时先读这一页。范围和验收以各 issue 为准，这里只记做到哪里、下一步做什么。PR 或 CI 的状态和这里不同时，以 GitHub 为准。合并一个改变进度的 PR 时，在同一个 PR 里更新这张表。
 
 ## 现在的位置
 
 - 包按 Rust 的 crate 拆好了。Host 只剩一种 run 模型，入口是 `App` 和 `Runs`。Bot 协作是 `byok-bot-collaboration` 的移植，只有一个行存储。设备端已切换至 Rust 对齐面（`openDevice` 及各模块），无公开 legacy 别名，0.57.1 磁盘格式不变。
-- 要改形状的接口在映射表里有 538 行，完成 479 行，还差 59 行（按目标包分布为 `bot-collaboration: 44`、`host: 12`、`store: 2`、`kernel: 1`，其中 2 行 `Schedule` 导出位于 `@byok-sdk/wire` 入口、`target_package = host`；`cli`、`device`、`platform`、`runtime`、`worker` 目标包均为 0 行未完成）。
+- `#3649`（`ecdae89d0`）与 `#3650`（`b0baeb8d8`）合并后，映射表共 535 行，完成 **506** 行，还差 **29** 行（全部为发布后 `#3602`/`#3603` 项：`bot-collaboration: 28`、`host: 1`；其余目标包均为 `0`）。
 - 对照的 Rust 版本是 [`63597647`](https://github.com/aimpact-inc/byok-rust/commit/6359764729e6a04e3ac933ac3ca09e7027d13fa5)（2026-12-29）。
-- npm 最新的正式版是 0.57.1。0.58.0 等 #3609 和 #3610 完成后再发，用户只改一次 import。
+- npm 最新的正式版是 0.57.1。本 PR 3（删除 `scripts/stage-e/`、清除一次性 CI 放行、修复 OSV overrides `glob`/`js-yaml`/`minimatch`/`ws`）合并并跑通全量 CI 后，由 owner 发布 0.58.0。
 
 ## 各阶段
 
@@ -26,36 +26,53 @@
 | E4 | Host：只留一种 run 模型，入口是 `App` 和 `Runs` | 完成 | [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)，[#3634](https://github.com/aimpact-inc/byok-sdk/pull/3634) |
 | E5 | Bot：只留一个行存储，接口照 Rust | 完成 | [#3612](https://github.com/aimpact-inc/byok-sdk/issues/3612)，[#3634](https://github.com/aimpact-inc/byok-sdk/pull/3634) |
 | 换基线 | 对照的 Rust 版本从 `7b8d5373` 换到 `63597647` | 完成 | [#3499 的登记](https://github.com/aimpact-inc/byok-sdk/issues/3499#issuecomment-8178925003) |
-| E6 | 设备端：`Runtime` 和拆开的 `Daemon` | 完成 | [#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)。已合并 [#3643](https://github.com/aimpact-inc/byok-sdk/pull/3643) 至 [#3647](https://github.com/aimpact-inc/byok-sdk/pull/3647) 及本 PR 6 |
-| 发布 | 0.58.0 | 等 E3 和 E6，由 owner 发布 | [#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) |
+| E6 | 设备端：`Runtime` 和拆开的 `Daemon` | 完成 | [#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)。已合并 [#3643](https://github.com/aimpact-inc/byok-sdk/pull/3643) 至 [#3648](https://github.com/aimpact-inc/byok-sdk/pull/3648)（`10cf8d8b5`） |
+| 发版前对齐 | `AccessToken`、`Schedule`/`AgentMessageInput`/`Work`/`Follower.preparation`/Unicode trim | 完成 | [#3649](https://github.com/aimpact-inc/byok-sdk/pull/3649)（`ecdae89d0`）、[#3650](https://github.com/aimpact-inc/byok-sdk/pull/3650)（`b0baeb8d8`） |
+| 发版前清理 | 删除 `scripts/stage-e/`、清除一次性 CI 放行、OSV overrides（`glob`/`js-yaml`/`minimatch`/`ws`） | 本 PR 3 | [#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) |
+| 发布 | 0.58.0 | 待 PR 3 合并与全量 CI 通过，由 owner 发布 | [#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) |
 | 发布后 | 发件箱、工作分类、按额度选账号 | 不挡发布 | #3602、#3603、#3604 |
 
 ## 还差多少接口
 
 按目标包统计映射表里 `open` 的行。目标包是 Rust 里的位置，不等于负责的 issue，分工见 [#3609 的决定](https://github.com/aimpact-inc/byok-sdk/issues/3609)。
 
+`main`（`b0baeb8d8`）当前共 535 行，完成 **506** 行，还差 **29** 行（全部为发布后 `#3602`/`#3603` 项；`cli`、`device`、`kernel`、`platform`、`product`、`runtime`、`store`、`wire`、`worker` 均为 `0`）：
+
 | 目标包 | 还差 |
 | --- | ---: |
-| bot-collaboration | 44 |
-| host | 12 |
-| store | 2 |
-| kernel | 1 |
-| **合计** | **59** |
+| bot-collaboration | 28 |
+| host | 1 |
+| **合计** | **29** |
 
-`cli`、`device`、`platform`、`runtime`、`wire` 和 `worker` 目标包均无 `open` 的行。剩余 59 行中 44 行属于 `@byok-sdk/bot-collaboration`、13 行属于 `@byok-sdk/host`、2 行 `Schedule` 行（`checkRoutineSchedule`、`nextRoutineOccurrence`）导出自 `@byok-sdk/wire` 入口（`target_package = host`）。重新计数：
+重新计数：
 
 ```bash
 node scripts/api-surface/public-name-map.mjs --summary
 ```
 
-`bot-collaboration` 的 44 行都已经实现，只是形状和 Rust 不完全一样。多数差别是还没做的 #3602 和 #3603，或者 [ADR-0094](adr/ADR-0094-align-with-rust.md) 第 6 节保留的行为，每一行的 `notes` 写了原因。
+## 0.58.0 发布顺序
+
+来自 `scripts/release/publish.mjs` 的 `topologicalOrder`（`platform` 上的可选 peer `@byok-sdk/cli` 不计入拓扑边）：
+
+1. `@byok-sdk/kernel`
+2. `@byok-sdk/market-data`
+3. `@byok-sdk/platform`
+4. `@byok-sdk/runtime`
+5. `@byok-sdk/store`
+6. `@byok-sdk/wire`
+7. `@byok-sdk/device`
+8. `@byok-sdk/host`
+9. `@byok-sdk/watch-worker`
+10. `@byok-sdk/worker`
+11. `@byok-sdk/bot-collaboration`
+12. `@byok-sdk/cli`
 
 ## 下一步
 
-1. E3（#3609）已在 `#3642` 完成；E6（#3610）随 `#3643`–`#3647` 与本 PR 6 完成。
-2. 发版前检查：清掉过时的注释和文档、一次性的 CI 放行、`scripts/stage-e`，再对 owner 批准的提交跑一次完整的 CI。
+1. E3（#3609）已在 `#3642` 完成；E6（#3610）已在 `#3643`–`#3648` 完成；发版前对齐已在 `#3649`（`ecdae89d0`）和 `#3650`（`b0baeb8d8`）完成。
+2. 合并本 PR 3（发版前清理与 OSV overrides），再对 owner 批准的提交跑一次完整的 CI（含 Linux `security-advisories.yml` `workflow_dispatch`）。
 3. [#3615](https://github.com/aimpact-inc/byok-sdk/pull/3615) 已关闭（核对相对 `main` 无遗漏改动）。
-4. owner 发布 0.58.0。发布顺序和 npm 上要弃用的旧包写在 [#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) 2026-12-29 的评论里。
+4. owner 按上表 12 包顺序发布 0.58.0；npm 上要弃用的旧包写在 [#3526](https://github.com/aimpact-inc/byok-sdk/issues/3526) 2026-12-29 的评论里。
 
 ## Rust 在基线之后的变化
 
@@ -85,7 +102,6 @@ node scripts/api-surface/public-name-map.mjs --summary
 | --- | --- |
 | TS 要不要跟进 `remote`、`relay-wire`、`channels`、记忆候选排序、长文本落盘 | 未决定，见 #3499 |
 | 硬链接，以及“一直允许”的 MCP 工具是否仍要询问 | 未决定。TS 先保留现有规则，见 [ADR-0094 第 2 节](adr/ADR-0094-align-with-rust.md) |
-| 设备登录令牌的 `TokenSigner` 是否保留 | 未决定。#3610 做完后给出选项 |
 
 ## 夜间 CI
 

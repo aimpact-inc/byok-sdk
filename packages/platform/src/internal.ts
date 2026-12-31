@@ -1,4 +1,3 @@
-// @stage-e-manual-barrel
 /** Names that only the other SDK packages use. No public API: they change without a note. */
 export type { CommandRunner } from './command-runner.js';
 export { BYOK_KEYS_ERROR_CODES } from './errors.js';

@@ -1,4 +1,3 @@
-// @stage-e-manual-barrel
 /** Names that only the other SDK packages use. No public API: they change without a note. */
 export { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody } from './approval.js';
 export {
