@@ -315,6 +315,7 @@ test('native Windows paths enter the rule graph as POSIX repo-relative paths', (
     dir, root: graphSourcePath(root, path.win32.join(root, 'packages', dir), path.win32),
   }]));
   for (const [pkg, source, layer] of [
+    ['device', ['providers.ts'], 3],
     ['device', ['daemon', 'runner.ts'], 2],
     ['device', ['accounts', 'a.ts'], 1],
     ['host', ['app', 'app.ts'], 4],

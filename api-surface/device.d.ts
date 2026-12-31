@@ -5,6 +5,7 @@
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/device
 //   ACCOUNT_LABEL_MAX -> dist/accounts/account-store.d.ts
+//   Access -> dist/homes.d.ts
 //   AgentEgressConfig -> dist/daemon/create-daemon.d.ts
 //   AgentHomeAccessMode -> dist/agent-home-readers.d.ts
 //   AgentHomeBusyError -> dist/agent-home.d.ts
@@ -12,7 +13,12 @@
 //   AgentHomeLeaseManager -> dist/agent-home.d.ts
 //   AgentHomeManager -> dist/agent-home.d.ts
 //   AgentMemoryFilesystem -> dist/daemon/agent-memory-filesystem.d.ts
+//   AssertionError -> dist/assertions.d.ts
+//   AssertionErrorCode -> dist/assertions.d.ts
+//   Assertions -> dist/assertions.d.ts
+//   BadAudienceError -> dist/assertions.d.ts
 //   BlobClient -> dist/daemon/blob-client.d.ts
+//   CacheRetention -> dist/providers.d.ts
 //   Daemon -> dist/daemon/create-daemon.d.ts
 //   DaemonBranding -> dist/daemon/create-daemon.d.ts
 //   DaemonConfig -> dist/daemon/create-daemon.d.ts
@@ -32,9 +38,17 @@
 //   DeviceCredentialStore -> dist/daemon/device-credential-store.d.ts
 //   DeviceEnrollmentClearError -> dist/daemon/enrollment-clear.d.ts
 //   DeviceEnrollmentStatus -> dist/daemon/store.d.ts
+//   DeviceRoot -> dist/homes.d.ts
+//   DeviceRootOpenOptions -> dist/homes.d.ts
+//   DeviceRootRecoverOptions -> dist/homes.d.ts
 //   DeviceStore -> dist/daemon/store.d.ts
 //   DiscoveredModel -> dist/model-discovery.d.ts
 //   EmbeddedPairingError -> dist/daemon/daemon-errors.d.ts
+//   HomeError -> dist/homes.d.ts
+//   HomeErrorCode -> dist/homes.d.ts
+//   HomeLease -> dist/homes.d.ts
+//   HomeUse -> dist/homes.d.ts
+//   Homes -> dist/homes.d.ts
 //   HostArgvRoleContext -> dist/host-extensions.d.ts
 //   HostCompositionExtensions -> dist/host-extensions.d.ts
 //   HostConfirmableActionDeclaration -> dist/host-extensions.d.ts
@@ -43,7 +57,16 @@
 //   HostMcpToolCallContext -> dist/daemon/create-daemon.d.ts
 //   HostReadOperationDeclaration -> dist/host-extensions.d.ts
 //   HostReportDeclaration -> dist/host-extensions.d.ts
+//   Identity -> dist/identity.d.ts
+//   IdentityError -> dist/identity.d.ts
+//   IdentityErrorCode -> dist/identity.d.ts
+//   IdentityOpenOptions -> dist/identity.d.ts
+//   InMemoryProfileStore -> dist/profiles.d.ts
 //   InMemoryProviderProfileStore -> dist/profile-store.d.ts
+//   Installation -> dist/identity.d.ts
+//   KeyChange -> dist/providers.d.ts
+//   KeyState -> dist/providers.d.ts
+//   LIFETIME_MS -> dist/assertions.d.ts
 //   LocalAgentReleaseIdentity -> dist/release-identity.d.ts
 //   MCP_SCHEMA_1_1_0 -> dist/plugins/reader.d.ts
 //   McpAuthorizationEvent -> dist/daemon/remote-mcp-oauth.d.ts
@@ -60,11 +83,29 @@
 //   OutboundStatus -> dist/daemon/outbound-settlement.d.ts
 //   PLUGIN_SCHEMA_1_1_0 -> dist/plugins/reader.d.ts
 //   PendingApproval -> dist/daemon/approvals.d.ts
+//   Place -> dist/providers.d.ts
 //   ProductReservedToolsetSpec -> dist/host-extensions.d.ts
+//   Profile -> dist/providers.d.ts
+//   ProfileBrief -> dist/profiles.d.ts
+//   ProfileStore -> dist/profiles.d.ts
+//   Profiles -> dist/profiles.d.ts
+//   ProfilesOptions -> dist/profiles.d.ts
+//   ProjectionError -> dist/profiles.d.ts
+//   ProjectionErrorCode -> dist/profiles.d.ts
+//   Protocol -> dist/providers.d.ts
+//   Provider -> dist/providers.d.ts
 //   ProviderConfiguration -> dist/registry.d.ts
+//   ProviderError -> dist/providers.d.ts
+//   ProviderErrorCode -> dist/providers.d.ts
 //   ProviderProfileStore -> dist/profile-store.d.ts
 //   ProviderRegistry -> dist/registry.d.ts
 //   ProviderStatus -> dist/registry.d.ts
+//   Providers -> dist/providers.d.ts
+//   ProvidersOpenOptions -> dist/providers.d.ts
+//   Receipts -> dist/profiles.d.ts
+//   RefusalKind -> dist/providers.d.ts
+//   Resolved -> dist/providers.d.ts
+//   RestartNeeded -> dist/homes.d.ts
 //   RetentionSnapshot -> dist/daemon/retention/sweeper.d.ts
 //   RuntimeAccountStoreError -> dist/accounts/account-store.d.ts
 //   RuntimeAccounts -> dist/accounts/runtime-accounts.d.ts
@@ -75,6 +116,8 @@
 //   SKILL_PACK_FILE_MAX_BYTES -> dist/local-skill.d.ts
 //   SKILL_PACK_MAX_BYTES -> dist/local-skill.d.ts
 //   SKILL_PACK_MAX_FILES -> dist/local-skill.d.ts
+//   Secrets -> dist/identity.d.ts
+//   Settings -> dist/identity.d.ts
 //   SignInChange -> dist/accounts/account-sign-in.d.ts
 //   SignInError -> dist/accounts/account-sign-in.d.ts
 //   SignInPhase -> dist/accounts/account-sign-in.d.ts
@@ -86,6 +129,16 @@
 //   SnapshotSource -> dist/host-extensions.d.ts
 //   SqliteLocalTaskJournal -> dist/daemon/journal/sqlite-journal.d.ts
 //   SqliteProviderProfileStore -> dist/sqlite-profile-store.d.ts
+//   StillRunning -> dist/homes.d.ts
+//   Stored -> dist/identity.d.ts
+//   StoredPairing -> dist/identity.d.ts
+//   StoredReadOptions -> dist/identity.d.ts
+//   TaskAssertions -> dist/assertions.d.ts
+//   ToolAssertions -> dist/assertions.d.ts
+//   checkAddress -> dist/providers.d.ts
+//   checkCaCert -> dist/providers.d.ts
+//   checkHeaders -> dist/providers.d.ts
+//   checkTemperature -> dist/providers.d.ts
 //   clearDeviceEnrollment -> dist/daemon/enrollment-clear.d.ts
 //   connectMcpHttp -> dist/daemon/remote-mcp-oauth.d.ts
 //   connectMcpStdio -> dist/daemon/remote-mcp-oauth.d.ts
@@ -93,24 +146,32 @@
 //   createBotPersonaProjection -> dist/persona.d.ts
 //   createDaemonRecordProjector -> dist/daemon/daemon-record.d.ts
 //   createDaemonWithAdapters -> dist/daemon/create-daemon.d.ts
+//   createHomeProfileConsumer -> dist/profiles.d.ts
+//   createReceiptsClient -> dist/profiles.d.ts
 //   discoverProviderModels -> dist/model-discovery.d.ts
 //   exportPrivateKeyPem -> dist/daemon/device-keys.d.ts
+//   forget -> dist/identity.d.ts
 //   generateDeviceKeyPair -> dist/daemon/device-keys.d.ts
 //   inspectProviderProfileStore -> dist/store-compatibility.d.ts
+//   isLanHost -> dist/providers.d.ts
 //   isSkillPackPathSafe -> dist/local-skill.d.ts
 //   journalHash -> dist/daemon/journal/journal.d.ts
 //   mcpToolApprovalSummary -> dist/daemon/task-runner/host-mcp-permissions.d.ts
 //   modelProviderSecretName -> dist/provider-credential-store.d.ts
 //   pluginIssue -> dist/plugins/stage.d.ts
 //   prunePluginCopies -> dist/plugins/copy.d.ts
+//   randomHexId -> dist/identity.d.ts
 //   readDeviceEnrollmentStatus -> dist/daemon/store.d.ts
 //   readPluginPackage -> dist/plugins/reader.d.ts
+//   refusalCode -> dist/providers.d.ts
 //   requestDeviceAssertion -> dist/daemon/assertion-client.d.ts
 //   requestTaskAssertion -> dist/daemon/assertion-client.d.ts
 //   resolveHostLayout -> dist/daemon/host-layout.d.ts
 //   serverIssue -> dist/plugins/stage.d.ts
 //   stagePluginPackage -> dist/plugins/stage.d.ts
 //   startMcpLoopbackGateway -> dist/mcp/loopback-gateway.d.ts
+//   stored -> dist/identity.d.ts
+//   tenantKeyFor -> dist/homes.d.ts
 //   validateDesktopHostExtensions -> dist/host-extensions.d.ts
 //   validateHostCompositionExtensions -> dist/host-extensions.d.ts
 //   withinRoot -> dist/plugins/copy.d.ts
@@ -554,6 +615,42 @@ export type { RequestTaskAssertionResult } from '../daemon/assertion-client.js';
 export type { RequestDeviceAssertionOptions } from '../daemon/assertion-client.js';
 export type { RequestDeviceAssertionErrorCode } from '../daemon/assertion-client.js';
 export type { RequestDeviceAssertionResult } from '../daemon/assertion-client.js';
+// ==== @byok-sdk/device dist/assertions.d.ts ====
+import { type DeviceAssertionClaims, type ProofEnvelope, type TaskAssertionAgentRef, type TaskAssertionClaims } from '@byok-sdk/wire';
+import { type Identity, type Installation } from './identity.js';
+export declare const LIFETIME_MS = 120000;
+export type AssertionErrorCode = 'audience' | 'task_over' | 'other_pairing' | 'identity';
+export declare class AssertionError extends Error {
+    readonly code: AssertionErrorCode;
+    constructor(code: AssertionErrorCode, message: string, options?: ErrorOptions);
+}
+export declare class BadAudienceError extends Error {
+    readonly audience: string;
+    constructor(audience: string);
+}
+export declare class Assertions {
+    #private;
+    constructor(identity: Identity, audiences: Iterable<string>);
+    knows(audience: string): boolean;
+    device(audience: string): Promise<ProofEnvelope<DeviceAssertionClaims>>;
+    forTask(taskId: string, agentRef: TaskAssertionAgentRef): TaskAssertions;
+    _signTask(expectedInstallation: Installation, taskId: string, agentRef: TaskAssertionAgentRef, toolsetId: string, audience: string): Promise<ProofEnvelope<TaskAssertionClaims>>;
+}
+export declare class TaskAssertions {
+    #private;
+    constructor(assertions: Assertions, installation: Installation, taskId: string, agentRef: TaskAssertionAgentRef);
+    get isOver(): boolean;
+    toolset(toolsetId: string): ToolAssertions;
+    close(): void;
+    [Symbol.dispose](): void;
+    _issue(toolsetId: string, audience: string): Promise<ProofEnvelope<TaskAssertionClaims>>;
+}
+export declare class ToolAssertions {
+    #private;
+    constructor(task: TaskAssertions, toolsetId: string);
+    get toolset(): string;
+    issue(audience: string): Promise<ProofEnvelope<TaskAssertionClaims>>;
+}
 // ==== @byok-sdk/device dist/custody.d.ts ====
 import type { ModelProviderProfile, ProviderProfileRef } from '@byok-sdk/runtime';
 // support
@@ -762,6 +859,80 @@ export declare class AgentMemoryService {
     }): Promise<Readonly<AgentMemorySaveResult>>;
 }
 export declare function captureAgentMemorySnapshot(input: AgentMemoryTaskContext): Promise<AgentMemorySnapshot>;
+// ==== @byok-sdk/device dist/daemon/agent-session-handoff-store.d.ts ====
+import { type AgentRef } from '../agent-home.js';
+// support
+export type AgentTerminalCause = 'complete' | 'failed' | 'cancelled';
+// support
+export interface AgentSessionHandoff {
+    readonly agentRef: AgentRef;
+    readonly taskId: string;
+    readonly sessionRef: string;
+    readonly runtimeId: string;
+    readonly cwd: string;
+    readonly runtimeCwd?: string;
+    readonly withoutAsking?: boolean;
+    readonly homeAccess?: 'memory-reader';
+    readonly leaseId: string;
+    readonly terminalCause?: AgentTerminalCause;
+    readonly terminalReason?: string;
+    readonly updatedAt: string;
+}
+// support
+export interface AgentSessionHandoffMatch {
+    readonly agentRef: AgentRef;
+    readonly sessionRef: string;
+    readonly runtimeId: string;
+    readonly home?: string;
+    readonly cwd: string;
+    readonly homeAccess?: 'memory-reader';
+}
+// support
+export interface AgentTaskTerminalEvidence {
+    readonly agentRef: AgentRef;
+    readonly taskId: string;
+    readonly runtimeId: string;
+    readonly cwd: string;
+    readonly homeAccess?: 'memory-reader';
+    readonly leaseId: string;
+    readonly sessionRef?: string;
+    readonly terminalCause: 'failed';
+    readonly terminalReason: string;
+    readonly updatedAt: string;
+}
+// support
+export declare class AgentSessionHandoffStore {
+    private readonly queues;
+    private readonly readerPins;
+    private readonly releasedReaderPins;
+    pinReaderSessions(agentRef: AgentRef, sessionRefs: readonly string[]): void;
+    hasReleasedReaderPins(agentId: string): boolean;
+    private isPinnedReader;
+    isPinnedReaderLedger(agentId: string, filePath: string): Promise<boolean>;
+    get(expected: AgentSessionHandoffMatch): Promise<AgentSessionHandoff | undefined>;
+    history(expected: AgentSessionHandoffMatch): Promise<readonly AgentSessionHandoff[]>;
+    requireMatch(expected: AgentSessionHandoffMatch): Promise<AgentSessionHandoff>;
+    readerSessionCwd(expected: Omit<AgentSessionHandoffMatch, 'home' | 'cwd' | 'homeAccess'> & {
+        readonly home: string;
+    }, runtimeIds?: readonly string[]): Promise<string>;
+    readerRunReferences(home: string): Promise<ReadonlyMap<string, number>>;
+    readerRunReferences(home: string, canContinue: () => boolean, releasedRuns?: Map<string, () => void>): Promise<ReadonlyMap<string, number> | undefined>;
+    record(input: Omit<AgentSessionHandoff, 'updatedAt' | 'terminalCause' | 'terminalReason'> & {
+        readonly home?: string;
+    }): Promise<AgentSessionHandoff>;
+    recordTerminal(expected: AgentSessionHandoffMatch, cause: AgentTerminalCause, reason?: string): Promise<AgentSessionHandoff>;
+    recordTaskTerminal(input: Omit<AgentTaskTerminalEvidence, 'updatedAt' | 'terminalCause'> & {
+        readonly home?: string;
+    }): Promise<AgentTaskTerminalEvidence>;
+    private filePath;
+    private taskTerminalFilePath;
+    private enqueue;
+    private load;
+    private loadSessionLedger;
+    private loadAll;
+    private loadTaskTerminal;
+    private append;
+}
 // ==== @byok-sdk/device dist/daemon/approvals.d.ts ====
 // support
 export type ApprovalKind = 'task-terminal' | 'tool-authorization';
@@ -861,6 +1032,7 @@ export declare class AuthManager {
     private sendPairRequest;
     getValidAccessToken(): Promise<string>;
     handleUnauthorized(): Promise<string>;
+    rejectToken(token: string): void;
     stop(): Promise<void>;
     private renew;
     private doRenew;
@@ -2081,6 +2253,22 @@ export interface OutboundStatus {
     droppedEphemeral: number;
     lastRejection?: OutboundRejection;
 }
+// ==== @byok-sdk/device dist/daemon/owned-process-ledger.d.ts ====
+import { type OwnedProcessGroupLedger, type OwnedProcessGroupReap, type OwnedProcessGroupRecord } from '@byok-sdk/platform';
+// support
+export interface OwnedProcessReconciliation extends Omit<OwnedProcessGroupReap, 'ended' | 'survivors'> {
+    recorded: number;
+}
+// support
+export declare class OwnedProcessLedger implements OwnedProcessGroupLedger {
+    #private;
+    constructor(storeDir: string, options?: {
+        reap?: (groups: readonly OwnedProcessGroupRecord[]) => Promise<OwnedProcessGroupReap>;
+    });
+    adopted(record: OwnedProcessGroupRecord): Promise<void>;
+    disposed(record: OwnedProcessGroupRecord): Promise<void>;
+    reconcile(): Promise<OwnedProcessReconciliation>;
+}
 // ==== @byok-sdk/device dist/daemon/progress-batcher.d.ts ====
 // support
 export interface ProgressBatcherOptions {
@@ -2390,6 +2578,104 @@ export declare class McpToolsetDefinitionRevisionConflictError extends Error {
     constructor(toolsetId: string, expectedRevision: string, actualRevision: string);
 }
 export type McpToolsetRefusalCode = McpToolsetValidationErrorCode | McpToolsetRevisionConflictError['code'] | McpToolsetDefinitionRevisionConflictError['code'];
+// ==== @byok-sdk/device dist/homes.d.ts ====
+import { type AgentRef } from '@byok-sdk/wire';
+import { AgentHomeManager, type AgentHomeExecutionBinding } from './agent-home.js';
+import { AgentSessionHandoffStore } from './daemon/agent-session-handoff-store.js';
+import { type HostLayout, type HostLayoutOptions } from './daemon/host-layout.js';
+import { OwnedProcessLedger } from './daemon/owned-process-ledger.js';
+import { type DaemonOwnerLease } from './util/daemon-owner.js';
+export type Access = 'writer' | 'memory_commit' | 'projection' | 'retention_cleanup';
+export type HomeErrorCode = 'busy' | 'collision' | 'other_tenant' | 'invalid_agent' | 'invalid_run' | 'no_session' | 'unsupported' | 'io';
+export declare class HomeError extends Error {
+    readonly code: HomeErrorCode;
+    readonly access?: Access;
+    constructor(code: HomeErrorCode, message: string, options?: ErrorOptions & {
+        readonly access?: Access;
+    });
+}
+export interface StillRunning {
+    readonly message: string;
+}
+export interface RestartNeeded {
+    readonly kind: 'home_lost';
+    readonly agentId: string;
+}
+export interface HomeUse {
+    readonly isReader: boolean;
+    readonly resume?: string;
+    readonly memory?: 'read' | 'read_write';
+    readonly project?: string;
+}
+export interface DeviceRootOpenOptions {
+    readonly role?: 'daemon' | 'doctor' | 'installer';
+    readonly processLedger?: Pick<OwnedProcessLedger, 'reconcile'>;
+    readonly platform?: NodeJS.Platform;
+}
+export interface DeviceRootRecoverOptions {
+    readonly retryDelayMs?: number;
+    readonly maxRetryDelayMs?: number;
+    readonly signal?: AbortSignal;
+}
+export declare function tenantKeyFor(origin: string, tenantId: string): string;
+// support
+interface RootState {
+    readonly path: string;
+    readonly ownerLease: DaemonOwnerLease;
+    readonly ledger: Pick<OwnedProcessLedger, 'reconcile'>;
+    readonly homeManager: AgentHomeManager;
+    readonly sessionHandoffs: AgentSessionHandoffStore;
+    readonly owners: Map<string, string>;
+    readonly writers: Set<string>;
+    readonly readers: Map<string, Set<string>>;
+    pairedTenant: string | undefined;
+    activeTenant: string | undefined;
+    settled: boolean;
+    orphans: StillRunning | undefined;
+    readonly orphanListeners: Set<(state: StillRunning | undefined) => void>;
+    readonly restartReasons: RestartNeeded[];
+    readonly restartListeners: Set<(reasons: readonly RestartNeeded[]) => void>;
+    closed: boolean;
+    tenantQueue: Promise<void>;
+}
+export declare class DeviceRoot {
+    #private;
+    private constructor();
+    static open(rootPath: string, options?: DeviceRootOpenOptions): Promise<DeviceRoot>;
+    static resolveLayout(options: HostLayoutOptions): HostLayout;
+    get path(): string;
+    orphans(): StillRunning | undefined;
+    onOrphans(listener: (state: StillRunning | undefined) => void): () => void;
+    keepHomes(lastTenant: string | undefined): Promise<void>;
+    setTenant(tenant: string | undefined): void;
+    recover(options?: DeviceRootRecoverOptions): Promise<Homes>;
+    close(): Promise<void>;
+}
+export declare class HomeLease {
+    #private;
+    constructor(state: RootState, agentId: string, homePath: string, binding: AgentHomeExecutionBinding, readerRun: string | undefined, runPath: string | undefined);
+    get agentId(): string;
+    get isReader(): boolean;
+    get path(): string | undefined;
+    get runPath(): string | undefined;
+    remember(session: string): Promise<void>;
+    releaseUnused(): Promise<void>;
+    release(): Promise<void>;
+}
+export declare class Homes {
+    #private;
+    private constructor();
+    static fromState(state: RootState): Homes;
+    get path(): string;
+    get manager(): AgentHomeManager;
+    restartNeeded(): readonly RestartNeeded[];
+    onRestartNeeded(listener: (reasons: readonly RestartNeeded[]) => void): () => void;
+    pinReaderSessions(agentRef: AgentRef, sessionRefs: readonly string[]): void;
+    acquire(agentId: string, access: Access): Promise<HomeLease>;
+    read(agentId: string, run: string, session?: string): Promise<HomeLease>;
+    isOfReader(agentId: string, session: string): Promise<boolean>;
+    close(): Promise<void>;
+}
 // ==== @byok-sdk/device dist/host-extensions.d.ts ====
 import type { HostLayout } from './daemon/host-layout.js';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
@@ -2470,6 +2756,99 @@ export { HostLayoutInputError, resolveHostLayout, type HostLayout, type HostLayo
 // ==== @byok-sdk/device dist/http.d.ts ====
 // support
 export type ProviderFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+// ==== @byok-sdk/device dist/identity.d.ts ====
+import type { ProofEnvelope } from '@byok-sdk/wire';
+import type { EmbeddedPairingServer } from './daemon/create-daemon.js';
+import { type DeviceCredentialBackend, type DeviceRecord } from './daemon/device-credential-store.js';
+import { type DeviceEnrollment } from './daemon/store.js';
+import { type DeviceRoot } from './homes.js';
+export interface Secrets {
+    read(name: string): Promise<Uint8Array | undefined>;
+    write(name: string, secret: Uint8Array): Promise<void>;
+    delete(name: string): Promise<void>;
+    readonly file?: string;
+}
+export interface Settings {
+    readonly serverUrl: string;
+    readonly productId: string;
+    readonly deviceName: string;
+}
+export interface Installation {
+    readonly tenantId: string;
+    readonly deviceId: string;
+}
+export interface StoredPairing {
+    readonly origin: string;
+    readonly productId: string;
+    readonly installation: Installation;
+}
+export interface Stored {
+    readonly paired: StoredPairing | undefined;
+    readonly unfinished: string | undefined;
+}
+export type IdentityErrorCode = 'http' | 'slot' | 'homes' | 'key_store' | 'entry' | 'random' | 'unpaired' | 'pairing_unfinished' | 'pairing_elsewhere' | 'code_rejected' | 'pairing_busy' | 'revoked' | 'installed_elsewhere' | 'refused' | 'status' | 'answer' | 'shut_down' | 'claim' | 'canonical';
+export declare class IdentityError extends Error {
+    readonly code: IdentityErrorCode;
+    readonly retryAfterMs?: number;
+    readonly status?: number;
+    readonly path?: string;
+    readonly origin?: string;
+    constructor(code: IdentityErrorCode, message: string, options?: ErrorOptions & {
+        readonly retryAfterMs?: number;
+        readonly status?: number;
+        readonly path?: string;
+        readonly origin?: string;
+    });
+}
+export interface IdentityOpenOptions {
+    readonly dangerouslyAllowInsecureRemote?: boolean;
+    readonly machineId?: () => Promise<string | undefined>;
+    readonly authRequestDeadlineMs?: number;
+    readonly memberRecords?: {
+        clear(): Promise<void>;
+    };
+    readonly onRevoked?: () => void;
+    readonly onBindingLost?: (reason: 'store_not_bound' | 're_pair_required') => void;
+}
+export interface StoredReadOptions {
+    readonly rootPath: string;
+    readonly productId: string;
+    readonly origin: string;
+    readonly credentials: DeviceCredentialBackend;
+}
+export declare function stored(options: StoredReadOptions): Promise<Stored>;
+export declare function forget(root: DeviceRoot, productId: string, credentials: DeviceCredentialBackend, options?: {
+    readonly origin?: string;
+    readonly memberRecords?: {
+        clear(): Promise<void>;
+    };
+    readonly replaceOtherStore?: boolean;
+}): Promise<Stored | undefined>;
+export declare class Identity {
+    #private;
+    private constructor();
+    static open(root: DeviceRoot, settings: Settings, credentials: DeviceCredentialBackend, options?: IdentityOpenOptions): Promise<Identity>;
+    origin(): string;
+    get settings(): Settings;
+    tenant(): string | undefined;
+    installation(): Installation | undefined;
+    pairing(): StoredPairing | undefined;
+    stored(): Promise<Stored>;
+    hasUnfinishedPairing(): Promise<boolean>;
+    isRevoked(): boolean;
+    pair(code: string, options?: {
+        readonly replaceOtherStore?: boolean;
+    }): Promise<Installation>;
+    pairEmbedded(server: EmbeddedPairingServer): Promise<DeviceEnrollment>;
+    accessToken(): Promise<string>;
+    rejectToken(token: string): void;
+    unpair(options?: {
+        readonly replaceOtherStore?: boolean;
+    }): Promise<void>;
+    sign<C>(signer: (pairing: StoredPairing, record: DeviceRecord, origin: string, productId: string) => Promise<ProofEnvelope<C>>): Promise<ProofEnvelope<C>>;
+    stop(): Promise<void>;
+}
+export declare function randomHexId(bytes?: number): string;
 // ==== @byok-sdk/device dist/index.d.ts ====
 export { SIGN_IN_ARGS, SIGN_IN_ORIGINS } from './accounts/account-sign-in.js';
 export type { SignInChange, SignInError, SignInPhase, SignInView } from './accounts/account-sign-in.js';
@@ -2532,6 +2911,16 @@ export type { ProviderConfiguration, ProviderStatus } from './registry.js';
 export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';
+export { AssertionError, Assertions, BadAudienceError, LIFETIME_MS, TaskAssertions, ToolAssertions, } from './assertions.js';
+export type { AssertionErrorCode } from './assertions.js';
+export { DeviceRoot, HomeError, HomeLease, Homes, tenantKeyFor } from './homes.js';
+export type { Access, DeviceRootOpenOptions, DeviceRootRecoverOptions, HomeErrorCode, HomeUse, RestartNeeded, StillRunning, } from './homes.js';
+export { Identity, IdentityError, forget, randomHexId, stored } from './identity.js';
+export type { IdentityErrorCode, IdentityOpenOptions, Installation, Secrets, Settings, Stored, StoredPairing, StoredReadOptions, } from './identity.js';
+export { InMemoryProfileStore, Profiles, ProjectionError, createHomeProfileConsumer, createReceiptsClient, } from './profiles.js';
+export type { ProfileBrief, ProfileStore, ProfilesOptions, ProjectionErrorCode, Receipts, } from './profiles.js';
+export { ProviderError, Providers, checkAddress, checkCaCert, checkHeaders, checkTemperature, isLanHost, refusalCode, } from './providers.js';
+export type { CacheRetention, KeyChange, KeyState, Place, Profile, Protocol, Provider, ProviderErrorCode, ProvidersOpenOptions, RefusalKind, Resolved, } from './providers.js';
 // ==== @byok-sdk/device dist/local-skill.d.ts ====
 export declare const SKILL_PACK_FILE_MAX_BYTES = 262144;
 export declare const SKILL_PACK_MAX_BYTES = 4194304;
@@ -2943,10 +3332,162 @@ export declare class InMemoryProviderProfileStore implements ProviderProfileStor
     save(profile: ModelProviderProfile): Promise<ModelProviderProfile>;
     setEnabled(profileRef: ProviderProfileRef): Promise<ModelProviderProfile>;
 }
+// ==== @byok-sdk/device dist/profiles.d.ts ====
+import { type AgentHomeProjectionCompletionRequest, type AgentHomeProjectionOutcome, type AgentHomeProjectionPayload, type AgentRef, type TerminalAgentHomeProjection } from '@byok-sdk/wire';
+import { type AgentHomeManager, type AgentHomeProjection } from './agent-home.js';
+import type { AuthManager } from './daemon/auth-manager.js';
+import { type BotPersonaProjectionOptions } from './persona.js';
+export type ProjectionErrorCode = 'refused' | 'unavailable' | 'content' | 'store' | 'record';
+export declare class ProjectionError extends Error {
+    readonly code: ProjectionErrorCode;
+    readonly serverCode?: string;
+    constructor(code: ProjectionErrorCode, message: string, options?: ErrorOptions & {
+        readonly serverCode?: string;
+    });
+}
+export interface Receipts {
+    complete(completion: AgentHomeProjectionCompletionRequest): Promise<void>;
+}
+export interface ProfileStore {
+    profile(agentId: string): Promise<AgentHomeProjectionPayload | undefined>;
+    putProfile(agentId: string, push: AgentHomeProjectionPayload): Promise<void>;
+    session(agentId: string, sessionRef: string): Promise<string | undefined>;
+    putSession(agentId: string, sessionRef: string, record: string): Promise<void>;
+}
+export declare class InMemoryProfileStore implements ProfileStore {
+    #private;
+    profile(agentId: string): Promise<AgentHomeProjectionPayload | undefined>;
+    putProfile(agentId: string, push: AgentHomeProjectionPayload): Promise<void>;
+    session(agentId: string, sessionRef: string): Promise<string | undefined>;
+    putSession(agentId: string, sessionRef: string, record: string): Promise<void>;
+}
+export interface ProfilesOptions {
+    readonly homeManager?: AgentHomeManager;
+    readonly persona?: BotPersonaProjectionOptions;
+}
+export interface ProfileBrief {
+    readonly agentRef: AgentRef;
+    readonly instructions: string | undefined;
+    readonly stored: AgentHomeProjectionPayload | undefined;
+}
+export declare function createHomeProfileConsumer(options?: BotPersonaProjectionOptions): AgentHomeProjection;
+export declare function createReceiptsClient(options: {
+    readonly serverUrl: string;
+    readonly auth: AuthManager;
+    readonly tenantId: string;
+    readonly deviceId: string;
+}): Receipts;
+export declare class Profiles {
+    #private;
+    constructor(store: ProfileStore, receipts: Receipts, options?: ProfilesOptions);
+    take(rawPush: AgentHomeProjectionPayload): Promise<AgentHomeProjectionOutcome>;
+    brief(agentRef: AgentRef): Promise<ProfileBrief>;
+    bindSession(input: {
+        readonly attemptId: string;
+        readonly agentRef: AgentRef;
+        readonly runtimeId: string;
+        readonly withoutAsking: boolean;
+        readonly resumeSessionRef?: string;
+        readonly newSessionRef?: string;
+    }): Promise<void>;
+    of(attemptId: string): TerminalAgentHomeProjection | undefined;
+    forget(attemptId: string): void;
+}
 // ==== @byok-sdk/device dist/provider-credential-store.d.ts ====
 import { type ProviderProfileRef } from '@byok-sdk/runtime';
 export type ModelProviderSecretName = `model-${string}-api-key`;
 export declare function modelProviderSecretName(profileRef: ProviderProfileRef): ModelProviderSecretName;
+// ==== @byok-sdk/device dist/providers.d.ts ====
+import { type KeyStore } from '@byok-sdk/platform';
+import { type PiModelConfig } from '@byok-sdk/runtime';
+import type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from '@byok-sdk/wire';
+import type { DeviceRoot } from './homes.js';
+import type { ProviderProfileStore } from './profile-store.js';
+import { type ModelProviderSecretName } from './provider-credential-store.js';
+import { ProviderRegistry, type ModelProviderClient, type ProviderStatus } from './registry.js';
+export type Protocol = 'openai_chat' | 'openai_responses' | 'anthropic_messages' | 'google_generative_ai';
+export type CacheRetention = 'short' | 'long' | 'off';
+export type KeyState = 'stored' | 'missing' | 'not_needed';
+export type KeyChange = {
+    readonly kind: 'set';
+    readonly key: string;
+} | {
+    readonly kind: 'keep';
+} | {
+    readonly kind: 'missing';
+} | {
+    readonly kind: 'not_needed';
+};
+export type Place = {
+    readonly kind: 'system';
+} | {
+    readonly kind: 'file';
+    readonly path: string;
+};
+export interface Provider {
+    readonly protocol: Protocol;
+    readonly vendor?: string;
+    readonly plan?: string;
+    readonly baseUrl: string;
+    readonly model: string;
+    readonly contextTokens: number;
+    readonly outputTokens: number;
+    readonly cacheRetention?: CacheRetention;
+    readonly temperature?: number;
+    readonly allowLanHttp?: boolean;
+    readonly caCertPath?: string;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly displayName?: string;
+    readonly enabled?: boolean;
+    readonly piModel?: PiModelConfig;
+}
+export interface Profile {
+    readonly binding: ProviderProfileBinding;
+    readonly provider: Provider;
+    readonly key: KeyState;
+}
+export interface Resolved {
+    readonly provider: Provider;
+    readonly key: string | undefined;
+    readonly seesImages: boolean;
+}
+export type RefusalKind = 'unknown_profile' | 'other_revision' | 'other_hash' | 'missing_capability' | 'other_model' | 'missing_key';
+export declare function refusalCode(refusal: RefusalKind): string;
+export type ProviderErrorCode = 'refused' | 'base_url' | 'headers' | 'ca_cert' | 'temperature' | 'tokens' | 'key' | 'nothing_to_keep' | 'too_long' | 'entry' | 'index' | 'random' | 'key_store';
+export declare class ProviderError extends Error {
+    readonly code: ProviderErrorCode;
+    readonly refusal?: RefusalKind;
+    readonly refusalCode?: string;
+    constructor(code: ProviderErrorCode, message: string, options?: ErrorOptions & {
+        readonly refusal?: RefusalKind;
+    });
+}
+export declare function isLanHost(host: string): boolean;
+export declare function checkAddress(baseUrl: string, allowLanHttp: boolean): void;
+export declare function checkCaCert(caCertPath: string | undefined): void;
+export declare function checkTemperature(temperature: number | undefined): void;
+export declare function checkHeaders(headers: Readonly<Record<string, string>> | undefined, key: string | undefined): void;
+export interface ProvidersOpenOptions {
+    readonly profileStore: ProviderProfileStore;
+    readonly secretStore: KeyStore<ModelProviderSecretName>;
+    readonly place?: Place;
+    readonly now?: () => Date;
+    readonly fetchImpl?: ConstructorParameters<typeof ProviderRegistry>[0]['fetchImpl'];
+}
+export declare class Providers {
+    #private;
+    private constructor();
+    static open(root: DeviceRoot, options: ProvidersOpenOptions): Providers;
+    put(profileRef: ProviderProfileRef, providerInput: Provider, capabilities: readonly ProviderModelCapability[], keyChange: KeyChange): Promise<Profile>;
+    elsewhere(profileRef: ProviderProfileRef): Promise<Place[]>;
+    remove(profileRef: ProviderProfileRef): Promise<boolean>;
+    get(profileRef: ProviderProfileRef): Promise<Profile | undefined>;
+    list(): Promise<Profile[]>;
+    resolve(binding: ProviderProfileBinding, modelId?: string): Promise<Resolved>;
+    setDefault(profileRef: ProviderProfileRef): Promise<ProviderStatus>;
+    resolveDefault(): Promise<ModelProviderClient | undefined>;
+    close(): Promise<void>;
+}
 // ==== @byok-sdk/device dist/registry.d.ts ====
 import { AnthropicMessagesClient } from './anthropic-client.js';
 import type { ProviderFetch } from './http.js';
@@ -3041,3 +3582,8 @@ export declare class SqliteProviderProfileStore implements ProviderProfileStore 
 // ==== @byok-sdk/device dist/store-compatibility.d.ts ====
 import type { StoreCompatibility } from '@byok-sdk/store';
 export declare function inspectProviderProfileStore(path: string): Promise<StoreCompatibility>;
+// ==== @byok-sdk/device dist/util/daemon-owner.d.ts ====
+// support
+export interface DaemonOwnerLease {
+    release(): Promise<void>;
+}

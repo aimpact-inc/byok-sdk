@@ -100,3 +100,70 @@ export type { ProviderConfiguration, ProviderStatus } from './registry.js';
 export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';
+export {
+  AssertionError,
+  Assertions,
+  BadAudienceError,
+  LIFETIME_MS,
+  TaskAssertions,
+  ToolAssertions,
+} from './assertions.js';
+export type { AssertionErrorCode } from './assertions.js';
+export { DeviceRoot, HomeError, HomeLease, Homes, tenantKeyFor } from './homes.js';
+export type {
+  Access,
+  DeviceRootOpenOptions,
+  DeviceRootRecoverOptions,
+  HomeErrorCode,
+  HomeUse,
+  RestartNeeded,
+  StillRunning,
+} from './homes.js';
+export { Identity, IdentityError, forget, randomHexId, stored } from './identity.js';
+export type {
+  IdentityErrorCode,
+  IdentityOpenOptions,
+  Installation,
+  Secrets,
+  Settings,
+  Stored,
+  StoredPairing,
+  StoredReadOptions,
+} from './identity.js';
+export {
+  InMemoryProfileStore,
+  Profiles,
+  ProjectionError,
+  createHomeProfileConsumer,
+  createReceiptsClient,
+} from './profiles.js';
+export type {
+  ProfileBrief,
+  ProfileStore,
+  ProfilesOptions,
+  ProjectionErrorCode,
+  Receipts,
+} from './profiles.js';
+export {
+  ProviderError,
+  Providers,
+  checkAddress,
+  checkCaCert,
+  checkHeaders,
+  checkTemperature,
+  isLanHost,
+  refusalCode,
+} from './providers.js';
+export type {
+  CacheRetention,
+  KeyChange,
+  KeyState,
+  Place,
+  Profile,
+  Protocol,
+  Provider,
+  ProviderErrorCode,
+  ProvidersOpenOptions,
+  RefusalKind,
+  Resolved,
+} from './providers.js';

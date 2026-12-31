@@ -39,9 +39,10 @@ describe('keys custody boundaries', () => {
   });
 
   it('never imports the dispatch packages', () => {
-    // Agent home files share the device source root; they hold no credential and read wire types.
-    const custody = sources.filter((file) => !/^device\/src\/(?:agent-home|persona|resident-memory)/u.test(file.path));
-    expect(custody.filter((file) => /from '@byok-sdk\/(?:cli|host|wire|bot-collaboration)/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
+    expect(sources.filter((file) => /from '@byok-sdk\/(?:cli|host|bot-collaboration)/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
+    // Device part modules (#3610) share the device source root and read wire types/schemas; none may import cli, host, or bot-collaboration.
+    const custody = sources.filter((file) => !/^device\/src\/(?:agent-home|persona|resident-memory|assertions\.ts|homes\.ts|identity\.ts|profiles\.ts|providers\.ts)/u.test(file.path));
+    expect(custody.filter((file) => /from '@byok-sdk\/wire/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
   });
 
   it('never writes to the console', () => {
