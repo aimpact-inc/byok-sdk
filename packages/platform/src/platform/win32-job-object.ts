@@ -1,6 +1,6 @@
 import { loadSdkKoffiAsset } from '../sdk-native-assets-runtime.js';
 /**
- * Windows kill-on-close Job Object ownership for owned brain process trees.
+ * Windows kill-on-close Job Object ownership for owned runtime process trees.
  *
  * `platform/process-tree.ts` can terminate a tree the daemon still controls.
  * It cannot terminate one the daemon is no longer around to sweep: Windows
@@ -27,7 +27,7 @@ import { loadSdkKoffiAsset } from '../sdk-native-assets-runtime.js';
  *
  * Fail-closed, no degraded path. `koffi` is an `optionalDependencies` entry of
  * this package precisely because npm has no other per-platform install
- * mechanism; the brain rule, not the manifest field, carries the hardness.
+ * mechanism; the runtime rule, not the manifest field, carries the hardness.
  * A missing module, a NULL handle, or a zero return from any of the four Win32
  * calls throws {@link Win32JobObjectFailure} carrying the `GetLastError()`
  * code, and the caller refuses to publish a run handle. Nothing here retries
@@ -58,7 +58,7 @@ const PROCESS_TERMINATE = 0x0001;
 /** PROCESS_QUERY_LIMITED_INFORMATION: minimum right required by GetProcessTimes. */
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
-/** The two rights an owned brain root must be opened with to join the job. */
+/** The two rights an owned runtime root must be opened with to join the job. */
 const OWNED_PROCESS_ACCESS = PROCESS_SET_QUOTA | PROCESS_TERMINATE;
 
 /**
@@ -179,7 +179,7 @@ export async function loadBindings(nativeAssetRoot?: string): Promise<JobObjectB
   } catch (cause) {
     throw new Win32JobObjectFailure({
       step: 'loadKoffi',
-      reason: nativeAssetRoot === undefined ? 'win32 brain process ownership requires the koffi optional dependency, which could not be loaded' : 'win32 brain process ownership requires valid SDK native assets at the configured root',
+      reason: nativeAssetRoot === undefined ? 'win32 runtime process ownership requires the koffi optional dependency, which could not be loaded' : 'win32 runtime process ownership requires valid SDK native assets at the configured root',
     }, { cause });
   }
 
@@ -217,7 +217,7 @@ function createTreeJob(bindings: JobObjectBindings): Win32Handle {
   if (isNullHandle(job)) {
     throw new Win32JobObjectFailure({
       step: 'CreateJobObjectW',
-      reason: 'win32 brain process ownership could not create the tree kill-on-close job object',
+      reason: 'win32 runtime process ownership could not create the tree kill-on-close job object',
       win32Code: bindings.getLastError(),
     });
   }
@@ -228,7 +228,7 @@ function createTreeJob(bindings: JobObjectBindings): Win32Handle {
     bindings.closeHandle(job);
     throw new Win32JobObjectFailure({
       step: 'SetInformationJobObject',
-      reason: 'win32 brain process ownership could not make the tree job object kill-on-close',
+      reason: 'win32 runtime process ownership could not make the tree job object kill-on-close',
       win32Code,
     });
   }
@@ -259,7 +259,7 @@ export async function assignOwnedProcessToJobWithBindings(pid: number, bindings:
     bindings.closeHandle(job);
     throw new Win32JobObjectFailure({
       step: 'OpenProcess',
-      reason: `win32 brain process ownership could not open process ${pid} for job assignment`,
+      reason: `win32 runtime process ownership could not open process ${pid} for job assignment`,
       win32Code,
     });
   }
@@ -270,7 +270,7 @@ export async function assignOwnedProcessToJobWithBindings(pid: number, bindings:
       bindings.closeHandle(job);
       throw new Win32JobObjectFailure({
         step: 'AssignProcessToJobObject',
-        reason: `win32 brain process ownership could not assign process ${pid} to its tree kill-on-close job object`,
+        reason: `win32 runtime process ownership could not assign process ${pid} to its tree kill-on-close job object`,
         win32Code,
       });
     }
@@ -289,7 +289,7 @@ export async function assignOwnedProcessToJobWithBindings(pid: number, bindings:
 }
 
 /**
- * Create a kill-on-close job for one owned brain tree and assign its root.
+ * Create a kill-on-close job for one owned runtime tree and assign its root.
  *
  * Every failure throws {@link Win32JobObjectFailure} naming the step and
  * carrying the Win32 error code; the job it created is closed first, which is
