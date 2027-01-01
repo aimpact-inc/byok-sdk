@@ -1,7 +1,7 @@
 import type { HostLayout } from './daemon/host-layout.js';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import type { HostMcpToolRule } from '@byok-sdk/runtime';
-import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
+import type { HostMcpToolRule } from '@byok-sdk/brain';
+import type { HostReservedToolsetConfig } from '@byok-sdk/brain';
 
 export interface ProductReservedToolsetSpec {
   readonly id: string;
@@ -94,7 +94,7 @@ export type DesktopHostExtensions<
 > = TComposition & {
   /** Handles custom re-entered argv commands after built-in Host roles; return an exit code to claim the command, or `undefined` to decline. */
   readonly runArgvRole?: (context: HostArgvRoleContext) => number | undefined | Promise<number | undefined>;
-  /** Builds Host composition extensions from the resolved runtime context; mutually exclusive with static composition fields. */
+  /** Builds Host composition extensions from the resolved brain context; mutually exclusive with static composition fields. */
   readonly createExtensions?: (context: HostExtensionContext) => TComposition | Promise<TComposition>;
 };
 

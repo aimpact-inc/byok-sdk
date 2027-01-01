@@ -1,10 +1,10 @@
-import type { McpStdioServerConfig } from '@byok-sdk/runtime';
+import type { McpStdioServerConfig } from '@byok-sdk/brain';
 import {
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_MESSAGE_TOOL_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
   AGENT_RESULT_TOOL_NAME,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { probeMcpServerTools } from './mcp-tools-probe.js';
 
 export const AGENT_MESSAGE_MCP_PREFLIGHT_TIMEOUT_MS = 10_000;

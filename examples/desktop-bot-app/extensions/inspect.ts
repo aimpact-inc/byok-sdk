@@ -4,7 +4,7 @@ import { type HostEvidence, inspectOperation } from '@byok-sdk/host';
 
 const example: HostEvidence = {
   extensionId: 'example-renewals', id: 'renewals_due', location: 'device', protocol: 'mcp', custody: 'none', effect: 'read',
-  source: 'product', available: true, enabled: true, environment: ['runtime'],
+  source: 'product', available: true, enabled: true, environment: ['brain'],
   grants: { person: true, bot: false, routine: false },
 };
 const args = process.argv.slice(2);

@@ -8,7 +8,7 @@
 
  *
  * Every supported runtime has `node:sqlite` (#924). The fail-closed
- * construction on a runtime without it is covered by `journal-unavailable.test.ts`.
+ * construction on a brain without it is covered by `journal-unavailable.test.ts`.
  */
 import { promises as fs, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -466,14 +466,14 @@ describe('SqliteLocalTaskJournal', () => {
       const storeDir = await tmpStore();
       const first = build(storeDir);
       await first.appendEnvelope(envelopeRecord());
-      await first.recordAdmission({ taskId: 'task-1', admitted: true, claimedRuntime: 'claude', decidedAt: '2026-08-07T00:00:01.000Z' });
+      await first.recordAdmission({ taskId: 'task-1', admitted: true, claimedBrain: 'claude', decidedAt: '2026-08-07T00:00:01.000Z' });
       await first.close();
 
       const second = build(storeDir);
       const recoverable = await second.listRecoverable();
 
       expect(recoverable).toHaveLength(1);
-      expect(recoverable[0]).toMatchObject({ taskId: 'task-1', envelopeId: 'env-1', seq: 1, localState: 'admitted', claimedRuntime: 'claude' });
+      expect(recoverable[0]).toMatchObject({ taskId: 'task-1', envelopeId: 'env-1', seq: 1, localState: 'admitted', claimedBrain: 'claude' });
       expect(recoverable[0]?.identity).toEqual(IDENTITY);
     });
 
@@ -651,7 +651,7 @@ describe('SqliteLocalTaskJournal', () => {
       });
       const secondBytes = JSON.stringify({ v: 1, id: 'env-2', type: 'task.offer', task_id: 'task-2' });
       await journal.appendEnvelope(envelopeRecord({ taskId: 'task-2', envelopeId: 'env-2', seq: 2, bytes: secondBytes, bytesHash: journalHash(secondBytes) }));
-      await journal.recordAdmission({ taskId: 'task-2', admitted: true, claimedRuntime: 'pi', decidedAt: '2026-08-07T00:00:00.000Z' });
+      await journal.recordAdmission({ taskId: 'task-2', admitted: true, claimedBrain: 'pi', decidedAt: '2026-08-07T00:00:00.000Z' });
       const wrongIdentity: JournalIdentity = { ...IDENTITY, deviceId: 'dev_other' };
 
       await expect(journal.readTask('task-1', wrongIdentity)).rejects.toThrow('journal enrollment identity mismatch');
@@ -665,7 +665,7 @@ describe('SqliteLocalTaskJournal', () => {
       const repaired: JournalIdentity = { ...IDENTITY, deviceId: 'dev_other' };
       await expect(journal.listRecoveryTasks(repaired)).resolves.toEqual([]);
       await expect(journal.listRecoveryTasks(IDENTITY)).resolves.toHaveLength(1);
-      await journal.recordAdmission({ taskId: 'task-1', admitted: true, claimedRuntime: 'pi', decidedAt: '2026-08-07T00:00:00.000Z' });
+      await journal.recordAdmission({ taskId: 'task-1', admitted: true, claimedBrain: 'pi', decidedAt: '2026-08-07T00:00:00.000Z' });
       await expect(journal.listRecoveryTasks(repaired)).rejects.toThrow('journal enrollment identity mismatch');
     });
 
@@ -838,7 +838,7 @@ describe('SqliteLocalTaskJournal', () => {
       const storeDir = await tmpStore();
       const journal = build(storeDir);
       await journal.appendEnvelope(envelopeRecord());
-      await journal.recordAdmission({ taskId: 'task-1', admitted: false, reason: 'no capable runtime', retryable: true, decidedAt: '2026-08-07T00:00:01.000Z' });
+      await journal.recordAdmission({ taskId: 'task-1', admitted: false, reason: 'no capable brain', retryable: true, decidedAt: '2026-08-07T00:00:01.000Z' });
 
       expect(await journal.listRecoverable()).toEqual([]);
       expect(countRows(storeDir, 'journal_task')).toBe(1);

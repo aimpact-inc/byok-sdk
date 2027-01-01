@@ -98,7 +98,7 @@ function embeddedContext(filesystem: AgentMemoryFilesystem): AgentMemoryTaskCont
     deviceId: 'device-embedded',
     agentRef: { agentId: 'analyst', profileRevision: 'sha256:profile-rev-1' },
     sessionRef: 'session-embedded-1',
-    runtimeId: 'claude',
+    brainId: 'claude',
     canonicalHome: '/opt/host/state/agents/analyst',
     leaseId: 'lease-embedded-1',
     homeIdentity: { dev: 42n, ino: 4242n },
@@ -106,7 +106,7 @@ function embeddedContext(filesystem: AgentMemoryFilesystem): AgentMemoryTaskCont
   };
 }
 
-/** Drives the stdio server the way a runtime's MCP client would. */
+/** Drives the stdio server the way a brain's MCP client would. */
 async function mcpRoundTrip(
   deps: AgentMemoryMcpDeps,
   requests: readonly Record<string, unknown>[],

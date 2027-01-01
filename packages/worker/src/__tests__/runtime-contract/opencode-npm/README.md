@@ -26,7 +26,7 @@ SEA_NODE=/path/to/node26 node packages/worker/src/__tests__/runtime-contract/ope
 
 The probe checks SHA-256 against the release manifest and installs the client, server, cloud, core and protocol tarballs into a temporary Host. It loads the installed packaging plugin, compiles the Host outside the checkout and runs with a fresh home. An in-memory embedded server pairs a daemon and checks the final answer after dispatch to a real CLI using a loopback model. The client root, adapter factory and OpenCode subpath then exercise a fresh turn, history on resume, refusal of an unanswered permission request and interruption of a pending model request. The probe checks that the model-fetch opt-out prevents requests to the model catalog.
 
-Keep the installed client and its dependencies on disk alongside the Host bundle. The ESM driver and reader worker load OAR from the installed client. The SEA recipe ships a regular Node executable beside the Host and puts that directory on the relay's PATH. Set `SEA_NODE` to a Node build with `--build-sea` support. The Node running the verification script supplies the sidecar. Bun 1.5.0 builds the workspace. Its standalone runtime lacks the Node worker locks used by queue admission.
+Keep the installed client and its dependencies on disk alongside the Host bundle. The ESM driver and reader worker load OAR from the installed client. The SEA recipe ships a regular Node executable beside the Host and puts that directory on the relay's PATH. Set `SEA_NODE` to a Node build with `--build-sea` support. The Node running the verification script supplies the sidecar. Bun 1.5.0 builds the workspace. Its standalone brain lacks the Node worker locks used by queue admission.
 
 ## Cancelling a queued start
 

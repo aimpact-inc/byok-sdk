@@ -7,11 +7,11 @@ import {
   PreparedRequestError,
   buildPreparedTranscriptMessages,
 } from '../../../worker/src/__tests__/fixtures/prepared-input';
-import { type InputPreparationMessageV1 } from '@byok-sdk/runtime';
-import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
+import { type InputPreparationMessageV1 } from '@byok-sdk/brain';
+import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
 import type {
   InputPreparationHostCanonicalAssistantMessageV1,
-} from '../../../runtime/src/input-preparation.js';
+} from '../../../brain/src/input-preparation.js';
 
 /**
  * The input-preparation MESSAGE support set: text-only user history,
@@ -165,7 +165,7 @@ describe('input-preparation support set: the official projection (A2\')', () => 
   });
 
   it('is assignable to the pinned official types, at the type level', () => {
-    // A type-level assertion, not a runtime one: an official release that
+    // A type-level assertion, not a brain one: an official release that
     // changes the message shapes has to break the BUILD, not a comparison
     // against this test's own idea of the shape.
     const local: InputPreparationHostCanonicalAssistantMessageV1 = HOST_CANONICAL;

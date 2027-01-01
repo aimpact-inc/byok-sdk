@@ -6,18 +6,18 @@ import {
   AGENT_MEMORY_MCP_SERVER_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
-} from '@byok-sdk/runtime/internal';
-import { type ToolAuthorizationMode } from '@byok-sdk/runtime';
-import { toolAuthorizationMode } from '@byok-sdk/runtime/internal';
-import type { RuntimeVersionPolicy, SkillRegistryStatus } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { type ToolAuthorizationMode } from '@byok-sdk/brain';
+import { toolAuthorizationMode } from '@byok-sdk/brain/internal';
+import type { BrainVersionPolicy, SkillRegistryStatus } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { serviceLogDir } from '../host-layout.js';
 import { scratchRootSocketBudget } from '@byok-sdk/platform/internal';
 import { SkillRegistry } from '../skill-registry.js';
 import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
 import { DAEMON_CONFIG_SCHEMA_VERSION } from './schema.generated.js';
-import { CODEX_SANDBOX_WITHOUT_ASKING, runtimeEnvironmentFor } from '@byok-sdk/runtime/internal';
-import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+import { CODEX_SANDBOX_WITHOUT_ASKING, brainEnvironmentFor } from '@byok-sdk/brain/internal';
+import type { BrainEnvironmentPolicy } from '@byok-sdk/brain';
 
 /**
  * How daemon construction resolved the SDK Agent memory filesystem helper
@@ -60,8 +60,8 @@ export interface DaemonEffectiveSkills {
   readonly entries: readonly DaemonEffectiveSkill[];
 }
 
-/** One runtime adapter of this daemon. */
-export interface DaemonEffectiveRuntime {
+/** One brain adapter of this daemon. */
+export interface DaemonEffectiveBrain {
   readonly id: string;
   /** `sdk-built`: `createDaemon` built it from config. `injected`: passed to `createDaemonWithAdapters`. */
   readonly source: 'sdk-built' | 'injected';
@@ -76,16 +76,16 @@ export interface DaemonEffectiveRuntime {
   readonly isolation?: Readonly<Record<string, string>>;
   /**
    * The effective version policy (#1103), resolved once at adapter
-   * construction; only the policy, never the installed runtime token.
+   * construction; only the policy, never the installed brain token.
    */
-  readonly versionPolicy?: RuntimeVersionPolicy;
+  readonly versionPolicy?: BrainVersionPolicy;
   /**
    * The environment policy `createDaemon` gives an SDK-built adapter (#1759),
-   * with its base spelled out: `runtimes.<id>.runtimeEnvironment`, else the
-   * top-level `runtimeEnvironment`. Names only, never values. Absent for an
+   * with its base spelled out: `brains.<id>.brainEnvironment`, else the
+   * top-level `brainEnvironment`. Names only, never values. Absent for an
    * injected adapter.
    */
-  readonly runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  readonly brainEnvironment?: BrainEnvironmentPolicy;
 }
 
 /**
@@ -111,7 +111,7 @@ export interface DaemonEffectiveConfig {
     readonly scratchRoot: {
       readonly path: string;
       readonly source: 'config' | 'store';
-      /** Byte length of `path`, and the longest root runtime sockets allow on this platform (absent: unbounded). */
+      /** Byte length of `path`, and the longest root brain sockets allow on this platform (absent: unbounded). */
       readonly socketPathBytes: number;
       readonly socketPathMaximumBytes?: number;
     };
@@ -123,7 +123,7 @@ export interface DaemonEffectiveConfig {
   };
   readonly mcpServers: readonly DaemonEffectiveMcpServer[];
   readonly skills: DaemonEffectiveSkills;
-  readonly runtimes: readonly DaemonEffectiveRuntime[];
+  readonly brains: readonly DaemonEffectiveBrain[];
   readonly toolAuthorization: DaemonEffectiveToolAuthorization;
   /** `DaemonConfig.runWithoutAsking`. `per-offer`: the embedding product answers for each offer. */
   readonly runWithoutAsking: boolean | 'per-offer';
@@ -133,12 +133,12 @@ export interface DaemonEffectiveConfig {
  * How this daemon decides each task's tool-authorization mode.
  *
  * - `all`: no `DaemonConfig.toolAuthorization`; every task runs `all`.
- * - `static`: a policy; `byRuntime` holds the mode of every runtime of this
- *   daemon (its `byRuntime` entry, else `default`).
+ * - `static`: a policy; `byBrain` holds the mode of every brain of this
+ *   daemon (its `byBrain` entry, else `default`).
  */
 export type DaemonEffectiveToolAuthorization = (
   | { readonly mode: 'all' }
-  | { readonly mode: 'static'; readonly byRuntime: Readonly<Record<string, ToolAuthorizationMode>> }
+  | { readonly mode: 'static'; readonly byBrain: Readonly<Record<string, ToolAuthorizationMode>> }
 ) & {
   /** Who may approve a `tool-authorization` approval: `host-only` (default) or `allow` (the control socket too). */
   readonly localToolApproval: 'host-only' | 'allow';
@@ -147,7 +147,7 @@ export type DaemonEffectiveToolAuthorization = (
    * Absent means `inherit`: no file-scope policy is configured and behavior
    * is unchanged. `home` is the canonical Agent home read+write; `workspaces`
    * adds the listed roots (`write` implies `read`). Whether the selected
-   * runtime/lane/platform can enforce it is per-offer admission.
+   * brain/lane/platform can enforce it is per-offer admission.
    */
 };
 
@@ -159,8 +159,8 @@ export interface EffectiveDaemonConfigInput {
   readonly storeDir: string;
   /** Resolved scratch root. */
   readonly scratchRoot: string;
-  readonly adapters: readonly RuntimeAdapter[];
-  readonly runtimeSource: 'sdk-built' | 'injected';
+  readonly adapters: readonly BrainAdapter[];
+  readonly brainSource: 'sdk-built' | 'injected';
   /** Already-built skill registry status from daemon construction; omitted callers validate `config.skills` against `storeDir`. */
   readonly skills?: SkillRegistryStatus;
   readonly platform?: NodeJS.Platform;
@@ -168,40 +168,40 @@ export interface EffectiveDaemonConfigInput {
 
 /**
  * The isolation options of the adapters `createDaemon` builds: the values of
- * `DaemonConfig.runtimes` and `codexSandbox`, and for an unset option the
+ * `DaemonConfig.brains` and `codexSandbox`, and for an unset option the
  * adapter's default (Pi's `packageDir` only when set), under which a
- * runtime keeps the user's own login, settings and MCP servers. An unset
+ * brain keeps the user's own login, settings and MCP servers. An unset
  * sandbox follows `runWithoutAsking`; a function there reports the value of
  * an offer without the user's consent.
  */
 function sdkBuiltIsolation(id: string, config: DaemonConfig): Readonly<Record<string, string>> | undefined {
-  const runtimes = config.runtimes;
+  const brains = config.brains;
   const withoutAsking = config.runWithoutAsking === true;
   switch (id) {
     case 'pi': return {
-      agentUserContext: runtimes?.pi?.agentUserContext ?? 'inherit',
-      ...(runtimes?.pi?.packageDir === undefined ? {} : { packageDir: runtimes.pi.packageDir }),
+      agentUserContext: brains?.pi?.agentUserContext ?? 'inherit',
+      ...(brains?.pi?.packageDir === undefined ? {} : { packageDir: brains.pi.packageDir }),
     };
     case 'claude': return {
-      agentUserContext: runtimes?.claude?.agentUserContext ?? 'inherit',
-      agentSessionPersistence: runtimes?.claude?.agentSessionPersistence ?? 'enabled',
+      agentUserContext: brains?.claude?.agentUserContext ?? 'inherit',
+      agentSessionPersistence: brains?.claude?.agentSessionPersistence ?? 'enabled',
     };
     case 'codex': return {
-      agentUserMcpServers: runtimes?.codex?.agentUserMcpServers ?? 'inherit',
-      agentUserContext: runtimes?.codex?.agentUserContext ?? 'inherit',
+      agentUserMcpServers: brains?.codex?.agentUserMcpServers ?? 'inherit',
+      agentUserContext: brains?.codex?.agentUserContext ?? 'inherit',
       sandbox: config.codexSandbox ?? (withoutAsking ? CODEX_SANDBOX_WITHOUT_ASKING : 'user-or-workspace-write'),
     };
     case 'grok': return {
-      compatInstructions: runtimes?.grok?.compatInstructions ?? 'inherit',
-      agentUserMcpServers: runtimes?.grok?.agentUserMcpServers ?? 'inherit',
-      agentUserContext: runtimes?.grok?.agentUserContext ?? 'inherit',
+      compatInstructions: brains?.grok?.compatInstructions ?? 'inherit',
+      agentUserMcpServers: brains?.grok?.agentUserMcpServers ?? 'inherit',
+      agentUserContext: brains?.grok?.agentUserContext ?? 'inherit',
     };
-    case 'dsh': return runtimes?.dsh === undefined ? undefined : {
-      home: runtimes.dsh.home,
-      sandbox: runtimes.dsh.sandbox ?? (withoutAsking ? 'danger-full-access' : 'workspace-write'),
+    case 'dsh': return brains?.dsh === undefined ? undefined : {
+      home: brains.dsh.home,
+      sandbox: brains.dsh.sandbox ?? (withoutAsking ? 'danger-full-access' : 'workspace-write'),
     };
     case 'agy': {
-      const agy = runtimes?.agy;
+      const agy = brains?.agy;
       if (agy?.home === undefined && agy?.model === undefined) return undefined;
       return {
         ...(agy.home === undefined ? {} : { home: agy.home }),
@@ -212,16 +212,16 @@ function sdkBuiltIsolation(id: string, config: DaemonConfig): Readonly<Record<st
   }
 }
 
-function spelledRuntimeEnvironment(policy: RuntimeEnvironmentPolicy | undefined): RuntimeEnvironmentPolicy {
+function spelledBrainEnvironment(policy: BrainEnvironmentPolicy | undefined): BrainEnvironmentPolicy {
   return policy?.base === 'allowlist' ? policy : { base: 'login-shell', ...policy };
 }
 
-function effectiveToolAuthorization(config: DaemonConfig, adapters: readonly RuntimeAdapter[]): DaemonEffectiveToolAuthorization {
+function effectiveToolAuthorization(config: DaemonConfig, adapters: readonly BrainAdapter[]): DaemonEffectiveToolAuthorization {
   const localToolApproval = config.localToolApproval === 'allow' ? 'allow' : 'host-only';
   const policy = config.toolAuthorization;
   if (policy === undefined) return { mode: 'all', localToolApproval };
-  const byRuntime = Object.fromEntries(adapters.map((adapter) => [adapter.descriptor.id, toolAuthorizationMode(policy, adapter.descriptor.id)]));
-  return { mode: 'static', byRuntime, localToolApproval };
+  const byBrain = Object.fromEntries(adapters.map((adapter) => [adapter.descriptor.id, toolAuthorizationMode(policy, adapter.descriptor.id)]));
+  return { mode: 'static', byBrain, localToolApproval };
 }
 
 export function describeEffectiveDaemonConfig(input: EffectiveDaemonConfigInput): DaemonEffectiveConfig {
@@ -288,19 +288,19 @@ export function describeEffectiveDaemonConfig(input: EffectiveDaemonConfigInput)
     memory: { mcp: input.agentMemoryMcpAdmission, helper },
     mcpServers,
     skills,
-    runtimes: input.adapters.map((adapter) => {
+    brains: input.adapters.map((adapter) => {
       const id = adapter.descriptor.id;
-      const isolation = input.runtimeSource === 'sdk-built' ? sdkBuiltIsolation(id, config) : undefined;
+      const isolation = input.brainSource === 'sdk-built' ? sdkBuiltIsolation(id, config) : undefined;
       const versionPolicy = adapter.descriptor.versionPolicy;
-      const runtimeEnvironment = input.runtimeSource === 'sdk-built' ? spelledRuntimeEnvironment(runtimeEnvironmentFor(id, config)) : undefined;
+      const brainEnvironment = input.brainSource === 'sdk-built' ? spelledBrainEnvironment(brainEnvironmentFor(id, config)) : undefined;
       return {
         id,
-        source: input.runtimeSource,
+        source: input.brainSource,
         toolAuthorizationAuto: adapter.descriptor.capabilities.toolAuthorizationAuto === true,
         ...(adapter.descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true as const } : {}),
         ...(isolation === undefined ? {} : { isolation }),
         ...(versionPolicy === undefined ? {} : { versionPolicy }),
-        ...(runtimeEnvironment === undefined ? {} : { runtimeEnvironment }),
+        ...(brainEnvironment === undefined ? {} : { brainEnvironment }),
       };
     }),
     toolAuthorization: effectiveToolAuthorization(config, input.adapters),

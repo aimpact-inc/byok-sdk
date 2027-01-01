@@ -3,19 +3,19 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRuntimes } from '@byok-sdk/worker';
+import { createBrains } from '@byok-sdk/worker';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
-import { findRuntimeCommandOnPath, runtimeInvocationHost } from '@byok-sdk/worker/internal';
-import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
-import { detectRuntimes } from '../../../device/src/daemon/create-daemon/support.js';
+import { findBrainCommandOnPath, brainInvocationHost } from '@byok-sdk/worker/internal';
+import { driverAdapterFromBrain } from '@byok-sdk/device/internal';
+import { detectBrains } from '../../../device/src/daemon/create-daemon/support.js';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { unmeasuredRetentionSnapshot } from '@byok-sdk/device/internal';
 import { formatLiveStatusLines } from '../diagnostics/format.js';
-import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
-import { createRuntimeReaders } from '../../../worker/src/runtime/runtime-readers.js';
+import { parseBrainObservations } from '@byok-sdk/brain/internal';
+import { createBrainReaders } from '../../../worker/src/runtime/runtime-readers.js';
 import { npmNodeShim } from '../../../worker/src/__tests__/fixtures/npm-node-shim.js';
 import { expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness.js';
 import { agyModels } from '../../../worker/src/adapters/antigravity/readers.js';
@@ -91,7 +91,7 @@ async function codexHarness() {
   vi.stubEnv('READER_DAEMON_ONLY', 'daemon-only-value');
   const adapter = new CodexAdapter({
     resolveBin: () => ({ command: executable, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', allow: ['READER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] },
+    brainEnvironment: { base: 'allowlist', allow: ['READER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] },
   });
   const facts = async (): Promise<Array<{ kind: 'version' | 'app-server'; pid: number; env: Record<string, string> }>> =>
     (await fs.readFile(logFile, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -103,7 +103,7 @@ async function codexHarness() {
   };
 }
 
-it('queries the catalog and quota in an isolated worker using only the filtered runtime environment', async () => {
+it('queries the catalog and quota in an isolated worker using only the filtered brain environment', async () => {
   const { adapter, facts } = await codexHarness();
   vi.stubEnv('BYOK_TOOL_AUTHORIZATION_GATE', 'private-gate-credential');
   vi.stubEnv('OPENAI_API_KEY', 'host-openai-key');
@@ -114,7 +114,7 @@ it('queries the catalog and quota in an isolated worker using only the filtered 
     defaultEffort: 'low', default: true, serviceTiers: ['priority', 'fast'],
     serviceTierDetails: [{ id: 'priority', displayName: 'Priority', description: 'tier-[redacted]' }, { id: 'fast' }] }] });
   await expect(adapter.accountUsage()).resolves.toMatchObject({ kind: 'available', plan: 'test-plan', windows: [{ usedRatio: 0.25 }] });
-  const { env } = await adapter.runtimeEnvironment();
+  const { env } = await adapter.brainEnvironment();
   expect(env.READER_API_KEY).toBe(credential);
   const { OPENAI_API_KEY, ANTHROPIC_API_KEY, ...childEnv } = env;
   expect([OPENAI_API_KEY, ANTHROPIC_API_KEY]).toEqual(['host-openai-key', 'host-anthropic-key']);
@@ -159,14 +159,14 @@ it('discards native errors, drops oversized results and kills the owned reader w
   const { adapter, facts, setMode } = await codexHarness();
   await setMode('error');
   const failed = await adapter.listModels().catch((error: unknown) => error);
-  expect(failed).toEqual(new Error('runtime reader failed'));
+  expect(failed).toEqual(new Error('brain reader failed'));
   expect(String((failed as Error).message)).not.toContain(credential);
   await setMode('oversize');
-  await expect(adapter.listModels()).rejects.toEqual(new Error('runtime reader failed'));
+  await expect(adapter.listModels()).rejects.toEqual(new Error('brain reader failed'));
   await setMode('wait');
   const controller = new AbortController();
   const read = adapter.listModels({ signal: controller.signal });
-  const rejected = expect(read).rejects.toThrow('runtime read cancelled');
+  const rejected = expect(read).rejects.toThrow('brain read cancelled');
   const appServers = async () => (await facts()).filter(entry => entry.kind === 'app-server');
   await vi.waitFor(async () => expect(await appServers()).toHaveLength(3), { timeout: 5000 });
   const waitingPid = (await appServers())[2]!.pid;
@@ -178,7 +178,7 @@ it('discards native errors, drops oversized results and kills the owned reader w
 it('closes the reader environment when redactor setup fails', async () => {
   const { adapter } = await codexHarness();
   const close = vi.fn(async () => {});
-  const readers = createRuntimeReaders(adapter, {
+  const readers = createBrainReaders(adapter, {
     command: () => process.execPath,
     version: () => undefined,
     environment: async () => ({
@@ -193,14 +193,14 @@ it('closes the reader environment when redactor setup fails', async () => {
 it('closes the reader environment when an in-flight reader is cancelled', async () => {
   const { adapter } = await codexHarness();
   const close = vi.fn(async () => {});
-  const readers = createRuntimeReaders(adapter, {
+  const readers = createBrainReaders(adapter, {
     command: () => process.execPath,
     version: () => undefined,
     environment: env => ({ env, close }),
   });
   const reader = vi.fn(() => new Promise<never>(() => {}));
   const controller = new AbortController();
-  const rejected = expect(readers.listModels({ signal: controller.signal }, reader)).rejects.toThrow('runtime read cancelled');
+  const rejected = expect(readers.listModels({ signal: controller.signal }, reader)).rejects.toThrow('brain read cancelled');
   await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(1));
   controller.abort();
   await rejected;
@@ -212,9 +212,9 @@ it('closes the reader environment if it arrives after cancellation', async () =>
   const close = vi.fn(async () => {});
   const environmentResult = Promise.withResolvers<{ env: Record<string, string>; close: typeof close }>();
   const environment = vi.fn(() => environmentResult.promise);
-  const readers = createRuntimeReaders(adapter, { command: () => process.execPath, version: () => undefined, environment });
+  const readers = createBrainReaders(adapter, { command: () => process.execPath, version: () => undefined, environment });
   const controller = new AbortController();
-  const rejected = expect(readers.listModels({ signal: controller.signal }, vi.fn())).rejects.toThrow('runtime read cancelled');
+  const rejected = expect(readers.listModels({ signal: controller.signal }, vi.fn())).rejects.toThrow('brain read cancelled');
   await vi.waitFor(() => expect(environment).toHaveBeenCalledTimes(1));
   controller.abort();
   await rejected;
@@ -227,7 +227,7 @@ it('waits for spawned reader children to exit before closing reader environment 
   const events: string[] = [];
   const children: Array<ReturnType<typeof spawn>> = [];
   const readerScript = 'if(process.argv[1]==="--version"){console.log("1.0.0");process.exit(0);}process.stdin.resume();setInterval(()=>{},1000);';
-  const createReaders = (onClose: () => Promise<void>) => createRuntimeReaders(adapter, {
+  const createReaders = (onClose: () => Promise<void>) => createBrainReaders(adapter, {
     command: () => process.execPath,
     version: stdout => stdout.trim() || undefined,
     environment: env => ({ env, close: onClose }),
@@ -267,7 +267,7 @@ it('waits for spawned reader children to exit before closing reader environment 
   });
   await vi.waitFor(() => expect(children).toHaveLength(2));
   controller.abort();
-  await expect(reading).rejects.toThrow('runtime read cancelled');
+  await expect(reading).rejects.toThrow('brain read cancelled');
   await vi.waitFor(() => expect(events).toEqual(['child-exited', 'env-closed']));
 
   const preservedClose = vi.fn(async () => {});
@@ -279,7 +279,7 @@ it('waits for spawned reader children to exit before closing reader environment 
       throw new Error('descendant exit unconfirmed');
     }
   });
-  const failReaders = createRuntimeReaders(adapter, {
+  const failReaders = createBrainReaders(adapter, {
     command: () => process.execPath,
     version: stdout => stdout.trim() || undefined,
     environment: env => ({ env, close: preservedClose }),
@@ -302,9 +302,9 @@ it.skipIf(process.platform === 'win32')('builds unpaired catalog adapters throug
   const executable = path.join(dir, 'codex');
   await fs.writeFile(executable, '#!/bin/sh\nexec "$TEST_NODE" -e "$TEST_READER" -- 0.164.0 ok "$@"\n', { mode: 0o700 });
   vi.stubEnv('BYOK_CODEX_BIN', executable);
-  vi.stubEnv('TEST_NODE', findRuntimeCommandOnPath('node', runtimeInvocationHost(process.env)) ?? process.execPath);
+  vi.stubEnv('TEST_NODE', findBrainCommandOnPath('node', brainInvocationHost(process.env)) ?? process.execPath);
   vi.stubEnv('TEST_READER', codexFixture);
-  const [adapter] = createRuntimes({ runtimeAllowlist: ['codex'], runtimeEnvironment: { base: 'allowlist', allow: ['TEST_NODE', 'TEST_READER'] } });
+  const [adapter] = createBrains({ brainAllowlist: ['codex'], brainEnvironment: { base: 'allowlist', allow: ['TEST_NODE', 'TEST_READER'] } });
   await expect((adapter as { listModels?: () => Promise<unknown> })!.listModels!()).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'test-model' }] });
   await expect(adapter!.accountUsage!()).resolves.toMatchObject({ kind: 'available' });
 });
@@ -338,7 +338,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const proxies: string[] = [];
   const tokens: string[] = [];
   const adapter = new AgyAdapter({ home: path.join(dir, 'owned'), resolveKey, resolveBin: () => ({ command: process.execPath, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', allow: ['GEMINI_API_KEY'] },
+    brainEnvironment: { base: 'allowlist', allow: ['GEMINI_API_KEY'] },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
       argsSeen.push(args[0]!);
       expect(options.env?.GEMINI_API_KEY).not.toBe(key);
@@ -391,7 +391,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   vi.stubEnv('GEMINI_HOME', '/ambient/gemini');
   const adapter = new AgyAdapter({
     resolveBin: () => ({ command: process.execPath, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', allow: ['GEMINI_API_KEY', 'GEMINI_HOME'] },
+    brainEnvironment: { base: 'allowlist', allow: ['GEMINI_API_KEY', 'GEMINI_HOME'] },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
       seen.push({ args: [...args], env: options.env });
       return spawn(process.execPath, ['-e', script, '--', ...args], options);
@@ -437,7 +437,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const defaultArgs: string[][] = [];
   const defaultAdapter = new AgyAdapter({
     resolveBin: () => ({ command: process.execPath, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist' },
+    brainEnvironment: { base: 'allowlist' },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
       defaultArgs.push([...args]);
       return spawn(process.execPath, ['-e', script, '--', '1.6.1', ...args], options);
@@ -453,7 +453,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     home: ownedHome,
     resolveKey: async () => 'gemini-credential-test-value',
     resolveBin: () => ({ command: process.execPath, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist' },
+    brainEnvironment: { base: 'allowlist' },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
       ownedCalls.push({ args: [...args], home: options.env?.HOME, geminiHome: options.env?.GEMINI_HOME });
       return spawn(process.execPath, ['-e', script, '--', '1.6.1', ...args], options);
@@ -468,7 +468,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const olderArgs: string[][] = [];
   const olderAdapter = new AgyAdapter({
     resolveBin: () => ({ command: process.execPath, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist' },
+    brainEnvironment: { base: 'allowlist' },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
       olderArgs.push([...args]);
       return spawn(process.execPath, ['-e', script, '--', '1.5.18', ...args], options);
@@ -478,7 +478,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   expect(olderArgs.map(entry => entry[0])).toEqual(['--version', 'acp']);
 
   const runArgs: string[][] = [];
-  const divergent = createRuntimeReaders(defaultAdapter, {
+  const divergent = createBrainReaders(defaultAdapter, {
     command: () => process.execPath, version: text => text.trim(),
     environment: () => ({ env: { HOME: '/native/home', USERPROFILE: '/native/home', GEMINI_HOME: '/divergent/gemini' } }),
     spawnFn: (_command, args, options) => {
@@ -497,7 +497,7 @@ it.each(['models', 'usage'] as const)('cancels an agy %s read and releases the n
   const adapter = new AgyAdapter({
     home: await tempDir(), resolveKey: async () => credential,
     resolveBin: () => ({ command: process.execPath, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist' },
+    brainEnvironment: { base: 'allowlist' },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
       const code = args[0] === '--version' ? "console.log('1.6.1')" : 'setInterval(() => {}, 1000)';
       const child = spawn(process.execPath, ['-e', code], options);
@@ -510,7 +510,7 @@ it.each(['models', 'usage'] as const)('cancels an agy %s read and releases the n
   });
   const options = { signal: controller.signal };
   const pending = query === 'models' ? adapter.listModels(options) : adapter.accountUsage(options);
-  const rejected = expect(pending).rejects.toThrow('runtime read cancelled');
+  const rejected = expect(pending).rejects.toThrow('brain read cancelled');
   try {
     await vi.waitFor(() => expect(pid).toBeGreaterThan(0), { timeout: 5000 });
   } finally { controller.abort(); }
@@ -544,7 +544,7 @@ fetch(process.env.GOOGLE_GEMINI_BASE_URL + '/v1beta/models', { headers: { 'x-goo
       return key;
     },
     resolveBin: () => ({ command: process.execPath, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist' },
+    brainEnvironment: { base: 'allowlist' },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
       if (options.env?.GOOGLE_GEMINI_BASE_URL !== undefined) proxies.push(options.env.GOOGLE_GEMINI_BASE_URL);
       commands.push([...args]);
@@ -570,7 +570,7 @@ it('lists Claude selectors with project hooks, MCP servers and Host provider var
   vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
   const adapter = new ClaudeAdapter({
     resolveBin: () => ({ command: path.join(import.meta.dirname, '../../../worker/src/__tests__/fixtures/fake-claude.mjs'), source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK'] },
+    brainEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK'] },
   });
   await expect(adapter.listModels()).resolves.toEqual({ kind: 'ok', models: [
     { id: 'sonnet', resolvedId: 'fixture-model', effortLevels: ['low', 'high'], serviceTiers: ['fast'] },
@@ -585,7 +585,7 @@ it('reads Claude account usage in the isolated worker, drops native errors and r
   vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
   const adapter = new ClaudeAdapter({
     resolveBin: () => ({ command: path.join(import.meta.dirname, '../../../worker/src/__tests__/fixtures/fake-claude.mjs'), source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK', 'FAKE_CLAUDE_*'] },
+    brainEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK', 'FAKE_CLAUDE_*'] },
   });
   await expect(adapter.accountUsage()).resolves.toMatchObject({
     kind: 'available', email: 'fake@example.com', plan: 'max', rateLimited: false,
@@ -594,14 +594,14 @@ it('reads Claude account usage in the isolated worker, drops native errors and r
   await expect(adapter.accountUsage({ configDir: dir })).resolves.toMatchObject({ kind: 'available', plan: 'account-plan' });
   vi.stubEnv('FAKE_CLAUDE_USAGE_ERROR', `native failure ${credential}`);
   const failed = await adapter.accountUsage().catch((error: unknown) => error);
-  expect(failed).toEqual(new Error('runtime reader failed'));
+  expect(failed).toEqual(new Error('brain reader failed'));
   expect(String((failed as Error).message)).not.toContain(credential);
   vi.stubEnv('FAKE_CLAUDE_USAGE_ERROR', '');
   vi.stubEnv('FAKE_CLAUDE_USAGE_HANG', '1');
   vi.stubEnv('FAKE_CLAUDE_USAGE_PID_FILE', pidFile);
   const controller = new AbortController();
   const pending = adapter.accountUsage({ signal: controller.signal });
-  const rejected = expect(pending).rejects.toThrow('runtime read cancelled');
+  const rejected = expect(pending).rejects.toThrow('brain read cancelled');
   try {
     await vi.waitFor(async () => expect(Number(await fs.readFile(pidFile, 'utf8'))).toBeGreaterThan(0), { timeout: 5000 });
   } finally { controller.abort(); }
@@ -647,7 +647,7 @@ async function opencodeAdapter(version: string, mode: string) {
   vi.stubEnv('READER_API_KEY', credential);
   const adapter = new OpenCodeAdapter({
     resolveBin: () => ({ command, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', allow: ['READER_API_KEY'] },
+    brainEnvironment: { base: 'allowlist', allow: ['READER_API_KEY'] },
   });
   return { adapter, pid: async () => Number(await fs.readFile(receipt, 'utf8')) };
 }
@@ -681,7 +681,7 @@ it.each(['cancelled', 'timed out'])('stops the OpenCode v2 server when the listi
   const controller = new AbortController();
   if (reason === 'timed out') vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
   const listing = adapter.listModels(reason === 'cancelled' ? { signal: controller.signal } : {});
-  const rejected = expect(listing).rejects.toThrow('runtime read ' + reason);
+  const rejected = expect(listing).rejects.toThrow('brain read ' + reason);
   try {
     await vi.waitFor(async () => expect(await pid()).toBeGreaterThan(0), { timeout: 5000 });
   } finally { controller.abort(); }
@@ -694,22 +694,22 @@ it.skipIf(process.platform === 'win32')('keeps native version floor evidence loc
   const executable = path.join(dir, 'agy');
   await fs.writeFile(executable, '#!/bin/sh\n[ "$1" = "--version" ] || exit 1\nprintf "1.4.9\\n"\n', { mode: 0o700 });
   const adapter = new AgyAdapter({ home: path.join(dir, 'owned'), resolveKey: async () => 'fixture-key', resolveBin: () => ({ command: executable, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist' } });
-  const { observations, ...hello } = await detectRuntimes([driverAdapterFromRuntime(adapter)!]);
+    brainEnvironment: { base: 'allowlist' } });
+  const { observations, ...hello } = await detectBrains([driverAdapterFromBrain(adapter)!]);
   const versions = { installedVersion: '1.4.9', requiredVersion: '1.6.1' };
-  expect(parseRuntimeObservations(observations, 'status')?.[0]).toMatchObject({
+  expect(parseBrainObservations(observations, 'status')?.[0]).toMatchObject({
     unsupportedVersion: versions,
     upgrade: { state: 'required', installedVersion: '1.4.9', minimumVersion: '1.6.1', command: 'agy update' },
   });
   const lines = formatLiveStatusLines({
-    pid: 1, uptimeMs: 1, paired: true, lifecycle: { phase: 'running', connection: 'open' }, runtimes: observations,
+    pid: 1, uptimeMs: 1, paired: true, lifecycle: { phase: 'running', connection: 'open' }, brains: observations,
     toolsets: { revision: '1', toolsets: [] },
     outbound: { accepted: 0, duplicate: 0, rejected: 0, rejectedTerminals: 0, droppedEphemeral: 0, rejectedByReason: {} },
     operationalHealth: { availability: 'available', state: 'healthy', failureCount: 0, failureThreshold: 1, windowMs: 1000, crashCount: 0 },
     activeTasks: [], approvals: [], approvalsPending: 0, queueWatermarks: [], storage: unmeasuredRetentionSnapshot(),
   });
-  expect(lines).toContain('live-runtimes: agy=refused:version_unsupported(installedVersion=1.4.9 requiredVersion=1.6.1)');
-  const audit = createDaemonRecordProjector().project({ kind: 'runtimes-detected', ts: new Date().toISOString(), runtimes: observations });
+  expect(lines).toContain('live-brains: agy=refused:version_unsupported(installedVersion=1.4.9 requiredVersion=1.6.1)');
+  const audit = createDaemonRecordProjector().project({ kind: 'brains-detected', ts: new Date().toISOString(), brains: observations });
   for (const projection of [hello, audit]) {
     expect(JSON.stringify(projection)).not.toMatch(/installedVersion|requiredVersion|1\.4\.9|1\.6\.1/);
   }

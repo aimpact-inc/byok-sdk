@@ -10,7 +10,7 @@ const HASH = `sha256:${'3'.repeat(64)}`;
 const evidence = {
   agentHomeProjection: { profileRevision: '3', projectionHash: HASH },
   residentMemoryOverLimit: { byteCount: 12_288 },
-  usage: { runtime: 'codex', promptTokens: 120, completionTokens: 45, durationMs: 2_500, clientVersion: '0.6.0', reportedAt: '2026-08-21T10:00:02.500Z' },
+  usage: { brain: 'codex', promptTokens: 120, completionTokens: 45, durationMs: 2_500, clientVersion: '0.6.0', reportedAt: '2026-08-21T10:00:02.500Z' },
 } as const;
 const preparedObservation = { requestDigest: 'a'.repeat(64), initialPromptTokens: 812, maxPromptTokens: 2_048 };
 
@@ -52,7 +52,7 @@ describe('the last message of a device', () => {
   });
 
   it.each([
-    { reason: 'display only', retryable: true, code: 'agent_home_writer_busy' }, { reason: 'policy rejected', retryable: false }, { reason: 'no runtime' },
+    { reason: 'display only', retryable: true, code: 'agent_home_writer_busy' }, { reason: 'policy rejected', retryable: false }, { reason: 'no brain' },
   ])('can decline an offer, and nothing is added to it: %j', async (payload) => {
     const task = await submitRun(harness, device, 'work');
     const decline = declineOf(task, payload);

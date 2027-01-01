@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon, type DaemonConfig } from '@byok-sdk/device/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
-import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
+import { parseBrainObservations } from '@byok-sdk/brain/internal';
 import { runStatusCommand } from '../bin/commands/status';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { createSupportBundle } from '../diagnostics/support-bundle';
 import { createAuditAppender, readAuditRecords } from '@byok-sdk/device/internal';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import type { DaemonEvent } from '@byok-sdk/device';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
@@ -20,7 +20,7 @@ import { createTestEngineWithAdapters } from './fixtures/test-device';
 
 const dirs: string[] = [];
 async function directory(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-runtime-change-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-brain-change-'));
   dirs.push(dir);
   return dir;
 }
@@ -55,13 +55,13 @@ describe('#1103 restart version change notices', () => {
     const config: DaemonConfig = {
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
-      productName: 'Runtime Change',
-      productId: 'runtime-change',
+      productName: 'Brain Change',
+      productId: 'brain-change',
       serverUrl: server.url,
       storeDir: input.storeDir,
     };
     const started = createTestEngineWithAdapters(config, [
-      new StubRuntimeAdapter('pi', {
+      new StubBrainAdapter('pi', {
         kind: 'available', version: input.version,
         versionVerdict: { state: 'allow', minimumVersion: '1.0.0' },
       }),
@@ -82,12 +82,12 @@ describe('#1103 restart version change notices', () => {
     const storeDir = await directory();
     const config: DaemonConfig = {
       storage: { scratchRoot: testScratchRoot() },
-      localAgentRelease: { version: '0.0.0-test' }, productName: 'Runtime Change', productId: 'runtime-change',
+      localAgentRelease: { version: '0.0.0-test' }, productName: 'Brain Change', productId: 'brain-change',
       serverUrl: server.url, storeDir,
     };
     daemon = await startVersion({ storeDir, version: '1.0.0', paired: false });
-    expect(daemon.status().runtimes[0]?.versionChange).toBeUndefined();
-    expect(JSON.parse(await fs.readFile(path.join(storeDir, 'runtime-versions.json'), 'utf8')).runtimes.pi.version).toBe('1.0.0');
+    expect(daemon.status().brains[0]?.versionChange).toBeUndefined();
+    expect(JSON.parse(await fs.readFile(path.join(storeDir, 'runtime-versions.json'), 'utf8')).brains.pi.version).toBe('1.0.0');
     await daemon.stop();
     daemon = undefined;
 
@@ -102,14 +102,14 @@ describe('#1103 restart version change notices', () => {
       fromVersion: '1.0.0', toVersion: '1.1.0', direction: 'upgrade' as const,
       observedAt: expect.any(String),
     };
-    expect(daemon.status().runtimes[0]?.versionChange).toEqual(expected);
-    expect(warnings.some((line) => line.includes('runtime pi version upgrade: 1.0.0 -> 1.1.0'))).toBe(true);
+    expect(daemon.status().brains[0]?.versionChange).toEqual(expected);
+    expect(warnings.some((line) => line.includes('brain pi version upgrade: 1.0.0 -> 1.1.0'))).toBe(true);
 
     const connection = await connectControlClient({ storeDir, productId: config.productId });
     if (!connection.ok) throw new Error('expected an online daemon');
     try {
       const live = await connection.client.request<ControlStatusResult>('status');
-      expect(parseRuntimeObservations(live.runtimes, 'status')?.[0]?.versionChange).toEqual(expected);
+      expect(parseBrainObservations(live.brains, 'status')?.[0]?.versionChange).toEqual(expected);
     } finally {
       connection.client.close();
     }
@@ -120,26 +120,26 @@ describe('#1103 restart version change notices', () => {
 
     const doctorText: string[] = [];
     await runDoctorCommand(config, { log: (line) => doctorText.push(line) });
-    const changeLine = doctorText.find((line) => line.startsWith('runtime-version-change:'));
+    const changeLine = doctorText.find((line) => line.startsWith('brain-version-change:'));
     expect(changeLine).toContain('direction=upgrade');
     expect(changeLine).toContain('from=1.0.0');
     expect(changeLine).toContain('to=1.1.0');
 
     const doctorJson: string[] = [];
     await runDoctorCommand(config, { json: true, log: (line) => doctorJson.push(line) });
-    const parsed = JSON.parse(doctorJson.join('')) as { diagnostics: { runtimes: Array<{ versionChange?: unknown }> } };
-    expect(parsed.diagnostics.runtimes[0]?.versionChange).toEqual(expected);
+    const parsed = JSON.parse(doctorJson.join('')) as { diagnostics: { brains: Array<{ versionChange?: unknown }> } };
+    expect(parsed.diagnostics.brains[0]?.versionChange).toEqual(expected);
 
     const bundle = await createSupportBundle(config, storeDir);
     expect(JSON.stringify(bundle)).not.toContain('versionChange');
 
     await appender.flush();
     const records = await readAuditRecords(storeDir);
-    const detected = records.find((record) => record.kind === 'runtimes-detected');
-    if (detected?.kind !== 'runtimes-detected') throw new Error('expected a runtimes-detected record');
+    const detected = records.find((record) => record.kind === 'brains-detected');
+    if (detected?.kind !== 'brains-detected') throw new Error('expected a brains-detected record');
     expect(JSON.stringify(detected)).not.toContain('versionChange');
     expect(JSON.stringify(detected)).not.toContain('1.1.0');
-    expect(events.some((event) => event.kind === 'runtimes-detected')).toBe(true);
+    expect(events.some((event) => event.kind === 'brains-detected')).toBe(true);
   });
 
   it('uses stronger wording for a downgrade, even when the version policy still allows it', async () => {
@@ -152,13 +152,13 @@ describe('#1103 restart version change notices', () => {
     vi.spyOn(console, 'warn').mockImplementation((message: unknown) => { warnings.push(String(message)); });
     daemon = await startVersion({ storeDir, version: '1.0.0', paired: true });
 
-    expect(daemon.status().runtimes[0]?.versionChange?.direction).toBe('downgrade');
-    expect(warnings.some((line) => line.includes('runtime pi version DOWNGRADED: 1.1.0 -> 1.0.0'))).toBe(true);
+    expect(daemon.status().brains[0]?.versionChange?.direction).toBe('downgrade');
+    expect(warnings.some((line) => line.includes('brain pi version DOWNGRADED: 1.1.0 -> 1.0.0'))).toBe(true);
     expect(warnings.some((line) => line.includes('may have been replaced'))).toBe(true);
 
     const doctorText: string[] = [];
     await runDoctorCommand(configFor(server.url, storeDir), { log: (line) => doctorText.push(line) });
-    const changeLine = doctorText.find((line) => line.startsWith('runtime-version-change:'));
+    const changeLine = doctorText.find((line) => line.startsWith('brain-version-change:'));
     expect(changeLine).toContain('direction=downgrade');
     expect(changeLine).toContain('the installed CLI may have been replaced');
   });
@@ -167,7 +167,7 @@ describe('#1103 restart version change notices', () => {
 function configFor(serverUrl: string, storeDir: string): DaemonConfig {
   return {
     storage: { scratchRoot: testScratchRoot() },
-    localAgentRelease: { version: '0.0.0-test' }, productName: 'Runtime Change', productId: 'runtime-change',
+    localAgentRelease: { version: '0.0.0-test' }, productName: 'Brain Change', productId: 'brain-change',
     serverUrl, storeDir,
   };
 }

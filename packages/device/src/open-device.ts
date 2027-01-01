@@ -9,7 +9,7 @@ import type { KeyStore } from '@byok-sdk/platform';
 import type { SdkHelperHostConfig, ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import type {
   CodexSandboxSetting,
-  DaemonRuntimesConfig,
+  DaemonBrainsConfig,
   HostMcpToolRule,
   HostReservedToolsetConfig,
   InputPreparationAuthorityResolver,
@@ -21,17 +21,17 @@ import type {
   McpToolsetReloadReceipt,
   NativeArtifactHost,
   PiByokLauncherConfig,
-  RuntimeEnvironmentPolicy,
-  RuntimeObservation,
+  BrainEnvironmentPolicy,
+  BrainObservation,
   SkillRegistryStatus,
   SkillReloadReceipt,
   SkillSource,
   ToolAuthorizationPolicy,
   ToolAuthorizationVerdict,
-} from '@byok-sdk/runtime';
-import type { AgentEgressPolicy, AgentHomeAccess, AgentRef, RuntimeId } from '@byok-sdk/wire';
-import type { RuntimeAccounts } from './accounts/runtime-accounts.js';
-import { TaskAdmission, bindTaskAdmissionRuntimes } from './admission.js';
+} from '@byok-sdk/brain';
+import type { AgentEgressPolicy, AgentHomeAccess, AgentRef, BrainId } from '@byok-sdk/wire';
+import type { BrainAccounts } from './accounts/runtime-accounts.js';
+import { TaskAdmission, bindTaskAdmissionBrains } from './admission.js';
 import type { AgentHomeExecutionStatus, AgentHomeProjection } from './agent-home.js';
 import { Assertions } from './assertions.js';
 import { Blobs, type Download } from './blobs.js';
@@ -53,7 +53,7 @@ import type { OperationalHealthSnapshot } from './daemon/operational-health.js';
 import type { OutboundStatus } from './daemon/outbound-settlement.js';
 import type { ProgressBatcherOptions } from './daemon/progress-batcher.js';
 import type { StuckStartupRecord } from './daemon/startup-ownership.js';
-import { driverAdapterFromRuntime } from './daemon/driver-adapter.js';
+import { driverAdapterFromBrain } from './daemon/driver-adapter.js';
 import { createDeviceCredentialStore } from './daemon/device-credential-provider.js';
 import type {
   DeviceCredentialBackend,
@@ -74,7 +74,7 @@ import { Providers } from './providers.js';
 import type { ProviderProfileStore } from './profile-store.js';
 import type { ModelProviderSecretName } from './provider-credential-store.js';
 import type { LocalAgentReleaseIdentity } from './release-identity.js';
-import { Runtimes, type Candidate } from './runtimes.js';
+import { Brains, type Candidate } from './runtimes.js';
 import { Skills } from './skills.js';
 import { SqliteProviderProfileStore } from './sqlite-profile-store.js';
 import { TaskOutbox, Tasks } from './tasks.js';
@@ -101,7 +101,7 @@ export type McpToolAuthorizer = (
   call: McpToolCallContext,
 ) => ToolAuthorizationVerdict | undefined | Promise<ToolAuthorizationVerdict | undefined>;
 
-/** Local per-offer settings frozen before a runtime starts. Never accepted from the wire. */
+/** Local per-offer settings frozen before a brain starts. Never accepted from the wire. */
 export interface OfferOptions {
   readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[];
   readonly mcpToolRules?: readonly HostMcpToolRule[];
@@ -127,7 +127,7 @@ export interface AgentContentReadConfig {
   readonly workspace?: AgentContentReadSurfaceConfig;
   readonly transcript?: AgentContentReadSurfaceConfig;
   readonly artifact?: AgentContentReadSurfaceConfig;
-  readonly runtimeAllowlistedRoots?: readonly string[];
+  readonly brainAllowlistedRoots?: readonly string[];
 }
 
 export interface DeviceEgressConfig {
@@ -155,7 +155,7 @@ export interface InputPreparationEngineConfig {
 export interface DeviceStatus {
   readonly environment: ServiceEnvironmentStatus;
   readonly environmentResolvedAt?: string;
-  readonly runtimes: RuntimeObservation[];
+  readonly brains: BrainObservation[];
   readonly runWithoutAsking: boolean;
   readonly storage: ControlStorageStatus;
   readonly localAgentRelease: Readonly<LocalAgentReleaseIdentity>;
@@ -208,10 +208,10 @@ export interface DeviceEngineOptions {
   readonly sdkHelperHost?: SdkHelperHostConfig;
   readonly piByokLauncher?: PiByokLauncherConfig;
   readonly codexSandbox?: CodexSandboxSetting;
-  readonly runtimeInstallRoot?: string;
-  readonly runtimeEnvironment?: RuntimeEnvironmentPolicy;
-  readonly runtimes?: DaemonRuntimesConfig;
-  readonly runtimePreference?: RuntimeId[];
+  readonly brainInstallRoot?: string;
+  readonly brainEnvironment?: BrainEnvironmentPolicy;
+  readonly brains?: DaemonBrainsConfig;
+  readonly brainPreference?: BrainId[];
   readonly mcpToolsets?: Record<string, McpToolsetConfig>;
   readonly resolveMcpConnection?: McpToolsetConnectionResolver;
   readonly hostReservedToolsets?: Record<string, HostReservedToolsetConfig>;
@@ -230,7 +230,7 @@ export interface DeviceEngineOptions {
   readonly maxConcurrentReaderAttemptsPerAgentHome?: number;
   readonly maxConcurrentTasks?: number;
   readonly defaultMaxDurationMs?: number;
-  readonly runtimeAllowlist?: string[];
+  readonly brainAllowlist?: string[];
   readonly resolveOfferOptions?: (offer: {
     readonly attempt: AttemptId;
     readonly agentRef: AgentRef;
@@ -260,8 +260,8 @@ export interface OpenDeviceOptions {
   readonly rootPath: string;
   /** Pairing and Host identity settings. */
   readonly settings: Settings;
-  /** Configured runtime candidates supplied by the caller (`device` never imports `worker`). */
-  readonly runtimes: readonly Candidate[];
+  /** Configured brain candidates supplied by the caller (`device` never imports `worker`). */
+  readonly brains: readonly Candidate[];
   /** Provider credential store (required; no silent in-memory fallback). */
   readonly providerSecrets: KeyStore<ModelProviderSecretName>;
   /** Engine options for the journal, approvals, control socket, and transport. */
@@ -287,7 +287,7 @@ export interface OpenedDevice {
   readonly homes: Homes;
   readonly identity: Identity;
   readonly providers: Providers;
-  readonly runtimes: Runtimes;
+  readonly brains: Brains;
   readonly profiles: Profiles;
   readonly assertions: Assertions;
   readonly connection: Connection;
@@ -295,7 +295,7 @@ export interface OpenedDevice {
   readonly tasks: Tasks;
   readonly admission: TaskAdmission;
   readonly executions: Executions;
-  readonly accounts: RuntimeAccounts;
+  readonly accounts: BrainAccounts;
   readonly gateway: Gateway | undefined;
   readonly toolsets: Toolsets | undefined;
   readonly skills: Skills | undefined;
@@ -331,11 +331,11 @@ export interface OpenedDevice {
  * Opens a device in the single safe order (`#3610`):
  * 1. Lock the storage root (`DeviceRoot.open`) so no second device runs.
  * 2. Prove previous worker process groups ended (`DeviceRoot.recover`) -> `Homes`.
- * 3. Open `Identity`, `Providers`, `Runtimes`, `Profiles`, `Assertions`, `Gateway`/`Toolsets`/`Skills`.
+ * 3. Open `Identity`, `Providers`, `Brains`, `Profiles`, `Assertions`, `Gateway`/`Toolsets`/`Skills`.
  * 4. Open the journal-backed execution engine, `Connection`, `TaskOutbox`, `Tasks`, `TaskAdmission`, and `Executions`.
  *
  * Closing unwinds in reverse order and releases the root lock cleanly.
- * `device` never imports `worker`: the caller supplies `runtimes`.
+ * `device` never imports `worker`: the caller supplies `brains`.
  */
 export async function openDevice(options: OpenDeviceOptions): Promise<OpenedDevice> {
   return openDeviceWithEngine(options);
@@ -361,11 +361,11 @@ export async function openDeviceWithEngine(
   try {
     homes = await root.recover();
     const sharedOwnerLease = borrowDeviceRootOwnerLease(root);
-    const engineAdapters = options.runtimes.map((candidate) => driverAdapterFromRuntime(candidate.runtime));
+    const engineAdapters = options.brains.map((candidate) => driverAdapterFromBrain(candidate.brain));
     const buildEngine = createEngine ?? ((config, overrides) => {
-      // `codexSandbox`, `runtimeEnvironment`, and `runtimes` configure runtime construction
-      // (`createRuntimes`/`buildRuntimes`) and are rejected by the injected-adapter engine.
-      const { codexSandbox: _cs, runtimeEnvironment: _re, runtimes: _rt, resolveOfferOptions, ...engineConfig } = config;
+      // `codexSandbox`, `brainEnvironment`, and `brains` configure brain construction
+      // (`createBrains`/`buildBrains`) and are rejected by the injected-adapter engine.
+      const { codexSandbox: _cs, brainEnvironment: _re, brains: _rt, resolveOfferOptions, ...engineConfig } = config;
       const adaptedResolveOfferOptions: DaemonConfig['resolveOfferOptions'] = resolveOfferOptions === undefined
         ? undefined
         : (offer) => {
@@ -422,7 +422,7 @@ export async function openDeviceWithEngine(
       profileStore,
       secretStore: options.providerSecrets,
     });
-    const runtimes = Runtimes.new(options.runtimes, providers);
+    const brains = Brains.new(options.brains, providers);
     const profiles = new Profiles(
       options.agentProfileStore ?? new InMemoryProfileStore(),
       options.receipts ?? { complete: async () => {} },
@@ -436,7 +436,7 @@ export async function openDeviceWithEngine(
       },
     };
     const admission = new TaskAdmission({
-      runtimes,
+      brains,
       env: options.env ?? {},
       hostApproves: options.hostApproves ?? false,
       blobs,
@@ -453,8 +453,8 @@ export async function openDeviceWithEngine(
         : (options.engineOverrides ?? {});
     engine = buildEngine(options.engine, engineOverrides);
     const activeEngine = engine;
-    const currentRuntimes = () => runtimes.withConsent(activeEngine.status().runWithoutAsking ? 'everybody' : 'nobody');
-    bindTaskAdmissionRuntimes(admission, currentRuntimes);
+    const currentBrains = () => brains.withConsent(activeEngine.status().runWithoutAsking ? 'everybody' : 'nobody');
+    bindTaskAdmissionBrains(admission, currentBrains);
     const troubleListeners = new Set<(message: string) => void>();
     activeEngine.subscribe((event) => {
       if (event.kind === 'lifecycle' && event.lifecycle.phase === 'halted') {
@@ -500,8 +500,8 @@ export async function openDeviceWithEngine(
       homes: activeHomes,
       identity: activeIdentity,
       providers: activeProviders,
-      get runtimes() {
-        return currentRuntimes();
+      get brains() {
+        return currentBrains();
       },
       profiles,
       assertions,

@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
 import { openOpenCodeSession, waitingOpenCodeStarts } from '../../../adapters/opencode/npm-session.mjs';
 
-const runtime = opencodeRuntime.withPlacement('isolated');
+const brain = opencodeRuntime.withPlacement('isolated');
 const cwd = await mkdtemp(path.join(tmpdir(), 'oc-queue-'));
 const data = path.join(cwd, '.local/share');
 const alias = path.join(cwd, 'alias');
@@ -27,7 +27,7 @@ function start(name, extra, signal) {
     FAKE_ACP_LOG: log(name), FAKE_ACP_OPENCODE: '1', FAKE_ACP_SESSION_ID: name,
     FAKE_ACP_VERSION: 'opencode v2.3.0',
   };
-  const opening = openOpenCodeSession(runtime, installation, { cwd, env, model: 'fixture/first' }, signal);
+  const opening = openOpenCodeSession(brain, installation, { cwd, env, model: 'fixture/first' }, signal);
   sessions.push(opening);
   return opening;
 }

@@ -4,14 +4,14 @@ import path from 'node:path';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon } from '../daemon/create-daemon';
-import { detectRuntimes } from '../daemon/create-daemon/support';
+import { detectBrains } from '../daemon/create-daemon/support';
 import { PresencePublisher } from '../daemon/presence-publisher';
 import type { AuthManager } from '../daemon/auth-manager';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
 import { TestServer } from './fixtures/test-server';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import * as timerDelay from '../../../platform/src/util/timer-delay';
@@ -22,7 +22,7 @@ const ALLOW_GROK = { state: 'allow' as const, minimumVersion: '1.0.100' };
 const BLOCK = { state: 'block' as const, minimumVersion: '0.175.0', matched: '0.175.1' };
 
 it('bounds concurrent probes and reports every unavailable executor in scan order', async () => {
-  const adapters = Array.from({ length: 64 }, (_, index) => new StubRuntimeAdapter(`test-${index}`));
+  const adapters = Array.from({ length: 64 }, (_, index) => new StubBrainAdapter(`test-${index}`));
   let active = 0;
   let peak = 0;
   for (const adapter of adapters) {
@@ -35,9 +35,9 @@ it('bounds concurrent probes and reports every unavailable executor in scan orde
     });
   }
 
-  const { runtimeUnavailable } = await detectRuntimes(adapters);
+  const { brainUnavailable } = await detectBrains(adapters);
   expect(peak).toBe(8);
-  expect(runtimeUnavailable.map(({ id }) => id)).toEqual(adapters.map(({ descriptor }) => descriptor.id));
+  expect(brainUnavailable.map(({ id }) => id)).toEqual(adapters.map(({ descriptor }) => descriptor.id));
 });
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -51,7 +51,7 @@ function stubAuth(): AuthManager {
   } as unknown as AuthManager;
 }
 
-async function publishedPresence(inventory: Pick<ConstructorParameters<typeof PresencePublisher>[0], 'harnesses' | 'runtimeUnavailable'>) {
+async function publishedPresence(inventory: Pick<ConstructorParameters<typeof PresencePublisher>[0], 'harnesses' | 'brainUnavailable'>) {
   const bodies: Array<Record<string, unknown>> = [];
   const fetchStub = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
     bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -76,60 +76,60 @@ async function publishedPresence(inventory: Pick<ConstructorParameters<typeof Pr
   return bodies[0]!;
 }
 
-it('publishes reader resource-folder support from the scanned runtime descriptor', async () => {
-  const adapter = new StubRuntimeAdapter('pi');
+it('publishes reader resource-folder support from the scanned brain descriptor', async () => {
+  const adapter = new StubBrainAdapter('pi');
   Object.assign(adapter, { descriptor: { ...adapter.descriptor, readerResourceFolders: true } });
-  const { harnesses, runtimeUnavailable } = await detectRuntimes([adapter]);
-  expect(await publishedPresence({ harnesses, runtimeUnavailable })).toMatchObject({
+  const { harnesses, brainUnavailable } = await detectBrains([adapter]);
+  expect(await publishedPresence({ harnesses, brainUnavailable })).toMatchObject({
     harnesses: [{ id: 'pi', readerResourceFolders: true }],
   });
 });
 
-it('reports onlyWithoutAsking runtimes with needs_user_consent while off, keeping tools-off coordinator agy in harnesses', async () => {
-  const withDescriptor = (id: string, descriptor: ReturnType<typeof freezeRuntimeAdapterDescriptor>, detected?: ConstructorParameters<typeof StubRuntimeAdapter>[1]) => {
-    const stub = new StubRuntimeAdapter(id, detected);
+it('reports onlyWithoutAsking brains with needs_user_consent while off, keeping tools-off coordinator agy in harnesses', async () => {
+  const withDescriptor = (id: string, descriptor: ReturnType<typeof freezeBrainAdapterDescriptor>, detected?: ConstructorParameters<typeof StubBrainAdapter>[1]) => {
+    const stub = new StubBrainAdapter(id, detected);
     Object.defineProperty(stub, 'descriptor', { value: descriptor });
     return stub;
   };
-  const agyMac = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'tools-off' }));
-  const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }));
-  const opencode = withDescriptor('opencode', freezeRuntimeAdapterDescriptor({ ...new OpenCodeAdapter().driverDescriptor, platforms: [process.platform] }));
+  const agyMac = withDescriptor('agy', freezeBrainAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'tools-off' }));
+  const grok = withDescriptor('grok', freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }));
+  const opencode = withDescriptor('opencode', freezeBrainAdapterDescriptor({ ...new OpenCodeAdapter().driverDescriptor, platforms: [process.platform] }));
   const missingOnlyWithoutAsking = withDescriptor(
     'custom-consent',
-    freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, id: 'custom-consent', platforms: [process.platform] }),
+    freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, id: 'custom-consent', platforms: [process.platform] }),
     { kind: 'not-found' },
   );
-  const pi = new StubRuntimeAdapter('pi');
+  const pi = new StubBrainAdapter('pi');
 
-  const off = await detectRuntimes([pi, agyMac, grok, opencode, missingOnlyWithoutAsking], undefined, undefined, false);
+  const off = await detectBrains([pi, agyMac, grok, opencode, missingOnlyWithoutAsking], undefined, undefined, false);
   expect(off.harnesses.map(h => h.id)).toEqual(['pi', 'agy']);
-  expect(off.runtimeUnavailable).toEqual([
+  expect(off.brainUnavailable).toEqual([
     { id: 'agy', cause: 'needs_user_consent', retryable: false },
     { id: 'grok', cause: 'needs_user_consent', retryable: false },
     { id: 'opencode', cause: 'needs_user_consent', retryable: false },
     { id: 'custom-consent', cause: 'not_installed', retryable: true },
   ]);
 
-  const on = await detectRuntimes([pi, agyMac, grok, opencode, missingOnlyWithoutAsking], undefined, undefined, true);
+  const on = await detectBrains([pi, agyMac, grok, opencode, missingOnlyWithoutAsking], undefined, undefined, true);
   expect(on.harnesses.map(h => h.id)).toEqual(['pi', 'agy', 'grok', 'opencode']);
-  expect(on.runtimeUnavailable).toEqual([
+  expect(on.brainUnavailable).toEqual([
     { id: 'custom-consent', cause: 'not_installed', retryable: true },
   ]);
 
   // Non-macOS agy uses prompt-only coordinator and does not stay in harnesses while off.
-  const agyPromptOnly = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'prompt-only' }));
-  const offPromptOnly = await detectRuntimes([agyPromptOnly], undefined, undefined, false);
+  const agyPromptOnly = withDescriptor('agy', freezeBrainAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'prompt-only' }));
+  const offPromptOnly = await detectBrains([agyPromptOnly], undefined, undefined, false);
   expect(offPromptOnly.harnesses).toEqual([]);
-  expect(offPromptOnly.runtimeUnavailable).toEqual([{ id: 'agy', cause: 'needs_user_consent', retryable: false }]);
+  expect(offPromptOnly.brainUnavailable).toEqual([{ id: 'agy', cause: 'needs_user_consent', retryable: false }]);
 });
 
 /**
  * #1103 B2b: the daemon's one start snapshot projects onto both discovery
  * surfaces. These tests drive the real detection/projection path (stub
- * adapters through `detectRuntimes`) and a real `conn.hello`, then feed the
+ * adapters through `detectBrains`) and a real `conn.hello`, then feed the
  * exact same snapshot to the presence publisher.
  */
-describe('conn.hello / presence version-policy and runtime-unavailable projection', () => {
+describe('conn.hello / presence version-policy and brain-unavailable projection', () => {
   let server: TestServer;
   let daemon: Daemon | undefined;
   const dirs: string[] = [];
@@ -155,13 +155,13 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
         storeDir,
       },
       [
-        new StubRuntimeAdapter('pi', { kind: 'available', version: '1.8.0', versionVerdict: ALLOW }),
-        new StubRuntimeAdapter('claude', { kind: 'not-found' }),
-        new StubRuntimeAdapter('codex', { kind: 'available', version: '0.175.1', versionVerdict: BLOCK }),
-        new StubRuntimeAdapter('grok', { kind: 'available', version: '1.0.105', versionVerdict: ALLOW_GROK }),
-        new StubRuntimeAdapter('dsh', { kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '0.2.1-rc.5', requiredVersion: '0.2.2-rc.1' } }),
+        new StubBrainAdapter('pi', { kind: 'available', version: '1.8.0', versionVerdict: ALLOW }),
+        new StubBrainAdapter('claude', { kind: 'not-found' }),
+        new StubBrainAdapter('codex', { kind: 'available', version: '0.175.1', versionVerdict: BLOCK }),
+        new StubBrainAdapter('grok', { kind: 'available', version: '1.0.105', versionVerdict: ALLOW_GROK }),
+        new StubBrainAdapter('dsh', { kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '0.2.1-rc.5', requiredVersion: '0.2.2-rc.1' } }),
         // No policy: the projection must omit the field instead of inventing allow.
-        new StubRuntimeAdapter('zeta', { kind: 'available', version: '2.0.0' }),
+        new StubBrainAdapter('zeta', { kind: 'available', version: '2.0.0' }),
       ],
     );
     await daemon.pair('pairing-code');
@@ -169,15 +169,15 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
     return daemon;
   }
 
-  it('projects policy states for runtimes and harnesses, and typed causes for failures', async () => {
+  it('projects policy states for brains and harnesses, and typed causes for failures', async () => {
     await startDaemon();
     const hello = await server.waitFor((event) => event.type === 'conn.hello');
     if (hello.type !== 'conn.hello') throw new Error('unreachable');
 
-    const runtimes = new Map((hello.payload.harnesses ?? []).map((runtime) => [runtime.id, runtime]));
-    expect(runtimes.get('pi')?.versionPolicy).toEqual(ALLOW);
-    expect(runtimes.has('codex')).toBe(false);
-    expect(runtimes.has('claude')).toBe(false);
+    const brains = new Map((hello.payload.harnesses ?? []).map((brain) => [brain.id, brain]));
+    expect(brains.get('pi')?.versionPolicy).toEqual(ALLOW);
+    expect(brains.has('codex')).toBe(false);
+    expect(brains.has('claude')).toBe(false);
     // A matched spec stays local; the wire carries state + minimumVersion only.
     expect(JSON.stringify(hello.payload)).not.toContain('"matched"');
 
@@ -186,7 +186,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
     expect(harnesses.get('zeta')).not.toHaveProperty('versionPolicy');
     expect(harnesses.has('dsh')).toBe(false);
 
-    expect(hello.payload.runtimeUnavailable).toEqual([
+    expect(hello.payload.brainUnavailable).toEqual([
       { id: 'claude', cause: 'not_installed', retryable: true },
       { id: 'codex', cause: 'version_blocked', retryable: false },
       { id: 'dsh', cause: 'version_blocked', retryable: false },
@@ -200,7 +200,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
     scanTimer.mockImplementation((ms, signal) => ms === 60_000 ? nextScan.promise : sleep(ms, signal));
     let releaseOldHello: (() => void) | undefined;
     try {
-      const adapter = new StubRuntimeAdapter('fixture');
+      const adapter = new StubBrainAdapter('fixture');
       const storeDir = await tmpDir('byok-rescan-');
       dirs.push(storeDir);
       daemon = createTestDaemonWithAdapters({
@@ -223,7 +223,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
       vi.spyOn(adapter, 'detect').mockResolvedValue({ kind: 'not-found' });
       scanTimer.mockRestore();
       nextScan.resolve();
-      await vi.waitFor(() => expect(daemon?.status().runtimes).toMatchObject([{ id: 'fixture', outcome: 'not-found' }]));
+      await vi.waitFor(() => expect(daemon?.status().brains).toMatchObject([{ id: 'fixture', outcome: 'not-found' }]));
       if (holdOldHello) {
         expect(server.received.some(event => event.type === 'conn.hello' && event.payload.harnesses.length === 0)).toBe(false);
       }
@@ -231,10 +231,10 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
       const refreshed = await server.waitFor(event => event.type === 'conn.hello' && event.payload.harnesses.length === 0);
       if (refreshed.type !== 'conn.hello') throw new Error('expected conn.hello');
       expect(refreshed.payload).toMatchObject({
-        harnesses: [], runtimeUnavailable: [{ id: 'fixture', cause: 'not_installed', retryable: true }],
+        harnesses: [], brainUnavailable: [{ id: 'fixture', cause: 'not_installed', retryable: true }],
       });
       expect(refreshed.payload.capabilities).not.toContain(INPUT_IMAGES_CAPABILITY);
-      expect(daemon.status().runtimes).toMatchObject([{ id: 'fixture', outcome: 'not-found' }]);
+      expect(daemon.status().brains).toMatchObject([{ id: 'fixture', outcome: 'not-found' }]);
     } finally {
       releaseOldHello?.();
       scanTimer.mockRestore();
@@ -248,7 +248,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
     const scanTimer = vi.spyOn(timerDelay, 'abortableSleep')
       .mockImplementation((ms, signal) => ms === 60_000 ? nextScan.promise : sleep(ms, signal));
     try {
-      const adapter = new StubRuntimeAdapter('fixture', { kind: 'not-found' });
+      const adapter = new StubBrainAdapter('fixture', { kind: 'not-found' });
       const storeDir = await tmpDir('byok-rescan-images-');
       dirs.push(storeDir);
       daemon = createTestDaemonWithAdapters({
@@ -277,7 +277,7 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
     }
   });
 
-  it('publishes the same projection on presence, with harness ids in runtimeUnavailable', async () => {
+  it('publishes the same projection on presence, with harness ids in brainUnavailable', async () => {
     await startDaemon();
     const hello = await server.waitFor((event) => event.type === 'conn.hello');
     if (hello.type !== 'conn.hello') throw new Error('unreachable');
@@ -285,6 +285,6 @@ describe('conn.hello / presence version-policy and runtime-unavailable projectio
     const body = await publishedPresence(hello.payload);
     expect((body.harnesses as typeof hello.payload.harnesses).map(({ id, versionPolicy }) => [id, versionPolicy]))
       .toEqual([['pi', ALLOW], ['grok', ALLOW_GROK], ['zeta', undefined]]);
-    expect(body.runtimeUnavailable).toEqual(hello.payload.runtimeUnavailable);
+    expect(body.brainUnavailable).toEqual(hello.payload.brainUnavailable);
   });
 });

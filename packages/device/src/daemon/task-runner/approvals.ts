@@ -7,7 +7,7 @@
 // `answer`.
 import { randomUUID } from 'node:crypto';
 import { createEnvelope } from '@byok-sdk/wire';
-import { NON_INTERACTIVE_REFUSAL } from '@byok-sdk/runtime/internal';
+import { NON_INTERACTIVE_REFUSAL } from '@byok-sdk/brain/internal';
 import type { ApprovalDecision, ApprovalKind, ApprovalOrigin } from '../approvals.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel/internal';
@@ -409,7 +409,7 @@ function pendingMatches(ctx: TaskRunnerContext, taskId: string, approvalId: stri
 
 /**
  * Report a locally-resolved approval to the server (`task.approval_resolved`)
- * before unblocking the awaiting runtime turn.
+ * before unblocking the awaiting brain turn.
  */
 export function sendApprovalResolved(ctx: TaskRunnerContext, taskId: string, approvalId: string, decision: ApprovalDecision): void {
   const payload = { approvalId, decision, resolvedBy: 'local', at: new Date().toISOString() } as const;

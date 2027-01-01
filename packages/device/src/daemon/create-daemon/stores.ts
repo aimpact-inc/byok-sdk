@@ -7,7 +7,7 @@ import { SkillRegistry } from '../skill-registry.js';
 import { resolveStorageConfig } from '../retention/config.js';
 import { ScratchRoot } from '@byok-sdk/platform/internal';
 import { StoragePressure } from '../retention/pressure.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { createPreparedToolSurfaceAssembler } from '../prepared-tool-surface.js';
 import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
 import * as path from 'node:path';
@@ -28,7 +28,7 @@ import type { DaemonConfigScope } from './config.js';
  * prepared tool surface, the device store and the member
  * records.
  */
-export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope, 'config' | 'overrides' | 'agentMemoryMcpEnabled' | 'resolveAgentMemoryFilesystemHelperBin' | 'toolsetRegistry' | 'agentMemoryDescribeBin'> & { adapters: readonly RuntimeAdapter[] }) {
+export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope, 'config' | 'overrides' | 'agentMemoryMcpEnabled' | 'resolveAgentMemoryFilesystemHelperBin' | 'toolsetRegistry' | 'agentMemoryDescribeBin'> & { adapters: readonly BrainAdapter[] }) {
   const { config, overrides, agentMemoryMcpEnabled, resolveAgentMemoryFilesystemHelperBin, toolsetRegistry, agentMemoryDescribeBin } = input;
   // Resolved exactly once so the admission gate and the status readback below
   // can never report different numbers.
@@ -62,7 +62,7 @@ export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope
    * `InputPreparationService.prepare`, so a preparation's fingerprints and an
    * offer's admission bind the same facts.
    *
-   * The runtime environment is the Pi adapter's, resolved PER CALL exactly
+   * The brain environment is the Pi adapter's, resolved PER CALL exactly
    * as the offer path builds it — a value captured at construction would
    * miss a later change.
    */
@@ -71,7 +71,7 @@ export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope
     memoryAvailable: () => agentMemoryMcpEnabled && isAgentMemorySecureFilesystemAvailable(resolveAgentMemoryFilesystemHelperBin !== undefined),
     toolsetRegistry,
     ...(piAdapter === undefined ? {} : {
-      runtimeEnv: async () => (await piAdapter.runtimeEnvironment()).env,
+      brainEnv: async () => (await piAdapter.brainEnvironment()).env,
       ...(piAdapter.projectMcpEnvironment === undefined ? {} : {
         projectMcpEnvironment: (env: Readonly<Record<string, string>>) => piAdapter.projectMcpEnvironment!(env),
       }),

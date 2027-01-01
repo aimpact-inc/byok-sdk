@@ -1,4 +1,4 @@
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
 import { testExecutionScratch } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, realpath, rm, readFile, stat, writeFile } from 'node:fs/promises';
@@ -10,16 +10,16 @@ import path from 'node:path';
 import os from 'node:os';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import { type MessageDraftDelta, type RuntimeOperationStartInput, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { type MessageDraftDelta, type BrainOperationStartInput, sealBrainOperationManifest } from '@byok-sdk/brain';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 import { buildPiPreparedArgs, buildPiProviderProjection, piProjectionProviderId } from '../pi-provider-projection';
 import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
 import { buildPiProviderChildEnvironment } from '../../../cli/src/pi-provider-launcher-core.js';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
-import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
+import { testBrainEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
-import type { ToolAuthorizationGate } from '@byok-sdk/runtime';
+import type { ToolAuthorizationGate } from '@byok-sdk/brain';
 import type { DriverSession } from '../adapters/runtime-session.js';
 vi.mock('node:child_process', { spy: true });
 const ownedGroups=new Set<number>();
@@ -46,7 +46,7 @@ function tool(res: import('node:http').ServerResponse, command: string, name = '
     { ...base, choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } },
   ].map(value => `data: ${JSON.stringify(value)}\n\n`).join('') + 'data: [DONE]\n\n');
 }
-async function fixture(respond: (res: import('node:http').ServerResponse, ordinal: number, body: string, paths: {home:string;store:string}) => void, lifecycle?: {ownsLease?():boolean; record?(kind:string,n:number):Promise<void>}, gateFor?: (home: string) => Promise<ToolAuthorizationGate>, mcp?: Pick<RuntimeOperationStartInput, 'mcpServers' | 'mcpToolsetTools'>, providerId?: 'opencode-go', receipt: { profileRef?: string; providerId?: string } = {}, modelId?: string, withoutAsking = true) {
+async function fixture(respond: (res: import('node:http').ServerResponse, ordinal: number, body: string, paths: {home:string;store:string}) => void, lifecycle?: {ownsLease?():boolean; record?(kind:string,n:number):Promise<void>}, gateFor?: (home: string) => Promise<ToolAuthorizationGate>, mcp?: Pick<BrainOperationStartInput, 'mcpServers' | 'mcpToolsetTools'>, providerId?: 'opencode-go', receipt: { profileRef?: string; providerId?: string } = {}, modelId?: string, withoutAsking = true) {
 const __executionScratch = await testExecutionScratch();
 
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'byok-durable-launch-'))); roots.push(root);
@@ -61,10 +61,10 @@ const __executionScratch = await testExecutionScratch();
     expect(binding).toEqual(exactProviderProfileBinding(profile));
   }, byokLauncher: { command: 'synthetic-custody-launcher', profileDbPath: path.join(root,'profiles'), sessionDir: path.join(root,'sessions') },
     spawnFn: ((_cmd, args, options) => {
-      const parsed = parsePiProviderLauncherOptions(args as string[]); expect(parsed.runtimeEntry).toBe('pi-durable');
+      const parsed = parsePiProviderLauncherOptions(args as string[]); expect(parsed.brainEntry).toBe('pi-durable');
       const delegated = buildPiPreparedArgs(parsed.piArgs);
       const env = buildPiProviderChildEnvironment({ ambient: options!.env!, projectionDir: parsed.piProjectionDir!, sessionDir: parsed.sessionDir });
-      writeFileSync(path.join(env.PI_CODING_AGENT_DIR!, 'models.json'), JSON.stringify(buildPiProviderProjection(profile, parsed.runtimeEntry, parsed.modelId)), { mode: 0o600 });
+      writeFileSync(path.join(env.PI_CODING_AGENT_DIR!, 'models.json'), JSON.stringify(buildPiProviderProjection(profile, parsed.brainEntry, parsed.modelId)), { mode: 0o600 });
       const child = nativeSpawn(parsed.piBin, [...(parsed.piEntry ? [parsed.piEntry] : []), `--config-digest=${parsed.piConfigDigest}`, ...delegated], { ...options, env, cwd: parsed.piCwd!, stdio: ['pipe','pipe','pipe','ipc'], serialization: 'json' } as never);
       expect(env.PI_PROVIDER_API_KEY).toBeUndefined();
       expect(JSON.stringify(env)).not.toContain('DURABLE_PROVIDER_SENTINEL');
@@ -84,12 +84,12 @@ const __executionScratch = await testExecutionScratch();
     baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'AMBIENT_MODEL_KEY', models: [{ id: 'test' }],
   } } }));
   await writeFile(path.join(ambientAgent, 'auth.json'), JSON.stringify({ 'opencode-go': { type: 'api_key', key: 'AMBIENT_AUTH_KEY' } }));
-  const env = { ...testRuntimeEnv(), HOME: root, PI_CODING_AGENT_DIR: ambientAgent };
-  const launch = await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd: home, env,  });
-  const manifest = sealRuntimeOperationManifest({ taskId: 'task', runtimeId: 'pi', descriptor: adapter.driverDescriptor, selection: selection.selection, requiredToolsetIds: [], requiredSkillIds: [], cwd: home, workspace: { workspaceDir: home }, agentRef: { agentId: 'agent', profileRevision: 'revision' }, lease: { leaseId: 'lease', canonicalHome: home }, forwardedEnvironmentNames: Object.keys(env) });
+  const env = { ...testBrainEnv(), HOME: root, PI_CODING_AGENT_DIR: ambientAgent };
+  const launch = await prepared.operation.resolveBrainLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd: home, env,  });
+  const manifest = sealBrainOperationManifest({ taskId: 'task', brainId: 'pi', descriptor: adapter.driverDescriptor, selection: selection.selection, requiredToolsetIds: [], requiredSkillIds: [], cwd: home, workspace: { workspaceDir: home }, agentRef: { agentId: 'agent', profileRevision: 'revision' }, lease: { leaseId: 'lease', canonicalHome: home }, forwardedEnvironmentNames: Object.keys(env) });
   const journal: string[] = [];
   const toolAuthorization = await gateFor?.(home);
-  const session = await prepared.operation.start({ ...mcp, ...(withoutAsking ? { withoutAsking: true } : {}), ...(toolAuthorization === undefined ? {} : { toolAuthorization }), scratch: (launch).scratch,  kind: 'instruction', instruction: 'Host authority input\nHost context second line', manifest, env, runtimeLaunch: launch, mcpEnv: projectPiMcpEnvironment(env), durableContext: { replicaRoot: path.join(store, 'durable-replicas'), tenantId: 'tenant', lifecycle: { ownsLease: () => lifecycle?.ownsLease?.() ?? true, record: async (kind,n) => { journal.push(`${kind}:${n}`); await lifecycle?.record?.(kind,n); } } } }); sessions.push(session);
+  const session = await prepared.operation.start({ ...mcp, ...(withoutAsking ? { withoutAsking: true } : {}), ...(toolAuthorization === undefined ? {} : { toolAuthorization }), scratch: (launch).scratch,  kind: 'instruction', instruction: 'Host authority input\nHost context second line', manifest, env, brainLaunch: launch, mcpEnv: projectPiMcpEnvironment(env), durableContext: { replicaRoot: path.join(store, 'durable-replicas'), tenantId: 'tenant', lifecycle: { ownsLease: () => lifecycle?.ownsLease?.() ?? true, record: async (kind,n) => { journal.push(`${kind}:${n}`); await lifecycle?.record?.(kind,n); } } } }); sessions.push(session);
   return { session, children, calls: () => calls, bodies, authorizations, home, journal };
 }
 function liveGroup(pgid:number):number[] {return execFileSync('ps',['-eo','pid=,pgid=,stat='],{encoding:'utf8'}).trim().split('\n').map(line=>line.trim().split(/\s+/u)).filter(([,group,stat])=>Number(group)===pgid&&!stat!.startsWith('Z')).map(([pid])=>Number(pid));}
@@ -134,7 +134,7 @@ describe.skipIf(process.platform === 'win32')('durable ordinary worker through c
 
   it.each([{ profileRef: 'another-profile' }, { providerId: 'another-provider' }])('refuses a durable launcher binding that differs from the sealed profile or projection: %j', async receipt => {
     const respond = vi.fn((res: import('node:http').ServerResponse) => finish(res, 'must not request'));
-    await expect(fixture(respond, undefined, undefined, undefined, 'opencode-go', receipt)).rejects.toThrow(/durable runtime start failed/);
+    await expect(fixture(respond, undefined, undefined, undefined, 'opencode-go', receipt)).rejects.toThrow(/durable brain start failed/);
     expect(respond).not.toHaveBeenCalled();
   });
 
@@ -216,7 +216,7 @@ describe.skipIf(process.platform === 'win32')('durable ordinary worker through c
     const f = await fixture((res,n) => { if (n === 1) { setTimeout(() => kill?.(), 20); return; } finish(res, 'should never happen'); });
     kill = () => { f.children[0]!.kill('SIGKILL'); };
     const events:Array<AgentEvent | MessageDraftDelta> = []; await expect((async()=>{for await (const event of f.session.events) events.push(event);})())
-      .rejects.toMatchObject({phase:'run',retry:'non-retryable',message:'durable runtime was interrupted during a model request',failure:{class:'runtime_exited'}});
+      .rejects.toMatchObject({phase:'run',retry:'non-retryable',message:'durable brain was interrupted during a model request',failure:{class:'brain_exited'}});
     expect(f.children).toHaveLength(2); expect(f.calls()).toBe(1); expect(f.journal).toEqual(['respawn-intent:1']);
     expect(events.at(-1)?.type).toBe('error'); expect(events.some(event => event.type === 'usage' || event.type === 'turn_end')).toBe(false);
   },30_000);

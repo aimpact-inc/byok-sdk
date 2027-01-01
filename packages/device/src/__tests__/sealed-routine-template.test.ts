@@ -18,7 +18,7 @@ import { SealedTasks, type SealedScopeKeyring } from '../daemon/sealed-task';
 import { TaskRunner } from '../daemon/task-runner';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { corpusScopeKey, goldenSigningKey, sealSigner } from '../../../wire/src/__tests__/support/seal-signer';
 
@@ -37,7 +37,7 @@ type Payload = Record<string, unknown> & {
 };
 type Line = { type: MessageType; task_id: string; ts: string; payload: Payload };
 
-const routineLines = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const routineLines = readFileSync(new URL('../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as Line)
@@ -88,7 +88,7 @@ async function device(keyring: SealedScopeKeyring = new GoldenKeyring()) {
   roots.push(root);
   const storeDir = path.join(root, 'store');
   const sent: Envelope[] = [];
-  const adapter = new StubRuntimeAdapter('pi');
+  const adapter = new StubBrainAdapter('pi');
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); },
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [adapter],
@@ -109,7 +109,7 @@ async function device(keyring: SealedScopeKeyring = new GoldenKeyring()) {
   runners.push(runner);
   let seq = 0;
   /**
-   * Offers `payload` as the Host would, on the stub runtime. The AAD binds neither `target` nor `messageEgress`.
+   * Offers `payload` as the Host would, on the stub brain. The AAD binds neither `target` nor `messageEgress`.
    * The golden lines have a plaintext message beside sealed output, which a device refuses.
    */
   const offer = (taskId: string, { messageEgress: _plaintext, ...payload }: Payload) =>

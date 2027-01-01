@@ -31,7 +31,7 @@ function config(extra: Partial<DaemonConfig> = {}): DaemonConfig {
     serverUrl: 'http://127.0.0.1:1',
     agentHome: testAgentHomeConfig(),
     storeDir: path.join(os.tmpdir(), 'byok-codex-sandbox-store'),
-    runtimeAllowlist: ['codex'],
+    brainAllowlist: ['codex'],
     ...extra,
   };
 }

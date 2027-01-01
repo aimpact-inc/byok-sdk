@@ -16,7 +16,7 @@ const inheritedPath = process.env.PATH;
 const systemRoot = process.env.SystemRoot;
 const root = await realpath(await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'cm-')));
 const blockedConnections = [];
-const report = { status: 'not-verified', paidCalls: 0, runtimeVersion: null, cases: [], blockedConnections };
+const report = { status: 'not-verified', paidCalls: 0, brainVersion: null, cases: [], blockedConnections };
 const proxy = createServer((req, res) => {
   blockedConnections.push({ method: req.method, target: req.url });
   res.writeHead(403); res.end('External requests are forbidden by the loopback probe');
@@ -65,7 +65,7 @@ try {
   await mkdir(process.env.HOME, { recursive: true, mode: 0o700 });
   await mkdir(process.env.CODEX_HOME, { recursive: true, mode: 0o700 });
   const version = await promisify(execFile)(command, ['--version'], { env: process.env, timeout: 5_000 });
-  report.runtimeVersion = (version.stdout + version.stderr).trim();
+  report.brainVersion = (version.stdout + version.stderr).trim();
   await runReservedToolCases();
   report.status = 'passed';
 } catch (error) {
@@ -79,7 +79,7 @@ try {
 
 async function runReservedToolCases() {
   const { CodexAdapter } = await import('../src/adapters/codex/codex-adapter.ts');
-  const { sealRuntimeOperationManifest } = await import('@byok-sdk/runtime');
+  const { sealBrainOperationManifest } = await import('@byok-sdk/brain');
   const { createExecutionScratch } = await import('@byok-sdk/platform');
   const cases = [
     { id: 'sdk-helper', name: 'byokagentresult', expectCall: true },
@@ -167,7 +167,7 @@ readline.createInterface({input: process.stdin}).on('line', line => {
       const prepared = await adapter.prepare({ offer, descriptor: adapter.driverDescriptor, requiredToolsetIds: [], mcpServers });
       if (prepared.kind !== 'prepared') throw new Error(`Codex refused preparation: ${prepared.reason}`);
       scratch = await createExecutionScratch({ root: join(caseRoot, 's') });
-      const manifest = sealRuntimeOperationManifest({ taskId: `loopback-${id}`, runtimeId: adapter.driverDescriptor.id, descriptor: adapter.driverDescriptor, requiredToolsetIds: [], requiredSkillIds: [], agentRef: { agentId: `loopback-agent-${id}`, profileRevision: 'r1' }, cwd: workspace, lease: { leaseId: `loopback-${id}`, canonicalHome: workspace }, workspace: { workspaceDir: workspace }, forwardedEnvironmentNames: Object.keys(env).sort() });
+      const manifest = sealBrainOperationManifest({ taskId: `loopback-${id}`, brainId: adapter.driverDescriptor.id, descriptor: adapter.driverDescriptor, requiredToolsetIds: [], requiredSkillIds: [], agentRef: { agentId: `loopback-agent-${id}`, profileRevision: 'r1' }, cwd: workspace, lease: { leaseId: `loopback-${id}`, canonicalHome: workspace }, workspace: { workspaceDir: workspace }, forwardedEnvironmentNames: Object.keys(env).sort() });
       const start = prepared.operation.start({ scratch, kind: 'instruction', instruction: offer.instruction, env, manifest, mcpServers,
         ...(mcpToolApprovals === undefined ? {} : { mcpToolApprovals }),
       });

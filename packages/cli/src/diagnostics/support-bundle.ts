@@ -29,12 +29,12 @@ export interface SupportBundle {
   config: {
     serverProtocol: 'http' | 'https' | 'ws' | 'wss' | 'invalid' | 'unsupported';
     customStoreDir: boolean;
-    runtimeAllowlistCount?: number;
+    brainAllowlistCount?: number;
   };
   device: { status: DiagnosticsSnapshot['device']['status']; deviceIdHash?: string };
   /** #1103: policy verdict, restart comparison and executable stay in local status/doctor; the bundle keeps only the existing observation facts. */
-  runtimes: Array<Omit<DiagnosticsSnapshot['runtimes'][number], 'versionVerdict' | 'versionChange' | 'executablePath' | 'executableSource' | 'unsupportedVersion' | 'upgrade'>>;
-  runtimeSource: DiagnosticsSnapshot['runtimeSource'];
+  brains: Array<Omit<DiagnosticsSnapshot['brains'][number], 'versionVerdict' | 'versionChange' | 'executablePath' | 'executableSource' | 'unsupportedVersion' | 'upgrade'>>;
+  brainSource: DiagnosticsSnapshot['brainSource'];
   control:
     | { status: 'offline' }
     | {
@@ -70,8 +70,8 @@ export interface SupportBundle {
       });
   /** Issue #392: the last `start`'s `environment-resolved` record — closed values and a shell basename only. */
   environment: DiagnosticsSnapshot['environment'];
-  /** #1095: each runtime environment's name and removal counts — never a name or value. */
-  runtimeEnvironment: DiagnosticsSnapshot['runtimeEnvironment'];
+  /** #1095: each brain environment's name and removal counts — never a name or value. */
+  brainEnvironment: DiagnosticsSnapshot['brainEnvironment'];
   journal: DiagnosticsSnapshot['journal'];
   quarantine: {
     status: DiagnosticsSnapshot['quarantine']['status'];
@@ -238,19 +238,19 @@ export async function createSupportBundle(
     config: {
       serverProtocol: snapshot.config.serverProtocol,
       customStoreDir: snapshot.config.customStoreDir,
-      ...(snapshot.config.runtimeAllowlistCount === undefined ? {} : { runtimeAllowlistCount: snapshot.config.runtimeAllowlistCount }),
+      ...(snapshot.config.brainAllowlistCount === undefined ? {} : { brainAllowlistCount: snapshot.config.brainAllowlistCount }),
     },
     device: {
       status: snapshot.device.status,
       ...(snapshot.device.deviceIdHash ? { deviceIdHash: snapshot.device.deviceIdHash } : {}),
     },
-    runtimes: snapshot.runtimes.map(({ versionVerdict: _versionVerdict, versionChange: _versionChange, executablePath: _executablePath, executableSource: _executableSource, unsupportedVersion: _unsupportedVersion, upgrade: _upgrade, ...runtime }) => runtime),
-    runtimeSource: snapshot.runtimeSource,
+    brains: snapshot.brains.map(({ versionVerdict: _versionVerdict, versionChange: _versionChange, executablePath: _executablePath, executableSource: _executableSource, unsupportedVersion: _unsupportedVersion, upgrade: _upgrade, ...brain }) => brain),
+    brainSource: snapshot.brainSource,
     control: projectControl(snapshot.control),
     lifecycle: projectLifecycle(snapshot.lifecycle),
     health: projectHealth(snapshot.health),
     environment: snapshot.environment,
-    runtimeEnvironment: snapshot.runtimeEnvironment,
+    brainEnvironment: snapshot.brainEnvironment,
     journal: snapshot.journal,
     quarantine: {
       status: snapshot.quarantine.status,
@@ -272,9 +272,9 @@ export async function createSupportBundle(
         'task, prompt, tool input/output and approval text',
         'raw audit and quarantine contents',
         'service log paths, file names and contents',
-        'runtime environment variable names and values',
+        'brain environment variable names and values',
       ],
-      transformed: ['productName/productId/deviceId/runtimeId/quarantine filenames -> SHA-256', 'audit events -> closed kind/timestamp only'],
+      transformed: ['productName/productId/deviceId/brainId/quarantine filenames -> SHA-256', 'audit events -> closed kind/timestamp only'],
     },
   };
 }

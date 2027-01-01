@@ -1,4 +1,4 @@
-// `handleOffer` stages from the runtime launch to a started session: seal the
+// `handleOffer` stages from the brain launch to a started session: seal the
 // manifest, claim, and start.
 import path from 'node:path';
 import {
@@ -7,28 +7,28 @@ import {
   type TaskFailure,
   createEnvelope,
 } from '@byok-sdk/wire';
-import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import type { FileScopeGrant } from '@byok-sdk/runtime';
-import type { FileScopeAudit } from '@byok-sdk/runtime/internal';
-import { inputPreparationDigest } from '@byok-sdk/runtime/internal';
-import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
+import type { PreparedAgentMemoryState } from '@byok-sdk/brain';
+import type { FileScopeGrant } from '@byok-sdk/brain';
+import type { FileScopeAudit } from '@byok-sdk/brain/internal';
+import { inputPreparationDigest } from '@byok-sdk/brain/internal';
+import { mcpEventIdentities } from '@byok-sdk/brain/internal';
 import { FileScopeGuardError } from '@byok-sdk/platform';
 import { resolveFileScopeGrant } from '@byok-sdk/platform/internal';
 import { readResidentMemory } from '../../resident-memory.js';
-import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime/internal';
-import { bindFileScopeGate } from '@byok-sdk/runtime/internal';
-import { isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { isRuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
-import { type ToolAuthorizationPolicy } from '@byok-sdk/runtime';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/brain/internal';
+import { bindFileScopeGate } from '@byok-sdk/brain/internal';
+import { isBrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { isBrainExecutionFailure, projectBrainBoundaryFailure } from '@byok-sdk/brain/internal';
+import { type ToolAuthorizationPolicy } from '@byok-sdk/brain';
 import {
   type ToolAuthorizationHomeAccess,
   type ToolAuthorizationLane,
   createAutoToolAuthorizationGate,
   toolAuthorizationMode,
-} from '@byok-sdk/runtime/internal';
-import { type NativeArtifactHost, type RuntimeLaunchResources, type RuntimeOperationStartInput, type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import type { DriverSession as Session } from '@byok-sdk/runtime/internal';
-import { isMcpHttpServerConfig, offerSelection } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { type NativeArtifactHost, type BrainLaunchResources, type BrainOperationStartInput, type BrainPreparedLaunchV1, sealBrainOperationManifest } from '@byok-sdk/brain';
+import type { DriverSession as Session } from '@byok-sdk/brain/internal';
+import { isMcpHttpServerConfig, offerSelection } from '@byok-sdk/brain/internal';
 import { agentMemoryCommitFailureRetryable, agentMemoryCommitUnavailableReason, copyStartFailure, residentMemoryStartFailure } from '../agent-memory-start-record.js';
 import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
 import type { ApprovalKind } from '../approvals.js';
@@ -41,8 +41,8 @@ import { NativeSessionsUnavailableError, renderNativeSessions } from '../native-
 import { observePreparedMemory } from '../observe-prepared-memory.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import { admitPreparedOffer, type PreparedOfferServerProjection } from '../prepared-offer-admission.js';
-import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';
-import { abortedStartOf, startOwnedRuntime } from '../runtime-start.js';
+import { toBrainInfoCapabilities } from '../runtime-capabilities.js';
+import { abortedStartOf, startOwnedBrain } from '../runtime-start.js';
 import type { DeclaredSessionMembers } from '../session-contract.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { claimedExecutorFor, terminalIdentity } from '../terminal-identity.js';
@@ -56,12 +56,12 @@ import { failClaimedAgent, releasePreparationPin } from './finish.js';
 import { materializeInputImages } from './input-images.js';
 import { withAgentMemoryMcp } from './mcp-contexts.js';
 import { activateOffer, type ActivationSettlementState, type OfferActivationInput } from './offer-activation.js';
-import type { OfferClaim, OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime, OfferWorkspace } from './offer.js';
+import type { OfferClaim, OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferBrain, OfferWorkspace } from './offer.js';
 import { errorMessage, offeredInstruction, pendingCancelBeforeActive, type ActiveTask, type ClaimedAgentFailureContext, type OfferPhaseContext, type PreparedExecutionObservation } from './support.js';
 
 export interface OfferManifestInput
   extends Pick<OfferRequest, 'agentRef' | 'agentMemory' | 'preparation' | 'preparedMemorySelected' | 'readerAttempt' | 'sessionRef'>,
-    Pick<OfferRuntime, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'offered' | 'pick' | 'prepared' | 'scratch' | 'projectedSkills' | 'projectedSkillsRoot' | 'disableNativeWriteTools' | 'withoutAsking'>,
+    Pick<OfferBrain, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'offered' | 'pick' | 'prepared' | 'scratch' | 'projectedSkills' | 'projectedSkillsRoot' | 'disableNativeWriteTools' | 'withoutAsking'>,
     Pick<OfferLimits, 'requiredToolsets' | 'resolvedMcp' | 'requiredSkills'>,
     Pick<OfferWorkspace, 'workspaceDir'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
@@ -70,7 +70,7 @@ export interface OfferManifestInput
   readonly terminalProjection: ActiveTask['terminalProjection'];
 }
 
-/** Resolves the runtime launch, seals the manifest, and admits and pins a prepared Execution. */
+/** Resolves the brain launch, seals the manifest, and admits and pins a prepared Execution. */
 export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhaseContext, input: OfferManifestInput) {
   const { taskId, decline, admissionWithdrawn, admission } = phase;
   const {
@@ -83,7 +83,7 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
   const homeAccess: ToolAuthorizationHomeAccess = readerAttempt ? 'memory-reader' : 'writer';
   const resolver = ctx.deps.toolAuthorization;
   const resolvedAuthorization: ToolAuthorizationPolicy = resolver?.(Object.freeze({
-    taskId, runtimeId: pick.descriptor.id, lane, homeAccess,
+    taskId, brainId: pick.descriptor.id, lane, homeAccess,
     ...(agentBinding.resolution.agentRef === undefined ? {} : { agentRef: agentBinding.resolution.agentRef }),
   })) ?? { default: 'all' };
   const scopedReader = readerAttempt && pick.descriptor.scopedReaderRpc === true && lane === 'rpc'
@@ -96,15 +96,15 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
   const effectiveToolAuthorization = toolAuthorizationMode(toolAuthorization, pick.descriptor.id);
   if (effectiveToolAuthorization === 'auto' && pick.descriptor.capabilities.toolAuthorizationAuto !== true) {
     if (!admissionWithdrawn()) {
-      decline({ reason: `runtime ${pick.descriptor.id} cannot gate tool calls before execution, so auto mode cannot run`, retryable: false, code: 'tool_authorization_unsupported' });
+      decline({ reason: `brain ${pick.descriptor.id} cannot gate tool calls before execution, so auto mode cannot run`, retryable: false, code: 'tool_authorization_unsupported' });
     }
     return;
   }
-  let runtimeLaunch: RuntimeLaunchResources | undefined;
-  if (prepared.operation.resolveRuntimeLaunch !== undefined) {
+  let brainLaunch: BrainLaunchResources | undefined;
+  if (prepared.operation.resolveBrainLaunch !== undefined) {
     try {
-      const resolveRuntimeLaunch = prepared.operation.resolveRuntimeLaunch;
-      runtimeLaunch = await admission.time('runtimeLaunchMs', () => resolveRuntimeLaunch({
+      const resolveBrainLaunch = prepared.operation.resolveBrainLaunch;
+      brainLaunch = await admission.time('brainLaunchMs', () => resolveBrainLaunch({
         kind: preparation === undefined ? 'instruction' : 'prepared', cwd: workspaceDir, env,
         scratch, signal: blobAbort.signal,
         ...(input.disableNativeWriteTools ? { disableNativeWriteTools: true } : {}),
@@ -113,8 +113,8 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
       }));
     } catch (error) {
       if (!admissionWithdrawn()) {
-        const typed = isRuntimeExecutionFailure(error) && error.phase === 'start';
-        decline({ reason: `runtime launch admission failed: ${errorMessage(error)}`, retryable: typed && error.retry === 'retryable',
+        const typed = isBrainExecutionFailure(error) && error.phase === 'start';
+        decline({ reason: `brain launch admission failed: ${errorMessage(error)}`, retryable: typed && error.retry === 'retryable',
           ...(typed && error.failure.class === 'invalid_request' ? { code: 'invalid_request' } : {}) });
       }
       return;
@@ -123,10 +123,10 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
   }
 
   const selection = offerSelection(offered.target);
-  const manifest = sealRuntimeOperationManifest({
+  const manifest = sealBrainOperationManifest({
     ...(preparation === undefined ? {} : { agentMemory }),
     taskId,
-    runtimeId: pick.descriptor.id,
+    brainId: pick.descriptor.id,
     descriptor: pick.descriptor,
     requiredToolsetIds: requiredToolsets ?? [],
     requiredSkillIds: requiredSkills ?? [],
@@ -146,7 +146,7 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
     forwardedEnvironmentNames: Object.freeze(Object.keys(env).sort()),
   });
 
-  let preparedLaunch: RuntimePreparedLaunchV1 | undefined;
+  let preparedLaunch: BrainPreparedLaunchV1 | undefined;
   let preparedObservation: PreparedExecutionObservation | undefined;
   if (preparation !== undefined) {
     const lane = preparationLane!;
@@ -212,7 +212,7 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
       agentRef: agentRef!,
       deviceId: ctx.deps.deviceId,
       policyRevision: lane.policyRevision,
-      runtime: lane.runtime,
+      brain: lane.brain,
       observation: mcpToolsetTools ?? (preparedMemorySelected || servers.length === 0 ? {} : undefined),
       servers,
       toolsetDefinitionRevisions: resolvedMcp?.ok ? resolvedMcp.definitionRevisions : {},
@@ -249,18 +249,18 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
       calls: 0,
     };
   }
-  return { runtimeLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization, projectedSkills, projectedSkillsRoot, scopedReader };
+  return { brainLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization, projectedSkills, projectedSkillsRoot, scopedReader };
 }
 
 export interface OfferClaimInput
   extends Pick<OfferRequest, 'agentRef'>,
-    Pick<OfferRuntime, 'pick' | 'scratch'>,
+    Pick<OfferBrain, 'pick' | 'scratch'>,
     Pick<OfferManifest, 'manifest' | 'preparedLaunch'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
   readonly blobAbort: AbortController;
   readonly payload: AcceptedOfferPayload;
   readonly startupDeadline: number;
-  readonly taskMcpServers: OfferRuntime['taskMcpServers'];
+  readonly taskMcpServers: OfferBrain['taskMcpServers'];
 }
 
 /** Single awaited, retryable settlement barrier shared across claimed pre-active phases. */
@@ -322,7 +322,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
     if (held.owner !== 'offer' || ctx.startupOwnership.has(taskId)) return;
     held.owner = 'startup';
     ctx.startupOwnership.register(taskId, {
-      runtimeId: pick.descriptor.id,
+      brainId: pick.descriptor.id,
       dispose: async () => undefined,
       settleAfterDispose: async () => {
         if (claimedTerminalSettled) return;
@@ -350,7 +350,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
         }
         await failClaimedAgent(ctx, taskId, failureSettlement.reason, failureSettlement.retryable, {
           binding: agentBinding,
-          runtimeId: pick.descriptor.id,
+          brainId: pick.descriptor.id,
         }, failureSettlement.failure);
         claimedTerminalSettled = true;
       },
@@ -387,7 +387,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
         deviceId: ctx.deps.deviceId,
         ...(manifest.agentRef === undefined ? {} : { agentRef: manifest.agentRef }),
         executor: claimedExecutorFor(claimedExecutor),
-        capabilities: toRuntimeInfoCapabilities(manifest.descriptor.capabilities),
+        capabilities: toBrainInfoCapabilities(manifest.descriptor.capabilities),
         ...(timings === undefined ? {} : { admission: timings }),
       },
       { taskId },
@@ -439,7 +439,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
       const reason = `failed to send task.claim: ${outboundErrorMessage(error)}`;
       await failBeforeStart(ctx, taskId, reason, true, {
         binding: agentBinding,
-        runtimeId: pick.descriptor.id,
+        brainId: pick.descriptor.id,
       }, cancelBarrier);
       return;
     }
@@ -457,7 +457,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
   if (claim.settlement === undefined) throw new Error(`claim for ${taskId} was sent without its settlement wait`);
   if (!await claimAccepted(ctx, taskId, claim.settlement, blobAbort.signal, {
     binding: agentBinding,
-    runtimeId: pick.descriptor.id,
+    brainId: pick.descriptor.id,
   }, cancelBarrier)) return;
 
   const offeredInstructionValue = offeredInstruction(payload);
@@ -474,7 +474,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
     const reason = `failed to resolve instruction blob: ${errorMessage(err)}`;
     await failBeforeStart(ctx, taskId, reason, true, {
       binding: agentBinding,
-      runtimeId: pick.descriptor.id,
+      brainId: pick.descriptor.id,
     }, cancelBarrier);
     return;
   }
@@ -488,7 +488,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
       resolvedInstruction = `${NATIVE_SESSIONS_GUIDANCE}\n\n${rendered.jsonLine}\n\n${resolvedInstruction}`;
     } catch (error) {
       await failBeforeStart(ctx, taskId, error instanceof NativeSessionsUnavailableError
-        ? error.message : 'native_sessions_unavailable: session_unreadable', false, { binding: agentBinding, runtimeId: pick.descriptor.id }, cancelBarrier);
+        ? error.message : 'native_sessions_unavailable: session_unreadable', false, { binding: agentBinding, brainId: pick.descriptor.id }, cancelBarrier);
       return;
     }
   }
@@ -502,14 +502,14 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
       const reason = 'agent_memory_unavailable: the sealed Agent memory helper could not be bound for launch';
       await failBeforeStart(ctx, taskId, reason, false, {
         binding: agentBinding,
-        runtimeId: pick.descriptor.id,
+        brainId: pick.descriptor.id,
       }, cancelBarrier);
       return;
     }
   }
   let images;
   if (payload.images !== undefined) {
-    const context = { binding: agentBinding, runtimeId: pick.descriptor.id };
+    const context = { binding: agentBinding, brainId: pick.descriptor.id };
     try {
       images = await materializeInputImages(payload.images, ctx.deps.inputImages!, scratch, blobAbort.signal);
     } catch (error) {
@@ -518,7 +518,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
           cancelBeforeStart(ctx, taskId, cancelBarrier);
         } else {
           await failBeforeStart(ctx, taskId,
-            ctx.stoppingOffers ? 'daemon shutting down during runtime startup' : 'runtime startup deadline exceeded', true, context, cancelBarrier);
+            ctx.stoppingOffers ? 'daemon shutting down during brain startup' : 'brain startup deadline exceeded', true, context, cancelBarrier);
         }
       } else {
         const corrupt = error instanceof BlobIntegrityError;
@@ -598,7 +598,7 @@ async function claimAccepted(
     return false;
   }
   await failBeforeStart(ctx, taskId,
-    ctx.stoppingOffers ? 'daemon shutting down during runtime startup' : 'runtime startup deadline exceeded', true, context, cancelBarrier);
+    ctx.stoppingOffers ? 'daemon shutting down during brain startup' : 'brain startup deadline exceeded', true, context, cancelBarrier);
   return false;
 }
 
@@ -617,9 +617,9 @@ function prependReadResourceFolders(instruction: string, folders: OfferWorkspace
 
 export interface OfferStartInput
   extends Pick<OfferRequest, 'ordinaryMemoryMode' | 'ordinaryMemoryMcp' | 'readerAttempt' | 'sessionRef'>,
-    Pick<OfferRuntime, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'mcpToolApprovals' | 'pick' | 'prepared' | 'scratch'>,
-    Pick<OfferManifest, 'manifest' | 'preparedLaunch' | 'runtimeLaunch' | 'toolAuthorization' | 'projectedSkills' | 'projectedSkillsRoot' | 'scopedReader'>,
-    Pick<OfferRuntime, 'disableNativeWriteTools' | 'withoutAsking' | 'mediatedMcpServers' | 'bindMcpPermissionContext'>, Pick<OfferWorkspace, 'resourceFolders'>,
+    Pick<OfferBrain, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'mcpToolApprovals' | 'pick' | 'prepared' | 'scratch'>,
+    Pick<OfferManifest, 'manifest' | 'preparedLaunch' | 'brainLaunch' | 'toolAuthorization' | 'projectedSkills' | 'projectedSkillsRoot' | 'scopedReader'>,
+    Pick<OfferBrain, 'disableNativeWriteTools' | 'withoutAsking' | 'mediatedMcpServers' | 'bindMcpPermissionContext'>, Pick<OfferWorkspace, 'resourceFolders'>,
     Pick<OfferClaim, 'resolvedInstruction' | 'taskMcpServers' | 'images' | 'cancelBarrier'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
   readonly sessionLease: OfferWorkspace['sessionLease'];
@@ -628,7 +628,7 @@ export interface OfferStartInput
   readonly startupDeadline: number;
 }
 
-export async function startOfferRuntime(
+export async function startOfferBrain(
   ctx: TaskRunnerContext,
   phase: OfferPhaseContext,
   held: OfferHeld,
@@ -639,7 +639,7 @@ export async function startOfferRuntime(
   const launch: LaunchGate = { settled: false, promise: new Promise<void>((resolve) => { settleLaunch = resolve; }) };
   input.bindMcpPermissionContext(launch.promise);
   try {
-    await startAndActivateRuntime(ctx, phase, held, input, activation, launch);
+    await startAndActivateBrain(ctx, phase, held, input, activation, launch);
   } finally {
     launch.settled = true;
     settleLaunch();
@@ -648,7 +648,7 @@ export async function startOfferRuntime(
 
 interface LaunchGate { settled: boolean; readonly promise: Promise<void> }
 
-async function startAndActivateRuntime(
+async function startAndActivateBrain(
   ctx: TaskRunnerContext,
   phase: OfferPhaseContext,
   held: OfferHeld,
@@ -659,7 +659,7 @@ async function startAndActivateRuntime(
   const { taskId } = phase;
   const {
     agentBinding, ordinaryMemoryMode, ordinaryMemoryMcp, readerAttempt, sessionRef, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, pick, prepared, scratch, manifest,
-    preparedLaunch, runtimeLaunch, resolvedInstruction, taskMcpServers, blobAbort, startupDeadline, toolAuthorization, projectedSkills, projectedSkillsRoot, scopedReader,
+    preparedLaunch, brainLaunch, resolvedInstruction, taskMcpServers, blobAbort, startupDeadline, toolAuthorization, projectedSkills, projectedSkillsRoot, scopedReader,
   } = input;
   const requestApproval = (summary: string, signal?: AbortSignal, kind: ApprovalKind = 'task-terminal') => launch.settled
     ? requestTaskApproval(ctx, taskId, summary, signal, kind)
@@ -671,7 +671,7 @@ async function startAndActivateRuntime(
       memoryGrant = await resolveFileScopeGrant({ fileScope: { mode: 'memory' },
         home: { path: agentBinding.resolution.canonicalHome, identity: agentBinding.lease.homeIdentity }, attempt: { homeAccess: 'writer' } });
     } catch {
-      await failBeforeStart(ctx, taskId, 'native_sessions_unavailable: memory_scope', false, { binding: agentBinding, runtimeId: pick.descriptor.id }, input.cancelBarrier);
+      await failBeforeStart(ctx, taskId, 'native_sessions_unavailable: memory_scope', false, { binding: agentBinding, brainId: pick.descriptor.id }, input.cancelBarrier);
       return;
     }
   }
@@ -693,13 +693,13 @@ async function startAndActivateRuntime(
       }));
     } catch (error) {
       const reason = error instanceof FileScopeGuardError ? `${error.code}: ${error.message}` : 'file_scope_unavailable';
-      await failBeforeStart(ctx, taskId, reason, false, { binding: agentBinding, runtimeId: pick.descriptor.id }, input.cancelBarrier);
+      await failBeforeStart(ctx, taskId, reason, false, { binding: agentBinding, brainId: pick.descriptor.id }, input.cancelBarrier);
       return;
     }
   }
   const commitStore = ctx.deps.agentMemoryCommit;
   const failCommitCopy = (reason: string, retryable: boolean, failure?: TaskFailure): Promise<boolean> => failBeforeStart(
-    ctx, taskId, reason, retryable, { binding: agentBinding, runtimeId: pick.descriptor.id }, input.cancelBarrier, failure,
+    ctx, taskId, reason, retryable, { binding: agentBinding, brainId: pick.descriptor.id }, input.cancelBarrier, failure,
   );
   if (!readerAttempt && commitStore !== undefined) {
     try {
@@ -715,7 +715,7 @@ async function startAndActivateRuntime(
     : undefined;
   if (injectsResidentMemory && residentMemory !== undefined && residentMemory.kind !== 'read') {
     const { reason, refusal } = residentMemoryStartFailure(residentMemory);
-    await failBeforeStart(ctx, taskId, reason, false, { binding: agentBinding, runtimeId: pick.descriptor.id },
+    await failBeforeStart(ctx, taskId, reason, false, { binding: agentBinding, brainId: pick.descriptor.id },
       input.cancelBarrier, agentMemoryStartFailure(ctx, taskId, refusal));
     return;
   }
@@ -763,7 +763,7 @@ async function startAndActivateRuntime(
   if (pick.descriptor.resourceFoldersIncludeCwdWhenReadOnly === true && input.resourceFolders.length > 0 && writableResourcePaths.length === 0) {
     writableResourcePaths.push(agentBinding.lease.cwd);
   }
-  const startInput: RuntimeOperationStartInput = {
+  const startInput: BrainOperationStartInput = {
     scratch,
     ...(input.sessionLease === undefined ? {} : { sessionLease: input.sessionLease }),
     ...(pick.descriptor.capabilities.durableLane !== true ? {} : { durableContext: {
@@ -785,7 +785,7 @@ async function startAndActivateRuntime(
     ...(writableResourcePaths.length === 0 ? {} : { resourceFolders: Object.freeze(writableResourcePaths) }),
     ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders: Object.freeze(readOnlyFolders) }),
     ...(memoryGrant === undefined ? {} : { memoryLane: memoryGrant }),
-    ...(runtimeLaunch === undefined ? {} : { runtimeLaunch }),
+    ...(brainLaunch === undefined ? {} : { brainLaunch }),
     ...(preparedLaunch === undefined
       ? {
         kind: 'instruction' as const,
@@ -816,10 +816,10 @@ async function startAndActivateRuntime(
   let session: Session;
   let sessionMembers: DeclaredSessionMembers;
   try {
-    ({ session, members: sessionMembers } = await startOwnedRuntime(input => prepared.operation.start(input), startInput,
+    ({ session, members: sessionMembers } = await startOwnedBrain(input => prepared.operation.start(input), startInput,
       pick.descriptor, blobAbort.signal, Math.max(0, startupDeadline - Date.now())));
   } catch (err) {
-    const disposalFailure = isRuntimeStartupDisposalFailure(err);
+    const disposalFailure = isBrainStartupDisposalFailure(err);
     const host = ctx.host;
     const pendingCancel = pendingCancelBeforeActive(ctx, taskId);
     const cancelled = pendingCancel !== undefined;
@@ -829,11 +829,11 @@ async function startAndActivateRuntime(
         revokeAgentResultContext(ctx, taskId);
       }
       const abortedStart = abortedStartOf(err);
-      const startFailureReason = (): string => ctx.stoppingOffers ? 'daemon shutting down during runtime startup'
-        : abortedStart !== undefined ? 'runtime startup deadline exceeded' : errorMessage(err);
+      const startFailureReason = (): string => ctx.stoppingOffers ? 'daemon shutting down during brain startup'
+        : abortedStart !== undefined ? 'brain startup deadline exceeded' : errorMessage(err);
       let startFailureSettled = false;
       ctx.startupOwnership.register(taskId, {
-        runtimeId: pick.descriptor.id,
+        brainId: pick.descriptor.id,
         ...(abortedStart === undefined ? {} : { abortedStart }),
         dispose: async () => { if (disposalFailure) await err.retryDisposal(); await scratch.release(); },
         ...(cancelled ? {
@@ -864,7 +864,7 @@ async function startAndActivateRuntime(
               if (decision.decision.decision !== 'commit') return;
             }
             await failClaimedAgent(ctx, taskId, startFailureReason(), ctx.stoppingOffers, {
-              binding: agentBinding, runtimeId: pick.descriptor.id,
+              binding: agentBinding, brainId: pick.descriptor.id,
             });
             startFailureSettled = true;
           },
@@ -883,29 +883,29 @@ async function startAndActivateRuntime(
             { kind: 'fail', reason: startFailureReason(), retryable: ctx.stoppingOffers },
             { suppressWireSettle: true },
           );
-          if (disposalFailure && abortedStart === undefined) ctx.deps.onRuntimeDisposalFailure?.({ taskId,
-            runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
+          if (disposalFailure && abortedStart === undefined) ctx.deps.onBrainDisposalFailure?.({ taskId,
+            brainId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
           if (!nativeSessions && decision.decision.decision === 'commit') {
             await failClaimedAgent(ctx, taskId, startFailureReason(), ctx.stoppingOffers, {
-              binding: agentBinding, runtimeId: pick.descriptor.id,
+              binding: agentBinding, brainId: pick.descriptor.id,
             });
             startFailureSettled = true;
           }
         } catch {
           // Persist failed: leave `startFailureSettled = false` so `startupOwnership.dispose` retries.
-          if (disposalFailure && abortedStart === undefined) ctx.deps.onRuntimeDisposalFailure?.({ taskId,
-            runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
+          if (disposalFailure && abortedStart === undefined) ctx.deps.onBrainDisposalFailure?.({ taskId,
+            brainId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
         }
       }
       return;
     }
-    const failure = projectRuntimeBoundaryFailure(err, 'start');
+    const failure = projectBrainBoundaryFailure(err, 'start');
     if (failure.contractViolation) {
-      console.error(`[byok/client] runtime adapter ${pick.descriptor.id} start() returned an untyped failure for task ${taskId}`);
+      console.error(`[byok/client] brain adapter ${pick.descriptor.id} start() returned an untyped failure for task ${taskId}`);
     }
     await failBeforeStart(ctx, taskId, failure.reason, failure.retryable, {
       binding: agentBinding,
-      runtimeId: pick.descriptor.id,
+      brainId: pick.descriptor.id,
     }, input.cancelBarrier, failure.failure);
     return;
   }
@@ -914,7 +914,7 @@ async function startAndActivateRuntime(
   let scratchReleased = false;
   const activationSettlement: ActivationSettlementState = { settled: false };
   ctx.startupOwnership.register(taskId, {
-    runtimeId: pick.descriptor.id,
+    brainId: pick.descriptor.id,
     dispose: async () => {
       if (!sessionClosed) {
         await session.close();
@@ -940,13 +940,13 @@ async function startAndActivateRuntime(
       if (activationSettlement.settled) return;
       const current = ctx.host.current(taskId);
       if (current === undefined) return;
-      const reason = activationSettlement.failureReason ?? 'runtime activation failed before task start';
+      const reason = activationSettlement.failureReason ?? 'brain activation failed before task start';
       if (current.phase.phase !== 'ending' && current.phase.phase !== 'ended') {
         const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable: true }, { suppressWireSettle: true });
         if (decision.decision.decision !== 'commit') return;
       }
       await failClaimedAgent(ctx, taskId, reason, true, {
-        binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
+        binding: agentBinding, brainId: pick.descriptor.id, sessionRef: session.sessionRef,
       });
       activationSettlement.settled = true;
     },

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PassThrough, Writable } from 'node:stream';
 import { classifyJsonRpcMessage, isUsableRequestId, SeenRequestIds } from './dispatch.js';
-import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
+import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/brain';
 import { MCP_SERVER_MAX_PENDING_BYTES } from './framing.js';
 import { MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS, McpServerToolError, serveMcpOverStdio, type McpServerHandle, type McpServerOptions } from './index.js';
 

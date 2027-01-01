@@ -30,7 +30,7 @@ import { DaemonConfigInvalidError } from '../daemon-config-invalid-error';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import type { JournalIdentity, JournalReceipt, LocalTaskJournal, LocalTerminalRecord, ReceivedEnvelopeRecord, RecoverableTask } from '../daemon/journal/journal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -193,8 +193,8 @@ describe('hosted journal integration (L-002)', () => {
   async function startDaemon(
     configOverrides: Partial<DaemonConfig>,
     journal?: LocalTaskJournal,
-  ): Promise<{ adapter: StubRuntimeAdapter; storeDir: string; deviceId: string }> {
-    const adapter = new StubRuntimeAdapter('pi');
+  ): Promise<{ adapter: StubBrainAdapter; storeDir: string; deviceId: string }> {
+    const adapter = new StubBrainAdapter('pi');
     const storeDir = await tmpDir('byok-journal-int-store-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
@@ -304,7 +304,7 @@ describe('hosted journal integration (L-002)', () => {
     });
     const { adapter, storeDir, deviceId } = await startDaemon({}, journal);
     const seq = server.nextSeq();
-    const offer = createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'absent runtime', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } },
+    const offer = createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'absent brain', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } },
       { taskId: 'decline-retry', seq });
     server.send(offer);
     await vi.waitFor(() => expect(daemon!.status().pendingTerminalCommits).toBe(1));
@@ -431,7 +431,7 @@ describe('hosted journal integration (L-002)', () => {
         await seeded.recordTransition({ transitionId: 'tr-1', taskId: 'task-recover-1', to: 'Running', occurredAt: '2026-08-07T00:00:01.000Z' });
         await seeded.close();
 
-        const adapter = new StubRuntimeAdapter('pi');
+        const adapter = new StubBrainAdapter('pi');
         daemon = createTestDaemonWithAdapters(
           { storage: { scratchRoot: testScratchRoot() },
             localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
@@ -498,7 +498,7 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
   admissionGuard?: TaskRunnerDeps['admissionGuard'],
 ): Promise<TaskRunner> {
@@ -524,7 +524,7 @@ function offer(taskId: string): Envelope {
 
 describe('TaskRunner.admissionGuard (L-002 seam)', () => {
   it('declines pre-claim, retryably, and never touches an adapter', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, () => ({
       admit: false,
@@ -540,7 +540,7 @@ describe('TaskRunner.admissionGuard (L-002 seam)', () => {
   });
 
   it('is not consulted for a redelivery of an offer this device already took', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const calls: string[] = [];
     const guard = (input: { taskId: string }): AdmissionGuardDecision => {
@@ -562,11 +562,11 @@ describe('TaskRunner.admissionGuard (L-002 seam)', () => {
 
   it('changes nothing when it admits, and nothing at all when absent', async () => {
     const sentWithGuard: Envelope[] = [];
-    const admitting = await makeRunner(new StubRuntimeAdapter('pi'), sentWithGuard, () => ({ admit: true }));
+    const admitting = await makeRunner(new StubBrainAdapter('pi'), sentWithGuard, () => ({ admit: true }));
     await admitting.handleEnvelope(offer('task-guard-3'));
 
     const sentWithout: Envelope[] = [];
-    const bare = await makeRunner(new StubRuntimeAdapter('pi'), sentWithout);
+    const bare = await makeRunner(new StubBrainAdapter('pi'), sentWithout);
     await bare.handleEnvelope(offer('task-guard-3'));
 
     expect(sentWithGuard.map((e) => e.type)).toEqual(sentWithout.map((e) => e.type));

@@ -1,8 +1,8 @@
 import type { TaskRunnerDeps } from '../../daemon/task-runner/deps';
 import type { ActivityIngress, HarnessInfo } from '@byok-sdk/wire';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 
-export function testHarnesses(adapters: readonly RuntimeAdapter[]): HarnessInfo[] {
+export function testHarnesses(adapters: readonly BrainAdapter[]): HarnessInfo[] {
   return adapters.map(({ descriptor }) => ({ id: descriptor.id, capabilities: {
     selectionModes: [...descriptor.selectionModes],
     ...(descriptor.defaultModelModes === undefined ? {} : { defaultModelModes: [...descriptor.defaultModelModes] }),

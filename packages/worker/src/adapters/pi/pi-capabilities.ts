@@ -1,12 +1,12 @@
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
-import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
+import type { BrainCapabilities } from '@byok-sdk/brain';
+import type { BrainIsolationAbsentSources } from '@byok-sdk/brain/internal';
 
 /**
  * Best-case Pi capabilities on its ordinary RPC lane under its adapter options.
  * The descriptor projects these for the constructed options; the generated
- * capability table and runtime contract suite cover this best case (#1103).
+ * capability table and brain contract suite cover this best case (#1103).
  */
-export const PI_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
+export const PI_BRAIN_CAPABILITIES: BrainCapabilities = Object.freeze({
   steer: true,
   images: true,
   resume: true,
@@ -25,8 +25,8 @@ export const PI_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
 });
 
 /** The durable Pi worker (`PiAdapterOptions.durableLane`): no steer, resume or prepared lane. */
-export const PI_DURABLE_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
-  ...PI_RUNTIME_CAPABILITIES,
+export const PI_DURABLE_BRAIN_CAPABILITIES: BrainCapabilities = Object.freeze({
+  ...PI_BRAIN_CAPABILITIES,
   skills: false,
   durableLane: true,
   steer: false,
@@ -35,7 +35,7 @@ export const PI_DURABLE_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freez
   preparedLane: false,
   // Agent resources (including excluded user context) only run on the RPC
   // lane, so the durable worker must not inherit this capability from
-  // PI_RUNTIME_CAPABILITIES. #1197
+  // PI_BRAIN_CAPABILITIES. #1197
   isolation: Object.freeze({
     userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false,
     userMcpServers: false, sessionPersistence: false,
@@ -43,7 +43,7 @@ export const PI_DURABLE_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freez
 });
 
 /** Isolation sources the qualified pi has none of, with evidence; the contract plan marks each `absent`. */
-export const PI_ABSENT_ISOLATION_SOURCES: RuntimeIsolationAbsentSources = Object.freeze({
+export const PI_ABSENT_ISOLATION_SOURCES: BrainIsolationAbsentSources = Object.freeze({
   userOutputStyle: '@earendil-works/pi-coding-agent@1.9.1 dist/core/system-prompt.js (fixed preamble, no style field), dist/core/settings-schema.js (no style, personality or prompt setting); themes only color the UI and HTML export (docs/themes.md:3, dist/core/agent-session.js exportToHtml)',
   userMemory: '@earendil-works/pi-coding-agent@1.9.1 dist/{core,modes,extensions,utils}, dist/main.js, dist/config.js: no native memory source (searched for "memor"); the agent directory loads only SYSTEM.md, APPEND_SYSTEM.md, AGENTS.md, skills/, extensions/, prompts/ and themes/ (dist/core/resource-loader.js:961-982)',
 });

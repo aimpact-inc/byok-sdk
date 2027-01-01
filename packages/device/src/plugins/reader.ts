@@ -1,6 +1,6 @@
 import { promises as fsp, type Stats } from 'node:fs';
 import path from 'node:path';
-import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/runtime';
+import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/brain';
 import {
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,

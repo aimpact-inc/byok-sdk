@@ -159,7 +159,7 @@ describe('a tool that the owner always allows', () => {
 
   it('is one of the Host that only the owner said yes to, and is kept in the file of the permissions', async () => {
     expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'create_event'), productToolsets, [])).toEqual({ server: 'calendar', tool: 'create_event' });
-    // High-risk tools, unknown tools, and arbitrary runtime/effects summaries never match.
+    // High-risk tools, unknown tools, and arbitrary brain/effects summaries never match.
     expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'delete_all'), productToolsets, [])).toBeUndefined();
     expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'unknown'), productToolsets, [])).toBeUndefined();
     expect(approvalToolTarget('Allow access to example.com?', productToolsets, [])).toBeUndefined();

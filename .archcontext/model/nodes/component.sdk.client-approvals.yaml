@@ -10,8 +10,8 @@
   "source": {
     "include": [
       "packages/device/src/daemon/approvals.ts",
-      "packages/runtime/src/tool-authorization.ts",
-      "packages/runtime/src/runtime-contract/tool-authorization-ipc.ts"
+      "packages/brain/src/tool-authorization.ts",
+      "packages/brain/src/runtime-contract/tool-authorization-ipc.ts"
     ]
   }
 }

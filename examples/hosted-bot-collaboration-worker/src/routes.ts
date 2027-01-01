@@ -32,7 +32,7 @@ class Refusal extends Error {
 /** Everything below `/byok/`: devices pair, ask for work and report it. */
 export async function serveDevice({ request, env, ctx, seams }: Invocation): Promise<Response> {
   let hasNews = false;
-  /** The scopes of the devices that connected now, with runtimes that may have changed. */
+  /** The scopes of the devices that connected now, with brains that may have changed. */
   const connected = new Set<TenantId>();
   const host = await Host.open(env, {
     store: seams.store,

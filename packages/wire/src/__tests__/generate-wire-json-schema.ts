@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Generates the wire v9 JSON Schema golden from @byok-sdk/protocol Zod schemas.
+// Generates the wire v10 JSON Schema golden from @byok-sdk/protocol Zod schemas.
 // Zod remains the single source of truth; this derived artifact is a wire-shape
 // drift gate and does not replace runtime Zod validation (.refine() and
 // .superRefine() rules do not appear in JSON Schema).

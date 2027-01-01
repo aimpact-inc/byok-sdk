@@ -14,8 +14,8 @@ import {
   type Event,
   type Launch,
   type ToolCall,
-} from '@byok-sdk/runtime';
-import { SteerUnsupportedError, taskRuntimeTarget } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { SteerUnsupportedError, taskBrainTarget } from '@byok-sdk/brain/internal';
 import {
   INTERNAL_AUTH_RECEIPT,
   driverSessionToSession,
@@ -24,7 +24,7 @@ import {
   type DriverSession,
   type ReceiptVerdict,
 } from '../adapters/runtime-session.js';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import { PiAdapter } from '../adapters/pi/pi-adapter.js';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter.js';
 import { CodexAdapter } from '../adapters/codex/codex-adapter.js';
@@ -32,8 +32,8 @@ import { AgyAdapter } from '../adapters/antigravity/agy-adapter.js';
 import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter.js';
 import { DshAdapter } from '../adapters/dsh/dsh-adapter.js';
 import { GrokAdapter } from '../adapters/grok/grok-adapter.js';
-import { createRuntimes } from '../adapters/runtime-adapters.js';
-import { fakeRuntime } from '../testing/index.js';
+import { createBrains } from '../adapters/runtime-adapters.js';
+import { fakeBrain } from '../testing/index.js';
 import { startPreparedOperation } from './fixtures/prepared-operation.js';
 
 function baseLaunch(overrides: Partial<Launch> = {}): Launch {
@@ -61,7 +61,7 @@ async function collectTurn(events: AsyncIterable<Event>): Promise<Event[]> {
   throw new Error('event stream ended before turn_ended');
 }
 
-describe('worker adapters Runtime contract', () => {
+describe('worker adapters Brain contract', () => {
   it('exposes flat Descriptors matching each adapter TS capability', () => {
     const pi = new PiAdapter().descriptor();
     expect(pi).toMatchObject({
@@ -161,13 +161,13 @@ describe('worker adapters Runtime contract', () => {
   });
 
   it('enforces WITHOUT_ASKING and readOnly refusal via probe/open on agy, opencode, and grok', async () => {
-    for (const runtime of [new AgyAdapter(), new OpenCodeAdapter(), new GrokAdapter()]) {
-      await expect(probe(runtime, baseLaunch({ withoutAsking: false }))).rejects.toMatchObject({
+    for (const brain of [new AgyAdapter(), new OpenCodeAdapter(), new GrokAdapter()]) {
+      await expect(probe(brain, baseLaunch({ withoutAsking: false }))).rejects.toMatchObject({
         name: 'OpenError',
         kind: 'missing',
         detail: WITHOUT_ASKING,
       });
-      await expect(open(runtime, baseLaunch({ readOnly: true, withoutAsking: true }))).rejects.toMatchObject({
+      await expect(open(brain, baseLaunch({ readOnly: true, withoutAsking: true }))).rejects.toMatchObject({
         name: 'OpenError',
         kind: 'unsupported',
         detail: 'read_only',
@@ -175,14 +175,14 @@ describe('worker adapters Runtime contract', () => {
     }
   });
 
-  it('builds Runtime instances via createRuntimes and fakeRuntime', async () => {
-    const runtimes = createRuntimes({ runtimeAllowlist: ['pi', 'claude', 'codex', 'agy'] });
-    expect(runtimes.map((runtime) => runtime.descriptor().id)).toEqual(['pi', 'claude', 'codex', 'agy']);
+  it('builds Brain instances via createBrains and fakeBrain', async () => {
+    const brains = createBrains({ brainAllowlist: ['pi', 'claude', 'codex', 'agy'] });
+    expect(brains.map((brain) => brain.descriptor().id)).toEqual(['pi', 'claude', 'codex', 'agy']);
 
-    const fake = fakeRuntime('claude', { detect: { kind: 'available', version: '2.1.336', executablePath: '/bin/claude' } });
+    const fake = fakeBrain('claude', { detect: { kind: 'available', version: '2.1.336', executablePath: '/bin/claude' } });
     expect(fake.descriptor().id).toBe('claude');
     await expect(probe(fake, baseLaunch())).resolves.toEqual({ executable: '/bin/claude', version: '2.1.336' });
-    await expect(probe(fakeRuntime('grok'), baseLaunch())).rejects.toBeInstanceOf(OpenError);
+    await expect(probe(fakeBrain('grok'), baseLaunch())).rejects.toBeInstanceOf(OpenError);
   });
 
   it('bridges legacy Session control, turn_ended uniqueness, steer errors, and StillRunning', async () => {
@@ -203,7 +203,7 @@ describe('worker adapters Runtime contract', () => {
       close: vi.fn(async () => {
         if (closeShouldFail) {
           closeShouldFail = false;
-          throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'still alive' }, { cause: new Error('still alive') });
+          throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'still alive' }, { cause: new Error('still alive') });
         }
       }),
     };
@@ -240,7 +240,7 @@ describe('worker adapters Runtime contract', () => {
         : id === 'codex' ? new CodexAdapter({ resolveBin }) : new GrokAdapter({ resolveBin });
 
       const legacy = await startPreparedOperation(adapter, {
-        target: taskRuntimeTarget(adapter.driverDescriptor),
+        target: taskBrainTarget(adapter.driverDescriptor),
         instruction: 'bridge smoke',
       }, {
         workspaceDir: directory,
@@ -327,7 +327,7 @@ describe('worker adapters Runtime contract', () => {
     expect(startInput.readOnlyFolders).toEqual(['/ws/ro']);
     expect(startInput.images).toEqual([{ path: '/img/1.png' }]);
     expect(startInput.skills).toEqual([{ id: 's1', name: 'skill-1', dir: '/skills/1', description: '' }]);
-    expect(manifest.lease).toEqual({ leaseId: 'runtime-launch', canonicalHome: '/state/home' });
+    expect(manifest.lease).toEqual({ leaseId: 'brain-launch', canonicalHome: '/state/home' });
     expect(captured.verdict).toEqual({ decision: 'allow' });
 
     await expect(startDriverSession(host, baseLaunch({

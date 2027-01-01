@@ -13,8 +13,8 @@ export const homes = {
   platform: {
     platform: [''],
   },
-  runtime: {
-    runtime: [''],
+  brain: {
+    brain: [''],
   },
   store: {
     store: [''],

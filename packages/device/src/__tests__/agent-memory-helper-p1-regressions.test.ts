@@ -120,7 +120,7 @@ import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
 import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 async function withPlatform<T>(platform: NodeJS.Platform, operation: () => Promise<T> | T): Promise<T> {
   const descriptor = Object.getOwnPropertyDescriptor(process, 'platform');
@@ -144,7 +144,7 @@ describe('Agent memory helper P1 regressions', () => {
         serverUrl: 'http://localhost:1',
         agentHome: { hostStorageRoot: path.join(process.cwd(), '.tmp-agent-memory-linux-helper-home') },
         ...{ agentMemoryFilesystem: { helperBin: '/opt/byok-agent-memory-fs' } },
-      }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
+      }, [new StubBrainAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
     });
   });
 

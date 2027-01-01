@@ -7,14 +7,14 @@
  * live Grok run.
  */
 import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
+import { observeAdmissionDetection } from '@byok-sdk/brain/internal';
 import { promises as fs, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { GrokAdapter } from '../grok-adapter';
 import type { DriverSession } from '../../runtime-session.js';
 
@@ -66,7 +66,7 @@ async function ctx(): Promise<PreparedOperationResources & { log: string }> {
 function facts(log: string): Array<Record<string, any>> {
   return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
 }
-async function open(a: GrokAdapter, offer: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
+async function open(a: GrokAdapter, offer: BrainTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   const session = await startPreparedOperation(a, offer, resources);
   sessions.push(session);
   return session;

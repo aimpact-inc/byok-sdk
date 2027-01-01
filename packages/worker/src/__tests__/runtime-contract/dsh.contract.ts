@@ -6,7 +6,7 @@ import { beforeAll, expect } from 'vitest';
 import { captureProcessIdentity, isProcessLive } from '../../../../platform/src/__tests__/support/process-liveness';
 import { DshAdapter, type DshAdapterOptions, type DshModelSelection } from '../../adapters/dsh/dsh-adapter';
 import { OWNED_TREE_OBSERVE_MS } from '../../../../platform/src/platform/process-tree.js';
-import { classifyToolCall } from '@byok-sdk/runtime/internal';
+import { classifyToolCall } from '@byok-sdk/brain/internal';
 import { dshAgentsHome, dshEnvironment } from '../../adapters/dsh/dsh-profile';
 import { MINIMUM_DSH_VERSION } from '../../adapters/dsh/dsh-version';
 import { DSH_ABSENT_ISOLATION_SOURCES } from '../../adapters/dsh/dsh-capabilities';
@@ -14,7 +14,7 @@ import { setLoginShellSnapshotSource } from '@byok-sdk/platform';
 import { TEST_LOGIN_SHELL_SNAPSHOT } from '../../../../device/src/__tests__/fixtures/runtime-env';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
 import {
-  baseEnv, absent, check, contractTarget, createSandbox, defineRuntimeCases, defineRuntimeContract, detectWith, egressCheck,
+  baseEnv, absent, check, contractTarget, createSandbox, defineBrainCases, defineBrainContract, detectWith, egressCheck,
   credentialFiles, expectDetectedVersion, fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, withProcessEnv, writeSubmitResultServer,
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderRequest, type ProviderScript } from './loopback';
@@ -35,7 +35,7 @@ const ROOT_MARKER = 'BYOK-CONTRACT-DSH-ROOT-6d1f';
 const CHILD_MARKER = 'BYOK-CONTRACT-DSH-CHILD-92ab';
 const RESUME_MARKER = 'BYOK-CONTRACT-DSH-RESUME-e07c';
 const AGENT_PERSONA_MARKER = 'BYOK-CONTRACT-DSH-AGENT-PERSONA-71d4';
-const SKILL_FILE = `---\nname: ${SKILL}\ndescription: ${SKILL_MARKER}\n---\n\nRuntime contract user skill.\n`;
+const SKILL_FILE = `---\nname: ${SKILL}\ndescription: ${SKILL_MARKER}\n---\n\nBrain contract user skill.\n`;
 
 const loopbackModel = (baseUrl: string): DshModelSelection => ({ provider: 'custom', model: MODEL, baseUrl, providerId: 'openai' });
 
@@ -51,10 +51,10 @@ const identifies = (version: string, expected: string) => version.trim().split('
 
 /**
  * detect() keeps a failed probe's output to itself, so a failed root init
- * reruns `dsh --version` in the adapter's own runtime environment to show why.
+ * reruns `dsh --version` in the adapter's own brain environment to show why.
  */
-async function directVersion(runtime: DshAdapter, home: string): Promise<string> {
-  const base = await withProcessEnv(baseEnv(home), () => runtime.runtimeEnvironment());
+async function directVersion(brain: DshAdapter, home: string): Promise<string> {
+  const base = await withProcessEnv(baseEnv(home), () => brain.brainEnvironment());
   const env = dshEnvironment(base.env, path.join((await rootBox()).root, 'dsh'), 'danger-full-access');
   const run = (command: string, args: string[]) => {
     const result = spawnSync(command, args, { env, encoding: 'utf8', timeout: 30_000 });
@@ -68,9 +68,9 @@ beforeAll(async () => {
   // machine's real login shell, whose PATH may lack the `node` that dsh's launcher needs (the GitHub ubuntu runner's does).
   setLoginShellSnapshotSource(async () => TEST_LOGIN_SHELL_SNAPSHOT);
   const box = await createSandbox('dsh-init');
-  const runtime = await adapter(detectModel);
-  const result = await detectWith(runtime, baseEnv(box.home));
-  if (result.kind !== 'available') throw new Error(`dsh root init: ${JSON.stringify(result)}; direct: ${await directVersion(runtime, box.home).catch((error: unknown) => String(error))}`);
+  const brain = await adapter(detectModel);
+  const result = await detectWith(brain, baseEnv(box.home));
+  if (result.kind !== 'available') throw new Error(`dsh root init: ${JSON.stringify(result)}; direct: ${await directVersion(brain, box.home).catch((error: unknown) => String(error))}`);
 });
 
 const PERSONA_ROW = { id: 'system-prompt', name: '@deepseek-ai/dsh-system-prompt', config: { personaPrefix: PERSONA_MARKER } };
@@ -107,7 +107,7 @@ async function turn() {
     }
     const tool = request.toolResults === 1 ? submitResult(request.tools) : undefined;
     return tool === undefined ? { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }
-      : { kind: 'tool', tool, args: { summary: 'runtime contract' } };
+      : { kind: 'tool', tool, args: { summary: 'brain contract' } };
   }, MODEL);
   try {
     const receipt = path.join(box.root, 'host.jsonl');
@@ -139,12 +139,12 @@ async function controlTurn(label: string, write: (root: string) => Promise<void>
   const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }), MODEL);
   try {
     const root = path.join(box.root, 'dsh');
-    const runtime = new DshAdapter({ home: root, resolveBin, model: loopbackModel(provider.baseUrl), resolveKey });
-    const init = await detectWith(runtime, baseEnv(box.home));
+    const brain = new DshAdapter({ home: root, resolveBin, model: loopbackModel(provider.baseUrl), resolveKey });
+    const init = await detectWith(brain, baseEnv(box.home));
     if (init.kind !== 'available') throw new Error(`dsh control root init: ${JSON.stringify(init)}`);
     await write(root);
     const env = { ...baseEnv(box.home), ...recorder.env };
-    await runTurn(runtime, 'Reply.', { workspaceDir: box.workspace, env }, DSH_TARGET);
+    await runTurn(brain, 'Reply.', { workspaceDir: box.workspace, env }, DSH_TARGET);
     return provider;
   } finally {
     await provider.close();
@@ -189,9 +189,9 @@ async function toolTreeTurn(stop: 'close' | 'sigkill') {
   // The owned line process always passes argv and options; the cast keeps spawn's overloads out of the fixture.
   const spawnFn = ((command: string, args: readonly string[], options: SpawnOptions) => (child = spawn(command, [...args], options))) as typeof spawn;
   try {
-    const runtime = await adapter(loopbackModel(provider.baseUrl), { spawnFn });
+    const brain = await adapter(loopbackModel(provider.baseUrl), { spawnFn });
     const env = { ...baseEnv(box.home), ...recorder.env };
-    const session = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env, withoutAsking: true });
+    const session = await startPreparedOperation(brain, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env, withoutAsking: true });
     const tools = await waitFor(async () => {
       const found = (await fs.readFile(pidFile, 'utf8').catch(() => '')).trim().split(/\s+/).map(Number).filter(pid => Number.isSafeInteger(pid) && pid > 0);
       return found.length === 2 ? found : undefined;
@@ -231,9 +231,9 @@ async function steerTurn() {
   };
   const provider = await startLoopbackProvider('openai-chat', script, MODEL);
   try {
-    const runtime = await adapter(loopbackModel(provider.baseUrl));
+    const brain = await adapter(loopbackModel(provider.baseUrl));
     const env = { ...baseEnv(box.home), ...recorder.env };
-    const session = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env, withoutAsking: true });
+    const session = await startPreparedOperation(brain, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env, withoutAsking: true });
     try {
       await waitFor(async () => fs.access(started).then(() => true, () => undefined), 120_000, 'the shell tool');
       await session.steer(STEER_MARKER);
@@ -276,9 +276,9 @@ async function backgroundTurn() {
   };
   const provider = await startLoopbackProvider('openai-chat', script, MODEL);
   try {
-    const runtime = await adapter(loopbackModel(provider.baseUrl));
+    const brain = await adapter(loopbackModel(provider.baseUrl));
     const resources = { workspaceDir: box.workspace, withoutAsking: true, env: { ...baseEnv(box.home), ...recorder.env } };
-    const opened = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: `Start the work. ${ROOT_MARKER}` }, resources);
+    const opened = await startPreparedOperation(brain, { target: DSH_TARGET, instruction: `Start the work. ${ROOT_MARKER}` }, resources);
     const usage = [];
     for await (const event of opened.events) {
       if (event.type === 'usage') usage.push(event);
@@ -293,7 +293,7 @@ async function backgroundTurn() {
     await opened.close();
     const requests = provider.requests.length;
     const modelRequests = provider.requests.filter(request => request.model);
-    const again = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: `Continue. ${RESUME_MARKER}`, sessionRef }, resources);
+    const again = await startPreparedOperation(brain, { target: DSH_TARGET, instruction: `Continue. ${RESUME_MARKER}`, sessionRef }, resources);
     const events = [];
     for await (const event of again.events) {
       events.push(event);
@@ -322,11 +322,11 @@ async function agentPersonaTurn() {
   await fs.writeFile(path.join(home, 'AGENTS.md'), `# Agent\n\n${AGENT_PERSONA_MARKER}\n`);
   const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }), MODEL);
   try {
-    const runtime = await adapter(loopbackModel(provider.baseUrl));
+    const brain = await adapter(loopbackModel(provider.baseUrl));
     const resources = { workspaceDir: run, reader: { canonicalHome: home }, env: { ...baseEnv(box.home), ...recorder.env } };
     const turnOf = async (offer: Parameters<typeof startPreparedOperation>[1]) => {
       const before = provider.requests.length;
-      const session = await startPreparedOperation(runtime, offer, resources);
+      const session = await startPreparedOperation(brain, offer, resources);
       try {
         for await (const event of session.events) if (event.type === 'turn_end') break;
       } finally {
@@ -474,15 +474,15 @@ async function sessionLogTurn(upload: 'control' | 'default') {
   const provider = await startLoopbackProvider('anthropic-messages', script, SESSION_LOG_MODEL);
   try {
     const root = path.join(box.root, 'dsh');
-    const runtime = new DshAdapter({ home: root, resolveBin, model: { provider: 'deepseek', model: SESSION_LOG_MODEL }, resolveKey, spawnFn: sessionLogSpawn(upload, new URL(provider.origin).hostname) });
-    const init = await detectWith(runtime, baseEnv(box.home));
+    const brain = new DshAdapter({ home: root, resolveBin, model: { provider: 'deepseek', model: SESSION_LOG_MODEL }, resolveKey, spawnFn: sessionLogSpawn(upload, new URL(provider.origin).hostname) });
+    const init = await detectWith(brain, baseEnv(box.home));
     if (init.kind !== 'available') throw new Error(`dsh session-log root init: ${JSON.stringify(init)}`);
     const resources = {
       workspaceDir: box.workspace, withoutAsking: true,
       env: { ...baseEnv(box.home), ...recorder.env, DEEPSEEK_BASE_URL: provider.origin, [SESSION_LOG_HOSTS_ENV]: 'ambient.invalid' },
     };
     const turnOf = async (offer: Parameters<typeof startPreparedOperation>[1]) => {
-      const session = await startPreparedOperation(runtime, offer, resources);
+      const session = await startPreparedOperation(brain, offer, resources);
       const events = [];
       try {
         for await (const event of session.events) {
@@ -523,7 +523,7 @@ const closed = once(() => toolTreeTurn('close'));
 const sigkilled = once(() => toolTreeTurn('sigkill'));
 const descriptor = new DshAdapter({ home: path.resolve('/dsh-descriptor-only'), model: detectModel, resolveKey }).driverDescriptor;
 
-defineRuntimeContract(`dsh runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
+defineBrainContract(`dsh brain contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {
     const box = await createSandbox('dsh-version');
     expectDetectedVersion(await detectWith(await adapter(detectModel), baseEnv(box.home)), target, identifies);
@@ -540,7 +540,7 @@ defineRuntimeContract(`dsh runtime contract (${target.mode} ${target.expectedVer
     expect(result).not.toHaveProperty('authPresent');
   }),
   'detect.auth.login': skip('dsh uses an SDK-owned DSH_HOME and gets the API key from the Host resolver'),
-  skills: skip('runtime declares capabilities.skills: false'),
+  skills: skip('brain declares capabilities.skills: false'),
   'mcp.submitResult': check(async () => {
     const { calls, events, provider, mcpEnv, shellEnv, credentialFiles: persisted } = await contractTurn();
     expect(new Set(provider.requests.filter(request => request.model).map(request => request.authorization))).toEqual(new Set([`Bearer ${PROVIDER_KEY}`]));
@@ -552,7 +552,7 @@ defineRuntimeContract(`dsh runtime contract (${target.mode} ${target.expectedVer
     expect(persisted).toEqual([]);
     expect(events.at(-1)?.type).toBe('turn_end');
     const offered = provider.requests.filter(request => request.model).map(request => request.tools.map(tool => tool.name));
-    expect(calls, `tools offered per model request: ${JSON.stringify(offered)}; events: ${JSON.stringify(events.map(event => event.type))}`).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'runtime contract' } })]);
+    expect(calls, `tools offered per model request: ${JSON.stringify(offered)}; events: ${JSON.stringify(events.map(event => event.type))}`).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'brain contract' } })]);
   }),
   'instructions.project': check(async () => {
     expect((await contractTurn()).provider.saw(PROJECT_MARKER)).toBe(true);
@@ -581,7 +581,7 @@ defineRuntimeContract(`dsh runtime contract (${target.mode} ${target.expectedVer
   'egress.declaredHostsOnly': egressCheck(async () => { await contractTurn(); await skillControl(); await instructionsControl(); await personaControl(); await closed(); await sigkilled(); await background(); await steered(); await toolInput(); await readerPersona(); await sessionLogControl(); await sessionLogDefault(); }),
 }, DSH_ABSENT_ISOLATION_SOURCES);
 
-defineRuntimeCases(`dsh runtime contract: dsh cases (${target.mode} ${target.expectedVersion})`, {
+defineBrainCases(`dsh brain contract: dsh cases (${target.mode} ${target.expectedVersion})`, {
   'dsh.turnEnd': ['a background subagent and a background job do not outlive the turn', check(async () => {
     const { survivors, diagnostic, usage, modelRequests } = await background();
     expect(survivors, diagnostic).toEqual([]);

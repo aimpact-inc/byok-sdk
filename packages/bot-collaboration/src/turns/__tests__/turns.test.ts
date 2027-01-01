@@ -465,7 +465,7 @@ describe('the end of a turn', () => {
   it.each([
     // Only Claude counts its input without the cache.
     ['claude', 34], ['codex', 22],
-  ] as const)('of a run of %s that was stopped pays for every request that it made', async (runtime, tokens) => {
+  ] as const)('of a run of %s that was stopped pays for every request that it made', async (brain, tokens) => {
     stage = await Stage.open();
     const turn = await stage.says('one');
     const offer = await stage.offer();
@@ -487,7 +487,7 @@ describe('the end of a turn', () => {
     expect((await stage.polls()).map(event => [event.type, 'task_id' in event && event.task_id])).toEqual([['task.cancel', offer.attempt]]);
     expect(await stage.ending(turn)).toBeNull();
     const step = { scope: 'root', inputTokens: 10, cachedInputTokens: 4, cacheWriteInputTokens: 2, outputTokens: 1 } as const;
-    await stage.stops(offer, usage({ runtime, promptTokens: 10, completionTokens: 1, steps: [step, step] }));
+    await stage.stops(offer, usage({ brain, promptTokens: 10, completionTokens: 1, steps: [step, step] }));
     expect(await stage.ending(turn)).toEqual({ kind: 'cancelled' });
     await repeats({ result: 'already_settled', conclusion: 'cancelled' });
     expect(await stage.offers()).toEqual([]);

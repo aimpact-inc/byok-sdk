@@ -1,4 +1,4 @@
-import type { McpHttpServerConfig, McpRemoteClient, McpStdioServerConfig } from '@byok-sdk/runtime';
+import type { McpHttpServerConfig, McpRemoteClient, McpStdioServerConfig } from '@byok-sdk/brain';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   OAuthError,
@@ -18,7 +18,7 @@ import {
 } from '@modelcontextprotocol/client';
 import { z } from 'zod';
 import { OsCredentialEntry, type DeviceCredentialConfig } from './device-credential-store.js';
-import { MCP_DEFAULT_REQUEST_TIMEOUT_MS, McpStdioClient } from '@byok-sdk/runtime/internal';
+import { MCP_DEFAULT_REQUEST_TIMEOUT_MS, McpStdioClient } from '@byok-sdk/brain/internal';
 import { listenForMcpOAuthCallback } from '../mcp/oauth-loopback.js';
 
 const AUTHORIZATION_TIMEOUT_MS = 5 * 60_000;

@@ -55,7 +55,7 @@ import {
 import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
 import type { StorageBudgetInput } from '../../../device/src/daemon/retention/config.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { createTestEngineWithAdapters } from './fixtures/test-device';
@@ -146,7 +146,7 @@ describe('S3.4 disk-pressure matrix, points 7-12', () => {
 
     /** A journaling daemon whose pressure engine is injected, so this test owns the free-space reading and the tick cadence outright. */
     async function startPressuredDaemon(initialFreeBytes: number): Promise<{
-      adapter: StubRuntimeAdapter;
+      adapter: StubBrainAdapter;
       journal: SqliteLocalTaskJournal;
       engine: StoragePressure & { tick(): Promise<{ state: string }> };
       storeDir: string;
@@ -166,7 +166,7 @@ describe('S3.4 disk-pressure matrix, points 7-12', () => {
       const updateSpy = vi.spyOn(StoragePressure.prototype, 'update').mockImplementation(function (this: StoragePressure, used, free) {
         pressure = this; return originalUpdate.call(this, used, free);
       });
-      const adapter = new StubRuntimeAdapter('pi');
+      const adapter = new StubBrainAdapter('pi');
       daemon = createTestEngineWithAdapters(
         {
           localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
@@ -272,7 +272,7 @@ describe('S3.4 disk-pressure matrix, points 7-12', () => {
         },
       });
 
-      const adapter = new StubRuntimeAdapter('pi');
+      const adapter = new StubBrainAdapter('pi');
       daemon = createTestEngineWithAdapters(
         {
           localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',

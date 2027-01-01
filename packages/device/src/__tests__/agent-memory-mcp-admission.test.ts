@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { PiAdapter } from '../../../worker/src/adapters/pi/pi-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { TestServer } from './fixtures/test-server';
@@ -56,7 +56,7 @@ it.each(['disabled', false, null, 1])('rejects malformed memory MCP admission %s
 it.skipIf(process.platform !== 'linux' && !isAgentMemoryFilesystemHelperSupported()).each([undefined, 'auto', 'off'] as const)(
   'ordinary Agent admission with memory mode %s preserves the non-MCP adapter boundary', async mode => {
     server = await TestServer.start();
-    const adapter = new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true });
+    const adapter = new StubBrainAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true });
     daemon = createTestDaemonWithAdapters({ ...await config(mode), agentEgress: FRESH_DAEMON_EGRESS }, [adapter], { longPoll: { idleDelayMs: 10, retryDelayMs: 10 } });
     await daemon.pair('pairing-code'); await daemon.start();
     await server.waitFor(envelope => envelope.type === 'conn.hello');
@@ -95,7 +95,7 @@ it('reports the effective memory MCP admission in status', async () => {
 });
 
 it('refuses prepared memory selections when disabled, without degrading them to none', async () => {
-  // The prepared lane binds the Pi adapter's runtime environment (#1095).
+  // The prepared lane binds the Pi adapter's brain environment (#1095).
   daemon = createTestDaemonWithAdapters(await config('off'), [new PiAdapter()]);
   for (const agentMemory of ['read', 'read-write'] as const) {
     expect(await capture.surface!.resolveBinding({ requiredToolsets: [], agentMemory })).toMatchObject({
@@ -109,7 +109,7 @@ it('refuses prepared memory selections when disabled, without degrading them to 
 it('refuses every prepared binding on a daemon without a Pi adapter (#1095)', async () => {
   daemon = createTestDaemonWithAdapters(await config('off'), []);
   expect(await capture.surface!.resolveBinding({ requiredToolsets: [], agentMemory: 'none' })).toMatchObject({
-    ok: false, code: 'unsupported_input', detail: 'pi_runtime_unconfigured',
+    ok: false, code: 'unsupported_input', detail: 'pi_brain_unconfigured',
   });
 });
 

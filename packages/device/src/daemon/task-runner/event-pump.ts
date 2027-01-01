@@ -1,10 +1,10 @@
-// `TaskRunner` members that drain a runtime session's events into progress,
+// `TaskRunner` members that drain a brain session's events into progress,
 // approvals, artifacts and the terminal.
 import { type AgentEvent, type BlobRef, createEnvelope } from '@byok-sdk/wire';
 import { SEALED_SPLIT_TABLE } from '@byok-sdk/wire/internal';
-import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
-import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
-import { classifyToolCall, describeHighRiskToolCall } from '@byok-sdk/runtime/internal';
+import { projectBrainBoundaryFailure } from '@byok-sdk/brain/internal';
+import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
+import { classifyToolCall, describeHighRiskToolCall } from '@byok-sdk/brain/internal';
 import { DEFAULT_ARTIFACT_LIMITS, readArtifactBytes } from '../artifact-read.js';
 import { spillOversizedEvent } from '../event-spill.js';
 import { ProgressEventTooLargeError } from '../progress-batcher.js';
@@ -141,8 +141,8 @@ export async function pump(ctx: TaskRunnerContext, active: ActiveTask): Promise<
       return;
     }
     active.executionRecord.streamEnded();
-    const failure = projectRuntimeBoundaryFailure(undefined, 'run');
-    console.error('[byok/client] runtime adapter events iterable ended without terminal authority');
+    const failure = projectBrainBoundaryFailure(undefined, 'run');
+    console.error('[byok/client] brain adapter events iterable ended without terminal authority');
     await fail(ctx, active.taskId, failure.reason, failure.retryable, failure.failure);
   } catch (err) {
     if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return;
@@ -160,14 +160,14 @@ export async function pump(ctx: TaskRunnerContext, active: ActiveTask): Promise<
       );
       return;
     }
-    // The runner fails the task as the runtime's `run` failure below, so the
-    // record counts the throw as the runtime ending its stream.
+    // The runner fails the task as the brain's `run` failure below, so the
+    // record counts the throw as the brain ending its stream.
     active.executionRecord.streamEnded();
-    const failure = projectRuntimeBoundaryFailure(err, 'run');
+    const failure = projectBrainBoundaryFailure(err, 'run');
     if (failure.contractViolation) {
       // Never the error object itself (issue #395); see the start() case.
       console.error(
-        `[byok/client] runtime adapter ${active.adapter.descriptor.id} events iterable or an event it yielded produced an untyped failure for task ${active.taskId}`,
+        `[byok/client] brain adapter ${active.adapter.descriptor.id} events iterable or an event it yielded produced an untyped failure for task ${active.taskId}`,
       );
     }
     await fail(ctx, active.taskId, failure.reason, failure.retryable, failure.failure);
@@ -277,7 +277,7 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
         if (outbox.get(active.taskId) === undefined && active.acceptedMessageDisposition === undefined) {
           const body = (closingReply(active) ?? finalOutput).trim();
           if (body === '') {
-            refusalReason = 'runtime produced no reply text for the required Agent message';
+            refusalReason = 'brain produced no reply text for the required Agent message';
             throw new Error(refusalReason);
           }
           try {
@@ -339,7 +339,7 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
         if (!canPublishAgentMessage(ctx, active)) return;
         ctx.host.clearMessageCompletion(active.taskId);
         // Never leak a journal/marker or message-delivery error into `pump`'s
-        // runtime-boundary catch; fail closed through the retryable semantic boundary.
+        // brain-boundary catch; fail closed through the retryable semantic boundary.
         await commitOrRetrySemanticTerminal(
           ctx,
           active,
@@ -386,7 +386,7 @@ async function resolveStagedResult(
       semanticFailPlan(
         ctx,
         active,
-        `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${resultContract.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
+        `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${resultContract.contract}, but the brain ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
         false,
       ),
     );

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OsCredentialEntry } from '../daemon/device-credential-store.js';
-import { MCP_MAX_READ_BYTES } from '../../../runtime/src/mcp/frame-limit.js';
+import { MCP_MAX_READ_BYTES } from '../../../brain/src/mcp/frame-limit.js';
 import { connectMcpHttp, McpRemoteOAuth, type McpAuthorizationEvent } from '../daemon/remote-mcp-oauth.js';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
 import { startMcpLoopbackGateway } from '../mcp/loopback-gateway.js';
 import { startFakeRemoteMcp } from './fixtures/fake-remote-mcp.js';
 

@@ -7,13 +7,13 @@ import { join } from 'node:path';
 import { openEmbeddedHost } from '@byok-sdk/host/node';
 import { SqliteLocalTaskJournal, SqliteProviderProfileStore, journalHash, openDevice } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
 async function main() {
   const root = await realpath(await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'b-sql-')));
   try {
-    new DatabaseSync(':memory:').close(); // Control: the runtime really has SQLite.
+    new DatabaseSync(':memory:').close(); // Control: the brain really has SQLite.
     const options = { productId: 'sqlite-bundle', path: join(root, 'server.sqlite'), keepMs: 604_800_000n };
     let host = await openEmbeddedHost(options);
     try {
@@ -30,7 +30,7 @@ async function main() {
     const device = await openDevice({
       rootPath: storeDir,
       settings: { productId: 'sqlite-bundle', deviceName: 'sqlite-bundle', serverUrl: 'http://127.0.0.1:0' },
-      runtimes: [],
+      brains: [],
       providerSecrets: new InMemoryKeyStore(),
       engine: {
         productId: 'sqlite-bundle', productName: 'SQLite bundle probe',

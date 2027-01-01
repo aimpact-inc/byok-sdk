@@ -6,7 +6,7 @@ function absoluteRoot(root: string): string {
   if (typeof root !== 'string' || !path.isAbsolute(root) || /[\0\r\n]/u.test(root)) throw new Error('SDK native asset root must be an absolute directory');
   return root;
 }
-/** Runtime loader: explicit absolute root only, no download or package-search fallback. */
+/** Brain loader: explicit absolute root only, no download or package-search fallback. */
 export function loadSdkKoffiAsset(root: string): unknown {
   absoluteRoot(root);
   if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('SDK native addon asset supports Windows x64 only');

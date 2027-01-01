@@ -1,6 +1,6 @@
 // Node-free contract shared by the Host, the process of the tool and the instructions of the Bots.
 import type { ActionDefinition } from '@byok-sdk/host/extensions';
-import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
+import type { HostReservedToolsetConfig } from '@byok-sdk/brain';
 import { z } from 'zod';
 import type { PluginInstallProblem } from './types.ts';
 

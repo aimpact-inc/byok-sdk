@@ -53,7 +53,7 @@ describe('Pi MCP explicit environment boundary', () => {
       // The recorder emits names and the explicit argument only, never values.
       await fs.writeFile(wrapper, `import {writeFileSync} from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)},JSON.stringify({names:Object.keys(process.env).sort(),argv:process.argv.slice(2)}));\nawait import(${JSON.stringify(fixture.href)});\n`);
       const daemon = projectPiMcpEnvironment({ PATH: process.env.PATH ?? '', DAEMON_ONLY: 'synthetic',
-        // Darwin runtime initializes this variable even for a minimal env.
+        // Darwin brain initializes this variable even for a minimal env.
         ...(process.platform === 'darwin' ? { __CF_USER_TEXT_ENCODING: process.env.__CF_USER_TEXT_ENCODING ?? '0x0:0:0' } : {}),
         ...Object.fromEntries(privateNames.map(name => [name, 'synthetic'])),
       });

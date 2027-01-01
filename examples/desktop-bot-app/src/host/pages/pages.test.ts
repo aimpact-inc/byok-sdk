@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attemptId } from '@byok-sdk/kernel';
 import * as sdkClient from '@byok-sdk/device';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
 import { extractPageHtmlFromShell } from '../../pages/shell.ts';
@@ -70,7 +70,7 @@ function probeMcpTools(command: string, args: readonly string[]) {
 
 async function openHost() {
   const adapter = new DesktopResultRuntime();
-  vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
+  vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
   const createDaemon = vi.spyOn(sdkClient, 'openDevice');
   const hostStorageRoot = path.join(root, 'home');

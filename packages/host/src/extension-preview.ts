@@ -1,5 +1,5 @@
 // Host-neutral capability declaration and dry-run preview (#3166).
-// Pure data validation with zero runtime dependencies; no execution entry, credential or tool configuration is required.
+// Pure data validation with zero brain dependencies; no execution entry, credential or tool configuration is required.
 const binding = {
   location: ['device', 'host', 'service'],
   protocol: ['mcp', 'cli', 'http', 'internal'],
@@ -12,7 +12,7 @@ export type OperationProtocol = (typeof binding.protocol)[number];
 export type OperationCustody = (typeof binding.custody)[number];
 export type OperationEffect = (typeof binding.effect)[number];
 
-const dependencies = ['cli', 'renderer', 'filesystem', 'runtime'] as const;
+const dependencies = ['cli', 'renderer', 'filesystem', 'brain'] as const;
 const recoveries = ['retry', 'read-back', 'confirm'] as const;
 const sources = ['product', 'user', 'tenant'] as const;
 
@@ -135,7 +135,7 @@ export function declareReadToolset<const Names extends readonly string[]>(
   check(names.size > 0 && names.size === mcpToolset.length);
   const operations = [...names].map(name => Object.freeze({
     extensionId: id, id: name, location: 'device', protocol: 'mcp', custody: 'none', effect: 'read',
-    needs: Object.freeze(['runtime'] as const), recovery: 'retry',
+    needs: Object.freeze(['brain'] as const), recovery: 'retry',
   } as const satisfies Operation));
   return Object.freeze({
     id, mcpToolset: Object.freeze(operations) as { readonly [K in keyof Names]: Operation & { readonly id: Names[K] } },

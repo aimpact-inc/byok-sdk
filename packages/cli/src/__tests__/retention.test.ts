@@ -15,7 +15,7 @@ import {
 import type { RetentionLimits } from '@byok-sdk/device/internal';
 import {
   RETENTION_LIMITS,
-  runtimeReclaimedBytes,
+  brainReclaimedBytes,
 } from '../../../device/src/daemon/retention/runtime-accounting.js';
 import { promises as fs } from 'node:fs';
 import { execFile } from 'node:child_process';
@@ -60,7 +60,7 @@ import {
 import { createTestEngineWithAdapters } from './fixtures/test-device';
 import { createSupportBundle } from '../diagnostics/support-bundle';
 import { testScratchRoot, testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 const cleanups: (()=>Promise<void>)[]=[];
 afterEach(async()=>{for(const cleanup of cleanups.splice(0).reverse())await cleanup();vi.restoreAllMocks();});
@@ -95,20 +95,20 @@ async function terminal(journal:SqliteLocalTaskJournal,taskId:string,state:'pend
  await journal.recordTerminal({taskId,terminalType:'complete',bytes,payloadHash:journalHash(bytes),truthState:state,attempt:1,recordedAt:at});
 }
 it('disposal deletes SDK secrets and execution directory immediately without a released marker; abandoned runs expire by mtime',async()=>{
- const f=await fixture(),s=await f.scratch.create();expect(s.token).toMatch(/^[1-9][0-9]*$/u);expect(s.env).toEqual({TMPDIR:s.runtimeDir,TEMP:s.runtimeDir,TMP:s.runtimeDir});
- await fs.writeFile(path.join(s.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(s.runtimeDir,'output'),'output');
+ const f=await fixture(),s=await f.scratch.create();expect(s.token).toMatch(/^[1-9][0-9]*$/u);expect(s.env).toEqual({TMPDIR:s.brainDir,TEMP:s.brainDir,TMP:s.brainDir});
+ await fs.writeFile(path.join(s.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(s.brainDir,'output'),'output');
  await f.sweeper.runPass('periodic');expect(await exists(s.sdkDir)).toBe(true);await s.release();
- expect(await exists(s.sdkDir)).toBe(false);expect(await exists(s.runtimeDir)).toBe(false);expect(await exists(path.dirname(s.sdkDir))).toBe(false);
+ expect(await exists(s.sdkDir)).toBe(false);expect(await exists(s.brainDir)).toBe(false);expect(await exists(path.dirname(s.sdkDir))).toBe(false);
  const abandoned=await f.scratch.create();expect(abandoned.token).toBe('2');
- await fs.writeFile(path.join(abandoned.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(abandoned.runtimeDir,'output'),'output');
+ await fs.writeFile(path.join(abandoned.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(abandoned.brainDir,'output'),'output');
  f.scratch.abandon(abandoned.token);
- f.advance(DAY-1);await f.sweeper.runPass('periodic');expect(await exists(abandoned.sdkDir)).toBe(false);expect(await exists(abandoned.runtimeDir)).toBe(true);
+ f.advance(DAY-1);await f.sweeper.runPass('periodic');expect(await exists(abandoned.sdkDir)).toBe(false);expect(await exists(abandoned.brainDir)).toBe(true);
  expect(await exists(path.join(path.dirname(abandoned.sdkDir),'released'))).toBe(false);
- f.advance(1);await f.sweeper.runPass('periodic');expect(await exists(abandoned.runtimeDir)).toBe(false);
+ f.advance(1);await f.sweeper.runPass('periodic');expect(await exists(abandoned.brainDir)).toBe(false);
 });
 it('startup open clears leftover execution directories under the device lock while preserving held Grok logins',async()=>{
  const f=await fixture(),s=await f.scratch.create(),held=await f.scratch.create();
- await fs.writeFile(path.join(s.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(s.runtimeDir,'output'),'residue');
+ await fs.writeFile(path.join(s.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(s.brainDir,'output'),'residue');
  const login=path.join(held.sdkDir,'grok-home','auth.json');
  await fs.mkdir(path.dirname(login),{mode:0o700});await fs.writeFile(login,'refreshed',{mode:0o600});
  f.scratch.abandon(s.token);f.scratch.abandon(held.token);
@@ -121,15 +121,15 @@ it('startup open clears leftover execution directories under the device lock whi
  await next.release();await second.release();
 });
 it('keeps an execution holding a Grok login through release, both sweeps and a restart, reports it each pass, and reclaims it once it is gone',async()=>{
- const f=await fixture({ttlMs:{'exec-runtime':DAY}}),held=await f.scratch.create(),other=await f.scratch.create(),named=await f.scratch.create();
+ const f=await fixture({ttlMs:{'exec-brain':DAY}}),held=await f.scratch.create(),other=await f.scratch.create(),named=await f.scratch.create();
  const login=path.join(held.sdkDir,'grok-home','auth.json'),execution=path.dirname(held.sdkDir);
  await fs.mkdir(path.dirname(login),{mode:0o700});await fs.writeFile(login,'refreshed',{mode:0o600});
  // A directory of the same name holds no login.
  await fs.mkdir(path.join(named.sdkDir,'grok-home','auth.json'),{recursive:true});
- await expect(held.release()).rejects.toMatchObject({name:'RuntimeDisposalFailure',stage:'cleanup',message:expect.stringContaining(login)});
+ await expect(held.release()).rejects.toMatchObject({name:'BrainDisposalFailure',stage:'cleanup',message:expect.stringContaining(login)});
  await other.release();await named.release();expect(await exists(named.sdkDir)).toBe(false);
  f.advance(2*DAY);await f.sweeper.runPass('periodic');
- expect([...f.failures].sort()).toEqual([`exec-runtime:grok_login_preserved:${login}`,`exec-sdk:grok_login_preserved:${login}`]);
+ expect([...f.failures].sort()).toEqual([`exec-brain:grok_login_preserved:${login}`,`exec-sdk:grok_login_preserved:${login}`]);
  expect(await fs.readFile(login,'utf8')).toBe('refreshed');expect((await fs.stat(login)).mode&0o777).toBe(0o600);
  expect(await exists(path.dirname(other.sdkDir))).toBe(false);
  await f.sweeper.runPass('periodic');expect(f.failures).toHaveLength(4);
@@ -139,7 +139,7 @@ it('keeps an execution holding a Grok login through release, both sweeps and a r
  const reported:string[]=[],sweeper=new RetentionSweeper({registry,config:f.config,clock:f.clock,pressure:new StoragePressure(),freeBytes:async()=>1_000_000_000,jitter:(_s,ms)=>ms,onFailure:(trigger,id,code,_taskId,file)=>{reported.push([trigger,id,code,file].join(':'));}});
  cleanups.push(()=>sweeper.stop(),()=>registry.close());
  await expect(sweeper.runPass('startup')).resolves.toMatchObject({failures:2});
- expect([...reported].sort()).toEqual([`startup:exec-runtime:grok_login_preserved:${login}`,`startup:exec-sdk:grok_login_preserved:${login}`]);
+ expect([...reported].sort()).toEqual([`startup:exec-brain:grok_login_preserved:${login}`,`startup:exec-sdk:grok_login_preserved:${login}`]);
  expect(await fs.readFile(login,'utf8')).toBe('refreshed');expect((await fs.stat(login)).mode&0o777).toBe(0o600);
  await fs.rm(login);await f.sweeper.runPass('periodic');expect(await exists(held.sdkDir)).toBe(false);
  expect(await exists(execution)).toBe(false);expect(f.failures).toHaveLength(4);
@@ -147,7 +147,7 @@ it('keeps an execution holding a Grok login through release, both sweeps and a r
 it('cleanup failure stays typed and keeps live ownership until retry completes',async()=>{
  const f=await fixture(),s=await f.scratch.create(),original=fs.rm;
  const spy=vi.spyOn(fs,'rm').mockImplementationOnce(async()=>{throw Object.assign(new Error('busy'),{code:'EBUSY'});});
- await expect(s.release()).rejects.toMatchObject({name:'RuntimeDisposalFailure',stage:'cleanup'});expect(f.scratch.isLive(s.token)).toBe(true);
+ await expect(s.release()).rejects.toMatchObject({name:'BrainDisposalFailure',stage:'cleanup'});expect(f.scratch.isLive(s.token)).toBe(true);
  spy.mockImplementation(original);await s.release();expect(f.scratch.isLive(s.token)).toBe(false);
 });
 it('bounded startup refuses capability publication when any secret-bearing SDK directory remains',async()=>{
@@ -206,14 +206,14 @@ it('refuses a second daemon sharing an explicit external storage.scratchRoot whi
   productId,productName:`Shared Scratch ${productId}`,localAgentRelease:{version:'0.0.0-test'},
   serverUrl:server.url,storeDir,storage:{scratchRoot:sharedScratch},
  });
- const daemonA=createTestEngineWithAdapters(baseConfig('shared-scratch-a',storeA),[new StubRuntimeAdapter('pi')]);
+ const daemonA=createTestEngineWithAdapters(baseConfig('shared-scratch-a',storeA),[new StubBrainAdapter('pi')]);
  cleanups.push(()=>daemonA.stop().catch(()=>undefined));
  await daemonA.pair('code-a');await daemonA.start();
  const liveExec=path.join(sharedScratch,'exec','1','sdk');
  await fs.mkdir(liveExec,{recursive:true});
  await fs.writeFile(path.join(liveExec,'live-config.json'),'active');
 
- const daemonB=createTestEngineWithAdapters(baseConfig('shared-scratch-b',storeB),[new StubRuntimeAdapter('pi')]);
+ const daemonB=createTestEngineWithAdapters(baseConfig('shared-scratch-b',storeB),[new StubBrainAdapter('pi')]);
  cleanups.push(()=>daemonB.stop().catch(()=>undefined));
  await daemonB.pair('code-b');
  await expect(daemonB.start()).rejects.toMatchObject({name:'DaemonHaltError',reason:'store_owned'});
@@ -230,8 +230,8 @@ it('enforces exclusive scratch ownership in both startup orders between a defaul
  const defaultScratchA=path.join(storeA,'tmp');
  const configA={productId:'scratch-order-a',productName:'Order A',localAgentRelease:{version:'0.0.0-test'},serverUrl:server.url,storeDir:storeA};
  const configB={productId:'scratch-order-b',productName:'Order B',localAgentRelease:{version:'0.0.0-test'},serverUrl:server.url,storeDir:storeB,storage:{scratchRoot:defaultScratchA}};
- const daemonA=createTestEngineWithAdapters(configA,[new StubRuntimeAdapter('pi')]);
- const daemonB=createTestEngineWithAdapters(configB,[new StubRuntimeAdapter('pi')]);
+ const daemonA=createTestEngineWithAdapters(configA,[new StubBrainAdapter('pi')]);
+ const daemonB=createTestEngineWithAdapters(configB,[new StubBrainAdapter('pi')]);
  cleanups.push(()=>daemonA.stop().catch(()=>undefined),()=>daemonB.stop().catch(()=>undefined));
  await daemonA.pair('code-order-a');await daemonB.pair('code-order-b');
 
@@ -298,7 +298,7 @@ it('a journal that ignores the after cursor fails the confirmed-journal sweep wi
  vi.spyOn(journal,'listPrunableConfirmedTasks').mockImplementation((cutoff,limit)=>list(cutoff,limit));
  vi.spyOn(journal,'pruneConfirmedJournalTask').mockRejectedValue(new Error('integrity'));
  const f=await fixture({store,journal}),tally={deleted:0,bytes:0};
- await expect(f.registry.sweep('confirmed-journal',runtimeBudget(f,tally))).rejects.toBeInstanceOf(LocalStorageConfigError);
+ await expect(f.registry.sweep('confirmed-journal',brainBudget(f,tally))).rejects.toBeInstanceOf(LocalStorageConfigError);
 });
 it('locked and unknown replicas survive; journal-terminal replicas require an exclusive lock before deletion',async()=>{
  const store=testScratchRoot(),journal=new SqliteLocalTaskJournal({storeDir:store});cleanups.push(()=>journal.close());await terminal(journal,'locked','pending');await terminal(journal,'closed','pending');
@@ -308,7 +308,7 @@ it('locked and unknown replicas survive; journal-terminal replicas require an ex
 });
 it('a daemon built with createDaemonWithAdapters and no replica option removes the replica of an ended task at startup',async()=>{
  const server=await TestServer.start();cleanups.push(()=>server.close());const store=testScratchRoot();
- const daemon=createTestEngineWithAdapters({localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:store,storage:{scratchRoot:testScratchRoot()}},[new StubRuntimeAdapter()]);
+ const daemon=createTestEngineWithAdapters({localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:store,storage:{scratchRoot:testScratchRoot()}},[new StubBrainAdapter()]);
  cleanups.push(()=>daemon.stop());const device=await daemon.pair('pairing-code');
  const journal=new SqliteLocalTaskJournal({storeDir:store});
  await terminal(journal,'ended','confirmed',new Date().toISOString(),{productId:'retention',tenantId:'tenant-test',deviceId:device.deviceId});await journal.close();
@@ -354,7 +354,7 @@ it.skipIf(process.platform==='win32'||process.getuid?.()===0)('a real walk error
 it('a daemon runs a jittered retention timer and reports path-free classes in status and support bundle',async()=>{
  const server=await TestServer.start();cleanups.push(()=>server.close());let handler:(()=>void)|undefined;const delays:number[]=[];
  const config={localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:testScratchRoot(),storage:{scratchRoot:testScratchRoot()}};
- const daemon=createTestEngineWithAdapters(config,[new StubRuntimeAdapter()],{retention:{timers:{setTimeout:(h,ms)=>{handler=h;delays.push(ms);return 'timer';},clearTimeout:()=>{}}}});
+ const daemon=createTestEngineWithAdapters(config,[new StubBrainAdapter()],{retention:{timers:{setTimeout:(h,ms)=>{handler=h;delays.push(ms);return 'timer';},clearTimeout:()=>{}}}});
  cleanups.push(()=>daemon.stop());await daemon.pair('pairing-code');await daemon.start();expect(delays[0]).toBeGreaterThanOrEqual(675_000);expect(delays[0]).toBeLessThanOrEqual(1_125_000);
  expect(daemon.status().storage.classes).toHaveLength(23);handler!();await vi.waitFor(()=>expect(daemon.status().storage.lastSweep?.trigger).toBe('periodic'));
  const bundle=await createSupportBundle(config,config.storeDir);expect(bundle.storage.classes).toHaveLength(23);expect(bundle.storage.lastSweep?.trigger).toBe('periodic');
@@ -375,15 +375,15 @@ it('passes serialize and stop waits for an in-flight pass before releasing maint
  const pass=sweeper.runPass('periodic');expect(sweeper.runPass('pressure')).toBe(pass);let stopped=false;const stop=sweeper.stop().then(()=>{stopped=true;});await Promise.resolve();expect(stopped).toBe(false);
  release();await pass;await stop;expect(order).toEqual(['closed']);
 });
-it('real pinned Pi bash writes truncated output under the managed runtime directory',async()=>{
+it('real pinned Pi bash writes truncated output under the managed brain directory',async()=>{
  const s=await testExecutionScratch(),entry=await fs.realpath(path.resolve(import.meta.dirname,'../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/bash.js'));
  const command=`${JSON.stringify(process.execPath)} -e "process.stdout.write('x'.repeat(100000))"`;
  const script=`import {createBashTool} from ${JSON.stringify(entry)};const result=await createBashTool(process.cwd()).execute('truncation',{command:${JSON.stringify(command)}});console.log(JSON.stringify(result.details));`;
  const {stdout}=await promisify(execFile)(process.execPath,['--input-type=module','-e',script],{env:{...process.env,...s.env},maxBuffer:1_000_000});
- const detail=JSON.parse(stdout);expect(detail.fullOutputPath.startsWith(s.runtimeDir+path.sep)).toBe(true);expect((await fs.stat(detail.fullOutputPath)).size).toBe(100_000);
+ const detail=JSON.parse(stdout);expect(detail.fullOutputPath.startsWith(s.brainDir+path.sep)).toBe(true);expect((await fs.stat(detail.fullOutputPath)).size).toBe(100_000);
  await s.release();expect(await exists(detail.fullOutputPath)).toBe(false);
 });
-it('default scratch root always stays under <storeDir>/tmp and fails closed past the runtime Unix socket budget (T37)',()=>{
+it('default scratch root always stays under <storeDir>/tmp and fails closed past the brain Unix socket budget (T37)',()=>{
  const short='/byok-missing-root/p',long='/byok-missing-root/Library/Application Support/Product/Local Agent/'+'a'.repeat(64)+'/device';
  expect(defaultScratchRoot(short,'darwin')).toBe('/byok-missing-root/p/tmp');
  expect(defaultScratchRoot(long,'win32')).toBe(path.join(long,'tmp'));
@@ -418,61 +418,61 @@ it.skipIf(process.platform==='win32')('startup open refuses symlinks and foreign
 });
 
 it('production retention limits keep their reviewed values',()=>{
- expect(RETENTION_LIMITS).toEqual({passInspections:8192,treeScanEntries:16_384,shares:{'exec-runtime':4096,'exec-sdk':1024,'daemon-temp':1024,'reader-run':1024},homeDeletionWindowMs:250});
+ expect(RETENTION_LIMITS).toEqual({passInspections:8192,treeScanEntries:16_384,shares:{'exec-brain':4096,'exec-sdk':1024,'daemon-temp':1024,'reader-run':1024},homeDeletionWindowMs:250});
 });
 // Production limits scaled down 64x keep their ratios, so small fixtures reach the same branches.
-const limits:RetentionLimits={passInspections:128,treeScanEntries:256,shares:{'exec-runtime':64,'exec-sdk':16,'daemon-temp':16,'reader-run':16},homeDeletionWindowMs:DAY};
+const limits:RetentionLimits={passInspections:128,treeScanEntries:256,shares:{'exec-brain':64,'exec-sdk':16,'daemon-temp':16,'reader-run':16},homeDeletionWindowMs:DAY};
 // Inspections, not wall-clock time, must bound these passes: under load the 10 s
-// default pass limit ends a pass before the runtime share is spent (#2082).
-it('reclaims an abandoned runtime larger than the runtime pass share across periodic passes', async () => {
- const share=limits.shares['exec-runtime'],LARGE=share*3/2,f=await fixture({limits}),large=await f.scratch.create(),small=await f.scratch.create();
- await Promise.all(Array.from({length:LARGE},(_,index)=>fs.writeFile(path.join(large.runtimeDir,`empty-${index}`),'')));
- await fs.writeFile(path.join(small.runtimeDir,'small'),'small');
+// default pass limit ends a pass before the brain share is spent (#2082).
+it('reclaims an abandoned brain larger than the brain pass share across periodic passes', async () => {
+ const share=limits.shares['exec-brain'],LARGE=share*3/2,f=await fixture({limits}),large=await f.scratch.create(),small=await f.scratch.create();
+ await Promise.all(Array.from({length:LARGE},(_,index)=>fs.writeFile(path.join(large.brainDir,`empty-${index}`),'')));
+ await fs.writeFile(path.join(small.brainDir,'small'),'small');
  f.scratch.abandon(large.token);f.scratch.abandon(small.token);f.advance(DAY+1);
  const observations=[];
  for(let pass=0;pass<5;pass++) {
   await f.sweeper.runPass('periodic');
-  observations.push({pass,largeExists:await exists(large.runtimeDir),largeFiles:await fs.readdir(large.runtimeDir).then(x=>x.length,()=>0),smallExists:await exists(small.runtimeDir),errors:f.failures.filter(x=>x==='exec-runtime:sweep_failed').length});
+  observations.push({pass,largeExists:await exists(large.brainDir),largeFiles:await fs.readdir(large.brainDir).then(x=>x.length,()=>0),smallExists:await exists(small.brainDir),errors:f.failures.filter(x=>x==='exec-brain:sweep_failed').length});
  }
  expect(observations.some(item=>item.largeFiles<LARGE)).toBe(true);
- // The first pass makes progress but spends at most the runtime share of the pass budget.
+ // The first pass makes progress but spends at most the brain share of the pass budget.
  expect(observations[0]!.largeFiles).toBeLessThan(LARGE);expect(observations[0]!.largeFiles).toBeGreaterThanOrEqual(LARGE-share);
- expect(f.failures).not.toContain('exec-runtime:sweep_failed');
- expect(await exists(small.runtimeDir)).toBe(false);
- expect(await exists(large.runtimeDir)).toBe(false);
+ expect(f.failures).not.toContain('exec-brain:sweep_failed');
+ expect(await exists(small.brainDir)).toBe(false);
+ expect(await exists(large.brainDir)).toBe(false);
 });
 
-it('accounts partial runtime bytes and resumes after registry restart without counting partial tokens',async()=>{
+it('accounts partial brain bytes and resumes after registry restart without counting partial tokens',async()=>{
  const f=await fixture(),s=await f.scratch.create();
- for(let i=0;i<12;i++)await fs.writeFile(path.join(s.runtimeDir,`file-${i}`),'abc');
- f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
- const target=path.dirname(s.runtimeDir),initialMtime=(await fs.stat(target)).mtimeMs;
+ for(let i=0;i<12;i++)await fs.writeFile(path.join(s.brainDir,`file-${i}`),'abc');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.brainDir),initialMtime=(await fs.stat(target)).mtimeMs;
  let deleted=0,bytes=0,steps=0;
  const budget: SweepBudget={now:f.clock(),trigger:'periodic',available:()=>++steps<=5,remaining:()=>1-deleted,removed:n=>{deleted++;bytes+=n;},truncate:()=>{},report:()=>{},busy:()=>{}};
- await f.registry.sweep('exec-runtime',budget);
- expect(deleted).toBe(0);expect(runtimeReclaimedBytes.get(budget)).toBeGreaterThan(0);expect(runtimeReclaimedBytes.get(budget)).toBeLessThan(36);
+ await f.registry.sweep('exec-brain',budget);
+ expect(deleted).toBe(0);expect(brainReclaimedBytes.get(budget)).toBeGreaterThan(0);expect(brainReclaimedBytes.get(budget)).toBeLessThan(36);
  expect((await fs.stat(target)).mtimeMs).toBe(initialMtime);
  await f.registry.close();
  const restart=createRetentionRegistry({storeDir:f.store,scratch:f.scratch,config:f.config,clock:f.clock,journal:()=>undefined,identity:()=>identity,preparation:()=>undefined});
  cleanups.push(()=>restart.close());
- for(let pass=0;pass<20&&deleted===0;pass++){steps=0;await restart.sweep('exec-runtime',budget);}
- expect(deleted).toBe(1);expect(bytes+(runtimeReclaimedBytes.get(budget)??0)).toBe(36);expect(await exists(target)).toBe(false);
+ for(let pass=0;pass<20&&deleted===0;pass++){steps=0;await restart.sweep('exec-brain',budget);}
+ expect(deleted).toBe(1);expect(bytes+(brainReclaimedBytes.get(budget)??0)).toBe(36);expect(await exists(target)).toBe(false);
 });
-it('rechecks mtime eligibility before resuming a partial runtime cleanup',async()=>{
+it('rechecks mtime eligibility before resuming a partial brain cleanup',async()=>{
  const f=await fixture(),s=await f.scratch.create();
- for(let i=0;i<12;i++)await fs.writeFile(path.join(s.runtimeDir,`file-${i}`),'abc');
- f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
+ for(let i=0;i<12;i++)await fs.writeFile(path.join(s.brainDir,`file-${i}`),'abc');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());f.advance(DAY);
  let steps=0;const budget: SweepBudget={now:f.clock(),trigger:'periodic',available:()=>++steps<=5,remaining:()=>1,removed:()=>{},truncate:()=>{},report:()=>{},busy:()=>{}};
- await f.registry.sweep('exec-runtime',budget);
- const remaining=await fs.readdir(s.runtimeDir);
- await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());
- steps=0;await f.registry.sweep('exec-runtime',budget);
- expect(await fs.readdir(s.runtimeDir)).toEqual(remaining);
+ await f.registry.sweep('exec-brain',budget);
+ const remaining=await fs.readdir(s.brainDir);
+ await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());
+ steps=0;await f.registry.sweep('exec-brain',budget);
+ expect(await fs.readdir(s.brainDir)).toEqual(remaining);
 });
 it('retains expiry eligibility when final token removal fails and accounts its retry once',async()=>{
- const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.runtimeDir,'payload'),'abc');
- f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
- const target=path.dirname(s.runtimeDir),initialMtime=(await fs.stat(target)).mtimeMs;
+ const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.brainDir,'payload'),'abc');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.brainDir),initialMtime=(await fs.stat(target)).mtimeMs;
  const realRemove=fs.rm.bind(fs);let refused=false;
  vi.spyOn(fs,'rm').mockImplementation(async(file,options)=>{
   if(file===target&&!refused){refused=true;throw Object.assign(new Error('synthetic refusal'),{code:'EACCES'});}
@@ -484,67 +484,67 @@ it('retains expiry eligibility when final token removal fails and accounts its r
  for(let pass=0;pass<3;pass++){const report=await f.sweeper.runPass('periodic');deleted+=report.deleted;bytes+=report.bytesReclaimed;}
  expect(deleted).toBe(1);expect(bytes).toBe(0);expect(await exists(target)).toBe(false);
 });
-const runtimeBudget=(f:{clock:()=>Date},tally:{deleted:number;bytes:number}):SweepBudget=>({now:f.clock(),trigger:'periodic',available:()=>true,remaining:()=>1-tally.deleted,removed:n=>{tally.deleted++;tally.bytes+=n;},truncate:()=>{},report:()=>{},busy:()=>{}});
-it.skipIf(process.platform==='win32')('unlinks a symlink inside an abandoned runtime without touching its target',async()=>{
+const brainBudget=(f:{clock:()=>Date},tally:{deleted:number;bytes:number}):SweepBudget=>({now:f.clock(),trigger:'periodic',available:()=>true,remaining:()=>1-tally.deleted,removed:n=>{tally.deleted++;tally.bytes+=n;},truncate:()=>{},report:()=>{},busy:()=>{}});
+it.skipIf(process.platform==='win32')('unlinks a symlink inside an abandoned brain without touching its target',async()=>{
  const f=await fixture(),s=await f.scratch.create(),outside=testScratchRoot(),keep=path.join(outside,'keep');
- await fs.writeFile(keep,'protected');const link=path.join(s.runtimeDir,'link');await fs.symlink(outside,link);const linkBytes=(await fs.lstat(link)).size;
- f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
- const target=path.dirname(s.runtimeDir),tally={deleted:0,bytes:0},budget=runtimeBudget(f,tally);
- await f.registry.sweep('exec-runtime',budget);
- expect(tally.deleted).toBe(1);expect((runtimeReclaimedBytes.get(budget)??0)+tally.bytes).toBe(linkBytes);
+ await fs.writeFile(keep,'protected');const link=path.join(s.brainDir,'link');await fs.symlink(outside,link);const linkBytes=(await fs.lstat(link)).size;
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.brainDir),tally={deleted:0,bytes:0},budget=brainBudget(f,tally);
+ await f.registry.sweep('exec-brain',budget);
+ expect(tally.deleted).toBe(1);expect((brainReclaimedBytes.get(budget)??0)+tally.bytes).toBe(linkBytes);
  expect(await exists(target)).toBe(false);expect(await fs.readFile(keep,'utf8')).toBe('protected');
 });
 it('refuses whole-token removal when payload appears after the leaf walk, then removes it on retry',async()=>{
- const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.runtimeDir,'output'),'12345');
- f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
- const target=path.dirname(s.runtimeDir),late=path.join(target,'late');
+ const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.brainDir,'output'),'12345');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.brainDir),late=path.join(target,'late');
  const realOpendir=fs.opendir.bind(fs);let injected=false;
  const opendir=vi.spyOn(fs,'opendir').mockImplementation(async(directory,options)=>{
   const handle=await realOpendir(directory,options);
   if(directory!==target)return handle;
   // The payload lands after the token's final empty read, just before the capped whole-token removal.
   const read=handle.read.bind(handle);
-  handle.read=(async()=>{const entry=await read();if(entry===null&&!injected&&!await exists(s.runtimeDir)){injected=true;await fs.writeFile(late,'new payload');}return entry;}) as typeof handle.read;
+  handle.read=(async()=>{const entry=await read();if(entry===null&&!injected&&!await exists(s.brainDir)){injected=true;await fs.writeFile(late,'new payload');}return entry;}) as typeof handle.read;
   return handle;
  });
- const rm=vi.spyOn(fs,'rm'),tally={deleted:0,bytes:0},first=runtimeBudget(f,tally);
- await expect(f.registry.sweep('exec-runtime',first)).rejects.toThrow('retention_usage_scan_limit');
+ const rm=vi.spyOn(fs,'rm'),tally={deleted:0,bytes:0},first=brainBudget(f,tally);
+ await expect(f.registry.sweep('exec-brain',first)).rejects.toThrow('retention_usage_scan_limit');
  expect(injected).toBe(true);expect(rm.mock.calls.some(([file])=>file===target)).toBe(false);
- expect(runtimeReclaimedBytes.get(first)).toBe(5);expect(tally.deleted).toBe(0);
+ expect(brainReclaimedBytes.get(first)).toBe(5);expect(tally.deleted).toBe(0);
  expect(await fs.readFile(late,'utf8')).toBe('new payload');
  opendir.mockRestore();
- let retried=0;for(let pass=0;pass<3&&tally.deleted===0;pass++){const retry=runtimeBudget(f,tally);await f.registry.sweep('exec-runtime',retry);retried+=runtimeReclaimedBytes.get(retry)??0;}
+ let retried=0;for(let pass=0;pass<3&&tally.deleted===0;pass++){const retry=brainBudget(f,tally);await f.registry.sweep('exec-brain',retry);retried+=brainReclaimedBytes.get(retry)??0;}
  expect(tally.deleted).toBe(1);expect(retried+tally.bytes).toBe(Buffer.byteLength('new payload'));
  expect(await exists(target)).toBe(false);
 });
 it('keeps bytes already removed when a later unlink fails mid-pass, then completes on retry',async()=>{
  const f=await fixture(),s=await f.scratch.create();
- for(const name of ['one','two','three'])await fs.writeFile(path.join(s.runtimeDir,name),'12345');
- f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
- const target=path.dirname(s.runtimeDir);
+ for(const name of ['one','two','three'])await fs.writeFile(path.join(s.brainDir,name),'12345');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.brainDir);
  const realUnlink=fs.unlink.bind(fs);let calls=0;
- const unlink=vi.spyOn(fs,'unlink').mockImplementation(async file=>{if(String(file).startsWith(s.runtimeDir)&&++calls===2)throw Object.assign(new Error('busy'),{code:'EBUSY'});return realUnlink(file);});
- const tally={deleted:0,bytes:0},first=runtimeBudget(f,tally);
- await expect(f.registry.sweep('exec-runtime',first)).rejects.toThrow('busy');
- expect(runtimeReclaimedBytes.get(first)).toBe(5);expect(tally.deleted).toBe(0);
- expect(await fs.readdir(s.runtimeDir)).toHaveLength(2);
+ const unlink=vi.spyOn(fs,'unlink').mockImplementation(async file=>{if(String(file).startsWith(s.brainDir)&&++calls===2)throw Object.assign(new Error('busy'),{code:'EBUSY'});return realUnlink(file);});
+ const tally={deleted:0,bytes:0},first=brainBudget(f,tally);
+ await expect(f.registry.sweep('exec-brain',first)).rejects.toThrow('busy');
+ expect(brainReclaimedBytes.get(first)).toBe(5);expect(tally.deleted).toBe(0);
+ expect(await fs.readdir(s.brainDir)).toHaveLength(2);
  unlink.mockRestore();
- let retried=0;for(let pass=0;pass<3&&tally.deleted===0;pass++){const retry=runtimeBudget(f,tally);await f.registry.sweep('exec-runtime',retry);retried+=runtimeReclaimedBytes.get(retry)??0;}
+ let retried=0;for(let pass=0;pass<3&&tally.deleted===0;pass++){const retry=brainBudget(f,tally);await f.registry.sweep('exec-brain',retry);retried+=brainReclaimedBytes.get(retry)??0;}
  expect(tally.deleted).toBe(1);expect(5+retried+tally.bytes).toBe(15);
  expect(await exists(target)).toBe(false);
 });
-// The backlog alone exceeds the whole pass, so only the runtime share leaves home-temp its turn.
-it('a large expired runtime backlog leaves pass budget for home-temp in the same pass',async()=>{
+// The backlog alone exceeds the whole pass, so only the brain share leaves home-temp its turn.
+it('a large expired brain backlog leaves pass budget for home-temp in the same pass',async()=>{
  const {home,binding,directory}=await idleHome();
  const temp=path.join(directory,'.byok-memory-12345678-1234-1234-1234-123456789012.tmp');
  await fs.writeFile(temp,'{}');await old(temp);await binding.lease.release();
  const f=await fixture({home,limits}),s=await f.scratch.create();
  const backlog=limits.passInspections+limits.shares['reader-run'];
- await Promise.all(Array.from({length:backlog},(_,index)=>fs.writeFile(path.join(s.runtimeDir,`empty-${index}`),'')));
- f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
+ await Promise.all(Array.from({length:backlog},(_,index)=>fs.writeFile(path.join(s.brainDir,`empty-${index}`),'')));
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.brainDir),f.clock(),f.clock());f.advance(DAY);
  const report=await f.sweeper.runPass('periodic');
  expect(report.truncated).toBe(true);expect(await exists(temp)).toBe(false);
- expect((await fs.readdir(s.runtimeDir)).length).toBeGreaterThan(0);
+ expect((await fs.readdir(s.brainDir)).length).toBeGreaterThan(0);
  expect(f.failures).toEqual([]);
 });
 const ledgerHex=(c:string)=>c.repeat(64);
@@ -556,7 +556,7 @@ async function sessionLedgers(directory:string,files:Record<string,string>){
 const EXPIRED='2026-09-01T00:00:00Z',FRESH='2026-10-13T00:00:00Z';
 it('keeps a custom-task resume authority until the session-ledger TTL despite zero terminal-evidence TTL',async()=>{
  const {home,binding,directory}=await idleHome(),handoffs=new AgentSessionHandoffStore();
- const match={agentRef:{agentId:'agent',profileRevision:'1'},runtimeId:'custom-task',sessionRef:'custom-session',cwd:directory};
+ const match={agentRef:{agentId:'agent',profileRevision:'1'},brainId:'custom-task',sessionRef:'custom-session',cwd:directory};
  await handoffs.record({...match,taskId:'recorded-task',leaseId:binding.lease.leaseId});
  await binding.lease.release();
  const root=path.join(directory,'.byok','runtime-sessions'),[name]=await fs.readdir(root),file=path.join(root,name!);
@@ -572,7 +572,7 @@ it('keeps a custom-task resume authority until the session-ledger TTL despite ze
 });
 it('expires an unambiguous pi session ledger immediately with zero session TTL despite longer terminal TTL',async()=>{
  const {home,binding,directory}=await idleHome(),handoffs=new AgentSessionHandoffStore();
- const match={agentRef:{agentId:'agent',profileRevision:'1'},runtimeId:'pi',sessionRef:'ordinary-session',cwd:directory};
+ const match={agentRef:{agentId:'agent',profileRevision:'1'},brainId:'pi',sessionRef:'ordinary-session',cwd:directory};
  await handoffs.record({...match,taskId:'recorded-task',leaseId:binding.lease.leaseId});
  await binding.lease.release();
  const root=path.join(directory,'.byok','runtime-sessions'),[name]=await fs.readdir(root),file=path.join(root,name!);
@@ -584,13 +584,13 @@ it('expires an unambiguous pi session ledger immediately with zero session TTL d
  await expect(handoffs.requireMatch(match)).rejects.toThrow('does not exist on this device');
 });
 it.each([
- {runtimeId:'pi',sessionTtlMs:30*DAY,terminalTtlMs:0,expiresAfter:30*DAY},
- {runtimeId:'pi',sessionTtlMs:0,terminalTtlMs:30*DAY,expiresAfter:30*DAY},
- {runtimeId:'x'.repeat(59),sessionTtlMs:30*DAY,terminalTtlMs:0,expiresAfter:30*DAY},
- {runtimeId:'x'.repeat(60),sessionTtlMs:30*DAY,terminalTtlMs:0,expiresAfter:0},
-])('terminal evidence respects both possible TTLs only for ambiguous names: $runtimeId / $sessionTtlMs / $terminalTtlMs',async({runtimeId,sessionTtlMs,terminalTtlMs,expiresAfter})=>{
+ {brainId:'pi',sessionTtlMs:30*DAY,terminalTtlMs:0,expiresAfter:30*DAY},
+ {brainId:'pi',sessionTtlMs:0,terminalTtlMs:30*DAY,expiresAfter:30*DAY},
+ {brainId:'x'.repeat(59),sessionTtlMs:30*DAY,terminalTtlMs:0,expiresAfter:30*DAY},
+ {brainId:'x'.repeat(60),sessionTtlMs:30*DAY,terminalTtlMs:0,expiresAfter:0},
+])('terminal evidence respects both possible TTLs only for ambiguous names: $brainId / $sessionTtlMs / $terminalTtlMs',async({brainId,sessionTtlMs,terminalTtlMs,expiresAfter})=>{
  const {home,binding,directory}=await idleHome(),handoffs=new AgentSessionHandoffStore();
- await handoffs.recordTaskTerminal({agentRef:{agentId:'agent',profileRevision:'1'},runtimeId,taskId:'failed-task',cwd:directory,leaseId:binding.lease.leaseId,terminalReason:'start failed'});
+ await handoffs.recordTaskTerminal({agentRef:{agentId:'agent',profileRevision:'1'},brainId,taskId:'failed-task',cwd:directory,leaseId:binding.lease.leaseId,terminalReason:'start failed'});
  await binding.lease.release();
  const root=path.join(directory,'.byok','runtime-sessions'),[name]=await fs.readdir(root),file=path.join(root,name!);
  const f=await fixture({home,ttlMs:{'session-ledger':sessionTtlMs,'terminal-evidence':terminalTtlMs}});
@@ -799,14 +799,14 @@ it.each(['complete', 'cancel', 'start-failure', 'handoff-failure', 'busy', 'clos
  const {home,binding,directory}=await idleHome();
  const sessionRef='0192f0c4-0000-7000-8000-aaaaaaaaaaaa',dir=testScratchRoot(),file=path.join(dir,piSession('a'));
  const handoffs=new AgentSessionHandoffStore();
- const match={agentRef:binding.resolution.agentRef,sessionRef,runtimeId:'pi',home:directory,cwd:directory};
+ const match={agentRef:binding.resolution.agentRef,sessionRef,brainId:'pi',home:directory,cwd:directory};
  await handoffs.record({...match,taskId:'original',leaseId:binding.lease.leaseId});
  const ledgerDir=path.join(directory,'.byok','runtime-sessions'),ledger=path.join(ledgerDir,(await fs.readdir(ledgerDir))[0]!);
  await fs.writeFile(file,JSON.stringify({type:'session',id:sessionRef})+'\n');
  await stamp(file,EXPIRED);await stamp(ledger,EXPIRED);await binding.lease.release();
  // A different daemon/store owns the same session directory. No process-local
  // live map or original store's home lease can protect this sweep.
- const f=await fixture({piSessionDir:dir}),adapter=new StubRuntimeAdapter('pi'),sent:Envelope[]=[];
+ const f=await fixture({piSessionDir:dir}),adapter=new StubBrainAdapter('pi'),sent:Envelope[]=[];
  const prepare=adapter.prepare.bind(adapter);
  vi.spyOn(adapter,'prepare').mockImplementation(async input=>{
   const prepared=await prepare(input);if(prepared.kind!=='prepared')return prepared;
@@ -934,7 +934,7 @@ it('Pi BYOK session files expire by last write; other names, folders and symlink
  expect(usage(f,'pi-session-dir')).toMatchObject({protected:false,measured:true});
  // Without a Pi BYOK launcher the class is empty and measured, not an unknown Host scope.
  const g=await fixture();await g.sweeper.runPass('periodic');expect(usage(g,'pi-session-dir')).toMatchObject({measured:true,entries:0});
- expect(usage(g,'runtime-session-external')).toMatchObject({protected:true,measured:false});
+ expect(usage(g,'brain-session-external')).toMatchObject({protected:true,measured:false});
 });
 it('Pi session TTL defaults to 31 days and must outlive the session-ledger TTL by a day; terminal evidence defaults to 30 days',()=>{
  const store=testScratchRoot(),config=resolveStorageConfig(store);

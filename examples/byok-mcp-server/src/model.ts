@@ -3,8 +3,8 @@ import {
   type AgentRef,
   AgentRefSchema,
   type ExecutionTarget,
-  type RuntimeId,
-  RuntimeIdSchema,
+  type BrainId,
+  BrainIdSchema,
 } from '@byok-sdk/wire';
 
 export const SCOPES = ['tasks.dispatch', 'tasks.read', 'tasks.cancel', 'artifacts.read',
@@ -29,7 +29,7 @@ export interface KeySpec {
   label: string;
   scopes: readonly Scope[];
   deviceIds: readonly string[];
-  runtimes: readonly RuntimeId[];
+  brains: readonly BrainId[];
   agentRef?: Readonly<AgentRef>;
   quota?: Partial<Quota>;
 }
@@ -43,7 +43,7 @@ export interface KeyInfo extends Omit<KeySpec, 'quota'> {
 /** The ledger knows a caller by the object that `authenticate` returned, not by these fields. */
 export interface Caller extends KeyInfo {}
 export interface TaskArguments {
-  runtime: RuntimeId;
+  brain: BrainId;
   instruction: string;
   workspace?: string;
   toolsets?: readonly string[];
@@ -79,8 +79,8 @@ export function scope(value: unknown): Scope {
   return value as Scope;
 }
 export function agentScope(value: Scope): boolean { return value === 'tasks.dispatch' || value.startsWith('memory.') || value.startsWith('routines.'); }
-function runtime(value: unknown): RuntimeId {
-  const parsed = RuntimeIdSchema.safeParse(value);
+function brain(value: unknown): BrainId {
+  const parsed = BrainIdSchema.safeParse(value);
   if (!parsed.success) invalid();
   return parsed.data;
 }
@@ -96,7 +96,7 @@ export function snapshotJsonObject(value: unknown): Record<string, unknown> {
 
 export function keySpec(value: unknown): Omit<KeySpec, 'quota'> & { quota: Quota } {
   const input = snapshotJsonObject(value);
-  keys(input, ['label', 'scopes', 'deviceIds', 'runtimes', 'agentRef', 'quota'], ['label', 'scopes', 'deviceIds', 'runtimes']);
+  keys(input, ['label', 'scopes', 'deviceIds', 'brains', 'agentRef', 'quota'], ['label', 'scopes', 'deviceIds', 'brains']);
   const quota = { ...DEFAULT_QUOTA };
   if (input.quota !== undefined) {
     const proposed = object(input.quota);
@@ -111,27 +111,27 @@ export function keySpec(value: unknown): Omit<KeySpec, 'quota'> & { quota: Quota
   const scopes = list(input.scopes, scope, true);
   const parsedAgent = input.agentRef === undefined ? undefined : AgentRefSchema.safeParse(input.agentRef);
   if (parsedAgent && !parsedAgent.success || !parsedAgent && scopes.some(agentScope)) invalid();
-  return { label: text(input.label, 128), scopes, deviceIds: list(input.deviceIds, item => text(item)), runtimes: list(input.runtimes, runtime),
+  return { label: text(input.label, 128), scopes, deviceIds: list(input.deviceIds, item => text(item)), brains: list(input.brains, brain),
     ...(parsedAgent?.success ? { agentRef: parsedAgent.data } : {}), quota };
 }
 export function taskArguments(value: unknown): TaskArguments {
   const input = snapshotJsonObject(value);
-  keys(input, ['runtime', 'instruction', 'workspace', 'toolsets', 'resultSchema', 'clientRequestId'], ['runtime', 'instruction']);
+  keys(input, ['brain', 'instruction', 'workspace', 'toolsets', 'resultSchema', 'clientRequestId'], ['brain', 'instruction']);
   if (typeof input.instruction !== 'string' || !input.instruction.trim() || Buffer.byteLength(input.instruction) > MAX_INSTRUCTION_BYTES) invalid();
   const requestId = input.clientRequestId === undefined ? undefined : text(input.clientRequestId);
   if (requestId !== undefined && !/^[A-Za-z0-9._:-]{1,160}$/.test(requestId)) invalid();
   const workspace = input.workspace === undefined ? undefined : text(input.workspace);
   if (workspace !== undefined && (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/.test(workspace))) invalid();
-  return { runtime: runtime(input.runtime), instruction: input.instruction,
+  return { brain: brain(input.brain), instruction: input.instruction,
     ...(workspace === undefined ? {} : { workspace }),
     ...(input.toolsets === undefined ? {} : { toolsets: list(input.toolsets, item => text(item), true) }),
     ...(input.resultSchema === undefined ? {} : { resultSchema: object(input.resultSchema) as Record<string, Json> }),
     ...(requestId === undefined ? {} : { clientRequestId: requestId }) };
 }
 
-/** The offer target of a task argument `runtime`: the built-in runtime with the device's model. */
-export function runtimeTarget(runtimeId: RuntimeId): Extract<ExecutionTarget, { lane: 'harness' }> {
-  return { lane: 'harness', harnessId: runtimeId, selection: { mode: 'device-default' } };
+/** The offer target of a task argument `brain`: the built-in brain with the device's model. */
+export function brainTarget(brainId: BrainId): Extract<ExecutionTarget, { lane: 'harness' }> {
+  return { lane: 'harness', harnessId: brainId, selection: { mode: 'device-default' } };
 }
 
 /** Bounded, deterministic JSON. Reject lossy values before they become identity. */

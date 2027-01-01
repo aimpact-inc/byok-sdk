@@ -1,24 +1,24 @@
-import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
-import { preparedResultProjection } from '@byok-sdk/runtime/internal';
+import { BrainEnvironmentUnavailableError } from '@byok-sdk/platform';
+import { preparedResultProjection } from '@byok-sdk/brain/internal';
 import type { PreparedAgentMemoryMode } from '@byok-sdk/wire/internal';
 import { collidingMcpToolsetServerName } from '@byok-sdk/wire';
-import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { type PreparedAgentMemoryHelper, preparedMemoryProjection } from '@byok-sdk/runtime/internal';
+import { type PreparedAgentMemoryState } from '@byok-sdk/brain';
+import { type PreparedAgentMemoryHelper, preparedMemoryProjection } from '@byok-sdk/brain/internal';
 import { observePreparedMemory } from './observe-prepared-memory.js';
-import { type InputPreparationToolV1 } from '@byok-sdk/runtime';
-import { preparedToolBindingDigest, preparedToolSurfaceObservationDigest } from '@byok-sdk/runtime/internal';
-import { type McpStdioServerConfig } from '@byok-sdk/runtime';
-import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
-import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
+import { type InputPreparationToolV1 } from '@byok-sdk/brain';
+import { preparedToolBindingDigest, preparedToolSurfaceObservationDigest } from '@byok-sdk/brain/internal';
+import { type McpStdioServerConfig } from '@byok-sdk/brain';
+import { isMcpHttpServerConfig } from '@byok-sdk/brain/internal';
+import type { McpToolsetServerObservation } from '@byok-sdk/brain';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/brain/internal';
 import {
   type McpToolProjection,
   buildToolExecutorsFromObservation,
   projectMcpTools,
   qualifiedMcpToolName,
-} from '@byok-sdk/runtime/internal';
-import { InputPreparationCompileError } from '@byok-sdk/runtime/internal';
-import { McpAuthorityError } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { InputPreparationCompileError } from '@byok-sdk/brain/internal';
+import { McpAuthorityError } from '@byok-sdk/brain/internal';
 import { MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, probeMcpServer } from './mcp-tools-probe.js';
 import { recordProbedToolsets, type McpToolsetRegistry } from './toolset-registry.js';
 
@@ -130,8 +130,8 @@ export interface PreparedToolSurfaceInput {
   readonly terminalProjection?: import('@byok-sdk/wire').TerminalProjectionSelection;
   readonly agentMemory: PreparedAgentMemoryMode;
   readonly requiredToolsets: readonly string[];
-  /** The resolved native runtime identity string every fingerprint binds. */
-  readonly runtimeIdentity: string;
+  /** The resolved native brain identity string every fingerprint binds. */
+  readonly brainIdentity: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -144,14 +144,14 @@ export interface PreparedToolSurfaceDeps {
   readonly agentMemoryDescribe?: PreparedAgentMemoryHelper;
   readonly toolsetRegistry: Pick<McpToolsetRegistry, 'snapshot' | 'status' | 'recordObservedTools'>;
   /**
-   * The exact base environment a RUNTIME child of a task receives (the Pi
-   * adapter's `runtimeEnvironment()`) — never `process.env`. Resolved per
+   * The exact base environment a BRAIN child of a task receives (the Pi
+   * adapter's `brainEnvironment()`) — never `process.env`. Resolved per
    * call so an operator's reload is not shadowed by a value captured at
    * construction. Absent: this daemon has no Pi adapter to run a prepared
    * input, and every binding is refused.
    */
-  readonly runtimeEnv?: () => Promise<Readonly<Record<string, string>>>;
-  /** Projects the runtime environment for MCP probes, matching `RuntimeAdapter.projectMcpEnvironment`. */
+  readonly brainEnv?: () => Promise<Readonly<Record<string, string>>>;
+  /** Projects the brain environment for MCP probes, matching `BrainAdapter.projectMcpEnvironment`. */
   readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
   /** Test seam only, the same one `TaskRunnerDeps.mcpToolsetToolsProbe` is. */
   readonly probe?: typeof probeMcpServer;
@@ -259,15 +259,15 @@ export async function resolvePreparedToolBinding(
     })),
   });
 
-  if (deps.runtimeEnv === undefined) {
-    return refuse('unsupported_input', 'pi_runtime_unconfigured', 'this device has no Pi runtime adapter to run a prepared input');
+  if (deps.brainEnv === undefined) {
+    return refuse('unsupported_input', 'pi_brain_unconfigured', 'this device has no Pi brain adapter to run a prepared input');
   }
-  let runtimeEnv: Readonly<Record<string, string>>;
+  let brainEnv: Readonly<Record<string, string>>;
   try {
-    runtimeEnv = await deps.runtimeEnv();
+    brainEnv = await deps.brainEnv();
   } catch (error) {
-    if (!(error instanceof RuntimeEnvironmentUnavailableError)) throw error;
-    return refuse('toolsets_unobservable', 'runtime_environment_unavailable', error.message);
+    if (!(error instanceof BrainEnvironmentUnavailableError)) throw error;
+    return refuse('toolsets_unobservable', 'brain_environment_unavailable', error.message);
   }
   return Object.freeze({
     ok: true as const,
@@ -277,7 +277,7 @@ export async function resolvePreparedToolBinding(
       toolsetDefinitionRevisions: Object.freeze(toolsetDefinitionRevisions),
       servers: Object.freeze(resolved),
       toolBindingDigest,
-      launchEnv: deps.projectMcpEnvironment ? deps.projectMcpEnvironment(runtimeEnv) : Object.freeze({ ...runtimeEnv }),
+      launchEnv: deps.projectMcpEnvironment ? deps.projectMcpEnvironment(brainEnv) : Object.freeze({ ...brainEnv }),
     }),
   });
 }
@@ -352,7 +352,7 @@ export async function assemblePreparedToolSurface(
     agentMemory: input.agentMemory, memory,
     terminalProjection: input.terminalProjection,
     observation,
-    runtimeIdentity: input.runtimeIdentity,
+    brainIdentity: input.brainIdentity,
     toolsetDefinitionRevisions: binding.toolsetDefinitionRevisions,
   });
   if (!fingerprinted.ok) return fingerprinted;
@@ -382,8 +382,8 @@ export interface PreparedToolSurfaceFingerprintInput {
   readonly memory: PreparedAgentMemoryState | null;
   /** The live `tools/list` answer for exactly the projected servers. */
   readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
-  /** The resolved native runtime identity string every fingerprint binds. */
-  readonly runtimeIdentity: string;
+  /** The resolved native brain identity string every fingerprint binds. */
+  readonly brainIdentity: string;
   readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
 }
 
@@ -450,7 +450,7 @@ export async function fingerprintPreparedToolSurface(
       // no workspace to resolve Pi's own built-ins against, and the prepared
       // launch registers the same MCP-only set (`adapters/pi/prepared-tools.ts`).
       nativeTools: [],
-      runtimeIdentity: input.runtimeIdentity,
+      brainIdentity: input.brainIdentity,
     }));
   } catch (cause) {
     if (cause instanceof InputPreparationCompileError) {
@@ -459,12 +459,12 @@ export async function fingerprintPreparedToolSurface(
     return refuse('unsupported_input', 'tool_surface_unfingerprintable', errorMessage(cause));
   }
 
-  const memoryProjection = preparedMemoryProjection(input.agentMemory, input.memory, input.runtimeIdentity);
+  const memoryProjection = preparedMemoryProjection(input.agentMemory, input.memory, input.brainIdentity);
   for (const tool of memoryProjection.tools) {
     if (tools.some(existing => existing.name === tool.name)) return refuse('unsupported_input', 'tool_name_collision', 'memory tool name collision');
     tools.push(tool);
   }
-  const resultProjection = preparedResultProjection(input.terminalProjection, input.runtimeIdentity);
+  const resultProjection = preparedResultProjection(input.terminalProjection, input.brainIdentity);
   for (const tool of resultProjection.tools) {
     if (tools.some(existing => existing.name === tool.name)) return refuse('unsupported_input', 'tool_name_collision', 'result tool name collision');
     tools.push(tool);
@@ -472,7 +472,7 @@ export async function fingerprintPreparedToolSurface(
   toolExecutors = Object.freeze({...toolExecutors, ...memoryProjection.toolExecutors, ...resultProjection.toolExecutors});
   const observationDigest = preparedToolSurfaceObservationDigest({
     agentMemory: input.agentMemory, memory: input.memory,
-    runtimeIdentity: input.runtimeIdentity,
+    brainIdentity: input.brainIdentity,
     toolsetDefinitionRevisions: input.toolsetDefinitionRevisions,
     tools,
     toolExecutors,

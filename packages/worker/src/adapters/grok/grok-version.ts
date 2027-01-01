@@ -1,4 +1,4 @@
-import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import type { BrainVersionPolicy } from '@byok-sdk/brain';
 
 /**
  * Minimum Grok CLI version accepted by default (#2772). 1.0.112 matches OAR
@@ -8,8 +8,8 @@ import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
 export const MINIMUM_GROK_VERSION = '1.0.112';
 
 /** The adapter's default policy (#2772). A block is Host-only, so none is declared here. */
-export const GROK_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
+export const GROK_VERSION_POLICY: BrainVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_GROK_VERSION,
 });
 
-export { grokVersionToken } from '@byok-sdk/runtime/internal';
+export { grokVersionToken } from '@byok-sdk/brain/internal';

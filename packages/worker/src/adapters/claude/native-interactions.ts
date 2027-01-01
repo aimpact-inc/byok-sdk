@@ -5,9 +5,9 @@ import {
   type NativeInteractionOptions,
   type NativeInteractionResponse,
   type NativeQuestion,
-} from '@byok-sdk/runtime';
-import { NativeInteractionController } from '@byok-sdk/runtime/internal';
-import { snapshotPlainData } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { NativeInteractionController } from '@byok-sdk/brain/internal';
+import { snapshotPlainData } from '@byok-sdk/brain/internal';
 import type { ClaudeStreamMessage } from './projection.js';
 
 /** Questions only: the user's own rules and the consent to run without asking decide tool permission. */
@@ -102,7 +102,7 @@ export class ClaudeNativeInteractionBridge {
     }
   }
 
-  /** A runtime request no other bridge took; `respond` writes and records the reply. */
+  /** A brain request no other bridge took; `respond` writes and records the reply. */
   request(message: ClaudeStreamMessage, respond: (reply: Record<string, unknown>) => Promise<void>): void {
     if (this.ended) return;
     try { this.open(message, respond); }

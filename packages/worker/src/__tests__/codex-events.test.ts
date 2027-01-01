@@ -1,13 +1,13 @@
-import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
-import { classifyToolCall } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
+import { classifyToolCall } from '@byok-sdk/brain/internal';
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { AgentEventSchema } from '../../../wire/src/agent-event.js';
 import { AgentEgressController } from '../../../device/src/daemon/agent-egress-controller.js';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import { CodexProjection, type CodexRecord } from '../adapters/codex/projection';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 function createTestStream(rootSessionId: string) {
   let seq = 0;
@@ -225,7 +225,7 @@ describe('required Codex native projection', () => {
         s.feed('item/started', {
           item: { type: 'commandExecution', id, command: 'x' },
         }),
-      ).toThrow(RuntimeExecutionFailure);
+      ).toThrow(BrainExecutionFailure);
     },
   );
   it('projects single-frame npm OAR records once per seq without duplicating replayed records', () => {
@@ -409,7 +409,7 @@ describe('required Codex native projection', () => {
     });
     expect(s.output).toEqual([{ type: 'error', message: 'provider failure' }]);
   });
-  it('interrupted items close explicitly without pretending runtime success', () => {
+  it('interrupted items close explicitly without pretending brain success', () => {
     const s = setup();
     s.feed('item/started', {
       item: { type: 'commandExecution', id: 'c', command: 'sleep' },
@@ -437,7 +437,7 @@ describe('required Codex native projection', () => {
     };
     expect(() => kernel.frame(body)).not.toThrow();
     expect(failures).toHaveLength(1);
-    expect(failures[0]).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failures[0]).toBeInstanceOf(BrainExecutionFailure);
     expect(kernel.records()).toHaveLength(1);
   });
 });

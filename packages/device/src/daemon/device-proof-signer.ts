@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isTenantId, tenantId } from '@byok-sdk/kernel';
 import { type DeviceProofClaims, type ProofEnvelope, deviceProof } from '@byok-sdk/wire';
-import { snapshotPlainData } from '@byok-sdk/runtime/internal';
+import { snapshotPlainData } from '@byok-sdk/brain/internal';
 import { importPrivateKeyPem } from './device-keys.js';
 import type { AuthManager } from './auth-manager.js';
 import { readDeviceCredentialConfig } from './device-credential-provider.js';

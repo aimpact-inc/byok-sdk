@@ -1,31 +1,31 @@
 import { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
 import { isAbsolute } from 'node:path';
-import type { Runtime, RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+import type { Brain, BrainEnvironmentPolicy } from '@byok-sdk/brain';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import { foldNameAliases } from '@byok-sdk/platform/internal';
 import {
   type CodexSandboxSetting,
   DaemonConfigInvalidError,
   type DaemonConfigIssue,
-  type DaemonPiRuntimeConfig,
-  type DaemonRuntimesConfig,
+  type DaemonPiBrainConfig,
+  type DaemonBrainsConfig,
   type PiByokLauncherConfig,
-  type PiRuntimeConfig,
-  type RuntimeAdaptersRuntimes,
+  type PiBrainConfig,
+  type BrainAdaptersBrains,
   assertCodexSandboxSetting,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
-  DEFAULT_RUNTIME_IDS,
+  DEFAULT_BRAIN_IDS,
   PI_PACKAGE_DIR_ENV,
-  SDK_BUILT_RUNTIME_IDS,
-  type SdkBuiltRuntimeId,
-  assertRuntimeEnvironmentPolicies,
+  SDK_BUILT_BRAIN_IDS,
+  type SdkBuiltBrainId,
+  assertBrainEnvironmentPolicies,
   resolvePiByokLauncherWith,
-  runtimeEnvironmentFor,
-  runtimeEnvironmentPolicyIssues,
+  brainEnvironmentFor,
+  brainEnvironmentPolicyIssues,
   sandboxHint,
   versionPolicyConfigIssuesFor,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { PiAdapter } from './pi/pi-adapter.js';
 import { ClaudeAdapter } from './claude/claude-adapter.js';
 import { CodexAdapter } from './codex/codex-adapter.js';
@@ -34,49 +34,49 @@ import { DshAdapter, type DshAdapterOptions } from './dsh/dsh-adapter.js';
 import { AgyAdapter, type AgyAdapterOptions } from './antigravity/agy-adapter.js';
 
 export {
-  type DaemonPiRuntimeConfig,
-  type DaemonRuntimesConfig,
-  type PiRuntimeConfig,
-  type RuntimeAdaptersRuntimes,
-} from '@byok-sdk/runtime';
+  type DaemonPiBrainConfig,
+  type DaemonBrainsConfig,
+  type PiBrainConfig,
+  type BrainAdaptersBrains,
+} from '@byok-sdk/brain';
 export {
-  DEFAULT_RUNTIME_IDS,
-  assertRuntimeEnvironmentPolicies,
-  runtimeEnvironmentFor,
-  runtimeEnvironmentPolicyIssues,
-} from '@byok-sdk/runtime/internal';
+  DEFAULT_BRAIN_IDS,
+  assertBrainEnvironmentPolicies,
+  brainEnvironmentFor,
+  brainEnvironmentPolicyIssues,
+} from '@byok-sdk/brain/internal';
 
 /**
- * The input of {@link createRuntimeAdapters}: the `DaemonConfig` keys that
+ * The input of {@link createBrainAdapters}: the `DaemonConfig` keys that
  * configure the SDK-built adapters, with the same meaning. The durable Pi
- * lane (`DaemonConfig.runtimes.pi.durableLane`) needs the daemon's journal,
+ * lane (`DaemonConfig.brains.pi.durableLane`) needs the daemon's journal,
  * so only the daemon builds it.
  */
-export interface RuntimeAdaptersConfig {
+export interface BrainAdaptersConfig {
   /** SDK install root for the explicitly managed CLI copies. */
-  runtimeInstallRoot?: string;
+  brainInstallRoot?: string;
   /** Absolute native asset root of every built adapter. */
   nativeAssetRoot?: string;
   /** Re-enter the product's single-file/SEA executable for SDK helpers and every Pi launch. */
   sdkHelperHost?: SdkHelperHostConfig;
-  /** Runtimes to build: unset = pi, claude, codex and agy (`DEFAULT_RUNTIME_IDS`); set = exactly the listed ids (unknown ids ignored). The other custom harnesses, such as `grok` or `opencode`, are built only when listed. */
-  runtimeAllowlist?: string[];
-  runtimes?: RuntimeAdaptersRuntimes;
-  /** The environment a built runtime gives its children (#1095) when `runtimes.<id>.runtimeEnvironment` is unset; Pi's policy must not pass `PI_PACKAGE_DIR`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084). */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  /** Brains to build: unset = pi, claude, codex and agy (`DEFAULT_BRAIN_IDS`); set = exactly the listed ids (unknown ids ignored). The other custom harnesses, such as `grok` or `opencode`, are built only when listed. */
+  brainAllowlist?: string[];
+  brains?: BrainAdaptersBrains;
+  /** The environment a built brain gives its children (#1095) when `brains.<id>.brainEnvironment` is unset; Pi's policy must not pass `PI_PACKAGE_DIR`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084). */
+  brainEnvironment?: BrainEnvironmentPolicy;
   /** Separate-process Pi BYOK credential boundary. */
   piByokLauncher?: PiByokLauncherConfig;
   /** Codex sandbox of the built Codex adapter. Default: `CodexAdapterOptions.sandbox`. */
   codexSandbox?: CodexSandboxSetting;
 }
 
-/** The daemon's form of {@link RuntimeAdaptersConfig}: it also admits the durable Pi lane. */
-export interface DaemonRuntimeAdaptersConfig extends RuntimeAdaptersConfig {
-  runtimes?: DaemonRuntimesConfig;
+/** The daemon's form of {@link BrainAdaptersConfig}: it also admits the durable Pi lane. */
+export interface DaemonBrainAdaptersConfig extends BrainAdaptersConfig {
+  brains?: DaemonBrainsConfig;
 }
 
-/** The enumerated runtime options and their admitted values. */
-const RUNTIME_OPTION_VALUES: Readonly<Record<keyof RuntimeAdaptersRuntimes, Readonly<Record<string, readonly string[]>>>> = {
+/** The enumerated brain options and their admitted values. */
+const BRAIN_OPTION_VALUES: Readonly<Record<keyof BrainAdaptersBrains, Readonly<Record<string, readonly string[]>>>> = {
   pi: { agentUserContext: ['excluded', 'inherit'] },
   claude: { agentUserContext: ['excluded', 'inherit'], agentSessionPersistence: ['disabled', 'enabled'] },
   codex: { agentUserMcpServers: ['excluded', 'inherit'], agentUserContext: ['excluded', 'inherit'] },
@@ -87,45 +87,45 @@ const RUNTIME_OPTION_VALUES: Readonly<Record<keyof RuntimeAdaptersRuntimes, Read
 };
 
 /**
- * Builds Rust-aligned {@link Runtime} instances for the same configuration as
+ * Builds Rust-aligned {@link Brain} instances for the same configuration as
  * the daemon. Throws a `TypeError` for an invalid `codexSandbox` or
- * `runtimeEnvironment`, and `DaemonConfigInvalidError` for any other invalid
- * value, including `runtimes.pi.durableLane`.
+ * `brainEnvironment`, and `DaemonConfigInvalidError` for any other invalid
+ * value, including `brains.pi.durableLane`.
  */
-export function createRuntimes(config: RuntimeAdaptersConfig): Runtime[] {
+export function createBrains(config: BrainAdaptersConfig): Brain[] {
   if (config.codexSandbox !== undefined) assertCodexSandboxSetting(config.codexSandbox, 'DaemonConfig.codexSandbox');
-  assertRuntimeEnvironmentPolicies(config);
-  const issues = runtimeAdaptersConfigIssues(config);
+  assertBrainEnvironmentPolicies(config);
+  const issues = brainAdaptersConfigIssues(config);
   if (issues.length > 0) throw new DaemonConfigInvalidError(issues);
-  return buildRuntimes(config, resolvePiByokLauncher(config));
+  return buildBrains(config, resolvePiByokLauncher(config));
 }
 
 /** Validates `piByokLauncher` and folds its `sessionDir`; the daemon and its retention build Pi from this one value. */
-export function resolvePiByokLauncher(config: Pick<RuntimeAdaptersConfig, 'piByokLauncher'>): PiByokLauncherConfig | undefined {
+export function resolvePiByokLauncher(config: Pick<BrainAdaptersConfig, 'piByokLauncher'>): PiByokLauncherConfig | undefined {
   return resolvePiByokLauncherWith(config, foldNameAliases);
 }
 
-/** Builds Rust-aligned {@link Runtime} instances from a validated `DaemonConfig`. */
-export function buildRuntimes(config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Runtime[] {
-  const issues = [...piRuntimeConfigIssues(config), ...providerKeyResolverIssues(config.runtimes)];
-  if (config.runtimeInstallRoot !== undefined && !(typeof config.runtimeInstallRoot === 'string' && isAbsolute(config.runtimeInstallRoot))) {
-    issues.push(invalid('runtimeInstallRoot', 'DaemonConfig.runtimeInstallRoot must be an absolute path'));
+/** Builds Rust-aligned {@link Brain} instances from a validated `DaemonConfig`. */
+export function buildBrains(config: DaemonBrainAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Brain[] {
+  const issues = [...piBrainConfigIssues(config), ...providerKeyResolverIssues(config.brains)];
+  if (config.brainInstallRoot !== undefined && !(typeof config.brainInstallRoot === 'string' && isAbsolute(config.brainInstallRoot))) {
+    issues.push(invalid('brainInstallRoot', 'DaemonConfig.brainInstallRoot must be an absolute path'));
   }
   if (issues.length > 0) throw new DaemonConfigInvalidError(issues);
-  const ids = config.runtimeAllowlist
-    ? SDK_BUILT_RUNTIME_IDS.filter((id) => config.runtimeAllowlist?.includes(id))
-    : DEFAULT_RUNTIME_IDS;
-  return ids.map((id) => buildRuntime(id, config, piByokLauncher));
+  const ids = config.brainAllowlist
+    ? SDK_BUILT_BRAIN_IDS.filter((id) => config.brainAllowlist?.includes(id))
+    : DEFAULT_BRAIN_IDS;
+  return ids.map((id) => buildBrain(id, config, piByokLauncher));
 }
 
-function buildRuntime(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Runtime {
-  const policy = runtimeEnvironmentFor(id, config);
-  const environment = policy === undefined ? {} : { runtimeEnvironment: policy };
+function buildBrain(id: SdkBuiltBrainId, config: DaemonBrainAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): Brain {
+  const policy = brainEnvironmentFor(id, config);
+  const environment = policy === undefined ? {} : { brainEnvironment: policy };
   // An unset option keeps the adapter default.
-  const pi = config.runtimes?.pi;
-  const claude = config.runtimes?.claude;
-  const codex = config.runtimes?.codex;
-  const grok = config.runtimes?.grok;
+  const pi = config.brains?.pi;
+  const claude = config.brains?.claude;
+  const codex = config.brains?.codex;
+  const grok = config.brains?.grok;
   switch (id) {
     case 'pi':
       return new PiAdapter({
@@ -138,7 +138,7 @@ function buildRuntime(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig
       });
     case 'claude':
       return new ClaudeAdapter({
-        nativeAssetRoot: config.nativeAssetRoot, runtimeInstallRoot: config.runtimeInstallRoot, ...environment,
+        nativeAssetRoot: config.nativeAssetRoot, brainInstallRoot: config.brainInstallRoot, ...environment,
         ...(claude?.agentUserContext === undefined ? {} : { agentUserContext: claude.agentUserContext }),
         ...(claude?.agentSessionPersistence === undefined ? {} : { agentSessionPersistence: claude.agentSessionPersistence }),
         ...(claude?.versionPolicy === undefined ? {} : { versionPolicy: claude.versionPolicy }),
@@ -146,7 +146,7 @@ function buildRuntime(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig
       });
     case 'codex':
       return new CodexAdapter({
-        nativeAssetRoot: config.nativeAssetRoot, runtimeInstallRoot: config.runtimeInstallRoot, ...environment,
+        nativeAssetRoot: config.nativeAssetRoot, brainInstallRoot: config.brainInstallRoot, ...environment,
         ...(config.codexSandbox === undefined ? {} : { sandbox: config.codexSandbox }),
         ...(codex?.agentUserMcpServers === undefined ? {} : { agentUserMcpServers: codex.agentUserMcpServers }),
         ...(codex?.agentUserContext === undefined ? {} : { agentUserContext: codex.agentUserContext }),
@@ -165,14 +165,14 @@ function buildRuntime(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig
     case 'agy':
       return buildAgyAdapter(config, environment);
     case 'opencode': {
-      const options = config.runtimes?.opencode ?? {};
+      const options = config.brains?.opencode ?? {};
       try {
-        return new OpenCodeAdapter({ models: options.models, runtimeInstallRoot: config.runtimeInstallRoot, ...environment,
+        return new OpenCodeAdapter({ models: options.models, brainInstallRoot: config.brainInstallRoot, ...environment,
           ...(options.executable === undefined ? {} : { resolveBin: () => ({ command: options.executable!, source: 'env' as const }) }),
           ...(options.versionPolicy === undefined ? {} : { versionPolicy: options.versionPolicy }),
         });
       } catch (error) {
-        if (error instanceof TypeError) throw new DaemonConfigInvalidError([invalid('runtimes.opencode', error.message)]);
+        if (error instanceof TypeError) throw new DaemonConfigInvalidError([invalid('brains.opencode', error.message)]);
         throw error;
       }
     }
@@ -183,19 +183,19 @@ function buildRuntime(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig
  * The `DshAdapter` constructor is the one authority on `home`, `model` and
  * `sandbox`; the daemon reports what it refuses as a config issue.
  */
-function buildDshAdapter(config: DaemonRuntimeAdaptersConfig, environment: Pick<DshAdapterOptions, 'runtimeEnvironment'>): DshAdapter {
-  const dsh = config.runtimes?.dsh;
+function buildDshAdapter(config: DaemonBrainAdaptersConfig, environment: Pick<DshAdapterOptions, 'brainEnvironment'>): DshAdapter {
+  const dsh = config.brains?.dsh;
   if (dsh === undefined) {
-    throw new DaemonConfigInvalidError([{ code: 'missing_required', path: 'runtimes.dsh', message: 'DaemonConfig.runtimes.dsh is required when runtimeAllowlist lists dsh' }]);
+    throw new DaemonConfigInvalidError([{ code: 'missing_required', path: 'brains.dsh', message: 'DaemonConfig.brains.dsh is required when brainAllowlist lists dsh' }]);
   }
   try {
     return new DshAdapter({
-      home: dsh.home, model: dsh.model, resolveKey: dsh.resolveKey, nativeAssetRoot: config.nativeAssetRoot, runtimeInstallRoot: config.runtimeInstallRoot, ...environment,
+      home: dsh.home, model: dsh.model, resolveKey: dsh.resolveKey, nativeAssetRoot: config.nativeAssetRoot, brainInstallRoot: config.brainInstallRoot, ...environment,
       ...(dsh.sandbox === undefined ? {} : { sandbox: dsh.sandbox }),
       ...(dsh.versionPolicy === undefined ? {} : { versionPolicy: dsh.versionPolicy }),
     });
   } catch (error) {
-    if (error instanceof TypeError) throw new DaemonConfigInvalidError([invalid('runtimes.dsh', `DaemonConfig.runtimes.dsh is invalid: ${error.message}`)]);
+    if (error instanceof TypeError) throw new DaemonConfigInvalidError([invalid('brains.dsh', `DaemonConfig.brains.dsh is invalid: ${error.message}`)]);
     throw error;
   }
 }
@@ -205,8 +205,8 @@ function buildDshAdapter(config: DaemonRuntimeAdaptersConfig, environment: Pick<
  * and `model`; without `home` and `resolveKey` it runs agy on the user's own
  * Google sign-in.
  */
-function buildAgyAdapter(config: DaemonRuntimeAdaptersConfig, environment: Pick<AgyAdapterOptions, 'runtimeEnvironment'>): AgyAdapter {
-  const agy = config.runtimes?.agy ?? {};
+function buildAgyAdapter(config: DaemonBrainAdaptersConfig, environment: Pick<AgyAdapterOptions, 'brainEnvironment'>): AgyAdapter {
+  const agy = config.brains?.agy ?? {};
   try {
     return new AgyAdapter({
       nativeAssetRoot: config.nativeAssetRoot, ...environment,
@@ -216,36 +216,36 @@ function buildAgyAdapter(config: DaemonRuntimeAdaptersConfig, environment: Pick<
       ...(agy.versionPolicy === undefined ? {} : { versionPolicy: agy.versionPolicy }),
     });
   } catch (error) {
-    if (error instanceof TypeError) throw new DaemonConfigInvalidError([invalid('runtimes.agy', `DaemonConfig.runtimes.agy is invalid: ${error.message}`)]);
+    if (error instanceof TypeError) throw new DaemonConfigInvalidError([invalid('brains.agy', `DaemonConfig.brains.agy is invalid: ${error.message}`)]);
     throw error;
   }
 }
 
 /**
- * `runtimes.pi.packageDir` is the one Pi asset root: absolute, and never also
+ * `brains.pi.packageDir` is the one Pi asset root: absolute, and never also
  */
-function piRuntimeConfigIssues(config: DaemonRuntimeAdaptersConfig): DaemonConfigIssue[] {
+function piBrainConfigIssues(config: DaemonBrainAdaptersConfig): DaemonConfigIssue[] {
   const issues: DaemonConfigIssue[] = [];
-  const packageDir = config.runtimes?.pi?.packageDir;
+  const packageDir = config.brains?.pi?.packageDir;
   if (packageDir !== undefined && !(typeof packageDir === 'string' && isAbsolute(packageDir))) {
-    issues.push(invalid('runtimes.pi.packageDir', 'DaemonConfig.runtimes.pi.packageDir must be an absolute path'));
+    issues.push(invalid('brains.pi.packageDir', 'DaemonConfig.brains.pi.packageDir must be an absolute path'));
   }
-  const path = config.runtimes?.pi?.runtimeEnvironment === undefined ? 'runtimeEnvironment.pass' : 'runtimes.pi.runtimeEnvironment.pass';
-  if (runtimeEnvironmentFor('pi', config)?.pass?.some((name) => name.toUpperCase() === PI_PACKAGE_DIR_ENV) === true) {
-    issues.push(invalid(path, `DaemonConfig.${path} must not name ${PI_PACKAGE_DIR_ENV}; set runtimes.pi.packageDir, the only source of the Pi asset root`));
+  const path = config.brains?.pi?.brainEnvironment === undefined ? 'brainEnvironment.pass' : 'brains.pi.brainEnvironment.pass';
+  if (brainEnvironmentFor('pi', config)?.pass?.some((name) => name.toUpperCase() === PI_PACKAGE_DIR_ENV) === true) {
+    issues.push(invalid(path, `DaemonConfig.${path} must not name ${PI_PACKAGE_DIR_ENV}; set brains.pi.packageDir, the only source of the Pi asset root`));
   }
   return issues;
 }
 
 /** The JSON types and literals of the factory keys, which `createDaemon` checks with the DaemonConfig schema. */
-function runtimeAdaptersConfigIssues(config: RuntimeAdaptersConfig): DaemonConfigIssue[] {
+function brainAdaptersConfigIssues(config: BrainAdaptersConfig): DaemonConfigIssue[] {
   const issues: DaemonConfigIssue[] = [];
   const expect = (ok: boolean, path: string, expected: string): void => {
     if (!ok) issues.push(invalid(path, `DaemonConfig.${path} must be ${expected}`));
   };
   const optional = (value: unknown, ok: (value: unknown) => boolean): boolean => value === undefined || ok(value);
   expect(optional(config.nativeAssetRoot, isString), 'nativeAssetRoot', 'a string');
-  expect(optional(config.runtimeAllowlist, isStringArray), 'runtimeAllowlist', 'an array of strings');
+  expect(optional(config.brainAllowlist, isStringArray), 'brainAllowlist', 'an array of strings');
   const host: unknown = config.sdkHelperHost;
   expect(optional(host, (value) => isObject(value) && value.mode === 'self-executable'
     && optional(value.executable, isString) && optional(value.entry, isString)), 'sdkHelperHost', 'an object with mode "self-executable" and string executable and entry');
@@ -253,59 +253,59 @@ function runtimeAdaptersConfigIssues(config: RuntimeAdaptersConfig): DaemonConfi
   expect(optional(launcher, (value) => isObject(value) && isString(value.command) && isString(value.profileDbPath) && isString(value.sessionDir)
     && optional(value.args, isStringArray) && optional(value.macosKeychainPath, isString) && optional(value.secretServicePrefix, isString)),
   'piByokLauncher', 'an object with string command, profileDbPath and sessionDir');
-  const runtimes: unknown = config.runtimes;
-  if (!optional(runtimes, isObject)) {
-    expect(false, 'runtimes', 'an object');
-  } else if (runtimes !== undefined) {
-    const record = runtimes as Record<string, unknown>;
-    for (const [id, options] of Object.entries(RUNTIME_OPTION_VALUES)) {
-      const runtime = record[id];
-      if (!optional(runtime, isObject)) {
-        expect(false, `runtimes.${id}`, 'an object');
+  const brains: unknown = config.brains;
+  if (!optional(brains, isObject)) {
+    expect(false, 'brains', 'an object');
+  } else if (brains !== undefined) {
+    const record = brains as Record<string, unknown>;
+    for (const [id, options] of Object.entries(BRAIN_OPTION_VALUES)) {
+      const brain = record[id];
+      if (!optional(brain, isObject)) {
+        expect(false, `brains.${id}`, 'an object');
         continue;
       }
       for (const [option, values] of Object.entries(options)) {
-        const value = (runtime as Record<string, unknown> | undefined)?.[option];
-        expect(optional(value, (candidate) => values.includes(candidate as string)), `runtimes.${id}.${option}`, `one of ${values.map((name) => JSON.stringify(name)).join(', ')}${sandboxHint(value)}`);
+        const value = (brain as Record<string, unknown> | undefined)?.[option];
+        expect(optional(value, (candidate) => values.includes(candidate as string)), `brains.${id}.${option}`, `one of ${values.map((name) => JSON.stringify(name)).join(', ')}${sandboxHint(value)}`);
       }
     }
     const dsh = record.dsh;
     if (isObject(dsh)) {
-      expect(isString(dsh.home), 'runtimes.dsh.home', 'a string');
-      expect(isObject(dsh.model), 'runtimes.dsh.model', 'an object');
+      expect(isString(dsh.home), 'brains.dsh.home', 'a string');
+      expect(isObject(dsh.model), 'brains.dsh.model', 'an object');
     }
     const opencode = record.opencode;
     if (isObject(opencode)) {
       if (opencode.models !== undefined && !isStringArray(opencode.models)) {
-        issues.push(invalid('runtimes.opencode.models', 'DaemonConfig.runtimes.opencode.models must be an array of strings'));
+        issues.push(invalid('brains.opencode.models', 'DaemonConfig.brains.opencode.models must be an array of strings'));
       }
-      expect(optional(opencode.executable, isString), 'runtimes.opencode.executable', 'a string');
+      expect(optional(opencode.executable, isString), 'brains.opencode.executable', 'a string');
     }
     const agy = record.agy;
     if (isObject(agy)) {
-      expect(optional(agy.home, isString), 'runtimes.agy.home', 'a string');
-      expect(optional(agy.model, isString), 'runtimes.agy.model', 'a string');
+      expect(optional(agy.home, isString), 'brains.agy.home', 'a string');
+      expect(optional(agy.model, isString), 'brains.agy.model', 'a string');
     }
     const pi = record.pi as Record<string, unknown> | undefined;
     if (isObject(pi) && Object.hasOwn(pi, 'durableLane')) {
-      issues.push(invalid('runtimes.pi.durableLane', 'DaemonConfig.runtimes.pi.durableLane needs the daemon journal, so only the SDK daemon builds the durable Pi lane; createRuntimeAdapters does not accept it'));
+      issues.push(invalid('brains.pi.durableLane', 'DaemonConfig.brains.pi.durableLane needs the daemon journal, so only the SDK daemon builds the durable Pi lane; createBrainAdapters does not accept it'));
     }
-    issues.push(...versionPolicyConfigIssuesFor(config, SDK_BUILT_RUNTIME_IDS));
+    issues.push(...versionPolicyConfigIssuesFor(config, SDK_BUILT_BRAIN_IDS));
   }
-  issues.push(...piRuntimeConfigIssues(config));
+  issues.push(...piBrainConfigIssues(config));
   return issues;
 }
 
 /** The key resolvers JSON cannot carry. agy's is required only with its `home`: without both, agy runs on the user's own Google sign-in. */
-function providerKeyResolverIssues(runtimes: RuntimeAdaptersRuntimes | undefined): DaemonConfigIssue[] {
+function providerKeyResolverIssues(brains: BrainAdaptersBrains | undefined): DaemonConfigIssue[] {
   const issues: DaemonConfigIssue[] = [];
   for (const id of ['dsh', 'agy'] as const) {
-    const runtime = runtimes?.[id];
-    if (runtime === undefined) continue;
-    if (!isObject(runtime)) {
-      issues.push(invalid(`runtimes.${id}`, `DaemonConfig.runtimes.${id} must be an object`));
-    } else if ((id === 'dsh' || runtime.home !== undefined || runtime.resolveKey !== undefined) && typeof runtime.resolveKey !== 'function') {
-      issues.push(invalid(`runtimes.${id}.resolveKey`, `DaemonConfig.runtimes.${id}.resolveKey must be a function`));
+    const brain = brains?.[id];
+    if (brain === undefined) continue;
+    if (!isObject(brain)) {
+      issues.push(invalid(`brains.${id}`, `DaemonConfig.brains.${id} must be an object`));
+    } else if ((id === 'dsh' || brain.home !== undefined || brain.resolveKey !== undefined) && typeof brain.resolveKey !== 'function') {
+      issues.push(invalid(`brains.${id}.resolveKey`, `DaemonConfig.brains.${id}.resolveKey must be a function`));
     }
   }
   return issues;

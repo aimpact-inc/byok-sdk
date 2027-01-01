@@ -492,6 +492,8 @@ describe('what a read costs', () => {
     const lives = async (from: number, to: number) => {
       const routines = new Routines(stage.turns.bots);
       for (let number = from; number < to; number += 1) {
+        // Keep each batch in its own rate window while measuring reads over a growing history.
+        stage.clock.advance(MINUTE_MS);
         await open(`t${number}`);
         await talk(`t${number}`, 'done');
         await stage.commands({ kind: 'close_thread', thread: threadId(`t${number}`) });

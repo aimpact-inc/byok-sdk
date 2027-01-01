@@ -4,7 +4,7 @@ import type {
   HarnessInfo,
   MessagesSendRequestSchema,
   MessagesSendResponse,
-  RuntimeUnavailableEntry,
+  BrainUnavailableEntry,
 } from '@byok-sdk/wire';
 import type { z } from 'zod';
 import {
@@ -61,7 +61,7 @@ export interface Introduction {
   readonly capabilities: readonly string[];
   readonly clientVersion?: string;
   readonly harnesses: readonly HarnessInfo[];
-  readonly runtimeUnavailable?: readonly RuntimeUnavailableEntry[];
+  readonly brainUnavailable?: readonly BrainUnavailableEntry[];
   readonly configuredToolsets?: readonly string[];
 }
 
@@ -75,7 +75,7 @@ export function createIntroduction(
 ): Introduction {
   const capabilities = (options.capabilities ?? CAPABILITIES).filter((c) => c !== SEALED_CAPABILITY);
   const harnesses: HarnessInfo[] = [];
-  const runtimeUnavailable: RuntimeUnavailableEntry[] = [];
+  const brainUnavailable: BrainUnavailableEntry[] = [];
   for (const entry of scan.entries) {
     if (entry.found !== undefined) {
       harnesses.push({
@@ -97,7 +97,7 @@ export function createIntroduction(
         },
       });
     } else if (entry.unavailable !== undefined) {
-      runtimeUnavailable.push({
+      brainUnavailable.push({
         id: entry.id,
         cause: entry.unavailable === 'too_old'
           ? 'version_too_old'
@@ -110,14 +110,14 @@ export function createIntroduction(
                 : 'unrecognized',
         retryable: entry.unavailable === 'timed_out',
         ...(entry.reason === undefined ? {} : { reason: entry.reason }),
-      } as RuntimeUnavailableEntry);
+      } as BrainUnavailableEntry);
     }
   }
   return {
     capabilities,
     ...(clientVersion === undefined ? {} : { clientVersion }),
     harnesses,
-    ...(runtimeUnavailable.length === 0 ? {} : { runtimeUnavailable }),
+    ...(brainUnavailable.length === 0 ? {} : { brainUnavailable }),
     ...(options.configuredToolsets === undefined ? {} : { configuredToolsets: options.configuredToolsets }),
   };
 }

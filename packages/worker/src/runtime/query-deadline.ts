@@ -1,1 +1,1 @@
-export { type OwnQueryProcess, assertQueryTimeout, withQueryDeadline } from '@byok-sdk/runtime/internal';
+export { type OwnQueryProcess, assertQueryTimeout, withQueryDeadline } from '@byok-sdk/brain/internal';

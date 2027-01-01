@@ -118,7 +118,7 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
     const session: AgentContentSessionIdentity = Object.freeze({
       agentRef: payload.agentRef,
       sessionRef: payload.sessionRef,
-      runtimeId: payload.runtime,
+      brainId: payload.brain,
       cwd: payload.cwd,
     });
     const canonicalHome = (await agentHomeManager.layout.resolve(payload.agentRef)).canonicalHome;
@@ -132,9 +132,9 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
       agentHomeLayout: agentHomeManager.layout,
       policies,
       capabilities,
-      ...(config.agentEgress.contentRead?.runtimeAllowlistedRoots === undefined
+      ...(config.agentEgress.contentRead?.brainAllowlistedRoots === undefined
         ? {}
-        : { runtimeAllowlistedRoots: config.agentEgress.contentRead.runtimeAllowlistedRoots }),
+        : { brainAllowlistedRoots: config.agentEgress.contentRead.brainAllowlistedRoots }),
       // `requireMatch` is the only session authority for every surface. A
       // wire cwd must be the exact canonical Agent home before any bytes can
       // be read; there is no workspace/artifact exception.
@@ -145,14 +145,14 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
         const handoff = await agentSessionHandoffs.requireMatch({
           agentRef: request.agentRef,
           sessionRef: requestedSession.sessionRef,
-          runtimeId: requestedSession.runtimeId,
+          brainId: requestedSession.brainId,
           cwd: requestedSession.cwd,
         });
         if (handoff.cwd !== canonicalHome) return undefined;
         return Object.freeze({
           agentRef: handoff.agentRef,
           sessionRef: handoff.sessionRef,
-          runtimeId: handoff.runtimeId,
+          brainId: handoff.brainId,
           cwd: handoff.cwd,
         });
       },
@@ -184,7 +184,7 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
       actor: payload.actor,
       agentRef: payload.agentRef,
       sessionRef: payload.sessionRef,
-      runtime: payload.runtime,
+      brain: payload.brain,
       cwd: payload.cwd,
       policyRevision: payload.policyRevision,
       target: payload.target,

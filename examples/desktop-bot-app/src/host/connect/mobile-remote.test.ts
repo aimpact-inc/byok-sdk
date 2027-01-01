@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { attemptId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { fakeRuntime } from '@byok-sdk/worker/testing';
+import { fakeBrain } from '@byok-sdk/worker/testing';
 import {
   type PairedHost,
   PendingPairing,
@@ -60,9 +60,9 @@ const baseOptions = (secrets: InMemoryKeyStore<string>, extra?: Partial<HostComp
   },
 });
 
-function useFakeRuntimeAdapters(): void {
-  const spy = vi.spyOn(runtimeAdapters, 'createRuntimes')
-    .mockReturnValue([fakeRuntime('pi'), fakeRuntime('claude'), fakeRuntime('codex')]);
+function useFakeBrainAdapters(): void {
+  const spy = vi.spyOn(brainAdapters, 'createBrains')
+    .mockReturnValue([fakeBrain('pi'), fakeBrain('claude'), fakeBrain('codex')]);
   onTestFinished(() => spy.mockRestore());
 }
 
@@ -222,7 +222,7 @@ async function connectPhoneWs(
 describe('Mobile remote listener & Host integration (#3091)', () => {
   it('stays off by default without binding ports or touching KeyStore, and preserves connect.view & capabilities', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const readSpy = vi.spyOn(secrets, 'read');
     const writeSpy = vi.spyOn(secrets, 'write');
@@ -253,8 +253,8 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('pairs via single-use QR, runs E2EE PhoneRemoteBridgeHost RPC & events, enforces allowlist, and keeps private keys in KeyStore only', { timeout: 30_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('pi');
-    const spy = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime('pi');
+    const spy = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => spy.mockRestore());
 
     const secrets = new InMemoryKeyStore<string>();
@@ -366,16 +366,16 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
           botId: 'writer', itemKey: 'q1', action: 'custom', actionKey: 'k2', values: {},
         })).resolves.toMatchObject({ ok: false, code: 'remote_method_forbidden', setupHint: 'desktop' });
 
-        const askStartIndex = runtime.starts.length;
+        const askStartIndex = brain.starts.length;
         await expect(phone.call('thread.send', {
           actionId: 'mob-ask-1', botId: 'writer', threadId: mainThread(botId('writer')), text: 'Need decision',
         })).resolves.toMatchObject({ ok: true, result: { turnId: expect.any(String) } });
         const askTaskId = await vi.waitFor(() => {
-          const id = runtime.starts[askStartIndex]?.manifest.taskId;
-          if (!id || !runtime.sessions.has(id)) throw new Error('ask task not started');
+          const id = brain.starts[askStartIndex]?.manifest.taskId;
+          if (!id || !brain.sessions.has(id)) throw new Error('ask task not started');
           return id;
         }, { timeout: 10_000 });
-        await runtime.sessions.get(askTaskId)!.finish({
+        await brain.sessions.get(askTaskId)!.finish({
           ask_user: {
             question: 'Deploy target?',
             answerKind: 'single_choice',
@@ -394,16 +394,16 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         }, { timeout: 5000 });
         expect(questionKey.startsWith('q')).toBe(true);
 
-        const answerStartIndex = runtime.starts.length;
+        const answerStartIndex = brain.starts.length;
         await expect(phone.call('thread.act', {
           botId: 'writer', itemKey: questionKey, action: 'answer', actionKey: 'ans-1', values: { answer: 'staging' },
         })).resolves.toEqual({ ok: true, result: null });
         const answerTaskId = await vi.waitFor(() => {
-          const id = runtime.starts[answerStartIndex]?.manifest.taskId;
-          if (!id || !runtime.sessions.has(id)) throw new Error('answer continuation task not started');
+          const id = brain.starts[answerStartIndex]?.manifest.taskId;
+          if (!id || !brain.sessions.has(id)) throw new Error('answer continuation task not started');
           return id;
         }, { timeout: 10_000 });
-        await runtime.sessions.get(answerTaskId)!.finish({}, true, 'Using staging');
+        await brain.sessions.get(answerTaskId)!.finish({}, true, 'Using staging');
         await vi.waitFor(async () => {
           const b = await phone.call('board.view', { botId: 'writer', threadId: mainThread(botId('writer')) });
           if (!b.ok) throw new Error(b.message);
@@ -413,13 +413,13 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         }, { timeout: 5000 });
 
         // Send a turn from the phone and approve tool execution.
-        const mobStartIndex = runtime.starts.length;
+        const mobStartIndex = brain.starts.length;
         const sendRes = await phone.call('thread.send', {
           actionId: 'mob-1', botId: 'writer', threadId: mainThread(botId('writer')), text: 'Hi from phone',
         });
         expect(sendRes).toMatchObject({ ok: true, result: { turnId: expect.any(String) } });
         const taskId = await vi.waitFor(() => {
-          const id = runtime.starts[mobStartIndex]?.manifest.taskId;
+          const id = brain.starts[mobStartIndex]?.manifest.taskId;
           if (!id || !host.daemon.tasks.list().some(t => (t as { taskId: string; state: string }).taskId === id && (t as { state: string }).state === 'Running')) {
             throw new Error('task not running');
           }
@@ -445,7 +445,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         await closedPromise;
 
         // Running Bot still finishes its task uninterrupted!
-        await runtime.sessions.get(taskId)!.finish({}, true, 'Completed locally');
+        await brain.sessions.get(taskId)!.finish({}, true, 'Completed locally');
         await vi.waitFor(async () => {
           const b = await handlers['board.view']({ botId: 'writer', threadId: mainThread(botId('writer')) });
           expect(b.thread?.items.some(i => i.kind === 'reply' && i.text === 'Completed locally')).toBe(true);
@@ -475,7 +475,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('enforces pre-crypto / pre-store per-phoneId handshake bucket, authenticated frame bucket, and PoP-gated revocation privacy', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const remotePhoneSpy = vi.spyOn(HostStore.prototype, 'remotePhone');
     onTestFinished(() => remotePhoneSpy.mockRestore());
@@ -560,7 +560,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('delivers PoP-verified RevocationNoticeMessage, linearizes revocation with racing mutation commits, survives S1 restoreSnapshot, fails closed on damaged ledger, and rotates keys on startFresh', { timeout: 60_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const layout = {
@@ -701,7 +701,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('retries the listener when remote control is turned on again after a transient startup failure', { timeout: 30_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const host1 = await composeHost(baseOptions(secrets, { deviceCredentials }));
@@ -725,8 +725,8 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('fences mid-handshake revocation at ClientConfirm and blocks pending activity.approve commits when revoked', { timeout: 30_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('pi');
-    const spy = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime('pi');
+    const spy = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => spy.mockRestore());
 
     const secrets = new InMemoryKeyStore<string>();
@@ -791,7 +791,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         actionId: 'act-race-1', botId: 'writer', threadId: mainThread(botId('writer')), text: 'Need approval',
       });
       const taskId = await vi.waitFor(() => {
-        const id = runtime.starts[0]?.manifest.taskId;
+        const id = brain.starts[0]?.manifest.taskId;
         if (!id || !host.daemon.tasks.list().some(t => (t as { taskId: string; state: string }).taskId === id && (t as { state: string }).state === 'Running')) {
           throw new Error('task not running');
         }
@@ -818,7 +818,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       expect(cardAfter.approvals?.items.find(i => i.approvalId === approvalId)?.status).toBe('pending');
       await host.domains.handlers['activity.reject']({ taskId, approvalId, reason: 'clean up' });
       await expect(approvalPromise).resolves.toMatchObject({ approved: false });
-      await runtime.sessions.get(taskId)!.finish({}, true, 'Done');
+      await brain.sessions.get(taskId)!.finish({}, true, 'Done');
     } finally {
       await host.close();
     }
@@ -826,7 +826,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('enforces single-use QR under concurrent Promise.all pairing attempts', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const host = await composeHost(baseOptions(secrets));
     try {
@@ -885,7 +885,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('preserves active QR across pre-crypto 429 + Retry-After on /remote/v1/pair and allows subsequent pairPhone', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     let nowMs = Date.now();
     const secrets = new InMemoryKeyStore<string>();
     const host = await composeHost(baseOptions(secrets, {
@@ -964,7 +964,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('keeps connected WS phone serving RPCs & events when ProductAccountAdapter detaches or rejects', { timeout: 15_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     let rejectAdapter!: (error: Error) => void;
     let adapterHost!: RemoteBridgeHost;
     let adapterSignal!: AbortSignal;

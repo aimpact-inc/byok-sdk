@@ -8,11 +8,11 @@ import type {
 } from '@byok-sdk/device';
 import { type DaemonHaltReason, type DaemonLifecycle, parseDaemonLifecycle } from '@byok-sdk/device/internal';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
-import type { DoctorRuntimeEnvironment } from './diagnostics.js';
+import type { DoctorBrainEnvironment } from './diagnostics.js';
 import type { AgentHomeLeaseScan } from '@byok-sdk/device/internal';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { McpToolsetReloadReceipt, McpToolsetStatus } from '@byok-sdk/runtime';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { McpToolsetReloadReceipt, McpToolsetStatus } from '@byok-sdk/brain';
+import type { BrainObservation } from '@byok-sdk/brain';
 import type { TaskCounts, DerivedTaskInfo } from './tasks-view.js';
 
 /**
@@ -31,9 +31,9 @@ function quote(text: string): string {
 }
 
 /** #1103 O10: who chose the executable, plus its quoted path when detection could name one. */
-export function formatRuntimeExecutable(runtime: Pick<RuntimeObservation, 'executablePath' | 'executableSource'>): string | undefined {
-  if (runtime.executableSource === undefined) return undefined;
-  return `executable=${runtime.executableSource}${runtime.executablePath === undefined ? '' : `(${quote(runtime.executablePath)})`}`;
+export function formatBrainExecutable(brain: Pick<BrainObservation, 'executablePath' | 'executableSource'>): string | undefined {
+  if (brain.executableSource === undefined) return undefined;
+  return `executable=${brain.executableSource}${brain.executablePath === undefined ? '' : `(${quote(brain.executablePath)})`}`;
 }
 
 /** Renders one `task.progress`-derived `AgentEvent` compactly — the inner payload of a `progress`-kind `DaemonEvent`. */
@@ -126,9 +126,9 @@ export function formatDaemonEventLine(event: DaemonEvent): string {
     case 'retention-sweep': return `${prefix} retention-sweep trigger=${event.trigger} deleted=${event.deleted} bytesReclaimed=${event.bytesReclaimed} failures=${event.failures} truncated=${event.truncated} busyHomes=${event.busyHomes}`;
     case 'retention-failure': return `${prefix} retention-failure trigger=${event.trigger} class=${event.classId} count=${event.count} code=${event.code}${event.taskId === undefined ? '' : ` taskId=${quote(event.taskId)}`}${event.path === undefined ? '' : ` path=${quote(event.path)}`}`;
     case 'offered':
-      return `${prefix} offered taskId=${quote(event.taskId)}${event.runtime ? ` runtime=${event.runtime}` : ''}`;
+      return `${prefix} offered taskId=${quote(event.taskId)}${event.brain ? ` brain=${event.brain}` : ''}`;
     case 'claimed':
-      return `${prefix} claimed taskId=${quote(event.taskId)}${event.claimedRuntime !== undefined ? ` claimedRuntime=${event.claimedRuntime}` : ''}`;
+      return `${prefix} claimed taskId=${quote(event.taskId)}${event.claimedBrain !== undefined ? ` claimedBrain=${event.claimedBrain}` : ''}`;
     case 'started':
       return `${prefix} started taskId=${quote(event.taskId)}`;
     case 'progress':
@@ -157,8 +157,8 @@ export function formatDaemonEventLine(event: DaemonEvent): string {
       return `${prefix} unpaired`;
     case 'environment-resolved':
       return `${prefix} environment-resolved ${formatServiceEnvironment(event.status)}`;
-    case 'runtimes-detected':
-      return `${prefix} runtimes-detected ids=${event.runtimes.map((r) => r.id).join(',') || '(none)'}`;
+    case 'brains-detected':
+      return `${prefix} brains-detected ids=${event.brains.map((r) => r.id).join(',') || '(none)'}`;
     case 'shutdown-requested':
       return `${prefix} shutdown-requested reason=${quote(event.reason)}`;
     case 'shutdown-complete':
@@ -190,8 +190,8 @@ export function formatDaemonEventLine(event: DaemonEvent): string {
       ].filter((part): part is string => part !== undefined);
       return parts.join(' ');
     }
-    case 'runtime-disposal-failed':
-      return `${prefix} runtime-disposal-failed taskId=${quote(event.taskId)} runtime=${event.runtimeId} stage=${event.stage} reason=${quote(event.reason)}`;
+    case 'brain-disposal-failed':
+      return `${prefix} brain-disposal-failed taskId=${quote(event.taskId)} brain=${event.brainId} stage=${event.stage} reason=${quote(event.reason)}`;
     case 'execution-record': {
       const parts = [
         `${prefix} execution-record taskId=${quote(event.taskId)}`,
@@ -240,8 +240,8 @@ export function formatTaskLine(task: DaemonTaskInfo | DerivedTaskInfo): string {
   const parts = [
     quote(task.taskId),
     task.state,
-    task.runtime ? `runtime=${task.runtime}` : undefined,
-    task.claimedRuntime !== undefined ? `claimedRuntime=${task.claimedRuntime}` : undefined,
+    task.brain ? `brain=${task.brain}` : undefined,
+    task.claimedBrain !== undefined ? `claimedBrain=${task.claimedBrain}` : undefined,
     `updatedAt=${task.updatedAt}`,
     task.sessionRef ? `sessionRef=${task.sessionRef}` : undefined,
     task.declined ? 'declined=true' : undefined,
@@ -257,22 +257,22 @@ export function formatTaskListLines(tasks: readonly (DaemonTaskInfo | DerivedTas
   return tasks.map(formatTaskLine);
 }
 
-export function formatUnsupportedRuntimeVersion(runtime: Pick<RuntimeObservation, 'unsupportedVersion'>): string | undefined {
-  const versions = runtime.unsupportedVersion;
+export function formatUnsupportedBrainVersion(brain: Pick<BrainObservation, 'unsupportedVersion'>): string | undefined {
+  const versions = brain.unsupportedVersion;
   return versions === undefined ? undefined : `installedVersion=${versions.installedVersion ?? '(unknown)'} requiredVersion=${versions.requiredVersion}`;
 }
 
-export function formatRuntimeUpgrade(runtime: Pick<RuntimeObservation, 'upgrade'>): string | undefined {
-  const advice = runtime.upgrade;
+export function formatBrainUpgrade(brain: Pick<BrainObservation, 'upgrade'>): string | undefined {
+  const advice = brain.upgrade;
   return advice === undefined ? undefined : `upgrade=${advice.state} minimum=${advice.minimumVersion} action=${quote(advice.command)}`;
 }
 
-export function formatRuntimeLines(runtimes: readonly RuntimeObservation[]): string[] {
-  if (runtimes.length === 0) return ['(no runtimes configured — check runtimeAllowlist)'];
-  return runtimes.map((r) => {
-    const upgrade = formatRuntimeUpgrade(r);
+export function formatBrainLines(brains: readonly BrainObservation[]): string[] {
+  if (brains.length === 0) return ['(no brains configured — check brainAllowlist)'];
+  return brains.map((r) => {
+    const upgrade = formatBrainUpgrade(r);
     if (!r.present) {
-      const unsupported = formatUnsupportedRuntimeVersion(r);
+      const unsupported = formatUnsupportedBrainVersion(r);
       return [`${r.id}: ${r.outcome}${r.outcome === 'refused' ? `:${refusalText(r)}` : ''}`, unsupported, upgrade].filter(Boolean).join(' ');
     }
     const caps: string[] = [];
@@ -289,7 +289,7 @@ export function formatRuntimeLines(runtimes: readonly RuntimeObservation[]): str
       r.versionChange !== undefined
         ? `versionChange=${r.versionChange.direction}(${r.versionChange.fromVersion}->${r.versionChange.toVersion})`
         : undefined,
-      formatRuntimeExecutable(r),
+      formatBrainExecutable(r),
       upgrade,
       r.authPresent !== undefined ? `authPresent=${r.authPresent}` : undefined,
       `capabilities=${caps.length ? caps.join(',') : '(none)'}`,
@@ -298,13 +298,13 @@ export function formatRuntimeLines(runtimes: readonly RuntimeObservation[]): str
   });
 }
 
-/** The user's choice in the config file, and the runtimes that it leaves out. */
-export function formatRunWithoutAsking(on: boolean, runtimes: readonly { readonly id: string; readonly onlyWithoutAsking?: boolean }[]): string[] {
+/** The user's choice in the config file, and the brains that it leaves out. */
+export function formatRunWithoutAsking(on: boolean, brains: readonly { readonly id: string; readonly onlyWithoutAsking?: boolean }[]): string[] {
   if (on) return ['run without asking: on. The agents work without asking you, as the config file says.'];
   return [
     'run without asking: off. Your own rules for each agent decide, and what an agent would ask is refused.',
-    ...runtimes.filter(runtime => runtime.onlyWithoutAsking === true)
-      .map(runtime => `${runtime.id} is not used for tasks: it can run a tool call that your own rules do not allow. Set runWithoutAsking to use it.`),
+    ...brains.filter(brain => brain.onlyWithoutAsking === true)
+      .map(brain => `${brain.id} is not used for tasks: it can run a tool call that your own rules do not allow. Set runWithoutAsking to use it.`),
   ];
 }
 
@@ -317,14 +317,14 @@ export interface StatusView {
   deviceId?: string;
   /** Issues #391/#394: the last `lifecycle` record the audit log holds. */
   lifecycle?: { lifecycle: DaemonLifecycle; ts: string };
-  runtimes: readonly RuntimeObservation[];
+  brains: readonly BrainObservation[];
   taskCounts: TaskCounts;
   auditLogPath: string;
   /** Records the audit log holds (lines in another shape are not counted). */
   auditLogRecordCount: number;
   /** Issue #392: the environment the last `start` resolved, from its `environment-resolved` audit record. */
   environment?: { status: ServiceEnvironmentStatus; ts: string };
-  runtimesDetectedAt?: string;
+  brainsDetectedAt?: string;
 }
 
 /** Issue #392: `login-shell shell=zsh durationMs=530`, `inherited`, `windows-session` or `unavailable code=timeout` — closed values and a shell basename only. */
@@ -342,28 +342,28 @@ export function formatServiceEnvironment(status: ServiceEnvironmentStatus): stri
 }
 
 /**
- * `doctor`'s runtime environment lines (#1095): per runtime, every name with
+ * `doctor`'s brain environment lines (#1095): per brain, every name with
  * its source and every removed name with its rule. Names only, never values.
  */
-export function formatRuntimeEnvironmentLines(result: DoctorRuntimeEnvironment): string[] {
+export function formatBrainEnvironmentLines(result: DoctorBrainEnvironment): string[] {
   if (result.status === 'unknown') {
-    return [`runtime-environment: unknown (${result.reason === 'daemon-offline' ? 'daemon offline' : 'the daemon did not report it'})`];
+    return [`brain-environment: unknown (${result.reason === 'daemon-offline' ? 'daemon offline' : 'the daemon did not report it'})`];
   }
-  if (result.runtimes.length === 0) return ['runtime-environment: (no runtimes)'];
+  if (result.brains.length === 0) return ['brain-environment: (no brains)'];
   const lines: string[] = [];
-  for (const runtime of result.runtimes) {
-    if (runtime.status === 'unavailable') {
-      lines.push(`runtime-environment ${runtime.runtimeId}: unavailable (${runtime.code})`);
-    } else if (runtime.status === 'failed') {
-      lines.push(`runtime-environment ${runtime.runtimeId}: failed`);
+  for (const brain of result.brains) {
+    if (brain.status === 'unavailable') {
+      lines.push(`brain-environment ${brain.brainId}: unavailable (${brain.code})`);
+    } else if (brain.status === 'failed') {
+      lines.push(`brain-environment ${brain.brainId}: failed`);
     } else {
-      lines.push(`runtime-environment ${runtime.runtimeId}: ${runtime.names.length} names, ${runtime.removed.length} removed`);
-      for (const { name, source } of runtime.names) lines.push(`  ${name} (${source})`);
-      for (const { name, rule } of runtime.removed) lines.push(`  removed ${name} (${rule})`);
-      for (const lane of runtime.lanes ?? []) {
+      lines.push(`brain-environment ${brain.brainId}: ${brain.names.length} names, ${brain.removed.length} removed`);
+      for (const { name, source } of brain.names) lines.push(`  ${name} (${source})`);
+      for (const { name, rule } of brain.removed) lines.push(`  removed ${name} (${rule})`);
+      for (const lane of brain.lanes ?? []) {
         lines.push(lane.narrowedBy === 'sdk'
           ? `  lane ${lane.lane} removes ${lane.removed.join(', ') || '(none)'}`
-          : `  lane ${lane.lane}: the keys launcher passes only its fixed names; runtimeEnvironment.pass names do not reach Pi`);
+          : `  lane ${lane.lane}: the keys launcher passes only its fixed names; brainEnvironment.pass names do not reach Pi`);
       }
     }
   }
@@ -391,10 +391,10 @@ export function formatStatusLines(view: StatusView): string[] {
       ? `environment: ${formatServiceEnvironment(view.environment.status)} at=${view.environment.ts}`
       : 'environment: unknown (no environment-resolved record yet)',
   );
-  const runtimeSummary = formatRuntimeObservations(view.runtimes);
-  lines.push(view.runtimesDetectedAt
-    ? `runtimes: last-known ${runtimeSummary} at=${view.runtimesDetectedAt}`
-    : 'runtimes: unknown (no runtimes-detected record yet)');
+  const brainSummary = formatBrainObservations(view.brains);
+  lines.push(view.brainsDetectedAt
+    ? `brains: last-known ${brainSummary} at=${view.brainsDetectedAt}`
+    : 'brains: unknown (no brains-detected record yet)');
   const c = view.taskCounts;
   lines.push(
     `tasks: total=${c.total} offered=${c.Offered} claimed=${c.Claimed} running=${c.Running} awaitApproval=${c.AwaitApproval} complete=${c.Complete} failed=${c.Failed} cancelled=${c.Cancelled}`,
@@ -403,24 +403,24 @@ export function formatStatusLines(view: StatusView): string[] {
   return lines;
 }
 
-/** `runtime_environment_unavailable:timeout` carries the capture failure code (#1095). */
-function refusalText(runtime: RuntimeObservation): string {
-  return runtime.code === undefined ? `${runtime.reason}` : `${runtime.reason}:${runtime.code}`;
+/** `brain_environment_unavailable:timeout` carries the capture failure code (#1095). */
+function refusalText(brain: BrainObservation): string {
+  return brain.code === undefined ? `${brain.reason}` : `${brain.reason}:${brain.code}`;
 }
 
-function formatRuntimeObservations(runtimes: readonly RuntimeObservation[]): string {
-  return runtimes.map(runtime => {
-    const outcome = runtime.outcome === 'refused' ? `refused:${refusalText(runtime)}` : runtime.outcome;
-    // #1103, #2772: a blocked runtime is still "present", so the compact status
+function formatBrainObservations(brains: readonly BrainObservation[]): string {
+  return brains.map(brain => {
+    const outcome = brain.outcome === 'refused' ? `refused:${refusalText(brain)}` : brain.outcome;
+    // #1103, #2772: a blocked brain is still "present", so the compact status
     // line must badge the verdict that changes admission; allow keeps the
-    // existing shape (the detailed `runtimes` lines carry every state).
-    const change = runtime.versionChange === undefined
+    // existing shape (the detailed `brains` lines carry every state).
+    const change = brain.versionChange === undefined
       ? ''
-      : `:versionChange=${runtime.versionChange.direction}(${runtime.versionChange.fromVersion}->${runtime.versionChange.toVersion})`;
-    const executable = formatRuntimeExecutable(runtime);
-    const unsupported = formatUnsupportedRuntimeVersion(runtime);
-    if (unsupported !== undefined) return `${runtime.id}=refused:version_unsupported(${unsupported})`;
-    return `${runtime.id}=${outcome}${runtime.versionVerdict?.state === 'block' ? ':blocked' : ''}${change}${executable === undefined ? '' : `:${executable}`}`;
+      : `:versionChange=${brain.versionChange.direction}(${brain.versionChange.fromVersion}->${brain.versionChange.toVersion})`;
+    const executable = formatBrainExecutable(brain);
+    const unsupported = formatUnsupportedBrainVersion(brain);
+    if (unsupported !== undefined) return `${brain.id}=refused:version_unsupported(${unsupported})`;
+    return `${brain.id}=${outcome}${brain.versionVerdict?.state === 'block' ? ':blocked' : ''}${change}${executable === undefined ? '' : `:${executable}`}`;
   }).join(' ') || '(none)';
 }
 
@@ -451,7 +451,7 @@ export function formatLiveStatusLines(live: ControlStatusResult): string[] {
       : 'live-local-agent-release: unknown',
     `live-paired: ${live.paired ? 'yes' : 'no'}${live.deviceId ? ` deviceId=${live.deviceId}` : ''}`,
     `live-environment: ${live.environment === undefined ? 'unknown' : formatServiceEnvironment(live.environment)}`,
-    `live-runtimes: ${live.runtimes === undefined ? 'unknown' : formatRuntimeObservations(live.runtimes)}`,
+    `live-brains: ${live.brains === undefined ? 'unknown' : formatBrainObservations(live.brains)}`,
     `live-toolsets: revision=${live.toolsets.revision} count=${live.toolsets.toolsets.length}`,
   ];
   for (const toolset of live.toolsets.toolsets) lines.push(formatToolsetStatusLine('live-toolset', toolset));

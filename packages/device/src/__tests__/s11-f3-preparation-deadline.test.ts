@@ -13,13 +13,13 @@ import {
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationRequestV1,
-} from '@byok-sdk/runtime/internal';
-import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
+} from '@byok-sdk/brain/internal';
+import type { InputPreparationCounterRequestV1 } from '../../../brain/src/input-preparation.js';
 import { createInputPreparationService, type InputPreparationServiceOptions } from '../daemon/input-preparation-service';
 import { createRemoteInputPreparationHandler, type RemoteInputPreparationDeps } from '../daemon/input-preparation-remote';
 import type { InputPreparationCompletionClient } from '../daemon/input-preparation-completion-client';
@@ -31,7 +31,7 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 const LOCAL_DEVICE_ID = 'device-local-record';
 const REQUEST_ID = '10000000-0000-4000-8000-000000000501';
 const cleanups: (() => Promise<unknown>)[] = [];
@@ -99,7 +99,7 @@ function stubCompiler(): StubCompiler {
   const calls: CompilePreparedInputRequest[] = [];
   return {
     calls,
-    runtime: {
+    brain: {
       packageName: '@byok-sdk/pi-coding-agent',
       packageVersion: '0.85.1001',
       tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),

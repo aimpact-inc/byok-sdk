@@ -11,7 +11,7 @@ import { type ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import { serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
 import { ConfigError, resolveStoreDir } from '../config.js';
 import { DaemonOwnerActiveError } from '@byok-sdk/device/internal/cli-control';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
+import { isBrainDisposalFailure } from '@byok-sdk/platform/internal';
 import { formatHaltRemedy, formatServiceEnvironment } from '../../diagnostics/format.js';
 
 export interface StartDeps {
@@ -51,11 +51,11 @@ export function formatStartErrorReason(error: unknown): string {
     || error instanceof DaemonHaltError || error instanceof HaltError || error instanceof DaemonCrashedError) {
     return `${error.name}: ${error.message}`;
   }
-  if (isRuntimeDisposalFailure(error)) {
-    return `RuntimeDisposalFailure stage=${error.stage} reasonBytes=${Buffer.byteLength(error.message, 'utf8')}`;
+  if (isBrainDisposalFailure(error)) {
+    return `BrainDisposalFailure stage=${error.stage} reasonBytes=${Buffer.byteLength(error.message, 'utf8')}`;
   }
   const reason = error instanceof Error ? error.message : String(error);
-  // Unknown names and codes can themselves contain runtime text.
+  // Unknown names and codes can themselves contain brain text.
   return `${error instanceof Error ? 'Error' : 'UnknownError'} reasonBytes=${Buffer.byteLength(reason, 'utf8')}`;
 }
 
@@ -96,7 +96,7 @@ export async function runStartCommand(config: Omit<DeviceEngineOptions, 'resolve
   let haltReason: DaemonHaltReason | undefined;
   let haltHttpStatus: number | undefined;
   let crashed = false;
-  // Subscribe BEFORE start() so the earliest events (runtimes-detected,
+  // Subscribe BEFORE start() so the earliest events (brains-detected,
   // lifecycle) are captured too.
   const unsubscribe = device.subscribe((event) => {
     for (const record of projector.project(event)) persist(record);

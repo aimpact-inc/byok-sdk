@@ -86,7 +86,7 @@ export interface Win32JobObjectFailureInput {
 /**
  * Start-time precondition failure of the win32 job-object backstop.
  *
- * `RuntimeExecutionFailure` is the adapter boundary's terminal control value
+ * `BrainExecutionFailure` is the adapter boundary's terminal control value
  * and is frozen, so it cannot carry `win32Code`; inside adapters this failure
  * is folded into each client's own exit-error channel, while Host callers of
  * {@link assignOwnedProcessToJob} catch it directly.

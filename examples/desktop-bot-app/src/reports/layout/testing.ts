@@ -4,9 +4,9 @@
  * runs these unchanged: valid data-block, tabular, and pure-narrative reports,
  * one invalid sample per structural spec rule, and element-ID patch edits.
  *
- * TEST USE ONLY. Import this entry from test code, never from runtime code.
- * It is a separate entry point that no runtime entry imports, so it never
- * reaches a runtime bundle. This module is the single copy of the fixtures:
+ * TEST USE ONLY. Import this entry from test code, never from brain code.
+ * It is a separate entry point that no brain entry imports, so it never
+ * reaches a brain bundle. This module is the single copy of the fixtures:
  * hosts import it rather than keeping their own.
  */
 import type { ReportLayoutError, ReportLayoutSpec, ReportPatchError, ReportPatchOp } from "./report-layout.ts";

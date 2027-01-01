@@ -92,7 +92,7 @@ export const boardView = resource(
 );
 
 /**
- * Schedules the next busy reread, only while Bots mode shows: the Bot list and transcript are what follow a runtime or
+ * Schedules the next busy reread, only while Bots mode shows: the Bot list and transcript are what follow a brain or
  * profile catching up. Leaving it cancels it; the route stays out of `boardView`'s source, so a route change never reads
  * `board.view` by itself.
  */

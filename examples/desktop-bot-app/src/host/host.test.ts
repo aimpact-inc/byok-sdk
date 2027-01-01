@@ -10,17 +10,17 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
 import { botId } from '@byok-sdk/bot-collaboration';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/device';
 import * as client from '@byok-sdk/device';
-import type { RuntimeModelCatalog } from '@byok-sdk/runtime';
+import type { BrainModelCatalog } from '@byok-sdk/brain';
 import type { DeviceCredentialBackend } from '@byok-sdk/platform';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { attemptId } from '@byok-sdk/kernel';
-import { fakeRuntime } from '@byok-sdk/worker/testing';
+import { fakeBrain } from '@byok-sdk/worker/testing';
 import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
 import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { BridgeClient, type HostChild } from '../bridge/client.ts';
 import { BRIDGE_VERSION, encodeMessage, type HostMethods, type HostState } from '../bridge/protocol.ts';
 import { serveBridge } from '../bridge/server.ts';
@@ -74,12 +74,12 @@ const options = (): HostCompositionOptions => ({
 });
 const keysDb = () => path.join(root, 'home', 'host', 'keys.db');
 /**
- * Composes the Host with fake runtime adapters: these cases need a composed runtime, not its real
+ * Composes the Host with fake brain adapters: these cases need a composed brain, not its real
  * detection. `onTestFinished` restores only this spy when the case ends, also when it fails.
  */
-function useFakeRuntimeAdapters(): void {
-  const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes')
-    .mockReturnValue([fakeRuntime('pi'), fakeRuntime('claude'), fakeRuntime('codex')]);
+function useFakeBrainAdapters(): void {
+  const adapters = vi.spyOn(brainAdapters, 'createBrains')
+    .mockReturnValue([fakeBrain('pi'), fakeBrain('claude'), fakeBrain('codex')]);
   onTestFinished(() => adapters.mockRestore());
 }
 
@@ -103,10 +103,10 @@ function seedStore(file: string, writerToolsets?: readonly string[]): void {
   } finally { store.close(); }
 }
 /** The owner writes to the writer and gets an answer. It gives the rows of the chat. */
-async function talk(handlers: Pick<ComposedHost['domains']['handlers'], 'thread.send' | 'board.view'>, runtime: ResultStubAdapter) {
-  const before = runtime.starts.length;
+async function talk(handlers: Pick<ComposedHost['domains']['handlers'], 'thread.send' | 'board.view'>, brain: ResultStubAdapter) {
+  const before = brain.starts.length;
   await handlers['thread.send']({ actionId: 'first-question', botId: 'writer', threadId: mainThreadId('writer'), text: 'A question from before.' });
-  const session = await sessionOf(runtime, before);
+  const session = await sessionOf(brain, before);
   await session.finish({}, true, 'An answer from before.');
   return vi.waitFor(async () => {
     const items = (await handlers['board.view']({ botId: 'writer', threadId: null })).thread?.items ?? [];
@@ -114,15 +114,15 @@ async function talk(handlers: Pick<ComposedHost['domains']['handlers'], 'thread.
     return items;
   }, { timeout: 10_000 });
 }
-/** The run with this number that the runtime has started. */
-const startOf = (runtime: ResultStubAdapter, index: number) => vi.waitFor(() => {
-  const start = runtime.starts[index];
+/** The run with this number that the brain has started. */
+const startOf = (brain: ResultStubAdapter, index: number) => vi.waitFor(() => {
+  const start = brain.starts[index];
   if (start === undefined) throw new Error(`The run ${index} has not started`);
   return start;
 }, TURN_WAIT);
-async function sessionOf(runtime: ResultStubAdapter, index: number) {
-  const { manifest: { taskId } } = await startOf(runtime, index);
-  const session = runtime.sessions.get(taskId);
+async function sessionOf(brain: ResultStubAdapter, index: number) {
+  const { manifest: { taskId } } = await startOf(brain, index);
+  const session = brain.sessions.get(taskId);
   if (session === undefined) throw new Error(`The run ${taskId} has no session`);
   return session;
 }
@@ -137,7 +137,7 @@ async function reviewSkillFolder(): Promise<string> {
   return folder;
 }
 
-function skillTestRuntime(id: string, skills: boolean): ResultStubAdapter {
+function skillTestBrain(id: string, skills: boolean): ResultStubAdapter {
   return new DesktopResultRuntime(id, skills);
 }
 
@@ -232,8 +232,8 @@ async function createKeysStore041(file: string): Promise<void> {
 describe('desktop Host composition', () => {
   it.each(['fresh', 'seeded'])('runs remote owner sends, approvals and cancellation without a product extension (%s store)', { timeout: 60_000 }, async state => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('codex');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime('codex');
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const config = options();
     const bot = { id: 'writer', name: 'Writer', role: 'Writes', persona: 'Short.', model: 'codex', autonomy: 'auto' as const };
@@ -278,8 +278,8 @@ describe('desktop Host composition', () => {
       const { turnId } = sent.result;
       expect((await handlers['board.view'](board)).thread?.items).toMatchObject([{ kind: 'input', text: 'Hello' }, { kind: 'working', turnId }]);
       const taskId = await vi.waitFor(() => {
-        const taskId = runtime.starts[0]?.manifest.taskId;
-        if (!taskId || !(host.daemon.tasks.list() as readonly { taskId: string; state: string; claimedRuntime?: string }[]).some(task => task.taskId === taskId && task.state === 'Running' && task.claimedRuntime === 'codex')) {
+        const taskId = brain.starts[0]?.manifest.taskId;
+        if (!taskId || !(host.daemon.tasks.list() as readonly { taskId: string; state: string; claimedBrain?: string }[]).some(task => task.taskId === taskId && task.state === 'Running' && task.claimedBrain === 'codex')) {
           throw new Error('The Codex task has not started');
         }
         return taskId;
@@ -296,14 +296,14 @@ describe('desktop Host composition', () => {
       await expect(remote.call('activity.approve', { taskId, approvalId })).resolves.toMatchObject({ ok: true });
       await expect(approval).resolves.toEqual({ approved: true });
 
-      expect(runtime.starts[0]!.manifest.requiredToolsetIds).not.toContain('market-data');
+      expect(brain.starts[0]!.manifest.requiredToolsetIds).not.toContain('market-data');
       await handlers['thread.cancel']({ turnId });
       await vi.waitFor(async () => expect((await handlers['board.view'](board)).thread?.cancellable).toEqual([]), { timeout: 10_000 });
 
       // A thread beside the main one proposes a Bot, and the owner says no from far away.
       const { threadId: work } = await handlers['thread.open']({ requestId: 'work', botId: bot.id, title: 'Work', provider: 'codex' });
       await handlers['thread.send']({ actionId: 'propose', botId: bot.id, threadId: work, text: 'Get me a helper' });
-      await (await sessionOf(runtime, 1)).finish({ confirmable_action: [{ action: 'create_bot', summary: 'A helper',
+      await (await sessionOf(brain, 1)).finish({ confirmable_action: [{ action: 'create_bot', summary: 'A helper',
         draft: { name: 'Helper', role: 'Helps', model: 'codex', persona: 'Help.', tools: [], skills: [], autonomy: 'auto' } }] }, true, 'Shall I?');
       const cardOf = async () => (await handlers['board.view']({ botId: bot.id, threadId: work })).thread?.items.find(item => item.kind === 'card');
       const card = await vi.waitFor(async () => {
@@ -326,8 +326,8 @@ describe('desktop Host composition', () => {
 
   it('retires an opt-in product selection without changing frozen work or selecting it on reinstall', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime();
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const config = options();
     const id = 'optional-research';
@@ -347,7 +347,7 @@ describe('desktop Host composition', () => {
       const { revision } = await handlers['settings.toolsets'](undefined);
       expect(await handlers['bot.save']({ ...bot, toolsets: [id], toolsetsRevision: revision })).toBeNull();
       await handlers['thread.send']({ ...send, actionId: 'with-product' });
-      expect((await startOf(runtime, 0)).manifest.requiredToolsetIds).toEqual([id]);
+      expect((await startOf(brain, 0)).manifest.requiredToolsetIds).toEqual([id]);
     } finally { await first.close(); }
 
     const omitted = await composeHost(config);
@@ -359,9 +359,9 @@ describe('desktop Host composition', () => {
       // The run that this computer lost with the restart ends, or the owner stops it.
       for (const turnId of (await handlers['board.view'](board)).thread!.cancellable) await handlers['thread.cancel']({ turnId });
       await vi.waitFor(async () => expect((await handlers['board.view'](board)).thread?.cancellable).toEqual([]), { timeout: 10_000 });
-      const before = runtime.starts.length;
+      const before = brain.starts.length;
       const { turnId } = await handlers['thread.send']({ ...send, actionId: 'without-product' });
-      expect((await startOf(runtime, before)).manifest.requiredToolsetIds).toEqual([]);
+      expect((await startOf(brain, before)).manifest.requiredToolsetIds).toEqual([]);
       await handlers['thread.cancel']({ turnId });
     } finally { await omitted.close(); }
 
@@ -398,7 +398,7 @@ describe('desktop Host composition', () => {
 
   it('attaches after the domains open and aborts and awaits the attachment before closing them', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const events: RemoteBridgeEvent[] = [];
     const detached: RemoteBridgeEvent[] = [];
     const storeClose = vi.spyOn(HostStore.prototype, 'close');
@@ -437,7 +437,7 @@ describe('desktop Host composition', () => {
 
   it('exposes RemoteBridgeHost independently of ProductAccountAdapter and keeps sibling consumers healthy when the adapter fails', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     let rejectAdapter!: (error: Error) => void;
     let adapterHost!: RemoteBridgeHost;
     let adapterSignal!: AbortSignal;
@@ -477,7 +477,7 @@ describe('desktop Host composition', () => {
 
   it('exposes RemoteBridgeHost on ComposedHost even without ProductAccountAdapter', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const host = await composeHost(options());
     const events: RemoteBridgeEvent[] = [];
     try {
@@ -624,7 +624,7 @@ describe('desktop Host composition', () => {
 
   it('answers hello and runs the Host while cf is still installing', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options();
     const daemon = vi.spyOn(client, 'openDevice');
     onTestFinished(() => daemon.mockRestore());
@@ -658,7 +658,7 @@ describe('desktop Host composition', () => {
 
   it('pairs in process on the first start only', { timeout: 120_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options();
     const first = await composeHost(config);
     const deviceId = first.daemon.status().installation;
@@ -700,17 +700,17 @@ describe('desktop Host composition', () => {
     await expect(second.domains.handlers['bot.save'](bot)).rejects.toThrow('Unavailable model: pi:local');
     await second.domains.handlers['keys.profilesChanged'](undefined);
     await second.domains.handlers['bot.save'](bot);
-    // Every composed runtime is a choice whatever this machine's detection says, then the profile's Pi entry.
+    // Every composed brain is a choice whatever this machine's detection says, then the profile's Pi entry.
     const brandModelOrder = Object.keys(brand.models);
     const rank = (id: string) => {
       const index = brandModelOrder.indexOf(id);
       return index === -1 ? Number.MAX_SAFE_INTEGER : index;
     };
-    const expectedRuntimes = ['pi', 'claude', 'codex']
+    const expectedBrains = ['pi', 'claude', 'codex']
       .sort((a, b) => rank(a) - rank(b))
       .map(id => [id, Object.hasOwn(brand.models, id) ? (brand.models[id]?.label ?? id) : id, id]);
-    expect((await second.domains.handlers['board.view']({ botId: null, threadId: null })).models.map(model => [model.id, model.label, model.runtime]))
-      .toEqual([...expectedRuntimes, ['pi:local', 'Local', 'pi']]);
+    expect((await second.domains.handlers['board.view']({ botId: null, threadId: null })).models.map(model => [model.id, model.label, model.brain]))
+      .toEqual([...expectedBrains, ['pi:local', 'Local', 'pi']]);
     await second.close();
 
     // A Host that no longer lists this device refuses the pairing; nothing re-pairs, and the window offers Start fresh.
@@ -723,7 +723,7 @@ describe('desktop Host composition', () => {
     const from057 = async (versionsOn057: readonly string[]) => {
       await makeRoot();
       await cp(fileURLToPath(new URL('./upgrade/fixtures/0.57.1/', import.meta.url)), root, { recursive: true });
-      useFakeRuntimeAdapters();
+      useFakeBrainAdapters();
       return composeHost({ ...options(), productId: 'desktop-test', storeDir: path.join(root, 'sdk'), hostStorageRoot: root, versionsOn057 });
     };
     const storeFile = () => path.join(root, 'host', 'store.sqlite');
@@ -743,7 +743,7 @@ describe('desktop Host composition', () => {
 
   it('persists MCP changes after SDK validation, rolls back failed writes, and reloads the Host file', { timeout: 120_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const onChanged = vi.fn();
     const config = { ...options(), onChanged };
     const file = mcpToolsetsFile(config.hostStorageRoot);
@@ -841,7 +841,7 @@ describe('desktop Host composition', () => {
 
   it('refuses a stale config edit that would restore a removed toolset', { timeout: 120_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const optionsForHost = options();
     const host = await composeHost(optionsForHost);
     try {
@@ -895,9 +895,9 @@ describe('desktop Host composition', () => {
     // `t16` and `spare` share a server name, which is allowed while no Bot selects both.
     const bytes = toolsetsFile({ ...Object.fromEntries(ids.map(id => [id, id])), spare: 't16' });
     await writeFile(file, bytes);
-    const runtime = new ResultStubAdapter();
-    Object.defineProperty(runtime, 'driverDescriptor', { value: { ...runtime.driverDescriptor, requiresMcpToolsetToolObservation: false } });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new ResultStubAdapter();
+    Object.defineProperty(brain, 'driverDescriptor', { value: { ...brain.driverDescriptor, requiresMcpToolsetToolObservation: false } });
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     const host = await composeHost(config);
     try {
       const { handlers } = host.domains;
@@ -941,7 +941,7 @@ describe('desktop Host composition', () => {
     ['server name', { free: WIDGET_TOOLSET_ID }],
   ])('stops before any write when the MCP registry uses the reserved %s', async (_case, toolsets) => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = { ...options(), widgetServer };
     const file = mcpToolsetsFile(config.hostStorageRoot);
     await mkdir(path.dirname(file), { recursive: true });
@@ -953,7 +953,7 @@ describe('desktop Host composition', () => {
 
   it('stops before any write when the saved MCP registry holds an external-effect server (ADR-058 D6)', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options();
     const file = mcpToolsetsFile(config.hostStorageRoot);
     const fake = fileURLToPath(new URL('./settings/fixtures/fake-mcp-server.mjs', import.meta.url));
@@ -981,7 +981,7 @@ describe('desktop Host composition', () => {
     const server = (id: string) => ({ mcpServers: { [id]: exitingServer } });
     const bytes = registry(64);
     await writeFile(file, bytes);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([new ResultStubAdapter()]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([new ResultStubAdapter()]);
     try {
       const host = await composeHost(config);
       try {
@@ -1014,8 +1014,8 @@ describe('desktop Host composition', () => {
 
   it('refuses new widget calls from the start of a supervised shutdown, while a bridge call is still open', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime();
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     const daemon = vi.spyOn(client, 'openDevice');
     const write = vi.spyOn(HostStore.prototype, 'writeWidget');
     let release!: () => void;
@@ -1055,7 +1055,7 @@ describe('desktop Host composition', () => {
       const { threadId } = opened.result as { threadId: string };
       expect(await call('thread.send', { actionId: 'a1', botId: 'writer', threadId, text: 'Hello' })).toMatchObject({ result: { turnId: expect.any(String) } });
       const start = await vi.waitFor(() => {
-        const start = runtime.starts[0];
+        const start = brain.starts[0];
         if (!start) throw new Error('The task has not started');
         return start;
       }, { timeout: 15_000 });
@@ -1096,11 +1096,11 @@ describe('desktop Host composition', () => {
 
   it('holds a task of an agent that never asks while the owner says no, and runs the same message after the yes', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime();
-    const baseRuntimeDesc = runtime.descriptor();
-    Object.defineProperty(runtime, 'driverDescriptor', { value: { ...runtime.driverDescriptor, onlyWithoutAsking: true } });
-    Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseRuntimeDesc, onlyWithoutAsking: true }) });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime();
+    const baseBrainDesc = brain.descriptor();
+    Object.defineProperty(brain, 'driverDescriptor', { value: { ...brain.driverDescriptor, onlyWithoutAsking: true } });
+    Object.defineProperty(brain, 'descriptor', { value: () => ({ ...baseBrainDesc, onlyWithoutAsking: true }) });
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(options());
     try {
@@ -1121,13 +1121,13 @@ describe('desktop Host composition', () => {
         expect(thread?.thread).toMatchObject({ status: 'needs_you', reason: { kind: 'blocked', code: 'tool_authorization_unsupported' } });
         expect(thread?.items.find(item => item.kind === 'working')).toMatchObject({ turnId, blocked: 'tool_authorization_unsupported' });
       }, { timeout: 10_000 });
-      expect(runtime.starts).toEqual([]);
+      expect(brain.starts).toEqual([]);
 
       await client.call('permissions.setRunWithoutAsking', { enabled: true });
-      await vi.waitFor(() => expect(runtime.starts).toMatchObject([{ withoutAsking: true }]), { timeout: 10_000 });
+      await vi.waitFor(() => expect(brain.starts).toMatchObject([{ withoutAsking: true }]), { timeout: 10_000 });
       await vi.waitFor(async () => {
         const { thread } = await client.call('board.view', { botId: 'writer', threadId });
-        expect(thread?.items.filter(item => item.kind === 'working')).toMatchObject([{ turnId, taskId: runtime.starts[0]!.manifest.taskId }]);
+        expect(thread?.items.filter(item => item.kind === 'working')).toMatchObject([{ turnId, taskId: brain.starts[0]!.manifest.taskId }]);
       }, { timeout: 10_000 });
       await client.call('thread.cancel', { turnId });
     } finally { await close(); }
@@ -1135,16 +1135,16 @@ describe('desktop Host composition', () => {
 
   it('holds a main chat on a prompt-only agent that never asks until the owner says yes, and still shows a decline of the computer', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime();
-    const baseRuntimeDesc = runtime.descriptor();
-    Object.defineProperty(runtime, 'driverDescriptor', { value: { ...runtime.driverDescriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
-    Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseRuntimeDesc, onlyWithoutAsking: true, readOnly: false }) });
+    const brain = new DesktopResultRuntime();
+    const baseBrainDesc = brain.descriptor();
+    Object.defineProperty(brain, 'driverDescriptor', { value: { ...brain.driverDescriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
+    Object.defineProperty(brain, 'descriptor', { value: () => ({ ...baseBrainDesc, onlyWithoutAsking: true, readOnly: false }) });
     let declinePrepare = false;
-    const originalPrepare = runtime.prepare.bind(runtime);
-    vi.spyOn(runtime, 'prepare').mockImplementation(async input => declinePrepare
-      ? { kind: 'reject', code: 'tool_authorization_unsupported', reason: 'runtime "pi" cannot ask', retryable: false }
+    const originalPrepare = brain.prepare.bind(brain);
+    vi.spyOn(brain, 'prepare').mockImplementation(async input => declinePrepare
+      ? { kind: 'reject', code: 'tool_authorization_unsupported', reason: 'brain "pi" cannot ask', retryable: false }
       : originalPrepare(input));
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(options());
     try {
@@ -1158,10 +1158,10 @@ describe('desktop Host composition', () => {
         expect(thread?.thread).toMatchObject({ status: 'needs_you', reason: { kind: 'blocked', code: 'tool_authorization_unsupported' } });
         expect(thread?.items.find(item => item.kind === 'working')).toMatchObject({ turnId, blocked: 'tool_authorization_unsupported' });
       }, { timeout: 10_000 });
-      expect(runtime.starts).toEqual([]);
+      expect(brain.starts).toEqual([]);
 
       await client.call('permissions.setRunWithoutAsking', { enabled: true });
-      await vi.waitFor(() => expect(runtime.starts).toMatchObject([{ withoutAsking: true }]), { timeout: 10_000 });
+      await vi.waitFor(() => expect(brain.starts).toMatchObject([{ withoutAsking: true }]), { timeout: 10_000 });
       await client.call('thread.cancel', { turnId });
       await vi.waitFor(async () => {
         const { thread } = await client.call('board.view', { botId: 'writer', threadId });
@@ -1179,27 +1179,27 @@ describe('desktop Host composition', () => {
           }),
         ]));
       }, { timeout: 10_000 });
-      expect(runtime.starts).toHaveLength(1);
+      expect(brain.starts).toHaveLength(1);
     } finally { await close(); }
   });
 
   it('starts a gateway thread on the default of the catalog and shows that it could not start', async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('claude');
-    const baseRuntimeDesc = runtime.descriptor();
-    Object.defineProperty(runtime, 'driverDescriptor', { value: {
-      ...runtime.driverDescriptor, selectionModes: ['device-default', 'subscription'], readerResourceFolders: true, supportsEffort: true,
+    const brain = new DesktopResultRuntime('claude');
+    const baseBrainDesc = brain.descriptor();
+    Object.defineProperty(brain, 'driverDescriptor', { value: {
+      ...brain.driverDescriptor, selectionModes: ['device-default', 'subscription'], readerResourceFolders: true, supportsEffort: true,
     } });
-    Object.defineProperty(runtime, 'descriptor', { value: () => ({
-      ...baseRuntimeDesc, subscription: true, fileScope: true, effort: true,
+    Object.defineProperty(brain, 'descriptor', { value: () => ({
+      ...baseBrainDesc, subscription: true, fileScope: true, effort: true,
     }) });
-    vi.spyOn(runtime, 'detect').mockResolvedValue({ kind: 'available', version: '0.0.0', authPresent: true, subscriptionAuth: false } as Awaited<ReturnType<typeof runtime.detect>>);
+    vi.spyOn(brain, 'detect').mockResolvedValue({ kind: 'available', version: '0.0.0', authPresent: true, subscriptionAuth: false } as Awaited<ReturnType<typeof brain.detect>>);
     const reason = 'The configured gateway is unavailable';
-    const prepare = vi.spyOn(runtime, 'prepare').mockResolvedValue({ kind: 'prepared', operation: {
-      resolveRuntimeLaunch: async () => { throw new Error(reason); },
+    const prepare = vi.spyOn(brain, 'prepare').mockResolvedValue({ kind: 'prepared', operation: {
+      resolveBrainLaunch: async () => { throw new Error(reason); },
       start: async () => { throw new Error('Declined work must not start'); },
     } });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(options());
     try {
@@ -1230,8 +1230,8 @@ describe('desktop Host composition', () => {
     try {
       seeded.addResource('writer', { id: 'r1', kind: 'folder', name: 'notes', path: notes, access: 'write' });
     } finally { seeded.close(); }
-    const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime();
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     const daemons = vi.spyOn(client, 'openDevice');
     try {
       const host = await composeHost(config);
@@ -1288,19 +1288,19 @@ describe('desktop Host composition', () => {
     try {
       seeded.addResource('writer', { id: 'r1', kind: 'folder', name: 'notes', path: notes, access: 'read' });
     } finally { seeded.close(); }
-    const runtime = new DesktopResultRuntime();
+    const brain = new DesktopResultRuntime();
     const instructionOf = async (index: number) => {
-      const start = await startOf(runtime, index);
+      const start = await startOf(brain, index);
       if (start.kind !== 'instruction') throw new Error('The run has no instruction');
       return start.instruction;
     };
     let lag = 0;
-    const host = await composeHost({ ...config, adapters: [runtime], now: () => Date.now() - lag });
+    const host = await composeHost({ ...config, adapters: [brain], now: () => Date.now() - lag });
     try {
       await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
       const { handlers } = host.domains;
       await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
-      await talk(handlers, runtime);
+      await talk(handlers, brain);
       expect(await instructionOf(0)).not.toContain(notes);
 
       // Two hours ago the owner chose the time of an hour ago, so the night is due now.
@@ -1308,7 +1308,7 @@ describe('desktop Host composition', () => {
       lag = 7_200_000;
       await handlers['bot.setDreaming']({ botId: 'writer', on: true, hour: planned.getUTCHours(), minute: planned.getUTCMinutes(), timeZone: 'UTC' });
       lag = 0;
-      const night = await sessionOf(runtime, 1);
+      const night = await sessionOf(brain, 1);
       expect(await instructionOf(1)).toContain('in the nightly care for your memory');
       expect(await instructionOf(1)).not.toContain(notes);
       await night.finish({}, false, 'Nothing to tidy.');
@@ -1329,7 +1329,7 @@ describe('desktop Host composition', () => {
     const config = options();
     await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
     seedStore(path.join(config.hostStorageRoot, 'host', 'store.sqlite'));
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([new DesktopResultRuntime()]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([new DesktopResultRuntime()]);
     try {
       const host = await composeHost(config);
       try {
@@ -1376,7 +1376,7 @@ describe('desktop Host composition', () => {
     }
   });
 
-  it('projects each provider model from its own runtime entry and current template admission', { timeout: 60_000 }, async () => {
+  it('projects each provider model from its own brain entry and current template admission', { timeout: 60_000 }, async () => {
     await makeRoot();
     const claude = new DesktopResultRuntime('claude');
     const baseClaudeDesc = claude.descriptor();
@@ -1386,15 +1386,15 @@ describe('desktop Host composition', () => {
     Object.defineProperty(claude, 'descriptor', { value: () => ({
       ...baseClaudeDesc, subscription: true, effort: true,
     }) });
-    let release!: (catalog: RuntimeModelCatalog) => void;
-    const listModels = vi.fn(() => new Promise<RuntimeModelCatalog>(resolve => { release = resolve; }));
+    let release!: (catalog: BrainModelCatalog) => void;
+    const listModels = vi.fn(() => new Promise<BrainModelCatalog>(resolve => { release = resolve; }));
     Object.defineProperty(claude, 'listModels', { value: listModels });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([claude]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([claude]);
     try {
       const host = await composeHost(options());
       try {
         const view = () => host.domains.handlers['settings.providers'](undefined);
-        // Admission waits for the daemon's first runtime detection.
+        // Admission waits for the daemon's first brain detection.
         await vi.waitFor(async () => expect((await view()).models.find(model => model.id === 'claude:opus')).toMatchObject({ admitted: true }));
         const initial = await view();
         for (const model of initial.models) {
@@ -1439,7 +1439,7 @@ describe('desktop Host composition', () => {
           clock.mockRestore();
         }
         const status = host.daemon.status();
-        const unavailable = vi.spyOn(host.daemon, 'status').mockReturnValue({ ...status, runtimes: [] });
+        const unavailable = vi.spyOn(host.daemon, 'status').mockReturnValue({ ...status, brains: [] });
         try {
           expect((await view()).models.every(model => model.admitted === false)).toBe(true);
         } finally {
@@ -1464,7 +1464,7 @@ describe('desktop Host composition', () => {
     Object.defineProperty(pi, 'descriptor', { value: () => ({
       ...basePiDesc, id: 'pi', readOnly: false, fileScope: true, resume: true, effort: true,
     }) });
-    // The first read finds the runtime signed out; a later one lists its default the way Claude does, as the `default` alias.
+    // The first read finds the brain signed out; a later one lists its default the way Claude does, as the `default` alias.
     let listCalls = 0;
     Object.defineProperty(pi, 'listModels', { value: async () => (++listCalls === 1 ? { kind: 'unauthenticated' } : {
       kind: 'ok', models: [{ id: 'other', effortLevels: ['max'] }, { id: 'default', effortLevels: ['low', 'medium', 'high'] }],
@@ -1483,7 +1483,7 @@ describe('desktop Host composition', () => {
       { id: 'plain-model', default: true, displayName: 'Plain model', effortLevels: ['high'] },
     ] } as const));
     Object.defineProperty(plain, 'listModels', { value: plainListModels });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([pi, plain]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([pi, plain]);
     try {
       const config = options();
       const first = await composeHost(config);
@@ -1492,7 +1492,7 @@ describe('desktop Host composition', () => {
         const initial = await handlers['settings.providers'](undefined);
         expect(initial.models.find(model => model.id === 'pi')).toMatchObject({ coordinator: 'prompt-only', executor: true });
         expect(initial.models.find(model => model.id === 'codex')?.coordinator).toBeUndefined();
-        // The composer's 思考深度: the default model's efforts, read from the runtime's list in the background. A failed
+        // The composer's 思考深度: the default model's efforts, read from the brain's list in the background. A failed
         // read leaves none and is tried again a minute later, on the next view.
         await vi.waitFor(() => expect(listCalls).toBe(1));
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -1560,8 +1560,8 @@ describe('desktop Host composition', () => {
     const ids = toolsetIds(16);
     await writeFile(file, toolsetsFile(Object.fromEntries(ids.map(id => [id, id]))));
     seedStore(store, ids);
-    const runtime = new DesktopResultRuntime();
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime();
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     try {
       const host = await composeHost(config);
       try {
@@ -1571,7 +1571,7 @@ describe('desktop Host composition', () => {
         expect((await handlers['board.view']({ botId: 'writer', threadId: null })).bots.find(({ id }) => id === 'writer')?.toolsets).toEqual(ids);
         await handlers['thread.send']({ actionId: 'a1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Hello' });
         expect('thread.react' in handlers).toBe(false);
-        const { manifest, mcpServers } = await startOf(runtime, 0);
+        const { manifest, mcpServers } = await startOf(brain, 0);
         expect(Object.keys(mcpServers ?? {})).toEqual(expect.arrayContaining([WIDGET_TOOLSET_ID, ...ids]));
         expect(new Set(manifest.requiredToolsetIds)).toEqual(new Set([WIDGET_TOOLSET_ID, ...ids]));
       } finally {
@@ -1589,7 +1589,7 @@ describe('desktop Host composition', () => {
     const file = path.join(config.hostStorageRoot, 'host', 'store.sqlite');
     await mkdir(path.dirname(file), { recursive: true });
     seedStore(file);
-    const runtime = new DesktopResultRuntime(), withoutMcp = new ResultStubAdapter();
+    const brain = new DesktopResultRuntime(), withoutMcp = new ResultStubAdapter();
     const baseWithoutMcpDesc = withoutMcp.descriptor();
     Object.defineProperty(withoutMcp, 'driverDescriptor', { value: {
       ...withoutMcp.driverDescriptor, id: 'codex', requiresMcpToolsetToolObservation: false,
@@ -1598,7 +1598,7 @@ describe('desktop Host composition', () => {
     Object.defineProperty(withoutMcp, 'descriptor', { value: () => ({
       ...baseWithoutMcpDesc, id: 'codex', mcpServers: false,
     }) });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime, withoutMcp]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain, withoutMcp]);
     let host: Awaited<ReturnType<typeof composeHost>> | undefined;
     try {
       host = await composeHost(config);
@@ -1607,7 +1607,7 @@ describe('desktop Host composition', () => {
       expect((await first['board.view']({ botId: writer.id, threadId: null })).bots).toMatchObject([{ id: 'reader', model: 'pi' }, writer]);
       await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
       await first['settings.setProviders'](PI_PROVIDER_CONFIG);
-      const transcript = await talk(first, runtime);
+      const transcript = await talk(first, brain);
       expect(readSqliteFileUnchanged(file, db => ({
         schema: db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value,
         bots: db.prepare(`SELECT toolsets, skills FROM bots ORDER BY id`).all(),
@@ -1657,8 +1657,8 @@ describe('desktop Host composition', () => {
         await handlers['thread.cancel']({ turnId });
         await vi.waitFor(async () => expect((await handlers['board.view']({ botId, threadId: null })).thread?.cancellable).toEqual([]), { timeout: 10_000 });
       };
-      const toolsOf = async (index: number) => (await startOf(runtime, index)).manifest.requiredToolsetIds;
-      const before = runtime.starts.length;
+      const toolsOf = async (index: number) => (await startOf(brain, index)).manifest.requiredToolsetIds;
+      const before = brain.starts.length;
       const firstTurn = await send('with-tools');
       expect(await toolsOf(before)).toEqual(selection);
       const edited = { ...writer, persona: 'Detailed answers.' };
@@ -1696,9 +1696,9 @@ describe('desktop Host composition', () => {
     seedStore(file);
     const folder = await reviewSkillFolder();
     const deepResearchFolder = fileURLToPath(new URL('../skills/deep-research', import.meta.url));
-    const runtime = skillTestRuntime('pi', true);
-    const claudeRuntime = skillTestRuntime('claude', true);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime, claudeRuntime, skillTestRuntime('codex', false)]);
+    const brain = skillTestBrain('pi', true);
+    const claudeRuntime = skillTestBrain('claude', true);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain, claudeRuntime, skillTestBrain('codex', false)]);
     onTestFinished(() => adapters.mockRestore());
     const writer = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
     const first = await openHostBridge(config);
@@ -1713,7 +1713,7 @@ describe('desktop Host composition', () => {
       transcript = await talk({
         'thread.send': params => first.client.call('thread.send', params as HostMethods['thread.send']['params']),
         'board.view': params => first.client.call('board.view', params as HostMethods['board.view']['params']),
-      }, runtime);
+      }, brain);
       expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(21);
       const { revision } = await first.client.call('settings.skills', undefined);
       const added = await first.client.call('settings.addSkillFolder', { id: 'review', path: folder, expectedRevision: revision });
@@ -1758,9 +1758,9 @@ describe('desktop Host composition', () => {
       await expect(client.call('bot.save', { ...writer, model: 'codex' }))
         .resolves.toMatchObject({ ok: false, code: 'skill_model_unsupported' });
 
-      const before = runtime.starts.length;
+      const before = brain.starts.length;
       const { turnId } = await client.call('thread.send', { actionId: 'with-skills', botId: writer.id, threadId: mainThreadId(writer.id), text: 'With skills' });
-      expect((await startOf(runtime, before)).manifest.requiredSkillIds).toEqual(['deep-research', 'review']);
+      expect((await startOf(brain, before)).manifest.requiredSkillIds).toEqual(['deep-research', 'review']);
       await expect(client.call('bot.save', { ...writer, skills: [], skillsRevision: revision })).resolves.toBeNull();
       expect((await client.call('settings.skills', undefined)).skills.find(skill => skill.id === 'review')?.usedByBots).toEqual([]);
       await expect(client.call('settings.removeSkill', { id: 'review', expectedRevision: revision }))
@@ -1768,7 +1768,7 @@ describe('desktop Host composition', () => {
       await client.call('thread.cancel', { turnId });
       await vi.waitFor(async () => expect((await client.call('board.view', { botId: writer.id, threadId: null })).thread?.cancellable).toEqual([]), { timeout: 10_000 });
       await client.call('thread.send', { actionId: 'without-skills', botId: writer.id, threadId: mainThreadId(writer.id), text: 'Without skills' });
-      expect((await startOf(runtime, before + 1)).manifest.requiredSkillIds).toEqual([]);
+      expect((await startOf(brain, before + 1)).manifest.requiredSkillIds).toEqual([]);
       expect((await client.call('board.view', { botId: writer.id, threadId: null })).thread?.items.slice(0, transcript.length)).toEqual(transcript);
     } finally { await reopened.close(); }
   });
@@ -1780,8 +1780,8 @@ describe('desktop Host composition', () => {
     // An entry kind this SDK no longer accepts stays one broken row; it does not refuse the library.
     const pack = { pack: 'review' } as unknown as { path: string };
     await skillsStore(skillsFile(config.hostStorageRoot)).write({ schemaVersion: 1, skills: { review: { path: folder }, pack } });
-    const runtime = skillTestRuntime('pi', true);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = skillTestBrain('pi', true);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(config);
     try {
@@ -1808,13 +1808,13 @@ describe('desktop Host composition', () => {
         const { thread } = await client.call('board.view', { botId: writer.id, threadId: null });
         expect(thread?.thread).toMatchObject({ status: 'needs_you', reason: { kind: 'failed', turnId, conclusion: 'declined' } });
       }, { timeout: 10_000 });
-      expect(runtime.starts).toEqual([]);
+      expect(brain.starts).toEqual([]);
     } finally { await close(); }
   });
 
   it('stops on a damaged skills file and preserves its bytes', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options(), file = skillsFile(config.hostStorageRoot);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, '{');
@@ -2003,7 +2003,7 @@ describe('desktop Host composition', () => {
 
   it('leaves the files of an app before the new Bots alone', { timeout: 60_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options();
     const hostDir = path.join(config.hostStorageRoot, 'host');
     await mkdir(hostDir, { recursive: true });
@@ -2066,7 +2066,7 @@ describe('desktop Host composition', () => {
 
   it('upgrades 0.52 with one explicit Start fresh and retains the old snapshot, ledger and permissions (#3163)', { timeout: 120_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options();
     const layout = { storeDir: config.storeDir, scratchRoot: { path: path.join(config.storeDir, 'tmp') }, hostStorageRoot: config.hostStorageRoot };
     const host = path.join(layout.hostStorageRoot, 'host');
@@ -2109,7 +2109,7 @@ describe('desktop Host composition', () => {
 
   it('starts fresh: moves the stores aside, clears the enrollment last, and moves everything back when the clear is refused', { timeout: 120_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options();
     const backend = config.deviceCredentials as InMemoryDeviceCredentialBackend;
     const first = await composeHost(config);
@@ -2154,7 +2154,7 @@ describe('desktop Host composition', () => {
 
   it('runs the Host again after Start fresh resolves a store_not_bound refusal (#2917)', { timeout: 120_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = options();
     const backend = config.deviceCredentials as InMemoryDeviceCredentialBackend;
     const first = await composeHost(config);
@@ -2483,7 +2483,7 @@ const inboundProvider: InboundMcpProvider = {
 describe('ADR-065 Host bridge', () => {
   it('reports no inbound MCP listener in the public Host', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const host = await composeHost(options());
     try {
       expect(await host.domains.handlers['connect.view'](undefined)).toEqual({ account: null, inboundMcp: null });
@@ -2493,7 +2493,7 @@ describe('ADR-065 Host bridge', () => {
 
   it('returns a named key once and persists only its salted digest', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const config = { ...options(), connect: { inboundMcp: inboundProvider } };
     const host = await composeHost(config);
     let keyId: string, secretOnce: string;
@@ -2517,7 +2517,7 @@ describe('ADR-065 Host bridge', () => {
 
   it('authenticates HTTP and stdio through one listener, scopes tools, logs metadata and aborts a revoked call', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     let started!: () => void, aborted!: () => void;
     const active = new Promise<void>(resolve => { started = resolve; });
     const cancelled = new Promise<void>(resolve => { aborted = resolve; });
@@ -2602,7 +2602,7 @@ describe('ADR-065 Host bridge', () => {
 
   it('keeps product MCP toolsets out of the user registry and refuses writes to locked rows', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const daemons = vi.spyOn(client, 'openDevice');
     const id = 'product-read';
     const host = await composeHost({
@@ -2689,7 +2689,7 @@ describe('ADR-065 Host bridge', () => {
 
   it('passes product meter rows through and deduplicates concurrent reads', async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const meter: ProductMeterView = { status: 'available', title: 'Product usage', fetchedAt: '2026-12-01T12:00:00.000Z',
       rows: [{ label: 'Work', used: 1.5, pending: 0.25, limit: 10, unit: 'units', reset: null }] };
     const read = vi.fn(async () => meter);
@@ -2705,14 +2705,14 @@ describe('ADR-065 Host bridge', () => {
     } finally { await host.close(); }
   });
 
-  it('re-reads only the named AI on a runtime refresh; the other AIs and the product meter keep their reads (#3030)', async () => {
+  it('re-reads only the named AI on a brain refresh; the other AIs and the product meter keep their reads (#3030)', async () => {
     await makeRoot();
     const quota = { kind: 'unsupported', reason: 'quota_unavailable' } as const;
     const claude = vi.fn(async () => quota);
     const codex = vi.fn(async () => quota);
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([
-      fakeRuntime('claude', { accountUsage: claude }),
-      fakeRuntime('codex', { accountUsage: codex }),
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([
+      fakeBrain('claude', { accountUsage: claude }),
+      fakeBrain('codex', { accountUsage: codex }),
     ]);
     onTestFinished(() => adapters.mockRestore());
     const read = vi.fn(async (): Promise<ProductMeterView> => ({ status: 'disconnected' }));
@@ -2723,17 +2723,17 @@ describe('ADR-065 Host bridge', () => {
       // Other Host parts may read quotas too, so count only this domain's reads.
       const reads = () => [claude.mock.calls.length, codex.mock.calls.length, read.mock.calls.length];
       const [c0, x0, m0] = reads();
-      await refresh({ target: 'runtime', runtimeId: 'claude' });
+      await refresh({ target: 'brain', brainId: 'claude' });
       expect(reads()).toEqual([c0! + 1, x0, m0]);
       await refresh(undefined);
       expect(reads()).toEqual([c0! + 2, x0! + 1, m0! + 1]);
-      expect(() => refresh({ target: 'runtime' } as never)).toThrow(/runtimeId/);
+      expect(() => refresh({ target: 'brain' } as never)).toThrow(/brainId/);
     } finally { await host.close(); }
   });
 
   it.each(['http://localhost/billing', 'https://unlisted.example/billing'])('refuses billing link %s', async managePlanUrl => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const host = await composeHost({ ...options(), usage: { productMeter: { managePlanUrl, read: async () => ({ status: 'disconnected' }) } } });
     try {
       expect(await host.domains.handlers['usage.view'](null)).toMatchObject({ billingUrl: null });
@@ -2742,8 +2742,8 @@ describe('ADR-065 Host bridge', () => {
 
   it('notifies onChanged after a main ask_user Turn settles so board.view clears cancellable without polling (#2949)', { timeout: 30_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('codex');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime('codex');
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     let latest: HostMethods['board.view']['result'] | undefined;
     let reading = false, dirty = false, readView: (() => Promise<void>) | undefined;
@@ -2773,8 +2773,8 @@ describe('ADR-065 Host bridge', () => {
       readView = async () => { latest = await handlers['board.view']({ botId: bot.id, threadId: null }); };
       await handlers['thread.send']({ actionId: 'ask-settle', botId: bot.id, threadId, text: 'Run' });
       const session = await vi.waitFor(() => {
-        const taskId = runtime.starts[0]?.manifest.taskId;
-        const active = taskId ? runtime.sessions.get(taskId) : undefined;
+        const taskId = brain.starts[0]?.manifest.taskId;
+        const active = taskId ? brain.sessions.get(taskId) : undefined;
         if (!active) throw new Error('The Codex session has not started');
         return active;
       }, { timeout: 10_000 });
@@ -2817,7 +2817,7 @@ describe('ADR-065 Host bridge', () => {
 
   it('composes a non-finance extension end-to-end with injected adapters, clock, custom report catalog, and confirmable_action card', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('codex');
+    const brain = new DesktopResultRuntime('codex');
     const baseClock = Date.now();
     let clock = baseClock;
     const CRM_CATALOG_ID = 'example.com/crm-host/v1';
@@ -2836,7 +2836,7 @@ describe('ADR-065 Host bridge', () => {
     // An action that is not named after its extension stops the Host.
     await expect(composeHost({
       ...options(),
-      adapters: [runtime],
+      adapters: [brain],
       confirmableExtensions: [{ extensionId: 'example-crm', actions: () => ({
         actions: [{
           definition: {
@@ -2968,11 +2968,11 @@ describe('ADR-065 Host bridge', () => {
       }),
     }];
 
-    // Zero vi.spyOn(runtimeAdapters, 'createRuntimes'): inject adapters & now directly.
+    // Zero vi.spyOn(brainAdapters, 'createBrains'): inject adapters & now directly.
     const host = await composeHost({
       ...options(),
       widgetServer: widgetTestServer(),
-      adapters: [runtime],
+      adapters: [brain],
       now: () => clock,
       reportExtensions,
       confirmableExtensions,
@@ -2992,8 +2992,8 @@ describe('ADR-065 Host bridge', () => {
       await handlers['thread.send']({ actionId: 'crm-turn-1', botId: bot.id, threadId, text: 'Draft renewal report' });
 
       const started = await vi.waitFor(() => {
-        const entry = runtime.starts[0];
-        const session = entry ? runtime.sessions.get(entry.manifest.taskId) : undefined;
+        const entry = brain.starts[0];
+        const session = entry ? brain.sessions.get(entry.manifest.taskId) : undefined;
         if (!entry || !session) throw new Error('The CRM executor session has not started');
         return { entry, session };
       }, { timeout: 10_000 });

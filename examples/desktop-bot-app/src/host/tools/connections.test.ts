@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { OpenedDevice as Daemon, McpRemoteAuthRequirement } from '@byok-sdk/device';
-import type { McpRemoteClient, McpToolsetConfig } from '@byok-sdk/runtime';
+import type { McpRemoteClient, McpToolsetConfig } from '@byok-sdk/brain';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { storeToolToken } from '../../custody/tool.ts';

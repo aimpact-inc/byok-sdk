@@ -12,16 +12,16 @@ import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import {
   DAEMON_CONFIG_SCHEMA_VERSION,
 } from '../../../device/src/daemon/config-schema/schema.generated.js';
-import { DaemonConfigInvalidError, type DaemonConfigIssue } from '@byok-sdk/runtime';
+import { DaemonConfigInvalidError, type DaemonConfigIssue } from '@byok-sdk/brain';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { checkDaemonConfig } from '../daemon/config-schema/check';
-import { createTestEngine, createTestEngineWithAdapters, runtimeFromAdapter } from './fixtures/test-device';
-import { parseToolAuthorizationPolicy, toolAuthorizationResolver } from '@byok-sdk/runtime/internal';
-import { describeEffectiveDaemonConfig, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
+import { createTestEngine, createTestEngineWithAdapters, brainFromAdapter } from './fixtures/test-device';
+import { parseToolAuthorizationPolicy, toolAuthorizationResolver } from '@byok-sdk/brain/internal';
+import { describeEffectiveDaemonConfig, driverAdapterFromBrain } from '@byok-sdk/device/internal';
 import { AgentEgressPolicyError } from '@byok-sdk/device/internal';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 
 const deviceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../device');
@@ -69,7 +69,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     expect(schema.properties.toolAuthorization).toMatchObject({
       type: 'object', required: ['default'],
       properties: {
-        default: { enum: ['all', 'auto'] }, byRuntime: { type: 'object', additionalProperties: { enum: ['all', 'auto'] } },
+        default: { enum: ['all', 'auto'] }, byBrain: { type: 'object', additionalProperties: { enum: ['all', 'auto'] } },
         rules: { type: 'object' },
       },
     });
@@ -77,7 +77,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     expect(schema.properties.toolAuthorization).not.toHaveProperty('x-byok-embeddedAlternative');
     // The device's own consent: a file sets the boolean, and only an embedding product may answer for each offer.
     expect(schema.properties.runWithoutAsking).toMatchObject({ type: 'boolean', 'x-byok-embeddedAlternative': 'function' });
-    expect(schema.properties.runtimes.properties).toMatchObject({
+    expect(schema.properties.brains.properties).toMatchObject({
       pi: { properties: { agentUserContext: { enum: ['excluded', 'inherit'] } } },
       claude: { properties: { agentUserContext: { enum: ['excluded', 'inherit'] }, agentSessionPersistence: { enum: ['disabled', 'enabled'] } } },
       codex: { properties: { agentUserMcpServers: { enum: ['excluded', 'inherit'] } } },
@@ -90,7 +90,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     // Closed like the validator: every object without an index signature refuses other keys.
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.agentHome.additionalProperties).toBe(false);
-    expect(schema.properties.toolAuthorization.properties.byRuntime.additionalProperties).toEqual({ enum: ['all', 'auto'] });
+    expect(schema.properties.toolAuthorization.properties.byBrain.additionalProperties).toEqual({ enum: ['all', 'auto'] });
     expect(schema.properties.storage.properties.retention.properties.ttlMs.properties['grok-session-store']).toEqual({ type: 'number' });
   });
 });
@@ -98,15 +98,45 @@ describe('generated DaemonConfig schema (#1094)', () => {
 describe('validateDaemonConfig', () => {
   const base = { productName: 'Acme', productId: 'acme', serverUrl: 'https://acme.example' };
 
+  const converter = path.resolve(deviceRoot, '../../scripts/migrations/brain-v10.mjs');
+
+  it('migrates v9 retention and allowlisted content roots without changing their scope', async () => {
+    const root = path.join(await tmpDir('byok-retention-'), 'runtime-allowlisted');
+    const surface = { root: { kind: 'runtime-allowlisted', root }, maxTextBytes: 4096, textMimeTypes: ['text/plain'] };
+    const old = {
+      ...base,
+      storage: { retention: { ttlMs: { 'exec-runtime': 86_400_000 } } },
+      agentEgress: { contentRead: { runtimeAllowlistedRoots: [root], workspace: surface, transcript: surface, artifact: surface } },
+    };
+    const file = await writeConfig(old);
+    const target = file + '.v10';
+    execFileSync(process.execPath, [converter, 'config', file, target]);
+    const migrated = JSON.parse(await fs.readFile(target, 'utf8'));
+    expect(validateDaemonConfig(migrated, { source: 'cli' })).toEqual({ ok: true, issues: [] });
+    expect(migrated.storage.retention.ttlMs).toEqual({ 'exec-brain': 86_400_000 });
+    expect(migrated.agentEgress.contentRead.brainAllowlistedRoots).toEqual([root]);
+    for (const name of ['workspace', 'transcript', 'artifact']) {
+      expect(migrated.agentEgress.contentRead[name]).toEqual({ ...surface, root: { kind: 'brain-allowlisted', root } });
+    }
+  });
+
+  it('refuses conflicting retention keys before writing the v10 configuration', async () => {
+    const ttlMs = { 'exec-runtime': 86_400_000, 'exec-brain': 172_800_000 };
+    const file = await writeConfig({ ...base, storage: { retention: { ttlMs } } });
+    const target = file + '.v10';
+    expect(() => execFileSync(process.execPath, [converter, 'config', file, target], { stdio: 'pipe' })).toThrow();
+    await expect(fs.stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('checks nested JSON types and record values by path, without echoing values', () => {
     const { ok, issues } = validateDaemonConfig({
-      ...base, storage: { scratchRoot: 5 }, runtimePreference: ['claude', 'SECRET-VALUE'],
+      ...base, storage: { scratchRoot: 5 }, brainPreference: ['claude', 'SECRET-VALUE'],
       mcpToolsets: { docs: { mcpServers: { srv: { command: 7 } } } },
     }, { source: 'cli' });
     expect(ok).toBe(false);
     expect(issues.map(({ code, path: issuePath }) => [code, issuePath])).toEqual([
       ['invalid_type', 'storage.scratchRoot'],
-      ['invalid_value', 'runtimePreference[1]'],
+      ['invalid_value', 'brainPreference[1]'],
       ['invalid_type', 'mcpToolsets.docs.mcpServers.srv.command'],
     ]);
     expect(JSON.stringify(issues)).not.toContain('SECRET-VALUE');
@@ -140,7 +170,7 @@ describe('validateDaemonConfig', () => {
     // One shape: the policy document. A config file carries exactly what an
     // embedded Host passes, so the earlier "function is embedded-only" rule is
     // gone with the function form itself.
-    const accepted = validateDaemonConfig({ ...base, toolAuthorization: { default: 'auto', onAsk: 'refuse', byRuntime: { pi: 'all' } } }, { source: 'cli' });
+    const accepted = validateDaemonConfig({ ...base, toolAuthorization: { default: 'auto', onAsk: 'refuse', byBrain: { pi: 'all' } } }, { source: 'cli' });
     expect(accepted).toEqual({ ok: true, issues: [] });
     const functionIssues = validateDaemonConfig({ ...base, toolAuthorization: () => 'auto', localAgentRelease: { version: '1' } }, { source: 'cli' }).issues;
     expect(functionIssues.map((issue) => issue.code)).toEqual(['invalid_type', 'distribution_owned']);
@@ -182,7 +212,7 @@ describe('validateDaemonConfig', () => {
   });
 });
 
-describe('static toolAuthorization and runtimes (#1094)', () => {
+describe('static toolAuthorization and brains (#1094)', () => {
   const base = { productName: 'Acme', productId: 'acme', serverUrl: 'https://acme.example' };
 
   async function bundled(extra: Partial<DaemonConfig>): Promise<DaemonConfig> {
@@ -208,17 +238,17 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
   it.each<[string, Record<string, unknown>, string, string]>([
     ['a bad default mode', { toolAuthorization: { default: 'ask' } }, 'invalid_value', 'toolAuthorization.default'],
     ['a bad onAsk disposition', { toolAuthorization: { default: 'auto', onAsk: 'ignore' } }, 'invalid_value', 'toolAuthorization.onAsk'],
-    ['a missing default mode', { toolAuthorization: { byRuntime: { claude: 'all' } } }, 'missing_required', 'toolAuthorization.default'],
-    ['a bad byRuntime mode', { toolAuthorization: { default: 'all', byRuntime: { claude: 'never' } } }, 'invalid_value', 'toolAuthorization.byRuntime.claude'],
-    ['a bad isolation value', { runtimes: { claude: { agentUserContext: 'none' } } }, 'invalid_value', 'runtimes.claude.agentUserContext'],
-    ['a bad codex isolation value', { runtimes: { codex: { agentUserMcpServers: true } } }, 'invalid_value', 'runtimes.codex.agentUserMcpServers'],
-    ['a bad grok compatInstructions value', { runtimeAllowlist: ['grok'], toolAuthorization: { default: 'all' }, runtimes: { grok: { compatInstructions: 'off' } } }, 'invalid_value', 'runtimes.grok.compatInstructions'],
-    ['a bad grok isolation value', { runtimeAllowlist: ['grok'], toolAuthorization: { default: 'all' }, runtimes: { grok: { agentUserMcpServers: 'none' } } }, 'invalid_value', 'runtimes.grok.agentUserMcpServers'],
-    ['a grok prefix without a component boundary', { runtimeAllowlist: ['grok'], toolAuthorization: { default: 'all' }, runtimes: { grok: { versionPolicy: { minimumVersion: '1.0.100', block: [{ kind: 'prefix', prefix: '1.0' }] } } } }, 'invalid_version_policy', 'runtimes.grok.versionPolicy.block[0].prefix'],
-    ['a dsh allowlist without runtimes.dsh', { runtimeAllowlist: ['dsh'], toolAuthorization: { default: 'all' } }, 'missing_required', 'runtimes.dsh'],
-    ['a prefix without a component boundary', { runtimeAllowlist: ['codex'], runtimes: { codex: { versionPolicy: { minimumVersion: '0.175.0', block: [{ kind: 'prefix', prefix: '0.16' }] } } } }, 'invalid_version_policy', 'runtimes.codex.versionPolicy.block[0].prefix'],
-    ['an empty exact version', { runtimeAllowlist: ['codex'], runtimes: { codex: { versionPolicy: { minimumVersion: '0.175.0', block: [{ kind: 'exact', version: '' }] } } } }, 'invalid_version_policy', 'runtimes.codex.versionPolicy.block[0].version'],
-    ['a duplicate spec', { runtimeAllowlist: ['claude'], runtimes: { claude: { versionPolicy: { minimumVersion: '2.1.336', block: [{ kind: 'exact', version: '2.1.340' }, { kind: 'exact', version: '2.1.340' }] } } } }, 'invalid_version_policy', 'runtimes.claude.versionPolicy.block[1]'],
+    ['a missing default mode', { toolAuthorization: { byBrain: { claude: 'all' } } }, 'missing_required', 'toolAuthorization.default'],
+    ['a bad byBrain mode', { toolAuthorization: { default: 'all', byBrain: { claude: 'never' } } }, 'invalid_value', 'toolAuthorization.byBrain.claude'],
+    ['a bad isolation value', { brains: { claude: { agentUserContext: 'none' } } }, 'invalid_value', 'brains.claude.agentUserContext'],
+    ['a bad codex isolation value', { brains: { codex: { agentUserMcpServers: true } } }, 'invalid_value', 'brains.codex.agentUserMcpServers'],
+    ['a bad grok compatInstructions value', { brainAllowlist: ['grok'], toolAuthorization: { default: 'all' }, brains: { grok: { compatInstructions: 'off' } } }, 'invalid_value', 'brains.grok.compatInstructions'],
+    ['a bad grok isolation value', { brainAllowlist: ['grok'], toolAuthorization: { default: 'all' }, brains: { grok: { agentUserMcpServers: 'none' } } }, 'invalid_value', 'brains.grok.agentUserMcpServers'],
+    ['a grok prefix without a component boundary', { brainAllowlist: ['grok'], toolAuthorization: { default: 'all' }, brains: { grok: { versionPolicy: { minimumVersion: '1.0.100', block: [{ kind: 'prefix', prefix: '1.0' }] } } } }, 'invalid_version_policy', 'brains.grok.versionPolicy.block[0].prefix'],
+    ['a dsh allowlist without brains.dsh', { brainAllowlist: ['dsh'], toolAuthorization: { default: 'all' } }, 'missing_required', 'brains.dsh'],
+    ['a prefix without a component boundary', { brainAllowlist: ['codex'], brains: { codex: { versionPolicy: { minimumVersion: '0.175.0', block: [{ kind: 'prefix', prefix: '0.16' }] } } } }, 'invalid_version_policy', 'brains.codex.versionPolicy.block[0].prefix'],
+    ['an empty exact version', { brainAllowlist: ['codex'], brains: { codex: { versionPolicy: { minimumVersion: '0.175.0', block: [{ kind: 'exact', version: '' }] } } } }, 'invalid_version_policy', 'brains.codex.versionPolicy.block[0].version'],
+    ['a duplicate spec', { brainAllowlist: ['claude'], brains: { claude: { versionPolicy: { minimumVersion: '2.1.336', block: [{ kind: 'exact', version: '2.1.340' }, { kind: 'exact', version: '2.1.340' }] } } } }, 'invalid_version_policy', 'brains.claude.versionPolicy.block[1]'],
   ])('refuses %s in a config file and at construction', async (_name, extra, code, issuePath) => {
     const fileCheck = checkDaemonConfig({ ...base, ...extra }, { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
     expect(fileCheck.ok).toBe(false);
@@ -230,19 +260,19 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
   it.each(['dsh', 'agy'] as const)('requires an embedded %s key resolver and refuses JSON startup', async id => {
     const home = await tmpDir(`byok-${id}-home-`);
     const model = id === 'dsh' ? { model: { provider: 'deepseek', model: 'deepseek-v4-flash' } } : {};
-    const config = await bundled({ runtimeAllowlist: [id], toolAuthorization: { default: 'all' } });
-    const jsonConfig = { ...cliInput(config), runtimes: { [id]: { home, ...model } } };
+    const config = await bundled({ brainAllowlist: [id], toolAuthorization: { default: 'all' } });
+    const jsonConfig = { ...cliInput(config), brains: { [id]: { home, ...model } } };
     // JSON can carry agy's home but never its resolver; native-login agy starts from JSON without home/resolveKey.
     expect(checkDaemonConfig(jsonConfig, { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE }).issues)
-      .toEqual([expect.objectContaining(id === 'dsh' ? { code: 'embedded_only', path: 'runtimes.dsh' } : { code: 'invalid_value', path: 'runtimes.agy.resolveKey' })]);
+      .toEqual([expect.objectContaining(id === 'dsh' ? { code: 'embedded_only', path: 'brains.dsh' } : { code: 'invalid_value', path: 'brains.agy.resolveKey' })]);
     for (const resolveKey of [undefined, 'fixture-key']) {
-      const embedded = { ...config, runtimes: { [id]: { home, ...model, resolveKey } } };
+      const embedded = { ...config, brains: { [id]: { home, ...model, resolveKey } } };
       const result = checkDaemonConfig(embedded, { source: 'embedded' });
-      expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: `runtimes.${id}.resolveKey` })]);
+      expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: `brains.${id}.resolveKey` })]);
       expect(constructionIssues(() => createTestEngine(embedded as DaemonConfig))).toEqual(result.issues);
     }
     const resolveKey = vi.fn(async () => 'fixture-key');
-    const embedded = { ...config, runtimes: { [id]: { home, ...model, resolveKey } } };
+    const embedded = { ...config, brains: { [id]: { home, ...model, resolveKey } } };
     expect(checkDaemonConfig(embedded, { source: 'embedded' }).ok).toBe(true);
     expect(() => createTestEngine(embedded)).not.toThrow();
     expect(resolveKey).not.toHaveBeenCalled();
@@ -254,9 +284,9 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
       resolveKey: async () => 'fixture-key',
       versionPolicy: { minimumVersion: '0.2.2-rc.1', block: [{ kind: 'prefix' as const, prefix: '0.2' }] },
     };
-    const config = await bundled({ runtimes: { dsh } });
+    const config = await bundled({ brains: { dsh } });
     const result = checkDaemonConfig(config, { source: 'embedded' });
-    expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid_version_policy', path: 'runtimes.dsh.versionPolicy.block[0].prefix' })]);
+    expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid_version_policy', path: 'brains.dsh.versionPolicy.block[0].prefix' })]);
     expect(constructionIssues(() => createTestEngine(config))).toEqual(result.issues);
   });
 
@@ -265,66 +295,66 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
       minimumVersion: '0.175.0',
       block: [{ kind: 'prefix' as const, prefix: '0.16.' }],
     };
-    const config = await bundled({ runtimeAllowlist: ['codex'], runtimes: { codex: { versionPolicy } } });
+    const config = await bundled({ brainAllowlist: ['codex'], brains: { codex: { versionPolicy } } });
     const report = checkDaemonConfig(cliInput(config), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
     expect(report.ok).toBe(true);
-    expect(report.effective?.runtimes).toEqual([
-      { id: 'codex', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' }, versionPolicy, runtimeEnvironment: { base: 'login-shell' } },
+    expect(report.effective?.brains).toEqual([
+      { id: 'codex', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' }, versionPolicy, brainEnvironment: { base: 'login-shell' } },
     ]);
     const daemon = createTestEngine(config);
-    expect(daemon.status().config.runtimes[0]).toMatchObject({ id: 'codex', versionPolicy });
+    expect(daemon.status().config.brains[0]).toMatchObject({ id: 'codex', versionPolicy });
   });
 
-  it('refuses a byRuntime key that names no runtime of the daemon', async () => {
-    const extra: Partial<DaemonConfig> = { runtimeAllowlist: ['claude'], toolAuthorization: { default: 'all', byRuntime: { codex: 'all' } } };
+  it('refuses a byBrain key that names no brain of the daemon', async () => {
+    const extra: Partial<DaemonConfig> = { brainAllowlist: ['claude'], toolAuthorization: { default: 'all', byBrain: { codex: 'all' } } };
     const issue = {
-      code: 'invalid_value', path: 'toolAuthorization.byRuntime.codex',
-      message: 'DaemonConfig.toolAuthorization.byRuntime.codex names no runtime of this daemon (runtimes: claude)',
+      code: 'invalid_value', path: 'toolAuthorization.byBrain.codex',
+      message: 'DaemonConfig.toolAuthorization.byBrain.codex names no brain of this daemon (brains: claude)',
     };
     const config = await bundled(extra);
     expect(checkDaemonConfig(cliInput(config), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE })).toEqual({ ok: false, issues: [issue] });
     expect(constructionIssues(() => createTestEngine(config))).toEqual([issue]);
     // Injected adapters: the key must be one of their ids.
-    const injected = await bundled({ toolAuthorization: { default: 'all', byRuntime: { cladue: 'all' } } });
-    const adapters = [new StubRuntimeAdapter('claude')];
-    expect(constructionIssues(() => createTestEngineWithAdapters(injected, adapters))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.cladue' })]);
-    expect(checkDaemonConfig(injected, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) }).issues).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.cladue' })]);
+    const injected = await bundled({ toolAuthorization: { default: 'all', byBrain: { cladue: 'all' } } });
+    const adapters = [new StubBrainAdapter('claude')];
+    expect(constructionIssues(() => createTestEngineWithAdapters(injected, adapters))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byBrain.cladue' })]);
+    expect(checkDaemonConfig(injected, { source: 'embedded', brains: adapters.map(brainFromAdapter) }).issues).toEqual([expect.objectContaining({ path: 'toolAuthorization.byBrain.cladue' })]);
   });
 
-  it('refuses auto for a runtime without toolAuthorizationAuto (codex), at the field that sets it', async () => {
-    const fromDefault: Partial<DaemonConfig> = { runtimeAllowlist: ['claude', 'codex'], toolAuthorization: { default: 'auto' } };
+  it('refuses auto for a brain without toolAuthorizationAuto (codex), at the field that sets it', async () => {
+    const fromDefault: Partial<DaemonConfig> = { brainAllowlist: ['claude', 'codex'], toolAuthorization: { default: 'auto' } };
     const defaultIssue = {
       code: 'invalid_value', path: 'toolAuthorization.default',
-      message: 'DaemonConfig.toolAuthorization.default gives runtime codex the auto mode, which codex does not support (no toolAuthorizationAuto); set toolAuthorization.byRuntime.codex to "all" or remove codex from runtimeAllowlist',
+      message: 'DaemonConfig.toolAuthorization.default gives brain codex the auto mode, which codex does not support (no toolAuthorizationAuto); set toolAuthorization.byBrain.codex to "all" or remove codex from brainAllowlist',
     };
     const defaultConfig = await bundled(fromDefault);
     expect(checkDaemonConfig(cliInput(defaultConfig), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE })).toEqual({ ok: false, issues: [defaultIssue] });
     expect(constructionIssues(() => createTestEngine(defaultConfig))).toEqual([defaultIssue]);
 
-    const fromEntry = await bundled({ runtimeAllowlist: ['codex'], toolAuthorization: { default: 'all', byRuntime: { codex: 'auto' } } });
-    expect(constructionIssues(() => createTestEngine(fromEntry))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byRuntime.codex' })]);
+    const fromEntry = await bundled({ brainAllowlist: ['codex'], toolAuthorization: { default: 'all', byBrain: { codex: 'auto' } } });
+    expect(constructionIssues(() => createTestEngine(fromEntry))).toEqual([expect.objectContaining({ path: 'toolAuthorization.byBrain.codex' })]);
 
     const injected = await bundled({ toolAuthorization: { default: 'auto' } });
-    expect(constructionIssues(() => createTestEngineWithAdapters(injected, [new StubRuntimeAdapter('pi')]))).toEqual([expect.objectContaining({
+    expect(constructionIssues(() => createTestEngineWithAdapters(injected, [new StubBrainAdapter('pi')]))).toEqual([expect.objectContaining({
       path: 'toolAuthorization.default', message: expect.stringContaining('or do not pass the pi adapter'),
     })]);
   });
 
   it('checks the authorization mode of default native-login agy because agy is runnable without home and resolveKey', async () => {
-    const missingAgyAll = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { codex: 'all' } } });
+    const missingAgyAll = await bundled({ toolAuthorization: { default: 'auto', byBrain: { codex: 'all' } } });
     expect(checkDaemonConfig(cliInput(missingAgyAll), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE }).issues)
-      .toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
-    expect(constructionIssues(() => createTestEngine(missingAgyAll))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
-    const allowed = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { codex: 'all', agy: 'all' } } });
+      .toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('brain agy the auto mode') })]);
+    expect(constructionIssues(() => createTestEngine(missingAgyAll))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('brain agy the auto mode') })]);
+    const allowed = await bundled({ toolAuthorization: { default: 'auto', byBrain: { codex: 'all', agy: 'all' } } });
     expect(checkDaemonConfig(cliInput(allowed), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE })).toMatchObject({ ok: true, issues: [] });
     expect(() => createTestEngine(allowed)).not.toThrow();
-    const keyed = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { codex: 'all' } }, runtimes: { agy: { home: await tmpDir('byok-agy-auth-home-'), resolveKey: async () => 'fixture-key' } } });
-    expect(constructionIssues(() => createTestEngine(keyed))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('runtime agy the auto mode') })]);
+    const keyed = await bundled({ toolAuthorization: { default: 'auto', byBrain: { codex: 'all' } }, brains: { agy: { home: await tmpDir('byok-agy-auth-home-'), resolveKey: async () => 'fixture-key' } } });
+    expect(constructionIssues(() => createTestEngine(keyed))).toEqual([expect.objectContaining({ path: 'toolAuthorization.default', message: expect.stringContaining('brain agy the auto mode') })]);
   });
 
   it('rejects duplicate injected adapter ids at construction and preflight', async () => {
     const config = await bundled({});
-    const adapters = [new StubRuntimeAdapter('pi'), new StubRuntimeAdapter('pi')];
+    const adapters = [new StubBrainAdapter('pi'), new StubBrainAdapter('pi')];
     const build = () => createTestEngineWithAdapters(config, adapters);
     const issues = constructionIssues(build);
     expect(build).toThrow('duplicate adapter descriptor.id: pi');
@@ -332,15 +362,15 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
       code: 'invalid_value', path: 'adapters[1].descriptor.id',
       message: 'duplicate adapter descriptor.id: pi',
     }]);
-    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) })).toEqual({ ok: false, issues });
+    expect(checkDaemonConfig(config, { source: 'embedded', brains: adapters.map(brainFromAdapter) })).toEqual({ ok: false, issues });
   });
 
-  it('reports the resolved mode of every injected runtime', async () => {
-    const config = await bundled({ toolAuthorization: { default: 'auto', byRuntime: { pi: 'all' } } });
-    const adapters = [new StubRuntimeAdapter('pi'), new StubRuntimeAdapter('claude', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true, toolAuthorizationAuto: true })];
+  it('reports the resolved mode of every injected brain', async () => {
+    const config = await bundled({ toolAuthorization: { default: 'auto', byBrain: { pi: 'all' } } });
+    const adapters = [new StubBrainAdapter('pi'), new StubBrainAdapter('claude', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true, toolAuthorizationAuto: true })];
     const daemon = createTestEngineWithAdapters(config, adapters);
-    expect(daemon.status().config.toolAuthorization).toEqual({ mode: 'static', byRuntime: { pi: 'all', claude: 'auto' }, localToolApproval: 'host-only' });
-    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) }).effective).toEqual(daemon.status().config);
+    expect(daemon.status().config.toolAuthorization).toEqual({ mode: 'static', byBrain: { pi: 'all', claude: 'auto' }, localToolApproval: 'host-only' });
+    expect(checkDaemonConfig(config, { source: 'embedded', brains: adapters.map(brainFromAdapter) }).effective).toEqual(daemon.status().config);
   });
 
   it('accepts one policy object from a config file and an embedded Host', async () => {
@@ -353,8 +383,8 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
         expect.objectContaining({ code: 'invalid_type', path: 'toolAuthorization' }),
       ]);
     }
-    const daemon = createTestEngineWithAdapters(await bundled({ toolAuthorization: policy }), [new StubRuntimeAdapter('pi')]);
-    expect(daemon.status().config.toolAuthorization).toEqual({ mode: 'static', byRuntime: { pi: 'all' }, localToolApproval: 'host-only' });
+    const daemon = createTestEngineWithAdapters(await bundled({ toolAuthorization: policy }), [new StubBrainAdapter('pi')]);
+    expect(daemon.status().config.toolAuthorization).toEqual({ mode: 'static', byBrain: { pi: 'all' }, localToolApproval: 'host-only' });
   });
 
   // #1091 F3: an invalid policy never reaches an offer; construction rejects it.
@@ -372,44 +402,44 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     ['the removed fileScope', { default: 'auto', fileScope: { mode: 'workspaces' } }, 'toolAuthorization.fileScope', 'unknown_field'],
   ])('rejects %s at construction with DaemonConfigInvalidError', async (_label, policy, issuePath, code) => {
     const config = await bundled({ agentHome: testAgentHomeConfig(), toolAuthorization: policy as DaemonConfig['toolAuthorization'] });
-    const adapters = [new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, toolAuthorizationAuto: true })];
+    const adapters = [new StubBrainAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, toolAuthorizationAuto: true })];
     const issues = constructionIssues(() => createTestEngineWithAdapters(config, adapters));
     expect(issues).toEqual([expect.objectContaining({ code, path: issuePath })]);
-    const check = checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) });
+    const check = checkDaemonConfig(config, { source: 'embedded', brains: adapters.map(brainFromAdapter) });
     expect(check.ok).toBe(false);
     expect(check.issues).toEqual(issues);
   });
 
   it.each([
     ['codexSandbox', 'configure the injected Codex adapter directly'],
-    ['runtimeEnvironment', 'pass runtimeEnvironment to each injected adapter'],
-    ['runtimes', 'pass the isolation options to each injected adapter'],
+    ['brainEnvironment', 'pass brainEnvironment to each injected adapter'],
+    ['brains', 'pass the isolation options to each injected adapter'],
   ])('checkDaemonConfig refuses %s for injected adapters exactly where createDaemonWithAdapters throws', async (key, remedy) => {
     const config = { ...await bundled({}), [key]: undefined };
-    const adapters = [new StubRuntimeAdapter('pi')];
+    const adapters = [new StubBrainAdapter('pi')];
     const message = `DaemonConfig.${key} is only supported by createDaemon; ${remedy}`;
     expect(() => createTestEngineWithAdapters(config, adapters)).toThrow(new TypeError(message));
-    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) })).toEqual({
+    expect(checkDaemonConfig(config, { source: 'embedded', brains: adapters.map(brainFromAdapter) })).toEqual({
       ok: false, issues: [{ code: 'invalid_value', path: key, message }],
     });
   });
 
   it('checkDaemonConfig accepts injected adapters without the createDaemon-only keys', async () => {
     const config = await bundled({});
-    const adapters = [new StubRuntimeAdapter('pi')];
+    const adapters = [new StubBrainAdapter('pi')];
     expect(() => createTestEngineWithAdapters(config, adapters)).not.toThrow();
-    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) })).toEqual(expect.objectContaining({ ok: true, issues: [] }));
+    expect(checkDaemonConfig(config, { source: 'embedded', brains: adapters.map(brainFromAdapter) })).toEqual(expect.objectContaining({ ok: true, issues: [] }));
   });
 
-  it('derives a per-runtime resolver from one policy snapshot', () => {
-    const byRuntime: Record<string, 'auto' | 'all'> = { codex: 'all' };
+  it('derives a per-brain resolver from one policy snapshot', () => {
+    const byBrain: Record<string, 'auto' | 'all'> = { codex: 'all' };
     const rules = { alwaysAsk: [{ id: 'read', match: { toolName: 'read' as const } }] } as const;
-    const resolve = toolAuthorizationResolver(parseToolAuthorizationPolicy({ default: 'auto', byRuntime, rules }));
-    byRuntime.claude = 'all';
-    const policy = (runtimeId: string) => resolve({ taskId: 't', runtimeId });
+    const resolve = toolAuthorizationResolver(parseToolAuthorizationPolicy({ default: 'auto', byBrain, rules }));
+    byBrain.claude = 'all';
+    const policy = (brainId: string) => resolve({ taskId: 't', brainId });
     expect([policy('codex').default, policy('claude').default, policy('pi').default, policy('constructor').default, policy('__proto__').default])
       .toEqual(['all', 'auto', 'auto', 'auto', 'auto']);
-    // Rules apply to every runtime, including one overridden by byRuntime.
+    // Rules apply to every brain, including one overridden by byBrain.
     expect(policy('codex').rules).toEqual(policy('pi').rules);
   });
 });
@@ -427,11 +457,11 @@ describe('byok-agent config check: Acme-shaped CLI config (#1094 acceptance)', (
 
   it('rejects a misspelled field in check and in start, with a suggestion', async () => {
     const storeDir = await tmpDir('byok-config-check-store-');
-    const file = await writeConfig({ ...acme, productName: 'Acme', storeDir, runtimeAlowlist: ['codex'] });
-    const message = 'DaemonConfig.runtimeAlowlist is not a known field; did you mean "runtimeAllowlist"?';
+    const file = await writeConfig({ ...acme, productName: 'Acme', storeDir, brainAlowlist: ['codex'] });
+    const message = 'DaemonConfig.brainAlowlist is not a known field; did you mean "brainAllowlist"?';
     const { code, out } = runCheck(file);
     expect(code).toBe(1);
-    expect(out).toContain(`  runtimeAlowlist: ${message}`);
+    expect(out).toContain(`  brainAlowlist: ${message}`);
     expect(out).toContain('result: invalid (1 error)');
     expect(() => loadConfig(file)).toThrow(new ConfigError(message));
   });
@@ -447,9 +477,9 @@ describe('byok-agent config check: Acme-shaped CLI config (#1094 acceptance)', (
       directories: { storeDir: { path: storeDir, source: 'config' } },
       toolAuthorization: { mode: 'all', localToolApproval: 'host-only' },
     });
-    expect(report.effective.runtimes.map((runtime: { id: string; source: string }) => [runtime.id, runtime.source]))
+    expect(report.effective.brains.map((brain: { id: string; source: string }) => [brain.id, brain.source]))
       .toEqual([['pi', 'sdk-built'], ['claude', 'sdk-built'], ['codex', 'sdk-built'], ['agy', 'sdk-built']]);
-    expect(report.effective.runtimes[2].isolation).toEqual({ agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' });
+    expect(report.effective.brains[2].isolation).toEqual({ agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' });
   });
 });
 
@@ -475,7 +505,7 @@ describe('daemon construction refuses unknown fields', () => {
   });
 
   it('an adapter that declares the durable lane refuses to start without Agent home', () => {
-    expect(() => createTestEngineWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme', serverUrl: 'http://127.0.0.1:1' } as DaemonConfig, [driverAdapterFromRuntime(new PiAdapter({ durableLane: true }))!]))
+    expect(() => createTestEngineWithAdapters({ localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme', serverUrl: 'http://127.0.0.1:1' } as DaemonConfig, [driverAdapterFromBrain(new PiAdapter({ durableLane: true }))!]))
       .toThrow(new Error('the pi durable lane requires Agent home'));
   });
 
@@ -509,7 +539,7 @@ describe('effective values', () => {
     expect((thrown as AgentEgressPolicyError).issues).toEqual([
       { path: ['activity', 'maxCoalesceMs'], message: expect.any(String) },
     ]);
-    expect(checkDaemonConfig(config, { source: 'embedded', runtimes: [] })).toEqual({
+    expect(checkDaemonConfig(config, { source: 'embedded', brains: [] })).toEqual({
       ok: false, issues: [{
         code: 'invalid_value', path: 'agentEgress.policy.activity.maxCoalesceMs',
         message: (thrown as AgentEgressPolicyError).issues[0]!.message,
@@ -546,7 +576,7 @@ describe('effective values', () => {
     let constructionError: unknown;
     try { createTestEngineWithAdapters(config, []); } catch (error) { constructionError = error; }
     expect(constructionError).toBeInstanceOf(Error);
-    const report = checkDaemonConfig(config, { source: 'embedded', runtimes: [] });
+    const report = checkDaemonConfig(config, { source: 'embedded', brains: [] });
     expect(report.ok).toBe(false);
     expect(report.effective).toBeUndefined();
     expect(report.issues).toEqual([expect.objectContaining({
@@ -563,7 +593,7 @@ describe('effective values', () => {
     },
   ])('accepts defaults and valid operational bounds with construction parity: %j', async (extra) => {
     const config = await embeddedConfig(extra);
-    const report = checkDaemonConfig(config, { source: 'embedded', runtimes: [] });
+    const report = checkDaemonConfig(config, { source: 'embedded', brains: [] });
     expect(report.ok).toBe(true);
     expect(report.issues).toEqual([]);
     const daemon = createTestEngineWithAdapters(config, []);
@@ -574,11 +604,11 @@ describe('effective values', () => {
 
   it('Daemon.status().config is the report checkDaemonConfig builds', async () => {
     const config = await embeddedConfig({ agentHome: testAgentHomeConfig() });
-    const adapters = [new StubRuntimeAdapter('pi')];
+    const adapters = [new StubBrainAdapter('pi')];
     const daemon = createTestEngineWithAdapters(config, adapters);
     const status = daemon.status();
-    expect(status.config).toEqual(checkDaemonConfig(config, { source: 'embedded', runtimes: adapters.map(runtimeFromAdapter) }).effective);
-    expect(status.config.runtimes).toEqual([{ id: 'pi', source: 'injected', toolAuthorizationAuto: false }]);
+    expect(status.config).toEqual(checkDaemonConfig(config, { source: 'embedded', brains: adapters.map(brainFromAdapter) }).effective);
+    expect(status.config.brains).toEqual([{ id: 'pi', source: 'injected', toolAuthorizationAuto: false }]);
     expect(status.config.directories.agentHomes).toBe(path.join(path.resolve(config.agentHome!.hostStorageRoot), 'agents'));
     expect(status.config.memory.mcp).toBe(status.agentMemoryMcp);
   });
@@ -586,29 +616,29 @@ describe('effective values', () => {
   describe.skipIf(process.platform === 'win32')('#493 execution scratch root and the socket path budget', () => {
     it('keeps scratch beside a short store', async () => {
       const config = await embeddedConfig({ storage: undefined });
-      const { effective } = checkDaemonConfig(config, { source: 'embedded', runtimes: [] });
+      const { effective } = checkDaemonConfig(config, { source: 'embedded', brains: [] });
       expect(effective?.directories.scratchRoot).toMatchObject({ source: 'store', path: path.join(await fs.realpath(config.storeDir!), 'tmp') });
       expect(effective!.directories.scratchRoot.socketPathBytes).toBeLessThanOrEqual(effective!.directories.scratchRoot.socketPathMaximumBytes!);
     });
 
-    it('refuses a default store whose tmp exceeds the runtime Unix socket budget instead of inventing a short root (T37)', async () => {
+    it('refuses a default store whose tmp exceeds the brain Unix socket budget instead of inventing a short root (T37)', async () => {
       const storeDir = path.join(await tmpDir('byok-effective-long-'), 'Library', 'Application Support', 'AiphaBee', 'Local Agent', 'x'.repeat(40));
-      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storeDir, storage: undefined }), { source: 'embedded', runtimes: [] });
+      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storeDir, storage: undefined }), { source: 'embedded', brains: [] });
       expect(ok).toBe(false);
-      expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: 'storage.scratchRoot', message: expect.stringContaining('is too long for runtime Unix sockets') })]);
+      expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: 'storage.scratchRoot', message: expect.stringContaining('is too long for brain Unix sockets') })]);
     });
 
     it('reports an explicit scratch root past the budget as an error at storage.scratchRoot', async () => {
       const scratchRoot = path.join(os.tmpdir(), 'y'.repeat(120));
-      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storage: { scratchRoot } }), { source: 'embedded', runtimes: [] });
+      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storage: { scratchRoot } }), { source: 'embedded', brains: [] });
       expect(ok).toBe(false);
-      expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: 'storage.scratchRoot', message: expect.stringContaining('is too long for runtime Unix sockets') })]);
+      expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: 'storage.scratchRoot', message: expect.stringContaining('is too long for brain Unix sockets') })]);
     });
   });
 
   const reportInput = (memory: Pick<Parameters<typeof describeEffectiveDaemonConfig>[0], 'memoryHelper' | 'agentMemoryMcpAdmission'>) => describeEffectiveDaemonConfig({
     config: { localAgentRelease: { version: '1' }, productName: 'A', productId: 'a', serverUrl: 'http://127.0.0.1:1', agentHome: { hostStorageRoot: '/h' } },
-    storeDir: '/s', scratchRoot: '/s/tmp', adapters: [], runtimeSource: 'injected', platform: 'darwin', ...memory,
+    storeDir: '/s', scratchRoot: '/s/tmp', adapters: [], brainSource: 'injected', platform: 'darwin', ...memory,
   });
 
   it('#614: a resolvable memory helper mounts the memory MCP on every Agent task', () => {
@@ -631,10 +661,10 @@ describe('effective values', () => {
         mcpToolsets: { crm: { mcpServers: { acme: { command: '/bin/acme-mcp' } } } }, toolAuthorization: { default: 'auto' }, localToolApproval: 'allow',
       },
       memoryHelper: { state: 'not-needed' }, agentMemoryMcpAdmission: 'unavailable', storeDir: '/s', scratchRoot: '/s/tmp',
-      adapters: [], runtimeSource: 'injected', platform: 'linux',
+      adapters: [], brainSource: 'injected', platform: 'linux',
     });
     expect(effective.mcpServers).toContainEqual({ name: 'acme', kind: 'host-toolset', mount: 'per-task', detail: 'offers that require toolset crm' });
-    expect(effective.toolAuthorization).toEqual({ mode: 'static', byRuntime: {}, localToolApproval: 'allow' });
+    expect(effective.toolAuthorization).toEqual({ mode: 'static', byBrain: {}, localToolApproval: 'allow' });
     expect(effective.directories.scratchRoot).toEqual({ path: '/s/tmp', source: 'store', socketPathBytes: 6, socketPathMaximumBytes: expect.any(Number) });
   });
 });

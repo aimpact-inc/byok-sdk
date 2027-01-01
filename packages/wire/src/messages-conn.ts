@@ -4,8 +4,8 @@ import {
   HarnessIdSchema,
   ProtocolVersionNumberSchema,
   rejectDuplicateToolsets,
-  RuntimeCapabilitiesSchema,
-  RuntimeUnavailableCauseSchema,
+  BrainCapabilitiesSchema,
+  BrainUnavailableCauseSchema,
   ToolsetIdSchema,
 } from './messages-common.js';
 
@@ -18,11 +18,11 @@ import {
  * `matched` and the policy's block list stay local. An omitted projection
  * means the policy is unknown.
  */
-export const RuntimeVersionPolicyProjectionSchema = z.object({
+export const BrainVersionPolicyProjectionSchema = z.object({
   state: z.enum(['allow', 'block']),
   minimumVersion: z.string().min(1).max(256),
 });
-export type RuntimeVersionPolicyProjection = z.infer<typeof RuntimeVersionPolicyProjectionSchema>;
+export type BrainVersionPolicyProjection = z.infer<typeof BrainVersionPolicyProjectionSchema>;
 
 export const SelectionModeSchema = z.enum(['device-default', 'adapter-model', 'subscription', 'byok', 'byok-profile']);
 export type SelectionMode = z.infer<typeof SelectionModeSchema>;
@@ -34,7 +34,7 @@ export const HarnessInfoSchema = z.object({
   version: z.string().min(1).max(128).optional(),
   authPresent: z.boolean().optional(),
   readerResourceFolders: z.boolean().optional(),
-  capabilities: RuntimeCapabilitiesSchema.extend({
+  capabilities: BrainCapabilitiesSchema.extend({
     selectionModes: z.array(SelectionModeSchema).max(SelectionModeSchema.options.length)
       .refine(modes => new Set(modes).size === modes.length, 'duplicate selection mode'),
     defaultModelModes: z.array(DefaultModelSelectionModeSchema).max(DefaultModelSelectionModeSchema.options.length).optional(),
@@ -48,7 +48,7 @@ export const HarnessInfoSchema = z.object({
     'byok requires one provider id')
     .refine(caps => caps.defaultModelModes === undefined || (new Set(caps.defaultModelModes).size === caps.defaultModelModes.length
       && caps.defaultModelModes.every(mode => caps.selectionModes.includes(mode))), 'defaults require distinct supported selection modes'),
-  versionPolicy: RuntimeVersionPolicyProjectionSchema.optional(),
+  versionPolicy: BrainVersionPolicyProjectionSchema.optional(),
 });
 export type HarnessInfo = z.infer<typeof HarnessInfoSchema>;
 
@@ -58,23 +58,23 @@ export const HarnessInventorySchema = z.array(HarnessInfoSchema).max(EXECUTOR_IN
   .refine(values => new Set(values.map(value => value.id)).size === values.length, 'duplicate harness identity');
 
 /**
- * One non-available runtime or harness in `conn.hello.runtimeUnavailable`
+ * One non-available brain or harness in `conn.hello.brainUnavailable`
  * (#1103 D8). The id stays in the existing identity domain: a built-in
- * runtime id or a custom harness id. The cause is the append-only
+ * brain id or a custom harness id. The cause is the append-only
  * vocabulary, and `retryable` carries the same per-cause default a
  * `task.decline` reports. Absence of the whole array means unknown, never
  * "everything is available".
  */
-export const RuntimeUnavailableEntrySchema = z.object({
+export const BrainUnavailableEntrySchema = z.object({
   id: HarnessIdSchema,
-  cause: RuntimeUnavailableCauseSchema,
+  cause: BrainUnavailableCauseSchema,
   retryable: z.boolean(),
 });
-export type RuntimeUnavailableEntry = z.infer<typeof RuntimeUnavailableEntrySchema>;
+export type BrainUnavailableEntry = z.infer<typeof BrainUnavailableEntrySchema>;
 
 /** A scan can report one unavailable entry for each executor in the inventory. */
-export const RuntimeUnavailableListSchema = z.array(RuntimeUnavailableEntrySchema).max(EXECUTOR_INVENTORY_MAX_ITEMS)
-  .refine(values => new Set(values.map(value => value.id)).size === values.length, 'duplicate runtime-unavailable identity');
+export const BrainUnavailableListSchema = z.array(BrainUnavailableEntrySchema).max(EXECUTOR_INVENTORY_MAX_ITEMS)
+  .refine(values => new Set(values.map(value => value.id)).size === values.length, 'duplicate brain-unavailable identity');
 
 /**
  * Device-local inventory projected for discovery. IDs only: executable MCP
@@ -100,8 +100,8 @@ export const ConnHelloPayloadSchema = z.object({
   clientVersion: z.string().min(1).max(128).optional(),
   /** Usable executors from the latest device scan. */
   harnesses: HarnessInventorySchema,
-  /** #1103 D8: non-available runtimes and harnesses; absent means unknown. */
-  runtimeUnavailable: RuntimeUnavailableListSchema.optional(),
+  /** #1103 D8: non-available brains and harnesses; absent means unknown. */
+  brainUnavailable: BrainUnavailableListSchema.optional(),
   /** Validated logical IDs configured on this device; definitions and secrets stay local. */
   configuredToolsets: ConfiguredToolsetsSchema.optional(),
   /**

@@ -1,6 +1,6 @@
 /**
  * This example as a product that installed the packages from npm: the Worker on local workerd, Postgres, object storage and
- * one device process with a stub runtime. `scripts/release/packed-examples.mjs` installs the packed packages in a clean
+ * one device process with a stub brain. `scripts/release/packed-examples.mjs` installs the packed packages in a clean
  * directory and runs this file there. The name keeps it out of the ordinary suite, which runs on the workspace.
  */
 import { createHash } from 'node:crypto';

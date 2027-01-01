@@ -52,9 +52,9 @@ export function readConfigFile(configPath: string | undefined): Record<string, u
 /**
  * Loads a `DaemonConfig` from a JSON file, if given, merged with explicit
  * overrides (e.g. `pair`'s `--server`). Every subcommand in this bin —
- * including the read-only ones (`status`/`runtimes`/`tasks`) — loads
+ * including the read-only ones (`status`/`brains`/`tasks`) — loads
  * config the same way: they all need `productId`/`storeDir`/`branding`/
- * `runtimeAllowlist` from the same one product install, so there is only
+ * `brainAllowlist` from the same one product install, so there is only
  * ever one config shape to reason about.
  *
  * Validated by the shared {@link validateDaemonConfig} as a `cli` config:

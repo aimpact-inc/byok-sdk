@@ -2,10 +2,10 @@
 import { type InputImageBlobRef, type SteerRefusalReason, type UnrecognizedToken, createEnvelope } from '@byok-sdk/wire';
 import { steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { isSteerNotDeliveredError } from '@byok-sdk/runtime/internal';
-import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { isBrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { isSteerNotDeliveredError } from '@byok-sdk/brain/internal';
+import { SteerUnsupportedError } from '@byok-sdk/brain/internal';
 import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 import { BlobIntegrityError } from '../blob-client.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
@@ -86,18 +86,18 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
     if (host.terminalSettled(active.taskId) === true && hasRetryableTerminalFailure(intent)) {
       const retried = await retryTerminalFinalization(ctx, active.taskId, true);
       if (!retried) {
-        throw new RuntimeDisposalFailure({
+        throw new BrainDisposalFailure({
           stage: 'quiescence',
-          reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+          reason: `${active.adapter.descriptor.id} brain ownership remains active after shutdown disposal failed`,
         });
       }
       return;
     }
     const disposed = await (host.terminalReceipt(active.taskId) ?? Promise.resolve(true));
     if (!disposed) {
-      throw new RuntimeDisposalFailure({
+      throw new BrainDisposalFailure({
         stage: 'quiescence',
-        reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+        reason: `${active.adapter.descriptor.id} brain ownership remains active after shutdown disposal failed`,
       });
     }
     return;
@@ -106,9 +106,9 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
     if (active.pendingRejectedApproval !== undefined) {
       const disposed = await settleSemanticTerminal(ctx, active);
       if (!disposed) {
-        throw new RuntimeDisposalFailure({
+        throw new BrainDisposalFailure({
           stage: 'quiescence',
-          reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+          reason: `${active.adapter.descriptor.id} brain ownership remains active after shutdown disposal failed`,
         });
       }
       return;
@@ -116,9 +116,9 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
     if (active.pendingSemanticTerminal !== undefined) {
       const disposed = await retryPendingSemanticTerminal(ctx, active);
       if (!disposed) {
-        throw new RuntimeDisposalFailure({
+        throw new BrainDisposalFailure({
           stage: 'quiescence',
-          reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+          reason: `${active.adapter.descriptor.id} brain ownership remains active after shutdown disposal failed`,
         });
       }
       return;
@@ -149,9 +149,9 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
     trackFinalization(ctx, active.taskId, receipt);
     const disposed = await receipt;
     if (!disposed) {
-      throw new RuntimeDisposalFailure({
+      throw new BrainDisposalFailure({
         stage: 'quiescence',
-        reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+        reason: `${active.adapter.descriptor.id} brain ownership remains active after shutdown disposal failed`,
       });
     }
   }
@@ -264,7 +264,7 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
   }
 }
 
-/** Wire v9 has no known reason for a steer whose content is invalid, so a Host reads this one as `unknown` and keeps the token. */
+/** Wire v10 has no known reason for a steer whose content is invalid, so a Host reads this one as `unknown` and keeps the token. */
 const STEER_INVALID = 'invalid_request' as UnrecognizedToken;
 
 function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason {
@@ -281,7 +281,7 @@ function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason {
 }
 
 /**
- * Reports a steer this device received and did not deliver to the runtime
+ * Reports a steer this device received and did not deliver to the brain
  * (wire v7, #2009).
  */
 export async function refuseSteer(ctx: TaskRunnerContext, taskId: string, steerMessageId: string, reason: SteerRefusalReason): Promise<void> {
@@ -298,7 +298,7 @@ export async function handleSteer(ctx: TaskRunnerContext, taskId: string, steerM
     const wireReason = refused !== undefined ? wireSteerRefusal(refused.reason) : 'task_not_active';
     if (wireReason === 'steer_unsupported' && active !== undefined) {
       console.error(
-        `[byok/client] inbound task.steer for task ${taskId} rejected: runtime "${active.adapter.descriptor.id}" declares no steering channel — acked without retry; this envelope should have been gated server-side`,
+        `[byok/client] inbound task.steer for task ${taskId} rejected: brain "${active.adapter.descriptor.id}" declares no steering channel — acked without retry; this envelope should have been gated server-side`,
       );
     }
     await refuseSteer(ctx, taskId, steerMessageId, wireReason);
@@ -306,7 +306,7 @@ export async function handleSteer(ctx: TaskRunnerContext, taskId: string, steerM
   }
   if (!active.steer || !active.adapter.descriptor.capabilities.steer) {
     console.error(
-      `[byok/client] inbound task.steer for task ${taskId} rejected: runtime "${active.adapter.descriptor.id}" declares no steering channel — acked without retry; this envelope should have been gated server-side`,
+      `[byok/client] inbound task.steer for task ${taskId} rejected: brain "${active.adapter.descriptor.id}" declares no steering channel — acked without retry; this envelope should have been gated server-side`,
     );
     await refuseSteer(ctx, taskId, steerMessageId, 'steer_unsupported');
     return;
@@ -342,14 +342,14 @@ export async function handleSteer(ctx: TaskRunnerContext, taskId: string, steerM
     }
     if (err instanceof SteerUnsupportedError) {
       console.error(
-        `[byok/client] inbound task.steer for task ${taskId} rejected: runtime "${err.runtimeId}" has no steering channel (${err.message}) — acked without retry; this envelope should have been gated server-side`,
+        `[byok/client] inbound task.steer for task ${taskId} rejected: brain "${err.brainId}" has no steering channel (${err.message}) — acked without retry; this envelope should have been gated server-side`,
       );
       await refuseSteer(ctx, taskId, steerMessageId, 'steer_unsupported');
       return;
     }
-    if (isRuntimeExecutionFailure(err) && err.failure.class === 'input_too_large') {
+    if (isBrainExecutionFailure(err) && err.failure.class === 'input_too_large') {
       console.error(
-        `[byok/client] inbound task.steer for task ${taskId} dropped: runtime "${active.adapter.descriptor.id}" refused it before delivery (${err.message}) — acked without retry`,
+        `[byok/client] inbound task.steer for task ${taskId} dropped: brain "${active.adapter.descriptor.id}" refused it before delivery (${err.message}) — acked without retry`,
       );
       await refuseSteer(ctx, taskId, steerMessageId, 'input_too_large');
       return;

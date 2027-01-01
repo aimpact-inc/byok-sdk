@@ -1,11 +1,11 @@
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path, { isAbsolute } from 'node:path';
-import type { HarnessSelection } from '@byok-sdk/runtime';
+import type { HarnessSelection } from '@byok-sdk/brain';
 import { serializeFileScopeGrant } from '../../file-scope-serialization.js';
-import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
-import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { mcpEventIdentities } from '@byok-sdk/brain/internal';
+import { BrainExecutionFailure, isBrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
-import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { BrainOperationStartInput } from '@byok-sdk/brain';
 import type { DriverSession } from '../runtime-session.js';
 import type { PiSessionRetentionLease } from '../../util/pi-session-retention.js';
 import { requireImageInput } from '../input-images.js';
@@ -16,17 +16,17 @@ import { authorityFailure, disposePiStartup, errorMessage, piImageFields, piProm
 import { PiSession, resolveAuthoritativeSessionId } from './pi-session.js';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from './rpc-client.js';
 import { serializePiHostConfig } from './runtime-host-binding.js';
-import { piLaunchCommand, type PiRuntimeLaunchResources } from './runtime-launch.js';
+import { piLaunchCommand, type PiBrainLaunchResources } from './runtime-launch.js';
 import { startAborted } from './start-signal.js';
 
 /** How long Pi may take to stop a memory run before its process tree is ended. */
 const MEMORY_LANE_ABORT_TIMEOUT_MS = 10_000;
 
 export interface PiRpcLaunchInput {
-  readonly startInput: Extract<RuntimeOperationStartInput, { readonly kind: 'instruction' }>;
+  readonly startInput: Extract<BrainOperationStartInput, { readonly kind: 'instruction' }>;
   /** The gate of `startInput` is the rule of a device that does not let agents work without asking. */
   readonly commandsRefused: boolean;
-  readonly runtimeLaunch: PiRuntimeLaunchResources;
+  readonly brainLaunch: PiBrainLaunchResources;
   readonly resources: PiAgentResources;
   readonly mcpEnv: Readonly<Record<string, string>>;
   readonly manifestSelection: HarnessSelection | undefined;
@@ -42,9 +42,9 @@ export interface PiRpcLaunchInput {
 }
 
 export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<DriverSession> {
-  const { startInput, runtimeLaunch, resources, mcpEnv, manifestSelection, nativeModel, effort, launcherArgs, sessionDir } = input;
+  const { startInput, brainLaunch, resources, mcpEnv, manifestSelection, nativeModel, effort, launcherArgs, sessionDir } = input;
   if (typeof startInput.instruction !== 'string') {
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'non-retryable',
       reason: 'prepared pi operation requires a resolved string instruction',
     });
@@ -89,14 +89,14 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
     await input.acquireSessionLease(resumeSessionId);
   }
   let mcpConfigDir: string | undefined;
-  const runtimeEnv = { ...runtimeLaunch.env };
+  const brainEnv = { ...brainLaunch.env };
   const taskMcpServers = startInput.mcpServers ?? {};
   let hostConfigDigest: string;
   let hostConfigPath: string;
   let scratch = Object.freeze({ ...startInput.scratch, release: async () => {
     await startInput.scratch.release();
     // An admission caller owns its token through terminal persistence;
-    // standalone/fresh starts own theirs through runtime disposal.
+    // standalone/fresh starts own theirs through brain disposal.
     if (startInput.sessionLease === undefined) await input.getSessionLease()?.release();
   } });
   try {
@@ -152,8 +152,8 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
       // Digest-bound, as in the prepared lane: under `keys-profile`
       // the host takes the provider key over the launcher's private
       // IPC channel and refuses to start without it.
-      credentialSource: runtimeLaunch.credentialSource,
-      cwd: runtimeLaunch.sessionCwd,
+      credentialSource: brainLaunch.credentialSource,
+      cwd: brainLaunch.sessionCwd,
       agentUserContext: memoryLane ? 'excluded' : resources.agentUserContext,
       agentHome: memoryLane ? startInput.manifest.lease!.canonicalHome : agentHome,
       skillPaths,
@@ -166,7 +166,7 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
         mcpServers: taskMcpServers,
         observation: startInput.mcpToolsetTools ?? {},
         // The servers start in the session cwd, as in OAR.
-        launchCwd: runtimeLaunch.sessionCwd,
+        launchCwd: brainLaunch.sessionCwd,
       },
     });
     hostConfigDigest = serialized.digest;
@@ -175,8 +175,8 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
     await scratch.release();
     // A typed authority refusal (for example a file-scope grant that
     // does not name the manifest's home) must stay non-retryable.
-    if (isRuntimeExecutionFailure(cause)) throw cause;
-    throw new RuntimeExecutionFailure({
+    if (isBrainExecutionFailure(cause)) throw cause;
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'retryable',
       reason: 'pi task-scoped MCP configuration could not be created',
     }, { cause });
@@ -185,7 +185,7 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
     ...(nativeModel === undefined ? [] : ['--provider', nativeModel.provider, '--model', nativeModel.id, '--exact-model', 'true']),
     ...(effort === undefined ? [] : ['--thinking', effort]),
     ...(resumeSessionId === undefined ? [] : ['--session', resumeSessionId])];
-  const launch = piLaunchCommand(runtimeLaunch, 'pi-rpc', hostConfigDigest, piArgs,
+  const launch = piLaunchCommand(brainLaunch, 'pi-rpc', hostConfigDigest, piArgs,
     launcherArgs === undefined ? undefined : {
       command: input.byokLauncher!.command,
       args: input.byokLauncher!.args ?? [],
@@ -214,8 +214,8 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
     rpc = new PiRpcClient({
       command: launch.command,
       args: launch.args,
-      cwd: runtimeLaunch.cwd,
-      env: runtimeEnv,
+      cwd: brainLaunch.cwd,
+      env: brainEnv,
       nativeAssetRoot: input.nativeAssetRoot, spawnFn: input.spawnFn,
       ...(memoryLane ? { beforeDispose: async () => { await requestMemoryLaneAbort(); } } : {}),
       onFrame: frame => {
@@ -232,10 +232,10 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
     });
   } catch (cause) {
     await disposePiStartup(undefined, scratch, cause);
-    if (cause instanceof RuntimeExecutionFailure) throw cause;
-    throw new RuntimeExecutionFailure({
+    if (cause instanceof BrainExecutionFailure) throw cause;
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'retryable',
-      reason: 'pi runtime process could not be spawned',
+      reason: 'pi brain process could not be spawned',
     }, { cause });
   }
 
@@ -285,14 +285,14 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
   } catch (cause) {
     const failure = startupExit(rpc);
     await disposePiStartup(rpc, scratch);
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'retryable',
       reason: `pi initial prompt transport failed: ${errorMessage(cause)}`, failure,
     }, { cause });
   }
   if (response.success === false) {
     await disposePiStartup(rpc, scratch);
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'non-retryable',
       reason: typeof response.error === 'string' ? response.error : 'pi rejected the initial prompt',
     });
@@ -300,7 +300,7 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Driv
   const disposition = piPromptDisposition(response);
   if (disposition === undefined) {
     await disposePiStartup(rpc, scratch);
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'non-retryable',
       reason: 'pi accepted the initial prompt without a started, queued or handled disposition',
     });

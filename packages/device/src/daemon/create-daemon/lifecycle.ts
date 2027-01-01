@@ -182,7 +182,7 @@ export function crashed(daemonScope: DaemonScope): void {
  * embedded Host and `byok-agent` behave the same. Each `task.fail` is
  * journaled (the connection has ended) and reported by the next `start()`.
  * Each soft interrupt is capped at the shutdown grace, so every task reaches
- * close and its fail is journaled within it even when a runtime never answers.
+ * close and its fail is journaled within it even when a brain never answers.
  * The pass is a late mutation barrier: `stop()` waits for it, bounded by the
  * shutdown grace, before its own pass and before releasing ownership.
  */

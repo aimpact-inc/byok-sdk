@@ -3,24 +3,24 @@ import {
   OpenError,
   type Found,
   type Launch,
-  type Runtime,
-  type RuntimeObservation,
-} from '@byok-sdk/runtime';
+  type Brain,
+  type BrainObservation,
+} from '@byok-sdk/brain';
 import {
-  projectRuntimeObservationWithUpgrade,
-  validateRuntimeDetectResult,
-  type RuntimeDetectResult,
-} from '@byok-sdk/runtime/internal';
+  projectBrainObservationWithUpgrade,
+  validateBrainDetectResult,
+  type BrainDetectResult,
+} from '@byok-sdk/brain/internal';
 
-/** Covers Claude's worst case (10 s version + 25 s auth status, #2468), so a slow login read reports the runtime's own outcome. */
-export const RUNTIME_PROBE_TIMEOUT_MS = 35_000;
-const MAX_RUNTIME_ID_CHARS = 128;
+/** Covers Claude's worst case (10 s version + 25 s auth status, #2468), so a slow login read reports the brain's own outcome. */
+export const BRAIN_PROBE_TIMEOUT_MS = 35_000;
+const MAX_BRAIN_ID_CHARS = 128;
 
 function boundedSingleLine(value: string, maxChars: number): string {
   return value.replace(/[\r\n\t]/g, ' ').slice(0, maxChars);
 }
 
-class RuntimeProbeTimeout extends Error {}
+class BrainProbeTimeout extends Error {}
 
 function probeLaunchFor(onlyWithoutAsking: boolean, signal: AbortSignal): Launch {
   return {
@@ -38,17 +38,17 @@ function probeLaunchFor(onlyWithoutAsking: boolean, signal: AbortSignal): Launch
   };
 }
 
-async function probeWithTimeout(runtime: Runtime, timeoutMs: number): Promise<Found> {
+async function probeWithTimeout(brain: Brain, timeoutMs: number): Promise<Found> {
   let timer: NodeJS.Timeout | undefined;
   const controller = new AbortController();
   try {
-    const launch = probeLaunchFor(runtime.descriptor().onlyWithoutAsking, controller.signal);
+    const launch = probeLaunchFor(brain.descriptor().onlyWithoutAsking, controller.signal);
     return await Promise.race([
-      runtime.probe(launch),
+      brain.probe(launch),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           controller.abort();
-          reject(new RuntimeProbeTimeout());
+          reject(new BrainProbeTimeout());
         }, timeoutMs);
         timer.unref?.();
       }),
@@ -60,14 +60,14 @@ async function probeWithTimeout(runtime: Runtime, timeoutMs: number): Promise<Fo
 
 /**
  * Fresh, parallel local observations. The deadline aborts the `AbortSignal`
- * passed via `Launch.signal`; a runtime that ignores it is still observed as
- * `timeout` at the deadline. Never expose arbitrary runtime errors or interpret
+ * passed via `Launch.signal`; a brain that ignores it is still observed as
+ * `timeout` at the deadline. Never expose arbitrary brain errors or interpret
  * an old/malformed result as available.
  */
 async function detectWithTimeout(
-  detect: (signal?: AbortSignal) => Promise<RuntimeDetectResult>,
+  detect: (signal?: AbortSignal) => Promise<BrainDetectResult>,
   timeoutMs: number,
-): Promise<RuntimeDetectResult> {
+): Promise<BrainDetectResult> {
   let timer: NodeJS.Timeout | undefined;
   const controller = new AbortController();
   try {
@@ -76,7 +76,7 @@ async function detectWithTimeout(
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           controller.abort();
-          reject(new RuntimeProbeTimeout());
+          reject(new BrainProbeTimeout());
         }, timeoutMs);
         timer.unref?.();
       }),
@@ -86,38 +86,38 @@ async function detectWithTimeout(
   }
 }
 
-export async function probeRuntimes(
-  runtimes: readonly Runtime[],
+export async function probeBrains(
+  brains: readonly Brain[],
   options: { timeoutMs?: number } = {},
-): Promise<RuntimeObservation[]> {
-  const timeoutMs = options.timeoutMs ?? RUNTIME_PROBE_TIMEOUT_MS;
+): Promise<BrainObservation[]> {
+  const timeoutMs = options.timeoutMs ?? BRAIN_PROBE_TIMEOUT_MS;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
-    throw new Error('runtime probe timeout must be a positive integer');
+    throw new Error('brain probe timeout must be a positive integer');
   }
   return Promise.all(
-    runtimes.map(async (runtime): Promise<RuntimeObservation> => {
-      if (isDriverHost(runtime)) {
-        const descriptor = runtime.driverDescriptor;
-        const id = boundedSingleLine(descriptor.id, MAX_RUNTIME_ID_CHARS);
+    brains.map(async (brain): Promise<BrainObservation> => {
+      if (isDriverHost(brain)) {
+        const descriptor = brain.driverDescriptor;
+        const id = boundedSingleLine(descriptor.id, MAX_BRAIN_ID_CHARS);
         try {
           const raw = descriptor.platforms !== undefined && !descriptor.platforms.includes(process.platform)
             ? ({ kind: 'refused', reason: 'platform_unsupported' } as const)
-            : await detectWithTimeout((signal) => runtime.detect(signal), timeoutMs);
-          return projectRuntimeObservationWithUpgrade(descriptor, validateRuntimeDetectResult(raw));
+            : await detectWithTimeout((signal) => brain.detect(signal), timeoutMs);
+          return projectBrainObservationWithUpgrade(descriptor, validateBrainDetectResult(raw));
         } catch (error) {
-          const outcome = error instanceof RuntimeProbeTimeout ? 'timeout' : 'probe-failed';
-          return projectRuntimeObservationWithUpgrade(descriptor, { kind: outcome });
+          const outcome = error instanceof BrainProbeTimeout ? 'timeout' : 'probe-failed';
+          return projectBrainObservationWithUpgrade(descriptor, { kind: outcome });
         }
       }
       let id = 'unavailable';
       let steer = false;
       let resume = false;
       try {
-        const descriptor = runtime.descriptor();
-        id = boundedSingleLine(descriptor.id, MAX_RUNTIME_ID_CHARS);
+        const descriptor = brain.descriptor();
+        id = boundedSingleLine(descriptor.id, MAX_BRAIN_ID_CHARS);
         steer = descriptor.steer;
         resume = descriptor.resume;
-        const found = await probeWithTimeout(runtime, timeoutMs);
+        const found = await probeWithTimeout(brain, timeoutMs);
         return {
           id,
           present: true,
@@ -145,7 +145,7 @@ export async function probeRuntimes(
         return {
           id,
           present: false,
-          outcome: error instanceof RuntimeProbeTimeout ? 'timeout' : 'probe-failed',
+          outcome: error instanceof BrainProbeTimeout ? 'timeout' : 'probe-failed',
           steer,
           resume,
         };

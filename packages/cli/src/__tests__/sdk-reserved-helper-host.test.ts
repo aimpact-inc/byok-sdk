@@ -24,8 +24,8 @@ afterEach(async () => {
 });
 
 /**
- * Stands in for the allowlisted child environment `buildRuntimeEnvironment` produces
- * for the selected runtime — the preflight never sees `process.env` itself.
+ * Stands in for the allowlisted child environment `buildBrainEnvironment` produces
+ * for the selected brain — the preflight never sees `process.env` itself.
  */
 const PROBE_BASE_ENV: Readonly<Record<string, string>> = { PATH: process.env.PATH ?? '' };
 
@@ -159,8 +159,8 @@ describe('SDK-reserved helper host composition', () => {
   it('inserts an explicit interpreter entry before the same fixed helper prefix', () => {
     for (const kind of ['agent-message-mcp', 'agent-result-mcp', 'agent-memory-mcp', 'agent-memory-describe', 'pi-rpc', 'pi-prepared'] as const) {
       expect(resolveSdkReservedHelperBin(kind, {
-        mode: 'self-executable', executable: '/runtime/bun', entry: '/release with spaces/sdk.js',
-      })).toEqual({command:'/runtime/bun', args:['/release with spaces/sdk.js', BYOK_SDK_HELPER_SUBCOMMAND, kind], source:'self-executable'});
+        mode: 'self-executable', executable: '/brain/bun', entry: '/release with spaces/sdk.js',
+      })).toEqual({command:'/brain/bun', args:['/release with spaces/sdk.js', BYOK_SDK_HELPER_SUBCOMMAND, kind], source:'self-executable'});
     }
     for (const entry of ['relative.js', '/bad\nentry.js', '/bad\u0000entry.js']) {
       expect(() => resolveSdkReservedHelperBin('pi-rpc', {mode:'self-executable', entry})).toThrow(/absolute single-line/);
@@ -184,7 +184,7 @@ describe('SDK-reserved helper host composition', () => {
     await expect(runSdkReservedHelperCommand([BYOK_SDK_HELPER_SUBCOMMAND, 'pi-rpc', ...argv])).resolves.toBe(true);
     // The reserved helper is the single-file re-entry, so the rpc host also
     // names the bundled packaging. The prepared host has no packaging: its
-    // runtime identity is always the SDK pin.
+    // brain identity is always the SDK pin.
     expect(rpc).toHaveBeenCalledExactlyOnceWith(argv, 'bundled');
     expect(prepared).not.toHaveBeenCalled();
     const preparedArgs = ['--config', '/session/prepared.json'];
@@ -195,7 +195,7 @@ describe('SDK-reserved helper host composition', () => {
     expect(prepared).toHaveBeenLastCalledWith([]);
   });
 
-  it('declares the bundled Pi runtime for a reserved command only, before the Pi host dispatch (#341)', async () => {
+  it('declares the bundled Pi brain for a reserved command only, before the Pi host dispatch (#341)', async () => {
     const scope = globalThis as { PI_BUNDLED_NODE?: boolean };
     delete scope.PI_BUNDLED_NODE;
     try {
@@ -303,7 +303,7 @@ describe('SDK-reserved helper host composition', () => {
    * configuration (`toolset-registry.ts`), but the reserved helpers never pass
    * through it — they are built here. Pinning the same property at the source
    * keeps the two from drifting apart silently: a helper resolved to a bare
-   * name would reach the runtime as a PATH lookup, which is exactly what the
+   * name would reach the brain as a PATH lookup, which is exactly what the
    * registry rule exists to prevent.
    */
   it('builds every reserved helper command absolute by construction, in both host modes', () => {
@@ -335,7 +335,7 @@ describe('SDK-reserved helper host composition', () => {
     }
   });
 
-  it('handshakes the exact message helper command before runtime admission', async () => {
+  it('handshakes the exact message helper command before brain admission', async () => {
     const helper = await fixture('helper.mjs', `
       import { createInterface } from 'node:readline';
       const reader = createInterface({ input: process.stdin, terminal: false });

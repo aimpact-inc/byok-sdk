@@ -110,8 +110,8 @@ function appendPath(env: Readonly<NodeJS.ProcessEnv>, platform: NodeJS.Platform,
   return { ...env, [pathKey]: dirs.join(paths.delimiter) };
 }
 
-/** The Host adds only these directories, on each probe and each new runtime task. */
-export async function catalogRuntimePath<T extends NodeJS.ProcessEnv>(
+/** The Host adds only these directories, on each probe and each new brain task. */
+export async function catalogBrainPath<T extends NodeJS.ProcessEnv>(
   root: string, env: T, platform: NodeJS.Platform = process.platform, home = homedir(),
 ): Promise<T> {
   const paths = platform === 'win32' ? path.win32 : path.posix;

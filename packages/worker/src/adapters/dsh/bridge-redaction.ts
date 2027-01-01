@@ -9,7 +9,7 @@ const DSH_MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/u;
 export function validateDshMcpServers(servers: readonly OarMcpServerInput[]): void {
   for (const server of servers) {
     if (RESERVED_MCP_SERVER_NAMES.has(server.name)) {
-      throw new Error(`mcpServers name ${JSON.stringify(server.name)} is reserved: some runtimes drop a server so named without a word`);
+      throw new Error(`mcpServers name ${JSON.stringify(server.name)} is reserved: some brains drop a server so named without a word`);
     }
     if (!DSH_MCP_SERVER_NAME.test(server.name)) {
       throw new Error('DSH MCP server names must match [A-Za-z0-9_-]{1,32}; OAR does not rename them');

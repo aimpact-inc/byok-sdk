@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { copyPiRuntimeAssets } from '@byok-sdk/worker';
+import { copyPiBrainAssets } from '@byok-sdk/worker';
 import {
   type SdkPackagingFormat,
   copySdkNativeAssets,
@@ -90,7 +90,7 @@ const IMPORT_META_URL = '__byok_sdk_import_meta_url';
  * - ESM: a module-scoped `require`, which the CommonJS dependencies of the bundled Pi host need for Node built-ins.
  * - CommonJS: `import.meta.url` is the bundle's own file URL (`__filename`; the executable inside a SEA). It is the only
  *   `import.meta` property SDK code reads, so a Host must not define it too.
- * - Every format: `jsonc-parser`, which npm OAR's OpenCode runtime uses, is its ESM build. Its UMD main hides its own
+ * - Every format: `jsonc-parser`, which npm OAR's OpenCode brain uses, is its ESM build. Its UMD main hides its own
  *   modules from a bundler and fails at run time.
  * - Every format: an empty `import.meta` is a build error in any file, SDK included, except the reviewed third-party
  *   sites in `sdkBundleImportMetaExemptions`, which stay visible as warnings. esbuild already rejects top-level `await`
@@ -141,7 +141,7 @@ export interface CopySdkPackagingAssetsOptions {
 export interface SdkPackagingAssets {
   /** Every written file, relative to `outDir`, sorted. */
   readonly files: readonly string[];
-  /** `DaemonConfig.runtimes.pi.packageDir`, made absolute; the SDK gives it to Pi and the Pi host as `PI_PACKAGE_DIR`. */
+  /** `DaemonConfig.brains.pi.packageDir`, made absolute; the SDK gives it to Pi and the Pi host as `PI_PACKAGE_DIR`. */
   readonly piPackageDir: string;
   /** `DaemonConfig.nativeAssetRoot`; Windows x64 only. */
   readonly nativeAssetRoot?: string;
@@ -151,8 +151,8 @@ export interface SdkPackagingAssets {
 
 /**
  * Build-time copy of every SDK file a single-file Host ships for one target, in `sdkPackagingAssetLayout`: the Pi
- * runtime assets, and the native assets of the platforms that have them (`sdkNativeAssetTargets`). It composes
- * `copyPiRuntimeAssets` and `copySdkNativeAssets`, with their integrity checks; the Windows target downloads the
+ * brain assets, and the native assets of the platforms that have them (`sdkNativeAssetTargets`). It composes
+ * `copyPiBrainAssets` and `copySdkNativeAssets`, with their integrity checks; the Windows target downloads the
  * integrity-pinned koffi archive.
  */
 export async function copySdkPackagingAssets(options: CopySdkPackagingAssetsOptions): Promise<SdkPackagingAssets> {
@@ -162,7 +162,7 @@ export async function copySdkPackagingAssets(options: CopySdkPackagingAssetsOpti
   const present = await fs.readdir(outDir).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; return []; });
   if (present.length) throw new Error('SDK packaging assets require a new or empty output directory');
   const layout = sdkPackagingAssetLayout;
-  const pi = await copyPiRuntimeAssets({ outDir: path.join(outDir, target.piPackageDir), form: sdkPackagingFormats.esm.piRuntimeForm });
+  const pi = await copyPiBrainAssets({ outDir: path.join(outDir, target.piPackageDir), form: sdkPackagingFormats.esm.piBrainForm });
   const files = pi.map(file => `${target.piPackageDir}/${file}`);
   if (target.native !== undefined) {
     const native = await copySdkNativeAssets({ outDir: path.join(outDir, layout.native), ...target.native });

@@ -10,9 +10,9 @@ import type {
   NativeInteractionChannel,
   NativeInteractionHostOptions,
   NativeInteractionRequest,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
@@ -25,7 +25,7 @@ afterEach(async () => { await Promise.all(sessions.splice(0).map(s => s.close())
 async function open(scenario = 'question', host?: Partial<NativeInteractionHostOptions>, resume?: string) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'byok-native-codex-')); directories.push(dir); const receipt = path.join(dir, 'frames.jsonl');
   const requests: { request: NativeInteractionRequest; channel: NativeInteractionChannel }[] = [];
-  const adapter = new CodexAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }), runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_NATIVE_VERSION'] }, versionPolicy: { minimumVersion: '0.107.0' }, nativeInteractions: { timeoutMs: 1000, onRequest: (request, channel) => { requests.push({ request, channel }); }, ...host } });
+  const adapter = new CodexAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }), brainEnvironment: { base: 'allowlist', allow: ['FAKE_NATIVE_VERSION'] }, versionPolicy: { minimumVersion: '0.107.0' }, nativeInteractions: { timeoutMs: 1000, onRequest: (request, channel) => { requests.push({ request, channel }); }, ...host } });
   const session = await startPreparedOperation(adapter, { target: CODEX_TARGET, instruction: 'fixture', ...(resume ? { sessionRef: resume } : {}) }, {
     workspaceDir: dir, env: { PATH: process.env.PATH, FAKE_NATIVE_SCENARIO: scenario, FAKE_NATIVE_RECEIPT: receipt, FAKE_NATIVE_ARGV: path.join(dir, 'argv.jsonl') },
   });

@@ -321,7 +321,7 @@ describe('outbound phone sanitizer', () => {
           persona: 'Concise.',
           model: 'pi',
           archived: false,
-          state: 'runtime_unavailable',
+          state: 'brain_unavailable',
           reason: 'Auth failed at /Users/alice/.codex/auth.json: Bearer tok-secret',
           pendingApprovals: 0,
           mainThreadId: 't1',
@@ -365,7 +365,7 @@ describe('outbound phone sanitizer', () => {
     expect(serialized).not.toContain('tok-secret');
     expect(serialized).not.toContain('microsoft.com/devicelogin');
     if (boardWithErrors.ok) {
-      expect(boardWithErrors.result.bots[0]!.reason).toBe('runtime_unavailable');
+      expect(boardWithErrors.result.bots[0]!.reason).toBe('brain_unavailable');
       expect(boardWithErrors.result.thread!.thread.reason).toEqual({ kind: 'failed', turnId: 'turn-1', conclusion: 'failed', reason: 'turn_failed' });
       expect(boardWithErrors.result.thread!.items[0]).toMatchObject({ kind: 'working', blocked: 'blocked' });
       expect(boardWithErrors.result.thread!.items[1]).toMatchObject({ kind: 'ended', end: { turnId: 'turn-1', conclusion: 'failed', reason: 'turn_ended' } });
@@ -419,7 +419,7 @@ describe('outbound phone sanitizer', () => {
               kind: 'error',
               eventKeys: [{ sourceEnvelopeId: 'env-1', eventIndex: 1 }],
               orderKey: { taskId: 'task-1', revision: 1, offset: 1 },
-              message: 'Runtime crashed at /Users/alice/secret with x-api-key=secret',
+              message: 'Brain crashed at /Users/alice/secret with x-api-key=secret',
             },
           ],
         },

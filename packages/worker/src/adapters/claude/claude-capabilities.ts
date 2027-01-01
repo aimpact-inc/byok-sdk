@@ -1,12 +1,12 @@
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
-import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
+import type { BrainCapabilities } from '@byok-sdk/brain';
+import type { BrainIsolationAbsentSources } from '@byok-sdk/brain/internal';
 
 /**
  * Best-case Claude capabilities under its adapter options. The descriptor
  * projects these for the constructed options; the generated capability table
- * and runtime contract suite cover this best case (#1103).
+ * and brain contract suite cover this best case (#1103).
  */
-export const CLAUDE_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
+export const CLAUDE_BRAIN_CAPABILITIES: BrainCapabilities = Object.freeze({
   steer: false,
   resume: true,
   approvalInteractive: false,
@@ -22,4 +22,4 @@ export const CLAUDE_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
 });
 
 /** Isolation sources the qualified claude has none of, with evidence; the contract plan marks each `absent`. */
-export const CLAUDE_ABSENT_ISOLATION_SOURCES: RuntimeIsolationAbsentSources = Object.freeze({});
+export const CLAUDE_ABSENT_ISOLATION_SOURCES: BrainIsolationAbsentSources = Object.freeze({});

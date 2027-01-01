@@ -88,7 +88,7 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     device = await openDevice({
       rootPath: storeDir,
       settings: { productId: 'clarification-test', deviceName: 'ci-smoke', serverUrl: listening.url },
-      runtimes: [{ runtime: adapter }],
+      brains: [{ brain: adapter }],
       providerSecrets: new InMemoryKeyStore(),
       engine: { localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'Example Bot', deviceName: 'ci-smoke', productId: 'clarification-test', serverUrl: listening.url,
         storeDir, agentHome: { hostStorageRoot: path.join(root, 'homes') }, agentEgress: { policy } },
@@ -319,7 +319,7 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
     device = await openDevice({
       rootPath: secondStoreDir,
       settings: { productId: 'clarification-test', deviceName: 'ci-smoke', serverUrl: fixtureUrl },
-      runtimes: [{ runtime: adapter }],
+      brains: [{ brain: adapter }],
       providerSecrets: new InMemoryKeyStore(),
       engine: { localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'Example Bot', deviceName: 'ci-smoke', productId: 'clarification-test', serverUrl: fixtureUrl,
         storeDir: secondStoreDir, ...(mode !== 'capability' ? { agentHome: { hostStorageRoot: path.join(root, 'second-homes') }, agentEgress: { policy } } : {}) },

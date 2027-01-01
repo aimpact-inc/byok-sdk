@@ -1,5 +1,5 @@
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { spawn as realSpawn } from 'node:child_process';
@@ -27,9 +27,9 @@ import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 
 /**
- * `TaskRunner` hands every runtime its adapter's runtime environment — here
+ * `TaskRunner` hands every brain its adapter's brain environment — here
  * the unit suite's login-shell snapshot, the live test environment — minus the
- * hard deny (`CLAUDECODE`, `BYOK_*` — see `runtime/environment.ts`), as OAR does. These tests drive the THREE REAL bundled adapters (against
+ * hard deny (`CLAUDECODE`, `BYOK_*` — see `brain/environment.ts`), as OAR does. These tests drive the THREE REAL bundled adapters (against
  * their existing fake-CLI fixtures — mirrors `pi-adapter.test.ts`/
  * `claude-adapter.test.ts`/`codex-adapter.test.ts`'s own `resolveBin`
  * override) through a directly-constructed `TaskRunner` (mirrors
@@ -70,12 +70,12 @@ function makeCapturingSpawn<T>(sink: { env?: NodeJS.ProcessEnv }, unwrapPiLaunch
   return fn as unknown as T;
 }
 
-type FixtureRuntime = 'pi' | 'claude' | 'codex';
+type FixtureBrain = 'pi' | 'claude' | 'codex';
 
 interface Harness {
   sent: Envelope[];
-  captured: Record<FixtureRuntime, { env?: NodeJS.ProcessEnv }>;
-  offer(runtime: FixtureRuntime, taskId: string, modelTarget?: RuntimeTaskInput['target']): Promise<void>;
+  captured: Record<FixtureBrain, { env?: NodeJS.ProcessEnv }>;
+  offer(brain: FixtureBrain, taskId: string, modelTarget?: BrainTaskInput['target']): Promise<void>;
   /** Best-effort teardown of every task this harness offered — interrupts + closes each real fixture-backed session so no child process is left running past the test. */
   cancelAll(): Promise<void>;
 }
@@ -117,17 +117,17 @@ async function makeHarness(): Promise<Harness> {
   let seq = 1;
   const taskIds: string[] = [];
 
-  async function offer(runtime: FixtureRuntime, taskId: string, modelTarget?: RuntimeTaskInput['target']): Promise<void> {
+  async function offer(brain: FixtureBrain, taskId: string, modelTarget?: BrainTaskInput['target']): Promise<void> {
     taskIds.push(taskId);
     // `adapter.start()` (and therefore the spawn call this test captures)
     // is awaited by `handleOffer` before `handleEnvelope` resolves, so the
     // capture below is always populated by the time this call returns —
     // no polling/`vi.waitFor` needed, unlike the full daemon-level tests.
-    const target = modelTarget ?? (runtime === 'pi' ? {
+    const target = modelTarget ?? (brain === 'pi' ? {
       lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile: {
         profileRef: 'fixture', profileRevision: '1', profileHash: `sha256:${'a'.repeat(64)}`, requiredCapabilities: [],
       } },
-    } : { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } });
+    } : { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } });
     await runner.handleEnvelope(createEnvelope('task.offer', {
       agentRef: freshTestAgentRef(), instruction: 'say hi', target, ...FRESH_OFFER,
     }, { taskId, seq: seq++ }));
@@ -220,7 +220,7 @@ describe('TaskRunner environment inheritance: real pi/claude/codex adapters via 
     }
   });
 
-  it('passes user configuration to each runtime and strips ambient provider credentials', async () => {
+  it('passes user configuration to each brain and strips ambient provider credentials', async () => {
     await withEnv(
       {
         MY_TEAM_SETTING: 'from-the-user-shell',

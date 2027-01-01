@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
+import type { McpToolsetServerObservation } from '@byok-sdk/brain';
 import { observeMcpServer } from '../../../device/src/mcp/observe-server.js';
 import { BYOK_PI_MCP_CONFIG_PATH } from '../adapters/pi/mcp-config';
 

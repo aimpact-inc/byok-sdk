@@ -19,11 +19,11 @@ import { CursorStore } from '../daemon/cursor-store';
 import { JournalRecordTooLargeError, JournalUnavailableError, journalHash, type JournalIdentity } from '../daemon/journal/journal';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME, SqliteLocalTaskJournal, openJournalWithFaultsForTests } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
-const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Record<string, unknown> })
@@ -76,7 +76,7 @@ async function start() {
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Over-bound journal test', productId: 'over-bound-journal-test',
     serverUrl: server.url, storeDir,
-  }, [new StubRuntimeAdapter('pi')]);
+  }, [new StubBrainAdapter('pi')]);
   const device = await daemon.pair('pair-code');
   await daemon.start();
   const cursor = () => new CursorStore(storeDir).load(server!.url, device.deviceId);

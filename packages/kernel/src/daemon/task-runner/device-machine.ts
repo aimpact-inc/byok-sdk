@@ -2,7 +2,7 @@
  * Pure device execution state machine matching `byok-kernel::device::decide`
  * (`aimpact-inc/byok-rust@051168eb6774e8efc2295b82abe4c1e90dbdf222`).
  *
- * This module performs no I/O and imports no Node or runtime modules.
+ * This module performs no I/O and imports no Node or brain modules.
  * {@link decideDevice} is the single transition function: every `commit`
  * emits `{ kind: 'persist' }` first so durability always precedes any
  * externally visible effect.
@@ -167,7 +167,7 @@ const REFUSAL_MESSAGES: Readonly<Record<DeviceRefusal, string>> = {
   ReportFixed: 'the report of the execution is fixed',
   NotWaiting: 'no approval request with this id waits for this decision',
   TooManyApprovals: 'too many approval requests wait',
-  SteerUnsupported: 'the runtime cannot steer',
+  SteerUnsupported: 'the brain cannot steer',
   SteerSealing: 'the steer is not sealed like the input of the execution',
   NotSealed: 'the execution does not seal this content',
   AlreadySaid: 'the agent has said something already',

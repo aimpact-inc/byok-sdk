@@ -1,12 +1,12 @@
 /**
  * The report-check runner (ADR-056 D14.4). `run.mjs` loads this file; see its header for the command line.
  *
- * It composes a real Host (`composeHost`: embedded Host, daemon, Bots, store, the widget toolset and the real runtime
+ * It composes a real Host (`composeHost`: embedded Host, daemon, Bots, store, the widget toolset and the real brain
  * adapters) in a new temporary data root, attaches the fixture data toolset, and checks the engine through the Host's
  * own detection. Without --execute it stops there. With --execute it runs every chosen scenario and locale as full
  * Turns in new Bots and writes one JSON record per run, a summary and the tools/list measurement to --out.
  *
- * The engine runs with the Host's runtime environment: the user's login-shell environment and the engine's own login,
+ * The engine runs with the Host's brain environment: the user's login-shell environment and the engine's own login,
  * as in the app. This runner reads no credential and sets none.
  */
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -164,8 +164,8 @@ export async function main(argv: readonly string[]): Promise<number> {
       ...(options.provider === undefined ? {} : { provider: options.provider }),
       ...(options.effort === undefined ? {} : { effort: options.effort }),
     });
-    const runtime = checked.runtime;
-    log(`Engine ${options.engine}: ${runtime?.present ? `present, version ${runtime.version ?? 'unknown'}, verdict ${runtime.verdict ?? 'none'}, login ${runtime.authPresent === undefined ? 'not probed' : runtime.authPresent ? 'present' : 'absent'}` : 'absent'}`);
+    const brain = checked.brain;
+    log(`Engine ${options.engine}: ${brain?.present ? `present, version ${brain.version ?? 'unknown'}, verdict ${brain.verdict ?? 'none'}, login ${brain.authPresent === undefined ? 'not probed' : brain.authPresent ? 'present' : 'absent'}` : 'absent'}`);
     for (const note of checked.unverified) log(`Unverified: ${note}`);
     if (!checked.ok) {
       for (const problem of checked.problems) log(`Not ready: ${problem}`);
@@ -184,7 +184,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     for (const { scenario, locale } of plan) {
       log(`Run ${scenario.id}/${locale}`);
       const run = await runScenario({
-        handlers, daemon: host.daemon, engine: options.engine, ...(runtime === undefined ? {} : { runtime }), toolsetsRevision, scenario, locale,
+        handlers, daemon: host.daemon, engine: options.engine, ...(brain === undefined ? {} : { brain }), toolsetsRevision, scenario, locale,
         timeoutMs: options.turnTimeoutMs, labels: options.labels, ...(reportStore === undefined ? {} : { reportReader: reportStore }),
         ...(options.freshSession ? { freshSession: true } : {}),
         ...(options.provider === undefined ? {} : { provider: options.provider }),

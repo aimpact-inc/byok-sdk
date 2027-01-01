@@ -9,12 +9,12 @@ import type { AgentEvent } from '@byok-sdk/wire';
 import { UnsupportedOptionError } from '@botiverse/oar/browser';
 import { DshAdapter, type DshAdapterOptions, type DshModelSelection } from '../adapters/dsh/dsh-adapter';
 import { dshPatch, DSH_PROVIDER_KEY_ENV } from '../adapters/dsh/dsh-profile';
-import { DSH_RUNTIME_CAPABILITIES } from '../adapters/dsh/dsh-capabilities';
+import { DSH_BRAIN_CAPABILITIES } from '../adapters/dsh/dsh-capabilities';
 import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version';
 import { minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
-import { type MessageDraftDelta, type RuntimeTaskInput } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { type MessageDraftDelta, type BrainTaskInput } from '@byok-sdk/brain';
+import { PolicyUnsupportedError } from '@byok-sdk/brain/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import * as processTree from '../../../platform/src/platform/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -61,10 +61,10 @@ async function setup(options: Partial<DshAdapterOptions> = {}, env: NodeJS.Proce
   const log = path.join(await tempDir('bdl-'), 'facts.jsonl');
   const adapter = new DshAdapter({
     home: root, model: MODEL, resolveKey: async () => 'sdk-test-dsh-resolver-key', resolveBin: () => ({ command: fixture, source: 'path' }),
-    runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_DSH_*', 'TEST_DSH_*'] }, ...options,
+    brainEnvironment: { base: 'allowlist', pass: ['FAKE_DSH_*', 'TEST_DSH_*'] }, ...options,
   });
   const resources = { workspaceDir, env: { PATH: process.env.PATH, HOME: os.homedir(), FAKE_DSH_LOG: log, byok_dsh_provider_api_key: 'ambient-key', DSH_STRAY: 'ambient', DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS: '127.0.0.1', ...env } };
-  const open = async (offer: RuntimeTaskInput = { target: DSH_TARGET, instruction: 'hello' }, extra: Record<string, unknown> = {}) => {
+  const open = async (offer: BrainTaskInput = { target: DSH_TARGET, instruction: 'hello' }, extra: Record<string, unknown> = {}) => {
     const session = await startPreparedOperation(adapter, offer, { ...resources, ...extra });
     sessions.push(session);
     return session;
@@ -106,7 +106,7 @@ describe('DshAdapter construction and descriptor', () => {
   it('declares the dsh descriptor', () => {
     const descriptor = new DshAdapter({ resolveKey: async () => 'sdk-test-dsh-resolver-key', home: '/tmp/byok-dsh-x', model: MODEL }).driverDescriptor;
     expect(descriptor).toMatchObject({ id: 'dsh', selectionModes: ['byok'], byokProviderId: 'openai', platforms: ['darwin', 'linux'], progressMessageBoundary: 'event' });
-    expect(descriptor.capabilities).toEqual(DSH_RUNTIME_CAPABILITIES);
+    expect(descriptor.capabilities).toEqual(DSH_BRAIN_CAPABILITIES);
     expect(descriptor.versionPolicy).toEqual({ minimumVersion: MINIMUM_DSH_VERSION });
   });
 });
@@ -245,7 +245,7 @@ describe('DshAdapter detect and prepare', () => {
   });
 
   it('rejects a missing binary', async () => {
-    const missing = new DshAdapter({ resolveKey: async () => 'sdk-test-dsh-resolver-key', home: await tempDir('bd-'), model: MODEL, resolveBin: () => ({ command: path.join(os.tmpdir(), 'no-such-dsh'), source: 'path' }), runtimeEnvironment: { base: 'allowlist' } });
+    const missing = new DshAdapter({ resolveKey: async () => 'sdk-test-dsh-resolver-key', home: await tempDir('bd-'), model: MODEL, resolveBin: () => ({ command: path.join(os.tmpdir(), 'no-such-dsh'), source: 'path' }), brainEnvironment: { base: 'allowlist' } });
     await expect(missing.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: missing.driverDescriptor, requiredToolsetIds: [] })).resolves.toEqual({ kind: 'reject', reason: 'dsh installation refused: not-found', retryable: false });
   });
 });
@@ -286,14 +286,14 @@ describe('DshAdapter catalog', () => {
 
     setAmbient('FAKE_DSH_OPEN_EXIT', '1');
     const crashed = await adapter.listModels().catch((error: unknown) => error);
-    expect(crashed).toEqual(new Error('runtime reader failed'));
+    expect(crashed).toEqual(new Error('brain reader failed'));
     expect(String((crashed as Error).message)).not.toContain('sdk-test-dsh-resolver-key');
     delete process.env.FAKE_DSH_OPEN_EXIT;
 
     setAmbient('FAKE_DSH_MODELS_HANG', '1');
     const controller = new AbortController();
     const pending = adapter.listModels({ signal: controller.signal });
-    const rejected = expect(pending).rejects.toThrow('runtime read cancelled');
+    const rejected = expect(pending).rejects.toThrow('brain read cancelled');
     try {
       await vi.waitFor(async () => expect((await facts()).some(row => row.kind === 'request' && row.method === 'models')).toBe(true), { timeout: 5000 });
     } finally { controller.abort(); }
@@ -425,7 +425,7 @@ describe('DshAdapter sessions', () => {
     const { open, facts } = await setup({ resolveKey });
     const scratch = await testExecutionScratch();
     const error = await open(undefined, { scratch }).catch(error => error);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
     expect(error).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'auth' }, message: ['rejected', 'thrown'].includes(label) ? 'dsh provider API key resolution failed' : expect.stringContaining('at least 20 characters') });
     expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('resolver value');
     expect((await facts()).some(row => row.kind === 'start')).toBe(false);
@@ -524,7 +524,7 @@ describe('DshAdapter sessions', () => {
         new Promise<'timed-out'>(resolve => setTimeout(() => resolve('timed-out'), 1_500)),
       ]);
       expect(result).not.toBe('timed-out');
-      expect(result).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(result).toBeInstanceOf(BrainExecutionFailure);
       expect(JSON.stringify(result, Object.getOwnPropertyNames(result))).not.toContain('private cancellation value');
       await expect(fs.stat(scratch2.sdkDir)).rejects.toMatchObject({ code: 'ENOENT' });
 
@@ -570,7 +570,7 @@ describe('DshAdapter sessions', () => {
     const key = '/stderr-provider-key-fixture';
     const { open } = await setup({ resolveKey: async () => key }, { FAKE_DSH_OPEN_EXIT: '1' });
     const error = await open().catch(error => error);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
     expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain(key);
   });
 
@@ -583,8 +583,8 @@ describe('DshAdapter sessions', () => {
     const env = { FAKE_DSH_OPEN_EXIT: 'tail', ...(key === sample ? {} : { FAKE_DSH_STDERR_SAMPLE: sample }) };
     const { open } = await setup({ resolveKey: async () => key }, env);
     const error = await open().catch(error => error);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
-    expect(error).toMatchObject({ phase: 'start', failure: { class: 'runtime_exited' } });
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
+    expect(error).toMatchObject({ phase: 'start', failure: { class: 'brain_exited' } });
     const diagnostics = JSON.stringify(error, Object.getOwnPropertyNames(error));
     expect(diagnostics).toContain('DSH startup marker');
     expect(diagnostics).toContain('[redacted]');
@@ -805,7 +805,7 @@ describe('DshAdapter sessions', () => {
     const { open } = await setup();
     const session = await open({ target: DSH_TARGET, instruction: 'fail' });
     const error = await turn(session).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
     expect(error).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'auth' } });
     expect((error as Error).message).toMatch(/invalid api key/);
   });
@@ -825,7 +825,7 @@ describe('DshAdapter sessions', () => {
   it('fails the session when dsh exits during a turn', async () => {
     const { open } = await setup();
     const error = await turn(await open({ target: DSH_TARGET, instruction: 'exit' })).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ failure: { class: 'runtime_exited' } });
+    expect(error).toMatchObject({ failure: { class: 'brain_exited' } });
   });
 
   it('interrupts with the native cancel and ends the turn', async () => {

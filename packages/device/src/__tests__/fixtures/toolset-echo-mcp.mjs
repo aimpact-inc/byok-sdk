@@ -4,7 +4,7 @@
  * server, used by `scripts/packed-cli-mcp-smoke.mjs` and the probe tests.
  *
  * It writes an audit line for every request it receives, so a smoke can prove
- * which MCP methods a runtime actually reached.
+ * which MCP methods a brain actually reached.
  *
  * Hand-rolled JSON-RPC over newline-delimited JSON on purpose: an MCP SDK
  * dependency for one test fixture would be a hidden dependency this package

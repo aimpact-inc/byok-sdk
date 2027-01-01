@@ -1,6 +1,6 @@
 import { acquireAgySessionRetention, agySessionStoreOf } from '../util/agy-session-retention';
 import { PathMutationGateBusyError } from '@byok-sdk/platform';
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn, type SpawnOptions } from 'node:child_process';
 import { existsSync, promises as fs, readdirSync, readFileSync, readlinkSync } from 'node:fs';
@@ -12,10 +12,10 @@ import type { AgentEvent } from '@byok-sdk/wire';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { createGrokAgentHome, grokUserInstructionsRefusal } from '../adapters/grok/agent-user-context';
 import { HELD_LOGIN_RESOLUTION } from '../adapters/grok/held-login';
-import { type McpToolsetToolObservation } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/runtime/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { type McpToolsetToolObservation } from '@byok-sdk/brain';
+import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/brain/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import * as processTree from '../../../platform/src/platform/process-tree';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
@@ -24,7 +24,7 @@ import { GrokProjection } from '../adapters/grok/projection';
 import { AgyAdapter, agyProbeTimeouts, type AgyAdapterOptions } from '../adapters/antigravity/agy-adapter';
 import { agyAdapterWithEndpoint } from '../adapters/antigravity/agy-endpoint';
 import { agyMcpEventIdentities } from '../adapters/antigravity/projection';
-import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
+import { observeAdmissionDetection } from '@byok-sdk/brain/internal';
 import {
   projectReaderResourceFolders,
   removeReaderResourceWorktrees,
@@ -53,7 +53,7 @@ async function ctx(env: NodeJS.ProcessEnv = {}): Promise<PreparedOperationResour
 function facts(log: string): Array<Record<string, any>> {
   return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
 }
-async function open(a: DriverHost, offer: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
+async function open(a: DriverHost, offer: BrainTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   const session = await startPreparedOperation(a, offer, resources);
   sessions.push(session);
   return session;
@@ -80,7 +80,7 @@ const mcpServer = (serverName: string, ...names: string[]): McpToolsetToolObserv
   tools: names.map(name => ({ name, description: name, inputSchema: { type: 'object' } })),
 });
 function agy(home: string, options: Partial<AgyAdapterOptions> = {}): AgyAdapter {
-  return agyAdapterWithEndpoint(new AgyAdapter({ resolveKey: async () => 'agy-task-resolver-key-fixture', home, resolveBin: () => ({ command: fixture, source: 'path' }), runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'GEMINI_*', 'GOOGLE_*', 'AGY_*'] }, ...options }), GEMINI_URL);
+  return agyAdapterWithEndpoint(new AgyAdapter({ resolveKey: async () => 'agy-task-resolver-key-fixture', home, resolveBin: () => ({ command: fixture, source: 'path' }), brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'GEMINI_*', 'GOOGLE_*', 'AGY_*'] }, ...options }), GEMINI_URL);
 }
 async function agyVersion(version: string) {
   vi.stubEnv('FAKE_ACP_VERSION', version);
@@ -166,33 +166,33 @@ describe('GrokAdapter detect signal and prepare reuse (#2469)', () => {
   it('prepare() reuses the admission observation of the same executable and otherwise probes afresh', async () => {
     const log = path.join(await tempDir(), 'probes');
     vi.stubEnv('FAKE_ACP_PROBE_LOG', log);
-    const runtime = adapter();
-    const detected = await runtime.detect();
+    const brain = adapter();
+    const detected = await brain.detect();
     if (detected.kind !== 'available') throw new Error('fixture grok is unavailable');
     expect(await readProbes(log)).toEqual(['--version', 'agent stdio --help']);
-    const input = { offer: { target: GROK_TARGET, instruction: 'x' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] };
-    expect(await runtime.prepare({ ...input, detected })).toMatchObject({ kind: 'prepared', detected: { version: detected.version } });
+    const input = { offer: { target: GROK_TARGET, instruction: 'x' }, descriptor: brain.driverDescriptor, requiredToolsetIds: [] };
+    expect(await brain.prepare({ ...input, detected })).toMatchObject({ kind: 'prepared', detected: { version: detected.version } });
     expect(await readProbes(log)).toEqual([]);
-    expect(await runtime.prepare({ ...input, detected: { ...detected, executablePath: '/elsewhere/grok' } })).toMatchObject({ kind: 'prepared' });
+    expect(await brain.prepare({ ...input, detected: { ...detected, executablePath: '/elsewhere/grok' } })).toMatchObject({ kind: 'prepared' });
     expect(await readProbes(log)).toEqual(['--version', 'agent stdio --help']);
-    expect(await runtime.prepare(input)).toMatchObject({ kind: 'prepared' });
+    expect(await brain.prepare(input)).toMatchObject({ kind: 'prepared' });
     expect(await readProbes(log)).toEqual(['--version', 'agent stdio --help']);
     // A plain object never skips the probe, and a refusing CLI still refuses.
     vi.stubEnv('FAKE_ACP_NO_STDIO', '1');
-    expect(await runtime.prepare({ ...input, detected: { kind: 'available', executableSource: 'config' } }))
+    expect(await brain.prepare({ ...input, detected: { kind: 'available', executableSource: 'config' } }))
       .toEqual({ kind: 'reject', reason: 'grok installation refused: acp_unavailable', retryable: false });
   });
 
   it('prepare() launches the command its observation probed, even when the resolver now answers another', async () => {
     let calls = 0;
     const resolveBin = () => ({ command: calls++ % 2 === 0 ? fixture : path.join(os.tmpdir(), 'byok-no-such-grok-b'), source: 'path' as const });
-    const runtime = adapter({ resolveBin });
-    const detected = await runtime.detect();
+    const brain = adapter({ resolveBin });
+    const detected = await brain.detect();
     expect(detected).toMatchObject({ kind: 'available', executablePath: fixture });
-    expect(await turn(await open(runtime, { target: GROK_TARGET, instruction: 'hello' }, { ...await ctx(), detected }))).toContainEqual({ type: 'turn_end' });
+    expect(await turn(await open(brain, { target: GROK_TARGET, instruction: 'hello' }, { ...await ctx(), detected }))).toContainEqual({ type: 'turn_end' });
     expect(calls).toBe(1);
     calls = 0;
-    expect(await turn(await open(runtime, { target: GROK_TARGET, instruction: 'hello' }, await ctx()))).toContainEqual({ type: 'turn_end' });
+    expect(await turn(await open(brain, { target: GROK_TARGET, instruction: 'hello' }, await ctx()))).toContainEqual({ type: 'turn_end' });
     expect(calls).toBe(1);
   });
 });
@@ -202,7 +202,7 @@ describe('GrokAdapter public OAR reads', () => {
     const log = path.join(await tempDir(), 'catalog.jsonl');
     vi.stubEnv('FAKE_ACP_LOG', log);
     for (const [name, value] of Object.entries(extra)) vi.stubEnv(name, value);
-    return { log, client: adapter({ runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } }) };
+    return { log, client: adapter({ brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } }) };
   }
 
   it('reads the selected model and billing in separate filtered processes and reuses the catalog', async () => {
@@ -259,7 +259,7 @@ describe('GrokAdapter public OAR reads', () => {
   it('cancels a pending Grok catalog read and reaps the CLI', async () => {
     const { client, log } = await reader({ FAKE_ACP_INITIALIZE_GATE: path.join(await tempDir(), 'held') });
     const controller = new AbortController();
-    const rejected = expect(client.listModels({ signal: controller.signal })).rejects.toThrow('runtime read cancelled');
+    const rejected = expect(client.listModels({ signal: controller.signal })).rejects.toThrow('brain read cancelled');
     try {
       await vi.waitFor(() => expect(facts(log).filter(row => row.kind === 'initialize')).toHaveLength(2), { timeout: 5000 });
     } finally { controller.abort(); }
@@ -376,15 +376,15 @@ describe('GrokAdapter sessions', () => {
     await turn(s);
     expect(facts(resources.log).find(fact => fact.kind === 'open')).toMatchObject({ method: 'session/resume', params: { sessionId: 'fake-grok-session' } });
     const missing = await startPreparedOperation(adapter(), { target: GROK_TARGET, instruction: 'again', sessionRef: 'gone' }, await ctx()).catch(error => error);
-    expect(missing).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(missing).toBeInstanceOf(BrainExecutionFailure);
     expect(missing).toMatchObject({ phase: 'start', retry: 'non-retryable' });
   });
 
   it.each([undefined, 'fake-grok-session'])('selects the per-task Grok model and effort before prompt (resume=%s)', async sessionRef => {
     const resources = await ctx({ FAKE_ACP_EFFORT_MENU: '1' });
-    const runtime = adapter({ model: 'boot-model' });
+    const brain = adapter({ model: 'boot-model' });
     const target = { ...GROK_TARGET, selection: { mode: 'adapter-model', modelId: 'task-model' } } as const;
-    await turn(await open(runtime, { target, instruction: 'hello', effort: 'high', sessionRef }, resources));
+    await turn(await open(brain, { target, instruction: 'hello', effort: 'high', sessionRef }, resources));
     const log = facts(resources.log);
     expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', 'task-model', 'stdio']);
     expect(log.find(row => row.kind === 'model')?.params.modelId).toBe('task-model');
@@ -394,13 +394,13 @@ describe('GrokAdapter sessions', () => {
 
   it.each([undefined, 'fake-grok-session'])('passes --model before stdio when a task or adapter names a model, even with a foreign-provider default (resume=%s)', async sessionRef => {
     const foreignEnv = { FAKE_ACP_FOREIGN_DEFAULT_MODEL: 'glm-5.3-flash' };
-    for (const [runtime, target, modelId] of [
+    for (const [brain, target, modelId] of [
       [adapter(), { ...GROK_TARGET, selection: { mode: 'adapter-model', modelId: 'composer-2.5' } } as const, 'composer-2.5'],
       [adapter({ model: 'composer-2.5' }), GROK_TARGET, 'composer-2.5'],
       [adapter(), { ...GROK_TARGET, selection: { mode: 'adapter-model', modelId: 'glm-5.3-flash' } } as const, 'glm-5.3-flash'],
     ] as const) {
       const resources = await ctx(foreignEnv);
-      expect(await turn(await open(runtime, { target, instruction: 'hello', sessionRef }, resources))).toContainEqual({ type: 'turn_end' });
+      expect(await turn(await open(brain, { target, instruction: 'hello', sessionRef }, resources))).toContainEqual({ type: 'turn_end' });
       const log = facts(resources.log);
       expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', modelId, 'stdio']);
       expect(log.find(row => row.kind === 'open')?.method).toBe(sessionRef === undefined ? 'session/new' : 'session/resume');
@@ -617,7 +617,7 @@ describe('GrokAdapter sessions', () => {
   it('uses structured Grok failure evidence, with the reason unchanged (#869)', async () => {
     const classOf = async (instruction: string) => {
       const failed = await failureOf(await open(adapter(), { target: GROK_TARGET, instruction }, await ctx()));
-      return { failure: (failed as RuntimeExecutionFailure).failure, message: (failed as RuntimeExecutionFailure).message };
+      return { failure: (failed as BrainExecutionFailure).failure, message: (failed as BrainExecutionFailure).message };
     };
     // Without a more specific provider code, Grok's -32003 represents a rate limit.
     expect(await classOf('rate-limited')).toEqual({ failure: { class: 'rate_limited' }, message: 'Rate limited' });
@@ -629,16 +629,16 @@ describe('GrokAdapter sessions', () => {
     // which is not structured evidence.
     expect(await classOf('fail')).toEqual({ failure: { class: 'unknown' }, message: 'Internal error' });
     expect(await classOf('retry-failed:network')).toEqual({ failure: { class: 'unknown' }, message: 'Internal error' });
-    expect((await failureOf(await open(adapter(), { target: GROK_TARGET, instruction: 'exit' }, await ctx())) as RuntimeExecutionFailure).failure).toEqual({ class: 'runtime_exited' });
+    expect((await failureOf(await open(adapter(), { target: GROK_TARGET, instruction: 'exit' }, await ctx())) as BrainExecutionFailure).failure).toEqual({ class: 'brain_exited' });
     const refusedLogin = await startPreparedOperation(adapter(), { target: GROK_TARGET, instruction: 'x' }, await ctx({ FAKE_ACP_AUTH: 'refuse' })).catch(error => error);
     expect(refusedLogin).toMatchObject({ phase: 'start', failure: { class: 'auth' } });
     const refusedModel = await startPreparedOperation(adapter({ model: 'no-such-model' }), { target: GROK_TARGET, instruction: 'x' }, await ctx()).catch(error => error);
     expect(refusedModel).toMatchObject({ phase: 'start', failure: { class: 'model_unavailable' } });
   });
 
-  it('marks an agent exit during the open runtime_exited, and an open it did not end unknown (#869)', async () => {
+  it('marks an agent exit during the open brain_exited, and an open it did not end unknown (#869)', async () => {
     await expect(startPreparedOperation(adapter(), { target: GROK_TARGET, instruction: 'x' }, await ctx({ FAKE_ACP_INITIALIZE: 'exit' }))).rejects.toMatchObject({
-      phase: 'start', failure: { class: 'runtime_exited' },
+      phase: 'start', failure: { class: 'brain_exited' },
     });
     // The kernel kills the agent itself after the refused initialize.
     await expect(startPreparedOperation(adapter(), { target: GROK_TARGET, instruction: 'x' }, await ctx({ FAKE_ACP_INITIALIZE: 'error' }))).rejects.toMatchObject({
@@ -648,9 +648,9 @@ describe('GrokAdapter sessions', () => {
 
   it('sends unknown for a class OAR took from error text, keeping the retry it derives (#869)', async () => {
     const failed = await failureOf(await open(adapter(), { target: GROK_TARGET, instruction: 'fail-text:429 rate limit' }, await ctx()));
-    expect(failed).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failed).toBeInstanceOf(BrainExecutionFailure);
     expect(failed).toMatchObject({ phase: 'run', retry: 'retryable', message: 'Internal error: 429 rate limit' });
-    expect((failed as RuntimeExecutionFailure).failure).toEqual({ class: 'unknown' });
+    expect((failed as BrainExecutionFailure).failure).toEqual({ class: 'unknown' });
   });
 
   it('elides the oldest native payloads past the retention limit and completes the turn (#1932)', async () => {
@@ -691,13 +691,13 @@ describe('GrokAdapter sessions', () => {
     const spy = vi.spyOn(processTree, 'disposeOwnedProcessTree').mockImplementation(async (options) => {
       if (options.label === 'acp terminal' && !failed) {
         failed = true;
-        throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'acp terminal tree did not quiesce' });
+        throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'acp terminal tree did not quiesce' });
       }
       return real(options);
     });
     // A prior failure must not hide the reap failure.
     await s.interrupt().catch(() => {});
-    await expect(s.close()).rejects.toBeInstanceOf(RuntimeDisposalFailure);
+    await expect(s.close()).rejects.toBeInstanceOf(BrainDisposalFailure);
     await s.close();
     expect(spy.mock.calls.filter(([options]) => options.label === 'acp terminal').length).toBeGreaterThanOrEqual(2);
   });
@@ -769,7 +769,7 @@ describe('GrokAdapter agentUserMcpServers (#935)', () => {
     ] as const) {
       const resources = await agentCtx({ FAKE_ACP_INSPECT: inspect });
       const error = await startPreparedOperation(adapter({ agentUserMcpServers: 'excluded' }), { target: GROK_TARGET, instruction: 'hello' }, resources).catch(e => e);
-      expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(error).toBeInstanceOf(BrainExecutionFailure);
       expect(error).toMatchObject({ phase: 'start', retry: 'non-retryable', message: reason, failure: { class: 'unknown' } });
       expect(kinds(resources.log)).toEqual(['inspect']);
     }
@@ -869,7 +869,7 @@ describe('GrokAdapter agentUserContext (#2239)', () => {
     const auth = path.join(first.sdkDir, 'grok-home', 'auth.json');
     await fs.unlink(auth);
     await fs.writeFile(auth, 'refreshed', { mode: 0o600 });
-    await expect(s.close()).rejects.toMatchObject({ name: 'RuntimeDisposalFailure', stage: 'cleanup', message: expect.stringContaining(auth) });
+    await expect(s.close()).rejects.toMatchObject({ name: 'BrainDisposalFailure', stage: 'cleanup', message: expect.stringContaining(auth) });
     expect(await fs.readFile(auth, 'utf8')).toBe('refreshed');
     expect((await fs.stat(auth)).mode & 0o777).toBe(0o600);
     expect((await fs.stat(path.dirname(auth))).mode & 0o777).toBe(0o700);
@@ -909,7 +909,7 @@ const AGY_TARGET = { lane: 'harness', harnessId: 'agy', selection: { mode: 'byok
 const AGY_NATIVE_DEFAULT = { lane: 'harness', harnessId: 'agy', selection: { mode: 'device-default' } } as const;
 const AGY_SUBSCRIPTION = { lane: 'harness', harnessId: 'agy', selection: { mode: 'subscription', modelId: 'gemini-3.8-flash' } } as const;
 function agyNative(options: Partial<AgyAdapterOptions> = {}): AgyAdapter {
-  return new AgyAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }), runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'GEMINI_*', 'GOOGLE_*', 'AGY_*'] }, ...options });
+  return new AgyAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }), brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'GEMINI_*', 'GOOGLE_*', 'AGY_*'] }, ...options });
 }
 
 describe('AgyAdapter', () => {
@@ -949,13 +949,13 @@ describe('AgyAdapter', () => {
     const home = await agyVersion('1.6.1');
     let calls = 0;
     const resolveBin = () => ({ command: calls++ % 2 === 0 ? fixture : path.join(os.tmpdir(), 'byok-no-such-agy-b'), source: 'path' as const });
-    const runtime = agy(home, { resolveBin });
-    const detected = await runtime.detect();
+    const brain = agy(home, { resolveBin });
+    const detected = await brain.detect();
     expect(detected).toMatchObject({ kind: 'available', executablePath: fixture, authPresent: true });
-    expect(await turn(await open(runtime, { target: AGY_TARGET, instruction: 'hello' }, { ...await agyCtx(), detected }))).toContainEqual({ type: 'turn_end' });
+    expect(await turn(await open(brain, { target: AGY_TARGET, instruction: 'hello' }, { ...await agyCtx(), detected }))).toContainEqual({ type: 'turn_end' });
     expect(calls).toBe(1);
     calls = 0;
-    expect(await turn(await open(runtime, { target: AGY_TARGET, instruction: 'hello' }, await agyCtx()))).toContainEqual({ type: 'turn_end' });
+    expect(await turn(await open(brain, { target: AGY_TARGET, instruction: 'hello' }, await agyCtx()))).toContainEqual({ type: 'turn_end' });
     expect(calls).toBe(1);
   });
 
@@ -969,19 +969,19 @@ describe('AgyAdapter', () => {
     const home = await agyVersion('1.6.1');
     const log = path.join(await tempDir(), 'probes');
     vi.stubEnv('FAKE_ACP_PROBE_LOG', log);
-    const runtime = agy(home);
-    const detected = await runtime.detect();
+    const brain = agy(home);
+    const detected = await brain.detect();
     if (detected.kind !== 'available') throw new Error('fixture agy is unavailable');
     expect(detected.authPresent).toBe(true);
     expect(await readProbes(log)).toEqual(['--version', 'models']);
-    const admission = await observeAdmissionDetection(runtime);
+    const admission = await observeAdmissionDetection(brain);
     expect(admission).toMatchObject({ kind: 'available', version: '1.6.1' });
     expect(admission).not.toHaveProperty('authPresent');
     expect(await readProbes(log)).toEqual(['--version']);
-    const input = { offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] };
-    expect(await runtime.prepare({ ...input, detected: admission })).toMatchObject({ kind: 'prepared', detected: { version: detected.version } });
+    const input = { offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: brain.driverDescriptor, requiredToolsetIds: [] };
+    expect(await brain.prepare({ ...input, detected: admission })).toMatchObject({ kind: 'prepared', detected: { version: detected.version } });
     expect(await readProbes(log)).toEqual([]);
-    expect(await runtime.prepare(input)).toMatchObject({ kind: 'prepared' });
+    expect(await brain.prepare(input)).toMatchObject({ kind: 'prepared' });
     expect(await readProbes(log)).toEqual(['--version']);
   });
 
@@ -1026,12 +1026,12 @@ describe('AgyAdapter', () => {
 
   it('without home and resolveKey runs on the user native login without overriding HOME, GEMINI_HOME or starting a proxy', async () => {
     vi.stubEnv('FAKE_ACP_VERSION', '1.6.1');
-    const runtime = agyNative();
-    expect(runtime.driverDescriptor.selectionModes).toEqual(['device-default', 'subscription']);
-    expect(runtime.driverDescriptor).not.toHaveProperty('byokProviderId');
-    expect(agySessionStoreOf(runtime)).toBeUndefined();
-    expect(await runtime.detect()).toMatchObject({ kind: 'available', version: '1.6.1', authPresent: true });
-    expect(await runtime.prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] }))
+    const brain = agyNative();
+    expect(brain.driverDescriptor.selectionModes).toEqual(['device-default', 'subscription']);
+    expect(brain.driverDescriptor).not.toHaveProperty('byokProviderId');
+    expect(agySessionStoreOf(brain)).toBeUndefined();
+    expect(await brain.detect()).toMatchObject({ kind: 'available', version: '1.6.1', authPresent: true });
+    expect(await brain.prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: brain.driverDescriptor, requiredToolsetIds: [] }))
       .toMatchObject({ kind: 'reject', retryable: false });
 
     const nativeHome = path.join(await tempDir('byok-native-home-'), 'user');
@@ -1049,12 +1049,12 @@ describe('AgyAdapter', () => {
       FAKE_ACP_MODEL_CATALOG: 'gemini-3.5-pro,gemini-3.8-flash',
     };
     const defaultCtx = await agyCtx(env);
-    const preparedDefault = await runtime.prepare({ offer: { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] });
+    const preparedDefault = await brain.prepare({ offer: { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, descriptor: brain.driverDescriptor, requiredToolsetIds: [] });
     expect(preparedDefault.kind).toBe('prepared');
     if (preparedDefault.kind !== 'prepared') throw new Error('expected prepared');
     expect(preparedDefault.operation.acquireSessionLease).toBeUndefined();
 
-    const s1 = await open(runtime, { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, defaultCtx);
+    const s1 = await open(brain, { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, defaultCtx);
     expect(await turn(s1)).toEqual([{ type: 'progress', text: 'echo:hello' }, { type: 'turn_end' }]);
     const start1 = facts(defaultCtx.log).find(fact => fact.kind === 'start')!;
     expect(start1.argv).toEqual(['acp', '--dangerously-skip-permissions', '--process-per-session', '--disable-telemetry']);
@@ -1073,13 +1073,13 @@ describe('AgyAdapter', () => {
 
     // Auto lane also runs on the native lane without a model config call.
     const autoCtx = await agyCtx(env);
-    const sAuto = await open(runtime, { target: { lane: 'auto' }, instruction: 'auto-hello' }, autoCtx);
+    const sAuto = await open(brain, { target: { lane: 'auto' }, instruction: 'auto-hello' }, autoCtx);
     expect(await turn(sAuto)).toEqual([{ type: 'progress', text: 'echo:auto-hello' }, { type: 'turn_end' }]);
     expect(facts(autoCtx.log).filter(fact => fact.kind === 'config')).toEqual([]);
 
     // Explicit subscription model configures the model via ACP on the native lane.
     const subCtx = await agyCtx(env);
-    const s2 = await open(runtime, { target: AGY_SUBSCRIPTION, instruction: 'hello' }, subCtx);
+    const s2 = await open(brain, { target: AGY_SUBSCRIPTION, instruction: 'hello' }, subCtx);
     expect(await turn(s2)).toEqual([{ type: 'progress', text: 'echo:hello' }, { type: 'turn_end' }]);
     expect(facts(subCtx.log).find(fact => fact.kind === 'config')?.params).toMatchObject({ configId: 'model', value: 'gemini-3.8-flash' });
     expect(facts(subCtx.log).find(fact => fact.kind === 'start')?.env.GOOGLE_GEMINI_BASE_URL).toBeUndefined();
@@ -1163,19 +1163,19 @@ describe('AgyAdapter', () => {
   });
 
   it('distinguishes an agy auth refusal from a rate limit mentioned only in prompt error text', async () => {
-    const runtime = agy(await agyVersion('1.6.1'));
-    const auth = await failureOf(await open(runtime, { target: AGY_TARGET, instruction: 'agy-auth-required' }, await agyCtx()));
+    const brain = agy(await agyVersion('1.6.1'));
+    const auth = await failureOf(await open(brain, { target: AGY_TARGET, instruction: 'agy-auth-required' }, await agyCtx()));
     expect(auth).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'auth' } });
-    const failure = await failureOf(await open(runtime, { target: AGY_TARGET, instruction: 'fail-text:429 rate limit' }, await agyCtx()));
+    const failure = await failureOf(await open(brain, { target: AGY_TARGET, instruction: 'fail-text:429 rate limit' }, await agyCtx()));
     expect(failure).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'unknown' } });
   });
 
-  it('projects the native Antigravity quota reset into the runtime failure', async () => {
+  it('projects the native Antigravity quota reset into the brain failure', async () => {
     const adapter = agy(await agyVersion('1.6.1'));
     const before = Date.now();
     const error = await failureOf(await open(adapter, { target: AGY_TARGET, instruction: 'agy-quota' }, await agyCtx()));
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
-    const failure = (error as RuntimeExecutionFailure).failure;
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
+    const failure = (error as BrainExecutionFailure).failure;
     expect(failure).toMatchObject({ class: 'quota', resetsAt: expect.any(String) });
     const reset = Date.parse(failure.class === 'quota' && typeof failure.resetsAt === 'string' ? failure.resetsAt : '');
     const delay = 3_723_000;
@@ -1247,16 +1247,16 @@ describe('AgyAdapter', () => {
     const home = await agyVersion('1.6.1');
     const resources = await agyCtx({ FAKE_ACP_MODEL_CATALOG: 'boot-model,task-model', FAKE_ACP_EFFORT_MENU: '1' });
     resources.env.FAKE_ACP_LISTED_CWD = resources.workspaceDir;
-    const runtime = agy(home, { model: 'boot-model' });
+    const brain = agy(home, { model: 'boot-model' });
     const target = { ...AGY_TARGET, selection: { ...AGY_TARGET.selection, modelId: 'task-model' } };
-    await turn(await open(runtime, { target, instruction: 'hello', effort: 'high', sessionRef }, resources));
+    await turn(await open(brain, { target, instruction: 'hello', effort: 'high', sessionRef }, resources));
     expect(facts(resources.log).filter(row => row.kind === 'config').map(row => row.params.value)).toEqual(['task-model', 'high']);
   });
 
   it('reports a refused agy effort before sending the prompt', async () => {
-    const runtime = agy(await agyVersion('1.6.1'));
+    const brain = agy(await agyVersion('1.6.1'));
     const resources = await agyCtx({ FAKE_ACP_EFFORT_MENU: '1' });
-    await expect(open(runtime, { target: AGY_TARGET, instruction: 'hello', effort: 'refused' }, resources))
+    await expect(open(brain, { target: AGY_TARGET, instruction: 'hello', effort: 'refused' }, resources))
       .rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' } });
     expect(facts(resources.log).some(row => row.kind === 'prompt')).toBe(false);
   });
@@ -1448,9 +1448,9 @@ describe('AgyAdapter', () => {
   });
 
   it('observes the owned agy tree before cancelling and closes its proxy before turn_end', async () => {
-    const runtime = agy(await agyVersion('1.6.1'));
+    const brain = agy(await agyVersion('1.6.1'));
     const resources = await agyCtx();
-    const session = await open(runtime, { target: AGY_TARGET, instruction: 'hold' }, resources);
+    const session = await open(brain, { target: AGY_TARGET, instruction: 'hold' }, resources);
     await vi.waitFor(() => expect(facts(resources.log).some(row => row.kind === 'prompt')).toBe(true));
     const remember = processTree.rememberOwnedDescendants;
     let observedBeforeCancel = false;
@@ -1497,7 +1497,7 @@ describe('AgyAdapter', () => {
     { method: 'session/new', resume: undefined, message: 'The Antigravity process serving this session exited unexpectedly' },
     { method: 'session/list', resume: 'fake-grok-session', message: 'The Antigravity process serving this session exited unexpectedly' },
     { method: 'session/resume', resume: 'fake-grok-session', message: 'The Antigravity process serving this session exited unexpectedly' },
-  ])('projects agy worker-exit -32603 on $method as a retryable runtime_exited start failure and closes the proxy (#3252)', async ({ method, resume, message }) => {
+  ])('projects agy worker-exit -32603 on $method as a retryable brain_exited start failure and closes the proxy (#3252)', async ({ method, resume, message }) => {
     const home = await agyVersion('1.6.1');
     const secret = 'agy-task-resolver-key-fixture';
     const resources = await agyCtx({
@@ -1508,11 +1508,11 @@ describe('AgyAdapter', () => {
     if (method === 'session/resume') resources.env.FAKE_ACP_LISTED_CWD = resources.workspaceDir;
     const failure = await open(agy(home, { resolveKey: async () => secret }), { target: AGY_TARGET, instruction: 'hello', ...(resume === undefined ? {} : { sessionRef: resume }) }, resources)
       .catch(error => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({
       phase: 'start',
       retry: 'retryable',
-      failure: { class: 'runtime_exited' },
+      failure: { class: 'brain_exited' },
       message: `${message}; leaked=[redacted]`,
     });
     expect(String((failure as Error).message)).not.toContain(secret);
@@ -1529,7 +1529,7 @@ describe('AgyAdapter', () => {
       FAKE_ACP_OPEN_ERROR_MESSAGE: 'Failed to read session saved-session; retry, or load it with session/load',
     });
     const failure = await open(agy(home), { target: AGY_TARGET, instruction: 'hello' }, resources).catch(error => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({
       phase: 'start',
       retry: 'retryable',

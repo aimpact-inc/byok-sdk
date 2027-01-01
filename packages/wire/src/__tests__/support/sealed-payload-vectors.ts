@@ -1,5 +1,5 @@
 /**
- * The runtime-neutral checks of the sealed-payload vectors (#654 E1a) and of
+ * The brain-neutral checks of the sealed-payload vectors (#654 E1a) and of
  * the sealed contents, version 2.
  *
  * The caller passes the two parsed golden files. Every vector goes through the core

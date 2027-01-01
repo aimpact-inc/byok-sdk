@@ -192,7 +192,7 @@ describe('SKILL.md frontmatter', () => {
     );
   });
 
-  it('accepts a license line, which names terms and asks nothing of a runtime (#2896)', () => {
+  it('accepts a license line, which names terms and asks nothing of a brain (#2896)', () => {
     const text = ['---', 'name: pdf', 'description: Works with PDF files.', 'license: Complete terms in LICENSE.txt', '---', ''].join('\n');
     expect(parseSkillFrontmatter(text)).toEqual({ name: 'pdf', description: 'Works with PDF files.', license: 'Complete terms in LICENSE.txt' });
   });

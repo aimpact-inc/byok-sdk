@@ -1,39 +1,39 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
-import { readNpmRuntime } from '../npm-reader.js';
-import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
+import { readNpmBrain } from '../npm-reader.js';
+import { createBrainReaders } from '../../runtime/runtime-readers.js';
 import type {
   AccountProbeConfig,
   AccountUsage,
   Descriptor,
   Found,
   Launch,
-  RuntimeListModelsOptions,
-  RuntimeModelCatalog,
-} from '@byok-sdk/runtime';
+  BrainListModelsOptions,
+  BrainModelCatalog,
+} from '@byok-sdk/brain';
 import { spawn, type spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { requireImageInput } from '../input-images.js';
-import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
-import { type RuntimeTaskInput } from '@byok-sdk/runtime';
-import { offerSelection } from '@byok-sdk/runtime/internal';
+import type { BrainInputImage, BrainInputOptions } from '@byok-sdk/brain';
+import { type BrainTaskInput } from '@byok-sdk/brain';
+import { offerSelection } from '@byok-sdk/brain/internal';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { acpCapabilities, NpmAcpTransport } from '../npm-acp/transport.js';
-import type { AgentEvent, TaskFailure } from '@byok-sdk/runtime';
+import type { AgentEvent, TaskFailure } from '@byok-sdk/brain';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import { HELD_LOGIN_RESOLUTION, heldLogins } from './held-login.js';
 import {
   type MessageDraftDelta,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeOperationStartInput,
-  type RuntimeVersionPolicy,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainOperationStartInput,
+  type BrainVersionPolicy,
   type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/runtime/internal';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import { PolicyUnsupportedError, SteerUnsupportedError } from '@byok-sdk/brain/internal';
 import {
   accountProbeConfigDir,
   accountUsageFromDriver,
@@ -44,10 +44,10 @@ import {
   type DriverDetectResult,
   type DriverSession,
 } from '../runtime-session.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
-import { bindVerifiedDetection } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { assertBrainEnvironmentPolicy, buildBrainEnvironment, type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
+import { classifyDetectError, probeBrainVersion, runDetectCommand } from '../detect-outcome.js';
+import { bindVerifiedDetection } from '@byok-sdk/brain/internal';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { GrokRequests } from './requests.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
@@ -63,15 +63,15 @@ import { GROK_USER_CONTEXT_INSPECT_FAILED, createGrokAgentHome, grokUserInstruct
 import { runGrokInspect } from './inspect.js';
 import { GrokProjection, type GrokTurnOutcome } from './projection.js';
 import { resolveGrokBin } from './resolve-bin.js';
-import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
+import { resolveBrainCommand, brainExecutableFields } from '../runtime-executable.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
-import { GROK_RUNTIME_CAPABILITIES } from './grok-capabilities.js';
+import { GROK_BRAIN_CAPABILITIES } from './grok-capabilities.js';
 import { GROK_VERSION_POLICY, grokVersionToken } from './grok-version.js';
 import {
-  resolveRuntimeVersionPolicy,
-  runtimeVersionDetectionFields,
-  runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime/internal';
+  resolveBrainVersionPolicy,
+  brainVersionDetectionFields,
+  brainVersionFloorRefusal,
+} from '@byok-sdk/brain/internal';
 
 const DETECT_TIMEOUT_MS = 5000;
 const PERMISSION_STOP_REASON = 'grok ended the turn as cancelled without an SDK cancel (a permission request answered cancelled)';
@@ -92,7 +92,7 @@ export interface GrokAdapterOptions {
   /** Absolute product native asset directory; scoped to this adapter. */
   nativeAssetRoot?: string;
   /** The environment Grok and its MCP servers get (#1095). Default: the login-shell snapshot. */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  brainEnvironment?: BrainEnvironmentPolicy;
   /** Grok model id for every session (`--model` at launch and `session/set_model`). Absent: the user's Grok default. */
   model?: string;
   /**
@@ -142,7 +142,7 @@ export interface GrokAdapterOptions {
    */
   agentUserMcpServers?: 'inherit' | 'excluded';
   /** A complete Host version policy that replaces the descriptor default wholesale (#1103). */
-  versionPolicy?: RuntimeVersionPolicy;
+  versionPolicy?: BrainVersionPolicy;
   resolveBin?: () => ResolvedBin;
   spawnFn?: typeof nodeSpawn;
   maxRetainedBytes?: number;
@@ -156,30 +156,30 @@ export interface GrokAdapterOptions {
  * record budget and the permission policy (requests are cancelled, and a
  * turn that ends on one fails).
  *
- * `grok` is not a frozen wire runtime id, so a task reaches this adapter by
+ * `grok` is not a frozen wire brain id, so a task reaches this adapter by
  * the custom-harness identity (`harnessId: 'grok'`), with `device-default`
  * or `adapter-model` selection (or the adapter's `model` option).
  */
-export class GrokAdapter implements Runtime {
-  #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
+export class GrokAdapter implements Brain {
+  #brainReaders?: ReturnType<typeof createBrainReaders>;
 
   private get readers() {
-    return this.#runtimeReaders ??= createRuntimeReaders(this, {
+    return this.#brainReaders ??= createBrainReaders(this, {
       nativeAssetRoot: this.options.nativeAssetRoot,
       spawnFn: this.options.spawnFn,
-      command: (_env) => resolveRuntimeCommand(this.options.resolveBin, resolveGrokBin).bin.command,
+      command: (_env) => resolveBrainCommand(this.options.resolveBin, resolveGrokBin).bin.command,
       version: grokVersionToken,
       environment: env => ({ env: { ...withoutProviderCredentials(env), ...AUTO_UPDATE_OFF } }),
     });
   }
 
-  listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
+  listModels(options: BrainListModelsOptions = {}): Promise<BrainModelCatalog> {
     return this.readers.listModels(options, async (installation, reader) => {
       // Grok lists only the models of its default model's provider. GROK_DEFAULT_MODEL, which its docs
       // do not describe, selects the account's provider; half the time keeps a slow one from failing the read.
       const [configured, account] = await Promise.allSettled([
-        readNpmRuntime('grok.models', installation, reader, this.options.spawnFn),
-        readNpmRuntime('grok.models', installation, {
+        readNpmBrain('grok.models', installation, reader, this.options.spawnFn),
+        readNpmBrain('grok.models', installation, {
           ...reader, env: { ...reader.env, GROK_DEFAULT_MODEL: 'default' }, timeoutMs: reader.timeoutMs / 2,
         }, this.options.spawnFn),
       ]);
@@ -197,10 +197,10 @@ export class GrokAdapter implements Runtime {
     return accountUsageFromDriver(await this.readers.accountUsage({
       ...(configDir === undefined ? {} : { configDir }),
       ...(config?.signal === undefined ? {} : { signal: config.signal }),
-    }, (installation, reader) => readNpmRuntime('grok.usage', installation, reader, this.options.spawnFn)));
+    }, (installation, reader) => readNpmBrain('grok.usage', installation, reader, this.options.spawnFn)));
   }
 
-  get driverDescriptor(): DriverDescriptor { return freezeRuntimeAdapterDescriptor({
+  get driverDescriptor(): DriverDescriptor { return freezeBrainAdapterDescriptor({
     id: 'grok',
     selectionModes: ['device-default', 'adapter-model'],
     ...(this.options.model === undefined ? {} : { defaultModelModes: ['adapter-model'] }),
@@ -210,9 +210,9 @@ export class GrokAdapter implements Runtime {
     // Windows has no Grok evidence (`docs/adapter-capabilities.md`).
     platforms: ['darwin', 'linux'],
     capabilities: {
-      ...GROK_RUNTIME_CAPABILITIES,
+      ...GROK_BRAIN_CAPABILITIES,
       isolation: {
-        ...GROK_RUNTIME_CAPABILITIES.isolation!,
+        ...GROK_BRAIN_CAPABILITIES.isolation!,
         ...(this.options.agentUserMcpServers === 'excluded' ? {} : { userMcpServers: false }),
         ...(this.options.agentUserContext === 'excluded' ? {} : { userInstructions: false }),
       },
@@ -220,13 +220,13 @@ export class GrokAdapter implements Runtime {
     ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),
   }); }
 
-  private readonly environmentPolicy: RuntimeEnvironmentPolicy;
-  private readonly effectiveVersionPolicy: RuntimeVersionPolicy | undefined;
+  private readonly environmentPolicy: BrainEnvironmentPolicy;
+  private readonly effectiveVersionPolicy: BrainVersionPolicy | undefined;
   private readonly interruptTimeoutMs: number;
   private readonly maxRetainedBytes: number;
 
   constructor(private readonly options: GrokAdapterOptions = {}) {
-    this.environmentPolicy = assertRuntimeEnvironmentPolicy(options.runtimeEnvironment, 'GrokAdapterOptions.runtimeEnvironment');
+    this.environmentPolicy = assertBrainEnvironmentPolicy(options.brainEnvironment, 'GrokAdapterOptions.brainEnvironment');
     this.maxRetainedBytes = resolveMaxRetainedBytes(options.maxRetainedBytes, 'Grok');
     this.interruptTimeoutMs = resolveInterruptTimeoutMs(options.interruptTimeoutMs, 'Grok');
     if (options.model !== undefined && options.model.trim() === '') throw new TypeError('GrokAdapterOptions.model must not be blank');
@@ -236,7 +236,7 @@ export class GrokAdapter implements Runtime {
       throw new TypeError('GrokAdapterOptions.agentUserMcpServers must be inherit or excluded');
     if (options.agentUserContext !== undefined && options.agentUserContext !== 'inherit' && options.agentUserContext !== 'excluded')
       throw new TypeError('GrokAdapterOptions.agentUserContext must be inherit or excluded');
-    this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(GROK_VERSION_POLICY, options.versionPolicy);
+    this.effectiveVersionPolicy = resolveBrainVersionPolicy(GROK_VERSION_POLICY, options.versionPolicy);
     this.options = { ...options };
   }
 
@@ -267,8 +267,8 @@ export class GrokAdapter implements Runtime {
     return startDriverSession(this, launch, signal);
   }
 
-  runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return buildRuntimeEnvironment(this.environmentPolicy);
+  brainEnvironment(): Promise<BrainEnvironment> {
+    return buildBrainEnvironment(this.environmentPolicy);
   }
 
   /**
@@ -279,14 +279,14 @@ export class GrokAdapter implements Runtime {
   async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     signal?.throwIfAborted();
     try {
-      const env = withoutProviderCredentials((await this.runtimeEnvironment()).env);
-      const resolved = resolveRuntimeCommand(this.options.resolveBin, resolveGrokBin);
+      const env = withoutProviderCredentials((await this.brainEnvironment()).env);
+      const resolved = resolveBrainCommand(this.options.resolveBin, resolveGrokBin);
       const command = resolved.bin.command;
-      const version = await probeRuntimeVersion(command, DETECT_TIMEOUT_MS, env, [], signal);
+      const version = await probeBrainVersion(command, DETECT_TIMEOUT_MS, env, [], signal);
       if (version.kind !== 'available') return version;
       const text = version.stdout.trim() || version.stderr.trim();
       const token = grokVersionToken(text);
-      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+      const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return floorRefusal;
       const help = await runDetectCommand(command, ['agent', 'stdio', '--help'], { timeoutMs: DETECT_TIMEOUT_MS, env, signal });
       if (help.kind === 'aborted') throw help.reason;
@@ -296,8 +296,8 @@ export class GrokAdapter implements Runtime {
         sessionCapabilities: { ...await acpCapabilities('grok', command), steer: this.driverDescriptor.capabilities.steer },
         version: text,
         authPresent: grokAuthPresent(env),
-        ...runtimeExecutableFields(resolved, command),
-        ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
+        ...brainExecutableFields(resolved, command),
+        ...brainVersionDetectionFields(this.effectiveVersionPolicy, token),
       }, command);
     } catch (error) {
       signal?.throwIfAborted();
@@ -305,7 +305,7 @@ export class GrokAdapter implements Runtime {
     }
   }
 
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const { effort, target } = input.offer;
     const selection = offerSelection(target);
     if (target.lane === 'harness' && (target.harnessId !== 'grok' || (selection?.mode !== 'device-default' && selection?.mode !== 'adapter-model'))) {
@@ -323,13 +323,13 @@ export class GrokAdapter implements Runtime {
     return { kind: 'prepared', detected: { version, executableSource, versionVerdict }, operation: { start: start => {
       const actual = start.manifest.selection;
       if (actual?.mode !== selection?.mode || (actual?.mode === 'adapter-model' && actual.modelId !== offeredModel) || start.manifest.effort !== effort) {
-        throw authority('prepared Grok operation received a manifest with different runtime selection');
+        throw authority('prepared Grok operation received a manifest with different brain selection');
       }
       return this.startDriver(start, command, modelId, effort);
     } } };
   }
 
-  private async startDriver(input: RuntimeOperationStartInput, command: string, model: string | undefined, effort: string | undefined): Promise<DriverSession> {
+  private async startDriver(input: BrainOperationStartInput, command: string, model: string | undefined, effort: string | undefined): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string')
       throw authority('grok requires a resolved instruction');
     const cwd = input.manifest.cwd;
@@ -397,9 +397,9 @@ function grokAuthPresent(env: NodeJS.ProcessEnv): boolean {
 }
 
 const authority = (reason: string) =>
-  new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
+  new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
 const infrastructure = (reason: string, failure?: TaskFailure) =>
-  new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
+  new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
 
 class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
   readonly transport = new NpmAcpTransport('grok');
@@ -416,8 +416,8 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     private readonly effort: string | undefined,
     interruptMs: number,
     private readonly expectedSessionRef?: string,
-    private readonly observation?: RuntimeOperationStartInput['mcpToolsetTools'],
-    private readonly servers?: RuntimeOperationStartInput['mcpServers'],
+    private readonly observation?: BrainOperationStartInput['mcpToolsetTools'],
+    private readonly servers?: BrainOperationStartInput['mcpServers'],
   ) { super('grok', scratch, interruptMs); }
 
   protected override beforeQueueEnd(): void {
@@ -449,7 +449,7 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     this.interruptRequested = false;
     this.turnWaiters.settleAll();
     if (turn.kind === 'failed') {
-      this.fail(new RuntimeExecutionFailure({
+      this.fail(new BrainExecutionFailure({
         phase: 'run', retry: turn.failure === 'rate_limited' ? 'retryable' : 'non-retryable',
         reason: turn.reason, failure: { class: turn.fromText ? 'unknown' : turn.failure },
       }));
@@ -460,7 +460,7 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     }
   }
 
-  async prompt(input: string, images?: readonly RuntimeInputImage[]): Promise<void> {
+  async prompt(input: string, images?: readonly BrainInputImage[]): Promise<void> {
     if (!this.raw) throw infrastructure('grok session is not open');
     this.requireImages(images);
     if (this.active) throw infrastructure('grok turn is already active');
@@ -474,7 +474,7 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     finally { this.sending = undefined; }
   }
 
-  private async send(raw: RawAcpSession, input: string, options: RuntimeInputOptions & { inputId: string }): Promise<void> {
+  private async send(raw: RawAcpSession, input: string, options: BrainInputOptions & { inputId: string }): Promise<void> {
     const grokTurnsClosed = this.projection?.grokTurnsClosed;
     let result = await raw.prompt(input, options);
     if (result.response.body.code === 'busy' && (this.projection?.grokTurnOpen === true || this.projection?.grokTurnsClosed !== grokTurnsClosed)) {
@@ -484,7 +484,7 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     if (result.response.body.kind !== 'accepted') throw infrastructure(result.response.body.reason ?? 'grok prompt refused');
   }
 
-  async followUp(task: RuntimeTaskInput): Promise<void> {
+  async followUp(task: BrainTaskInput): Promise<void> {
     if (typeof task.instruction !== 'string') throw new PolicyUnsupportedError('grok requires a string instruction');
     if ((task.modelId !== undefined && task.modelId !== this.model) || (task.effort !== undefined && task.effort !== this.effort)) {
       throw new PolicyUnsupportedError('grok persistent session cannot change model or effort');

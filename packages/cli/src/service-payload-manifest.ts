@@ -47,10 +47,10 @@ export function isJsonObject(value: unknown): value is JsonObject {
  * meant to be at least as coarse as APFS case folding with normalization and
  * NTFS's per-character uppercase table: it is unchanged by uppercasing,
  * lowercasing or normalizing any single code point (checked for every code
- * point against the runtime's Unicode tables), and both volumes' folds are
+ * point against the brain's Unicode tables), and both volumes' folds are
  * made of those steps. It is coarser in places, and those names are refused
  * too: `ß` and `ss`, `σ` and `ς`, and an NFC and an NFD spelling are one name,
- * though NTFS keeps each pair apart. Where the runtime's Unicode version and a
+ * though NTFS keeps each pair apart. Where the brain's Unicode version and a
  * volume's table differ, the key errs the same way: a case pair either one
  * knows is refused.
  */
@@ -74,7 +74,7 @@ export function collidingPayloadPaths(relatives: readonly string[]): readonly [s
  * lowercased, twice, then NFC again. Per code point, so JavaScript's
  * final-sigma rule does not apply (`σ`, `ς` and `Σ` all become `σ`). Twice,
  * because one pass takes `ẞ` only to `ß`; the last NFC recomposes what
- * uppercasing decomposed (`ΐ`). The result depends on the runtime's Unicode
+ * uppercasing decomposed (`ΐ`). The result depends on the brain's Unicode
  * tables (Node 24: Unicode 17); the every-code-point check in the
  * installation tests runs on each Node version and fails if an upgrade
  * breaks the property {@link collidingPayloadPaths} relies on.

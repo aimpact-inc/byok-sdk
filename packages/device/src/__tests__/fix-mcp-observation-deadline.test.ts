@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
 import { observeMcpServer } from '../mcp/observe-server';
-import { McpStdioClient, McpTransportError } from '@byok-sdk/runtime/internal';
+import { McpStdioClient, McpTransportError } from '@byok-sdk/brain/internal';
 import { probeMcpServer } from '../daemon/mcp-tools-probe';
 import { createPreparedToolSurfaceAssembler } from '../daemon/prepared-tool-surface';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
@@ -48,12 +48,12 @@ describe('S18-2: observation-wide deadline', () => {
       await expect(probeMcpServer('fixture', f.server, { env: ENV, timeoutMs })).rejects.toThrow(/timed out|deadline/iu);
     } else {
       const assembler = createPreparedToolSurfaceAssembler({
-        runtimeEnv: async () => ENV,
+        brainEnv: async () => ENV,
         toolsetRegistry: new McpToolsetRegistry({ test: { mcpServers: { fixture: f.server } } }),
         probeTimeoutMs: timeoutMs,
       });
       const result = await assembler.assemble({
-        agentMemory: 'none', requiredToolsets: ['test'], runtimeIdentity: 'inert-runtime',
+        agentMemory: 'none', requiredToolsets: ['test'], brainIdentity: 'inert-brain',
       });
       expect(result.ok).toBe(false);
       expect(JSON.stringify(result)).toMatch(/timed out|deadline/iu);

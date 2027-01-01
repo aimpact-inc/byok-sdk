@@ -30,7 +30,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 npm install @byok-sdk/cli@0.57.1 @byok-sdk/host@0.57.1
 ```
 
-同时安装 `@byok-sdk/device`、`@byok-sdk/kernel`、`@byok-sdk/platform`、`@byok-sdk/runtime`、`@byok-sdk/store`、`@byok-sdk/wire` 和 `@byok-sdk/worker`。
+同时安装 `@byok-sdk/device`、`@byok-sdk/kernel`、`@byok-sdk/platform`、`@byok-sdk/brain`、`@byok-sdk/store`、`@byok-sdk/wire` 和 `@byok-sdk/worker`。
 
 ```ts
 import { openEmbeddedHost } from '@byok-sdk/host/node';
@@ -77,7 +77,7 @@ npm exec --no -- byok-agent start --config device.json
 | [`@byok-sdk/kernel`](packages/kernel/README.md) | 零依赖品牌化标识类型、审批/尝试/运行规则与核心错误 |
 | [`@byok-sdk/wire`](packages/wire/README.md) | 通信协议消息结构、编解码、HTTP 路由常量、加密证明与密封载荷 |
 | [`@byok-sdk/platform`](packages/platform/README.md) | 操作系统钥匙串托管、进程组生命周期、后台服务封装与原生内存助手 |
-| [`@byok-sdk/runtime`](packages/runtime/README.md) | 运行时适配器契约、模型服务商配置校验（`./provider-profile`）与工具授权 |
+| [`@byok-sdk/brain`](packages/brain/README.md) | 运行时适配器契约、模型服务商配置校验（`./provider-profile`）与工具授权 |
 | [`@byok-sdk/store`](packages/store/README.md) | 租户优先存储接口、内存/SQLite 存储以及 Postgres/R2 存储与数据库迁移 |
 | [`@byok-sdk/worker`](packages/worker/README.md) | 具体运行时适配器（Pi、Claude、Codex、OpenCode、Antigravity、Grok、DSH）与 Pi 运行时宿主 |
 | [`@byok-sdk/device`](packages/device/README.md) | 设备守护进程、Agent 主目录、SQLite 日志/配置存储、Agent 记忆、断言客户端与 MCP 核心 |
@@ -96,11 +96,11 @@ npm exec --no -- byok-agent start --config device.json
 | 本地或嵌入式桌面（Topology L） | 在应用中嵌入 `@byok-sdk/host/node` 和 `@byok-sdk/device`/`@byok-sdk/worker`（或在设备侧运行 `@byok-sdk/cli`）。使用 `@byok-sdk/store/sqlite` 持久化状态，并通过经认证的 HTTP 长轮询通信。[桌面参考应用](examples/desktop-bot-app/README.md) |
 | 多租户托管（Topology H） | 在 Node.js VPS 上搭配 `@byok-sdk/host` 与 `@byok-sdk/store/postgres`、`@byok-sdk/store/postgres/migrate` 接入 Postgres 和 R2。在 Cloudflare Workers 上，打包 `@byok-sdk/host`、`@byok-sdk/store/postgres` 和 `@byok-sdk/bot-collaboration`，通过 Hyperdrive 接入并关闭查询缓存。Host 负责身份验证和运维。[托管 Host 契约](docs/hosted-host-contract.md) |
 | 多 Bot 协作 | 在用 SQLite 或 Postgres 的 Host 上接入 `Turns` 和需要的部件。Bot 之间不互相调用，由主人把一个 Bot 的回答转发给另一个。本地桌面（Topology L）Host 还可接收用户 Cloudflare Worker 发来的监控触发结果。[Bot 协作](packages/bot-collaboration/README.md) |
-| 设备本地凭证托管 | 使用 `@byok-sdk/runtime/provider-profile` 做配置校验、`@byok-sdk/device` 管理本地 SQLite 模型服务商配置与密钥，并通过 `@byok-sdk/cli`（`byok-pi-provider-launcher`）将凭证投影给 Pi。[Device 指南](packages/device/README.md) |
+| 设备本地凭证托管 | 使用 `@byok-sdk/brain/provider-profile` 做配置校验、`@byok-sdk/device` 管理本地 SQLite 模型服务商配置与密钥，并通过 `@byok-sdk/cli`（`byok-pi-provider-launcher`）将凭证投影给 Pi。[Device 指南](packages/device/README.md) |
 
 ## 支持的运行时
 
-未设置 `runtimeAllowlist` 时，守护进程默认启用 Claude Code、Codex、Antigravity 和 Pi，并按此顺序自动选择。要启用其他运行时，请将它和需要保留的默认运行时一起列入 `runtimeAllowlist`。
+未设置 `brainAllowlist` 时，守护进程默认启用 Claude Code、Codex、Antigravity 和 Pi，并按此顺序自动选择。要启用其他运行时，请将它和需要保留的默认运行时一起列入 `brainAllowlist`。
 
 | 运行时 | ID | 默认最低版本 | 启用方式 |
 | --- | --- | --- | --- |
@@ -112,9 +112,9 @@ npm exec --no -- byok-agent start --config device.json
 | OpenCode | `opencode` | 1.x 为 `1.19.5`，2.x 为 `2.0.26`（CI 使用 `2.3.0` 验证 2.x） | 显式启用 |
 | DSH | `dsh` | `0.2.2-rc.1` | 显式启用 |
 
-从 0.51.0 起，Host 可以通过 `daemon.accounts` 在同一台设备上管理多个 Claude Code 或 Codex 登录。每个受管理的登录都有独立的运行时主目录，令牌由运行时保存。Host 可以向支持此能力的守护进程指定目标账户。参见[运行时账户升级说明](docs/releases/host-upgrade-0.51.0.md#runtime-accounts-2885)。
+从 0.51.0 起，Host 可以通过 `daemon.accounts` 在同一台设备上管理多个 Claude Code 或 Codex 登录。每个受管理的登录都有独立的运行时主目录，令牌由运行时保存。Host 可以向支持此能力的守护进程指定目标账户。参见[运行时账户升级说明](docs/releases/host-upgrade-0.51.0.md#brain-accounts-2885)。
 
-要接入自定义运行时，可以实现 `RuntimeAdapter` 接口并将适配器传给守护进程。参见[运行时契约](docs/runtime-contract.md)和[适配器能力](docs/adapter-capabilities.md)。
+要接入自定义运行时，可以实现 `BrainAdapter` 接口并将适配器传给守护进程。参见[运行时契约](docs/runtime-contract.md)和[适配器能力](docs/adapter-capabilities.md)。
 
 ## 安全与 Agent 主目录
 

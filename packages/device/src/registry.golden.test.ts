@@ -15,7 +15,7 @@ import { isSqliteAvailable } from './sqlite-support';
 // until later in the 22.x line — so "Node >= 22.5" alone doesn't mean the
 // module actually loads. Gate on ACTUAL availability (attempts the real
 // require — see sqlite-support.ts's isSqliteAvailable), not a version-number
-// heuristic, so this correctly skips on any runtime where node:sqlite isn't
+// heuristic, so this correctly skips on any brain where node:sqlite isn't
 // really usable (the CI Node 20 leg, or an intermediate flagged 22.x) and
 // still runs on one where it is.
 const sqliteReady = isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1';

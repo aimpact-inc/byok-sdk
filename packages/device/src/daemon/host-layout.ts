@@ -56,7 +56,7 @@ export interface HostLayout {
   readonly storeDir: string;
   /**
    * Where execution scratch goes with this `storeDir` and no
-   * `storage.scratchRoot` (#493): always `<storeDir>/tmp`, with its runtime
+   * `storage.scratchRoot` (#493): always `<storeDir>/tmp`, with its brain
    * Unix socket byte budget reported here.
    */
   readonly scratchRoot: {
@@ -119,7 +119,7 @@ export function serviceLogDir(storeDir: string, platform: NodeJS.Platform = proc
  *
  * `storeDir` is the SDK default, `~/.byok/<productId>`, on every platform. It
  * is short on purpose: an application-data path is often too long for
- * runtime Unix sockets under `<storeDir>/tmp` (#493).
+ * brain Unix sockets under `<storeDir>/tmp` (#493).
  *
  * @throws {HostLayoutInputError} `productId` or `productName` is not one
  * portable path segment, `homeDir` is not absolute, or the platform is not

@@ -5,11 +5,11 @@ import type {
   McpToolsetConfig,
   McpToolsetLifecycleState,
   McpToolsetObservedTools,
-  RuntimeObservation,
+  BrainObservation,
   SkillEntryStatus,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay } from '../keys/model-profiles.ts';
-import type { DesktopRuntimeInfo } from '../runtime-view.ts';
+import type { DesktopBrainInfo } from '../runtime-view.ts';
 
 export type DaemonLifecycle = DeviceStatus['lifecycle'];
 export type McpToolsetRefusalCode = string;
@@ -40,7 +40,7 @@ export interface ProviderSettings {
   readonly overlays?: Readonly<Record<string, ModelProfileOverlay>>;
 }
 
-/** The model that the owner picked for the new threads of a Bot. It runs in the same runtime as the coordinator of the Bot. */
+/** The model that the owner picked for the new threads of a Bot. It runs in the same brain as the coordinator of the Bot. */
 export interface ThreadModelPick {
   readonly model: string;
   readonly effort?: string;
@@ -62,34 +62,34 @@ export interface DeviceParams {
   readonly checkAuth?: boolean;
 }
 
-/** Pure-type runtime status projection for desktop settings views and the bridge contract. */
-export interface RuntimeView {
+/** Pure-type brain status projection for desktop settings views and the bridge contract. */
+export interface BrainView {
   readonly id: string;
   readonly present: boolean;
-  readonly outcome: RuntimeObservation['outcome'];
+  readonly outcome: BrainObservation['outcome'];
   readonly reason?: string;
   readonly version?: string;
   /** The effective version policy's verdict; absent when the SDK reported none, never inferred as `allow`. */
   readonly verdict?: 'allow' | 'block';
   /** The effective minimum version from the verdict or version_unsupported refusal; absent when none. */
   readonly minimumVersion?: string;
-  /** Installed and required versions when detection refused the runtime as below minimum. */
-  readonly unsupportedVersion?: RuntimeObservation['unsupportedVersion'];
+  /** Installed and required versions when detection refused the brain as below minimum. */
+  readonly unsupportedVersion?: BrainObservation['unsupportedVersion'];
   /** Upgrade advice from the SDK's release table, when present. */
-  readonly upgrade?: RuntimeObservation['upgrade'];
+  readonly upgrade?: BrainObservation['upgrade'];
   /** Native non-secret login-state probe result; absent when not measured, never inferred. */
   readonly authPresent?: boolean;
   /** Local executable path observed during detection; local-only, absent when not reported. */
   readonly executablePath?: string;
   /** Source that selected `executablePath`; absent when not reported. */
-  readonly executableSource?: RuntimeObservation['executableSource'];
+  readonly executableSource?: BrainObservation['executableSource'];
 }
 
 /** Pure bridge-wire projections of `@byok-sdk/cli` doctor shapes (keeps `nsh-app` / `mobile-remote-app` free of `@byok-sdk/cli` -> `@types/node`). */
 export type DeviceDiagnosticStatus = 'pass' | 'warn' | 'fail';
 
 export interface DeviceDiagnosticCheck {
-  readonly id: 'config' | 'device' | 'runtimes' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
+  readonly id: 'config' | 'device' | 'brains' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
   readonly status: DeviceDiagnosticStatus;
   readonly summary: string;
 }
@@ -105,7 +105,7 @@ export interface DeviceView {
   readonly lifecycle: DaemonLifecycle;
   readonly activeTaskCount: number;
   readonly pendingTerminalCommits: number;
-  readonly runtimes: readonly RuntimeView[];
+  readonly brains: readonly BrainView[];
   readonly clockSkew: DeviceClockSkew;
   readonly doctor: { readonly generatedAt: string; readonly worst: DeviceDiagnosticStatus; readonly checks: readonly DeviceDiagnosticCheck[] };
 }
@@ -263,30 +263,30 @@ export interface ProviderExhaustionView {
   readonly scope?: 'account' | 'model' | 'unknown';
 }
 
-/** One catalog model template with its runtime capabilities, effective App profile, quota and exhaustion state. */
+/** One catalog model template with its brain capabilities, effective App profile, quota and exhaustion state. */
 export interface ProviderModelView {
   readonly id: string;
   readonly label: string;
-  readonly runtime: string;
+  readonly brain: string;
   readonly logicalModelId?: string;
-  /** Coordinator capability declared by this model's runtime; absent when the runtime cannot coordinate `main`. */
-  readonly coordinator?: DesktopRuntimeInfo['coordinator'];
-  /** Whether this model's runtime supports executor reader threads (`readerResourceFolders`, `resume`, non-durable). */
+  /** Coordinator capability declared by this model's brain; absent when the brain cannot coordinate `main`. */
+  readonly coordinator?: DesktopBrainInfo['coordinator'];
+  /** Whether this model's brain supports executor reader threads (`readerResourceFolders`, `resume`, non-durable). */
   readonly executor: boolean;
-  /** Whether this model's runtime takes a per-task reasoning effort (the composer pick's `effort`, ADR-064 D6). */
+  /** Whether this model's brain takes a per-task reasoning effort (the composer pick's `effort`, ADR-064 D6). */
   readonly effort: boolean;
-  /** This row's listed model efforts; absent before reading, when none, for key profiles or runtimes without effort support. */
+  /** This row's listed model efforts; absent before reading, when none, for key profiles or brains without effort support. */
   readonly effortLevels?: readonly string[];
-  /** This row's model display name from the runtime's list; absent before reading or when none is named. */
+  /** This row's model display name from the brain's list; absent before reading or when none is named. */
   readonly modelName?: string;
   /** Listed model's disabled reason, or `not_listed`; absent before reading or when available, and for key profiles. */
   readonly modelUnavailable?: string;
-  /** Whether the runtime admits this row's catalog template now; false when there is no template. */
+  /** Whether the brain admits this row's catalog template now; false when there is no template. */
   readonly admitted: boolean;
   readonly keyProfile: boolean;
   /** The profile of the model with what the owner changed for the whole app. */
   readonly effective: EffectiveModelProfile;
-  /** Latest sanitized quota read for `(deviceId, runtime)`, when present. */
+  /** Latest sanitized quota read for `(deviceId, brain)`, when present. */
   readonly quota?: ProviderQuotaSummary;
   /** Active exhaustion mark for `(deviceId, id)`, when present. */
   readonly exhausted?: ProviderExhaustionView;

@@ -27,7 +27,7 @@ const AGENT_MEMORY_COPY_LIMITS_LINE = `Keep all Agent memory files, including \`
 const AGENT_MEMORY_DATA_BELOW_LINE = 'The current `MEMORY.md` is below as JSON data. Do not read it again in this task.';
 
 /**
- * Runtime-neutral instructions for an Agent's model-authored local memory.
+ * Brain-neutral instructions for an Agent's model-authored local memory.
  *
  * The SDK reads one file, the bounded `MEMORY.md`. At the start of a fresh task
  * whose memory mode reads memory, on a daemon that admits the memory MCP, it

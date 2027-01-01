@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createAgentSession, createAgentSessionRuntime, createAgentSessionServices, SessionManager, SettingsManager, type ExtensionAPI, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { resolveFileScopeGrant, nodeFileScopeIo } from '../file-scope-guard';
-import { SCOPED_FILE_TOOL_NAMES } from '@byok-sdk/runtime/internal';
+import { SCOPED_FILE_TOOL_NAMES } from '@byok-sdk/brain/internal';
 import { createPiMemoryLane, assertPiMemoryToolLoadout, PiMemoryLaneError, PI_MEMORY_LANE } from '../bin/pi-memory-lane';
 
 const roots: string[] = [];
@@ -64,22 +64,22 @@ it.skipIf(process.platform === 'win32')('uses real Pi with no session file, inst
   const lane = createPiMemoryLane({ grant });
   const manager = SessionManager.inMemory(cwd);
   const services = await createAgentSessionServices({ cwd, agentDir: cwd, settingsManager: SettingsManager.inMemory({}, { projectTrusted: false }), resourceLoaderOptions: lane.resourceLoaderOptions });
-  const runtime = await createAgentSessionRuntime(async () => ({ ...await createAgentSession({ sessionManager: manager, ...services, ...lane.toolOptions }), services, diagnostics: [] }), { cwd, agentDir: cwd, sessionManager: manager });
-  lane.bindRuntime(runtime);
+  const brain = await createAgentSessionRuntime(async () => ({ ...await createAgentSession({ sessionManager: manager, ...services, ...lane.toolOptions }), services, diagnostics: [] }), { cwd, agentDir: cwd, sessionManager: manager });
+  lane.bindBrain(brain);
   try {
-    assertPiMemoryToolLoadout(runtime.session);
+    assertPiMemoryToolLoadout(brain.session);
     expect(services.resourceLoader.getAgentsFiles().agentsFiles).toEqual([]);
-    expect(runtime.session.systemPrompt).not.toContain('INSTRUCTION_CANARY');
+    expect(brain.session.systemPrompt).not.toContain('INSTRUCTION_CANARY');
     manager.appendMessage({ role: 'user', content: 'proof', timestamp: Date.now() });
     manager.appendMessage({ role: 'assistant', content: [], api: 'anthropic-messages', provider: 'anthropic', model: 'proof', stopReason: 'stop', timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } });
     expect(manager.isPersisted()).toBe(false);
     expect(manager.getSessionFile()).toBeUndefined();
     expect((await fs.readdir(cwd, { recursive: true })).filter(file => file.endsWith('.jsonl'))).toEqual([]);
-    for (const attempt of [() => runtime.newSession(), () => runtime.switchSession('/invalid'), () => runtime.fork('invalid'), () => runtime.session.executeBash('echo escape'), () => runtime.session.exportToHtml(join(cwd, 'export.html'))]) {
+    for (const attempt of [() => brain.newSession(), () => brain.switchSession('/invalid'), () => brain.fork('invalid'), () => brain.session.executeBash('echo escape'), () => brain.session.exportToHtml(join(cwd, 'export.html'))]) {
       await expect(attempt()).rejects.toMatchObject({ code: 'memory_lane_operation_denied' });
     }
-    await runtime.session.abort();
-    await expect(runtime.session.prompt('late')).rejects.toMatchObject({ code: 'memory_lane_closed' });
+    await brain.session.abort();
+    await expect(brain.session.prompt('late')).rejects.toMatchObject({ code: 'memory_lane_closed' });
     expect(PI_MEMORY_LANE.egress).toEqual({ taskProgress: false, summary: '', finalMessage: false, resultDocument: false });
-  } finally { await runtime.dispose(); }
+  } finally { await brain.dispose(); }
 });

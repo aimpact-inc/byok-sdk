@@ -10,7 +10,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { ApprovalRegistry } from '../daemon/approvals';
 import { type Daemon } from '../daemon/create-daemon';
 import { TaskRunner } from '../daemon/task-runner';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -42,11 +42,11 @@ function reliableEnvelopes(): Envelope[] {
 }
 
 describe('fresh Agent egress session authority', () => {
-  it('starts fresh without a resume argument, fsyncs the runtime session handoff, and accepts only exact reliable append/ack', async () => {
+  it('starts fresh without a resume argument, fsyncs the brain session handoff, and accepts only exact reliable append/ack', async () => {
     server = await TestServer.start();
     const storeDir = await tmpDir('byok-fresh-egress-store-');
     const hostStorageRoot = await tmpDir('byok-fresh-egress-home-');
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-fresh-egress-test' },
@@ -89,9 +89,9 @@ describe('fresh Agent egress session authority', () => {
     await expect(new AgentSessionHandoffStore().requireMatch({
       agentRef,
       sessionRef,
-      runtimeId: 'pi',
+      brainId: 'pi',
       cwd: home,
-    })).resolves.toMatchObject({ taskId: freshTaskId, sessionRef, runtimeId: 'pi', cwd: home });
+    })).resolves.toMatchObject({ taskId: freshTaskId, sessionRef, brainId: 'pi', cwd: home });
 
     // Redelivery cannot create a second fresh session for the same task.
     server.send(createEnvelope(
@@ -132,7 +132,7 @@ describe('fresh Agent egress session authority', () => {
   it('does not send task.started when fresh handoff fsync fails', async () => {
     const hostStorageRoot = await tmpDir('byok-fresh-fsync-home-');
     const storeDir = await tmpDir('byok-fresh-fsync-store-');
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const handoffs = new AgentSessionHandoffStore();
     vi.spyOn(handoffs, 'record').mockRejectedValueOnce(new Error('fsync unavailable'));
     const sent: Envelope[] = [];

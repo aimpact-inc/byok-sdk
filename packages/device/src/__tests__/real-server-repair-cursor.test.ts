@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { submitAgentRun, waitForConclusion } from './fixtures/agent-run';
 import { type RealServerHandle, startRealServer, waitForConnected } from './fixtures/real-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -46,7 +46,7 @@ describe('re-pair does not inherit a stale cursor from the previous device (find
   it('a fresh device (new deviceId from the server) receives its own low-seq envelopes after re-pairing, on the same storeDir', async () => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
     const storeDir = await tmpDir('byok-e2e-store-'); // shared across both pair()/start() cycles below
-    const adapterA = new StubRuntimeAdapter();
+    const adapterA = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
@@ -75,7 +75,7 @@ describe('re-pair does not inherit a stale cursor from the previous device (find
     const recordB = await daemon.pair(secondPairing.code);
     expect(recordB.deviceId).not.toBe(recordA.deviceId);
 
-    const adapterB = new StubRuntimeAdapter();
+    const adapterB = new StubBrainAdapter();
     const daemon2 = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
       [adapterB],

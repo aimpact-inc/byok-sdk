@@ -9,7 +9,7 @@ import { admitDocumentationScripts } from './documentation-checks.mjs';
 // The published manifests. A contract test keeps this list equal to the
 // non-private packages/*/package.json files.
 export const publicManifests = Object.freeze([
-  'bot-collaboration', 'cli', 'device', 'host', 'kernel', 'market-data', 'platform', 'runtime', 'store', 'watch-worker', 'wire', 'worker',
+  'bot-collaboration', 'brain', 'cli', 'device', 'host', 'kernel', 'market-data', 'platform', 'store', 'watch-worker', 'wire', 'worker',
 ].map(name => `packages/${name}/package.json`));
 
 const version = value => typeof value === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value);

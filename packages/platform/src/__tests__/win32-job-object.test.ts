@@ -125,7 +125,7 @@ describe('win32 kill-on-close job object', () => {
     expect(infoLength).toBe(144);
     expect(info.readUInt32LE(16)).toBe(0x00002000); // LimitFlags @16 = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     // Nothing else in the structure may be set: any other limit would be an
-    // unrequested constraint on every runtime the daemon ever spawns.
+    // unrequested constraint on every brain the daemon ever spawns.
     const withoutFlags = Buffer.from(info);
     withoutFlags.writeUInt32LE(0, 16);
     expect(withoutFlags.equals(Buffer.alloc(144))).toBe(true);

@@ -1,11 +1,11 @@
 import { describe, expect, open, test } from "nsh/test";
 import brand, { rolePreset } from "../../../../brand.config.ts";
 import type { ToolsetRegistryView } from "../../../../src/bridge/domains/settings.ts";
-import type { DeviceView, DreamingSetting, RuntimeView } from "../../../../src/host/settings/types.ts";
+import type { DeviceView, DreamingSetting, BrainView } from "../../../../src/host/settings/types.ts";
 import {
-  runtimeStatus,
-  runtimeStatusMeta,
-  runtimeStatusNeedsAttention,
+  brainStatus,
+  brainStatusMeta,
+  brainStatusNeedsAttention,
 
 } from "./runtimeStatus.ts";
 import { skillsTranslations } from "./skillsLabels.ts";
@@ -23,8 +23,8 @@ type Call = { method: string; params: any };
 
 // Two Pi keys profiles: the Dreaming list shows them as Pi's models, under Pi (#2992).
 const MODELS = [
-  { id: "m1", label: "Model One", runtime: "pi", keyProfile: true },
-  { id: "m2", label: "Model Two", runtime: "pi", keyProfile: true },
+  { id: "m1", label: "Model One", brain: "pi", keyProfile: true },
+  { id: "m2", label: "Model Two", brain: "pi", keyProfile: true },
 ];
 const RETURNING_BOT = {
   id: "bot-1",
@@ -44,7 +44,7 @@ const DEVICE: DeviceView = {
   lifecycle: { phase: "running", connection: "open" },
   activeTaskCount: 2,
   pendingTerminalCommits: 0,
-  runtimes: [
+  brains: [
     { id: "pi", present: true, outcome: "available", version: "1.3.0", verdict: "allow" },
     { id: "codex", present: false, outcome: "not-found", reason: "not on PATH" },
   ],
@@ -53,7 +53,7 @@ const DEVICE: DeviceView = {
     generatedAt: "2026-11-26T00:00:00.000Z",
     worst: "warn",
     checks: [
-      { id: "runtimes", status: "warn", summary: "codex not found" },
+      { id: "brains", status: "warn", summary: "codex not found" },
       { id: "config", status: "pass", summary: "ok" },
     ],
   },
@@ -142,11 +142,11 @@ function settingsShell(
 /** `agents.view` as the Host answers it: each AI it can sign in to, with its own account and that account's sign-in. */
 function agentsView(signIns: Record<string, any> = {}, others: Record<string, { accounts?: any[]; adding?: any }> = {}) {
   return {
-    runtimes: ["claude", "codex", "agy"].map((runtime) => ({
-      runtime,
-      multiple: others[runtime] !== undefined,
-      accounts: [{ accountId: null, label: "", paused: false, signIn: signIns[runtime] ?? null }, ...(others[runtime]?.accounts ?? [])],
-      adding: others[runtime]?.adding ?? null,
+    brains: ["claude", "codex", "agy"].map((brain) => ({
+      brain,
+      multiple: others[brain] !== undefined,
+      accounts: [{ accountId: null, label: "", paused: false, signIn: signIns[brain] ?? null }, ...(others[brain]?.accounts ?? [])],
+      adding: others[brain]?.adding ?? null,
     })),
   };
 }
@@ -639,16 +639,16 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(app.shows("text:dev-1")).toBe(false);
     // Agents on this device use the shared status glyphs; a missing CLI is quiet, not a warning.
     expect(app.shows("text:AIs on this device")).toBe(true);
-    expect(app.accessibility("id:settings-runtime-pi-status")?.label).toBe("not checked");
-    expect(app.shows("id:settings-runtime-pi >> text:Pi")).toBe(true);
+    expect(app.accessibility("id:settings-brain-pi-status")?.label).toBe("not checked");
+    expect(app.shows("id:settings-brain-pi >> text:Pi")).toBe(true);
     expect(app.texts().join(" ")).not.toContain("1.3.0");
-    expect(app.accessibility("id:settings-runtime-codex-status")?.label).toBe("not installed");
-    expect(app.shows("id:settings-runtime-codex-status >> text:■")).toBe(true);
+    expect(app.accessibility("id:settings-brain-codex-status")?.label).toBe("not installed");
+    expect(app.shows("id:settings-brain-codex-status >> text:■")).toBe(true);
     expect(app.shows("id:settings-attention")).toBe(false);
     expect(app.texts().join(" ")).not.toContain("not on PATH");
     // Health checks: a count of the passed checks, then each check that did not pass.
     expect(app.shows("id:settings-doctor-summary >> text:1 of 2 checks passed")).toBe(true);
-    expect(app.accessibility("id:settings-check-runtimes-status")?.label).toBe("Warning");
+    expect(app.accessibility("id:settings-check-brains-status")?.label).toBe("Warning");
     expect(app.shows("id:settings-check-config")).toBe(false);
     expect(app.texts().join(" ")).not.toContain("codex not found");
 
@@ -1691,10 +1691,10 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     const app = await open("../../../App.tsx", { platform: "linux", width: 840, height: 560, modules: settingsShell(calls) });
     await app.keyboard.press("mod+,");
     await app.press("id:settings-nav-device");
-    await app.waitFor("id:settings-runtime-codex-status");
+    await app.waitFor("id:settings-brain-codex-status");
     for (const id of ["pi", "codex"]) {
-      const row = app.layout(`id:settings-runtime-${id}`)!;
-      const badge = app.layout(`id:settings-runtime-${id}-status`)!;
+      const row = app.layout(`id:settings-brain-${id}`)!;
+      const badge = app.layout(`id:settings-brain-${id}-status`)!;
       expect(badge.x + badge.width <= row.x + row.width).toBe(true);
     }
     await app.press("id:settings-nav-agents");
@@ -1711,7 +1711,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
 
   test("AgentsPanel shows each AI on one row with its status, offers Sign in only where the app can run it, and Check again sends checkAuth: true", async () => {
     const calls: Call[] = [];
-    const initialRuntimes: RuntimeView[] = [
+    const initialBrains: BrainView[] = [
       {
         id: "claude",
         present: true,
@@ -1733,14 +1733,14 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
           state: "required",
           installedVersion: "0.50.0",
           minimumVersion: "0.174.0",
-          command: "upgradeRuntime({ installRoot, runtimeId: 'codex' })",
+          command: "upgradeBrain({ installRoot, brainId: 'codex' })",
         },
       },
       { id: "opencode", present: true, outcome: "available", version: "0.9.0" },
       { id: "grok", present: false, outcome: "timeout" },
       { id: "dsh", present: true, outcome: "available", version: "0.1.0", verdict: "block" },
       { id: "agy", present: false, outcome: "not-found" },
-      { id: "pi", present: false, outcome: "refused", reason: "runtime_environment_unavailable" },
+      { id: "pi", present: false, outcome: "refused", reason: "brain_environment_unavailable" },
     ];
     let checked = false;
     const app = await open("../../../App.tsx", {
@@ -1751,9 +1751,9 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
         device: (params) => {
           if (params?.checkAuth === true) {
             checked = true;
-            return { ...DEVICE, runtimes: initialRuntimes.map((rt) => (rt.id === "claude" ? { ...rt, authPresent: true } : rt)) };
+            return { ...DEVICE, brains: initialBrains.map((rt) => (rt.id === "claude" ? { ...rt, authPresent: true } : rt)) };
           }
-          return { ...DEVICE, runtimes: initialRuntimes };
+          return { ...DEVICE, brains: initialBrains };
         },
         agents: (method) => (method === "agents.view" ? agentsView() : null),
       }),
@@ -1763,7 +1763,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-nav-agents");
     await app.waitFor("id:settings-agent-claude-sign-in");
 
-    // Each status shows the glyph and label of runtimeStatus.ts (StatusGlyphs board): the label never depends on colour.
+    // Each status shows the glyph and label of brainStatus.ts (StatusGlyphs board): the label never depends on colour.
     const glyphs = [
       ["claude", "▲", "signed out"],
       ["codex", "↑", "needs update"],
@@ -1785,7 +1785,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(app.shows("id:settings-agent-pi")).toBe(false);
     expect(app.shows("id:settings-agents-pi-row")).toBe(true);
     const text = app.texts().join(" ");
-    for (const word of ["runtime_environment_unavailable", "claude auth login", "codex login", "Terminal", "0.174.0"]) {
+    for (const word of ["brain_environment_unavailable", "claude auth login", "codex login", "Terminal", "0.174.0"]) {
       expect(text).not.toContain(word);
     }
 
@@ -1832,19 +1832,19 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-agent-claude-more");
     await app.press("id:settings-agent-claude-check-again");
     await app.waitUntil(() => count(calls, "usage.refresh") === 1);
-    expect(calls.find((call) => call.method === "usage.refresh")?.params).toEqual({ target: "runtime", runtimeId: "claude" });
+    expect(calls.find((call) => call.method === "usage.refresh")?.params).toEqual({ target: "brain", brainId: "claude" });
   });
 
   test("without the Host's sign-in, no AI offers Sign in and each offers Check again", async () => {
     const calls: Call[] = [];
-    const runtimes: RuntimeView[] = [
+    const brains: BrainView[] = [
       { id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: false },
     ];
     const app = await open("../../../App.tsx", {
       platform: "macos",
       width: 1280,
       height: 900,
-      modules: settingsShell(calls, { device: () => ({ ...DEVICE, runtimes }) }),
+      modules: settingsShell(calls, { device: () => ({ ...DEVICE, brains }) }),
     });
     await app.keyboard.press("mod+,");
     await app.press("id:settings-nav-agents");
@@ -1908,12 +1908,12 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
         ...settingsShell(calls, {
           device: () => ({
             ...DEVICE,
-            runtimes: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent }],
+            brains: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent }],
           }),
           agents: (method, params) => {
             if (method === "agents.view") return agentsView({ claude: signIn });
             if (method === "agents.signInStart") {
-              signIn = { sessionId: "s1", runtime: params.runtime, phase: "waiting", url, needsCode: true, expiresAt: "2026-12-07T12:00:00.000Z" };
+              signIn = { sessionId: "s1", brain: params.brain, phase: "waiting", url, needsCode: true, expiresAt: "2026-12-07T12:00:00.000Z" };
               return { ok: true, ...signIn };
             }
             if (method === "agents.signInSubmitCode") {
@@ -1933,7 +1933,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-nav-agents");
     await app.press("id:settings-agent-claude-sign-in");
     await app.waitFor("id:settings-agent-claude-signin");
-    expect(calls.find((call) => call.method === "agents.signInStart")?.params).toEqual({ runtime: "claude" });
+    expect(calls.find((call) => call.method === "agents.signInStart")?.params).toEqual({ brain: "claude" });
 
     // While it runs, the row says so and offers no second Sign in; the panel holds the link as a QR code and a button.
     expect(app.shows("id:settings-agent-claude-line >> text:Signing in…")).toBe(true);
@@ -1966,7 +1966,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
 
   test("a sign-in that has not printed its link yet can still be cancelled", async () => {
     const calls: Call[] = [];
-    let signIn: any = { sessionId: "s3", runtime: "claude", phase: "starting", expiresAt: "2026-12-07T12:00:00.000Z" };
+    let signIn: any = { sessionId: "s3", brain: "claude", phase: "starting", expiresAt: "2026-12-07T12:00:00.000Z" };
     const app = await open("../../../App.tsx", {
       platform: "macos",
       width: 1280,
@@ -1974,7 +1974,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       modules: settingsShell(calls, {
         device: () => ({
           ...DEVICE,
-          runtimes: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: false }],
+          brains: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: false }],
         }),
         agents: (method) => {
           if (method === "agents.view") return agentsView({ claude: signIn });
@@ -2007,12 +2007,12 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       modules: settingsShell(calls, {
         device: () => ({
           ...DEVICE,
-          runtimes: [{ id: "codex", present: true, outcome: "available", version: "0.180.0", verdict: "allow", authPresent: false }],
+          brains: [{ id: "codex", present: true, outcome: "available", version: "0.180.0", verdict: "allow", authPresent: false }],
         }),
         agents: (method, params) => {
           if (method === "agents.view") return agentsView({ codex: signIn });
           if (method === "agents.signInStart") {
-            signIn = { sessionId: "s2", runtime: params.runtime, phase: "waiting", url: "https://auth.openai.com/codex/device", userCode: "ABCD-12345", expiresAt: "2026-12-07T12:00:00.000Z" };
+            signIn = { sessionId: "s2", brain: params.brain, phase: "waiting", url: "https://auth.openai.com/codex/device", userCode: "ABCD-12345", expiresAt: "2026-12-07T12:00:00.000Z" };
             return { ok: true, ...signIn };
           }
           if (method === "agents.signInCancel") {
@@ -2049,12 +2049,12 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
         ...settingsShell(calls, {
           device: () => ({
             ...DEVICE,
-            runtimes: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: true }],
+            brains: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: true }],
           }),
           agents: (method, params) => {
             if (method === "agents.view") return agentsView({}, { claude: { accounts, adding } });
             if (method === "agents.signInStart") {
-              adding = { sessionId: "a1", runtime: "claude", phase: "waiting", url, expiresAt: "2026-12-07T12:00:00.000Z" };
+              adding = { sessionId: "a1", brain: "claude", phase: "waiting", url, expiresAt: "2026-12-07T12:00:00.000Z" };
               return { ok: true, ...adding };
             }
             if (method === "agents.rename") {
@@ -2078,7 +2078,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-nav-agents");
     await app.press("id:settings-agent-claude-add");
     await app.waitFor("id:settings-agent-claude-add-signin");
-    expect(calls.find((call) => call.method === "agents.signInStart")?.params).toEqual({ runtime: "claude", add: true });
+    expect(calls.find((call) => call.method === "agents.signInStart")?.params).toEqual({ brain: "claude", add: true });
     expect(app.shows("text:Adding an account…")).toBe(true);
     expect(app.shows("id:settings-agent-claude-add-signin-qr")).toBe(true);
     expect(app.shows("id:settings-agent-claude-add")).toBe(false);
@@ -2096,18 +2096,18 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.type("id:settings-agent-claude-account-2-name-input", "Work");
     await app.press("id:settings-agent-claude-account-2-name-save");
     await app.waitFor("id:settings-agent-claude-account-2-name >> text:Work");
-    expect(calls.find((call) => call.method === "agents.rename")?.params).toEqual({ runtime: "claude", accountId: work, label: "Work" });
+    expect(calls.find((call) => call.method === "agents.rename")?.params).toEqual({ brain: "claude", accountId: work, label: "Work" });
 
     await app.press("id:settings-agent-claude-account-2-more");
     await app.press("id:settings-agent-claude-account-2-pause");
     await app.waitFor("id:settings-agent-claude-account-2-paused");
     expect(app.shows("text:work@example.com · Paused: takes no new work")).toBe(true);
-    expect(calls.find((call) => call.method === "agents.setPaused")?.params).toEqual({ runtime: "claude", accountId: work, paused: true });
+    expect(calls.find((call) => call.method === "agents.setPaused")?.params).toEqual({ brain: "claude", accountId: work, paused: true });
   });
 
   test("Device lists what needs attention first, and its Open Agents shows that agent", async () => {
     const calls: Call[] = [];
-    const signedOut: RuntimeView = { id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: false };
+    const signedOut: BrainView = { id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: false };
     const app = await open("../../../App.tsx", {
       platform: "macos",
       width: 1280,
@@ -2115,7 +2115,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       modules: settingsShell(calls, {
         device: () => ({
           ...DEVICE,
-          runtimes: [...DEVICE.runtimes, signedOut],
+          brains: [...DEVICE.brains, signedOut],
           doctor: { ...DEVICE.doctor, worst: "fail", checks: [...DEVICE.doctor.checks, { id: "journal", status: "fail", summary: "x" }] },
         }),
       }),
@@ -2433,8 +2433,8 @@ describe("automatic updates (#2929)", () => {
   });
 });
 
-describe("runtimeStatus shared vocabulary (#2543)", () => {
-  test("maps every runtime state to its unique vocabulary entry with symbol and label", () => {
+describe("brainStatus shared vocabulary (#2543)", () => {
+  test("maps every brain state to its unique vocabulary entry with symbol and label", () => {
     const GLYPHS: Readonly<Record<string, readonly [symbol: string, attention: boolean]>> = {
       "signed-in": ["✓", false],
       "signed-out": ["▲", true],
@@ -2446,7 +2446,7 @@ describe("runtimeStatus shared vocabulary (#2543)", () => {
       "cant-run": ["✕", true],
       "rejected-during-turn": ["▲", true],
     };
-    const cases: Array<[Parameters<typeof runtimeStatus>[0], Parameters<typeof runtimeStatus>[1], string, string]> = [
+    const cases: Array<[Parameters<typeof brainStatus>[0], Parameters<typeof brainStatus>[1], string, string]> = [
       [{ outcome: "available", verdict: "allow", authPresent: true }, undefined, "signed-in", "signed in"],
       [{ outcome: "available", verdict: "allow", authPresent: false }, undefined, "signed-out", "signed out"],
       [{ outcome: "available", verdict: "allow", authPresent: undefined }, undefined, "not-checked", "not checked"],
@@ -2458,14 +2458,14 @@ describe("runtimeStatus shared vocabulary (#2543)", () => {
       [{ outcome: "available", verdict: "allow", authPresent: true }, { rejectedDuringTurn: true }, "rejected-during-turn", "turned down while working"],
     ];
     for (const [input, options, expectedKey, expectedLabel] of cases) {
-      const meta = runtimeStatus(input, options);
+      const meta = brainStatus(input, options);
       expect(meta.key).toBe(expectedKey);
       expect(meta.label).toBe(expectedLabel);
       expect(meta.symbol).toBe(GLYPHS[meta.key]![0]);
       // Only a status that waits on the user is coloured (StatusGlyphs board); the others are quiet.
-      expect(runtimeStatusNeedsAttention(meta)).toBe(GLYPHS[meta.key]![1]);
+      expect(brainStatusNeedsAttention(meta)).toBe(GLYPHS[meta.key]![1]);
       expect(meta.variant === "ghost").toBe(!GLYPHS[meta.key]![1]);
-      expect(runtimeStatusMeta(meta.key)).toEqual(meta);
+      expect(brainStatusMeta(meta.key)).toEqual(meta);
     }
   });
 });

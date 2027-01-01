@@ -4,8 +4,8 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
-import { toRuntimeInfoCapabilities } from '../../../device/src/daemon/runtime-capabilities.js';
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
+import { toBrainInfoCapabilities } from '../../../device/src/daemon/runtime-capabilities.js';
+import type { BrainCapabilities } from '@byok-sdk/brain';
 import type { DriverHost } from '../adapters/runtime-session.js';
 
 /**
@@ -39,7 +39,7 @@ const adapters = (): ReadonlyArray<readonly [string, DriverHost]> => [
   ['agy', new AgyAdapter()],
 ];
 
-describe('runtime capability matrix projection to conn.hello / presence', () => {
+describe('brain capability matrix projection to conn.hello / presence', () => {
   it.each([
     ['claude', (mode: 'inherit' | 'excluded') => new ClaudeAdapter({ agentUserContext: mode }), [true, true, true, false, false]],
     ['codex', (mode: 'inherit' | 'excluded') => new CodexAdapter({ agentUserContext: mode }), [true, false, true, false, false]],
@@ -49,7 +49,7 @@ describe('runtime capability matrix projection to conn.hello / presence', () => 
     for (const mode of ['inherit', 'excluded'] as const) {
       const caps = make(mode).driverDescriptor.capabilities;
       expect(fields.map(field => caps.isolation?.[field])).toEqual(mode === 'excluded' ? excluded : name === 'pi' ? [false, true, true, false, false] : fields.map(() => false));
-      expect(toRuntimeInfoCapabilities(caps).isolation).toEqual(caps.isolation);
+      expect(toBrainInfoCapabilities(caps).isolation).toEqual(caps.isolation);
     }
   });
   it.each([undefined, 'inherit', 'excluded'] as const)('projects Claude context %s and independent session policy', context => {
@@ -67,11 +67,11 @@ describe('runtime capability matrix projection to conn.hello / presence', () => 
   it.each([undefined, 'inherit', 'excluded'] as const)('projects Grok MCP %s', mcp => {
     const caps = new GrokAdapter({ agentUserMcpServers: mcp }).driverDescriptor.capabilities;
     expect(caps.isolation?.userMcpServers).toBe(mcp === 'excluded');
-    expect(toRuntimeInfoCapabilities(caps).isolation).toEqual(caps.isolation);
+    expect(toBrainInfoCapabilities(caps).isolation).toEqual(caps.isolation);
   });
   it.each(adapters())('%s carries every declared field with its descriptor value', (_name, adapter) => {
     const capabilities = adapter.driverDescriptor.capabilities;
-    const wire = toRuntimeInfoCapabilities(capabilities);
+    const wire = toBrainInfoCapabilities(capabilities);
     for (const field of MATRIX_FIELDS) {
       if (field === 'isolation') {
         expect(wire.isolation, field).toEqual(capabilities.isolation);
@@ -81,13 +81,13 @@ describe('runtime capability matrix projection to conn.hello / presence', () => 
       expect(wire[field], field).toBe(capabilities[field]);
       if (capabilities[field] === undefined) expect(field in wire, field).toBe(false);
     }
-    // Native interactions are local runtime control, not a matrix capability:
+    // Native interactions are local brain control, not a matrix capability:
     // they are never projected onto the wire.
     expect('nativeInteractions' in wire).toBe(false);
   });
 
   it('omits every field the adapter does not declare instead of inventing false', () => {
-    const wire = toRuntimeInfoCapabilities({ steer: false, resume: true, approvalInteractive: false });
+    const wire = toBrainInfoCapabilities({ steer: false, resume: true, approvalInteractive: false });
     expect(wire).toEqual({ steer: false, resume: true, approvalInteractive: false });
     for (const field of ['images', 'mcpToolsets', 'skills', 'messageDraft', 'toolAuthorizationAuto', 'durableLane', 'preparedLane', 'isolation'] as const) {
       expect(field in wire, field).toBe(false);
@@ -95,10 +95,10 @@ describe('runtime capability matrix projection to conn.hello / presence', () => 
   });
 
   it('drops an unknown capability instead of passing it through as a claim', () => {
-    const wire = toRuntimeInfoCapabilities({
+    const wire = toBrainInfoCapabilities({
       ...new PiAdapter().driverDescriptor.capabilities,
       futureCapability: true,
-    } as unknown as RuntimeCapabilities);
+    } as unknown as BrainCapabilities);
     expect('futureCapability' in wire).toBe(false);
   });
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { SkillError, Skills } from '@byok-sdk/device';
-import type { SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '@byok-sdk/runtime';
+import type { SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '@byok-sdk/brain';
 
 function revisionOf(skills: readonly SkillEntryStatus[]): string {
   return createHash('sha256').update(JSON.stringify(skills.map(({ id, contentHash }) => [id, contentHash]))).digest('hex');

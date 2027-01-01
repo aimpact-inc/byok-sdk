@@ -35,14 +35,14 @@ export class ScopeProduct implements Product {
     const device = bot.device === null && devices.length === 1 ? devices[0] : devices.find(({ deviceId }) => deviceId === bot.device);
     if (!device) return nowhere(devices.length === 0 ? 'Pair a device first.' : 'Choose the device on which this Bot works.');
     const { model, limits } = config;
-    if (!hasHarness(device, model.harness)) return nowhere(`The device has no runtime ${model.harness}.`);
+    if (!hasHarness(device, model.harness)) return nowhere(`The device has no brain ${model.harness}.`);
     return {
       kind: 'at',
       place: {
         device: installationId(device.deviceId),
         deviceLimit: RUNS_PER_DEVICE,
         provider: model.id,
-        runtime: model.harness,
+        brain: model.harness,
         account: { kind: 'default' },
         canResume: true,
         target: { lane: 'harness', harnessId: model.harness, selection: { mode: 'device-default' } },
@@ -75,7 +75,7 @@ export class ScopeProduct implements Product {
 
 const nowhere = (reason: string): Placed => ({ kind: 'nowhere', reason, basis: [] });
 
-/** A device tells its runtimes when it connects, so one that has never connected has none. */
+/** A device tells its brains when it connects, so one that has never connected has none. */
 const hasHarness = ({ harnesses }: DeviceRecord, harness: string): boolean => harnesses?.some(({ id }) => id === harness) ?? false;
 
 const BOARD_NOTE = 'board.note';

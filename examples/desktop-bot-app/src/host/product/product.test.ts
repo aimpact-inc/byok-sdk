@@ -2,9 +2,9 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { fakeRuntime } from '@byok-sdk/worker/testing';
+import { fakeBrain } from '@byok-sdk/worker/testing';
 import { botId } from '@byok-sdk/bot-collaboration';
 import type { HostBridgeEvent } from '../../bridge/protocol.ts';
 import { mainThread } from '../bots/contract.ts';
@@ -32,7 +32,7 @@ const PRODUCT_METHODS: readonly ProductMethodsExtension[] = [{
 
 async function host(events: HostBridgeEvent[]) {
   const root = await realpath(await mkdtemp(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-prod-')));
-  const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([fakeRuntime('pi')]);
+  const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([fakeBrain('pi')]);
   onTestFinished(() => adapters.mockRestore());
   const options: HostCompositionOptions = {
     productId: 'byok-desktop-test', productName: 'BYOK Desktop Test', releaseVersion: '0.0.1',

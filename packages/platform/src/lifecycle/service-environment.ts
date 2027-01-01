@@ -4,13 +4,13 @@ import { captureLoginShellSnapshot, loginShellSnapshot, pinLiveHome, type ApplyL
  * Issue #392: `byok-agent start --service` runs under a service manager's
  * minimal environment. {@link applyLoginShellEnvironment} replaces this
  * process's `process.env` with the login-shell snapshot
- * (`../login-shell-environment.ts`, the base of every runtime environment)
+ * (`../login-shell-environment.ts`, the base of every brain environment)
  * and puts back the `HOME` and `BYOK_*` values this process had, so that the
  * daemon resolves its own config and binaries as the user's terminal would.
  *
  * `HOME` is the home the service manager gave the job (the launchd plist pins
  * the lifecycle's home, #2017), so an rc that resets it cannot move the daemon
- * to another home; `pinLiveHome` is the same rule a default runtime
+ * to another home; `pinLiveHome` is the same rule a default brain
  * environment applies to tasks (#2084). Only the daemon's `HOME` and `BYOK_*`
  * are pinned: `PATH`, `XDG_*` and other values an rc derives from a different
  * home stay as the rc set them.

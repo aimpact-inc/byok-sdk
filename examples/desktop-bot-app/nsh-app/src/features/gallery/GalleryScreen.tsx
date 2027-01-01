@@ -13,8 +13,8 @@ import { Bubble, LinkText } from "../../components/index.ts";
 
 const BLOCKED_EXTERNAL_URL = "https://evil.example/phish";
 
-const RUNTIME_ITEMS = [
-  { value: "pi", title: "Pi Runtime" },
+const BRAIN_ITEMS = [
+  { value: "pi", title: "Pi Brain" },
   { value: "claude", title: "Claude Code" },
   { value: "codex", title: "Codex" },
   { value: "agy", title: "Antigravity" },
@@ -48,7 +48,7 @@ export function GalleryScreen(props: GalleryScreenProps) {
   const autosaveEnabled = signal(true);
   const termsAccepted = signal(false);
   const partialSelection = signal(true);
-  const selectedRuntime = signal<string | null>("pi");
+  const selectedBrain = signal<string | null>("pi");
   const activeTab = signal<"overview" | "tokens" | "states">("overview");
   const disclosureOpen = signal(false);
 
@@ -365,11 +365,11 @@ export function GalleryScreen(props: GalleryScreenProps) {
           <View class="flex-row flex-wrap items-center gap-4">
             <View class="w-56">
               <Select
-                testID="runtime-select"
-                items={RUNTIME_ITEMS}
-                value={selectedRuntime()}
-                accessibilityLabel={t("gallery.runtime")}
-                onValueChange={(value) => selectedRuntime.set(value)}
+                testID="brain-select"
+                items={BRAIN_ITEMS}
+                value={selectedBrain()}
+                accessibilityLabel={t("gallery.brain")}
+                onValueChange={(value) => selectedBrain.set(value)}
               />
             </View>
             <Tabs value={activeTab()} onValueChange={(value) => activeTab.set(value as "overview" | "tokens" | "states")}>
@@ -387,7 +387,7 @@ export function GalleryScreen(props: GalleryScreenProps) {
             </Tabs>
           </View>
           <Text testID="tab-selection-label" class="text-xs text-muted-foreground">
-            {t("gallery.selection", { tab: t(`gallery.tab.${activeTab()}`), runtime: selectedRuntime() ?? t("gallery.none") })}
+            {t("gallery.selection", { tab: t(`gallery.tab.${activeTab()}`), brain: selectedBrain() ?? t("gallery.none") })}
           </Text>
           <Card size="xs">
             <Collapsible

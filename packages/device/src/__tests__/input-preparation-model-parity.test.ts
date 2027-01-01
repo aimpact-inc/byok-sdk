@@ -1,4 +1,4 @@
-import { InputPreparationCompileError } from '@byok-sdk/runtime/internal';
+import { InputPreparationCompileError } from '@byok-sdk/brain/internal';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -9,15 +9,15 @@ import { InputPreparationOptionsSchema } from '../../../wire/src/input-preparati
 import { parseInputPreparationRequestParams } from '../daemon/control-protocol';
 import { parsePreparedExpectedModel } from '../../../worker/src/bin/pi-prepared-host.js';
 import { InputPreparationStore, type ReserveInput } from '../daemon/input-preparation-store';
-import { type InputPreparationModelV1 } from '@byok-sdk/runtime';
+import { type InputPreparationModelV1 } from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationBindingV1,
-} from '@byok-sdk/runtime/internal';
-import { type CompilePreparedInputRequest } from '@byok-sdk/runtime';
-import { canonicalPreparedValue } from '@byok-sdk/runtime/internal';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
+} from '@byok-sdk/brain/internal';
+import { type CompilePreparedInputRequest } from '@byok-sdk/brain';
+import { canonicalPreparedValue } from '@byok-sdk/brain/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '@byok-sdk/worker/internal';
 import { verifyPreparedPiInput } from '../../../worker/src/adapters/pi/input-preparation.js';
 import { createPreparedGate, PreparedSessionError, registerPreparedProvider } from '../../../worker/src/__tests__/fixtures/prepared-input';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
@@ -30,9 +30,9 @@ import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-sch
 // thing that stops the restatement from drifting.
 import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { piProjectionProviderId } from '@byok-sdk/worker/internal';
-import { ModelProviderProfileSchema } from '@byok-sdk/runtime';
-import { PiModelConfigSchema } from '@byok-sdk/runtime';
-import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/runtime/internal';
+import { ModelProviderProfileSchema } from '@byok-sdk/brain';
+import { PiModelConfigSchema } from '@byok-sdk/brain';
+import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/brain/internal';
 
 /**
  * The model that travels the prepared lane is read by FOUR independent
@@ -53,7 +53,7 @@ import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/runtime/internal';
  *
  * So one fixture table runs through all four, and a fifth test proves the
  * admitted shape is exactly the shape `@byok-sdk/keys` actually projects into
- * the `models.json` the runtime is launched with.
+ * the `models.json` the brain is launched with.
  */
 
 const THINKING_LEVEL_MAP = {
@@ -182,7 +182,7 @@ const BINDING: InputPreparationBindingV1 = {
   target: { endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.6' },
   policyRevision: 'policy-1',
   agentMemory: 'none',
-  runtime: {
+  brain: {
     packageName: '@byok-sdk/pi-coding-agent',
     packageVersion: '0.85.1001',
     tarballIntegrity: 'sha512-test', provenanceDigest: 'a'.repeat(64), closureDigest: 'b'.repeat(64),
@@ -268,7 +268,7 @@ function projected(profile = PROFILE): { providerId: string; provider: Projected
  * The projected `models.json` entry, read onto the wire model.
  *
  * `api` and `baseUrl` come from the PROVIDER block, not the entry: the launched
- * runtime reads both off the provider when the entry states neither. `cost` is
+ * brain reads both off the provider when the entry states neither. `cost` is
  * NOT in the projection — the fork's composer defaults an entry without one to
  * all zeroes (`node_modules/@earendil-works/pi-coding-agent/dist/core/provider-composer.js`,
  * `cost: definition.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }`),
@@ -541,7 +541,7 @@ describe('input preparation model: the wire carries what the launcher projects',
     const wireCompat = InputPreparationModelSchema.shape.compat.unwrap();
 
     expect(Object.keys(wireLevelMap.shape)).toEqual(Object.keys(localLevelMap.shape));
-    // The local compat is wider than the wire. The prepared runtime entry
+    // The local compat is wider than the wire. The prepared brain entry
     // refuses every local key outside PI_PREPARED_COMPAT_KEYS, so the wire must
     // carry exactly that set, and that set must be local keys only.
     expect(Object.keys(wireCompat.shape)).toEqual(PI_PREPARED_COMPAT_KEYS);
@@ -575,15 +575,15 @@ describe('input preparation model: the wire carries what the launcher projects',
 
 /**
  * The model the prepared Pi session resolves for the counted model, built by
- * the official runtime itself.
+ * the official brain itself.
  *
  * On official Pi the prepared host does not compose the session model from the
  * launched `models.json`: it registers the counted (expected) model with an
  * in-memory `ModelRuntime` through `registerPreparedProvider`, which refuses
- * `prepared_model_drift` unless the model the runtime resolves back equals the
+ * `prepared_model_drift` unless the model the brain resolves back equals the
  * projection. So this is that exact registration, against a real
  * `ModelRuntime` with no catalog file and no network, and the model returned is
- * what the runtime resolved — a hand-written "session model" would be the wire
+ * what the brain resolved — a hand-written "session model" would be the wire
  * agreeing with itself.
  */
 async function registeredSessionModel(expected: InputPreparationModelV1): Promise<Record<string, unknown>> {
@@ -645,7 +645,7 @@ const COMPILE_SNAPSHOT = {
 
 const COMPILE_BINDING = {
   inputIdentity: 'src-rev-1:src-digest-1',
-  runtimeIdentity: 'runtime-1',
+  brainIdentity: 'brain-1',
   policyIdentity: 'policy-rev-1',
   profileRevision: 'profile-rev-1',
 } as const;
@@ -672,9 +672,9 @@ function admittedProjectedModel(overrides: Record<string, unknown> = {}): InputP
   return admitted as InputPreparationModelV1;
 }
 
-describe('input preparation: a projected BYOK provider compiles and is consumed by the pinned official runtime', () => {
+describe('input preparation: a projected BYOK provider compiles and is consumed by the pinned official brain', () => {
   it('compiles an opaque `byok-sdk-<ref>` provider id and carries it verbatim into the envelope', async () => {
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const compiled = await compiler.compile(compileRequest(admittedProjectedModel()));
 
     const carried = compiled.envelope.providerRequest.model as unknown as Record<string, unknown>;
@@ -713,7 +713,7 @@ describe('input preparation: a projected BYOK provider compiles and is consumed 
     // differ only in an opaque id must compile to the same request — otherwise
     // the opaque id would have silently widened what gets sent — while the
     // digests must differ, because the model is part of what was counted.
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const opaque = await compiler.compile(compileRequest(admittedProjectedModel()));
     const builtin = await compiler.compile(compileRequest(admittedProjectedModel({ provider: 'zai' })));
 
@@ -730,7 +730,7 @@ describe('input preparation: a projected BYOK provider compiles and is consumed 
     // deliberately NOT the object handed to the compile: it is the same wire
     // model re-read by the prepared host's independent parser, which is exactly
     // how the launch presents it.
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const compiled = await compiler.compile(compileRequest(admittedProjectedModel()));
     const expectedModel = throughPreparedHost(projectedWireModel());
     expect(expectedModel).toBeDefined();
@@ -754,12 +754,12 @@ describe('input preparation: a projected BYOK provider compiles and is consumed 
       .rejects.toMatchObject({ code: 'prepared_expectation_mismatch' });
   });
 
-  it('equals the session model the official runtime registers for the projected expected model', async () => {
+  it('equals the session model the official brain registers for the projected expected model', async () => {
     // The second half of consume: `prepared_model_drift` compares the SESSION
     // model — what the official `ModelRuntime` resolves after
     // `registerPreparedProvider` — with the expected model's projection, under
     // `canonicalPreparedValue`. This is that exact registration and
-    // comparison, with the session side built by the real runtime.
+    // comparison, with the session side built by the real brain.
     const expectedModel = throughPreparedHost(projectedWireModel()) as InputPreparationModelV1;
     expect(expectedModel).toBeDefined();
     const session = await registeredSessionModel(expectedModel);
@@ -773,7 +773,7 @@ describe('input preparation: a projected BYOK provider compiles and is consumed 
   });
 
   it('refuses a whitespace-only provider id as a typed compile refusal', async () => {
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     await expect(compiler.compile(compileRequest(admittedProjectedModel({ provider: '   ' }))))
       .rejects.toBeInstanceOf(InputPreparationCompileError);
   });

@@ -1,8 +1,8 @@
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import type { RawAcpSession } from './acp-types.js';
 
-function failure(reason: string): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason });
+function failure(reason: string): BrainExecutionFailure {
+  return new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason });
 }
 
 export function haltGate<T extends { onLine(handler: (line: string) => void): void }>(child: T, halted: () => boolean): T {
@@ -33,16 +33,16 @@ export async function raceDeadline<T>(work: Promise<T>, ms: number, onTimeout: (
   }
 }
 
-export async function oarCancelAccepted(abort: ReturnType<RawAcpSession['abort']>, runtime: string): Promise<boolean> {
+export async function oarCancelAccepted(abort: ReturnType<RawAcpSession['abort']>, brain: string): Promise<boolean> {
   const { response: { body } } = await abort;
   // A turn that already ended is a normal race. Any other refusal sent no cancel.
-  if (body.kind === 'rejected' && body.code !== 'no_active_turn') throw failure(`${runtime} interrupt refused: ${body.reason}`);
+  if (body.kind === 'rejected' && body.code !== 'no_active_turn') throw failure(`${brain} interrupt refused: ${body.reason}`);
   return body.kind === 'accepted';
 }
 
-export async function oarCancelSettled(abort: ReturnType<RawAcpSession['abort']>, settled: Promise<void>, runtime: string): Promise<void> {
+export async function oarCancelSettled(abort: ReturnType<RawAcpSession['abort']>, settled: Promise<void>, brain: string): Promise<void> {
   // session/cancel is a notification. The prompt answer carries final usage and outcome.
-  if (await oarCancelAccepted(abort, runtime)) await settled;
+  if (await oarCancelAccepted(abort, brain)) await settled;
 }
 
 export class RetryableOnce {

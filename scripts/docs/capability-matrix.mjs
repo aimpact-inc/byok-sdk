@@ -1,17 +1,17 @@
-import { OPENCODE_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/opencode/opencode-capabilities.ts';
+import { OPENCODE_BRAIN_CAPABILITIES } from '../../packages/worker/src/adapters/opencode/opencode-capabilities.ts';
 import { MINIMUM_OPENCODE_VERSION } from '../../packages/worker/src/adapters/opencode/opencode-version.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { AGY_ABSENT_ISOLATION_SOURCES, AGY_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/antigravity/agy-capabilities.ts';
-import { CLAUDE_ABSENT_ISOLATION_SOURCES, CLAUDE_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/claude/claude-capabilities.ts';
-import { CODEX_ABSENT_ISOLATION_SOURCES, CODEX_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/codex/codex-capabilities.ts';
-import { DSH_ABSENT_ISOLATION_SOURCES, DSH_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/dsh/dsh-capabilities.ts';
-import { GROK_ABSENT_ISOLATION_SOURCES, GROK_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/grok/grok-capabilities.ts';
+import { AGY_ABSENT_ISOLATION_SOURCES, AGY_BRAIN_CAPABILITIES } from '../../packages/worker/src/adapters/antigravity/agy-capabilities.ts';
+import { CLAUDE_ABSENT_ISOLATION_SOURCES, CLAUDE_BRAIN_CAPABILITIES } from '../../packages/worker/src/adapters/claude/claude-capabilities.ts';
+import { CODEX_ABSENT_ISOLATION_SOURCES, CODEX_BRAIN_CAPABILITIES } from '../../packages/worker/src/adapters/codex/codex-capabilities.ts';
+import { DSH_ABSENT_ISOLATION_SOURCES, DSH_BRAIN_CAPABILITIES } from '../../packages/worker/src/adapters/dsh/dsh-capabilities.ts';
+import { GROK_ABSENT_ISOLATION_SOURCES, GROK_BRAIN_CAPABILITIES } from '../../packages/worker/src/adapters/grok/grok-capabilities.ts';
 import {
   PI_ABSENT_ISOLATION_SOURCES,
-  PI_DURABLE_RUNTIME_CAPABILITIES,
-  PI_RUNTIME_CAPABILITIES,
+  PI_DURABLE_BRAIN_CAPABILITIES,
+  PI_BRAIN_CAPABILITIES,
 } from '../../packages/worker/src/adapters/pi/pi-capabilities.ts';
 import { MINIMUM_AGY_VERSION } from '../../packages/worker/src/adapters/antigravity/agy-version.ts';
 import { MINIMUM_CLAUDE_VERSION } from '../../packages/worker/src/adapters/claude/claude-version.ts';
@@ -26,17 +26,17 @@ import { MINIMUM_GROK_VERSION } from '../../packages/worker/src/adapters/grok/gr
 // "yes (no source)".
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const DOC = 'docs/adapter-capabilities.md';
-const piPin = JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')).byok.piRuntimePin;
+const piPin = JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')).byok.piBrainPin;
 
 export const COLUMNS = [
-  ['agy', AGY_RUNTIME_CAPABILITIES, MINIMUM_AGY_VERSION, AGY_ABSENT_ISOLATION_SOURCES],
-  ['Claude', CLAUDE_RUNTIME_CAPABILITIES, MINIMUM_CLAUDE_VERSION, CLAUDE_ABSENT_ISOLATION_SOURCES],
-  ['Codex', CODEX_RUNTIME_CAPABILITIES, MINIMUM_CODEX_VERSION, CODEX_ABSENT_ISOLATION_SOURCES],
-  ['dsh', DSH_RUNTIME_CAPABILITIES, MINIMUM_DSH_VERSION, DSH_ABSENT_ISOLATION_SOURCES],
-  ['Grok', GROK_RUNTIME_CAPABILITIES, MINIMUM_GROK_VERSION, GROK_ABSENT_ISOLATION_SOURCES],
-  ['OpenCode', OPENCODE_RUNTIME_CAPABILITIES, MINIMUM_OPENCODE_VERSION, {}],
-  ['Pi', PI_RUNTIME_CAPABILITIES, piPin, PI_ABSENT_ISOLATION_SOURCES],
-  ['Pi (`durableLane`)', PI_DURABLE_RUNTIME_CAPABILITIES, piPin, PI_ABSENT_ISOLATION_SOURCES],
+  ['agy', AGY_BRAIN_CAPABILITIES, MINIMUM_AGY_VERSION, AGY_ABSENT_ISOLATION_SOURCES],
+  ['Claude', CLAUDE_BRAIN_CAPABILITIES, MINIMUM_CLAUDE_VERSION, CLAUDE_ABSENT_ISOLATION_SOURCES],
+  ['Codex', CODEX_BRAIN_CAPABILITIES, MINIMUM_CODEX_VERSION, CODEX_ABSENT_ISOLATION_SOURCES],
+  ['dsh', DSH_BRAIN_CAPABILITIES, MINIMUM_DSH_VERSION, DSH_ABSENT_ISOLATION_SOURCES],
+  ['Grok', GROK_BRAIN_CAPABILITIES, MINIMUM_GROK_VERSION, GROK_ABSENT_ISOLATION_SOURCES],
+  ['OpenCode', OPENCODE_BRAIN_CAPABILITIES, MINIMUM_OPENCODE_VERSION, {}],
+  ['Pi', PI_BRAIN_CAPABILITIES, piPin, PI_ABSENT_ISOLATION_SOURCES],
+  ['Pi (`durableLane`)', PI_DURABLE_BRAIN_CAPABILITIES, piPin, PI_ABSENT_ISOLATION_SOURCES],
 ];
 
 export const ROWS = [

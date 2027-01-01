@@ -22,7 +22,7 @@ export class PiBundledAssetsError extends Error {
 /**
  * The asset root of a single-file product that bundles Pi: where Pi itself
  * looks, `PI_PACKAGE_DIR`, else the directory of a compiled executable. The
- * SDK sets `PI_PACKAGE_DIR` from `runtimes.pi.packageDir` only, so an
+ * SDK sets `PI_PACKAGE_DIR` from `brains.pi.packageDir` only, so an
  * interpreter + bundle product (`entry`) must configure that. The root
  * must hold the SDK asset manifest.
  */
@@ -33,13 +33,13 @@ export function locateBundledPiAssets(input: {
 }): string {
   const named = input.piPackageDir !== undefined && input.piPackageDir !== '';
   if (!named && input.entry !== undefined) {
-    throw new PiBundledAssetsError('pi_bundled_assets_unavailable: an interpreter + bundle product must set runtimes.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root');
+    throw new PiBundledAssetsError('pi_bundled_assets_unavailable: an interpreter + bundle product must set brains.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root');
   }
   const root = path.resolve(named ? input.piPackageDir! : path.dirname(input.executable));
   if (!existsSync(path.join(root, layout.basePath, 'manifest.json'))) {
     throw new PiBundledAssetsError(named
-      ? 'pi_bundled_assets_unavailable: runtimes.pi.packageDir holds no SDK Pi asset manifest'
-      : 'pi_bundled_assets_unavailable: no SDK Pi asset manifest beside the executable; set runtimes.pi.packageDir (PiAdapterOptions.packageDir) to the product Pi asset root');
+      ? 'pi_bundled_assets_unavailable: brains.pi.packageDir holds no SDK Pi asset manifest'
+      : 'pi_bundled_assets_unavailable: no SDK Pi asset manifest beside the executable; set brains.pi.packageDir (PiAdapterOptions.packageDir) to the product Pi asset root');
   }
   return root;
 }

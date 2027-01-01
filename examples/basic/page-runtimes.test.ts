@@ -1,5 +1,5 @@
-// DOM-level check of public/index.html (#418): the runtime <select> is built
-// from the runtimes that connected machines report in `/api/machines`, not from
+// DOM-level check of public/index.html (#418): the brain <select> is built
+// from the brains that connected machines report in `/api/machines`, not from
 // fixed markup. The page's inline script runs here against a linkedom document
 // with a scripted `fetch`, so the options a browser would render are asserted
 // directly.
@@ -48,7 +48,7 @@ async function loadPage(initial: Machine[]) {
     class { close() {} },
     () => undefined,
   );
-  const select = document.getElementById('runtime') as unknown as SelectEl;
+  const select = document.getElementById('brain') as unknown as SelectEl;
   const dispatch = document.getElementById('dispatch-btn') as unknown as ButtonEl;
   /** Pick an option the way a user does; linkedom's `select.value` is read-only. */
   const choose = (value: string) => {
@@ -82,8 +82,8 @@ const device = (id: string, connected: boolean, entries?: Array<Omit<HarnessInfo
   ...(entries === undefined ? {} : { harnesses: entries.map(entry => ({ ...entry, capabilities: { selectionModes: ['device-default'], effort: false } })) }),
 });
 
-describe('examples/basic page runtime list', () => {
-  it('ships no fixed runtime options', async () => {
+describe('examples/basic page brain list', () => {
+  it('ships no fixed brain options', async () => {
     const html = await readFile(pagePath, 'utf8');
     expect(html.match(/<option/g)).toHaveLength(1);
     expect(html).not.toMatch(/<option[^>]*value="(pi|claude|codex)"/);
@@ -119,7 +119,7 @@ describe('examples/basic page runtime list', () => {
     expect(page.dispatch.disabled).toBe(false);
   });
 
-  it('lists only the reported runtimes and marks missing credentials', async () => {
+  it('lists only the reported brains and marks missing credentials', async () => {
     const page = await loadPage([device('d1', true, [{ id: 'codex', authPresent: false }, { id: 'pi', authPresent: true }])]);
     await page.settled();
     expect(page.options()).toEqual([
@@ -146,7 +146,7 @@ describe('examples/basic page runtime list', () => {
     expect(page.dispatch.disabled).toBe(true);
   });
 
-  it('dispatches the selected runtime, and omits it when a connected machine reports none', async () => {
+  it('dispatches the selected brain, and omits it when a connected machine reports none', async () => {
     const page = await loadPage([device('d1', true, [{ id: 'pi' }, { id: 'claude' }])]);
     await page.settled();
     (page.document.getElementById('instruction') as unknown as InputEl).value = 'say hi';
@@ -157,10 +157,10 @@ describe('examples/basic page runtime list', () => {
       .dispatchEvent(new page.window.Event('submit', { cancelable: true }));
     submit();
     await vi.waitFor(() => expect(page.requests.some((request) => request.url === '/api/tasks')).toBe(true));
-    expect(JSON.parse(page.requests.find((request) => request.url === '/api/tasks')!.body!)).toEqual({ instruction: 'say hi', runtime: 'claude', deviceId: 'd1' });
+    expect(JSON.parse(page.requests.find((request) => request.url === '/api/tasks')!.body!)).toEqual({ instruction: 'say hi', brain: 'claude', deviceId: 'd1' });
 
     await page.refresh([device('d1', true, [])]);
-    expect(page.options()).toEqual([{ value: '', text: 'no runtime reported' }]);
+    expect(page.options()).toEqual([{ value: '', text: 'no brain reported' }]);
     expect(page.select.disabled).toBe(true);
     expect(page.dispatch.disabled).toBe(false);
     submit();

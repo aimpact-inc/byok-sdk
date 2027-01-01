@@ -22,7 +22,7 @@ export interface ScopeBot {
 }
 
 export interface ScopeConfig {
-  /** `harness` is the id of a runtime on the device, for example `codex`. The device chooses the model itself. */
+  /** `harness` is the id of a brain on the device, for example `codex`. The device chooses the model itself. */
   readonly model: { readonly id: string; readonly harness: string };
   /** For each request of the owner, with everything that follows from it. */
   readonly limits: Limits;

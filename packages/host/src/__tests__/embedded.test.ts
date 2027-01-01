@@ -51,7 +51,7 @@ async function pair() {
     return outcomes!.map(({ outcome }) => outcome);
   };
   expect(await say(createEnvelope('conn.hello', {
-    protocolVersions: [9], capabilities: ['agent-home-contract'], deviceId, productId: PRODUCT, harnesses: [...TEST_HARNESSES],
+    protocolVersions: [10], capabilities: ['agent-home-contract'], deviceId, productId: PRODUCT, harnesses: [...TEST_HARNESSES],
   }))).toEqual(['accepted']);
   return { id: installationId(deviceId), headers, say };
 }

@@ -18,7 +18,7 @@ import type {
  * not accept a payload, pathname, MIME body, or a caller-supplied extension
  * point. The content-read policy engine is the only component that should
  * produce receipts; keeping the ledger narrow makes accidentally persisting a
- * preview or transcript body a type- and runtime-visible failure.
+ * preview or transcript body a type- and brain-visible failure.
  */
 export class AgentContentAuditStoreError extends Error {
   constructor(message: string) {
@@ -63,7 +63,7 @@ function validateIdentity(value: unknown, label: string): AgentContentSessionIde
     !isRecord(value) ||
     !isAgentRef(value.agentRef) ||
     !isNonEmptyString(value.sessionRef) ||
-    !isNonEmptyString(value.runtimeId) ||
+    !isNonEmptyString(value.brainId) ||
     !isNonEmptyString(value.cwd) ||
     !path.isAbsolute(value.cwd)
   ) {
@@ -75,7 +75,7 @@ function validateIdentity(value: unknown, label: string): AgentContentSessionIde
       profileRevision: value.agentRef.profileRevision,
     }),
     sessionRef: value.sessionRef,
-    runtimeId: value.runtimeId,
+    brainId: value.brainId,
     cwd: path.resolve(value.cwd),
   });
 }
@@ -182,7 +182,7 @@ function sameSemanticReceipt(left: AgentContentAuditReceipt, right: AgentContent
     left.session?.agentRef.agentId === right.session?.agentRef.agentId &&
     left.session?.agentRef.profileRevision === right.session?.agentRef.profileRevision &&
     left.session?.sessionRef === right.session?.sessionRef &&
-    left.session?.runtimeId === right.session?.runtimeId &&
+    left.session?.brainId === right.session?.brainId &&
     left.session?.cwd === right.session?.cwd &&
     left.relativeTarget === right.relativeTarget &&
     left.policyRevision === right.policyRevision &&

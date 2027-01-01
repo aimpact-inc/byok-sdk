@@ -125,13 +125,13 @@ export interface SdkDistributionBin {
 
 /**
  * The supported single-file formats. Every format ships the same asset layout (`copySdkPackagingAssets` in
- * `@byok-sdk/client/packaging`): `pi` is `runtimes.pi.packageDir`, `native` is `nativeAssetRoot` and
+ * `@byok-sdk/client/packaging`): `pi` is `brains.pi.packageDir`, `native` is `nativeAssetRoot` and
  * `native/agent-memory-fs` is `agentMemoryHelperAssetRoot`, where the platform has native targets.
  */
 export const sdkPackagingFormats = Object.freeze({
-  esm: Object.freeze({ esbuildFormat: 'esm', helperHost: 'node-entry', piRuntimeForm: 'interpreter+bundle' }),
-  cjs: Object.freeze({ esbuildFormat: 'cjs', helperHost: 'node-entry', piRuntimeForm: 'interpreter+bundle' }),
-  sea: Object.freeze({ esbuildFormat: 'cjs', helperHost: 'executable', piRuntimeForm: 'interpreter+bundle' }),
+  esm: Object.freeze({ esbuildFormat: 'esm', helperHost: 'node-entry', piBrainForm: 'interpreter+bundle' }),
+  cjs: Object.freeze({ esbuildFormat: 'cjs', helperHost: 'node-entry', piBrainForm: 'interpreter+bundle' }),
+  sea: Object.freeze({ esbuildFormat: 'cjs', helperHost: 'executable', piBrainForm: 'interpreter+bundle' }),
 } as const);
 export type SdkPackagingFormat = keyof typeof sdkPackagingFormats;
 export const sdkPackagingAssetLayout = Object.freeze({ pi: 'pi', native: 'native', agentMemoryHelper: `native/${agentMemoryHelperDir}` } as const);
@@ -167,7 +167,7 @@ export function sdkPackagingTarget(platform: string, arch: string): SdkPackaging
   throw new Error(`SDK packaging assets: unsupported target ${platform}-${arch}`);
 }
 
-/** Machine-readable build inputs. Target presence is not runtime/platform qualification. */
-export const sdkDistributionManifest = Object.freeze({ version: 1, piRuntimePin: byok.piRuntimePin, nodeEngine: engines.node,
+/** Machine-readable build inputs. Target presence is not brain/platform qualification. */
+export const sdkDistributionManifest = Object.freeze({ version: 1, piBrainPin: byok.piBrainPin, nodeEngine: engines.node,
   bins: Object.freeze(distributionBins as Readonly<Record<string, SdkDistributionBin>>), reservedHelperKinds: sdkReservedHelperKinds,
   nativeTargets: sdkNativeAssetTargets, formats: sdkPackagingFormats, assetLayout: sdkPackagingAssetLayout });

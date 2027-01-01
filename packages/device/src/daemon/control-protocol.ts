@@ -11,26 +11,26 @@ import type { RetentionSnapshot } from './retention/sweeper.js';
 import type { OperationalHealthSnapshot } from './operational-health.js';
 import type { StuckStartupRecord } from './startup-ownership.js';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
-import type { RuntimeObservation, RuntimeVersionChange } from '@byok-sdk/runtime';
+import type { BrainObservation, BrainVersionChange } from '@byok-sdk/brain';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
-import type { RuntimeEnvironmentReport } from '@byok-sdk/runtime';
+import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/brain';
+import type { BrainEnvironmentReport } from '@byok-sdk/brain';
 import type { LocalAgentReleaseIdentity } from '../release-identity.js';
 import type {
   McpToolsetConfig,
   McpToolsetRegistryStatus,
-  RuntimeExecutableSource,
-  RuntimeVersionVerdict,
+  BrainExecutableSource,
+  BrainVersionVerdict,
   SkillEntryStatus,
   SkillRegistryStatus,
   SkillReloadReceipt,
   SkillSource,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type {
   ControlSkillEntryStatus,
   ControlSkillRegistryStatus,
   ControlSkillReloadReceipt,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import type { AgentHomeExecutionStatus } from '../agent-home.js';
 import type {
   InputPreparationMessageV1,
@@ -39,15 +39,15 @@ import type {
   InputPreparationPromptSnapshotV1,
   InputPreparationScopeClaimV1,
   InputPreparationSnapshotV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type {
   InputPreparationAccountingPolicyRefV1,
   InputPreparationCancelParamsV1,
   InputPreparationLookupParamsV1,
   InputPreparationReceiptV1,
   InputPreparationRequestV1,
-} from '@byok-sdk/runtime/internal';
-import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
 
 
 /**
@@ -362,7 +362,7 @@ export interface ControlActiveTask {
 /**
  * M4 Phase 4 (part B.3, observability): a cheap per-active-task queue-depth
  * watermark for the `status` result. The IDEAL metric here would be each
- * runtime adapter's own event-queue depth (`util/async-queue.ts`'s
+ * brain adapter's own event-queue depth (`util/async-queue.ts`'s
  * `AsyncQueue`) — but that queue lives inside each adapter's concrete
  * `Session` implementation, and `Session.events` (`types.ts`) is typed only
  * as a plain `AsyncIterable<AgentEvent>`, which has no queryable backlog
@@ -399,40 +399,40 @@ export interface ControlStorageStatus extends RetentionSnapshot {
   readonly budget?: { readonly budgetBytes: number; readonly pressureState: StoragePressureState };
 }
 
-/** The `runtimes.environment` method (#1095): every adapter's runtime environment names, built on demand. */
-export const RUNTIMES_ENVIRONMENT_METHOD = 'runtimes.environment';
+/** The `brains.environment` method (#1095): every adapter's brain environment names, built on demand. */
+export const BRAINS_ENVIRONMENT_METHOD = 'brains.environment';
 
-export const RUNTIMES_MODELS_METHOD = 'runtimes.models';
-export const RUNTIMES_USAGE_METHOD = 'runtimes.usage';
+export const BRAINS_MODELS_METHOD = 'brains.models';
+export const BRAINS_USAGE_METHOD = 'brains.usage';
 
-/** `runtimes.models` takes `refresh`; `runtimes.usage` takes a managed `accountId` (ADR-066). */
-export function parseRuntimeReadParams(value: unknown, allowRefresh: boolean): { runtimeId: string; refresh?: boolean; accountId?: string } {
-  if (!isRecord(value) || typeof value.runtimeId !== 'string' || value.runtimeId.length === 0 || value.runtimeId.length > 128
-    || Object.keys(value).some(key => key !== 'runtimeId' && !(allowRefresh ? key === 'refresh' : key === 'accountId'))
+/** `brains.models` takes `refresh`; `brains.usage` takes a managed `accountId` (ADR-066). */
+export function parseBrainReadParams(value: unknown, allowRefresh: boolean): { brainId: string; refresh?: boolean; accountId?: string } {
+  if (!isRecord(value) || typeof value.brainId !== 'string' || value.brainId.length === 0 || value.brainId.length > 128
+    || Object.keys(value).some(key => key !== 'brainId' && !(allowRefresh ? key === 'refresh' : key === 'accountId'))
     || (value.refresh !== undefined && typeof value.refresh !== 'boolean')
     || (value.accountId !== undefined && (typeof value.accountId !== 'string' || value.accountId.length === 0 || value.accountId.length > 64))) {
-    throw new ControlError('bad_request', allowRefresh ? 'runtimes.models requires {runtimeId, refresh?}' : 'runtimes.usage requires {runtimeId, accountId?}');
+    throw new ControlError('bad_request', allowRefresh ? 'brains.models requires {brainId, refresh?}' : 'brains.usage requires {brainId, accountId?}');
   }
   return {
-    runtimeId: value.runtimeId,
+    brainId: value.brainId,
     ...(value.refresh === undefined ? {} : { refresh: value.refresh }),
     ...(value.accountId === undefined ? {} : { accountId: value.accountId as string }),
   };
 }
 
 /**
- * One adapter's entry in {@link ControlRuntimesEnvironmentResult}: the report
+ * One adapter's entry in {@link ControlBrainsEnvironmentResult}: the report
  * of a build (names and sources, never values), the login-shell capture's
  * failure code, or `failed` when the adapter's build threw anything else.
  */
-export type ControlRuntimeEnvironment =
-  | ({ readonly runtimeId: string; readonly status: 'built' } & RuntimeEnvironmentReport)
-  | { readonly runtimeId: string; readonly status: 'unavailable'; readonly code: ServiceEnvironmentUnavailableCode }
-  | { readonly runtimeId: string; readonly status: 'failed' };
+export type ControlBrainEnvironment =
+  | ({ readonly brainId: string; readonly status: 'built' } & BrainEnvironmentReport)
+  | { readonly brainId: string; readonly status: 'unavailable'; readonly code: ServiceEnvironmentUnavailableCode }
+  | { readonly brainId: string; readonly status: 'failed' };
 
-/** Result shape for the `runtimes.environment` method, in the daemon's adapter order. */
-export interface ControlRuntimesEnvironmentResult {
-  readonly runtimes: readonly ControlRuntimeEnvironment[];
+/** Result shape for the `brains.environment` method, in the daemon's adapter order. */
+export interface ControlBrainsEnvironmentResult {
+  readonly brains: readonly ControlBrainEnvironment[];
 }
 
 /** Result shape for the `status` method — see `create-daemon.ts`'s control-method wiring for how each field is sourced, and `diagnostics/format.ts`'s `formatLiveStatusLines` for how the CLI renders it. */
@@ -451,7 +451,7 @@ export interface ControlStatusResult {
    * Each entry carries its local verdict, restart comparison and executable
    * inline.
    */
-  runtimes?: RuntimeObservation[];
+  brains?: BrainObservation[];
   /** Absent for a pre-#392 control peer. */
   environment?: ServiceEnvironmentStatus;
   /** Timestamp of the same environment-resolved event; absent before startup resolves it. */
@@ -492,7 +492,7 @@ export interface ControlStatusResult {
    * parseable `Date`) and from an older control peer: report unknown.
    */
   clockSkew?: ClockSkewObservation;
-  /** Startup runtime ownership retained after disposal failed; absent when none are stuck. */
+  /** Startup brain ownership retained after disposal failed; absent when none are stuck. */
   stuckStartups?: readonly StuckStartupRecord[];
 }
 
@@ -705,7 +705,7 @@ export interface AgentResultIssue {
 /**
  * `staged` means only that the canonical outcome is durably recorded for this
  * task; delivery is decided at `turn_end`. `rejected` stores nothing and the
- * runtime may submit again.
+ * brain may submit again.
  */
 export type AgentResultSubmitResult =
   | { state: 'staged'; receiptId: string }
@@ -1229,16 +1229,16 @@ function parseSnapshot(value: unknown): InputPreparationSnapshotV1 | undefined {
  *
  * Nothing here interprets the ruling: `ruledResidualKeys` is a list of names
  * this daemon only compares against what the native compiler classified, and
- * `ruledRuntime`/`ruledTarget` are what the applicability check compares the
+ * `ruledBrain`/`ruledTarget` are what the applicability check compares the
  * binding against. An empty key list is legal and means exactly what it says —
  * the Host ruled on no residual key — so any preparation whose request D
  * carries one stays unready.
  */
 function parseAccountingPolicyRef(value: unknown): InputPreparationAccountingPolicyRefV1 | undefined {
-  if (!plainRecord(value) || !exactKeys(value, ['revision', 'ruledRuntime', 'ruledTarget', 'ruledResidualKeys'])) {
+  if (!plainRecord(value) || !exactKeys(value, ['revision', 'ruledBrain', 'ruledTarget', 'ruledResidualKeys'])) {
     return undefined;
   }
-  if (!identifier(value.revision) || !identifier(value.ruledRuntime)) return undefined;
+  if (!identifier(value.revision) || !identifier(value.ruledBrain)) return undefined;
   if (!plainRecord(value.ruledTarget) || !exactKeys(value.ruledTarget, ['endpoint', 'modelId'])) return undefined;
   if (!identifier(value.ruledTarget.endpoint) || !identifier(value.ruledTarget.modelId)) return undefined;
   if (!Array.isArray(value.ruledResidualKeys)) return undefined;
@@ -1249,7 +1249,7 @@ function parseAccountingPolicyRef(value: unknown): InputPreparationAccountingPol
   }
   return {
     revision: value.revision,
-    ruledRuntime: value.ruledRuntime,
+    ruledBrain: value.ruledBrain,
     ruledTarget: { endpoint: value.ruledTarget.endpoint, modelId: value.ruledTarget.modelId },
     ruledResidualKeys: Object.freeze([...keys]),
   };
@@ -1280,10 +1280,10 @@ function badRequest(detail: string): InputPreparationRequestParseResult {
  *
  * Every object is key-exact: an unknown field anywhere in the request is a
  * rejection, never an ignored extra — a tolerated field is how a caller comes
- * to believe it can influence the compiled body, the runtime identity or the
+ * to believe it can influence the compiled body, the brain identity or the
  * policy this daemon enforces.
  *
- * This gate validates SHAPE only. Scope authority, policy revision, runtime
+ * This gate validates SHAPE only. Scope authority, policy revision, brain
  * identity, the tool manifest and every limit are resolved by
  * `input-preparation-service.ts`; none of them can be asserted here by a
  * caller.
@@ -1346,7 +1346,7 @@ export function parseInputPreparationRequestParams(value: unknown): InputPrepara
     accountingPolicyRef = parseAccountingPolicyRef(value.accountingPolicyRef);
     if (!accountingPolicyRef) {
       return badRequest(
-        'accountingPolicyRef must be exactly {revision, ruledRuntime, ruledTarget: {endpoint, modelId}, ruledResidualKeys}',
+        'accountingPolicyRef must be exactly {revision, ruledBrain, ruledTarget: {endpoint, modelId}, ruledResidualKeys}',
       );
     }
   }

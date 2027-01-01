@@ -76,7 +76,7 @@ describe('a message', () => {
 
   it('with a sealed question waits for the user, and nobody reads more than its id', async () => {
     type Sealed = { readonly sealed?: { readonly v: number }; readonly sealing?: { readonly categories: readonly string[] } };
-    const { sealed, sealing } = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+    const { sealed, sealing } = readFileSync(new URL('../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
       .trimEnd().split('\n').map((line) => JSON.parse(line) as { type: string; payload: Sealed })
       .find(({ type, payload }) => type === 'task.offer' && payload.sealed?.v === 2 && payload.sealing?.categories.includes('task-output'))!.payload;
     await grant(harness, device, 'sealed-content-v2');
@@ -118,7 +118,7 @@ it('steers by what the claim said, not by what the device advertises', async () 
   const pi = (can: boolean): HarnessInfo => ({ id: 'pi', capabilities: { steer: can, selectionModes: ['device-default'], effort: false } });
   await advertise(pi(true));
   const silent = await runningRun(harness, device, 'silent');
-  await expect(steer(silent)).rejects.toMatchObject({ code: 'steer_unsupported_runtime' });
+  await expect(steer(silent)).rejects.toMatchObject({ code: 'steer_unsupported_brain' });
   await say(harness, device, completeOf(silent));
 
   await advertise(pi(false));

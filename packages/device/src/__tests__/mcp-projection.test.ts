@@ -3,14 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { canonicalPreparedValue } from '@byok-sdk/runtime/internal';
-import type { McpToolDescriptor, McpToolsetServerObservation } from '@byok-sdk/runtime';
+import { canonicalPreparedValue } from '@byok-sdk/brain/internal';
+import type { McpToolDescriptor, McpToolsetServerObservation } from '@byok-sdk/brain';
 import { observeMcpServer } from '../mcp/observe-server';
-import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
+import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/brain/internal';
 import { createPiMcpTools } from '../../../worker/src/adapters/pi/mcp-tools.js';
-import { buildToolExecutorsFromObservation } from '@byok-sdk/runtime/internal';
+import { buildToolExecutorsFromObservation } from '@byok-sdk/brain/internal';
 import { BYOK_PI_MCP_CONFIG_PATH } from '../../../worker/src/adapters/pi/mcp-config.js';
-import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/brain/internal';
 
 
 /**
@@ -95,7 +95,7 @@ describe('MCP projection — canonical ordering', () => {
     expect(projectMcpTools(observation).map((tool) => tool.serverName)).toEqual(['B_server', 'a_server']);
   });
 
-  it('refuses a server whose name could not be expressed as a runtime tool name', () => {
+  it('refuses a server whose name could not be expressed as a brain tool name', () => {
     const observation = {
       'acme.read.v1': {
         toolsetId: 't', serverName: 'acme.read.v1', protocolVersion: '2025-06-18',
@@ -285,7 +285,7 @@ describe('MCP projection — executor fingerprints', () => {
     'acme.read.v1': 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
     'acme.propose.v1': 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
   };
-  const RUNTIME = '@byok-sdk/pi-coding-agent@0.85.1001+d981de1.1';
+  const BRAIN = '@byok-sdk/pi-coding-agent@0.85.1001+d981de1.1';
 
   it('covers exactly the projected tools, keyed by their registered names', async () => {
     const observation = await realObservation();
@@ -293,7 +293,7 @@ describe('MCP projection — executor fingerprints', () => {
       observation,
       toolsetDefinitionRevisions: REVISIONS,
       nativeTools: [{ name: 'read', parameters: { type: 'object' } }],
-      runtimeIdentity: RUNTIME,
+      brainIdentity: BRAIN,
     });
     expect(Object.keys(toolExecutors)).toEqual([
       'read',
@@ -310,7 +310,7 @@ describe('MCP projection — executor fingerprints', () => {
       observation,
       toolsetDefinitionRevisions: REVISIONS,
       nativeTools: [],
-      runtimeIdentity: RUNTIME,
+      brainIdentity: BRAIN,
     });
     expect((await build()).toolExecutors).toEqual((await build()).toolExecutors);
   });
@@ -340,10 +340,10 @@ describe('MCP projection — executor fingerprints', () => {
   ])('changes when %s changes', async (_label, mutate, revisions) => {
     const observation = await realObservation();
     const base = await buildToolExecutorsFromObservation({
-      observation, toolsetDefinitionRevisions: REVISIONS, nativeTools: [], runtimeIdentity: RUNTIME,
+      observation, toolsetDefinitionRevisions: REVISIONS, nativeTools: [], brainIdentity: BRAIN,
     });
     const after = await buildToolExecutorsFromObservation({
-      observation: mutate(observation), toolsetDefinitionRevisions: revisions, nativeTools: [], runtimeIdentity: RUNTIME,
+      observation: mutate(observation), toolsetDefinitionRevisions: revisions, nativeTools: [], brainIdentity: BRAIN,
     });
     expect(after.toolExecutors['mcp__acme__find_leads'])
       .not.toBe(base.toolExecutors['mcp__acme__find_leads']);
@@ -352,7 +352,7 @@ describe('MCP projection — executor fingerprints', () => {
   it('does NOT change when a schema is re-serialized with its keys in another order', async () => {
     const observation = await realObservation();
     const base = await buildToolExecutorsFromObservation({
-      observation, toolsetDefinitionRevisions: REVISIONS, nativeTools: [], runtimeIdentity: RUNTIME,
+      observation, toolsetDefinitionRevisions: REVISIONS, nativeTools: [], brainIdentity: BRAIN,
     });
     const reordered = {
       ...observation,
@@ -372,7 +372,7 @@ describe('MCP projection — executor fingerprints', () => {
       },
     };
     const after = await buildToolExecutorsFromObservation({
-      observation: reordered, toolsetDefinitionRevisions: REVISIONS, nativeTools: [], runtimeIdentity: RUNTIME,
+      observation: reordered, toolsetDefinitionRevisions: REVISIONS, nativeTools: [], brainIdentity: BRAIN,
     });
     expect(after.toolExecutors).toEqual(base.toolExecutors);
   });
@@ -382,7 +382,7 @@ describe('MCP projection — executor fingerprints', () => {
       observation: await realObservation(),
       toolsetDefinitionRevisions: { 'acme.read.v1': REVISIONS['acme.read.v1'] },
       nativeTools: [],
-      runtimeIdentity: RUNTIME,
+      brainIdentity: BRAIN,
     })).rejects.toThrow(/no definition revision/u);
   });
 });
@@ -401,9 +401,9 @@ describe.each([
     return Object.fromEntries(entries);
   }
 
-  it('rejects distinct observed server/tool pairs with the same runtime name', async () => {
+  it('rejects distinct observed server/tool pairs with the same brain name', async () => {
     const observation = await collidingObservation();
-    expect(() => projectMcpTools(observation)).toThrow(`duplicate MCP runtime tool name "${name}"`);
+    expect(() => projectMcpTools(observation)).toThrow(`duplicate MCP brain tool name "${name}"`);
   });
 
   it('refuses a prepared executor map instead of overwriting a tool fingerprint', async () => {
@@ -411,7 +411,7 @@ describe.each([
       observation: await collidingObservation(),
       toolsetDefinitionRevisions: Object.fromEntries(pairs.map(([server]) => [server!, `revision-${server}`])),
       nativeTools: [],
-      runtimeIdentity: 'fixture-runtime',
-    })).rejects.toThrow(`duplicate MCP runtime tool name "${name}"`);
+      brainIdentity: 'fixture-brain',
+    })).rejects.toThrow(`duplicate MCP brain tool name "${name}"`);
   });
 });

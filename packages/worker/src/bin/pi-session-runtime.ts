@@ -64,7 +64,7 @@ export interface PiToolLoadoutSession {
 }
 
 /** One native session/services assembly for strict daemon RPC and operator CLI. */
-export async function runPiSessionRuntime(options: {
+export async function runPiSessionBrain(options: {
   cwd: string; session?: string; sessionDir?: string;
   credentialSource: 'keys-profile' | 'pi-auth-store';
   provider?: string; model?: string; exactModel?: boolean;
@@ -83,7 +83,7 @@ export async function runPiSessionRuntime(options: {
   resourceAgentDir?: string;
   /**
    * A launcher-delivered key, handed to Pi only in memory. It lives in the
-   * model runtime's non-persistent overlay, never in this process's
+   * model brain's non-persistent overlay, never in this process's
    * environment, so no tool shell this session spawns can inherit it.
    */
   providerApiKey?: { readonly provider: string; readonly apiKey: string };
@@ -144,7 +144,7 @@ export async function runPiSessionRuntime(options: {
   };
   const retainWriter = async (manager: SessionManager): Promise<string> => {
     const file = manager.getSessionFile();
-    if (file === undefined) options.reject('retained Pi runtime requires a persisted session');
+    if (file === undefined) options.reject('retained Pi brain requires a persisted session');
     const canonical = await resolvePathWithoutCreate(file);
     if (!writers.has(canonical)) writers.set(canonical, await acquirePiSessionWriter(canonical));
     return canonical;
@@ -162,7 +162,7 @@ export async function runPiSessionRuntime(options: {
     sessionManager = options.memoryLane !== undefined ? SessionManager.inMemory(options.cwd)
       : await openPiRpcSession(options.cwd, options.session, options.sessionDir ?? initialSettings.getSessionDir(), options.reject);
   } catch (error) { await releaseInitialDiscovery(); throw error; }
-  const createRuntime: CreateAgentSessionRuntimeFactory = async ({ cwd, sessionManager, sessionStartEvent }) => {
+  const createBrain: CreateAgentSessionRuntimeFactory = async ({ cwd, sessionManager, sessionStartEvent }) => {
     if (cwd !== options.cwd || sessionManager.getCwd() !== options.cwd) options.reject('session replacement cannot change authorized cwd');
     if (options.sessionDir !== undefined) {
       await retainWriter(sessionManager);
@@ -171,7 +171,7 @@ export async function runPiSessionRuntime(options: {
       await (replacementContext.getStore()?.releaseDiscovery() ?? releaseInitialDiscovery());
     }
     // The excluded resource loader has no user/global/project settings. Its
-    // model runtime independently opens only Pi's model/auth stores, and it
+    // model brain independently opens only Pi's model/auth stores, and it
     // keeps the user's global model selection (#1296).
     const isolated = options.resourceAgentDir !== undefined;
     const selection = isolated ? SettingsManager.create(options.cwd, credentialAgentDir, { projectTrusted: false }) : undefined;
@@ -301,19 +301,19 @@ export async function runPiSessionRuntime(options: {
     };
     return { ...created, services, diagnostics: services.diagnostics };
   };
-  let runtime: Awaited<ReturnType<typeof createAgentSessionRuntime>>;
+  let brain: Awaited<ReturnType<typeof createAgentSessionRuntime>>;
   try {
-    runtime = await createAgentSessionRuntime(createRuntime, { cwd: options.cwd, agentDir, sessionManager });
+    brain = await createAgentSessionRuntime(createBrain, { cwd: options.cwd, agentDir, sessionManager });
   } finally { await releaseInitialDiscovery(); }
-  options.memoryLane?.bindRuntime(runtime);
+  options.memoryLane?.bindBrain(brain);
   if (options.sessionDir !== undefined) {
     // Native replacement opens/creates the next SessionManager BEFORE invoking
-    // createRuntime. Guard that interval too, including foreign-directory
+    // createBrain. Guard that interval too, including foreign-directory
     // switch targets. Serialize replacements only within this one host.
     let replacementTail: Promise<unknown> = Promise.resolve();
     const replace = <T>(extraDirectories: readonly string[], action: () => Promise<T>): Promise<T> => {
       const run = async (): Promise<T> => {
-        const releaseDiscovery = await discover([runtime.session.sessionManager.getSessionDir(), ...extraDirectories]);
+        const releaseDiscovery = await discover([brain.session.sessionManager.getSessionDir(), ...extraDirectories]);
         const context = {active:true, releaseDiscovery};
         return replacementContext.run(context, async () => {
           try {
@@ -321,7 +321,7 @@ export async function runPiSessionRuntime(options: {
             // Native replacement disposed the outgoing session and finished
             // setup/withSession callbacks. Its final file may differ from the
             // factory's file, and a withSession callback may replace it again.
-            await retireWriters(await retainWriter(runtime.session.sessionManager));
+            await retireWriters(await retainWriter(brain.session.sessionManager));
             return result;
           } finally { context.active = false; await releaseDiscovery(); }
         });
@@ -334,20 +334,20 @@ export async function runPiSessionRuntime(options: {
       replacementTail = pending.catch(() => undefined);
       return pending;
     };
-    const switchSession = runtime.switchSession.bind(runtime);
-    runtime.switchSession = (...args) => {
+    const switchSession = brain.switchSession.bind(brain);
+    brain.switchSession = (...args) => {
       // Reuse Pi's public in-memory constructor solely for native path
       // normalization (relative, tilde, file URL, platform conventions). It
       // does not open a file and is never a session-identity authority.
       const normalized = resolveNativePiSessionPath(args[0]);
       return replace([dirname(normalized)], () => switchSession(...args));
     };
-    const newSession = runtime.newSession.bind(runtime);
-    runtime.newSession = (input) => {
+    const newSession = brain.newSession.bind(brain);
+    brain.newSession = (input) => {
       const setup = input?.setup;
       const guarded = setup === undefined ? input : { ...input, setup: async (manager: SessionManager) => {
         // Unlike withSession's readonly context, setup receives the mutable
-        // manager and can replace its file after createRuntime has returned.
+        // manager and can replace its file after createBrain has returned.
         const releaseRebinding = await retainRebinding();
         try { await setup(manager); }
         finally {
@@ -361,17 +361,17 @@ export async function runPiSessionRuntime(options: {
       } };
       return replace([], () => newSession(guarded));
     };
-    const fork = runtime.fork.bind(runtime);
-    runtime.fork = (...args) => replace([], () => fork(...args));
-    const importFromJsonl = runtime.importFromJsonl.bind(runtime);
-    runtime.importFromJsonl = (...args) => replace([dirname(resolveNativePiSessionPath(args[0]))], () => importFromJsonl(...args));
-    const dispose = runtime.dispose.bind(runtime);
-    runtime.dispose = async () => {
+    const fork = brain.fork.bind(brain);
+    brain.fork = (...args) => replace([], () => fork(...args));
+    const importFromJsonl = brain.importFromJsonl.bind(brain);
+    brain.importFromJsonl = (...args) => replace([dirname(resolveNativePiSessionPath(args[0]))], () => importFromJsonl(...args));
+    const dispose = brain.dispose.bind(brain);
+    brain.dispose = async () => {
       await replacementTail;
       await dispose();
       for (const [file, lease] of writers) { await lease.release(); writers.delete(file); }
       if (rebinding !== undefined) { await rebinding.gate.release(); rebinding = undefined; }
     };
   }
-  await runRpcMode(runtime);
+  await runRpcMode(brain);
 }

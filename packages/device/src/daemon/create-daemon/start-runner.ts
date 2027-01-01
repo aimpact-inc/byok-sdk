@@ -31,11 +31,11 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
   const deps: TaskRunnerDeps = {
     adapters,
     advertisedHarnesses: () => daemonState.connection?.advertisedHarnesses() ?? [],
-    accountConfigDir: (runtime, accountId) => daemonScope.runtimeAccounts.configDir(runtime, accountId),
+    accountConfigDir: (brain, accountId) => daemonScope.brainAccounts.configDir(brain, accountId),
     ...(run.capabilities.includes('native-sessions') ? { nativeSessions: { sessionDir: config.piByokLauncher!.sessionDir! } } : {}),
-    runtimeAllowlist: config.runtimeAllowlist,
-    // M5 batch-3: see `DaemonConfig.runtimePreference`'s own doc comment above.
-    runtimePreference: config.runtimePreference,
+    brainAllowlist: config.brainAllowlist,
+    // M5 batch-3: see `DaemonConfig.brainPreference`'s own doc comment above.
+    brainPreference: config.brainPreference,
     ...(agentHomeManager === undefined ? {} : { agentHome: agentHomeManager }),
     // Already validated up front — see `DaemonConfig.maxConcurrentReaderAttemptsPerAgentHome`.
     maxConcurrentReaderAttemptsPerAgentHome: agentHomeReaderLimit,
@@ -53,10 +53,10 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
     getSkillSnapshot: () => skillRegistry.snapshot(),
     // The prepared-Execution lane, present only on a daemon whose input
     // preparation service actually constructed — which is also the only
-    // daemon that advertises `agent-input-preparation-v9` and can hold a record
+    // daemon that advertises `agent-input-preparation-v10` and can hold a record
     // a prepared `task.offer` could name. The three device facts travel with
     // the store because this file already owns them: re-deriving the
-    // installed runtime identity or the operator's policy revision inside the
+    // installed brain identity or the operator's policy revision inside the
     // task runner would be a second opinion about the same configuration.
     ...(daemonState.inputPreparationService === undefined || inputPreparationLimits === undefined
       ? {}
@@ -68,7 +68,7 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
           // served no control call yet still sees its durable records; the
           // replay behind it stays the service's single authority.
           open: daemonState.inputPreparationService.open,
-          runtime: daemonState.inputPreparationService.runtime,
+          brain: daemonState.inputPreparationService.brain,
           policyRevision: inputPreparationLimits.revision,
           authorizeAgentMemory: (binding) => daemonState.inputPreparationService!.authorizeAgentMemory(binding),
         },
@@ -99,7 +99,7 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
         await activeJournal.recordAdmission({
           taskId,
           admitted: true,
-          claimedRuntime: execution.phase.runner.executor,
+          claimedBrain: execution.phase.runner.executor,
           decidedAt: now,
         });
       }
@@ -109,16 +109,16 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
     batcherOptions: egressBatcherOptions,
     agentEgress: daemonState.agentEgress,
     ...(config.agentEgress === undefined ? {} : { agentEgressPolicy: egressPolicy }),
-    runtimeOwnership: taskSettlement,
-    onRuntimeDisposalFailure: (event) => {
-      observer.noteRuntimeDisposalFailure(event);
-      taskSettlement.runtimeDisposalFailed(event.taskId);
+    brainOwnership: taskSettlement,
+    onBrainDisposalFailure: (event) => {
+      observer.noteBrainDisposalFailure(event);
+      taskSettlement.brainDisposalFailed(event.taskId);
     },
-    // An offer-owned scratch is not the task's runtime (#1944): its failed
+    // An offer-owned scratch is not the task's brain (#1944): its failed
     // release is evidence only, so `disposal` does not depend on whether it
     // lands before or after the decline or failure settles.
     onOfferScratchDisposalFailure: ({ taskId, reason }) =>
-      observer.noteRuntimeDisposalFailure({ taskId, runtimeId: 'scratch', stage: 'cleanup', reason }),
+      observer.noteBrainDisposalFailure({ taskId, brainId: 'scratch', stage: 'cleanup', reason }),
     onExecutionRecord: (record) => observer.noteExecutionRecord(record),
 
     // M4 Phase 3: the SAME `ApprovalRegistry` instance the control

@@ -14,17 +14,17 @@ import type { PiRpcHostConfig } from '../../../worker/src/bin/pi-rpc-host.js';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { adaptDaemonOfferOptions } from '../daemon/cloudflare-cli-offer';
 import type { DaemonConfig } from '../daemon/create-daemon';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import { driverHostOf } from '../daemon/driver-adapter';
 import { toDriverAdapter } from './fixtures/test-device';
 import { SkillRegistry } from '../daemon/skill-registry';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { acceptClaimSettlement, testHarnesses, testIngressBudget } from './fixtures/activity-ingress';
 import { testScratchOwner, testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 
 const FAKE_PI = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
@@ -32,7 +32,7 @@ const SKILL_ID = 'review';
 const TASK_ID = 'review-task';
 const skillText = (body: string) => `---\nname: review\ndescription: Review the task.\n---\n${body}\n`;
 
-function runnerFor(adapters: RuntimeAdapter[], registry: SkillRegistry, extra: Partial<TaskRunnerDeps> = {}) {
+function runnerFor(adapters: BrainAdapter[], registry: SkillRegistry, extra: Partial<TaskRunnerDeps> = {}) {
   const sent: Envelope[] = [];
   const snapshots = vi.spyOn(registry, 'snapshot');
   const scratchRoot = testScratchOwner();
@@ -78,7 +78,7 @@ interface PiLaunch {
 function capturingPi(launches: PiLaunch[]) {
   const pi = new PiAdapter({
     resolveBin: () => ({ command: FAKE_PI, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', allow: ['PATH', 'HOME'] },
+    brainEnvironment: { base: 'allowlist', allow: ['PATH', 'HOME'] },
     spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions = {}) => {
       const configPath = args[args.indexOf('--config') + 1]!;
       const config = JSON.parse(readFileSync(configPath, 'utf8')) as PiRpcHostConfig;
@@ -158,7 +158,7 @@ describe('TaskRunner task-scoped skills', () => {
     }
   });
 
-  it('strips allowed-tools, compatibility, and metadata before projecting a local skill to a runtime', async () => {
+  it('strips allowed-tools, compatibility, and metadata before projecting a local skill to a brain', async () => {
     const dir = await fs.realpath(testScratchRoot());
     await fs.writeFile(
       path.join(dir, 'SKILL.md'),
@@ -189,7 +189,7 @@ describe('TaskRunner task-scoped skills', () => {
   });
 
   it.each([
-    ['no-skills stub', () => new StubRuntimeAdapter('no-skills'), { lane: 'harness', harnessId: 'no-skills', selection: { mode: 'device-default' } }],
+    ['no-skills stub', () => new StubBrainAdapter('no-skills'), { lane: 'harness', harnessId: 'no-skills', selection: { mode: 'device-default' } }],
     ['durable Pi', () => new PiAdapter({
       durableLane: true,
       byokLauncher: { command: FAKE_PI, profileDbPath: path.resolve('unused-profiles.db'), sessionDir: testScratchRoot() },
@@ -200,7 +200,7 @@ describe('TaskRunner task-scoped skills', () => {
         },
       },
     }],
-  ] satisfies Array<[string, () => Runtime | RuntimeAdapter, ExecutionTarget]>)('declines a %s offer before claim', async (_label, makeAdapter, target) => {
+  ] satisfies Array<[string, () => Brain | BrainAdapter, ExecutionTarget]>)('declines a %s offer before claim', async (_label, makeAdapter, target) => {
     const { registry } = await fileSkill();
     const adapter = toDriverAdapter(makeAdapter());
     const detect = vi.spyOn(adapter, 'detect');
@@ -240,9 +240,9 @@ describe('TaskRunner task-scoped skills', () => {
     const { registry } = await fileSkill();
     const launches: PiLaunch[] = [];
     const pi = capturingPi(launches);
-    const unsupported = new StubRuntimeAdapter('claude');
+    const unsupported = new StubBrainAdapter('claude');
     const fixture = runnerFor([unsupported, pi], registry, {
-      runtimePreference: ['claude', 'pi'],
+      brainPreference: ['claude', 'pi'],
     });
     try {
       await fixture.offer(undefined, undefined, true);

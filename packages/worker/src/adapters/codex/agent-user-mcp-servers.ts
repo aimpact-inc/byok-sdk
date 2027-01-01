@@ -1,10 +1,10 @@
 import { objectRecord as record } from '../shared-rules.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import type { CodexOpenStepRequest } from './transport.js';
 
 type JsonRecord = Record<string, unknown>;
 
-const refuse = (reason: string) => new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
+const refuse = (reason: string) => new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
 const PREFIX = 'codex Agent user MCP server exclusion refused';
 const UNREADABLE_STATUS = `${PREFIX}: mcpServerStatus/list returned a reply it cannot read`;
 /** A cursor that never ends is a broken reply, not an inventory. */

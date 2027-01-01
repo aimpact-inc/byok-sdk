@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import { StartupOwnership, type StartupOwner } from '../daemon/startup-ownership';
 
 afterEach(() => {
@@ -13,7 +13,7 @@ function setup(options: {
   commit?: () => Promise<void>;
 } = {}) {
   const events: string[] = [];
-  const failures: RuntimeDisposalFailure[] = [];
+  const failures: BrainDisposalFailure[] = [];
   const ownership = new StartupOwnership({
     isOfferInFlight: () => options.inFlight?.() ?? false,
     allowRetry: () => options.allowRetry?.() ?? true,
@@ -23,10 +23,10 @@ function setup(options: {
     },
     onRegistered: () => undefined,
     onDisposed: () => { events.push('contexts'); },
-    onDisposalFailure: (_taskId, _runtimeId, failure) => { failures.push(failure); },
+    onDisposalFailure: (_taskId, _brainId, failure) => { failures.push(failure); },
   });
   const owner: StartupOwner = {
-    runtimeId: 'codex',
+    brainId: 'codex',
     settle: async () => { events.push('settle'); },
     dispose: async () => { events.push('dispose'); },
     release: async () => { events.push('release'); },
@@ -86,7 +86,7 @@ describe('startup resource ownership', () => {
     owner.abortedStart = { running: () => running, settled: Promise.resolve() };
     owner.dispose = async () => {
       events.push('dispose');
-      if (!receiptAvailable) throw new RuntimeDisposalFailure({
+      if (!receiptAvailable) throw new BrainDisposalFailure({
         stage: 'quiescence', reason: 'startup has not returned a cleanup receipt',
       });
     };
@@ -96,7 +96,7 @@ describe('startup resource ownership', () => {
 
     // The grace can end while start still has no authoritative cleanup receipt.
     running = false;
-    await expect(ownership.disposeAll()).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(ownership.disposeAll()).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     expect(ownership.count).toBe(1);
     expect(events).not.toContain('release');
     receiptAvailable = true;

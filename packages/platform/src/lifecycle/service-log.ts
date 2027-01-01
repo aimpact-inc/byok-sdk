@@ -73,7 +73,7 @@ type StreamWrite = typeof process.stdout.write;
 /**
  * Routes everything this process writes to `process.stdout` and
  * `process.stderr` (every `console.*` call included) into the daemon log
- * until `close()`, so no runtime path can grow the service manager's
+ * until `close()`, so no brain path can grow the service manager's
  * redirect while the daemon runs (#1097). Only output Node writes to fd 2
  * itself, such as a fatal error, still reaches the redirect, once per
  * process; {@link boundServiceRedirectLogs} bounds it at the next start.

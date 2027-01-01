@@ -4,11 +4,11 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { startPreparedOperation } from '../../../worker/src/__tests__/fixtures/prepared-operation';
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { buildPiProviderArgs } from '@byok-sdk/worker/internal';
 import { parsePiProviderLauncherOptions, buildPiProviderChildEnvironment } from '../pi-provider-launcher-core';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 
 describe('Pi adapter / credential launcher composition', () => {
   it.each(['env', 'package'] as const)('%s preserves SDK host config and committed environment without forwarding ambient credentials', async (source) => {
@@ -37,7 +37,7 @@ describe('Pi adapter / credential launcher composition', () => {
       }, { workspaceDir: dir, env: { ZAI_API_KEY: 'must-not-forward', UNRELATED: 'must-not-forward' } })).rejects.toThrow();
       expect(captured).toBeDefined();
       const options = parsePiProviderLauncherOptions(captured!.args);
-      expect(options.runtimeEntry).toBe('pi-rpc');
+      expect(options.brainEntry).toBe('pi-rpc');
       expect(options.piBin).toBe(source === 'package' ? process.execPath : path.join(dir, 'pi'));
       expect(options.piEntry).toBe(source === 'package' ? path.join(dir, 'pi') : undefined);
       expect(buildPiProviderArgs(profile, options.piArgs)).toEqual([

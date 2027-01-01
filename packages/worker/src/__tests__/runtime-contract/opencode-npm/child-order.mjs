@@ -4,8 +4,8 @@ import { promptAndWait } from '@botiverse/oar';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
 import { observeOpenCodeRecords, openOpenCodeSession } from '../../../adapters/opencode/npm-session.mjs';
 
-const runtime = opencodeRuntime.withPlacement('isolated');
-const session = await openOpenCodeSession(runtime, {
+const brain = opencodeRuntime.withPlacement('isolated');
+const session = await openOpenCodeSession(brain, {
   kind: 'available', via: 'executable', version: '2.3.0',
   command: path.join(import.meta.dirname, 'opencode-qualification-entry.mjs'),
 }, {

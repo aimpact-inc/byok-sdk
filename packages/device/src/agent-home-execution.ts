@@ -141,7 +141,7 @@ export async function acquireExecutionLeaseInGroup(args: AcquireExecutionLeaseIn
           if (nextKey === currentKey) return;
           if (sessionBound) {
             throw new errors.AgentHomeBusyError(
-              `Agent session execution lease ${leaseId} cannot rebind to a different runtime session`,
+              `Agent session execution lease ${leaseId} cannot rebind to a different brain session`,
             );
           }
           if (currentGroup.leasesByKey.has(nextKey)) {

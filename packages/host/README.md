@@ -49,4 +49,4 @@ timer of its own for `Runs.advance`, `Runs.clean`, `App.finishRevocations` and `
 
 Apache-2.0 licensed. Node.js 24.22.3 or newer.
 
-Runtime dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).
+Brain dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).

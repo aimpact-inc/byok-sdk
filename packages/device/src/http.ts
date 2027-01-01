@@ -1,9 +1,9 @@
-import { classifyModelProviderHttpError } from '@byok-sdk/runtime/internal';
+import { classifyModelProviderHttpError } from '@byok-sdk/brain/internal';
 import { ByokKeysError } from '@byok-sdk/platform';
-import { normalizeProviderUrl } from '@byok-sdk/runtime';
+import { normalizeProviderUrl } from '@byok-sdk/brain';
 
 export { classifyModelProviderHttpError };
-export { modelApiUrl } from '@byok-sdk/runtime/internal';
+export { modelApiUrl } from '@byok-sdk/brain/internal';
 
 /** Injectable `fetch`. Defaults to `globalThis.fetch` at every call site. */
 export type ProviderFetch = (

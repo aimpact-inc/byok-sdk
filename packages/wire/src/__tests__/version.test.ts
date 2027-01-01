@@ -4,13 +4,13 @@ import { CAPABILITY_FLAGS, VERSION } from '../version';
 import { WIRE_ADDITIONS } from '../wire-additions';
 
 describe('protocol version and capability flags', () => {
-  it('PROTOCOL_VERSION is 9', () => {
-    expect(VERSION).toBe(9);
+  it('PROTOCOL_VERSION is 10', () => {
+    expect(VERSION).toBe(10);
   });
 
   it('includes none of the flags v6 and v7 retired', () => {
-    const retired = ['blob-upload', 'custom-harness', 'mailbox-read-ahead', 'terminal-projection-selection', 'runtime-unavailable-cause',
-      'agent-message-draft', 'runtime-failure-class', 'runtime-quota-scope', 'resident-memory-over-limit', 'sealed-output-ciphertext-ref',
+    const retired = ['blob-upload', 'custom-harness', 'mailbox-read-ahead', 'terminal-projection-selection', 'brain-unavailable-cause',
+      'agent-message-draft', 'brain-failure-class', 'brain-quota-scope', 'resident-memory-over-limit', 'sealed-output-ciphertext-ref',
       'steer', 'provider-profile-binding', 'dispatch-selection', 'task-execution-options'];
     expect(CAPABILITY_FLAGS.filter((flag) => (retired as readonly string[]).includes(flag))).toEqual([]);
   });

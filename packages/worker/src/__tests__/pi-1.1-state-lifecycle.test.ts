@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { mapPiMessageToAgentEvent } from '../adapters/pi/events';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
@@ -41,7 +41,7 @@ describe('Pi 1.1 settlement control', () => {
     try { for await (const event of session.events) types.push(event.type); } catch (error) { failure = error; }
     expect(types.at(-1)).toBe('usage');
     expect(types).not.toContain('turn_end');
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ retry: 'non-retryable', message: 'pi run aborted before completion' });
   });
   it('acknowledges requested interruption after native aborted settlement', async () => {

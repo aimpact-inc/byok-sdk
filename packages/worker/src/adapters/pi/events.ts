@@ -1,8 +1,8 @@
-import { classifyModelProviderHttpError } from '@byok-sdk/runtime/internal';
-import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
+import { classifyModelProviderHttpError } from '@byok-sdk/brain/internal';
+import type { McpEventIdentities } from '@byok-sdk/brain/internal';
 import { PREPARED_GATE_REFUSAL_CODES } from './prepared-prompt-frame.js';
-import type { AgentEvent } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import type { AgentEvent } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import type { PiRpcMessage } from './rpc-client.js';
 import { servedModelName } from '../served-model.js';
 import { mcpCallToolResultOutput, objectRecord } from '../shared-rules.js';
@@ -30,7 +30,7 @@ function projectPiMcpToolResult(
 
 function requireToolCallId(msg: PiRpcMessage): string {
   if (typeof msg.toolCallId === 'string' && msg.toolCallId.trim().length > 0) return msg.toolCallId;
-  throw new RuntimeExecutionFailure({
+  throw new BrainExecutionFailure({
     phase: 'run',
     retry: 'non-retryable',
     reason: `pi ${msg.type} frame had no authoritative tool call id`,
@@ -39,7 +39,7 @@ function requireToolCallId(msg: PiRpcMessage): string {
 
 function requireToolResultOutcome(msg: PiRpcMessage): boolean {
   if (typeof msg.isError === 'boolean') return msg.isError;
-  throw new RuntimeExecutionFailure({
+  throw new BrainExecutionFailure({
     phase: 'run',
     retry: 'non-retryable',
     reason: 'pi tool_execution_end frame had no authoritative isError outcome',
@@ -52,7 +52,7 @@ function usageCount(value: unknown): number | undefined {
 }
 
 /**
- * Project one assistant `message_end`'s native `usage` onto the runtime-neutral
+ * Project one assistant `message_end`'s native `usage` onto the brain-neutral
  * `usage` event. Every assistant `message_end` produces exactly one event;
  * every other `message_end` (user, tool result, system) produces none.
  *
@@ -122,14 +122,14 @@ export function piAssistantError(msg: PiRpcMessage): string | undefined {
 }
 
 /**
- * Map official Pi RPC frames into BYOK's runtime-neutral event contract.
+ * Map official Pi RPC frames into BYOK's brain-neutral event contract.
  *
  * `agent_settled` is the only whole-task completion authority. `agent_end`
  * ends one low-level agent run, but pi may still perform retry/compaction or
  * consume queued work before it emits `agent_settled`. Pi's own `turn_end`
  * is even narrower: a tool-using prompt can emit several of them. Mapping
  * either earlier boundary to BYOK `turn_end` would acknowledge the task
- * before the runtime is actually idle.
+ * before the brain is actually idle.
  *
  * `message_update` is delta-only in this contract. The mapper forwards text
  * deltas and never reads the removed cumulative `message`/`partial` fields.
@@ -146,7 +146,7 @@ export function mapPiMessageToAgentEvent(msg: PiRpcMessage, identities?: McpEven
       const valid = typeof msg.code === 'string'
         && PREPARED_GATE_REFUSAL_CODES.some(code => code === msg.code)
         && typeof msg.sequence === 'number' && Number.isSafeInteger(msg.sequence) && msg.sequence >= 2;
-      throw new RuntimeExecutionFailure({
+      throw new BrainExecutionFailure({
         phase: 'run', retry: 'non-retryable',
         reason: valid ? msg.code as string : 'invalid prepared continuation refusal frame',
       });
@@ -196,7 +196,7 @@ export function mapPiMessageToAgentEvent(msg: PiRpcMessage, identities?: McpEven
     }
 
     case 'agent_settled':
-      if (msg.aborted === true) throw new RuntimeExecutionFailure({
+      if (msg.aborted === true) throw new BrainExecutionFailure({
         phase: 'run', retry: 'non-retryable',
         reason: 'pi run aborted before completion',
       });
@@ -216,7 +216,7 @@ export function mapPiMessageToAgentEvent(msg: PiRpcMessage, identities?: McpEven
      * one-message-at-a-time mapper to correlate back to a written file
      * without introducing per-toolCallId state. This case exists purely so
      * the `fake-pi.mjs` test/e2e fixture (M1-4 blob-path acceptance run) has
-     * a way to simulate "the runtime wrote a file and is reporting it as an
+     * a way to simulate "the brain wrote a file and is reporting it as an
      * artifact" — real pi emits nothing today that reaches this branch, so
      * production traffic through this adapter never takes it. Revisit if a
      * future pi release adds a native artifact-producing message, or if this

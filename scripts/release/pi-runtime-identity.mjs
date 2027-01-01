@@ -1,5 +1,5 @@
 import { OFFICIAL_PI_PROVENANCE } from '../../packages/worker/src/adapters/pi/official-pi-installation.mjs';
-// Single authority for the Pi runtime identity across the release gates.
+// Single authority for the Pi brain identity across the release gates.
 //
 // `packages/worker/package.json` pins the official
 // `@earendil-works/pi-coding-agent` to one exact version, and pins every
@@ -14,13 +14,13 @@ import { OFFICIAL_PI_PROVENANCE } from '../../packages/worker/src/adapters/pi/of
 // Every release gate derives the expected identity here instead of hardcoding
 // any half of it:
 //
-// - `parsePiRuntimeIdentity`: exact pins, from the client manifest;
+// - `parsePiBrainIdentity`: exact pins, from the client manifest;
 // - `readLockedPiClosure`: exact version + `sha512` integrity per closure
 //   package, from `bun.lock`, and no fork alias anywhere in it;
 // - `readInstalledPiClosure`: an isolated npm install holds exactly the direct
 //   pins with exactly the locked integrities, nothing from the retired fork,
 //   and some version of each indirect package, which it reports;
-// - `assertInstalledPiRuntime`: also proves the installed coding-agent file set
+// - `assertInstalledPiBrain`: also proves the installed coding-agent file set
 //   is byte-identical to the official tarball whose `sha512` is the locked
 //   integrity.
 import { createHash } from 'node:crypto';
@@ -39,7 +39,7 @@ export const PI_DEPENDENCY_SPECIFIER = '@earendil-works/pi-coding-agent';
  * package it installs. Upstream publishes them together at one version; the
  * client pins each one exactly at the coding-agent version.
  */
-export const PI_RUNTIME_CLOSURE = Object.freeze([
+export const PI_BRAIN_CLOSURE = Object.freeze([
   PI_DEPENDENCY_SPECIFIER,
   '@earendil-works/pi-ai',
   '@earendil-works/pi-agent-core',
@@ -67,7 +67,7 @@ const PI_INDIRECT_CLOSURE = Object.freeze([
 ]);
 
 /** The closure packages the client pins directly, each exactly at the coding-agent version. */
-export const PI_DIRECT_CLOSURE = Object.freeze(PI_RUNTIME_CLOSURE.filter((name) => !PI_INDIRECT_CLOSURE.includes(name)));
+export const PI_DIRECT_CLOSURE = Object.freeze(PI_BRAIN_CLOSURE.filter((name) => !PI_INDIRECT_CLOSURE.includes(name)));
 
 /** The retired fork's package scope; nothing from it may be locked or installed. */
 const PI_FORK_PREFIX = '@byok-sdk/pi-';
@@ -75,9 +75,9 @@ const PI_FORK_PREFIX = '@byok-sdk/pi-';
 const PI_EXACT_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
 /**
- * Parse the exact Pi runtime identity out of a `@byok-sdk/worker` manifest.
+ * Parse the exact Pi brain identity out of a `@byok-sdk/worker` manifest.
  * Ranges, dist-tags and npm aliases are rejected: a release gate cannot verify
- * an installed runtime whose expected identity is not exact. Every closure
+ * an installed brain whose expected identity is not exact. Every closure
  * package except `PI_INDIRECT_CLOSURE` must be a required dependency pinned to
  * the coding-agent version; those must not be direct dependencies at all.
  *
@@ -85,7 +85,7 @@ const PI_EXACT_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
  * @param {string} [label] manifest origin, used in error messages
  * @returns {{ specifier: string, spec: string, packageName: string, version: string, closure: readonly string[] }}
  */
-export function parsePiRuntimeIdentity(workerManifest, label = 'packages/worker/package.json') {
+export function parsePiBrainIdentity(workerManifest, label = 'packages/worker/package.json') {
   const spec = workerManifest?.dependencies?.[PI_DEPENDENCY_SPECIFIER];
   if (typeof spec !== 'string') {
     throw new Error(`${label}: ${PI_DEPENDENCY_SPECIFIER} must be a required dependency`);
@@ -93,7 +93,7 @@ export function parsePiRuntimeIdentity(workerManifest, label = 'packages/worker/
   if (!PI_EXACT_VERSION.test(spec) || spec !== OFFICIAL_PI_PROVENANCE.packageVersion) {
     throw new Error(`${label}: ${PI_DEPENDENCY_SPECIFIER} must be pinned to one exact official x.y.z version, got ${spec}`);
   }
-  for (const name of PI_RUNTIME_CLOSURE) {
+  for (const name of PI_BRAIN_CLOSURE) {
     const pinned = workerManifest.dependencies[name];
     if (PI_INDIRECT_CLOSURE.includes(name)) {
       if (pinned !== undefined) throw new Error(`${label}: ${name} is not a direct worker dependency; it must reach the install only through ${PI_DEPENDENCY_SPECIFIER}, got a direct ${pinned}`);
@@ -103,7 +103,7 @@ export function parsePiRuntimeIdentity(workerManifest, label = 'packages/worker/
       throw new Error(`${label}: ${name} must be a required dependency pinned exactly to ${spec}, got ${String(pinned)}`);
     }
   }
-  return { specifier: PI_DEPENDENCY_SPECIFIER, spec, packageName: PI_DEPENDENCY_SPECIFIER, version: spec, closure: PI_RUNTIME_CLOSURE };
+  return { specifier: PI_DEPENDENCY_SPECIFIER, spec, packageName: PI_DEPENDENCY_SPECIFIER, version: spec, closure: PI_BRAIN_CLOSURE };
 }
 
 /**
@@ -148,7 +148,7 @@ export function parseBunLock(text) {
  * with one integrity; no entry may resolve to the retired fork.
  *
  * @param {string} lockText bun.lock contents
- * @param {{ version: string }} identity from `parsePiRuntimeIdentity`
+ * @param {{ version: string }} identity from `parsePiBrainIdentity`
  * @param {string} [label]
  * @returns {Map<string, string>} closure package name -> locked `sha512-…` integrity
  */
@@ -173,7 +173,7 @@ export function readLockedPiClosure(lockText, identity, label = 'bun.lock') {
       errors.push(`${label}: ${key} (${resolution}) carries no sha512 integrity`);
       continue;
     }
-    if (!PI_RUNTIME_CLOSURE.includes(name)) continue;
+    if (!PI_BRAIN_CLOSURE.includes(name)) continue;
     if (version !== identity.version) {
       errors.push(`${label}: ${key} resolves to ${resolution}, but the Pi closure is pinned to ${identity.version}`);
       continue;
@@ -185,7 +185,7 @@ export function readLockedPiClosure(lockText, identity, label = 'bun.lock') {
     }
     locked.set(name, integrity);
   }
-  for (const name of PI_RUNTIME_CLOSURE) {
+  for (const name of PI_BRAIN_CLOSURE) {
     if (!locked.has(name)) errors.push(`${label}: ${name}@${identity.version} is not locked`);
   }
   if (errors.length > 0) throw new Error(errors.join('\n'));
@@ -282,12 +282,12 @@ export function verifyPiProvenance({ name, version, integrity, upstreamCommit, b
 export function assertRecordedPiClosureIntegrity(record, locked, identity) {
   const fail = (name, reason) => { throw new Error(`official Pi closure: ${name}: ${reason}`); };
   if (record?.format !== 'byok.official-pi-closure' || record.version !== 1
-    || !Array.isArray(record.packages) || record.packages.length !== PI_RUNTIME_CLOSURE.length) {
+    || !Array.isArray(record.packages) || record.packages.length !== PI_BRAIN_CLOSURE.length) {
     fail('record', 'expected the complete official Pi closure record');
   }
   const seen = new Set();
   for (const entry of record.packages) {
-    if (!entry || !PI_RUNTIME_CLOSURE.includes(entry.name) || seen.has(entry.name) || entry.version !== identity.version) {
+    if (!entry || !PI_BRAIN_CLOSURE.includes(entry.name) || seen.has(entry.name) || entry.version !== identity.version) {
       fail(entry?.name ?? 'record', 'unexpected, duplicate, or wrongly versioned package');
     }
     seen.add(entry.name);
@@ -529,14 +529,14 @@ function assertFileSet(label, subject, expected, actual) {
 
 /**
  * Read the Pi closure of an isolated npm install without the registry. The
- * direct pins must be installed exactly: one coding-agent runtime, every direct
+ * direct pins must be installed exactly: one coding-agent brain, every direct
  * package only at the pinned version, and every npm-recorded integrity equal to
  * the locked one. Nothing from the retired fork may be installed. The indirect
  * packages are read, not gated: npm installs the newest release that the
  * coding agent's caret ranges admit, and this returns what it installed.
  *
  * @param {string} installRoot directory whose `node_modules` npm installed (holds `package-lock.json`)
- * @param {{ packageName: string, version: string }} identity from `parsePiRuntimeIdentity`
+ * @param {{ packageName: string, version: string }} identity from `parsePiBrainIdentity`
  * @param {Map<string, string>} locked from `readLockedPiClosure`
  * @param {string} label gate name, used in error messages
  * @returns {{ pi: { root: string, manifest: Record<string, unknown> }, unproven: { key: string, name: string }[], indirect: string[] }}
@@ -595,7 +595,7 @@ export function readInstalledPiClosure(installRoot, identity, locked, label) {
 }
 
 /**
- * Prove an isolated npm install holds the pinned official Pi runtime:
+ * Prove an isolated npm install holds the pinned official Pi brain:
  * everything `readInstalledPiClosure` proves, plus a coding-agent file set
  * byte-identical to the official tarball whose `sha512` is the locked
  * integrity, and the same proof for each direct copy that npm installed
@@ -604,13 +604,13 @@ export function readInstalledPiClosure(installRoot, identity, locked, label) {
  * needs the registry.
  *
  * @param {string} installRoot directory whose `node_modules` npm installed (holds `package-lock.json`)
- * @param {{ packageName: string, version: string }} identity from `parsePiRuntimeIdentity`
+ * @param {{ packageName: string, version: string }} identity from `parsePiBrainIdentity`
  * @param {Map<string, string>} locked from `readLockedPiClosure`
  * @param {string} label gate name, used in error messages
  * @param {{ command: string, prefix: string[] }} npm how to invoke npm
  * @returns {{ root: string, manifest: Record<string, unknown> }} the single installed Pi package
  */
-export function assertInstalledPiRuntime(installRoot, identity, locked, label, npm) {
+export function assertInstalledPiBrain(installRoot, identity, locked, label, npm) {
   const { pi, unproven, indirect } = readInstalledPiClosure(installRoot, identity, locked, label);
   const official = new Map();
   const officialFiles = (name) => {
@@ -620,7 +620,7 @@ export function assertInstalledPiRuntime(installRoot, identity, locked, label, n
   for (const { key, name } of unproven) {
     assertFileSet(label, `${key} (no npm integrity)`, officialFiles(name), readInstalledFiles(path.join(installRoot, key)));
   }
-  // The runtime itself is always proven by content, whatever npm recorded.
+  // The brain itself is always proven by content, whatever npm recorded.
   const tarballFiles = officialFiles(identity.packageName);
   assertFileSet(label, `installed ${identity.packageName}@${identity.version}`, tarballFiles, readInstalledFiles(pi.root));
   const short = (name) => name.slice('@earendil-works/'.length);

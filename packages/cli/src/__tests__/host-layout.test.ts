@@ -76,7 +76,7 @@ describe('resolveHostLayout (#1094)', () => {
     expect(cliServiceDefinition(config, '/etc/acme.json', []).logDir).toBe(layout.logDir);
     const effective = describeEffectiveDaemonConfig({
       config, memoryHelper: { state: 'not-needed' }, agentMemoryMcpAdmission: 'unavailable',
-      storeDir: layout.storeDir, scratchRoot: path.join(layout.storeDir, 'tmp'), adapters: [], runtimeSource: 'injected',
+      storeDir: layout.storeDir, scratchRoot: path.join(layout.storeDir, 'tmp'), adapters: [], brainSource: 'injected',
     });
     expect(effective.directories.logDir).toBe(layout.logDir);
   });

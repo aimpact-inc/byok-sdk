@@ -20,7 +20,7 @@ import {
   parseModelProviderProfile,
   piClampThinkingLevel,
   piSupportedThinkingLevels,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import { MODEL_PROVIDER_VENDORS, type ModelProviderVendorId } from './provider-catalog.ts';
 
 const workerRequire = createRequire(import.meta.url);
@@ -64,7 +64,7 @@ function pinnedModels(): { provider: ModelProviderVendorId; model: PiModel }[] {
 
 describe('keys Pi model catalog against the pinned pi-ai', () => {
   it('is generated from the pi-ai the worker pins, with no drift', async () => {
-    expect(PI_MODEL_CATALOG_PI_AI_VERSION).toBe(workerManifest.byok.piRuntimePin);
+    expect(PI_MODEL_CATALOG_PI_AI_VERSION).toBe(workerManifest.byok.piBrainPin);
     expect(PI_MODEL_CATALOG_PI_AI_VERSION).toBe(workerManifest.dependencies['@earendil-works/pi-ai']);
     // A Windows checkout may convert the file to CRLF; only the content is compared.
     expect(readFileSync(PI_MODEL_CATALOG_FILE, 'utf8').replaceAll('\r\n', '\n')).toBe(await renderPiModelCatalog());
@@ -147,12 +147,12 @@ describe('keys Pi model catalog against the pinned pi-ai', () => {
     try {
       const modelsPath = path.join(root, 'models.json');
       await writeFile(modelsPath, JSON.stringify({ providers }));
-      const runtime = await ModelRuntime.create({ authPath: path.join(root, 'auth.json'), modelsPath,
+      const brain = await ModelRuntime.create({ authPath: path.join(root, 'auth.json'), modelsPath,
         allowModelNetwork: false, refreshOnCreate: false });
-      expect(runtime.getError()).toBeUndefined();
+      expect(brain.getError()).toBeUndefined();
       for (const [id, provider] of Object.entries(providers)) {
         for (const entry of provider.models) {
-          expect(runtime.getModel(id, entry.id)?.baseUrl, `${id}/${entry.id}`).toBe(provider.baseUrl);
+          expect(brain.getModel(id, entry.id)?.baseUrl, `${id}/${entry.id}`).toBe(provider.baseUrl);
         }
       }
     } finally { await rm(root, { recursive: true, force: true }); }

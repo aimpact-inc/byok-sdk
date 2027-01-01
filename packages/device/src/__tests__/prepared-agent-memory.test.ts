@@ -3,26 +3,26 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createPreparedToolSurfaceAssembler } from '../daemon/prepared-tool-surface';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
-import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
-import { preparedCompileRequest } from '../../../runtime/src/__tests__/fixtures/prepared-compile-snapshot';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '@byok-sdk/worker/internal';
+import { inputPreparationBrainIdentityString } from '@byok-sdk/brain/internal';
+import { preparedCompileRequest } from '../../../brain/src/__tests__/fixtures/prepared-compile-snapshot';
 
 describe('memory-only preparation through the real descriptor process and compiler', () => {
   it('counts precisely the selected memory schemas with no task credentials or Host MCP server', async () => {
     // The packaged host exposes the finite __byok_sdk_helper re-entry before
-    // its own runtime parser.
+    // its own brain parser.
     const installPath = await fs.realpath(fileURLToPath(new URL('../../../cli/dist/bin/byok-pi-prepared.js', import.meta.url)));
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const assembler = createPreparedToolSurfaceAssembler({
       toolsetRegistry: new McpToolsetRegistry({}),
-      runtimeEnv: async () => ({ PATH: '/usr/bin:/bin' }),
+      brainEnv: async () => ({ PATH: '/usr/bin:/bin' }),
       agentMemoryDescribe: { command: process.execPath, args: [installPath, '__byok_sdk_helper', 'agent-memory-describe'] },
       memoryAvailable: () => true,
     });
     for (const mode of ['read', 'read-write'] as const) {
       const result = await assembler.assemble({
         agentMemory: mode, requiredToolsets: [],
-        runtimeIdentity: inputPreparationRuntimeIdentityString(compiler.runtime),
+        brainIdentity: inputPreparationBrainIdentityString(compiler.brain),
       });
       if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
       const expected = mode === 'read' ? ['memory_recall'] : ['memory_recall', 'memory_save'];

@@ -52,4 +52,4 @@ context. The Node suite includes a check that its Vitest module resolves to the
 same physical package as the root. Playwright and playwright-core have no install
 lifecycle hooks, so `bun ci`/`bun install` does not download browsers; only the
 explicit install command above downloads them. No published package gains a
-runtime dependency, and the runner changes no public API.
+brain dependency, and the runner changes no public API.

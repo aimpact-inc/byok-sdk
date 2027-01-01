@@ -1,6 +1,6 @@
 /**
- * The one JSONL line framing every SDK-owned line transport uses: the runtime
- * child readers (`runtime/owned-line-process.ts`, `adapters/pi/rpc-client.ts`)
+ * The one JSONL line framing every SDK-owned line transport uses: the brain
+ * child readers (`brain/owned-line-process.ts`, `adapters/pi/rpc-client.ts`)
  * and the Pi hosts that read the daemon's frames on stdin.
  *
  * LF (`\n`) is the only record delimiter and one trailing `\r` is stripped.

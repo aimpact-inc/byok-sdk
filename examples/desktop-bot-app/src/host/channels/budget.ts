@@ -1,8 +1,8 @@
 /**
  * Per-topic token budget rules and view shapes (#3049 item 9, ADR-0085).
  *
- * Every runtime in the SDK reports token counts on `TerminalInferenceUsage`, while none report USD cost on the wire.
- * Topic budgets therefore account in `'tokens'` across all runtimes.
+ * Every brain in the SDK reports token counts on `TerminalInferenceUsage`, while none report USD cost on the wire.
+ * Topic budgets therefore account in `'tokens'` across all brains.
  */
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { TopicRow } from '../store/types.ts';

@@ -1,6 +1,6 @@
 import { awaitAdmission } from './admission-wait.js';
 import { TerminalProjectionSelectionSchema } from '@byok-sdk/wire';
-import { preparedAgentMemoryModeWithinCeiling } from '@byok-sdk/runtime/internal';
+import { preparedAgentMemoryModeWithinCeiling } from '@byok-sdk/brain/internal';
 import { type PreparedAgentMemoryMode, PreparedAgentMemoryModeSchema } from '@byok-sdk/wire/internal';
 import {
   type InputPreparationAuthorityGrantV1,
@@ -10,9 +10,9 @@ import {
   type InputPreparationCounterResultV1,
   type InputPreparationCounterTargetV1,
   type InputPreparationLimitsPolicyV1,
-  type InputPreparationRuntimeIdentityV1,
+  type InputPreparationBrainIdentityV1,
   type InputPreparationScopeClaimV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECEIPT_FORMAT,
@@ -27,21 +27,21 @@ import {
   type InputPreparationRequestV1,
   canonicalInputPreparationJson,
   inputPreparationDigest,
-  inputPreparationRuntimeIdentityString,
-} from '@byok-sdk/runtime/internal';
-import { type InputPreparationCompiler } from '@byok-sdk/runtime';
+  inputPreparationBrainIdentityString,
+} from '@byok-sdk/brain/internal';
+import { type InputPreparationCompiler } from '@byok-sdk/brain';
 import {
   InputPreparationCompileError,
-  InputPreparationRuntimeIdentityError,
+  InputPreparationBrainIdentityError,
   SUPPORTED_PREPARED_COMPILER_VERSION,
   preparedRequestContentIsTextOnly,
-} from '@byok-sdk/runtime/internal';
-import { PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand } from '@byok-sdk/brain/internal';
 // The SDK owns the single-frame bound: official Pi 1.0.4 reads stdin without
 // one, so this send-side check is the only thing that keeps an oversized frame
 // off the peer. `util/rpc-frame.ts` is the one authority for the cap and the
 // length function.
-import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime/internal';
+import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/brain/internal';
 import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 import type {
   PreparedToolSurface,
@@ -83,7 +83,7 @@ import {
  *     refusal, and a grant that does not match the claim is a refusal too — a
  *     resolver cannot launder an identity through this seam (§10.3.1).
  *  4. The normalized request digest binds the whole request together with the
- *     TRUSTED scope and the runtime identity derived from the pinned
+ *     TRUSTED scope and the brain identity derived from the pinned
  *     official Pi release. Caller text contributes nothing to that identity.
  *  5. Durable reserve, before any counter is ever invoked. Same key and digest
  *     returns the existing fact; a different digest conflicts (§10.3.5).
@@ -173,13 +173,13 @@ export interface InputPreparationService {
   /** Aborts every owned counter call. Outcomes stay observable in the durable record. */
   stop(): Promise<void>;
   /**
-   * The runtime/compiler identity this service binds every artifact to,
+   * The brain/compiler identity this service binds every artifact to,
    * derived from the pinned official Pi release. Exposed because a caller that
    * builds `toolExecutors` must fingerprint against the SAME identity the
    * compiler will bind, and re-deriving it from its own copy of the compiler
    * is how those two silently drift apart.
    */
-  readonly runtime: InputPreparationRuntimeIdentityV1;
+  readonly brain: InputPreparationBrainIdentityV1;
   /** Internal test seam: the durable store behind this service. */
   readonly store: InputPreparationStore;
 }
@@ -205,7 +205,7 @@ export interface InputPreparationService {
  *   parser for the same semantic fact.
  * - `accounting_policy_missing` / `accounting_policy_inapplicable` /
  *   `residual_not_ruled` — pure APPLICABILITY of the Host's accounting ruling.
- *   Was one named at all; was it ruled for this runtime and this
+ *   Was one named at all; was it ruled for this brain and this
  *   endpoint/model; does it name every residual key the compiler classified.
  *   There is no default ruling, so a request that named none stays unready
  *   rather than being silently treated as ruled.
@@ -217,7 +217,7 @@ export interface InputPreparationService {
  *   the record, a fixture count can never make a receipt ready (so an offline
  *   suite cannot look like production accounting evidence), and an uncovered
  *   count cannot either.
- * - `runtime_contract_superseded` — the record's binding declares a
+ * - `brain_contract_superseded` — the record's binding declares a
  *   prepared-compiler version this build does not prepare or consume against.
  *   Fail closed with no forward read: the artifact's residual classification
  *   came from another compiler's table and its snapshot from another renderer.
@@ -245,15 +245,15 @@ export function inputPreparationReadinessReasons(
       break;
   }
   // The runtime-contract check, made here about a RECORD rather than about a
-  // fresh compile. `binding.runtime.compilerVersion` is the prepared-compiler
+  // fresh compile. `binding.brain.compilerVersion` is the prepared-compiler
   // contract the record was frozen under, observed from the verified install at
   // preparation time; this build prepares and consumes exactly one. A record
   // carrying any other one is not re-read through the current contract and is
   // not translated — its projection was classified by a table this build does
   // not have and its snapshot was rendered by a renderer this build no longer
   // ships — so it stays unready, by name.
-  if (record.binding.runtime.compilerVersion !== SUPPORTED_PREPARED_COMPILER_VERSION) {
-    reasons.push('runtime_contract_superseded');
+  if (record.binding.brain.compilerVersion !== SUPPORTED_PREPARED_COMPILER_VERSION) {
+    reasons.push('brain_contract_superseded');
   }
   if (record.artifact === undefined) {
     if (!reasons.includes('not_prepared')) reasons.push('not_prepared');
@@ -271,7 +271,7 @@ export function inputPreparationReadinessReasons(
     if (policy === undefined) {
       reasons.push('accounting_policy_missing');
     } else if (
-      policy.ruledRuntime !== inputPreparationRuntimeIdentityString(record.binding.runtime) ||
+      policy.ruledBrain !== inputPreparationBrainIdentityString(record.binding.brain) ||
       policy.ruledTarget.endpoint !== record.binding.target.endpoint ||
       policy.ruledTarget.modelId !== record.binding.target.modelId
     ) {
@@ -626,7 +626,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
       source: { revision: request.source.revision, digest: request.source.digest },
       target,
       policyRevision: limits.revision,
-      runtime: options.compiler.runtime,
+      brain: options.compiler.brain,
       requestDigest,
       // Host authority, carried verbatim. Never defaulted: a preparation whose
       // request named no accounting ruling answers with a receipt that says so.
@@ -635,7 +635,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
         : {
           accountingPolicyRef: {
             revision: request.accountingPolicyRef.revision,
-            ruledRuntime: request.accountingPolicyRef.ruledRuntime,
+            ruledBrain: request.accountingPolicyRef.ruledBrain,
             ruledTarget: { ...request.accountingPolicyRef.ruledTarget },
             ruledResidualKeys: [...request.accountingPolicyRef.ruledResidualKeys],
           },
@@ -689,7 +689,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
         requiredToolsets: request.requiredToolsets,
         terminalProjection: request.terminalProjection,
         agentMemory: request.agentMemory,
-        runtimeIdentity: inputPreparationRuntimeIdentityString(options.compiler.runtime),
+        brainIdentity: inputPreparationBrainIdentityString(options.compiler.brain),
       });
       // Assembly owns any probes it started. Wait for their cleanup before
       // refusing, but never begin compilation after the absolute deadline.
@@ -700,7 +700,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
 
     // --- pure stage -------------------------------------------------------
     // No filesystem, environment, session, process, tool or network access
-    // happens inside this call; the runtime identity it is bound to was read
+    // happens inside this call; the brain identity it is bound to was read
     // once at compiler construction.
     let compiled;
     try {
@@ -719,7 +719,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
           options: request.selection.options,
           binding: {
             inputIdentity: `${request.source.revision}:${request.source.digest}`,
-            runtimeIdentity: inputPreparationRuntimeIdentityString(options.compiler.runtime),
+            brainIdentity: inputPreparationBrainIdentityString(options.compiler.brain),
             policyIdentity: limits.revision,
             profileRevision: grant.profileRevision,
           },
@@ -728,9 +728,9 @@ export function createInputPreparationService(options: InputPreparationServiceOp
       }, run.controller.signal);
     } catch (cause) {
       if (runAborted(run)) await cancelBeforeCounter(record.recordId, run);
-      if (cause instanceof InputPreparationRuntimeIdentityError) {
-        await markFailed(record.recordId, 'runtime_identity_unavailable');
-        throw new InputPreparationRequestError('runtime_identity_unavailable', cause.message, { cause });
+      if (cause instanceof InputPreparationBrainIdentityError) {
+        await markFailed(record.recordId, 'brain_identity_unavailable');
+        throw new InputPreparationRequestError('brain_identity_unavailable', cause.message, { cause });
       }
       // A compile refusal that names a specific broken contract — an
       // unsupported compiler version, a projection digest that does not
@@ -750,7 +750,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
     // Decided HERE — after the compile that produces the envelope, and BEFORE
     // the operator's per-artifact retention bound below — because these two
     // bounds belong to different authorities and the frame bound comes first. An
-    // envelope that cannot be handed to the runtime in one frame can never be
+    // envelope that cannot be handed to the brain in one frame can never be
     // launched, so counting it, retaining it, or charging it against a scope
     // aggregate would all be work done for an artifact nobody can consume.
     //
@@ -766,7 +766,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
           model: request.selection.model,
           binding: {
             inputIdentity: `${request.source.revision}:${request.source.digest}`,
-            runtimeIdentity: inputPreparationRuntimeIdentityString(options.compiler.runtime),
+            brainIdentity: inputPreparationBrainIdentityString(options.compiler.brain),
             policyIdentity: limits.revision,
             profileRevision: grant.profileRevision,
           },
@@ -1051,11 +1051,11 @@ export function createInputPreparationService(options: InputPreparationServiceOp
       checkActive();
       const verifiedRequest = { ...request, source };
       assertAvailable();
-      const runtime = options.compiler.runtime;
+      const brain = options.compiler.brain;
       const requestDigest = inputPreparationDigest({
         request,
         scopeId: grant.scopeId,
-        runtime,
+        brain,
         policyRevision: limits.revision,
       });
       const target: InputPreparationCounterTargetV1 = {
@@ -1197,7 +1197,7 @@ export function createInputPreparationService(options: InputPreparationServiceOp
       if (wasOpened) await store.gc(now(), true).catch(rethrowDurable);
     },
     prepare,
-    runtime: options.compiler.runtime,
+    brain: options.compiler.brain,
     async lookup(params: InputPreparationLookupParamsV1): Promise<InputPreparationReceiptV1> {
       const { record } = await locate(params);
       return toReceipt(record, now());

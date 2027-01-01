@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { resolvePiRuntimeIdentity } from '../adapters/pi/resolve-bin';
+import { resolvePiBrainIdentity } from '../adapters/pi/resolve-bin';
 
 const PROBE_PATH = fileURLToPath(new URL('./fixtures/pi-rpc-fork-live-probe.mjs', import.meta.url));
 const PI_PACKAGE_PATH = fileURLToPath(
@@ -64,7 +64,7 @@ describe('pinned official Pi RPC packaging probe', () => {
   it('serializes native toolCallId and isError as JSONL without a provider call', async () => {
     // The client manifest pins the official package by its own name at an
     // exact version; the installed manifest must be exactly that artifact.
-    const expected = resolvePiRuntimeIdentity();
+    const expected = resolvePiBrainIdentity();
     // The name anchors the pin to the official scope; the version travels
     // from the same manifest pin, so a version bump needs no edit here. The
     // installed-manifest comparison directly below is the drift check.

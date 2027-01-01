@@ -28,7 +28,7 @@ describe('19.2: audit rotation retains state-bearing lifecycle anchors', () => {
       });
       const observations = [artifact('still-running'), artifact('artifact-only')];
       const lines = [
-        JSON.stringify({ kind: 'offered', ts, taskId: 'still-running', runtime: 'pi' }),
+        JSON.stringify({ kind: 'offered', ts, taskId: 'still-running', brain: 'pi' }),
         JSON.stringify({ kind: 'started', ts, taskId: 'still-running' }),
       ];
       if (artifactPosition === 'dropped prefix') lines.push(...observations);

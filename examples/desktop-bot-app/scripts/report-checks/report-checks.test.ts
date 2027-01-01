@@ -3,9 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { attemptId } from '@byok-sdk/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { BrainOperationStartInput } from '@byok-sdk/brain';
 import { composeHost } from '../../src/host/compose.ts';
 import {
   FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
@@ -216,16 +216,16 @@ type ToolReply = { result?: { content: { text: string }[]; structuredContent?: u
 
 /**
  * A scripted engine in place of a model: it calls the Turn's real MCP servers through the daemon's launch
- * configurations, and emits each call as the canonical `tool_use` and `tool_result` events a runtime projects, so the
+ * configurations, and emits each call as the canonical `tool_use` and `tool_result` events a brain projects, so the
  * Host resolves snapshots from its observation index as it does for a real engine.
  */
 class ScriptedTurn {
-  readonly #start: RuntimeOperationStartInput;
+  readonly #start: BrainOperationStartInput;
   readonly #session: Session;
   readonly #clients = new Map<string, Awaited<ReturnType<typeof connectTestMcp>>>();
   #calls = 0;
 
-  constructor(start: RuntimeOperationStartInput, session: Session) {
+  constructor(start: BrainOperationStartInput, session: Session) {
     this.#start = start;
     this.#session = session;
   }
@@ -328,12 +328,12 @@ const SCRIPTS: ((turn: ScriptedTurn) => Promise<string>)[] = [
   },
 ];
 
-const instructionOf = (start: RuntimeOperationStartInput): string => start.kind === 'instruction' ? start.instruction : '';
+const instructionOf = (start: BrainOperationStartInput): string => start.kind === 'instruction' ? start.instruction : '';
 
 describe('the report checks on a real Host with a scripted engine', { timeout: 120_000 }, () => {
   it('runs a scenario as full Turns and records calls, refusals and reports', async () => {
     const adapter = new DesktopResultRuntime();
-    vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
+    vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
     let reportStore: HostStore | undefined;
     const host = await composeHost({
       reportExtensions: store => { reportStore = store; return financeReportExtensions(store); },
@@ -351,7 +351,7 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
 
     // Play one script per prompted Turn, in start order.
     const played = new Set<string>();
-    const prompted: RuntimeOperationStartInput[] = [];
+    const prompted: BrainOperationStartInput[] = [];
     const failures: unknown[] = [];
     const engine = setInterval(() => {
       for (const start of adapter.starts) {
@@ -379,10 +379,10 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
 
     const toolsetsRevision = await attachFixtureToolset(handlers, host.toolsets);
     const checked = await preflight(handlers, 'pi');
-    expect(checked).toMatchObject({ ok: true, runtime: { id: 'pi', present: true } });
+    expect(checked).toMatchObject({ ok: true, brain: { id: 'pi', present: true } });
     const scenario = SCENARIOS.find(({ id }) => id === 'dashboard-extension')!;
     const run: RunRecord = await runScenario({
-      handlers, daemon: host.daemon, engine: 'pi', runtime: checked.runtime!, toolsetsRevision, scenario, locale: 'zh-Hans', timeoutMs: 60_000, pollMs: 50,
+      handlers, daemon: host.daemon, engine: 'pi', brain: checked.brain!, toolsetsRevision, scenario, locale: 'zh-Hans', timeoutMs: 60_000, pollMs: 50,
       labels: { engine: 'scripted stub' }, reportReader: reportStore!,
     });
     expect(failures).toEqual([]);
@@ -474,13 +474,13 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
 
   it('validates provider and effort overrides in preflight', async () => {
     const fakeHandlers = {
-      'settings.device': async () => ({ runtimes: [{ id: 'codex', present: true, version: '0.177.3', verdict: 'allow', authPresent: true }] }),
+      'settings.device': async () => ({ brains: [{ id: 'codex', present: true, version: '0.177.3', verdict: 'allow', authPresent: true }] }),
       'board.view': async () => ({ models: [{ id: 'codex', mcpToolsets: true }] }),
       'settings.providers': async () => ({
         models: [
-          { id: 'codex:sol', runtime: 'codex', admitted: true, effort: true },
-          { id: 'claude:opus', runtime: 'claude', admitted: true, effort: true },
-          { id: 'codex:blocked', runtime: 'codex', admitted: false, effort: false },
+          { id: 'codex:sol', brain: 'codex', admitted: true, effort: true },
+          { id: 'claude:opus', brain: 'claude', admitted: true, effort: true },
+          { id: 'codex:blocked', brain: 'codex', admitted: false, effort: false },
         ],
       }),
     } as unknown as Handlers;

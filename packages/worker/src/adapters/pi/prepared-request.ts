@@ -5,21 +5,21 @@ import type {
   InputPreparationOptionsV1,
   InputPreparationResidualKeyV1,
   InputPreparationToolV1,
-} from '@byok-sdk/runtime';
-import { type PreparedRequestOptionsV1, type PreparedTranscriptV1 } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
+import { type PreparedRequestOptionsV1, type PreparedTranscriptV1 } from '@byok-sdk/brain';
 import {
   canonicalPreparedDigest,
   canonicalPreparedValue,
   sha256Hex,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { admitHostAssistantContent } from './host-history-admission.js';
 
-export { type PreparedRequestOptionsV1, type PreparedTranscriptV1 } from '@byok-sdk/runtime';
+export { type PreparedRequestOptionsV1, type PreparedTranscriptV1 } from '@byok-sdk/brain';
 export {
   canonicalPreparedDigest,
   canonicalPreparedValue,
   sha256Hex,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 /**
  * The SDK-owned prepared request compiler (A1', approved 2026-09-25).

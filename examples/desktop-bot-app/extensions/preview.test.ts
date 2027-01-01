@@ -96,7 +96,7 @@ describe('credential-free product reads', () => {
     names.push('late_entry');
     expect(traits.mcpToolset).toEqual([{
       extensionId: 'research', id: 'quote', location: 'device', protocol: 'mcp',
-      effect: 'read', custody: 'none', needs: ['runtime'], recovery: 'retry',
+      effect: 'read', custody: 'none', needs: ['brain'], recovery: 'retry',
     }]);
     expect(Object.isFrozen(traits.mcpToolset)).toBe(true);
     expect(Object.isFrozen(traits.mcpToolset[0]!.needs)).toBe(true);
@@ -122,17 +122,17 @@ describe('credential-free product reads', () => {
       extensionId: 'user-notes', id: 'search', location: 'device', protocol: 'mcp',
       custody: 'none', effect: 'read',
     } as const;
-    const userMcp: Operation = { ...userBinding, needs: ['runtime'], recovery: 'retry' };
+    const userMcp: Operation = { ...userBinding, needs: ['brain'], recovery: 'retry' };
     const userPreview = inspectOperation(userMcp, {
-      ...userBinding, source: 'user', available: true, enabled: true, environment: ['runtime'], grants: { bot: true },
+      ...userBinding, source: 'user', available: true, enabled: true, environment: ['brain'], grants: { bot: true },
     });
     expect(userPreview).toMatchObject({ dryRun: true, source: 'user', blockers: [], entries: { bot: { visible: true, ready: true } } });
     expect(inspectOperation(productRead, {
-      ...userBinding, source: 'user', available: true, enabled: true, environment: ['runtime'], grants: { bot: true },
+      ...userBinding, source: 'user', available: true, enabled: true, environment: ['brain'], grants: { bot: true },
     }).blockers).toEqual([{ reason: 'binding-mismatch', resolver: 'operator' }]);
     const { needs: _needs, recovery: _recovery, ...productBinding } = productRead;
     expect(inspectOperation(write, {
-      ...productBinding, source: 'product', available: true, enabled: true, environment: ['runtime', 'renderer', 'cli'], grants: { person: true, bot: true },
+      ...productBinding, source: 'product', available: true, enabled: true, environment: ['brain', 'renderer', 'cli'], grants: { person: true, bot: true },
     }).blockers).toEqual([{ reason: 'binding-mismatch', resolver: 'operator' }]);
   });
 });
@@ -184,7 +184,7 @@ describe('0.54 P0-0 frozen contract samples (test fixtures only)', () => {
     const { mcpToolset: [renewalsRead] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
     const { needs: _n, recovery: _r, ...renewalsBinding } = renewalsRead;
     expect(inspectOperation(renewalsRead, {
-      ...renewalsBinding, source: 'product', available: true, enabled: true, environment: ['runtime'],
+      ...renewalsBinding, source: 'product', available: true, enabled: true, environment: ['brain'],
       grants: { person: false, bot: false, routine: true },
     }).entries).toEqual({
       person: { visible: false, ready: false },
@@ -192,15 +192,15 @@ describe('0.54 P0-0 frozen contract samples (test fixtures only)', () => {
       routine: { visible: true, ready: true },
     });
     expect(inspectOperation(renewalsRead, {
-      ...renewalsBinding, source: 'product', available: true, enabled: true, environment: ['runtime'],
+      ...renewalsBinding, source: 'product', available: true, enabled: true, environment: ['brain'],
       grants: { person: true, bot: true, routine: false },
     }).entries.routine).toEqual({ visible: false, ready: false });
     expect(inspectOperation(renewalsRead, {
-      ...renewalsBinding, source: 'tenant', available: true, enabled: true, environment: ['runtime'],
+      ...renewalsBinding, source: 'tenant', available: true, enabled: true, environment: ['brain'],
       grants: { person: true, bot: false, routine: false },
     }).entries.person).toEqual({ visible: true, ready: true });
     expect(inspectOperation(renewalsRead, {
-      ...renewalsBinding, source: 'tenant', available: true, enabled: true, environment: ['runtime'],
+      ...renewalsBinding, source: 'tenant', available: true, enabled: true, environment: ['brain'],
       grants: { person: false, bot: false, routine: false },
     }).entries.person).toEqual({ visible: false, ready: false });
 

@@ -38,7 +38,7 @@ import type { DefaultModelSelectionMode, SelectionMode } from './messages-conn.j
  */
 const InstructionBlobRefSchema = z.object({ blobRef: BlobRefSchema }).strict();
 
-/** A model-specific reasoning effort reported by a runtime's catalog. */
+/** A model-specific reasoning effort reported by a brain's catalog. */
 export const ReasoningEffortSchema = z.string().min(1).max(64).regex(/^[\x21-\x7e]+$/u, 'reasoning effort must be a non-whitespace ASCII token');
 export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;
 
@@ -67,8 +67,8 @@ export type HarnessSelection = z.infer<typeof HarnessSelectionSchema>;
  * directory on the device. Unique within the harness; an absent account names
  * the harness's own default sign-in.
  */
-export const RuntimeAccountIdSchema = z.uuid();
-export type RuntimeAccountId = z.infer<typeof RuntimeAccountIdSchema>;
+export const BrainAccountIdSchema = z.uuid();
+export type BrainAccountId = z.infer<typeof BrainAccountIdSchema>;
 
 /** An offer uses device preference or explicitly names one advertised harness. */
 export const ExecutionTargetSchema = z.discriminatedUnion('lane', [
@@ -80,7 +80,7 @@ export const ExecutionTargetSchema = z.discriminatedUnion('lane', [
     effort: ReasoningEffortSchema.optional(),
     serviceTier: ServiceTierSchema.optional(),
     serviceTierFallback: z.literal('default').optional(),
-    account: RuntimeAccountIdSchema.optional(),
+    account: BrainAccountIdSchema.optional(),
   }).refine(target => target.serviceTierFallback === undefined || target.serviceTier !== undefined, {
     path: ['serviceTierFallback'], message: 'serviceTierFallback requires serviceTier',
   }),
@@ -133,7 +133,7 @@ export const RequiredSkillsSchema = z
  * How an Agent Attempt uses its Agent home. `memory-reader` runs the Attempt
  * in its own run directory, `<home>/.byok/runs/<taskId>/`, beside other
  * reader Attempts and at most one writer Attempt. The home stays an ancestor
- * of that cwd, so the runtime still finds the persona and memory. Absent means
+ * of that cwd, so the brain still finds the persona and memory. Absent means
  * a writer: the Attempt runs in the canonical home, and one home has at most
  * one writer at a time. The SDK does not make memory read-only; a reader
  * terminal reports memory changes in `agentHomeMemoryChange`. A host sends this
@@ -168,8 +168,8 @@ export const AgentMemoryCommitSchema = z.literal('on-success');
 export type AgentMemoryCommit = z.infer<typeof AgentMemoryCommitSchema>;
 
 /**
- * How a `task.offer` starts its runtime session. `resume` continues the named
- * session; `fresh` lets the selected runtime mint one after start. It is
+ * How a `task.offer` starts its brain session. `resume` continues the named
+ * session; `fresh` lets the selected brain mint one after start. It is
  * required, so an offer without a resume reference is never read as fresh.
  */
 export const SessionSelectionSchema = z.discriminatedUnion('mode', [
@@ -279,7 +279,7 @@ export const OFFER_SELECTION_RULES = ['agent_memory_selection_invalid', 'native_
 export type OfferSelectionRule = (typeof OFFER_SELECTION_RULES)[number];
 export type OfferSelectionViolation = { readonly rule: OfferSelectionRule; readonly path: readonly string[]; readonly message: string };
 
-/** Whether an offer target names Pi explicitly: the built-in Pi runtime or a Pi model lane. */
+/** Whether an offer target names Pi explicitly: the built-in Pi brain or a Pi model lane. */
 export function targetsPi(target: { readonly lane: string; readonly harnessId?: string } | undefined): boolean {
   return target?.lane === 'harness' && target.harnessId === 'pi';
 }
@@ -302,7 +302,7 @@ export function offerSelectionViolation(payload: {
   readonly requiredToolsets?: unknown;
   readonly requiredSkills?: unknown;
   readonly messageEgress?: unknown;
-  readonly target?: { readonly lane: string; readonly runtimeId?: string };
+  readonly target?: { readonly lane: string; readonly brainId?: string };
 }): OfferSelectionViolation | undefined {
   const { session, homeAccess, agentMemory, agentMemoryCommit } = payload;
   if (homeAccess === 'memory-reader' && (agentMemory === 'read-write' || agentMemory === 'read-write-if-admitted')) {

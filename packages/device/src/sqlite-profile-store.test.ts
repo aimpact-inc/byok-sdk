@@ -9,8 +9,8 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ByokKeysError } from '@byok-sdk/platform';
-import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
-import type { ModelProviderProfile } from '@byok-sdk/runtime';
+import { PI_MODEL_FIXTURE } from '../../brain/src/fixtures/pi-model-config';
+import type { ModelProviderProfile } from '@byok-sdk/brain';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { isSqliteAvailable, openSqliteDatabase } from './sqlite-support';
 
@@ -18,7 +18,7 @@ import { isSqliteAvailable, openSqliteDatabase } from './sqlite-support';
 // until later in the 22.x line — so "Node >= 22.5" alone doesn't mean the
 // module actually loads. Gate on ACTUAL availability (attempts the real
 // require — see sqlite-support.ts's isSqliteAvailable), not a version-number
-// heuristic, so this correctly skips on any runtime where node:sqlite isn't
+// heuristic, so this correctly skips on any brain where node:sqlite isn't
 // really usable (the CI Node 20 leg, or an intermediate flagged 22.x) and
 // still runs on one where it is.
 const sqliteReady = isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1';

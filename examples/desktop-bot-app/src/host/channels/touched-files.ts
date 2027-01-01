@@ -1,10 +1,10 @@
 /**
- * Which files the Bots of a topic work on, for the check for conflicts between topics. The session of the runtime tells
+ * Which files the Bots of a topic work on, for the check for conflicts between topics. The session of the brain tells
  * each use of a tool here, because the progress that the device sends to the Host leaves out short ones.
  */
 import { BotError } from '@byok-sdk/bot-collaboration';
 import { attemptId } from '@byok-sdk/kernel';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import { type BotsHost, OWNER, purposeOf } from '../bots/contract.ts';
 import type { HostStore } from '../store/store.ts';
 
@@ -114,36 +114,36 @@ function wrapPreparedSession<T extends { readonly events: AsyncIterable<unknown>
 type DriverHostLike = {
   readonly driverDescriptor?: unknown;
   readonly detect?: (signal?: AbortSignal) => Promise<unknown>;
-  readonly runtimeEnvironment?: () => Promise<unknown>;
+  readonly brainEnvironment?: () => Promise<unknown>;
   readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
   readonly listModels?: (options?: { signal?: AbortSignal }) => Promise<unknown>;
 };
 
-/** The same runtime, whose sessions also tell the files that each use of a tool names. */
-export function observeAdapterFiles(runtime: Runtime, onFiles: TaskFileRecorder): Runtime {
-  const host = runtime as Runtime & DriverHostLike;
-  const wrapped: Runtime & DriverHostLike = {
-    descriptor: () => runtime.descriptor(),
-    probe: launch => runtime.probe(launch),
+/** The same brain, whose sessions also tell the files that each use of a tool names. */
+export function observeAdapterFiles(brain: Brain, onFiles: TaskFileRecorder): Brain {
+  const host = brain as Brain & DriverHostLike;
+  const wrapped: Brain & DriverHostLike = {
+    descriptor: () => brain.descriptor(),
+    probe: launch => brain.probe(launch),
     ...(host.driverDescriptor === undefined ? {} : { driverDescriptor: host.driverDescriptor }),
-    ...(host.detect === undefined ? {} : { detect: host.detect.bind(runtime) }),
-    ...(host.runtimeEnvironment === undefined ? {} : { runtimeEnvironment: host.runtimeEnvironment.bind(runtime) }),
-    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(runtime) }),
-    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(runtime) }),
-    ...(runtime.accountStatus === undefined ? {} : { accountStatus: runtime.accountStatus.bind(runtime) }),
-    ...(runtime.accountUsage === undefined ? {} : { accountUsage: runtime.accountUsage.bind(runtime) }),
-    // Pure Runtime.Launch carries no attempt id; driver hosts supply taskId in prepare().start().
-    start: (launch, signal) => runtime.start(launch, signal),
-    ...(runtime.prepare === undefined ? {} : {
+    ...(host.detect === undefined ? {} : { detect: host.detect.bind(brain) }),
+    ...(host.brainEnvironment === undefined ? {} : { brainEnvironment: host.brainEnvironment.bind(brain) }),
+    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(brain) }),
+    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(brain) }),
+    ...(brain.accountStatus === undefined ? {} : { accountStatus: brain.accountStatus.bind(brain) }),
+    ...(brain.accountUsage === undefined ? {} : { accountUsage: brain.accountUsage.bind(brain) }),
+    // Pure Brain.Launch carries no attempt id; driver hosts supply taskId in prepare().start().
+    start: (launch, signal) => brain.start(launch, signal),
+    ...(brain.prepare === undefined ? {} : {
       async prepare(input) {
-        const prepared = await runtime.prepare!(input);
+        const prepared = await brain.prepare!(input);
         if (prepared.kind !== 'prepared') return prepared;
         const { operation } = prepared;
         return {
           ...prepared,
           operation: {
             ...(operation.acquireSessionLease === undefined ? {} : { acquireSessionLease: operation.acquireSessionLease.bind(operation) }),
-            ...(operation.resolveRuntimeLaunch === undefined ? {} : { resolveRuntimeLaunch: operation.resolveRuntimeLaunch.bind(operation) }),
+            ...(operation.resolveBrainLaunch === undefined ? {} : { resolveBrainLaunch: operation.resolveBrainLaunch.bind(operation) }),
             start: async startInput => wrapPreparedSession(await operation.start(startInput), startInput.manifest.taskId, onFiles),
           },
         };

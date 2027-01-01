@@ -1,7 +1,7 @@
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
-import { SDK_RESERVED_MCP_TOOL_NAMES } from '@byok-sdk/runtime/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
+import { SDK_RESERVED_MCP_TOOL_NAMES } from '@byok-sdk/brain/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { compareBrainSemver } from '@byok-sdk/brain/internal';
 import { codexVersionToken } from './codex-version.js';
 
 type JsonRecord = Record<string, unknown>;
@@ -15,7 +15,7 @@ const MEDIATED_TOOL_TIMEOUT_SEC = 900;
 
 export function supportsCodexMcpToolAllowlist(version: string | undefined): boolean {
   if (version === undefined) return false;
-  const order = compareRuntimeSemver(codexVersionToken(version), CODEX_MCP_TOOL_ALLOWLIST_MINIMUM);
+  const order = compareBrainSemver(codexVersionToken(version), CODEX_MCP_TOOL_ALLOWLIST_MINIMUM);
   return order !== null && order >= 0;
 }
 
@@ -30,7 +30,7 @@ export function withCodexMcpToolGrants(
   const hosts = Object.entries(hostApprovals);
   for (const [name] of hosts) {
     if (isReservedMcpServerName(name) || !taskServers.includes(name)) {
-      throw new RuntimeExecutionFailure({
+      throw new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: `codex Host MCP approval must name an injected non-reserved server: ${name}`,
       });
@@ -45,7 +45,7 @@ export function withCodexMcpToolGrants(
     const tools = grants.get(name) ?? [];
     const server = Object.hasOwn(servers, name) ? servers[name] : undefined;
     if (server === undefined) {
-      throw new RuntimeExecutionFailure({
+      throw new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: `codex thread config omitted injected MCP server: ${name}`,
       });

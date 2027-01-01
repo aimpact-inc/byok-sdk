@@ -118,7 +118,7 @@ describe('requiredToolsets on an Agent offer', () => {
     const evidence: HostEvidence = {
       extensionId: declared.extensionId, id: declared.id, location: declared.location,
       protocol: declared.protocol, custody: declared.custody, effect: declared.effect,
-      source: 'product', available: true, enabled: true, environment: ['runtime'],
+      source: 'product', available: true, enabled: true, environment: ['brain'],
       grants: { person: true },
     };
     expect(inspectOperation(declared, evidence)).toMatchObject({

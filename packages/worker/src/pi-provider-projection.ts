@@ -1,10 +1,10 @@
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
-import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/runtime';
+import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/brain';
 import { isAbsolute } from 'node:path';
 import { ByokKeysError } from '@byok-sdk/platform';
-import { modelApiUrl } from '@byok-sdk/runtime/internal';
-import { piApiOf } from '@byok-sdk/runtime/internal';
-import { PiModelConfigSchema } from '@byok-sdk/runtime';
+import { modelApiUrl } from '@byok-sdk/brain/internal';
+import { piApiOf } from '@byok-sdk/brain/internal';
+import { PiModelConfigSchema } from '@byok-sdk/brain';
 import { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
 
 /**
@@ -31,7 +31,7 @@ export const PI_AUTH_NONE_API_KEY = 'byok-sdk-auth-none';
 const PI_ANTHROPIC_MESSAGES_PATH = '/v1/messages';
 
 /**
- * The runtime entries this launcher may parent, and the ONLY two.
+ * The brain entries this launcher may parent, and the ONLY two.
  *
  * The entry is not a hint about which flags happen to be present: it selects
  * which delegated-argv grammar below is applied, and the two grammars admit
@@ -40,8 +40,8 @@ const PI_ANTHROPIC_MESSAGES_PATH = '/v1/messages';
  * defaulted — a client/keys version skew then fails closed instead of
  * silently launching a prepared host under the rpc grammar.
  */
-export const PI_LAUNCHER_RUNTIME_ENTRIES = ['pi-rpc', 'pi-prepared', 'pi-durable'] as const;
-export type PiLauncherRuntimeEntry = (typeof PI_LAUNCHER_RUNTIME_ENTRIES)[number];
+export const PI_LAUNCHER_BRAIN_ENTRIES = ['pi-rpc', 'pi-prepared', 'pi-durable'] as const;
+export type PiLauncherBrainEntry = (typeof PI_LAUNCHER_BRAIN_ENTRIES)[number];
 
 /** The declared Pi identity, or a profile namespace disjoint from Pi built-ins. */
 export function piProjectionProviderId(profile: ModelProviderProfile): string {
@@ -59,7 +59,7 @@ export function piProjectionProviderId(profile: ModelProviderProfile): string {
  */
 export function buildPiProviderProjection(
   profile: ModelProviderProfile,
-  runtimeEntry: PiLauncherRuntimeEntry,
+  brainEntry: PiLauncherBrainEntry,
   modelId = profile.model,
   requiredCapabilities: readonly ProviderModelCapability[] = [],
 ): object {
@@ -83,7 +83,7 @@ export function buildPiProviderProjection(
       [projectedProviderId]: {
         baseUrl: profile.adapter === 'anthropic' ? piAnthropicBaseUrl(profile) : profile.base_url,
         api,
-        apiKey: piApiKey(profile, runtimeEntry),
+        apiKey: piApiKey(profile, brainEntry),
         ...(profile.auth_mode === 'bearer' ? { authHeader: true } : {}),
         models: [
           {
@@ -137,14 +137,14 @@ const PI_IPC_KEY_MARKERS = Object.freeze({ 'pi-rpc': 'byok:rpc-ipc', 'pi-durable
  * the prepared host and the durable worker both require a launcher-delivered
  * credential, so a keyless profile fails here, before a child exists.
  */
-function piApiKey(profile: ModelProviderProfile, runtimeEntry: PiLauncherRuntimeEntry): string {
+function piApiKey(profile: ModelProviderProfile, brainEntry: PiLauncherBrainEntry): string {
   if (profile.auth_mode !== 'none') {
-    return runtimeEntry === 'pi-prepared' ? `$${PI_PROJECTED_KEY_ENV}` : PI_IPC_KEY_MARKERS[runtimeEntry];
+    return brainEntry === 'pi-prepared' ? `$${PI_PROJECTED_KEY_ENV}` : PI_IPC_KEY_MARKERS[brainEntry];
   }
-  if (runtimeEntry !== 'pi-rpc') {
+  if (brainEntry !== 'pi-rpc') {
     throw new ByokKeysError(
       'PROVIDER_PROFILE_INVALID',
-      `${profile.profile_ref} declares auth_mode "none"; the ${runtimeEntry} runtime entry requires a provider credential`,
+      `${profile.profile_ref} declares auth_mode "none"; the ${brainEntry} brain entry requires a provider credential`,
     );
   }
   return PI_AUTH_NONE_API_KEY;

@@ -2,8 +2,8 @@ import { constants as fsConstants, promises as fs } from 'node:fs';
 import net from 'node:net';
 import {
   CONTROL_PROTOCOL_VERSION,
-  RUNTIMES_MODELS_METHOD,
-  RUNTIMES_USAGE_METHOD,
+  BRAINS_MODELS_METHOD,
+  BRAINS_USAGE_METHOD,
   ControlError,
   HANDSHAKE_TIMEOUT_MS,
   NdjsonLineReader,
@@ -19,8 +19,8 @@ import {
   timingSafeEqualHex,
 } from './control-protocol.js';
 import { sameContent } from '@byok-sdk/platform/internal';
-import { RUNTIME_READ_TIMEOUT_MS } from '@byok-sdk/runtime/internal';
-import type { RuntimeAccountUsage, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import { BRAIN_READ_TIMEOUT_MS } from '@byok-sdk/brain/internal';
+import type { BrainAccountUsage, BrainModelCatalog } from '@byok-sdk/brain';
 
 /**
  * M4 Phase 2: the CLI-side half of the control socket — connects, performs
@@ -56,12 +56,12 @@ export interface ControlClient {
   close(): void;
 }
 
-export function requestRuntimeModels(client: ControlClient, runtimeId: string, refresh?: boolean): Promise<RuntimeModelCatalog> {
-  return client.request(RUNTIMES_MODELS_METHOD, { runtimeId, refresh });
+export function requestBrainModels(client: ControlClient, brainId: string, refresh?: boolean): Promise<BrainModelCatalog> {
+  return client.request(BRAINS_MODELS_METHOD, { brainId, refresh });
 }
 
-export function requestRuntimeUsage(client: ControlClient, runtimeId: string, accountId?: string): Promise<RuntimeAccountUsage> {
-  return client.request(RUNTIMES_USAGE_METHOD, { runtimeId, ...(accountId === undefined ? {} : { accountId }) });
+export function requestBrainUsage(client: ControlClient, brainId: string, accountId?: string): Promise<BrainAccountUsage> {
+  return client.request(BRAINS_USAGE_METHOD, { brainId, ...(accountId === undefined ? {} : { accountId }) });
 }
 
 export type ConnectControlResult = { ok: true; client: ControlClient } | { ok: false; reason: string };
@@ -345,7 +345,7 @@ function createControlClient(socket: net.Socket, reader: NdjsonLineReader, opts:
     async request<T>(method: string, params?: unknown): Promise<T> {
       if (closed) throw new Error('control connection is closed');
       const { promise } = send(method, params);
-      const defaultTimeout = method === RUNTIMES_MODELS_METHOD || method === RUNTIMES_USAGE_METHOD ? RUNTIME_READ_TIMEOUT_MS + 1_000 : 10_000;
+      const defaultTimeout = method === BRAINS_MODELS_METHOD || method === BRAINS_USAGE_METHOD ? BRAIN_READ_TIMEOUT_MS + 1_000 : 10_000;
       const result = await withTimeout(promise, opts.requestTimeoutMs ?? defaultTimeout, `control request "${method}" timed out`);
       return result as T;
     },

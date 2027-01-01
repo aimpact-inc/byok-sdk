@@ -17,8 +17,8 @@ import { cancelledBeforeClaimReason, createDeviceOffer, type HostOfferContext } 
 import { deleteHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
 import type { OfferAdmissionTiming } from './offer-admission-timing.js';
 import { admitOfferLimits, declineSealedOffer, declineStrict, offerAlreadyHandled, reserveOfferHome } from './offer-admission.js';
-import { claimOffer, sealOfferManifest, startOfferRuntime } from './offer-launch.js';
-import { prepareOfferRuntime } from './offer-runtime.js';
+import { claimOffer, sealOfferManifest, startOfferBrain } from './offer-launch.js';
+import { prepareOfferBrain } from './offer-runtime.js';
 import { bindOfferWorkspace } from './offer-workspace.js';
 import {
   errorMessage,
@@ -41,7 +41,7 @@ export interface OfferHeld {
 }
 export type OfferRequest = NonNullable<ReturnType<typeof readOfferRequest>>;
 export type OfferLimits = NonNullable<ReturnType<typeof admitOfferLimits>>;
-export type OfferRuntime = NonNullable<Awaited<ReturnType<typeof prepareOfferRuntime>>>;
+export type OfferBrain = NonNullable<Awaited<ReturnType<typeof prepareOfferBrain>>>;
 export type OfferWorkspace = NonNullable<Awaited<ReturnType<typeof bindOfferWorkspace>>>;
 export type OfferManifest = NonNullable<Awaited<ReturnType<typeof sealOfferManifest>>>;
 export type OfferClaim = NonNullable<Awaited<ReturnType<typeof claimOffer>>>;
@@ -106,9 +106,9 @@ async function executeOffer(
       stage: 'receive',
       sendDecline: hostDeclineSender(ctx, taskId, admission),
     });
-    const decline = ({ reason, retryable, code, runtimeUnavailable }: OfferDecline): void => {
+    const decline = ({ reason, retryable, code, brainUnavailable }: OfferDecline): void => {
       const run = async (): Promise<void> => {
-        host.setRuntimeUnavailable(taskId, runtimeUnavailable);
+        host.setBrainUnavailable(taskId, brainUnavailable);
         host.setDeclineCode(taskId, code);
         try {
           await host.dispatch(
@@ -117,7 +117,7 @@ async function executeOffer(
             { ...(code === undefined ? {} : { declineCode: code }) },
           );
         } finally {
-          host.setRuntimeUnavailable(taskId, undefined);
+          host.setBrainUnavailable(taskId, undefined);
           host.setDeclineCode(taskId, undefined);
         }
       };
@@ -198,10 +198,10 @@ async function executeOffer(
     const blobAbort = new AbortController();
   blobAbort.signal.addEventListener('abort', () => expectHomeRelease(ctx, taskId, true), { once: true });
   const startupDeadline = Date.now() + (ctx.deps.startupTimeoutMs ?? 30_000);
-  const startupTimer = setTimeout(() => blobAbort.abort(new Error('runtime startup deadline exceeded during admission/start')),
+  const startupTimer = setTimeout(() => blobAbort.abort(new Error('brain startup deadline exceeded during admission/start')),
     ctx.deps.startupTimeoutMs ?? 30_000);
   startupTimer.unref?.();
-  const admissionWithdrawn = (deadlineDecline: OfferDecline = { reason: 'runtime startup deadline exceeded', retryable: true }): boolean => {
+  const admissionWithdrawn = (deadlineDecline: OfferDecline = { reason: 'brain startup deadline exceeded', retryable: true }): boolean => {
     if (!blobAbort.signal.aborted) return false;
     const current = host.current(taskId);
     if (current === undefined || current.phase.phase === 'ending' || current.phase.phase === 'ended') return true;
@@ -260,8 +260,8 @@ async function executeOffer(
     if (offerLimits === undefined) return;
     const { requiredToolsets, resolvedMcp, requiredSkills, resolvedSkills, localOptions } = offerLimits;
 
-    stage('runtime');
-    const runtime = await prepareOfferRuntime(ctx, phase, {
+    stage('brain');
+    const brain = await prepareOfferBrain(ctx, phase, {
       acquireScratch: async () => {
         const scratch = await ctx.deps.scratchRoot.create();
         executionScratch = scratch;
@@ -270,14 +270,14 @@ async function executeOffer(
       payload, agentRef, preparation, preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp, messageRequirement, resultContract,
       readerAttempt, requiredToolsets, resolvedMcp, resolvedSkills, localOptions, blobAbort,
     });
-    if (runtime === undefined) return;
-    const { scratch, offered, pick, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, prepared, projectedSkills, projectedSkillsRoot } = runtime;
-    let taskMcpServers = runtime.taskMcpServers;
+    if (brain === undefined) return;
+    const { scratch, offered, pick, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, prepared, projectedSkills, projectedSkillsRoot } = brain;
+    let taskMcpServers = brain.taskMcpServers;
 
     stage('workspace');
     const workspace = await bindOfferWorkspace(ctx, phase, held, {
-      agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, prepared, resourceFolders: runtime.resourceFolders, messageRequirement, resultContract,
-      disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
+      agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, prepared, resourceFolders: brain.resourceFolders, messageRequirement, resultContract,
+      disableNativeWriteTools: brain.disableNativeWriteTools, withoutAsking: brain.withoutAsking,
     });
     if (workspace === undefined) return;
     const { agentBinding, sessionLease, workspaceDir, appliedAgentHomeProjection, readerMemoryBaseline } = workspace;
@@ -286,10 +286,10 @@ async function executeOffer(
     const sealed = await sealOfferManifest(ctx, phase, {
       agentBinding, agentRef, agentMemory, preparation, preparedMemorySelected, readerAttempt, sessionRef, env, mcpEnv,
       mcpToolsetTools, offered, pick, prepared, scratch, requiredToolsets, resolvedMcp, requiredSkills, projectedSkills, projectedSkillsRoot, workspaceDir, blobAbort,
-      preparationLane, terminalProjection, disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
+      preparationLane, terminalProjection, disableNativeWriteTools: brain.disableNativeWriteTools, withoutAsking: brain.withoutAsking,
     });
     if (sealed === undefined) return;
-    const { runtimeLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization } = sealed;
+    const { brainLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization } = sealed;
 
     if (host.current(taskId)?.phase.phase !== 'received') return;
 
@@ -302,16 +302,16 @@ async function executeOffer(
     ({ taskMcpServers } = claimed);
 
     stage('start');
-    await startOfferRuntime(ctx, phase, held, {
+    await startOfferBrain(ctx, phase, held, {
       agentBinding, sessionLease, ordinaryMemoryMode, ordinaryMemoryMcp, readerAttempt, sessionRef, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, pick, prepared, scratch, manifest,
-      preparedLaunch, runtimeLaunch, resolvedInstruction, images, taskMcpServers, cancelBarrier, blobAbort, startupDeadline, toolAuthorization,
-      disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking, mediatedMcpServers: runtime.mediatedMcpServers,
-      bindMcpPermissionContext: runtime.bindMcpPermissionContext, resourceFolders: workspace.resourceFolders,
+      preparedLaunch, brainLaunch, resolvedInstruction, images, taskMcpServers, cancelBarrier, blobAbort, startupDeadline, toolAuthorization,
+      disableNativeWriteTools: brain.disableNativeWriteTools, withoutAsking: brain.withoutAsking, mediatedMcpServers: brain.mediatedMcpServers,
+      bindMcpPermissionContext: brain.bindMcpPermissionContext, resourceFolders: workspace.resourceFolders,
       nativeArtifacts: localOptions.nativeArtifacts,
       projectedSkills: sealed.projectedSkills, projectedSkillsRoot: sealed.projectedSkillsRoot, scopedReader: sealed.scopedReader,
     }, {
       agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation, toolAuthorization,
-      workspaceDir, runtimeCwd: workspace.runtimeCwd, handoffWithoutAsking: workspace.handoffWithoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resultContract, resolvedMcp,
+      workspaceDir, brainCwd: workspace.brainCwd, handoffWithoutAsking: workspace.handoffWithoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resultContract, resolvedMcp,
     });
   } finally {
     clearTimeout(startupTimer);

@@ -1,15 +1,15 @@
-import type { RuntimeCapabilities as ProtocolRuntimeCapabilities } from '@byok-sdk/wire';
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
+import type { BrainCapabilities as ProtocolBrainCapabilities } from '@byok-sdk/wire';
+import type { BrainCapabilities } from '@byok-sdk/brain';
 
 /**
- * Maps a frozen `RuntimeAdapterDescriptor`'s internal `capabilities` value
- * (`../types.ts`'s `RuntimeCapabilities`) onto the
- * wire's `RuntimeCapabilities` shape (`@byok-sdk/protocol` — the same field names,
+ * Maps a frozen `BrainAdapterDescriptor`'s internal `capabilities` value
+ * (`../types.ts`'s `BrainCapabilities`) onto the
+ * wire's `BrainCapabilities` shape (`@byok-sdk/protocol` — the same field names,
  * but all-optional).
  *
  * Every field, `approvalInteractive` included, is a pure passthrough of the
  * adapter's own self-report: the adapter is the single source of truth for
- * what its runtime can do, and this function does no interpretation of its
+ * what its brain can do, and this function does no interpretation of its
  * own. All bundled adapters currently report approvalInteractive: false;
  * third-party adapters remain responsible for their own support declaration.
  *
@@ -20,7 +20,7 @@ import type { RuntimeCapabilities } from '@byok-sdk/runtime';
  * a cycle. A leaf module with no local imports beyond `../types` is the one
  * place both can reach.
  */
-export function toRuntimeInfoCapabilities(caps: RuntimeCapabilities): ProtocolRuntimeCapabilities {
+export function toBrainInfoCapabilities(caps: BrainCapabilities): ProtocolBrainCapabilities {
   return {
     steer: caps.steer,
     resume: caps.resume,

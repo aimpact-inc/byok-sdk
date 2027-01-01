@@ -58,7 +58,7 @@ export const DEFAULT_LIMITS: Limits = Object.freeze({ ms: 2 * 60 * 60 * 1000, to
 
 /** What a run used. The Host reports it only for a run that worked. */
 export interface Usage {
-  /** `null` when the runtime does not measure it. The time since the device took the run counts then. */
+  /** `null` when the brain does not measure it. The time since the device took the run counts then. */
   readonly ms: number | null;
   readonly tokens: number;
 }

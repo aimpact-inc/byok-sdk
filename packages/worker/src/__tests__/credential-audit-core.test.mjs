@@ -45,7 +45,7 @@ describe('credential audit trace parser', () => {
     );
 
     expect(evidence.canonicalOpens).toHaveLength(1);
-    expect(evidence.canonicalOpens[0]).toMatchObject({ runtime: 'claude', pid: 321, role: 'fixture:claude' });
+    expect(evidence.canonicalOpens[0]).toMatchObject({ brain: 'claude', pid: 321, role: 'fixture:claude' });
     expect(evidence.processes[0].roles).toEqual(['detect:claude', 'fixture:claude']);
   });
 
@@ -73,7 +73,7 @@ describe('credential audit trace parser', () => {
       [{ name: 'trace.32', text: `open(\"${directory}\", O_RDONLY|O_DIRECTORY) = 3\ndup(3) = 4\nclose(3) = 0\nopenat(4, \"byok-sdk-audit-canary\", O_RDONLY) = 5\n` }],
       paths,
     );
-    expect(evidence.canonicalOpens).toMatchObject([{ runtime: 'codex', syscall: 'openat' }]);
+    expect(evidence.canonicalOpens).toMatchObject([{ brain: 'codex', syscall: 'openat' }]);
     expect(evidence.unresolvedPaths).toEqual([]);
   });
 
@@ -87,7 +87,7 @@ describe('credential audit trace parser', () => {
     expect(positiveControlVerdict(evidence, paths).pass).toBe(false);
   });
 
-  it('requires every runtime canary for a positive control', () => {
+  it('requires every brain canary for a positive control', () => {
     const evidence = normalizeTraceEvidence(
       [
         {
@@ -110,7 +110,7 @@ describe('credential audit trace parser', () => {
     );
     expect(positiveControlVerdict(evidence, paths)).toMatchObject({
       pass: false,
-      missingRuntimes: ['agy', 'codex', 'pi'],
+      missingBrains: ['agy', 'codex', 'pi'],
     });
   });
 

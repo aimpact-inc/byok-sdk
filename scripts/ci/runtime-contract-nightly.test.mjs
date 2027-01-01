@@ -81,11 +81,11 @@ test('retains per-leg evidence on success and failure', () => {
 });
 
 test('every whole-runtime skip is explicit and names the bundled Pi pin', () => {
-  const skippers = RUNTIMES.filter((runtime) => contractFile(runtime).includes('skipRuntimeContract('));
+  const skippers = RUNTIMES.filter((runtime) => contractFile(runtime).includes('skipBrainContract('));
   assert.deepEqual(skippers, ['pi'], 'only the bundled runtime may skip the latest run');
-  assert.match(contractFile('pi'), /skipRuntimeContract\([\s\S]*?byok\.piRuntimePin/u);
+  assert.match(contractFile('pi'), /skipBrainContract\([\s\S]*?byok\.piBrainPin/u);
   for (const runtime of RUNTIMES) {
-    assert.match(contractFile(runtime), /defineRuntimeContract\(/u, `${runtime} registers the contract cases`);
+    assert.match(contractFile(runtime), /defineBrainContract\(/u, `${runtime} registers the contract cases`);
     assert.doesNotMatch(contractFile(runtime), /\b(?:describe|it)\.skip\(/u, `${runtime} skips through the reasoned plan, not directly`);
   }
 });

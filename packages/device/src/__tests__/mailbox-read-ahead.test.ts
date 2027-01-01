@@ -64,11 +64,11 @@ it('real pageLimit=2 reaches approve/cancel behind an unfinished offer without a
 
 it('R5/R6: real paginated cancel retires never-returning prepare and permits same-home reuse', async () => {
   const { createDaemonWithAdapters } = await import('../daemon/create-daemon');
-  const { StubRuntimeAdapter } = await import('../../../worker/src/__tests__/fixtures/stub-adapter');
+  const { StubBrainAdapter } = await import('../../../worker/src/__tests__/fixtures/stub-adapter');
   const cloud = await startRealCloud({ productId: 'read-ahead', eventsPageLimit: 2, longPollHoldMs: 20, rereadMs: 5 });
   cleanup.push(() => cloud.close());
   const root = await mkdtemp(path.join(os.tmpdir(), 'byok-read-ahead-')); cleanup.push(() => rm(root, { recursive: true, force: true }));
-  const adapter = new StubRuntimeAdapter('acme-harness');
+  const adapter = new StubBrainAdapter('acme-harness');
   const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },  productId: 'read-ahead', productName: 'Read ahead',
     localAgentRelease: { version: '0.0.0-test' }, serverUrl: cloud.url, storeDir: root,
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },

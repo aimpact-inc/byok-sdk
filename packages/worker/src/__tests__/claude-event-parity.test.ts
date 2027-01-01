@@ -53,7 +53,7 @@ async function observe(parity: ParityCase): Promise<Observed[][]> {
   Object.assign(process.env, parity.env);
   let session: DriverSession | undefined;
   try {
-    const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] } });
+    const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), brainEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] } });
     session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'say hi' }, { workspaceDir, env: process.env });
     const turns = [await turn(session, workspaceDir)];
     for (let index = 1; index < parity.turns; index += 1) {

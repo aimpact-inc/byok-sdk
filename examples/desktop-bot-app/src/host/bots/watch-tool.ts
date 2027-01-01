@@ -2,7 +2,7 @@
  * The tool with which a Bot looks at its watches: what the Host and its MCP child have to agree on. It is not in
  * `watch/`, because a product can leave that folder out, and the rest of the Host has to build without it.
  */
-import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
+import type { HostReservedToolsetConfig } from '@byok-sdk/brain';
 
 /** The audience of the task assertion that the child asks for. */
 export const WATCH_TOOLSET_AUDIENCE = 'byok-desktop-watch' as const;

@@ -12,17 +12,17 @@ import {
   type OpenedDevice,
   openDevice,
 } from '@byok-sdk/device';
-import { InMemoryKeyStore, RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { InMemoryKeyStore, BrainDisposalFailure } from '@byok-sdk/platform';
 import {
   OpenError,
   type Descriptor,
-  type Runtime,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeOperationStartInput,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
-import { buildRuntimeEnvironment, createRuntimes } from '@byok-sdk/worker';
+  type Brain,
+  type BrainAdapterPrepareResult,
+  type BrainOperationStartInput,
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import { stubBrainDescriptor } from '@byok-sdk/brain/testing';
+import { buildBrainEnvironment, createBrains } from '@byok-sdk/worker';
 import { EGRESS, PRODUCT_ID } from './product';
 
 /** What a device tells whoever drives it. A task is an attempt of a run, and nothing here holds its content. */
@@ -32,8 +32,8 @@ export type DeviceEvent =
   | { readonly type: 'finished'; readonly taskId: string }
   | { readonly type: 'error'; readonly taskId?: string; readonly message: string };
 
-/** `real` starts the runtimes that are installed on this computer. `stub` runs no model, and its driver ends each task. */
-export type RuntimeMode = 'stub' | 'real';
+/** `real` starts the brains that are installed on this computer. `stub` runs no model, and its driver ends each task. */
+export type BrainMode = 'stub' | 'real';
 
 /** How long the device has to connect after it has paired. */
 const READY_MS = 30_000;
@@ -48,7 +48,7 @@ export function deviceConfig(serverUrl: string, root: string, macosKeychainPath?
     storeDir: path.join(root, 'sdk'),
     agentHome: {
       hostStorageRoot: path.join(root, 'homes'),
-      // The Host sends who the Bot is before its first turn. Every runtime reads this file at the start of a session.
+      // The Host sends who the Bot is before its first turn. Every brain reads this file at the start of a session.
       projection: Object.freeze({
         async apply({ projection, writeHomeFile }: { readonly projection: unknown; readonly writeHomeFile: (name: string, content: string | Uint8Array) => Promise<void> }) {
           const { persona } = projection as { readonly persona?: unknown };
@@ -62,39 +62,39 @@ export function deviceConfig(serverUrl: string, root: string, macosKeychainPath?
   };
 }
 
-/** The runtime, which also tells when a session of it has started. */
-function reportStarts(runtime: Runtime, send: (event: DeviceEvent) => void): Runtime {
-  const host = runtime as Runtime & {
+/** The brain, which also tells when a session of it has started. */
+function reportStarts(brain: Brain, send: (event: DeviceEvent) => void): Brain {
+  const host = brain as Brain & {
     readonly driverDescriptor?: unknown;
     readonly detect?: (signal?: AbortSignal) => Promise<unknown>;
-    readonly runtimeEnvironment?: () => Promise<unknown>;
+    readonly brainEnvironment?: () => Promise<unknown>;
     readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
     readonly listModels?: (options?: { signal?: AbortSignal }) => Promise<unknown>;
-    readonly accountUsage?: Runtime['accountUsage'];
+    readonly accountUsage?: Brain['accountUsage'];
   };
-  const wrapped: Runtime & typeof host = {
-    descriptor: () => runtime.descriptor(),
-    probe: launch => runtime.probe(launch),
+  const wrapped: Brain & typeof host = {
+    descriptor: () => brain.descriptor(),
+    probe: launch => brain.probe(launch),
     ...(host.driverDescriptor === undefined ? {} : { driverDescriptor: host.driverDescriptor }),
-    ...(host.detect === undefined ? {} : { detect: host.detect.bind(runtime) }),
-    ...(host.runtimeEnvironment === undefined ? {} : { runtimeEnvironment: host.runtimeEnvironment.bind(runtime) }),
-    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(runtime) }),
-    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(runtime) }),
-    ...(runtime.accountStatus === undefined ? {} : { accountStatus: runtime.accountStatus.bind(runtime) }),
-    ...(runtime.accountUsage === undefined ? {} : { accountUsage: runtime.accountUsage.bind(runtime) }),
+    ...(host.detect === undefined ? {} : { detect: host.detect.bind(brain) }),
+    ...(host.brainEnvironment === undefined ? {} : { brainEnvironment: host.brainEnvironment.bind(brain) }),
+    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(brain) }),
+    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(brain) }),
+    ...(brain.accountStatus === undefined ? {} : { accountStatus: brain.accountStatus.bind(brain) }),
+    ...(brain.accountUsage === undefined ? {} : { accountUsage: brain.accountUsage.bind(brain) }),
     async start(launch, signal) {
-      return runtime.start(launch, signal);
+      return brain.start(launch, signal);
     },
-    ...(runtime.prepare === undefined ? {} : {
+    ...(brain.prepare === undefined ? {} : {
       async prepare(input) {
-        const result = await runtime.prepare!(input);
+        const result = await brain.prepare!(input);
         if (result.kind === 'reject') return result;
         const { operation } = result;
         return {
           kind: 'prepared',
           operation: {
             ...(operation.acquireSessionLease === undefined ? {} : { acquireSessionLease: operation.acquireSessionLease.bind(operation) }),
-            ...(operation.resolveRuntimeLaunch === undefined ? {} : { resolveRuntimeLaunch: operation.resolveRuntimeLaunch.bind(operation) }),
+            ...(operation.resolveBrainLaunch === undefined ? {} : { resolveBrainLaunch: operation.resolveBrainLaunch.bind(operation) }),
             async start(start) {
               const session = await operation.start(start);
               send({ type: 'started', taskId: start.manifest.taskId, agentId: start.manifest.agentRef?.agentId ?? '' });
@@ -108,13 +108,13 @@ function reportStarts(runtime: Runtime, send: (event: DeviceEvent) => void): Run
   return wrapped;
 }
 
-type DriverSession = Awaited<ReturnType<Extract<RuntimeAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
+type DriverSession = Awaited<ReturnType<Extract<BrainAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
 type DriverEvent = DriverSession['events'] extends AsyncIterable<infer E> ? E : never;
 
 const STUB_CLOSE_MS = 1_000;
 
 async function callStubSubmitResult(
-  { mcpServers }: RuntimeOperationStartInput,
+  { mcpServers }: BrainOperationStartInput,
   result: unknown,
   signal: AbortSignal,
 ): Promise<void> {
@@ -165,9 +165,9 @@ class WorkerStubSession {
   #wake = (): void => {};
   #closePromise: Promise<void> | null = null;
 
-  constructor(private readonly input: RuntimeOperationStartInput, sessionRef: string = randomUUID()) {
+  constructor(private readonly input: BrainOperationStartInput, sessionRef: string = randomUUID()) {
     this.sessionRef = sessionRef;
-    this.workspaceDir = input.manifest.cwd ?? input.scratch.runtimeDir;
+    this.workspaceDir = input.manifest.cwd ?? input.scratch.brainDir;
   }
 
   emit(event: DriverEvent): void {
@@ -207,7 +207,7 @@ class WorkerStubSession {
       Promise.all([...this.#finishing]).then(() => {}),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
-          () => reject(new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'result helper did not close' })),
+          () => reject(new BrainDisposalFailure({ stage: 'quiescence', reason: 'result helper did not close' })),
           STUB_CLOSE_MS,
         );
       }),
@@ -242,8 +242,8 @@ class WorkerStubSession {
   }
 }
 
-function stubDriverHost(sessionsByTask: Map<string, WorkerStubSession>): Runtime {
-  const driverDescriptor = freezeRuntimeAdapterDescriptor(stubRuntimeDescriptor);
+function stubDriverHost(sessionsByTask: Map<string, WorkerStubSession>): Brain {
+  const driverDescriptor = freezeBrainAdapterDescriptor(stubBrainDescriptor);
   const flat: Descriptor = Object.freeze({
     id: driverDescriptor.id,
     steer: Boolean(driverDescriptor.capabilities.steer),
@@ -270,7 +270,7 @@ function stubDriverHost(sessionsByTask: Map<string, WorkerStubSession>): Runtime
     start: async () => { throw OpenError.unsupported('direct_start'); },
     driverDescriptor,
     detect: async () => ({ kind: 'available', version: '0.0.0' }),
-    runtimeEnvironment: () => buildRuntimeEnvironment({ base: 'allowlist' }),
+    brainEnvironment: () => buildBrainEnvironment({ base: 'allowlist' }),
     async prepare(input) {
       const resumeRef = input.offer.sessionRef;
       return {
@@ -284,14 +284,14 @@ function stubDriverHost(sessionsByTask: Map<string, WorkerStubSession>): Runtime
         },
       };
     },
-  } as Runtime;
+  } as Brain;
 }
 
 /** `overrides` are for tests. Without them, the SDK keeps the key of the device in the store of the operating system. */
-export function createDeviceSession(config: DeviceEngineOptions, runtime: RuntimeMode, send: (event: DeviceEvent) => void, overrides: DeviceEngineOverrides = {}) {
-  const isStub = runtime === 'stub';
+export function createDeviceSession(config: DeviceEngineOptions, brain: BrainMode, send: (event: DeviceEvent) => void, overrides: DeviceEngineOverrides = {}) {
+  const isStub = brain === 'stub';
   const stubSessions = new Map<string, WorkerStubSession>();
-  const runtimes = (isStub ? [stubDriverHost(stubSessions)] : createRuntimes({})).map(entry => reportStarts(entry, send));
+  const brains = (isStub ? [stubDriverHost(stubSessions)] : createBrains({})).map(entry => reportStarts(entry, send));
   const lifetime = new AbortController();
   const listeners = new Set<(event: DaemonEvent) => void>();
   let opened: OpenedDevice | undefined;
@@ -308,7 +308,7 @@ export function createDeviceSession(config: DeviceEngineOptions, runtime: Runtim
     opened = await openDevice({
       rootPath: storeDir,
       settings: { productId: config.productId, deviceName: config.deviceName ?? PRODUCT_ID, serverUrl: config.serverUrl },
-      runtimes: runtimes.map(entry => ({ runtime: entry })),
+      brains: brains.map(entry => ({ brain: entry })),
       providerSecrets: new InMemoryKeyStore(),
       engine: config,
       engineOverrides: overrides,
@@ -318,7 +318,7 @@ export function createDeviceSession(config: DeviceEngineOptions, runtime: Runtim
       // The stub tells of its end itself, see `finish`.
       if (isStub) return;
       if (event.kind === 'completed') send({ type: 'finished', taskId: event.taskId });
-      if (event.kind === 'failed' || event.kind === 'cancelled') send({ type: 'error', taskId: event.taskId, message: 'runtime task did not complete' });
+      if (event.kind === 'failed' || event.kind === 'cancelled') send({ type: 'error', taskId: event.taskId, message: 'brain task did not complete' });
     });
     return opened;
   }
@@ -345,9 +345,9 @@ export function createDeviceSession(config: DeviceEngineOptions, runtime: Runtim
     },
     /** Ends a session of the stub with this result, after it sent the artifact. */
     async finish(taskId: string, document: unknown, artifact?: { readonly name: string; readonly content: string }): Promise<void> {
-      if (!isStub) throw new Error('finish is only available with the stub runtime');
+      if (!isStub) throw new Error('finish is only available with the stub brain');
       const session = stubSessions.get(taskId);
-      if (!session) throw new Error(`no runtime session for ${taskId}`);
+      if (!session) throw new Error(`no brain session for ${taskId}`);
       if (artifact !== undefined) {
         await writeFile(path.join(session.workspaceDir, artifact.name), artifact.content);
         session.emit({ type: 'artifact', name: artifact.name, contentType: 'text/plain' });

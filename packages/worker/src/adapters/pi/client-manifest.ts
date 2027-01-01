@@ -25,6 +25,6 @@ export function clientPackageRoot(): string {
 }
 
 /** Build-checked projection of the manifest dependency alias, never a new author. */
-export function readClientPiRuntimePin(): string | undefined {
-  return byok.piRuntimePin;
+export function readClientPiBrainPin(): string | undefined {
+  return byok.piBrainPin;
 }

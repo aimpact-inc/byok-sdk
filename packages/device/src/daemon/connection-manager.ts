@@ -9,7 +9,7 @@ import {
   MAX_MESSAGES,
   type OutboundRefusalReason,
   ProtocolNegotiationError,
-  type RuntimeUnavailableEntry,
+  type BrainUnavailableEntry,
   type ToolsetId,
   VERSION,
   createEnvelope,
@@ -69,7 +69,7 @@ export interface AcceptedHelloSnapshot {
 function createConnectionHelloEnvelope(
   opts: Pick<
     ConnectionManagerOptions,
-    'deviceId' | 'productId' | 'capabilities' | 'clientVersion' | 'harnesses' | 'runtimeUnavailable' | 'getConfiguredToolsets'
+    'deviceId' | 'productId' | 'capabilities' | 'clientVersion' | 'harnesses' | 'brainUnavailable' | 'getConfiguredToolsets'
   >,
   getCursor: () => number | undefined,
 ): Extract<Envelope, { type: 'conn.hello' }> {
@@ -81,7 +81,7 @@ function createConnectionHelloEnvelope(
     productId: opts.productId,
     clientVersion: opts.clientVersion,
     harnesses: opts.harnesses,
-    runtimeUnavailable: opts.runtimeUnavailable === undefined ? undefined : [...opts.runtimeUnavailable],
+    brainUnavailable: opts.brainUnavailable === undefined ? undefined : [...opts.brainUnavailable],
     configuredToolsets: configuredToolsets === undefined ? undefined : [...configuredToolsets],
     cursor: getCursor(),
   });
@@ -98,7 +98,7 @@ export interface ConnectionManagerOptions {
   clientVersion?: string;
   harnesses: HarnessInfo[];
   /** Strip-safe non-available projection from the same start snapshot (#1103 B2b). */
-  runtimeUnavailable?: readonly RuntimeUnavailableEntry[];
+  brainUnavailable?: readonly BrainUnavailableEntry[];
   /** Reads current sorted logical IDs from the validated local registry for every `conn.hello`. */
   getConfiguredToolsets?: () => readonly ToolsetId[];
   auth: AuthManager;
@@ -326,7 +326,7 @@ export class ConnectionManager {
   }
 
   /**
-   * The runtimes that the server last accepted. They stay while the connection
+   * The brains that the server last accepted. They stay while the connection
    * is lost, because an offer that came before is still good: a refusal then
    * makes the Host wait minutes before it offers the work again. A changed
    * inventory counts only from its own handshake.
@@ -335,10 +335,10 @@ export class ConnectionManager {
     return this.acceptedHarnesses;
   }
 
-  updateHarnessInventory(harnesses: HarnessInfo[], runtimeUnavailable: readonly RuntimeUnavailableEntry[]): boolean {
-    if (isDeepStrictEqual(harnesses, this.opts.harnesses) && isDeepStrictEqual(runtimeUnavailable, this.opts.runtimeUnavailable)) return false;
+  updateHarnessInventory(harnesses: HarnessInfo[], brainUnavailable: readonly BrainUnavailableEntry[]): boolean {
+    if (isDeepStrictEqual(harnesses, this.opts.harnesses) && isDeepStrictEqual(brainUnavailable, this.opts.brainUnavailable)) return false;
     this.opts.harnesses = harnesses;
-    this.opts.runtimeUnavailable = runtimeUnavailable;
+    this.opts.brainUnavailable = brainUnavailable;
     this.acceptedHarnesses = [];
     this.refreshInventory = true;
     this.breakSession();
@@ -958,8 +958,8 @@ export class ConnectionManager {
     // Startup owns its own lifetime. Controls for that task can reach it;
     // controls among themselves retain arrival order, except `task.cancel`:
     // it never waits behind an earlier control, whose handler may wait on a
-    // runtime that never answers (#2304). Controls after it queue behind it.
-    // Only a later steer waits behind a `task.steer`: a runtime can take the
+    // brain that never answers (#2304). Controls after it queue behind it.
+    // Only a later steer waits behind a `task.steer`: a brain can take the
     // text in only after the tool call that a later `task.approve` lets run.
     const controlKey = envelope.task_id !== undefined && envelope.type !== 'task.offer'
       ? envelope.task_id : undefined;

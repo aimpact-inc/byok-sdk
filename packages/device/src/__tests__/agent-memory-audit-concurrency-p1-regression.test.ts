@@ -96,7 +96,7 @@ function context(filesystem: AgentMemoryFilesystem, suffix: string): AgentMemory
     deviceId: 'device-audit',
     agentRef: Object.freeze({ agentId: 'agent-audit', profileRevision: 'p1' }),
     sessionRef: `session-audit-${suffix}`,
-    runtimeId: 'codex',
+    brainId: 'codex',
     canonicalHome: '/virtual/agent-audit',
     leaseId: `lease-audit-${suffix}`,
     homeIdentity: Object.freeze({ dev: 1n, ino: 2n }),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEnvelope, decodeEnvelope } from '../codec';
-import { RUNTIME_UNAVAILABLE_CAUSES } from '../protocol-values';
+import { BRAIN_UNAVAILABLE_CAUSES } from '../protocol-values';
 import { readDeclineCode, type TaskDeclinePayload } from '../messages-task-lifecycle';
 import { VERSION } from '../version';
 import { TASK_FAIL_REASON_MAX_BYTES } from '../protocol-values';
@@ -63,40 +63,40 @@ describe('wire v7 decline vocabulary', () => {
   });
 });
 
-describe('typed runtime-unavailable cause (#1103 B2a)', () => {
-  it('carries the open runtime_unavailable code beside the typed cause', () => {
+describe('typed brain-unavailable cause (#1103 B2a)', () => {
+  it('carries the open brain_unavailable code beside the typed cause', () => {
     const payload = {
-      reason: 'runtime "codex" is not installed/available on this device',
+      reason: 'brain "codex" is not installed/available on this device',
       retryable: true,
-      code: 'runtime_unavailable',
-      runtimeUnavailable: { cause: 'not_installed' },
+      code: 'brain_unavailable',
+      brainUnavailable: { cause: 'not_installed' },
     };
     expect(decodeEnvelope(wire(payload)).payload).toEqual(payload);
     // Wire v7 types the code a v6 device already sent.
-    expect(readDeclineCode('runtime_unavailable')).toEqual({ code: 'runtime_unavailable' });
+    expect(readDeclineCode('brain_unavailable')).toEqual({ code: 'brain_unavailable' });
   });
 
   it('keeps the login-shell capture code only with environment_unavailable', () => {
     const payload = {
-      reason: 'runtime environment unavailable: timeout',
+      reason: 'brain environment unavailable: timeout',
       retryable: false,
-      code: 'runtime_unavailable',
-      runtimeUnavailable: { cause: 'environment_unavailable', code: 'timeout' },
+      code: 'brain_unavailable',
+      brainUnavailable: { cause: 'environment_unavailable', code: 'timeout' },
     };
     expect(decodeEnvelope(wire(payload)).payload).toEqual(payload);
     expect(() => decodeEnvelope(wire({
-      reason: 'display only', code: 'runtime_unavailable', runtimeUnavailable: { cause: 'version_blocked', code: 'timeout' },
+      reason: 'display only', code: 'brain_unavailable', brainUnavailable: { cause: 'version_blocked', code: 'timeout' },
     }))).toThrow();
   });
 
   it('accepts a well-formed cause it does not know and reads it as unknown (#1121)', () => {
     const payload = {
       reason: 'display only',
-      code: 'runtime_unavailable',
-      runtimeUnavailable: { cause: 'invented_cause' },
+      code: 'brain_unavailable',
+      brainUnavailable: { cause: 'invented_cause' },
     };
     expect(decodeEnvelope(wire(payload)).payload).toEqual(payload);
-    expect(RUNTIME_UNAVAILABLE_CAUSES).toContain('version_blocked');
+    expect(BRAIN_UNAVAILABLE_CAUSES).toContain('version_blocked');
   });
 
   it.each([
@@ -104,12 +104,12 @@ describe('typed runtime-unavailable cause (#1103 B2a)', () => {
     { cause: '' },
     { cause: 1 },
     { cause: 'not_installed', code: 'BAD CODE' },
-  ])('rejects malformed runtimeUnavailable %j at wire decoding', (runtimeUnavailable) => {
-    expect(() => decodeEnvelope(wire({ reason: 'display only', runtimeUnavailable }))).toThrow();
+  ])('rejects malformed brainUnavailable %j at wire decoding', (brainUnavailable) => {
+    expect(() => decodeEnvelope(wire({ reason: 'display only', brainUnavailable }))).toThrow();
   });
 
   it('keeps a decline without the nested field readable by an older sender shape', () => {
-    const payload = { reason: 'no compatible runtime', retryable: true };
+    const payload = { reason: 'no compatible brain', retryable: true };
     expect(decodeEnvelope(wire(payload)).payload).toEqual(payload);
   });
 });

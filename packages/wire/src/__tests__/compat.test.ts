@@ -504,11 +504,11 @@ const v9Lines = ndjsonLines(readGolden('v9.envelopes.ndjson'));
 /** Lines with a version 1 sealed content are release evidence; version 2 replaced it within the major. */
 const carriesRetiredContent = (line: CorpusLine) => (line.payload.sealed as { v?: unknown } | undefined)?.v === 1;
 const v9AllLines = corpusOf(v9Lines);
-const v9Retired = v9AllLines.filter(carriesRetiredContent);
-const v9Corpus = v9AllLines.filter((line) => !carriesRetiredContent(line));
+
+
 const v9HttpText = readGolden('v9.http.ndjson');
 const v9HttpLines = ndjsonLines(v9HttpText);
-const v9HttpCorpus = httpCorpusOf(v9HttpLines);
+
 const v9Registry = JSON.parse(readGolden('v9.releases.json')) as { readonly releases: readonly ReleaseEntry[] };
 
 describe('compat v9 registry', () => {
@@ -563,19 +563,86 @@ describe('compat v9 registry', () => {
   });
 });
 
-describe('compat v9: the current decoder reads every v9 corpus line exactly', () => {
-  it.each(v9Corpus.map((line) => [line.index + 1, line.type, line] as const))(
-    'v9 line %i (%s) decodes, round-trips and deep-equals the committed JSON',
+describe('retired wire v9', () => {
+  it.each(v9AllLines)('refuses v9 envelope $index', line => {
+    expectVersionRejected(() => decodeEnvelope(line.raw), 'v9');
+  });
+});
+
+const v10Lines = ndjsonLines(readGolden('v10.envelopes.ndjson'));
+const v10AllLines = corpusOf(v10Lines);
+const v10Retired = v10AllLines.filter(carriesRetiredContent);
+const v10Corpus = v10AllLines.filter((line) => !carriesRetiredContent(line));
+const v10HttpText = readGolden('v10.http.ndjson');
+const v10HttpLines = ndjsonLines(v10HttpText);
+const v10HttpCorpus = httpCorpusOf(v10HttpLines);
+const v10Registry = JSON.parse(readGolden('v10.releases.json')) as { readonly releases: readonly ReleaseEntry[] };
+
+describe('compat v10 registry', () => {
+  it('preserves the initial v10 envelope and HTTP baseline', () => {
+    expect(prefixHash(v10Lines, 772)).toEqual({
+      lines: 772, sha256: 'f51a86d75d3ae6081cad98481b89064aeb71a21958999fb88c4fc7417b7b6b04',
+    });
+    expect(prefixHash(v10HttpLines, 119)).toEqual({
+      lines: 119, sha256: '59dc28dce93910e30ca16bc2716200d21c2d7240f14653a159da825bb15e79f1',
+    });
+  });
+
+  it('the v10 registry has releases only, and no floor until a v10 release is supported', () => {
+    expect(Object.keys(v10Registry)).toEqual(['releases']);
+    expect(Array.isArray(v10Registry.releases)).toBe(true);
+    expect(v10Registry.releases.map((entry) => entry.version).filter((version) =>
+      V2_RELEASES.some((v2) => v2.version === version) || v3Registry.releases.some((v3) => v3.version === version)
+      || v4Registry.releases.some((v4) => v4.version === version) || v5Registry.releases.some((v5) => v5.version === version)
+      || v6Registry.releases.some((v6) => v6.version === version) || v7Registry.releases.some((v7) => v7.version === version)
+      || v9Registry.releases.some((v8) => v8.version === version)),
+    'a retired wire release is never v10 evidence').toEqual([]);
+  });
+
+  it('registered v10 releases are stable, ascending, pin both corpora, and their prefixes are unchanged', () => {
+    let previous: ReleaseEntry | undefined;
+    for (const entry of v10Registry.releases) {
+      expect(entry.version, 'prereleases are not registered').toMatch(/^\d+\.\d+\.\d+$/);
+      if (previous !== undefined) {
+        expect(compareVersions(previous.version, entry.version)).toBeLessThan(0);
+        expect(entry.envelopes.lines).toBeGreaterThanOrEqual(previous.envelopes.lines);
+        expect(entry.http!.lines).toBeGreaterThanOrEqual(previous.http!.lines);
+      }
+      expect(entry.http, `HTTP prefix required for ${entry.version}`).toBeDefined();
+      expect(prefixHash(v10Lines, entry.envelopes.lines), `v10 envelope lines shipped with ${entry.version} are append-only`).toEqual(entry.envelopes);
+      expect(prefixHash(v10HttpLines, entry.http!.lines), `v10 HTTP lines shipped with ${entry.version} are append-only`).toEqual(entry.http);
+      previous = entry;
+    }
+  });
+
+  it('the current stable package version is registered in v10, unless the manifest still names a v9 release', () => {
+    const version = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+    if (!/^\d+\.\d+\.\d+$/.test(version)) return;
+    // Feature PRs leave the manifest at the current train; v10 bytes have not
+    // been released while it still names a v9 release.
+    if (v9Registry.releases.some((entry) => entry.version === version)) return;
+    expect(
+      v10Registry.releases.find((entry) => entry.version === version),
+      `@byok-sdk/protocol ${version} is not in golden/v10.releases.json. Append this entry: ${JSON.stringify({
+        version, envelopes: prefixHash(v10Lines, v10Lines.length), http: prefixHash(v10HttpLines, v10HttpLines.length),
+      })}`,
+    ).toBeDefined();
+  });
+});
+
+describe('compat v10: the current decoder reads every v10 corpus line exactly', () => {
+  it.each(v10Corpus.map((line) => [line.index + 1, line.type, line] as const))(
+    'v10 line %i (%s) decodes, round-trips and deep-equals the committed JSON',
     (_n, _type, line) => {
       const decoded = decodeEnvelope(line.raw);
-      expect(decoded.v).toBe(9);
+      expect(decoded.v).toBe(10);
       expect(decodeEnvelope(encodeEnvelope(decoded))).toEqual(decoded);
       expect(decoded, 'the current decoder dropped or changed a committed field').toEqual(JSON.parse(line.raw));
     },
   );
 
-  it.each(v9Retired.map((line) => [line.index + 1, line.type, line] as const))(
-    'v9 line %i (%s) carries a version 1 sealed content and is refused on its version',
+  it.each(v10Retired.map((line) => [line.index + 1, line.type, line] as const))(
+    'v10 line %i (%s) carries a version 1 sealed content and is refused on its version',
     (_n, _type, line) => {
       const error = errorOf(() => decodeEnvelope(line.raw));
       expect(error).toBeInstanceOf(PayloadError);
@@ -584,13 +651,13 @@ describe('compat v9: the current decoder reads every v9 corpus line exactly', ()
   );
 
   it('every sealed type with a version 1 line has a version 2 line', () => {
-    const readable = new Set(v9Corpus.filter((line) => line.payload.sealed !== undefined).map((line) => line.type));
-    expect([...new Set(v9Retired.map((line) => line.type))].filter((type) => !readable.has(type))).toEqual([]);
+    const readable = new Set(v10Corpus.filter((line) => line.payload.sealed !== undefined).map((line) => line.type));
+    expect([...new Set(v10Retired.map((line) => line.type))].filter((type) => !readable.has(type))).toEqual([]);
   });
 
   it('reads each Agent-memory start refusal of the corpus as its own class (#1843)', () => {
     for (const refusal of AGENT_MEMORY_START_REFUSALS) {
-      const line = v9Corpus.find((candidate) => candidate.type === 'task.fail' && (candidate.payload.failure as { class?: string } | undefined)?.class === refusal);
+      const line = v10Corpus.find((candidate) => candidate.type === 'task.fail' && (candidate.payload.failure as { class?: string } | undefined)?.class === refusal);
       expect(line, refusal).toBeDefined();
       const decoded = decodeEnvelope(line!.raw) as Extract<ReturnType<typeof decodeEnvelope>, { type: 'task.fail' }>;
       expect(readTaskFailure(decoded.payload.failure!)).toEqual({ class: refusal });
@@ -599,7 +666,7 @@ describe('compat v9: the current decoder reads every v9 corpus line exactly', ()
 
   it('every approval request and decision names its approval', () => {
     for (const type of ['task.await_approval', 'task.approve', 'task.reject'] as const) {
-      const lines = v9Corpus.filter((line) => line.type === type);
+      const lines = v10Corpus.filter((line) => line.type === type);
       expect(lines.length, type).toBeGreaterThan(0);
       for (const line of lines) expect(typeof line.payload.approvalId, `${type} line ${line.index + 1}`).toBe('string');
       expect(MESSAGE_PAYLOAD_SCHEMAS[type].safeParse({ summary: 'x', reason: 'x' }).success, `${type} without approvalId`).toBe(false);
@@ -640,13 +707,13 @@ const OFFER_LANES = Object.keys(OFFER_LANE) as (keyof typeof OFFER_LANE)[];
 
 /** Whether a corpus prepared offer still parses with `agentMemory` replaced. */
 function preparedWithMemory(agentMemory: string): boolean {
-  const prepared = v9Corpus.find((line) => line.type === 'task.offer' && OFFER_LANE.prepared(line.payload))!;
+  const prepared = v10Corpus.find((line) => line.type === 'task.offer' && OFFER_LANE.prepared(line.payload))!;
   expect(MESSAGE_PAYLOAD_SCHEMAS['task.offer'].safeParse(prepared.payload).success).toBe(true);
   return MESSAGE_PAYLOAD_SCHEMAS['task.offer'].safeParse({ ...prepared.payload, agentMemory }).success;
 }
 
-describe('compat v9: corpus coverage and WIRE_ADDITIONS', () => {
-  it('gates no daemon-to-server surface: every v9 server reads them all', () => {
+describe('compat v10: corpus coverage and WIRE_ADDITIONS', () => {
+  it('gates no daemon-to-server surface: every v10 server reads them all', () => {
     expect(WIRE_ADDITIONS.filter(entry => !isServerToDaemonType(entry.surface))).toEqual([]);
     expect(requiredReceiverCapabilities('task.steer_refused', { steerMessageId: '00000000-0000-4000-8000-000000000007', reason: 'task_not_active' })).toEqual([]);
     expect(requiredReceiverCapabilities('agent.message.draft', {})).toEqual([]);
@@ -654,19 +721,19 @@ describe('compat v9: corpus coverage and WIRE_ADDITIONS', () => {
     expect(requiredReceiverCapabilities('task.decline', { code: 'native_sessions_unsupported' })).toEqual([]);
   });
 
-  it('every message type appears in the v9 corpus', () => {
-    const seen = new Set(v9Corpus.map((line) => line.type));
+  it('every message type appears in the v10 corpus', () => {
+    const seen = new Set(v10Corpus.map((line) => line.type));
     expect(MESSAGE_TYPES.filter((type) => !seen.has(type))).toEqual([]);
   });
 
   it('every Agent offer lane carrying terminalProjection has a result-document line with a schema, and a task.complete carries a document', () => {
     for (const lane of OFFER_LANES) {
-      expect(v9Corpus.some((line) => {
+      expect(v10Corpus.some((line) => {
         const projection = line.payload.terminalProjection as { mode?: string; schema?: unknown } | undefined;
         return line.type === 'task.offer' && OFFER_LANE[lane](line.payload) && projection?.mode === 'result-document' && projection.schema !== undefined;
       }), `${lane} result-document line`).toBe(true);
     }
-    expect(v9Corpus.some((line) => line.type === 'task.complete' && line.payload.document !== undefined)).toBe(true);
+    expect(v10Corpus.some((line) => line.type === 'task.complete' && line.payload.document !== undefined)).toBe(true);
   });
 
   it('every entry names a current message type and a device capability', () => {
@@ -677,7 +744,7 @@ describe('compat v9: corpus coverage and WIRE_ADDITIONS', () => {
   });
 
   it('every task.steer_refused line carries the envelope id its refused steer derives (#2009)', async () => {
-    const refusals = v9Corpus.filter((line) => line.type === 'task.steer_refused');
+    const refusals = v10Corpus.filter((line) => line.type === 'task.steer_refused');
     expect(refusals.length).toBeGreaterThan(0);
     for (const line of refusals) {
       expect((JSON.parse(line.raw) as { id: string }).id, `line ${line.index + 1}`).toBe(await steerRefusalEnvelopeId(line.payload.steerMessageId as string));
@@ -685,22 +752,22 @@ describe('compat v9: corpus coverage and WIRE_ADDITIONS', () => {
   });
 
   it('declines agentMemoryCommit on a memory-reader offer by the selection rule, not the decoder (#1440, #1757)', () => {
-    const line = v9Corpus.find((candidate) => candidate.type === 'task.offer' && candidate.payload.agentMemoryCommit !== undefined)!;
+    const line = v10Corpus.find((candidate) => candidate.type === 'task.offer' && candidate.payload.agentMemoryCommit !== undefined)!;
     expect(MESSAGE_PAYLOAD_SCHEMAS['task.offer'].safeParse(line.payload).success).toBe(true);
     const reader = { ...line.payload, homeAccess: 'memory-reader' };
     expect(MESSAGE_PAYLOAD_SCHEMAS['task.offer'].safeParse(reader).success).toBe(true);
     expect(offerSelectionViolation(reader as never)?.rule).toBe('agent_memory_selection_invalid');
   });
 
-  it('every entry is exercised by a v9 corpus line', () => {
-    const unused = WIRE_ADDITIONS.filter((entry) => !v9Corpus.some((line) => carries(line, entry))).map(
+  it('every entry is exercised by a v10 corpus line', () => {
+    const unused = WIRE_ADDITIONS.filter((entry) => !v10Corpus.some((line) => carries(line, entry))).map(
       (entry) => `${entry.surface}${entry.field === undefined ? '' : `.${entry.field}`}${entry.value === undefined ? '' : `=${entry.value}`}`,
     );
-    expect(unused, 'append a v9 corpus line that carries each of these (golden/v9.envelopes.ndjson is append-only)').toEqual([]);
+    expect(unused, 'append a v10 corpus line that carries each of these (golden/v10.envelopes.ndjson is append-only)').toEqual([]);
   });
 
   it.each(['task.offer', 'agent.input.preparation'] as const)('gates 17 toolsets on %s while keeping 16 compatible', (type) => {
-    const extended = v9Corpus.find((line) => line.type === type
+    const extended = v10Corpus.find((line) => line.type === type
       && requiredReceiverCapabilities(type, line.payload).includes(EXTENDED_TOOLSET_SELECTION_CAPABILITY))!;
     const requiredToolsets = (extended.payload.requiredToolsets as string[]).slice(0, 16);
     const legacy = { ...JSON.parse(extended.raw), payload: { ...extended.payload, requiredToolsets } };
@@ -718,7 +785,7 @@ describe('compat v9: corpus coverage and WIRE_ADDITIONS', () => {
     expect(requiredReceiverCapabilities('task.offer', {})).not.toContain('agent-memory-selection');
     // Since v4 there is one offer type, so a prepared offer's required selection takes the same gate. A daemon
     // advertises agent-memory-selection with agent-home-contract, so admission does not change.
-    const prepared = v9Corpus.find((line) => line.type === 'task.offer' && OFFER_LANE.prepared(line.payload))!;
+    const prepared = v10Corpus.find((line) => line.type === 'task.offer' && OFFER_LANE.prepared(line.payload))!;
     expect(requiredReceiverCapabilities('task.offer', prepared.payload)).toContain('agent-memory-selection');
   });
 
@@ -734,7 +801,7 @@ describe('compat v9: corpus coverage and WIRE_ADDITIONS', () => {
   });
 
   it('gates agentMemory read-write-if-admitted on its own flag, on the plain and sealed ordinary Agent offers only (#833)', () => {
-    const sealing = v9Corpus.find((line) => line.type === 'task.offer' && line.payload.sealing !== undefined)!.payload.sealing;
+    const sealing = v10Corpus.find((line) => line.type === 'task.offer' && line.payload.sealing !== undefined)!.payload.sealing;
     for (const extra of [{}, { sealing }]) {
       const required = requiredReceiverCapabilities('task.offer', { ...extra, agentMemory: 'read-write-if-admitted' });
       expect(required).toEqual(expect.arrayContaining(['agent-memory-selection', 'agent-memory-read-write-if-admitted']));
@@ -805,15 +872,15 @@ function assertCurrentHttp(line: HttpCorpusLine): void {
   assertBatchCounts(line, decoded);
 }
 
-describe('compat v9: HTTP corpus', () => {
+describe('compat v10: HTTP corpus', () => {
   it('covers all fifteen scoped HTTP route schemas with owned bodies and independent expected values', () => {
     const surfaces: readonly HttpSurface[] = ['ChallengeRequest', 'ChallengeResponse', 'TokenRequest', 'TokenResponse',
       'PairRequest', 'PairResponse', 'EventsPollQuery', 'EventsPollResponse', 'MessagesSendRequest', 'MessagesSendResponse',
       'PresencePublishRequest', 'PairSupersededResponse', 'PairingCodeInvalidResponse',
       'InputPreparationCompletionRequest', 'InputPreparationReadback'];
-    expect([...new Set(v9HttpCorpus.map((line) => line.surface))].sort()).toEqual([...surfaces].sort());
-    expect(v9HttpText.endsWith('\n'), 'literal corpus lines must be newline terminated').toBe(true);
-    for (const line of v9HttpCorpus) {
+    expect([...new Set(v10HttpCorpus.map((line) => line.surface))].sort()).toEqual([...surfaces].sort());
+    expect(v10HttpText.endsWith('\n'), 'literal corpus lines must be newline terminated').toBe(true);
+    for (const line of v10HttpCorpus) {
       expect(typeof line.body).toBe('string');
       expect(JSON.parse(line.body)).toEqual(line.value);
       if (line.surface === 'MessagesSendResponse') {
@@ -823,13 +890,13 @@ describe('compat v9: HTTP corpus', () => {
     }
   });
 
-  it.each(v9HttpCorpus.map((line) => [line.index + 1, line.surface, line] as const))(
-    'v9 HTTP line %i (%s) deep-equals its independent expected value and accounts for its batch',
+  it.each(v10HttpCorpus.map((line) => [line.index + 1, line.surface, line] as const))(
+    'v10 HTTP line %i (%s) deep-equals its independent expected value and accounts for its batch',
     (_index, _surface, line) => assertCurrentHttp(line),
   );
 
   it('pins the generator\'s pairing digest to pairDeviceDigest', async () => {
-    const request = v9HttpCorpus.find((entry) => entry.surface === 'PairRequest' && entry.value.expectedDeviceDigest !== null)!;
+    const request = v10HttpCorpus.find((entry) => entry.surface === 'PairRequest' && entry.value.expectedDeviceDigest !== null)!;
     expect(request.value.expectedDeviceDigest).toBe(await pairDeviceDigest({
       tenantId: 'tenant-golden',
       productId: 'acme-agent',
@@ -838,31 +905,31 @@ describe('compat v9: HTTP corpus', () => {
   });
 
   it('detects a changed literal body independently of the expected value', () => {
-    const line = v9HttpCorpus.find((entry) => entry.surface === 'ChallengeResponse')!;
+    const line = v10HttpCorpus.find((entry) => entry.surface === 'ChallengeResponse')!;
     expect(() => assertCurrentHttp({ ...line, body: JSON.stringify({ nonce: 'changed-nonce' }) })).toThrow('independently committed');
   });
 
   it('rejects unaccounted batch members', () => {
-    const line = v9HttpCorpus.find((entry) => entry.surface === 'MessagesSendResponse' && entry.batchLength === 2)!;
+    const line = v10HttpCorpus.find((entry) => entry.surface === 'MessagesSendResponse' && entry.batchLength === 2)!;
     expect(() => assertCurrentHttp({ ...line, batchLength: 3 })).toThrow('entire submitted batch');
   });
 });
 
 // ---------------------------------------------------------------------------
-// 9. Published rejection oracle: a published v8 decoder cannot read v9 bytes
+// 9. Published rejection oracle: a published v8 decoder cannot read v10 bytes
 // ---------------------------------------------------------------------------
 
-describe('compat: published 0.48.0 (byok-protocol-previous) is the v9 rejection oracle', () => {
-  it('the alias pins a registered v8 release and never enters the v9 registry', () => {
+describe('compat: published 0.48.0 (byok-protocol-previous) is the v10 rejection oracle', () => {
+  it('the alias pins a registered v8 release and never enters the v10 registry', () => {
     const version = packageVersion('byok-protocol-previous');
     expect(version).toBe('0.48.0');
     expect(v8Registry.releases.some((entry) => entry.version === version)).toBe(true);
-    expect(v9Registry.releases.some((entry) => entry.version === version)).toBe(false);
+    expect(v10Registry.releases.some((entry) => entry.version === version)).toBe(false);
     expect(previousRelease.PROTOCOL_VERSION).toBe(8);
   });
 
-  it.each(v9Corpus.map((line) => [line.index + 1, line.type, line] as const))(
-    'rejects v9 line %i (%s)',
+  it.each(v10Corpus.map((line) => [line.index + 1, line.type, line] as const))(
+    'rejects v10 line %i (%s)',
     (_n, _type, line) => {
       if ((previousRelease.MESSAGE_TYPES as readonly string[]).includes(line.type)) {
         expect(() => previousRelease.decodeEnvelope(line.raw)).toThrow(previousRelease.EnvelopeValidationError);
@@ -873,31 +940,31 @@ describe('compat: published 0.48.0 (byok-protocol-previous) is the v9 rejection 
     },
   );
 
-  it('rejects a v9 conn.hello: a v8 server cannot admit a v9 daemon', () => {
+  it('rejects a v10 conn.hello: a v8 server cannot admit a v10 daemon', () => {
     const hello = createEnvelope('conn.hello', {
       protocolVersions: [VERSION],
       harnesses: [],
       capabilities: [],
-      deviceId: 'device-v9',
+      deviceId: 'device-v10',
       productId: 'acme-agent',
     });
-    expect(hello.v).toBe(9);
+    expect(hello.v).toBe(10);
     expect(() => previousRelease.decodeEnvelope(encodeEnvelope(hello))).toThrow(previousRelease.EnvelopeValidationError);
   });
 
-  it.each(v9HttpCorpus.filter(carriesEnvelopes).map((line) => [line.index + 1, line.surface, line] as const))(
-    'rejects v9 HTTP line %i (%s), which carries v9 envelopes',
+  it.each(v10HttpCorpus.filter(carriesEnvelopes).map((line) => [line.index + 1, line.surface, line] as const))(
+    'rejects v10 HTTP line %i (%s), which carries v10 envelopes',
     (_n, surface, line) => {
       const decoded = httpSchema(previousRelease, surface).safeParse(JSON.parse(line.body));
       if (!decoded.success) return;
       const entries = undecodedEntries(line, decoded.data as Record<string, unknown>);
-      expect(entries, `${surface} decoded v9 envelopes in its body schema`).toBeDefined();
+      expect(entries, `${surface} decoded v10 envelopes in its body schema`).toBeDefined();
       for (const entry of entries!) expect(() => previousRelease.parseMessage(entry)).toThrow();
     },
   );
 
   it('reads the frozen cross-version refusal of a lone hello as a refused handshake', () => {
-    const line = v9HttpCorpus.find((entry) => entry.surface === 'MessagesSendResponse'
+    const line = v10HttpCorpus.find((entry) => entry.surface === 'MessagesSendResponse'
       && (entry.value.outcomes as readonly { reason?: string }[]).some((outcome) => outcome.reason === 'protocol_version_unsupported'))!;
     expect(line.value).toEqual({ accepted: 0, rejected: 1, outcomes: [{ id: expect.any(String), outcome: 'rejected', reason: 'protocol_version_unsupported' }] });
     expect(previousRelease.MessagesSendResponseSchema.parse(JSON.parse(line.body))).toEqual(line.value);
@@ -1269,19 +1336,19 @@ function completeness(): { missingPaths: string[]; missingValues: string[]; unus
     const root = schemaNode(jsonSchema(MESSAGE_PAYLOAD_SCHEMAS[type]))!;
     const prefix = `envelope:${type}`;
     merge(required, requiredCoverage(root, prefix, exempt));
-    merge(seen, observedCoverage(root, prefix, v9Corpus.filter((line) => line.type === type).map((line) => line.payload)));
+    merge(seen, observedCoverage(root, prefix, v10Corpus.filter((line) => line.type === type).map((line) => line.payload)));
   }
   const header = envelopeHeaderRoot();
   merge(required, requiredCoverage(header, HEADER_PREFIX, () => false));
-  merge(seen, observedCoverage(header, HEADER_PREFIX, v9Corpus.map((line) => {
+  merge(seen, observedCoverage(header, HEADER_PREFIX, v10Corpus.map((line) => {
     const { payload: _payload, ...fields } = JSON.parse(line.raw) as Record<string, unknown>;
     return fields;
   })));
-  for (const surface of [...new Set(v9HttpCorpus.map((line) => line.surface))]) {
+  for (const surface of [...new Set(v10HttpCorpus.map((line) => line.surface))]) {
     const root = schemaNode(jsonSchema(httpSchema(currentModule, surface)))!;
     const prefix = `http:${surface}`;
     merge(required, requiredCoverage(root, prefix, exempt));
-    merge(seen, observedCoverage(root, prefix, v9HttpCorpus.filter((line) => line.surface === surface).map((line) => JSON.parse(line.body) as unknown)));
+    merge(seen, observedCoverage(root, prefix, v10HttpCorpus.filter((line) => line.surface === surface).map((line) => JSON.parse(line.body) as unknown)));
   }
   return {
     missingPaths: [...required.paths].filter((path) => !seen.paths.has(path)).sort(),

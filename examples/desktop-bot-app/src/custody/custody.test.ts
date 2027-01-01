@@ -87,7 +87,7 @@ describe('custody child', () => {
       selection: { mode: 'byok-profile', providerProfile: { profileRef: 'writer', profileRevision: status.profile_revision, profileHash: status.profile_hash,
         requiredCapabilities: [] } },
     };
-    // The runtimes of the app, then one model for each key that Pi can use. Without Pi there is none.
+    // The brains of the app, then one model for each key that Pi can use. Without Pi there is none.
     const { pi_model: _piModel, ...withoutPi } = profile!;
     const mkDesc = (id: string, opts: { subscription?: boolean; provider?: boolean; effort?: boolean; mcpServers?: boolean } = {}) => () => ({
       id, steer: false, resume: false, mcpServers: Boolean(opts.mcpServers), toolGate: false, providerKey: false,
@@ -100,8 +100,8 @@ describe('custody child', () => {
     const labels = { pi: { label: 'Pi' } };
     const catalog = modelCatalog(labels, [pi], [profile!, { ...withoutPi, profile_ref: 'no-pi' }]);
     expect(catalog.choices).toEqual([
-      { id: 'pi', label: 'Pi', runtime: 'pi', coordinator: 'tools-off', mcpToolsets: true, skills: false, resources: false, keyProfile: false },
-      { id: 'pi:writer', label: 'Writer model', runtime: 'pi', coordinator: 'tools-off', mcpToolsets: true, skills: false, resources: false, keyProfile: true },
+      { id: 'pi', label: 'Pi', brain: 'pi', coordinator: 'tools-off', mcpToolsets: true, skills: false, resources: false, keyProfile: false },
+      { id: 'pi:writer', label: 'Writer model', brain: 'pi', coordinator: 'tools-off', mcpToolsets: true, skills: false, resources: false, keyProfile: true },
     ]);
     expect(catalog.models.get('pi:writer')?.target).toEqual(target);
     expect(catalog.models.get('pi:writer')?.modelProfile).toBeUndefined();

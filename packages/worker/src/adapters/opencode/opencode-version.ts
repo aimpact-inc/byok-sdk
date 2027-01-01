@@ -1,24 +1,24 @@
-import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
-import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
+import type { BrainVersionPolicy } from '@byok-sdk/brain';
+import { compareBrainSemver } from '@byok-sdk/brain/internal';
 
-export { opencodeVersionToken } from '@byok-sdk/runtime/internal';
+export { opencodeVersionToken } from '@byok-sdk/brain/internal';
 
 /** Each supported OpenCode major has its own native ACP compatibility floor. */
 export function opencodeVersionUnsupported(version: string): { installedVersion: string; requiredVersion: string } | undefined {
   const requiredVersion = version.startsWith('1.') ? '1.18.35' : '2.0.26';
-  return (compareRuntimeSemver(version, requiredVersion) ?? -1) < 0 ? { installedVersion: version, requiredVersion } : undefined;
+  return (compareBrainSemver(version, requiredVersion) ?? -1) < 0 ? { installedVersion: version, requiredVersion } : undefined;
 }
 
 /**
  * Minimum OpenCode release accepted by the default version policy (#1593, #2772): the 1.x release the opencode1
- * runtime contract leg installs. Both supported lines are at or above it; the native floors above refuse older builds.
+ * brain contract leg installs. Both supported lines are at or above it; the native floors above refuse older builds.
  */
 export const MINIMUM_OPENCODE_VERSION = '1.19.5';
 
-/** The 2.x release the opencode2 runtime contract leg installs (#1972). */
+/** The 2.x release the opencode2 brain contract leg installs (#1972). */
 export const CONTRACT_OPENCODE_V2_VERSION = '2.3.0';
 
 /** The adapter's default policy (#2772): accept any version >= the minimum; block is Host-only. */
-export const OPENCODE_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
+export const OPENCODE_VERSION_POLICY: BrainVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_OPENCODE_VERSION,
 });

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
@@ -34,8 +34,8 @@ describe('task.offer admission gates (M5 batch-3)', () => {
     await server.close();
   });
 
-  async function setup(configOverrides: Partial<DaemonConfig> = {}): Promise<{ daemon: Daemon; adapter: StubRuntimeAdapter }> {
-    const adapter = new StubRuntimeAdapter('pi');
+  async function setup(configOverrides: Partial<DaemonConfig> = {}): Promise<{ daemon: Daemon; adapter: StubBrainAdapter }> {
+    const adapter = new StubBrainAdapter('pi');
     const storeDir = await tmpDir('byok-admission-store-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },

@@ -17,7 +17,7 @@ node examples/codex-interaction-host/dist/cli.js --fixture question
 ```
 
 Scenarios: `question`, `secret`, `withdrawn`, `exit`, `two-questions`,
-`control-text`, `approval`. Missing/unknown arguments fail before starting a runtime. There
+`control-text`, `approval`. Missing/unknown arguments fail before starting a brain. There
 is no `--live`, arbitrary executable, workspace, instruction, account, or MCP
 option. No vendor CLI is installed or discovered. The fixed fixture resolver
 ignores `BYOK_CODEX_BIN` and any installed Codex command.
@@ -57,7 +57,7 @@ Avoid terminal recording when experimenting with your own future live Host.
 
 1. Construct `CodexAdapter({ nativeInteractions })` with a fixed fixture resolver.
 2. Call `prepare` with the descriptor and an empty toolset list.
-3. Seal an ordinary instruction manifest with `sealRuntimeOperationManifest`.
+3. Seal an ordinary instruction manifest with `sealBrainOperationManifest`.
 4. Call `prepared.operation.start` with the exact sealed manifest.
 5. Bind the callbacks to the returned `Session.interactions` object.
 6. Before first answer, check Host session/task, generation, native session,
@@ -110,8 +110,8 @@ example does not introduce a restricted-launcher shim or provide a live command
 that silently accepts broad authority.
 
 Before live wiring or a live acceptance run, an owner must explicitly choose
-whether to accept that existing authority model for an isolated runtime/account
-and harmless test cases, or approve a separately reviewed restricted runtime
+whether to accept that existing authority model for an isolated brain/account
+and harmless test cases, or approve a separately reviewed restricted brain
 change. Then bind approval to:
 
 - Exact Host/SDK candidate SHA, frozen package hashes/lock, supported Codex CLI
@@ -123,7 +123,7 @@ change. Then bind approval to:
 - Stop conditions, retained transport receipts and provider/tool readback,
   explicit cleanup authority, and lack of browser/mobile/SaaS coverage
 
-No runtime/account/test-case authorization or live evidence is supplied by this
+No brain/account/test-case authorization or live evidence is supplied by this
 PR. Production wiring and the real-Host release gate remain open. npm publication,
 production deployment/D8, credentials, SSH, live databases and held security
 probes are outside its scope.

@@ -11,7 +11,7 @@ import type {
   HostReservedToolsetServerConfig,
   McpToolsetConfig,
   ToolAuthorizationVerdict,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   type HostEvidence,
   type Operation,
@@ -37,7 +37,7 @@ import type {
   ExtensionAuthDenialCode,
   ExtensionDryRunParams,
   ExtensionDryRunResult,
-  ReadOperationRuntimeEvidence,
+  ReadOperationBrainEvidence,
   RoutineDryRunParams,
   RoutineDryRunResult,
   RoutineGrantDenialCode,
@@ -188,21 +188,21 @@ function defaultScopeSummary(op: { readonly extensionId: string; readonly operat
   return `${op.extensionId}/${op.operationId} (${op.server}/${op.tool})`;
 }
 
-function validateRuntimeEvidence(raw: unknown): { ok: true; value: ReadOperationRuntimeEvidence | undefined } | { ok: false; reason: string } {
+function validateBrainEvidence(raw: unknown): { ok: true; value: ReadOperationBrainEvidence | undefined } | { ok: false; reason: string } {
   if (raw === undefined) return { ok: true, value: undefined };
   if (!isPlainRecord(raw) || typeof raw.available !== 'boolean') {
-    return { ok: false, reason: 'Runtime operation evidence must be an object with boolean available' };
+    return { ok: false, reason: 'Brain operation evidence must be an object with boolean available' };
   }
   for (const key of ['accountId', 'source', 'target', 'queryBounds', 'toolVersion', 'scopeSummary', 'reason'] as const) {
     const val = raw[key];
     if (val !== undefined && typeof val !== 'string') {
-      return { ok: false, reason: `Runtime operation evidence field ${key} must be a string` };
+      return { ok: false, reason: `Brain operation evidence field ${key} must be a string` };
     }
   }
   if (raw.resolver !== undefined && raw.resolver !== 'owner' && raw.resolver !== 'operator') {
-    return { ok: false, reason: 'Runtime operation evidence resolver must be owner or operator' };
+    return { ok: false, reason: 'Brain operation evidence resolver must be owner or operator' };
   }
-  return { ok: true, value: raw as unknown as ReadOperationRuntimeEvidence };
+  return { ok: true, value: raw as unknown as ReadOperationBrainEvidence };
 }
 
 /** What the owner grants a permission for: the text and the times. Whoever changes one of them ends every permission of the routine. */
@@ -252,7 +252,7 @@ export interface RoutineGrantsOptions {
   readonly confirmableActions?: readonly HostConfirmableActionDeclaration[];
   readonly userToolsets?: () => Readonly<Record<string, McpToolsetConfig>>;
   readonly isConnectionAvailable?: (toolsetId: string, serverName: string, connectionId: string) => boolean;
-  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
+  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationBrainEvidence | undefined;
 }
 
 interface ResolvedReadState {
@@ -291,7 +291,7 @@ function unknownOperationInspection(extensionId: string, operationId: string): O
     protocol: 'mcp',
     custody: 'none',
     effect: 'read',
-    needs: ['runtime'],
+    needs: ['brain'],
     recovery: 'retry',
   };
   const host: HostEvidence = {
@@ -450,7 +450,7 @@ export class RoutineGrants {
       }
     }
 
-    let evidence: ReadOperationRuntimeEvidence | undefined;
+    let evidence: ReadOperationBrainEvidence | undefined;
     if (this.#deps.resolveReadOperationEvidence !== undefined) {
       let raw: unknown;
       try {
@@ -469,7 +469,7 @@ export class RoutineGrants {
           reason: `Read operation evidence check failed: ${error instanceof Error ? error.message : String(error)}`,
         };
       }
-      const checked = validateRuntimeEvidence(raw);
+      const checked = validateBrainEvidence(raw);
       if (!checked.ok) return checked;
       evidence = checked.value;
     }
@@ -725,7 +725,7 @@ export class RoutineGrants {
       protocol: 'mcp',
       custody: 'none',
       effect: 'read',
-      needs: ['runtime'],
+      needs: ['brain'],
       recovery: 'retry',
     };
 
@@ -746,7 +746,7 @@ export class RoutineGrants {
         source: live.ok ? live.source : 'product',
         available: verdict.available,
         enabled: live.ok ? live.globalDecision !== 'deny' : true,
-        environment: ['runtime'],
+        environment: ['brain'],
         grants: { person: personAllowed, bot: botAllowed, routine: verdict.allowed },
       });
       return {
@@ -776,7 +776,7 @@ export class RoutineGrants {
         source: 'product',
         available: false,
         enabled: true,
-        environment: ['runtime'],
+        environment: ['brain'],
         grants: { person: false, bot: false, routine: false },
       });
       return {
@@ -808,7 +808,7 @@ export class RoutineGrants {
       source: live.source,
       available: live.available,
       enabled: live.globalDecision !== 'deny',
-      environment: ['runtime'],
+      environment: ['brain'],
       grants: { person: personAllowed, bot: botAllowed, routine: false },
     });
 

@@ -1,4 +1,4 @@
-import { testRuntimeEnvironment } from './fixtures/runtime-env';
+import { testBrainEnvironment } from './fixtures/runtime-env';
 import { freshTestAgentRef, testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { promises as fs } from 'node:fs';
@@ -14,30 +14,30 @@ import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import { type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import { type BrainOperationStartInput, freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import * as taskRunnerAgentMemory from '../daemon/task-runner/agent-memory';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const PI_FIXTURE_PATH = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 
 /**
- * M5 batch-3 (workstream 1): runtime auto-selection order
+ * M5 batch-3 (workstream 1): brain auto-selection order
  * (`TaskRunner.pickAdapter`, `daemon/task-runner.ts`).
  *
- * Problem this closes (see task-runner.ts's `DEFAULT_RUNTIME_PREFERENCE` doc
+ * Problem this closes (see task-runner.ts's `DEFAULT_BRAIN_PREFERENCE` doc
  * comment for the full rationale): pi used to be the de-facto DEFAULT
- * auto-selected runtime (an accident of `DEFAULT_RUNTIME_IDS`'s construction
+ * auto-selected brain (an accident of `DEFAULT_BRAIN_IDS`'s construction
  * order doubling as selection order), contradicting the product decision
  * that pi is the FALLBACK — tried only once nothing better is available.
  *
- * Mirrors `daemon-task-loop.test.ts`'s own `StubRuntimeAdapter` + `TestServer`
+ * Mirrors `daemon-task-loop.test.ts`'s own `StubBrainAdapter` + `TestServer`
  * convention (full daemon/wire-level assertions on decline/claim envelopes)
  * rather than a directly-constructed `TaskRunner`, since these scenarios are
  * fundamentally about which of SEVERAL adapters gets picked.
@@ -47,7 +47,7 @@ async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
-describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5 batch-3)', () => {
+describe('TaskRunner.pickAdapter — brain selection + capability matching (M5 batch-3)', () => {
   let server: TestServer;
   let daemon: Daemon | undefined;
 
@@ -62,7 +62,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     await server.close();
   });
 
-  async function setup(adapters: readonly (Runtime | RuntimeAdapter)[], configOverrides: Partial<DaemonConfig> = {}): Promise<Daemon> {
+  async function setup(adapters: readonly (Brain | BrainAdapter)[], configOverrides: Partial<DaemonConfig> = {}): Promise<Daemon> {
     const storeDir = await tmpDir('byok-selection-store-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
@@ -81,14 +81,14 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   }
 
   it.each(['pi'] as const)('declines %s resume before preparing or claiming', async (id) => {
-    const adapter = new StubRuntimeAdapter(id, { kind: 'available' }, { steer: false, resume: false, approvalInteractive: false, mcpToolsets: true });
+    const adapter = new StubBrainAdapter(id, { kind: 'available' }, { steer: false, resume: false, approvalInteractive: false, mcpToolsets: true });
     const prepare = vi.spyOn(adapter, 'prepare');
     await setup([adapter]);
     const taskId = 'unsupported-resume';
     server.send(createEnvelope('task.offer', { target: { lane: 'harness', harnessId: id, selection: { mode: 'device-default' } }, agentRef: freshTestAgentRef(), session: { mode: 'resume', sessionRef: 'prior' }, instruction: 'x' }, { taskId, seq: server.nextSeq() }));
     const decline = await server.waitFor((e) => e.type === 'task.decline' && e.task_id === taskId);
-    expect(decline.payload).toMatchObject({ reason: `runtime "${id}" cannot resume a session`, retryable: false });
-    expect(decline.payload).not.toHaveProperty('runtimeUnavailable');
+    expect(decline.payload).toMatchObject({ reason: `brain "${id}" cannot resume a session`, retryable: false });
+    expect(decline.payload).not.toHaveProperty('brainUnavailable');
     expect(server.received.some((e) => e.type === 'task.claim' && e.task_id === taskId)).toBe(false);
     expect(prepare).not.toHaveBeenCalled();
     expect(adapter.startCalls).toHaveLength(0);
@@ -96,21 +96,21 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
 
   it('declines auto selection when no candidate supports resume', async () => {
     vi.spyOn(taskRunnerAgentMemory, 'agentMemoryMcpAdmitted').mockReturnValue(true);
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, { steer: false, resume: false, approvalInteractive: false, mcpToolsets: true });
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, { steer: false, resume: false, approvalInteractive: false, mcpToolsets: true });
     const prepare = vi.spyOn(adapter, 'prepare');
     await setup([adapter]);
     const taskId = 'auto-unsupported-resume';
     server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), session: { mode: 'resume', sessionRef: 'prior' }, instruction: 'x', agentMemory: 'none' }, { taskId, seq: server.nextSeq() }));
     const decline = await server.waitFor((e) => e.type === 'task.decline' && e.task_id === taskId);
-    expect(decline.payload).toMatchObject({ reason: 'no available runtime on this device can resume a session', retryable: true });
-    expect(decline.payload).not.toHaveProperty('runtimeUnavailable');
+    expect(decline.payload).toMatchObject({ reason: 'no available brain on this device can resume a session', retryable: true });
+    expect(decline.payload).not.toHaveProperty('brainUnavailable');
     expect(server.received.some((e) => e.type === 'task.claim' && e.task_id === taskId)).toBe(false);
     expect(prepare).not.toHaveBeenCalled();
   });
 
-  it('auto selection skips a runtime that cannot resume and starts a capable one', async () => {
-    const claude = new StubRuntimeAdapter('claude', { kind: 'available' }, { steer: false, resume: false, approvalInteractive: false, mcpToolsets: true });
-    const pi = new StubRuntimeAdapter('pi');
+  it('auto selection skips a brain that cannot resume and starts a capable one', async () => {
+    const claude = new StubBrainAdapter('claude', { kind: 'available' }, { steer: false, resume: false, approvalInteractive: false, mcpToolsets: true });
+    const pi = new StubBrainAdapter('pi');
     const prepare = vi.spyOn(claude, 'prepare');
     const handoff = vi.spyOn(AgentSessionHandoffStore.prototype, 'requireMatch').mockImplementation(async (expected) => ({ ...expected, taskId: 'prior-task', leaseId: 'prior-lease', updatedAt: new Date().toISOString() }));
     try {
@@ -137,7 +137,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     const taskId = 'auto-explicit-model';
     server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
     const decline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
-    expect(decline.payload).toMatchObject({ runtimeUnavailable: { cause: 'none_available' } });
+    expect(decline.payload).toMatchObject({ brainUnavailable: { cause: 'none_available' } });
     const explicitId = 'missing-adapter-model';
     server.send(createEnvelope('task.offer', { target: { lane: 'harness', harnessId: 'opencode', selection: { mode: 'adapter-model' } },
       agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId: explicitId, seq: server.nextSeq() }));
@@ -146,53 +146,53 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     expect(prepare).not.toHaveBeenCalled();
   });
 
-  it('declines an auto offer non-retryably with tool_authorization_unsupported when only an installed onlyWithoutAsking runtime is present and setting is off', async () => {
-    const grok = new StubRuntimeAdapter('grok', { kind: 'available' });
+  it('declines an auto offer non-retryably with tool_authorization_unsupported when only an installed onlyWithoutAsking brain is present and setting is off', async () => {
+    const grok = new StubBrainAdapter('grok', { kind: 'available' });
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
+      value: freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
     const prepare = vi.spyOn(grok, 'prepare');
     await setup([grok]);
     const hello = await server.waitFor(envelope => envelope.type === 'conn.hello');
     expect(hello.payload).toMatchObject({
       harnesses: [],
-      runtimeUnavailable: [{ id: 'grok', cause: 'needs_user_consent', retryable: false }],
+      brainUnavailable: [{ id: 'grok', cause: 'needs_user_consent', retryable: false }],
     });
     const taskId = 'auto-only-withheld-installed';
     server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
     const decline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
     expect(decline.payload).toMatchObject({ code: 'tool_authorization_unsupported', retryable: false });
-    expect(decline.payload).not.toHaveProperty('runtimeUnavailable');
+    expect(decline.payload).not.toHaveProperty('brainUnavailable');
     expect(prepare).not.toHaveBeenCalled();
   });
 
-  it('declines an auto offer with none_available when the only onlyWithoutAsking runtime is not installed', async () => {
-    const grok = new StubRuntimeAdapter('grok', { kind: 'not-found' });
+  it('declines an auto offer with none_available when the only onlyWithoutAsking brain is not installed', async () => {
+    const grok = new StubBrainAdapter('grok', { kind: 'not-found' });
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
+      value: freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
     await setup([grok]);
     const hello = await server.waitFor(envelope => envelope.type === 'conn.hello');
     expect(hello.payload).toMatchObject({
       harnesses: [],
-      runtimeUnavailable: [{ id: 'grok', cause: 'not_installed', retryable: true }],
+      brainUnavailable: [{ id: 'grok', cause: 'not_installed', retryable: true }],
     });
     const taskId = 'auto-only-withheld-missing';
     server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
     const decline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
-    expect(decline.payload).toMatchObject({ code: 'runtime_unavailable', retryable: true, runtimeUnavailable: { cause: 'none_available' } });
+    expect(decline.payload).toMatchObject({ code: 'brain_unavailable', retryable: true, brainUnavailable: { cause: 'none_available' } });
   });
 
-  it('declines an auto offer requiring skills as a non-retryable capability mismatch when only an installed consent-withheld skill-less runtime is present', async () => {
+  it('declines an auto offer requiring skills as a non-retryable capability mismatch when only an installed consent-withheld skill-less brain is present', async () => {
     const skillDir = await tmpDir('byok-selection-skill-');
     try {
       const skillPath = path.join(skillDir, 'SKILL.md');
       await fs.writeFile(skillPath, '---\nname: review-skill\ndescription: Review code\n---\nbody\n');
-      const grok = new StubRuntimeAdapter('grok', { kind: 'available' });
+      const grok = new StubBrainAdapter('grok', { kind: 'available' });
       Object.defineProperty(grok, 'descriptor', {
-        value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
+        value: freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
       });
-      const claude = new StubRuntimeAdapter('claude', { kind: 'not-found' }, { steer: false, resume: false, approvalInteractive: false, skills: true });
+      const claude = new StubBrainAdapter('claude', { kind: 'not-found' }, { steer: false, resume: false, approvalInteractive: false, skills: true });
       await setup([grok, claude], { skills: { 'review-skill': { path: skillPath } } });
       await server.waitFor(envelope => envelope.type === 'conn.hello');
       const taskId = 'auto-skills-withheld-skillless';
@@ -205,8 +205,8 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
         ...FRESH_OFFER,
       }, { taskId, seq: server.nextSeq() }));
       const decline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
-      expect(decline.payload).toMatchObject({ reason: 'no available runtime on this device can project required skills', retryable: false });
-      expect(decline.payload).not.toHaveProperty('runtimeUnavailable');
+      expect(decline.payload).toMatchObject({ reason: 'no available brain on this device can project required skills', retryable: false });
+      expect(decline.payload).not.toHaveProperty('brainUnavailable');
       expect(decline.payload).not.toHaveProperty('code');
     } finally {
       await daemon?.stop();
@@ -216,9 +216,9 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   });
 
   it('preserves not_installed and version_blocked declines on explicit offers when runWithoutAsking is off', async () => {
-    const grok = new StubRuntimeAdapter('grok', { kind: 'not-found' });
+    const grok = new StubBrainAdapter('grok', { kind: 'not-found' });
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
+      value: freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
     const detect = vi.spyOn(grok, 'detect');
     await setup([grok]);
@@ -233,9 +233,9 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     }, { taskId: missingId, seq: server.nextSeq() }));
     const missingDecline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === missingId);
     expect(missingDecline.payload).toMatchObject({
-      code: 'runtime_unavailable',
+      code: 'brain_unavailable',
       retryable: true,
-      runtimeUnavailable: { cause: 'not_installed' },
+      brainUnavailable: { cause: 'not_installed' },
     });
 
     detect.mockResolvedValue({
@@ -252,9 +252,9 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     }, { taskId: blockedId, seq: server.nextSeq() }));
     const blockedDecline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === blockedId);
     expect(blockedDecline.payload).toMatchObject({
-      code: 'runtime_unavailable',
+      code: 'brain_unavailable',
       retryable: false,
-      runtimeUnavailable: { cause: 'version_blocked' },
+      brainUnavailable: { cause: 'version_blocked' },
     });
 
     detect.mockResolvedValue({ kind: 'available' });
@@ -270,11 +270,11 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       code: 'tool_authorization_unsupported',
       retryable: false,
     });
-    expect(consentDecline.payload).not.toHaveProperty('runtimeUnavailable');
+    expect(consentDecline.payload).not.toHaveProperty('brainUnavailable');
   });
 
   it.each(['invalid_request', 'model_unavailable'] as const)('forwards adapter rejection %s before claiming', async code => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     vi.spyOn(adapter, 'prepare').mockResolvedValue({ kind: 'reject', code, reason: 'selection refused', retryable: false });
     await setup([adapter]);
     const taskId = `reject-${code}`;
@@ -285,7 +285,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   });
 
   it('#2469: hands each offer its own fresh admission observation in prepare(), on auto and explicit targets', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     // Startup reporting observes too; each observation gets its own version.
     const observed: string[] = [];
     vi.spyOn(adapter, 'detect').mockImplementation(async () => {
@@ -315,8 +315,8 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       ? { FAKE_CLAUDE_AUTH_STATUS: JSON.stringify({ loggedIn: true, authMethod: 'api_key', apiKeySource: 'apiKeyHelper' }) }
       : { FAKE_CODEX_ACCOUNT_TYPE: 'apiKey' };
     const adapter = id === 'claude' ? new ClaudeAdapter({ resolveBin }) : new CodexAdapter({ resolveBin });
-    const runtimeEnvironment = testRuntimeEnvironment();
-    vi.spyOn(adapter, 'runtimeEnvironment').mockResolvedValue({ ...runtimeEnvironment, env: { ...runtimeEnvironment.env, ...environment } });
+    const brainEnvironment = testBrainEnvironment();
+    vi.spyOn(adapter, 'brainEnvironment').mockResolvedValue({ ...brainEnvironment, env: { ...brainEnvironment.env, ...environment } });
     await setup([adapter]);
     const taskId = `subscription-key-${id}`;
     server.send(createEnvelope('task.offer', { target: { lane: 'harness', harnessId: id, selection: { mode: 'subscription', modelId: 'fixture-model' } },
@@ -331,10 +331,10 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
    * tests fill it after `setup()`, so the daemon's startup observation (the
    * full `detect()`) runs on the plain fixture and only the offer sees the toggles.
    */
-  function fakeRuntime<T extends ClaudeAdapter | CodexAdapter>(adapter: T, environment: Record<string, string>): T {
-    const runtimeEnvironment = testRuntimeEnvironment();
-    // Both adapters share `runtimeEnvironment`'s signature; spyOn cannot resolve it through the generic.
-    vi.spyOn(adapter as ClaudeAdapter, 'runtimeEnvironment').mockImplementation(async () => ({ ...runtimeEnvironment, env: { ...runtimeEnvironment.env, ...environment } }));
+  function fakeBrain<T extends ClaudeAdapter | CodexAdapter>(adapter: T, environment: Record<string, string>): T {
+    const brainEnvironment = testBrainEnvironment();
+    // Both adapters share `brainEnvironment`'s signature; spyOn cannot resolve it through the generic.
+    vi.spyOn(adapter as ClaudeAdapter, 'brainEnvironment').mockImplementation(async () => ({ ...brainEnvironment, env: { ...brainEnvironment.env, ...environment } }));
     return adapter;
   }
   const fakeBin = (id: 'claude' | 'codex') => () => ({ command: fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/fake-${id}.mjs`, import.meta.url)), source: 'env' as const });
@@ -352,7 +352,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       return realSpawn(command, args, options);
     }) as unknown as SpawnFn;
     const environment: Record<string, string> = {};
-    const adapter = fakeRuntime(new ClaudeAdapter({ resolveBin: fakeBin('claude'), spawnFn }), environment);
+    const adapter = fakeBrain(new ClaudeAdapter({ resolveBin: fakeBin('claude'), spawnFn }), environment);
     claudeProbeTimeouts.override(adapter, { authStatus: 3_400 });
     await setup([adapter], { startupTimeoutMs: 4_000 });
     Object.assign(environment, { FAKE_CLAUDE_AUTH_DELAY_MS: '2200', FAKE_CLAUDE_AUTH_LOG_FILE: log });
@@ -373,7 +373,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   it('#2468: a Claude subscription login past its deadline declines retryably before claim', async () => {
     const spawnFn = vi.fn(() => { throw new Error('unexpected Claude session spawn'); });
     const environment: Record<string, string> = {};
-    const adapter = fakeRuntime(new ClaudeAdapter({ resolveBin: fakeBin('claude'), spawnFn }), environment);
+    const adapter = fakeBrain(new ClaudeAdapter({ resolveBin: fakeBin('claude'), spawnFn }), environment);
     claudeProbeTimeouts.override(adapter, { authStatus: 200 });
     await setup([adapter]);
     environment.FAKE_CLAUDE_AUTH_HANG = '1';
@@ -388,7 +388,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   it('#2468: Codex subscription admission skips `login status` and confirms the account at launch', async () => {
     // A hung `login status` would hold admission for its 25 s cap, past this startup deadline.
     const environment: Record<string, string> = {};
-    const adapter = fakeRuntime(new CodexAdapter({ resolveBin: fakeBin('codex') }), environment);
+    const adapter = fakeBrain(new CodexAdapter({ resolveBin: fakeBin('codex') }), environment);
     await setup([adapter], { startupTimeoutMs: 8_000 });
     environment.FAKE_CODEX_LOGIN_HANG = '1';
     const taskId = 'codex-login-hang';
@@ -417,7 +417,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     }) as typeof realSpawn;
     const log = path.join(dir, 'probes');
     const environment: Record<string, string> = {};
-    const adapter = fakeRuntime(new CodexAdapter({ resolveBin, spawnFn }), environment);
+    const adapter = fakeBrain(new CodexAdapter({ resolveBin, spawnFn }), environment);
     await setup([adapter], { startupTimeoutMs: 8_000 });
     environment.FAKE_CODEX_PROBE_LOG = log;
     rotating = true;
@@ -441,24 +441,24 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   }, 20_000);
 
   it('declines an undeclared dispatch selection before preparing or claiming', async () => {
-    const base = new StubRuntimeAdapter('claude');
+    const base = new StubBrainAdapter('claude');
     let supportsSelection = true;
-    const adapter: RuntimeAdapter = { get descriptor() { return { ...base.descriptor, selectionModes: supportsSelection ? ['device-default', 'subscription'] as const : ['device-default'] as const }; }, detect: () => base.detect(), prepare: vi.fn((input) => base.prepare(input)), runtimeEnvironment: () => base.runtimeEnvironment() };
+    const adapter: BrainAdapter = { get descriptor() { return { ...base.descriptor, selectionModes: supportsSelection ? ['device-default', 'subscription'] as const : ['device-default'] as const }; }, detect: () => base.detect(), prepare: vi.fn((input) => base.prepare(input)), brainEnvironment: () => base.brainEnvironment() };
     await setup([adapter]);
     supportsSelection = false;
     const taskId = 'unsupported-selection';
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'subscription', modelId: 'model' } } }, { taskId, seq: server.nextSeq() }));
     const decline = await server.waitFor((e) => e.type === 'task.decline' && e.task_id === taskId);
-    expect(decline.payload).toMatchObject({ reason: 'runtime "claude" has no advertised support for the requested selection or effort', retryable: false });
+    expect(decline.payload).toMatchObject({ reason: 'brain "claude" has no advertised support for the requested selection or effort', retryable: false });
     expect(server.received.some((e) => e.type === 'task.claim' && e.task_id === taskId)).toBe(false);
     expect(adapter.prepare).not.toHaveBeenCalled();
     expect(base.startCalls).toHaveLength(0);
   });
 
-  describe('default auto-select order (no runtimePreference configured)', () => {
+  describe('default auto-select order (no brainPreference configured)', () => {
     it('claude wins over pi when both are present (pi is the fallback, not the default)', async () => {
-      const pi = new StubRuntimeAdapter('pi');
-      const claude = new StubRuntimeAdapter('claude');
+      const pi = new StubBrainAdapter('pi');
+      const claude = new StubBrainAdapter('claude');
       await setup([pi, claude]);
 
       server.send(
@@ -478,8 +478,8 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     });
 
     it('agy wins over pi when both are present', async () => {
-      const pi = new StubRuntimeAdapter('pi');
-      const agy = new StubRuntimeAdapter('agy');
+      const pi = new StubBrainAdapter('pi');
+      const agy = new StubBrainAdapter('agy');
       await setup([pi, agy]);
 
       server.send(
@@ -494,9 +494,9 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     });
 
     it('codex wins over agy and pi when all three are present', async () => {
-      const pi = new StubRuntimeAdapter('pi');
-      const agy = new StubRuntimeAdapter('agy');
-      const codex = new StubRuntimeAdapter('codex');
+      const pi = new StubBrainAdapter('pi');
+      const agy = new StubBrainAdapter('agy');
+      const codex = new StubBrainAdapter('codex');
       await setup([pi, agy, codex]);
 
       server.send(
@@ -511,8 +511,8 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       expect(pi.startCalls).toHaveLength(0);
     });
 
-    it('pi wins when it is the only runtime present (the fallback actually works)', async () => {
-      const pi = new StubRuntimeAdapter('pi');
+    it('pi wins when it is the only brain present (the fallback actually works)', async () => {
+      const pi = new StubBrainAdapter('pi');
       await setup([pi]);
 
       server.send(
@@ -526,11 +526,11 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     });
   });
 
-  it('runtimePreference overrides the default order: codex wins when listed first, even with claude and pi both present', async () => {
-    const pi = new StubRuntimeAdapter('pi');
-    const claude = new StubRuntimeAdapter('claude');
-    const codex = new StubRuntimeAdapter('codex');
-    await setup([pi, claude, codex], { runtimePreference: ['codex', 'claude', 'pi'] });
+  it('brainPreference overrides the default order: codex wins when listed first, even with claude and pi both present', async () => {
+    const pi = new StubBrainAdapter('pi');
+    const claude = new StubBrainAdapter('claude');
+    const codex = new StubBrainAdapter('codex');
+    await setup([pi, claude, codex], { brainPreference: ['codex', 'claude', 'pi'] });
 
     server.send(
       createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), ...FRESH_OFFER,  instruction: 'x' }, { taskId: 'task-preference-1', seq: server.nextSeq() }),
@@ -551,8 +551,8 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       versionVerdict: { state: 'block' as const, minimumVersion: '0.175.0', matched: '0.16.' },
     };
 
-    it('declines an explicit blocked runtime non-retryably, without claiming or starting it', async () => {
-      const blocked = new StubRuntimeAdapter('codex');
+    it('declines an explicit blocked brain non-retryably, without claiming or starting it', async () => {
+      const blocked = new StubBrainAdapter('codex');
       await setup([blocked]);
       await server.waitFor(envelope => envelope.type === 'conn.hello');
       vi.spyOn(blocked, 'detect').mockResolvedValue(blockedDetect);
@@ -566,7 +566,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       );
       const decline = await server.waitFor((e) => e.type === 'task.decline' && e.task_id === taskId);
       expect(decline.payload).toMatchObject({
-        retryable: false, code: 'runtime_unavailable', runtimeUnavailable: { cause: 'version_blocked' },
+        retryable: false, code: 'brain_unavailable', brainUnavailable: { cause: 'version_blocked' },
       });
       expect(decline.type === 'task.decline' ? (decline.payload as { reason?: string }).reason : '').toContain('blocked by the device version policy');
       expect(server.received.some((e) => e.type === 'task.claim' && e.task_id === taskId)).toBe(false);
@@ -574,9 +574,9 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     });
 
     it('auto selection skips a blocked candidate and keeps the candidate order', async () => {
-      const blocked = new StubRuntimeAdapter('codex', blockedDetect);
-      const claude = new StubRuntimeAdapter('claude');
-      await setup([blocked, claude], { runtimePreference: ['codex', 'claude'] });
+      const blocked = new StubBrainAdapter('codex', blockedDetect);
+      const claude = new StubBrainAdapter('claude');
+      await setup([blocked, claude], { brainPreference: ['codex', 'claude'] });
       const taskId = 'task-version-block-auto';
       server.send(
         createEnvelope(
@@ -594,14 +594,14 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     });
   });
 
-  describe('explicit-runtime regression pin (unchanged by this batch)', () => {
-    it.each(['not-found', 'not-executable', 'timeout', 'probe-failed'] as const)('an explicit runtime with %s still declines pre-claim, never claims', async (kind) => {
+  describe('explicit-brain regression pin (unchanged by this batch)', () => {
+    it.each(['not-found', 'not-executable', 'timeout', 'probe-failed'] as const)('an explicit brain with %s still declines pre-claim, never claims', async (kind) => {
       // Regression pin for the pre-existing (M1 gap #5) behavior — unchanged
       // by this batch's capability-matching/preference-order additions. Also
       // covered end-to-end by daemon-task-loop.test.ts's own identical
       // scenario; asserted again here so this workstream's own test file is
       // self-contained proof the explicit path wasn't disturbed.
-      const pi = new StubRuntimeAdapter('pi');
+      const pi = new StubBrainAdapter('pi');
       await setup([pi]);
       const hello = await server.waitFor((envelope) => envelope.type === 'conn.hello');
       expect(hello.payload).toMatchObject({ harnesses: [{ id: 'pi' }] });
@@ -635,11 +635,11 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
           mcpToolsets: true,
         },
       };
-      const starts: RuntimeOperationStartInput[] = [];
+      const starts: BrainOperationStartInput[] = [];
       const sessions: StubSession[] = [];
-      const adapter: RuntimeAdapter = {
+      const adapter: BrainAdapter = {
         descriptor: sourceDescriptor,
-        runtimeEnvironment: async () => testRuntimeEnvironment(),
+        brainEnvironment: async () => testBrainEnvironment(),
         async detect() {
           return { kind: 'available', version: '0.0.0' };
         },
@@ -741,8 +741,8 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     });
 
     it('selects Pi from its advertised provider-profile mode', async () => {
-      const pi = new StubRuntimeAdapter('pi');
-      const claude = new StubRuntimeAdapter('claude');
+      const pi = new StubBrainAdapter('pi');
+      const claude = new StubBrainAdapter('claude');
       await setup([claude, pi]);
 
       const target = {

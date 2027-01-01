@@ -8,7 +8,7 @@
  * nothing when upstream changes any of them. This package is that knowledge,
  * shipped from the same repo it belongs to.
  *
- * Runtime dependencies are `@byok-sdk/core` (the signing bytes) and
+ * Brain dependencies are `@byok-sdk/core` (the signing bytes) and
  * `@byok-sdk/protocol` (the wire DTOs), and nothing else. In particular there
  * is no test framework here: the negative assertions are async functions
  * returning structured results, so the same four checks run under vitest, under

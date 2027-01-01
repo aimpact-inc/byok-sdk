@@ -20,7 +20,7 @@ import {
   inspectProviderProfileStore,
 } from '@byok-sdk/device';
 import { ByokKeysError, type KeyStore } from '@byok-sdk/platform';
-import { ProviderProfileRefSchema } from '@byok-sdk/runtime';
+import { ProviderProfileRefSchema } from '@byok-sdk/brain';
 import { storeToolKey, storeToolToken } from './tool.ts';
 import { ccSwitchDbPath, ccSwitchKey, readCcSwitch } from './cc-switch.ts';
 import { CustodyError, type CustodyReceipt, type CustodyRequest, type CustodyResult, type ProviderConfiguration, type ProviderStatus } from './protocol.ts';

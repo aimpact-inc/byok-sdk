@@ -6,20 +6,20 @@ their names.
 
 | Import of 0.57 | Now |
 | --- | --- |
-| `@byok-sdk/client` | `@byok-sdk/cli` (`createDaemon`, `checkDaemonConfig`, the service installation, `byok-agent`), `@byok-sdk/device` (the daemon, Agent homes, MCP), `@byok-sdk/worker` (the adapters of the AI programs), `@byok-sdk/runtime` (what an adapter implements), `@byok-sdk/platform` (credentials, the background service) |
-| `@byok-sdk/client/adapters`, `./adapters/<name>` | the adapter and its options: `@byok-sdk/worker/<name>`. `createRuntimeAdapters`: `@byok-sdk/worker`. What an adapter implements, with `CodexSandboxSetting`, `DshSandboxMode` and `PiByokLauncherConfig`: `@byok-sdk/runtime`. The process of a runtime and its temporary files: `@byok-sdk/platform` |
+| `@byok-sdk/client` | `@byok-sdk/cli` (`createDaemon`, `checkDaemonConfig`, the service installation, `byok-agent`), `@byok-sdk/device` (the daemon, Agent homes, MCP), `@byok-sdk/worker` (the adapters of the AI programs), `@byok-sdk/brain` (what an adapter implements), `@byok-sdk/platform` (credentials, the background service) |
+| `@byok-sdk/client/adapters`, `./adapters/<name>` | the adapter and its options: `@byok-sdk/worker/<name>`. `createBrainAdapters`: `@byok-sdk/worker`. What an adapter implements, with `CodexSandboxSetting`, `DshSandboxMode` and `PiByokLauncherConfig`: `@byok-sdk/brain`. The process of a runtime and its temporary files: `@byok-sdk/platform` |
 | `@byok-sdk/client/agent-memory`, `./assertion-client`, `./host-layout`, `./mcp-server`, `./mcp-server/http` | the same entries of `@byok-sdk/device` |
 | `@byok-sdk/client/packaging` | `@byok-sdk/cli/packaging` |
 | `@byok-sdk/client/testing` | `@byok-sdk/worker/testing` has all of it |
-| `@byok-sdk/protocol` | `@byok-sdk/wire`; the types of an AI program and its events are in `@byok-sdk/runtime` |
+| `@byok-sdk/protocol` | `@byok-sdk/wire`; the types of an AI program and its events are in `@byok-sdk/brain` |
 | `@byok-sdk/protocol/constants`, `./agent-memory` | the same entries of `@byok-sdk/wire` |
 | `@byok-sdk/protocol/extension-preview` | `@byok-sdk/host` |
 | `@byok-sdk/protocol/watch` | `@byok-sdk/watch-worker/contract`, see "Price watch extracted into a composable plugin" |
 | `@byok-sdk/protocol/report-layout` | gone. Copy `examples/desktop-bot-app/src/reports/layout` |
 | `@byok-sdk/core` | `@byok-sdk/kernel` (ids, hashes, the rules of a run), `@byok-sdk/store` (what a store implements), `@byok-sdk/wire` |
 | `@byok-sdk/core/crypto`, `./direct-channel`, `./sealed-payload` | the same entries of `@byok-sdk/wire` |
-| `@byok-sdk/core/provider-model`, `./sqlite-node`, `./system-tool` | `@byok-sdk/runtime`, `@byok-sdk/store/sqlite`, `resolveSystemTool` of `@byok-sdk/platform` |
-| `@byok-sdk/keys` | `@byok-sdk/device` (`ProviderRegistry`, the stores of profiles), `@byok-sdk/runtime` (the profile and its schema, also as `./provider-profile` without Node), `@byok-sdk/platform` (the key store), `@byok-sdk/cli` (`runPiProviderLauncher`) |
+| `@byok-sdk/core/provider-model`, `./sqlite-node`, `./system-tool` | `@byok-sdk/brain`, `@byok-sdk/store/sqlite`, `resolveSystemTool` of `@byok-sdk/platform` |
+| `@byok-sdk/keys` | `@byok-sdk/device` (`ProviderRegistry`, the stores of profiles), `@byok-sdk/brain` (the profile and its schema, also as `./provider-profile` without Node), `@byok-sdk/platform` (the key store), `@byok-sdk/cli` (`runPiProviderLauncher`) |
 | `@byok-sdk/keys/model-route`, `./pi-catalog` | gone. Copy `examples/desktop-bot-app/src/keys` |
 | `@byok-sdk/cloud`, `@byok-sdk/server` | `@byok-sdk/host`, `@byok-sdk/host/node`, `@byok-sdk/store/sqlite` |
 | `@byok-sdk/cloud-dataplane` | `@byok-sdk/store/postgres`, `@byok-sdk/store/postgres/migrate` |
@@ -33,7 +33,7 @@ their names.
    `@byok-sdk/device` with `createDaemonWithAdapters` needs it too, because the daemon and the Pi adapter start its helper
    scripts. A product in a single file sets `sdkHelperHost` instead.
 5. In code that runs without Node, such as a Worker, do not import `@byok-sdk/cli`, `device`, `worker`, `platform`, the root
-   of `@byok-sdk/runtime`, `@byok-sdk/host/node`, `@byok-sdk/store/sqlite`, `@byok-sdk/store/postgres/migrate` or
+   of `@byok-sdk/brain`, `@byok-sdk/host/node`, `@byok-sdk/store/sqlite`, `@byok-sdk/store/postgres/migrate` or
    `@byok-sdk/watch-worker/host`. They need Node, and the other entries do not.
 6. Do not import `./internal` of a package. It has no promise and changes without a note.
 
@@ -65,7 +65,7 @@ The CHANGELOG entries with `#3609` name each old call with its new one.
 - For `releaseAgentHomeLeases`, call `releaseStoreLeases` of the result of `agentServiceInstallation`. For one store without a
   service, `releaseAgentHomeLeaseMarkers(hostStorageRoot, stableAgentHomeOwnerId(DeviceStore.resolveDir(productId, storeDir), productId))`
   of `@byok-sdk/device` removes the markers. It does not check that the daemon ended, so make sure of it first.
-- `claimServiceLifecycleOwner`, `inspectDeviceEnrollmentClear`, `upgradeRuntime`, `checkSuggestedRuntimeVersion` and
+- `claimServiceLifecycleOwner`, `inspectDeviceEnrollmentClear`, `upgradeBrain`, `checkSuggestedBrainVersion` and
   `checkProviderKey` have no replacement.
 - The SDK has no list of models and vendors: `MODEL_PROFILES`, `mergeModelProfile` and `MODEL_PROVIDER_VENDORS` are gone. The
   desktop template has its own, `examples/desktop-bot-app/src/host/keys/model-profiles.ts` and

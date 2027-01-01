@@ -6,14 +6,14 @@ import type { NotRun } from '@byok-sdk/bot-collaboration/rules';
 import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 import type { MobileRemoteErrorCode } from '../connect/view-types.ts';
 
-/** Whether the owner can take back what he allows. `unknown`: the Host cannot tell, for example for a tool of a runtime. */
+/** Whether the owner can take back what he allows. `unknown`: the Host cannot tell, for example for a tool of a brain. */
 export type Undoability = 'undoable' | 'not-undoable' | 'unknown';
 
 /** A running agent asks whether it may use a tool. `activity.approve` and `activity.reject` answer it. */
 export interface ToolApprovalView {
   readonly approvalId: string;
   readonly undoability: Undoability;
-  /** What the runtime says about it, such as the command. Absent when it says nothing. */
+  /** What the brain says about it, such as the command. Absent when it says nothing. */
   readonly summary?: string;
   /** A tool that Settings, Permissions knows: "always allow" can write a rule for it. */
   readonly tool?: { readonly server: string; readonly tool: string };

@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { RuntimeAdapterDescriptor } from '@byok-sdk/runtime/internal';
+import type { BrainAdapterDescriptor } from '@byok-sdk/brain/internal';
 import type { DeclaredSessionMembers } from './session-contract.js';
 
 /**
@@ -10,7 +10,7 @@ import type { DeclaredSessionMembers } from './session-contract.js';
  * it never starts a retry.
  *
  * - `complete`: the adapter declares an evidence source, every tool call has
- *   exactly one result, no frame was dropped or invented, and the runtime sent
+ *   exactly one result, no frame was dropped or invented, and the brain sent
  *   `turn_end`. It is about collection only; a failed task can be complete.
  * - `partial`: a declared source with at least one gap.
  * - `unknown`: no declared source, a declaring session without
@@ -29,9 +29,9 @@ export type ExecutionRecordStatus = 'complete' | 'partial' | 'unknown';
  *   that no open call had.
  * - `duplicate_tool_result`: a second result for an answered id.
  * - `synthetic_tool_result`: a result the adapter made itself ({@link Session.evidence}).
- * - `decode_dropped`: runtime output the adapter could not decode ({@link Session.evidence}).
- * - `unmapped_frame`: runtime frames of an unexpected type ({@link Session.evidence}).
- * - `stream_ended_early`: the runtime ended or failed its event stream before `turn_end`.
+ * - `decode_dropped`: brain output the adapter could not decode ({@link Session.evidence}).
+ * - `unmapped_frame`: brain frames of an unexpected type ({@link Session.evidence}).
+ * - `stream_ended_early`: the brain ended or failed its event stream before `turn_end`.
  * - `no_turn_end`: the daemon decided the terminal (cancel, reject, limit,
  *   shutdown) before `turn_end`.
  * - `spill_unstored`: a tool input or output too large to travel inline whose
@@ -73,7 +73,7 @@ export const MAX_OPEN_TOOL_CALLS = 4096;
  * the task, before they are batched. In memory only, and it never awaits. It
  * stops at the terminal decision, because the pump stops passing it events
  * there. The adapter counts it reads at `finish` cover the whole session up to
- * `Session.close()`, so a frame cut short while the runtime shuts down is a
+ * `Session.close()`, so a frame cut short while the brain shuts down is a
  * gap too.
  */
 export class ExecutionRecordAccumulator {
@@ -97,7 +97,7 @@ export class ExecutionRecordAccumulator {
 
   constructor(
     private readonly taskId: string,
-    private readonly source: RuntimeAdapterDescriptor['trajectoryEvidence'],
+    private readonly source: BrainAdapterDescriptor['trajectoryEvidence'],
     /** The bound `Session.evidence`; see {@link DeclaredSessionMembers.evidence}. */
     private readonly evidence: DeclaredSessionMembers['evidence'],
   ) {}
@@ -121,7 +121,7 @@ export class ExecutionRecordAccumulator {
     }
   }
 
-  /** The runtime ended or failed its event stream on its own, before the daemon decided a terminal. */
+  /** The brain ended or failed its event stream on its own, before the daemon decided a terminal. */
   streamEnded(): void {
     if (!this.turnEnded) this.streamEndedEarly = true;
   }

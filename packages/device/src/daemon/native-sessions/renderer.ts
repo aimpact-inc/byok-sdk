@@ -101,7 +101,7 @@ class SkipFile extends Error {
 }
 const missing = (error: unknown): boolean => record(error) && error.code === 'ENOENT';
 
-/** No writes, runtime launches, model calls or global cursor. All external reads are injected. */
+/** No writes, brain launches, model calls or global cursor. All external reads are injected. */
 export async function renderNativeSessions(input: NativeSessionsInput): Promise<NativeSessionsOutput> {
   if (input.signal.aborted) throw new NativeSessionsUnavailableError('aborted');
   const budgetMs = Math.min(10_000, input.deadlineMs - Date.now());
@@ -243,7 +243,7 @@ async function render(input: NativeSessionsInput, signal: AbortSignal, deadlineM
           if (line === undefined) { counts.skippedRecords++; throw new SkipFile('oversized_record'); }
           try {
             for (const entry of parseSessionEntries(line)) {
-              if (sessionFileName(entry.runtimeId, entry.sessionRef) !== name) throw new SkipFile('ledger_mismatch');
+              if (sessionFileName(entry.brainId, entry.sessionRef) !== name) throw new SkipFile('ledger_mismatch');
               latest = entry;
             }
           } catch (error) { if (error instanceof SkipFile) throw error; throw new SkipFile(); }
@@ -251,7 +251,7 @@ async function render(input: NativeSessionsInput, signal: AbortSignal, deadlineM
         if (!latest) throw new SkipFile();
         return latest;
       });
-      if (ledger.runtimeId === 'pi') ledgers.push(ledger);
+      if (ledger.brainId === 'pi') ledgers.push(ledger);
     } catch (error) {
       if (!(error instanceof SkipFile)) throw error;
       skipped(error);
@@ -279,7 +279,7 @@ async function render(input: NativeSessionsInput, signal: AbortSignal, deadlineM
     for (const _ledger of ledgers) skipped(new SkipFile('session_missing'));
     return empty();
   }
-  // Keep the ordinary daemon entry free of the Pi runtime until native input is read.
+  // Keep the ordinary daemon entry free of the Pi brain until native input is read.
   const { CURRENT_SESSION_VERSION, SessionManager } = await io('session_unreadable', () => import('@earendil-works/pi-coding-agent'));
   for (const ledger of ledgers) {
     check();

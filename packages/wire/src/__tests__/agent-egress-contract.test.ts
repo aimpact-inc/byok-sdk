@@ -182,7 +182,7 @@ describe('Agent egress typed wire contract', () => {
           surface: 'workspace',
           agentRef: AGENT_REF,
           sessionRef: 'session-protocol',
-          runtime: 'codex',
+          brain: 'codex',
           cwd: '/workspace',
           policyRevision: POLICY.policyRevision,
           target: 'README.md',

@@ -1,30 +1,30 @@
 import { requireImageInput } from '../input-images.js';
-import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
-import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, sdkLaneReport, type RuntimeEnvironment, type RuntimeEnvironmentLaneReport, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import { PI_DURABLE_RUNTIME_CAPABILITIES, PI_RUNTIME_CAPABILITIES } from './pi-capabilities.js';
+import { PI_MEMORY_LANE } from '@byok-sdk/brain';
+import { assertBrainEnvironmentPolicy, buildBrainEnvironment, sdkLaneReport, type BrainEnvironment, type BrainEnvironmentLaneReport, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
+import { PI_DURABLE_BRAIN_CAPABILITIES, PI_BRAIN_CAPABILITIES } from './pi-capabilities.js';
 import { parsePiAgentResources, INHERITED_PI_AGENT_RESOURCES, type PiAgentResources } from './agent-resources.js';
-import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import { brandInputPreparationCompiler, offerSelection } from '@byok-sdk/runtime/internal';
+import type { BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
+import { brandInputPreparationCompiler, offerSelection } from '@byok-sdk/brain/internal';
 import { startDurablePi } from '../pi-durable/session.js';
 import { parsePiMcpEnvironment, projectPiMcpEnvironment } from './mcp-environment.js';
-import { PI_PREPARED_ENV_ALLOW, resolvePiRuntimeLaunch, type PiRuntimeLaunchResources } from './runtime-launch.js';
-import { classifyDetectError, probeRuntimeVersion } from '../detect-outcome.js';
+import { PI_PREPARED_ENV_ALLOW, resolvePiBrainLaunch, type PiBrainLaunchResources } from './runtime-launch.js';
+import { classifyDetectError, probeBrainVersion } from '../detect-outcome.js';
 import { execFile } from 'node:child_process';
 import path, { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
-import type { ProviderProfileBinding } from '@byok-sdk/runtime';
+import type { ProviderProfileBinding } from '@byok-sdk/brain';
 import {
   type Descriptor,
   type Found,
   type Launch,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeOperationStartInput,
-  type RuntimeVersionPolicy,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainOperationStartInput,
+  type BrainVersionPolicy,
   type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
 import {
   descriptorFromDriver,
   foundFromDetectResult,
@@ -33,21 +33,21 @@ import {
   type DriverDetectResult,
   type DriverSession,
 } from '../runtime-session.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { clientPackageRoot, readClientPiRuntimePin } from './client-manifest.js';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { clientPackageRoot, readClientPiBrainPin } from './client-manifest.js';
 import { PI_VERSION_POLICY } from './pi-version.js';
 import {
-  resolveRuntimeVersionPolicy,
-  runtimeVersionDetectionFields,
-  runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime/internal';
+  resolveBrainVersionPolicy,
+  brainVersionDetectionFields,
+  brainVersionFloorRefusal,
+} from '@byok-sdk/brain/internal';
 import { locateBundledPiAssets } from './todo-locale-assets.js';
 import { BYOK_SDK_HELPER_SUBCOMMAND, resolveSdkReservedHelperBin, type SdkHelperHostConfig } from '../../sdk-reserved-helper-host.js';
 import { resolvePiBin, type ResolvedBin } from './resolve-bin.js';
-import { runtimeExecutableFields } from '../runtime-executable.js';
+import { brainExecutableFields } from '../runtime-executable.js';
 import { PI_MODEL_UNAVAILABLE_REASON } from './events.js';
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
-import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime/internal';
+import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/brain/internal';
 import { type SpawnFn } from './rpc-client.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { probePiAuthPresent } from './auth-presence.js';
@@ -67,7 +67,7 @@ import {
   withPiPackageDirEnv,
 } from './pi-config.js';
 import { preparedPiLaunchBin, startPreparedPiOperation } from './pi-prepared-launch.js';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './input-preparation.js';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from './input-preparation.js';
 import { startPiRpcOperation } from './pi-rpc-launch.js';
 import { createPiUnattendedGate } from './unattended-gate.js';
 
@@ -82,9 +82,9 @@ export interface PiAdapterOptions {
   /** Absolute product native asset directory; scoped to this adapter. */
   nativeAssetRoot?: string;
   /** The environment Pi and its MCP servers get (#1095). Default: the login-shell snapshot. */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  brainEnvironment?: BrainEnvironmentPolicy;
   /**
-   * Absolute Pi asset root of a product that bundles Pi (`DaemonConfig.runtimes.pi.packageDir`).
+   * Absolute Pi asset root of a product that bundles Pi (`DaemonConfig.brains.pi.packageDir`).
    * Pi and the pi-host helper process get it as `PI_PACKAGE_DIR`; a
    * `PI_PACKAGE_DIR` from the login shell or the Host never reaches them.
    */
@@ -114,15 +114,15 @@ export interface PiAdapterOptions {
     modelId?: string,
   ) => Promise<void>;
   /** A complete Host version policy that replaces the descriptor default wholesale (#1103). */
-  versionPolicy?: RuntimeVersionPolicy;
+  versionPolicy?: BrainVersionPolicy;
 }
 
-import type { PiByokLauncherConfig } from '@byok-sdk/runtime';
+import type { PiByokLauncherConfig } from '@byok-sdk/brain';
 
-export type { PiByokLauncherConfig } from '@byok-sdk/runtime';
+export type { PiByokLauncherConfig } from '@byok-sdk/brain';
 
-export class PiAdapter implements Runtime {
-  readonly driverDescriptor: DriverDescriptor = freezeRuntimeAdapterDescriptor({
+export class PiAdapter implements Brain {
+  readonly driverDescriptor: DriverDescriptor = freezeBrainAdapterDescriptor({
     id: 'pi',
     selectionModes: [],
     supportsEffort: true,
@@ -141,16 +141,16 @@ export class PiAdapter implements Runtime {
     scopedReaderRpc: true,
     resumeIgnoresWithoutAsking: true,
     usageStepGranularity: 'step',
-    capabilities: PI_RUNTIME_CAPABILITIES,
+    capabilities: PI_BRAIN_CAPABILITIES,
   });
 
   private readonly agentResources: PiAgentResources;
-  private readonly environmentPolicy: RuntimeEnvironmentPolicy;
-  private readonly effectiveVersionPolicy: RuntimeVersionPolicy | undefined;
+  private readonly environmentPolicy: BrainEnvironmentPolicy;
+  private readonly effectiveVersionPolicy: BrainVersionPolicy | undefined;
 
   constructor(private readonly options: PiAdapterOptions = {}) {
-    this.environmentPolicy = assertRuntimeEnvironmentPolicy(options.runtimeEnvironment, 'PiAdapterOptions.runtimeEnvironment');
-    this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(PI_VERSION_POLICY, options.versionPolicy);
+    this.environmentPolicy = assertBrainEnvironmentPolicy(options.brainEnvironment, 'PiAdapterOptions.brainEnvironment');
+    this.effectiveVersionPolicy = resolveBrainVersionPolicy(PI_VERSION_POLICY, options.versionPolicy);
     this.agentResources = parsePiAgentResources({
       agentUserContext: options.agentUserContext === undefined ? 'inherit' : options.agentUserContext,
       extensionPaths: options.agentExtensionPaths === undefined ? [] : options.agentExtensionPaths,
@@ -158,14 +158,14 @@ export class PiAdapter implements Runtime {
     if (options.packageDir !== undefined && !isAbsolute(options.packageDir)) throw new TypeError('PiAdapterOptions.packageDir must be an absolute path');
     if (options.durableLane !== undefined && typeof options.durableLane !== 'boolean') throw new Error('PiAdapterOptions.durableLane must be boolean; pass replicaRoot through durableContext');
     const profileModes = options.byokLauncher === undefined ? [] : ['byok-profile' as const];
-    this.driverDescriptor = freezeRuntimeAdapterDescriptor({
+    this.driverDescriptor = freezeBrainAdapterDescriptor({
       ...this.driverDescriptor,
       selectionModes: options.durableLane === true ? profileModes : ['device-default', 'adapter-model', ...profileModes],
       ...(options.byokLauncher === undefined ? {} : { defaultModelModes: profileModes }),
       capabilities: {
-        ...PI_RUNTIME_CAPABILITIES,
+        ...PI_BRAIN_CAPABILITIES,
         isolation: {
-          ...PI_RUNTIME_CAPABILITIES.isolation!,
+          ...PI_BRAIN_CAPABILITIES.isolation!,
           ...(this.agentResources.agentUserContext === 'excluded' ? {} : {
             userInstructions: false, userSkills: false, userHookContext: false,
           }),
@@ -173,10 +173,10 @@ export class PiAdapter implements Runtime {
       },
       ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),
     });
-    if (options.durableLane === true) this.driverDescriptor = freezeRuntimeAdapterDescriptor({ ...this.driverDescriptor, supportsEffort: false, coordinator: undefined, readerResourceFolders: false, memoryLane: undefined, trajectoryEvidence: undefined, scopedReaderRpc: undefined, platforms: ['darwin', 'linux'], capabilities: PI_DURABLE_RUNTIME_CAPABILITIES });
+    if (options.durableLane === true) this.driverDescriptor = freezeBrainAdapterDescriptor({ ...this.driverDescriptor, supportsEffort: false, coordinator: undefined, readerResourceFolders: false, memoryLane: undefined, trajectoryEvidence: undefined, scopedReaderRpc: undefined, platforms: ['darwin', 'linux'], capabilities: PI_DURABLE_BRAIN_CAPABILITIES });
     validatePiByokLauncherConfig(options.byokLauncher);
     if (options.sdkHelperHost !== undefined) resolveSdkReservedHelperBin('pi-rpc', options.sdkHelperHost);
-    brandInputPreparationCompiler(this, () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()));
+    brandInputPreparationCompiler(this, () => createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()));
   }
 
   descriptor(): Descriptor {
@@ -206,20 +206,20 @@ export class PiAdapter implements Runtime {
     return startDriverSession(this, launch, signal);
   }
 
-  async runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    const { env, report } = withPiPackageDir(await buildRuntimeEnvironment(this.environmentPolicy), this.options.packageDir);
-    const lanes: RuntimeEnvironmentLaneReport[] = [];
+  async brainEnvironment(): Promise<BrainEnvironment> {
+    const { env, report } = withPiPackageDir(await buildBrainEnvironment(this.environmentPolicy), this.options.packageDir);
+    const lanes: BrainEnvironmentLaneReport[] = [];
     if (this.options.durableLane !== true) lanes.push(sdkLaneReport('pi-prepared', env, PI_PREPARED_ENV_ALLOW));
     if (this.options.byokLauncher !== undefined) lanes.push({ lane: 'pi-keys-profile', narrowedBy: 'keys-launcher' });
     return { env, report: lanes.length === 0 ? report : { ...report, lanes } };
   }
 
   /** Reads models available through the native Pi auth store and environment. */
-  async listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
+  async listModels(options: BrainListModelsOptions = {}): Promise<BrainModelCatalog> {
     if (this.options.durableLane === true) return { kind: 'unsupported', reason: 'Durable Pi uses a bound provider profile' };
     const { signal } = options;
     signal?.throwIfAborted();
-    const { env } = await this.runtimeEnvironment();
+    const { env } = await this.brainEnvironment();
     const helper = resolveSdkReservedHelperBin('pi-rpc', this.options.sdkHelperHost);
     try {
       const { stdout } = await execFileAsync(helper.command, [...helper.args, '--list-models-json'], {
@@ -247,35 +247,35 @@ export class PiAdapter implements Runtime {
   async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     signal?.throwIfAborted();
     try {
-      const env = withoutProviderCredentials((await this.runtimeEnvironment()).env);
+      const env = withoutProviderCredentials((await this.brainEnvironment()).env);
       signal?.throwIfAborted();
       const host = this.options.sdkHelperHost;
       if (host !== undefined) {
         // The product bundles Pi at the SDK pin; there is no package to probe.
         // Its asset root must hold the SDK asset manifest. The detect contract
         // carries no reason on `not-found`; a launch states the reason.
-        const version = readClientPiRuntimePin();
+        const version = readClientPiBrainPin();
         if (version === undefined) return { kind: 'not-found' };
         try {
           locateBundledPiAssets({ piPackageDir: this.options.packageDir, executable: host.executable ?? process.execPath, ...(host.entry === undefined ? {} : { entry: host.entry }) });
         } catch {
           return { kind: 'not-found' };
         }
-        const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, version);
+        const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, version);
         if (floorRefusal !== undefined) return floorRefusal;
         const authPresent = await probePiAuthPresent(env, signal);
         return {
           kind: 'available', version, authPresent,
-          ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, version),
+          ...brainVersionDetectionFields(this.effectiveVersionPolicy, version),
         };
       }
       const bin = this.resolveBin();
       const invocation = piInvocation(bin);
-      const probe = await probeRuntimeVersion(invocation.command, DETECT_TIMEOUT_MS, env,
+      const probe = await probeBrainVersion(invocation.command, DETECT_TIMEOUT_MS, env,
         invocation.entry === undefined ? [] : [invocation.entry], signal);
       if (probe.kind !== 'available') return probe;
       const version = probe.stdout.trim() || probe.stderr.trim();
-      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, version);
+      const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, version);
       if (floorRefusal !== undefined) return floorRefusal;
       const authPresent = await probePiAuthPresent(env, signal);
       return {
@@ -283,9 +283,9 @@ export class PiAdapter implements Runtime {
         // Only a Host resolveBin on the plain pi-rpc lane launches this file;
         // every other lane runs an SDK entry, so it reports no executable.
         ...(this.options.resolveBin !== undefined && this.options.durableLane !== true
-          ? runtimeExecutableFields({ source: 'config' }, bin.command)
+          ? brainExecutableFields({ source: 'config' }, bin.command)
           : {}),
-        ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, version),
+        ...brainVersionDetectionFields(this.effectiveVersionPolicy, version),
       };
     } catch (error) {
       signal?.throwIfAborted();
@@ -293,7 +293,7 @@ export class PiAdapter implements Runtime {
     }
   }
 
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const selection = offerSelection(input.offer.target);
     const profileModelId = selection?.mode === 'byok-profile' ? selection.modelId : undefined;
     if (profileModelId !== undefined && !isProviderProfileModelId(profileModelId)) {
@@ -362,7 +362,7 @@ export class PiAdapter implements Runtime {
       launcherArgs = buildPiByokLauncherArgs(launcher, providerProfile, profileModelId);
     }
 
-    let boundRuntime: PiRuntimeLaunchResources | undefined;
+    let boundBrain: PiBrainLaunchResources | undefined;
     let sessionLease: PiSessionRetentionLease | undefined;
     const sessionDir = providerProfile === undefined || this.options.durableLane === true ? undefined : this.options.byokLauncher!.sessionDir;
     const acquireSessionLease = async (sessionRef: string) => {
@@ -375,13 +375,13 @@ export class PiAdapter implements Runtime {
       kind: 'prepared',
       operation: {
         acquireSessionLease,
-        resolveRuntimeLaunch: async (resources) => {
-          if (boundRuntime !== undefined) throw authorityFailure('runtime launch resources were already resolved');
+        resolveBrainLaunch: async (resources) => {
+          if (boundBrain !== undefined) throw authorityFailure('brain launch resources were already resolved');
           if (this.options.durableLane === true && resources.kind === 'prepared') throw authorityFailure('durable Pi does not admit the prepared lane');
           const kind = this.options.durableLane === true ? 'pi-durable' : resources.kind === 'prepared' ? 'pi-prepared' : 'pi-rpc';
-          boundRuntime = await resolvePiRuntimeLaunch({
+          boundBrain = await resolvePiBrainLaunch({
             ...resources, sessionCwd: resources.cwd, kind,
-            // The launch env may not come from runtimeEnvironment(); packageDir stays the one asset root.
+            // The launch env may not come from brainEnvironment(); packageDir stays the one asset root.
             env: withPiPackageDirEnv(resources.env, this.options.packageDir),
             resolveInvocation: () => {
               const host = this.options.sdkHelperHost;
@@ -406,17 +406,17 @@ export class PiAdapter implements Runtime {
             ...(providerProfile !== undefined
               ? { keysSessionDir: this.options.byokLauncher!.sessionDir } : {}),
           });
-          return boundRuntime;
+          return boundBrain;
         },
-        start: async (input: RuntimeOperationStartInput): Promise<DriverSession> => {
+        start: async (input: BrainOperationStartInput): Promise<DriverSession> => {
           let startInput = input;
-          const runtimeLaunch = boundRuntime;
-          if (runtimeLaunch === undefined || startInput.runtimeLaunch !== runtimeLaunch) throw authorityFailure('Pi start requires its resolved runtime launch');
-          if (runtimeLaunch.scratch !== startInput.scratch) throw authorityFailure('Pi start scratch differs from runtime launch');
-          if (runtimeLaunch.kind !== (this.options.durableLane === true ? 'pi-durable' : startInput.kind === 'prepared' ? 'pi-prepared' : 'pi-rpc')) throw authorityFailure('Pi start lane differs from runtime launch');
-          if (runtimeLaunch.sessionCwd !== startInput.manifest.cwd) throw authorityFailure('Pi runtime session cwd differs from manifest');
+          const brainLaunch = boundBrain;
+          if (brainLaunch === undefined || startInput.brainLaunch !== brainLaunch) throw authorityFailure('Pi start requires its resolved brain launch');
+          if (brainLaunch.scratch !== startInput.scratch) throw authorityFailure('Pi start scratch differs from brain launch');
+          if (brainLaunch.kind !== (this.options.durableLane === true ? 'pi-durable' : startInput.kind === 'prepared' ? 'pi-prepared' : 'pi-rpc')) throw authorityFailure('Pi start lane differs from brain launch');
+          if (brainLaunch.sessionCwd !== startInput.manifest.cwd) throw authorityFailure('Pi brain session cwd differs from manifest');
           const resources = startInput.manifest.agentRef === undefined ? INHERITED_PI_AGENT_RESOURCES : this.agentResources;
-          if ((resources.agentUserContext === 'excluded' || resources.extensionPaths.length > 0 || startInput.skills?.length) && runtimeLaunch.kind !== 'pi-rpc') {
+          if ((resources.agentUserContext === 'excluded' || resources.extensionPaths.length > 0 || startInput.skills?.length) && brainLaunch.kind !== 'pi-rpc') {
             throw authorityFailure('Pi Agent resources are supported only by the ordinary RPC lane');
           }
           parsePiMcpEnvironment(startInput.mcpEnv);
@@ -426,29 +426,29 @@ export class PiAdapter implements Runtime {
             ? samePiProfile(manifestSelection, providerProfile, profileModelId)
             : admittedMode !== 'adapter-model' || (manifestSelection?.mode === 'adapter-model' && manifestSelection.modelId === modelId));
           if (!sameSelection || startInput.manifest.effort !== effort) {
-            throw new RuntimeExecutionFailure({
+            throw new BrainExecutionFailure({
               phase: 'start', retry: 'non-retryable',
-              reason: 'prepared pi operation received a manifest with different runtime selection',
+              reason: 'prepared pi operation received a manifest with different brain selection',
             });
           }
           const manifestCwd = startInput.manifest.cwd;
           if (manifestCwd === undefined) {
-            throw new RuntimeExecutionFailure({
+            throw new BrainExecutionFailure({
               phase: 'start', retry: 'non-retryable',
               reason: 'prepared pi operation received a manifest without a sealed cwd',
             });
           }
           const startTools = piMcpToolNames(startInput.mcpServers, startInput.mcpToolsetTools);
           if (!startTools.ok || startTools.names !== admittedTools.names) {
-            throw new RuntimeExecutionFailure({
+            throw new BrainExecutionFailure({
               phase: 'start', retry: 'non-retryable',
               reason: 'prepared pi operation received different MCP toolset tool authority than it was admitted with',
             });
           }
-          if (effort !== undefined && (runtimeLaunch.kind !== 'pi-rpc' || !(
+          if (effort !== undefined && (brainLaunch.kind !== 'pi-rpc' || !(
             (await import('@earendil-works/pi-ai/providers/model-schema')).MODEL_THINKING_LEVELS as readonly string[]
           ).includes(effort))) {
-            throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable',
+            throw new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable',
               reason: 'pi cannot apply the requested effort on this execution lane', failure: { class: 'invalid_request' } });
           }
           // The prepared lane has only MCP tools, a read-only turn has no tool that
@@ -459,7 +459,7 @@ export class PiAdapter implements Runtime {
             const toolAuthorization = await createPiUnattendedGate({
               cwd: manifestCwd,
               sharedFolders: startInput.resourceFolders ?? [],
-              env: runtimeLaunch.env,
+              env: brainLaunch.env,
             }).catch((cause: unknown) => { throw authorityFailure('Pi cannot check its working folder or a shared folder', cause); });
             startInput = { ...startInput, toolAuthorization };
           }
@@ -467,18 +467,18 @@ export class PiAdapter implements Runtime {
             if (startInput.kind !== 'instruction' || launcherArgs === undefined || this.options.byokLauncher === undefined) throw authorityFailure('durable Pi requires ordinary custody launch');
             requireImageInput(startInput.images, false);
             if (startInput.durableContext === undefined) throw authorityFailure('durable Pi requires replica and journal context');
-            return await startDurablePi({ input: startInput, runtimeLaunch, replicaRoot: startInput.durableContext.replicaRoot,
+            return await startDurablePi({ input: startInput, brainLaunch, replicaRoot: startInput.durableContext.replicaRoot,
               launcher: this.options.byokLauncher, launcherArgs, nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn });
           }
           if (startInput.kind === 'prepared') {
             const preparedModel = startInput.preparation.expected.model;
             if ((nativeModel !== undefined && (preparedModel.provider !== nativeModel.provider || preparedModel.id !== nativeModel.id))
               || (profileModelId !== undefined && preparedModel.id !== profileModelId)) {
-              throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
+              throw new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
                 reason: `the prepared Pi model differs from the admitted ${admittedMode} selection` });
             }
             return await startPreparedPiOperation({
-              runtimeLaunch,
+              brainLaunch,
               scratch: startInput.scratch,
               mcpEnv,
               preparation: startInput.preparation,
@@ -504,7 +504,7 @@ export class PiAdapter implements Runtime {
           return await startPiRpcOperation({
             startInput,
             commandsRefused,
-            runtimeLaunch,
+            brainLaunch,
             resources,
             mcpEnv,
             manifestSelection,

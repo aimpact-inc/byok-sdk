@@ -19,7 +19,7 @@ export const DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME = 8;
 
 /**
  * Default number of tasks one daemon runs at once, across every Agent home and
- * runtime: active tasks plus offers already admitted past this cap.
+ * brain: active tasks plus offers already admitted past this cap.
  */
 export const DEFAULT_MAX_CONCURRENT_TASKS = 16;
 
@@ -38,7 +38,7 @@ export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60_000;
  * bound on how long
  * `shutdownTask` waits for a single task's OWN `session.interrupt()` before
  * giving up on it specifically and reporting `task.fail` anyway. Without an
- * INNER bound here, a hung `interrupt()` (a misbehaving runtime adapter
+ * INNER bound here, a hung `interrupt()` (a misbehaving brain adapter
  * whose promise never settles) meant `task.fail` for THAT task was never
  * sent at all — not eventually, not ever — because the send was sequenced
  * strictly AFTER the `await`. The OUTER deadline
@@ -111,11 +111,11 @@ export const ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX =
  * Bounded admission: the stable reason PREFIX a prepared Execution's
  * `task.fail` carries when any one of its provider calls reported prompt
  * tokens AT OR ABOVE the context window of the model its frozen request D was
- * compiled for (`RuntimePreparedLaunchV1.expected.model.contextWindow`).
+ * compiled for (`BrainPreparedLaunchV1.expected.model.contextWindow`).
  *
- * A purely numeric classification over the runtime's own usage observation:
+ * A purely numeric classification over the brain's own usage observation:
  * no provider error text is read, no pattern is matched, and the upstream
- * runtime's heuristic overflow detector is deliberately not consulted. The
+ * brain's heuristic overflow detector is deliberately not consulted. The
  * execution is torn down and fails closed (`retryable: false`) — the same D
  * re-sent against the same window would overflow again. Everything after the
  * prefix is human-readable detail.
@@ -131,7 +131,7 @@ export const PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX = 'context_overflow';
  * admitted under, so it is never accepted as success (`retryable: false`).
  *
  * A reported prompt of zero is "unavailable", not "zero": D is never empty, and
- * the Pi runtime initialises a call's usage to zeros and leaves them there when
+ * the Pi brain initialises a call's usage to zeros and leaves them there when
  * the provider streams no usage.
  */
 export const PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX = 'usage_unavailable';

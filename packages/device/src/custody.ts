@@ -1,5 +1,5 @@
 import { ByokKeysError } from '@byok-sdk/platform';
-import type { ModelProviderProfile, ProviderProfileRef } from '@byok-sdk/runtime';
+import type { ModelProviderProfile, ProviderProfileRef } from '@byok-sdk/brain';
 
 /**
  * Credential custody coordination.

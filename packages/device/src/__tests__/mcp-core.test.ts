@@ -8,10 +8,10 @@ import {
   McpAuthorityError,
   McpStdioClient,
   McpTransportError,
-} from '@byok-sdk/runtime/internal';
-import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
-import type { McpServerObservation } from '@byok-sdk/runtime';
-import { diffMcpObservation, jsonEquals } from '../../../runtime/src/mcp/observation.js';
+} from '@byok-sdk/brain/internal';
+import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/brain';
+import type { McpServerObservation } from '@byok-sdk/brain';
+import { diffMcpObservation, jsonEquals } from '../../../brain/src/mcp/observation.js';
 import { observeMcpServer } from '../mcp/observe-server';
 
 /**

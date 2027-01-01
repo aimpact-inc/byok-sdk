@@ -9,7 +9,7 @@ import { SEALING, inlineMember, sealTemplate } from './support/sealed';
 type RoutineRef = { routineId: string; definitionVersion: number; notAfter: string };
 type Payload = Record<string, unknown> & { routineRef: RoutineRef; agentRef: { agentId: string; profileRevision: string }; sealed: object };
 
-const lines = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const lines = readFileSync(new URL('../../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd().split('\n').map((line) => JSON.parse(line) as { type: MessageType; ts: string; payload: Payload })
   // No decoder reads version 1 of the sealed content.
   .filter(({ payload }) => payload.routineRef !== undefined && (payload.sealed as { v?: unknown } | undefined)?.v !== 1);

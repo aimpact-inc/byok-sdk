@@ -1,20 +1,20 @@
-import type { AgentEvent, RuntimeFailureClass } from '@byok-sdk/runtime';
+import { oarFailureClass } from './runtime-start-failure.js';
+import type { AgentEvent, BrainFailureClass } from '@byok-sdk/brain';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime/internal';
-import { takeVerifiedDetection } from '@byok-sdk/runtime/internal';
-import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/brain/internal';
+import { takeVerifiedDetection } from '@byok-sdk/brain/internal';
+import { BrainStartupDisposalFailure } from '@byok-sdk/brain';
 import {
-  RuntimeExecutionFailure,
-  isRuntimeExecutionFailure,
-  runtimeFailureClassOf,
-} from '@byok-sdk/runtime/internal';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
+  BrainExecutionFailure,
+  isBrainExecutionFailure,
+} from '@byok-sdk/brain/internal';
+import { isBrainDisposalFailure } from '@byok-sdk/platform/internal';
 import type { AcpRecord, RawAcpSession } from './acp-types.js';
 import type {
   MessageDraftDelta,
-  RuntimeAdapterPrepareResult,
-  RuntimeInputImage,
-} from '@byok-sdk/runtime';
+  BrainAdapterPrepareResult,
+  BrainInputImage,
+} from '@byok-sdk/brain';
 import type { DriverDetectResult, DriverSession } from './runtime-session.js';
 import { AsyncQueue } from '../util/async-queue.js';
 import { AcpChildTurns, AcpTurnBuffer } from './acp-turn-buffer.js';
@@ -25,10 +25,10 @@ import { objectRecord as record } from './shared-rules.js';
 export type AcpTurnOutcome =
   | { readonly kind: 'completed' }
   | { readonly kind: 'aborted' }
-  | { readonly kind: 'failed'; readonly failure: RuntimeFailureClass; readonly reason: string; readonly fromText?: true; readonly resetsAt?: string };
+  | { readonly kind: 'failed'; readonly failure: BrainFailureClass; readonly reason: string; readonly fromText?: true; readonly resetsAt?: string };
 
 export interface AcpDialectProjectionOptions {
-  readonly runtime: string;
+  readonly brain: string;
   readonly identities?: McpEventIdentities;
   readonly input?: (tool: string, raw: Record<string, unknown>) => Record<string, unknown>;
   readonly normalizeToolCall?: (tool: string, raw: Record<string, unknown> | undefined) => { readonly mcp?: McpIdentity; readonly input?: Record<string, unknown> } | undefined;
@@ -40,12 +40,12 @@ export interface AcpDialectProjectionOptions {
 
 type McpIdentity = McpEventIdentity;
 
-export function toAcpTurnOutcome(turn: Record<string, unknown>, runtime: string): AcpTurnOutcome {
+export function toAcpTurnOutcome(turn: Record<string, unknown>, brain: string): AcpTurnOutcome {
   if (turn.kind === 'failed') {
     return {
       kind: 'failed',
-      reason: typeof turn.reason === 'string' ? turn.reason : `${runtime} turn failed`,
-      failure: runtimeFailureClassOf(turn.failure),
+      reason: typeof turn.reason === 'string' ? turn.reason : `${brain} turn failed`,
+      failure: oarFailureClass(turn.failure),
       ...(turn.fromText === true ? { fromText: true as const } : {}),
       ...(typeof turn.resetsAt === 'string' ? { resetsAt: turn.resetsAt } : {}),
     };
@@ -105,7 +105,7 @@ export class AcpProjection<E extends AgentEvent | MessageDraftDelta = AgentEvent
     if (!opencodeChild) this.children.lifecycle(input.sessionId, path, events, wrappedEmit);
     if (!root || turn === undefined) return;
     if (!opencodeChild && this.dialect.onRootEnd !== 'none') this.children.flush(wrappedEmit);
-    outcome(toAcpTurnOutcome(turn, this.dialect.runtime));
+    outcome(toAcpTurnOutcome(turn, this.dialect.brain));
   }
 
   takePendingUsage(): Extract<AgentEvent, { type: 'usage' }> | undefined {
@@ -119,14 +119,14 @@ export class AcpProjection<E extends AgentEvent | MessageDraftDelta = AgentEvent
 
 export type VerifiedAdapterProbe<T> =
   | { readonly ok: true; readonly value: T; readonly detected: Extract<DriverDetectResult, { kind: 'available' }> }
-  | { readonly ok: false; readonly rejection: Extract<RuntimeAdapterPrepareResult, { kind: 'reject' }> };
+  | { readonly ok: false; readonly rejection: Extract<BrainAdapterPrepareResult, { kind: 'reject' }> };
 
 /** Reuse an admission observation made by `adapter`, else run `probe`, failing closed on unverified detection. */
 export async function verifyAdapterDetection<T>(
   adapter: object,
   provided: DriverDetectResult | undefined,
   probe: () => Promise<DriverDetectResult>,
-  runtime: string,
+  brain: string,
   refusalDetail: 'reason' | 'kind' = 'reason',
 ): Promise<VerifiedAdapterProbe<T>> {
   let detected = provided;
@@ -135,20 +135,20 @@ export async function verifyAdapterDetection<T>(
     detected = await probe();
     if (detected.kind !== 'available') {
       const detail = refusalDetail === 'reason' && detected.kind === 'refused' ? detected.reason : detected.kind;
-      return { ok: false, rejection: { kind: 'reject', reason: `${runtime} installation refused: ${detail}`, retryable: false } };
+      return { ok: false, rejection: { kind: 'reject', reason: `${brain} installation refused: ${detail}`, retryable: false } };
     }
     value = takeVerifiedDetection<T>(adapter, detected);
     if (value === undefined) {
-      return { ok: false, rejection: { kind: 'reject', reason: `${runtime} installation refused: unverified detection`, retryable: false } };
+      return { ok: false, rejection: { kind: 'reject', reason: `${brain} installation refused: unverified detection`, retryable: false } };
     }
   }
   if (detected?.kind !== 'available') {
-    return { ok: false, rejection: { kind: 'reject', reason: `${runtime} installation refused: unverified detection`, retryable: false } };
+    return { ok: false, rejection: { kind: 'reject', reason: `${brain} installation refused: unverified detection`, retryable: false } };
   }
   return { ok: true, value, detected };
 }
 
-/** Run session startup and guarantee idempotent cleanup with `RuntimeStartupDisposalFailure` propagation. */
+/** Run session startup and guarantee idempotent cleanup with `BrainStartupDisposalFailure` propagation. */
 export async function startSessionWithCleanup<S extends { close(): Promise<void> }>(
   session: S,
   work: () => Promise<void>,
@@ -159,7 +159,7 @@ export async function startSessionWithCleanup<S extends { close(): Promise<void>
     return session;
   } catch (thrown) {
     try { await session.close(); }
-    catch (disposal) { throw new RuntimeStartupDisposalFailure(() => session.close(), { cause: disposal }); }
+    catch (disposal) { throw new BrainStartupDisposalFailure(() => session.close(), { cause: disposal }); }
     mapError(thrown);
   }
 }
@@ -171,29 +171,29 @@ export interface OwnedSessionChild {
   readonly exitedOnItsOwn: boolean;
 }
 
-export interface OwnedRawRuntime {
+export interface OwnedRawBrain {
   dispose(): Promise<void>;
   abort(): ReturnType<RawAcpSession['abort']>;
   readonly capabilities?: { readonly images?: boolean };
 }
 
 /** Shared ACP/OAR session base handling owned process disposal, event draining, interrupts, and scratch cleanup. */
-export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = AgentEvent, R extends OwnedRawRuntime = RawAcpSession> implements DriverSession {
+export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = AgentEvent, R extends OwnedRawBrain = RawAcpSession> implements DriverSession {
   sessionRef = '';
   protected raw?: R;
   protected child?: OwnedSessionChild;
   protected exitedNaturally = false;
   protected readonly queue = new AsyncQueue<E>();
-  protected failure?: RuntimeExecutionFailure;
+  protected failure?: BrainExecutionFailure;
   protected active = false;
   protected stopping = false;
   protected stopAttempt?: Promise<void>;
   protected readonly turnWaiters = new SettleWaiters();
   protected readonly closeOnce = new RetryableOnce();
-  halted?: RuntimeExecutionFailure;
+  halted?: BrainExecutionFailure;
 
   constructor(
-    protected readonly runtimeName: string,
+    protected readonly brainName: string,
     protected readonly scratch: ExecutionScratch,
     protected readonly interruptMs: number,
   ) {}
@@ -203,8 +203,8 @@ export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = 
   get exitedOnItsOwn(): boolean { return this.child?.exitedOnItsOwn ?? this.exitedNaturally; }
   get capabilities() { return { images: this.raw?.capabilities?.images === true }; }
 
-  protected runError(reason: string, failure?: Extract<RuntimeExecutionFailure, unknown>['failure']): RuntimeExecutionFailure {
-    return new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, ...(failure === undefined ? {} : { failure }) });
+  protected runError(reason: string, failure?: Extract<BrainExecutionFailure, unknown>['failure']): BrainExecutionFailure {
+    return new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, ...(failure === undefined ? {} : { failure }) });
   }
 
   protected beforeQueueEnd(): void {}
@@ -212,16 +212,16 @@ export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = 
   protected onCloseReset(): void {}
 
   fail(error: unknown): void {
-    this.failure ??= isRuntimeExecutionFailure(error)
+    this.failure ??= isBrainExecutionFailure(error)
       ? error
-      : this.runError(error instanceof Error ? error.message : `${this.runtimeName} runtime failed`);
+      : this.runError(error instanceof Error ? error.message : `${this.brainName} brain failed`);
     this.beforeQueueEnd();
     this.queue.end();
     void this.close().catch(() => {});
   }
 
-  exited(label = `${this.runtimeName} acp exited`): void {
-    if (!this.stopping) this.fail(this.runError(label, { class: this.exitedOnItsOwn ? 'runtime_exited' : 'unknown' }));
+  exited(label = `${this.brainName} acp exited`): void {
+    if (!this.stopping) this.fail(this.runError(label, { class: this.exitedOnItsOwn ? 'brain_exited' : 'unknown' }));
   }
 
   get events(): AsyncIterable<E> {
@@ -237,14 +237,14 @@ export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = 
     })();
   }
 
-  protected stopRuntime(): Promise<void> {
+  protected stopBrain(): Promise<void> {
     this.stopping = true;
     this.stopAttempt ??= Promise.resolve().then(async () => {
       try {
         try { this.child?.observeDescendants?.(); }
         finally { await this.raw?.dispose(); }
       } catch (error) {
-        if (!this.failure || isRuntimeDisposalFailure(error)) throw error;
+        if (!this.failure || isBrainDisposalFailure(error)) throw error;
       } finally {
         try { await this.child?.dispose(); }
         finally { await this.afterChildDispose(); }
@@ -260,8 +260,8 @@ export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = 
     if (!this.raw || !this.active) return;
     const waiter = this.turnWaiters.wait();
     try {
-      const work = ended ?? oarCancelSettled(this.raw.abort(), waiter.settled, this.runtimeName);
-      await raceDeadline(work, this.interruptMs, () => this.runError(`${this.runtimeName} interrupt timed out`));
+      const work = ended ?? oarCancelSettled(this.raw.abort(), waiter.settled, this.brainName);
+      await raceDeadline(work, this.interruptMs, () => this.runError(`${this.brainName} interrupt timed out`));
     } catch (error) {
       this.fail(error);
       throw error;
@@ -270,7 +270,7 @@ export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = 
     }
   }
 
-  protected requireImages(images?: readonly RuntimeInputImage[]): void {
+  protected requireImages(images?: readonly BrainInputImage[]): void {
     requireImageInput(images, this.capabilities.images);
   }
 
@@ -278,7 +278,7 @@ export abstract class AcpBaseSession<E extends AgentEvent | MessageDraftDelta = 
     this.stopping = true;
     await this.closeOnce.run(async () => {
       try {
-        try { await this.stopRuntime(); }
+        try { await this.stopBrain(); }
         finally { await this.scratch.release(); }
       } finally {
         this.beforeQueueEnd();

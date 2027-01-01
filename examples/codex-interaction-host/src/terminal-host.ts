@@ -6,8 +6,8 @@ import type {
   NativeInteractionReceipt,
   NativeInteractionRequest,
   NativeInteractionResponse,
-} from '@byok-sdk/runtime';
-import { NativeInteractionError } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
+import { NativeInteractionError } from '@byok-sdk/brain';
 
 export type CodexInteractionSession = Awaited<
   ReturnType<Extract<Awaited<ReturnType<CodexAdapter['prepare']>>, { kind: 'prepared' }>['operation']['start']>
@@ -213,7 +213,7 @@ export class TerminalInteractionHost {
     }
     try { this.output.write(`${type} ${safeJson(data)}\n`); }
     catch {
-      // Runtime output failure must not escape an input event or an ignored
+      // Brain output failure must not escape an input event or an ignored
       // observer promise. The owner is already disposing; startup explicitly
       // checks assertOutputAvailable() inside its ownership boundary.
       this.outputEnded();

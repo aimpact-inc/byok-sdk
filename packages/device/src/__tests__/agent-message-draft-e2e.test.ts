@@ -5,20 +5,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessagePublishPlainPayload, Envelope } from '@byok-sdk/wire';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { type Daemon } from '../daemon/create-daemon.js';
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { SqliteProviderProfileStore } from '../sqlite-profile-store';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { type SubmittedRun, now, submitAgentRun, waitForTerminal } from './fixtures/agent-run';
 import { type AgentMessageDraftEvent, startRealServer, type RealServerHandle } from './fixtures/real-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const piFixture = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
@@ -59,7 +59,7 @@ async function seedPiProfile(profileDbPath: string) {
   }
 }
 
-async function setup(options: { adapter?: RuntimeAdapter; gateReply?: boolean } = {}) {
+async function setup(options: { adapter?: BrainAdapter; gateReply?: boolean } = {}) {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-draft-e2e-'));
   const gate = path.join(root, 'reply');
   await fs.mkdir(gate);
@@ -142,9 +142,9 @@ function drafts(sent: Envelope[]) {
 function assertWireCapability(sent: Envelope[], id: string, expected: true | undefined) {
   const hello = sent.find(e => e.type === 'conn.hello');
   if (hello?.type !== 'conn.hello') throw new Error('missing conn.hello');
-  const runtime = hello.payload.harnesses.find(r => r.id === id);
-  expect(runtime).toBeDefined();
-  expect(runtime?.capabilities?.messageDraft).toBe(expected);
+  const brain = hello.payload.harnesses.find(r => r.id === id);
+  expect(brain).toBeDefined();
+  expect(brain?.capabilities?.messageDraft).toBe(expected);
   const claim = sent.find(e => e.type === 'task.claim');
   if (claim?.type !== 'task.claim') throw new Error('missing task.claim');
   expect(claim.payload.capabilities?.messageDraft).toBe(expected);
@@ -191,7 +191,7 @@ describe('Agent message drafts through the real Host and daemon', () => {
   }, 20_000);
 
   it('sends zero draft envelopes for a stub adapter without messageDraft', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const f = await setup({ adapter });
     await f.submit();
     const reader = f.read();
@@ -217,7 +217,7 @@ describe('Agent message drafts through the real Host and daemon', () => {
   }, 20_000);
 
   it.each(['pi', 'custom-draft'])('flushes pending %s text before publish and maps the claim capability', async id => {
-    const adapter = new StubRuntimeAdapter(id, { kind: 'available' }, {
+    const adapter = new StubBrainAdapter(id, { kind: 'available' }, {
       steer: true, resume: true, approvalInteractive: false, mcpToolsets: true, messageDraft: true,
     });
     const f = await setup({ adapter });

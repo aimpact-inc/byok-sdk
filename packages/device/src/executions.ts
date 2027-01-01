@@ -1,5 +1,5 @@
 import { attemptId as parseAttemptId, type AttemptId } from '@byok-sdk/kernel';
-import type { Launch, Runtime } from '@byok-sdk/runtime';
+import type { Launch, Brain } from '@byok-sdk/brain';
 import type { TerminalAgentHomeMemoryChange } from '@byok-sdk/wire';
 import type { DaemonTaskMcpObservations } from './daemon/task-mcp-observations.js';
 import type { DaemonTaskSettlement } from './daemon/task-settlement.js';
@@ -17,7 +17,7 @@ export interface MemoryEvidence {
 }
 
 export interface Work {
-  readonly runtime: Runtime;
+  readonly brain: Brain;
   readonly launch: Launch;
   readonly prompt: string;
   readonly memory?: AgentMemory;

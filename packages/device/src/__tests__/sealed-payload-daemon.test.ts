@@ -49,9 +49,9 @@ import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME, SqliteLocalTaskJo
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { DeviceMemberKeyStore } from '../daemon/device-member-custody';
 import { DeviceMemberKeyring } from '../daemon/e2ee-keyring';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { resetTestDeviceCredentials } from '../../../platform/src/__tests__/fixtures/credential-backend';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
@@ -64,7 +64,7 @@ const EPOCH = 1;
 const BOTH: TaskSealing = { scopeId: SCOPE, epoch: EPOCH, categories: ['task-input', 'task-output'] };
 const OUTPUT_ONLY: TaskSealing = { scopeId: SCOPE, epoch: EPOCH, categories: ['task-output'] };
 
-const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Record<string, unknown> })
@@ -127,7 +127,7 @@ async function start(options: {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-sealed-daemon-'));
   dirs.push(root);
   server ??= await TestServer.start();
-  const adapter = new StubRuntimeAdapter('pi', { kind: 'available', sessionCapabilities: options.imageSupport === undefined ? undefined : { images: options.imageSupport } });
+  const adapter = new StubBrainAdapter('pi', { kind: 'available', sessionCapabilities: options.imageSupport === undefined ? undefined : { images: options.imageSupport } });
   const storeDir = path.join(root, 'store');
   const config = {
     storage: { scratchRoot: testScratchRoot() },
@@ -267,7 +267,7 @@ describe('a sealed offer while the member resumes', () => {
     }
   }, 30_000);
 
-  it('is refused at its time limit, without a runtime', async () => {
+  it('is refused at its time limit, without a brain', async () => {
     const started = await restartUnread();
     const { server, adapter, deviceId, member } = started;
     await sendHeld(started, await sealedOffer(member, 'held-limit', server.nextSeq(), deviceId, 'never runs', BOTH, { plain: { limits: { maxDurationMs: 2_000 } } }));
@@ -417,7 +417,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Sealed daemon test', productId: 'sealed-daemon-test',
       serverUrl: server.url, storeDir: path.join(root, 'store'),
-    }, [new StubRuntimeAdapter('pi')]);
+    }, [new StubBrainAdapter('pi')]);
     await daemon.pair('pair-code');
     await daemon.start();
     await server.waitFor((envelope) => envelope.type === 'conn.hello');
@@ -851,7 +851,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     }
   });
 
-  it('seals an approval request, a cancel and a runtime failure', async () => {
+  it('seals an approval request, a cancel and a brain failure', async () => {
     const { server, adapter, deviceId, member } = await start();
     server.send(await sealedOffer(member, 'approval', server.nextSeq(), deviceId, 'run'));
     server.send(await sealedOffer(member, 'failing', server.nextSeq(), deviceId, 'run'));
@@ -867,7 +867,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     expect(cancelled.task_id).toBe(approval.task_id);
     expect(await openOutput(member, cancelled, deviceId)).toEqual({ reason: expect.any(String) });
 
-    session(1).fail(new Error('secret runtime failure'));
+    session(1).fail(new Error('secret brain failure'));
     const failed = await server.waitFor((envelope) => wireForm(envelope) === 'task.fail_sealed');
     expect(await openOutput(member, failed, deviceId)).toEqual({ reason: expect.any(String) });
 
@@ -894,11 +894,11 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     }
   }, 30_000);
 
-  it('bounds an oversized runtime failure reason, so it seals with its runtime class intact (#869, #1124)', async () => {
+  it('bounds an oversized brain failure reason, so it seals with its brain class intact (#869, #1124)', async () => {
     const { server, adapter, deviceId, member } = await start();
     server.send(await sealedOffer(member, 'huge-classed', server.nextSeq(), deviceId, 'run'));
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), BUDGET_MS);
-    adapter.sessions[0]!.fail(new RuntimeExecutionFailure({
+    adapter.sessions[0]!.fail(new BrainExecutionFailure({
       phase: 'run', retry: 'non-retryable', failure: { class: 'auth' },
       reason: 'r'.repeat(SEALED_PAYLOAD_MAX_CONTENT_LENGTH + 1024),
     }));
@@ -906,7 +906,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     const { reason } = await openOutput(member, failed, deviceId) as { reason: string };
     expect(reason).toMatch(/^r+\u2026\[truncated \d+ bytes\]$/u);
     expect(new TextEncoder().encode(reason).length).toBeLessThanOrEqual(TASK_FAIL_REASON_MAX_BYTES);
-    // No unsealable replacement happened: the runtime's own class is kept.
+    // No unsealable replacement happened: the brain's own class is kept.
     expect(failed.payload).toMatchObject({ failure: { class: 'auth' } });
   }, 30_000);
 
@@ -914,7 +914,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     const { server, adapter, deviceId, member } = await start();
     server.send(await sealedOffer(member, 'sealed-scope', server.nextSeq(), deviceId, 'run'));
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), BUDGET_MS);
-    adapter.sessions[0]!.fail(new RuntimeExecutionFailure({
+    adapter.sessions[0]!.fail(new BrainExecutionFailure({
       phase: 'run', retry: 'non-retryable', reason: 'weekly limit',
       failure: { class: 'quota', resetsAt: '2026-10-24T05:00:00.000Z', scope: 'model' },
     }));
@@ -1008,7 +1008,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
         await journal.appendEnvelope({ identity: { tenantId: TENANT, productId: 'sealed-daemon-test', deviceId },
           taskId: 'interrupted', envelopeId: offer.id, seq: 1, bytes, bytesHash: journalHash(bytes),
           opensTask: true, receivedAt: new Date().toISOString() });
-        await journal.recordAdmission({ taskId: 'interrupted', admitted: true, claimedRuntime: 'pi', decidedAt: new Date().toISOString() });
+        await journal.recordAdmission({ taskId: 'interrupted', admitted: true, claimedBrain: 'pi', decidedAt: new Date().toISOString() });
         await journal.close();
       },
     });
@@ -1032,7 +1032,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
         await journal.appendEnvelope({ identity: { tenantId: TENANT, productId: 'sealed-daemon-test', deviceId },
           taskId, envelopeId: offer.id, seq: 1, bytes, bytesHash: journalHash(bytes),
           opensTask: true, receivedAt: new Date().toISOString() });
-        await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'pi', decidedAt: new Date().toISOString() });
+        await journal.recordAdmission({ taskId, admitted: true, claimedBrain: 'pi', decidedAt: new Date().toISOString() });
         await journal.recordTransition({ transitionId: randomUUID(), taskId, to: 'required-reply-result-missing-accepted', occurredAt: new Date().toISOString() });
         await journal.close();
       },
@@ -1245,9 +1245,9 @@ describe('sealed output by ciphertextRef (#654 §58a)', () => {
     const stopErrors = (): Promise<string[]> => daemon!.stop().then(() => [], (error: unknown) => (error instanceof AggregateError ? error.errors : [error]).map(String));
     expect(await stopErrors()).toContainEqual(expect.stringContaining('ciphertext upload failed'));
     // The run is stopped and its keyring retired, so the queued terminal
-    // settles in the closed form and the barrier completes. The stub runtime
+    // settles in the closed form and the barrier completes. The stub brain
     // still reports its disposal failure.
-    expect((await stopErrors()).filter((error) => !error.startsWith('RuntimeDisposalFailure'))).toEqual([]);
+    expect((await stopErrors()).filter((error) => !error.startsWith('BrainDisposalFailure'))).toEqual([]);
     daemon = undefined;
     const db = openJournalDatabase(path.join(storeDir, JOURNAL_DB_FILENAME), DEFAULT_JOURNAL_BUSY_TIMEOUT_MS);
     let rows: Array<{ bytes: Parameters<typeof decodeEnvelope>[0] }>;
@@ -1303,7 +1303,7 @@ describe('sealed output by ciphertextRef (#654 §58a)', () => {
     expect(stopErrors).toContainEqual(expect.stringContaining('ciphertext upload failed'));
     server.setFailBlobUploads(false);
 
-    // Runtime detection runs before the connection starts. Holding it keeps
+    // Brain detection runs before the connection starts. Holding it keeps
     // the restart short of a session for longer than the 1 s commit retry.
     let releaseDetect!: () => void;
     const detectHeld = new Promise<void>((resolve) => { releaseDetect = resolve; });
@@ -1498,7 +1498,7 @@ function journalTerminal(storeDir: string, taskId: string): { bytes: string; tru
 }
 
 /** Runs a sealed task whose result seals above the inline frame, so the daemon sends it by `ciphertextRef`. */
-async function runLargeResult(adapter: StubRuntimeAdapter, member: ScopeMember, deviceId: string, taskId: string): Promise<void> {
+async function runLargeResult(adapter: StubBrainAdapter, member: ScopeMember, deviceId: string, taskId: string): Promise<void> {
   server!.send(await sealedOffer(member, taskId, server!.nextSeq(), deviceId, 'run'));
   await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), BUDGET_MS);
   adapter.sessions[0]!.emit({ type: 'progress', text: `large summary ${'s'.repeat(300 * 1024)}` });
@@ -1529,7 +1529,7 @@ async function seedRefusedResult(storeDir: string, deviceId: string, member: Sco
     await journal.appendEnvelope({ identity: { tenantId: TENANT, productId: 'sealed-daemon-test', deviceId },
       taskId, envelopeId: offer.id, seq: 1, bytes: offerBytes, bytesHash: journalHash(offerBytes),
       opensTask: true, receivedAt: new Date().toISOString() });
-    await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'pi', decidedAt: new Date().toISOString() });
+    await journal.recordAdmission({ taskId, admitted: true, claimedBrain: 'pi', decidedAt: new Date().toISOString() });
     const bytes = encodeEnvelope(refused);
     await journal.recordTerminal({ taskId, terminalType: 'complete', bytes, payloadHash: journalHash(bytes), truthState: 'pending', attempt: 1, recordedAt: new Date().toISOString() });
     await journal.rejectTerminal(taskId, journalHash(bytes), 'payload_invalid');

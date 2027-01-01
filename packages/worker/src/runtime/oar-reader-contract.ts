@@ -1,5 +1,5 @@
 import type { spawnOwnedLineProcess } from '@byok-sdk/platform/internal';
-import type { RuntimeUnsupportedVersion } from '@byok-sdk/runtime';
+import type { BrainUnsupportedVersion } from '@byok-sdk/brain';
 
 export interface ReaderCommandOptions {
   readonly env: Readonly<Record<string, string>>;
@@ -28,4 +28,4 @@ export interface ReaderInstallation {
   readonly version?: string;
 }
 
-export type VersionRefusal = RuntimeUnsupportedVersion & { readonly kind: 'unsupported'; readonly code: 'version_unsupported'; readonly reason: string };
+export type VersionRefusal = BrainUnsupportedVersion & { readonly kind: 'unsupported'; readonly code: 'version_unsupported'; readonly reason: string };

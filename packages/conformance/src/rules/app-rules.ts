@@ -306,7 +306,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       // Two executors on the device take the same work.
       const harnesses = [EXECUTOR.id, 'claude'].map((id) => ({ id, capabilities: { selectionModes: ['device-default' as const], effort: false } }));
       await device.say(host, createEnvelope('conn.hello', {
-        protocolVersions: [9], capabilities: [...CAPABILITIES], deviceId: device.id, productId: PRODUCT, harnesses,
+        protocolVersions: [10], capabilities: [...CAPABILITIES], deviceId: device.id, productId: PRODUCT, harnesses,
       }));
       await submit(device, 'together-claims', { offer: { ...OFFER, target: { lane: 'auto' } } });
       const claims = [claim(device, 'together-claims.1'), about('task.claim', 'together-claims.1', {

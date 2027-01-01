@@ -206,7 +206,7 @@ async function captureStartError(variant, cmd) {
     device = await openDevice({
       rootPath,
       settings: { productId: raw.productId, deviceName: raw.deviceName ?? raw.productName, serverUrl: raw.serverUrl },
-      runtimes: [],
+      brains: [],
       providerSecrets: openKeyStore(),
       engine: { ...raw, localAgentRelease: { version } },
     });

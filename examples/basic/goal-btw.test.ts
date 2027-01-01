@@ -89,7 +89,7 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
     device = await openDevice({
       rootPath: storeDir,
       settings: { productId: 'goal-btw-test', deviceName: 'ci-smoke', serverUrl: listening.url },
-      runtimes: [{ runtime: adapter }],
+      brains: [{ brain: adapter }],
       providerSecrets: new InMemoryKeyStore(),
       engine: { localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'Example Bot', deviceName: 'ci-smoke',
         productId: 'goal-btw-test', serverUrl: listening.url, storeDir,

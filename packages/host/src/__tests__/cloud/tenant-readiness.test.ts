@@ -121,7 +121,7 @@ describe('SDK-owned tenant readiness projection', () => {
     expect(onlinePresence).toMatchObject({ level: 'online' });
     expect(onlinePresence).not.toHaveProperty('clientVersion');
     expect(onlinePresence).not.toHaveProperty('protocolVersions');
-    expect(onlinePresence).not.toHaveProperty('runtimes');
+    expect(onlinePresence).not.toHaveProperty('brains');
     expect(await harness.app.readTenantReadiness(TENANT_B)).toMatchObject({
       activePairedDeviceCount: 1,
       revokedDeviceCount: 0,

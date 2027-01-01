@@ -6,7 +6,7 @@ import { builtinModules } from 'node:module';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertRecordedPiClosureIntegrity, parseBunLock, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER, PI_RUNTIME_CLOSURE, readLockedPiClosure } from './pi-runtime-identity.mjs';
+import { assertRecordedPiClosureIntegrity, parseBunLock, parsePiBrainIdentity, PI_DEPENDENCY_SPECIFIER, PI_BRAIN_CLOSURE, readLockedPiClosure } from './pi-runtime-identity.mjs';
 import officialPiClosure from '../../packages/worker/src/adapters/pi/official-pi-closure.json' with { type: 'json' };
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -14,7 +14,7 @@ const alignedPackages = [
   ['packages/kernel', '@byok-sdk/kernel'],
   ['packages/wire', '@byok-sdk/wire'],
   ['packages/platform', '@byok-sdk/platform'],
-  ['packages/runtime', '@byok-sdk/runtime'],
+  ['packages/brain', '@byok-sdk/brain'],
   ['packages/store', '@byok-sdk/store'],
   ['packages/worker', '@byok-sdk/worker'],
   ['packages/device', '@byok-sdk/device'],
@@ -125,11 +125,11 @@ export function checkArchcontextModuleParity(targetRoot) {
 // `optionalDependencies` is the one narrow exception, and it is narrow on purpose. It may carry a
 // native addon ONLY when a single platform genuinely requires it, that platform fails CLOSED on its
 // absence (no degraded path, no silent skip), and no other platform ever loads the module. `koffi`
-// is the only such entry today: the win32 kill-on-close Job Object that owns runtime process trees
+// is the only such entry today: the win32 kill-on-close Job Object that owns brain process trees
 // (packages/client/src/adapters/win32-job-object.ts) has no pure-JS equivalent, a Windows daemon
-// refuses to start a runtime without it, and POSIX reaches the module through a win32-only dynamic
+// refuses to start a brain without it, and POSIX reaches the module through a win32-only dynamic
 // import that never runs. npm has no per-platform install field other than this one, so the manifest
-// field is a distribution mechanism; the runtime rule is what carries the hardness.
+// field is a distribution mechanism; the brain rule is what carries the hardness.
 //
 // The checks below keep that exception from widening. Every optional dependency stays exactly
 // pinned, none may also be a hard dependency or be inlined into the bundle by tsup (`noExternal`)
@@ -221,9 +221,9 @@ function readJson(relativePath) {
 // Every check below compares against these derived values, so a train bump
 // cannot desync the gate from the manifests it guards.
 // Release packages may use an exact SemVer prerelease (for example
-// 0.8.0-beta.0). The Pi runtime remains a stable, exact pin because it is not
+// 0.8.0-beta.0). The Pi brain remains a stable, exact pin because it is not
 // part of the SDK release channel; it is declared as an exact official version
-// and read through the one shared `parsePiRuntimeIdentity` authority.
+// and read through the one shared `parsePiBrainIdentity` authority.
 const exactStableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 // A Windows checkout with core.autocrlf rewrites the pin's line ending to CRLF.
 const exactNodeVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\r?\n?$/;
@@ -240,19 +240,19 @@ if (expectedNodeEngine !== undefined && rootManifest.engines?.node !== expectedN
   errors.push(`package.json: engines.node must be ${expectedNodeEngine}`);
 }
 const releaseVersion = readJson('packages/kernel/package.json').version;
-let piRuntime;
+let piBrain;
 try {
-  piRuntime = parsePiRuntimeIdentity(readJson('packages/worker/package.json'), 'packages/worker/package.json');
+  piBrain = parsePiBrainIdentity(readJson('packages/worker/package.json'), 'packages/worker/package.json');
 } catch (error) {
   errors.push(error.message);
 }
 // Workspace overrides can conceal a stale published manifest. Every existing
 // direct Pi edge must agree before npm packs independently installable packages.
-if (piRuntime) for (const [directory] of publicPackages) {
+if (piBrain) for (const [directory] of publicPackages) {
   const manifest = readJson(`${directory}/package.json`);
   for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
-    if (PI_RUNTIME_CLOSURE.includes(name) && version !== piRuntime.version) {
-      errors.push(`${directory}/package.json: ${name} must pin the shared official Pi runtime ${piRuntime.version}, got ${version}`);
+    if (PI_BRAIN_CLOSURE.includes(name) && version !== piBrain.version) {
+      errors.push(`${directory}/package.json: ${name} must pin the shared official Pi brain ${piBrain.version}, got ${version}`);
     }
   }
 }
@@ -347,9 +347,9 @@ for (const [directory, record] of Object.entries(workspaceRecords)) {
   }
 }
 // The official Pi closure is exact and integrity-locked, with no fork alias.
-if (piRuntime !== undefined) {
+if (piBrain !== undefined) {
   try {
-    assertRecordedPiClosureIntegrity(officialPiClosure, readLockedPiClosure(lockfileText, piRuntime), piRuntime);
+    assertRecordedPiClosureIntegrity(officialPiClosure, readLockedPiClosure(lockfileText, piBrain), piBrain);
   } catch (error) {
     errors.push(error.message);
   }
@@ -425,9 +425,9 @@ if (upgradeTrainList === undefined) {
   }
 }
 
-const runtimeFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
-function runtimeEdges(manifest) {
-  return runtimeFields.flatMap((field) => Object.keys(manifest[field] ?? {}));
+const brainFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
+function brainEdges(manifest) {
+  return brainFields.flatMap((field) => Object.keys(manifest[field] ?? {}));
 }
 
 // Clean CLI / core-layer isolation invariant: no other public package may reach
@@ -445,7 +445,7 @@ for (const [, packageName] of publicPackages) {
     }
     const manifest = manifests.get(current);
     if (!manifest) continue;
-    for (const dependency of runtimeEdges(manifest)) {
+    for (const dependency of brainEdges(manifest)) {
       if (manifests.has(dependency)) queue.push(dependency);
     }
   }
@@ -470,7 +470,7 @@ for (const [dependency, range] of platformOptionalDependencies) {
     errors.push(`packages/platform/package.json: ${dependency} is both a dependency and an optionalDependency; the platform-required native exception applies to optionalDependencies only`);
   }
   if (platformNoExternal.includes(`'${dependency}'`) || platformNoExternal.includes(`"${dependency}"`)) {
-    errors.push(`packages/platform/tsup.config.ts: optional dependency ${dependency} must not be inlined by noExternal; it has to stay a runtime resolution`);
+    errors.push(`packages/platform/tsup.config.ts: optional dependency ${dependency} must not be inlined by noExternal; it has to stay a brain resolution`);
   }
   const optionalLabel = `packages/platform/package.json: optional dependency ${dependency}`;
   const optionalDirectory = resolvePackageDir(platformDirectory, dependency);
@@ -516,7 +516,7 @@ for (const [directory, packageName] of publicPackages) {
 }
 
 // Direct-dependency purity audit across all device/CLI packages.
-for (const devicePackage of ['packages/platform', 'packages/runtime', 'packages/worker', 'packages/device', 'packages/cli']) {
+for (const devicePackage of ['packages/platform', 'packages/brain', 'packages/worker', 'packages/device', 'packages/cli']) {
   const pkgDirectory = path.join(repoRoot, devicePackage);
   const manifest = readJson(`${devicePackage}/package.json`);
   for (const dependency of Object.keys(manifest?.dependencies ?? {})) {

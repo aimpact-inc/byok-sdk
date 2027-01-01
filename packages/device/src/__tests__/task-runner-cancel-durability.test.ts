@@ -12,11 +12,11 @@ import * as agentMemoryFs from '../daemon/task-runner/agent-memory-fs';
 import { hostFor } from '../daemon/task-runner/host';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from '@byok-sdk/kernel/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { AgentEgressController } from '../daemon/agent-egress-controller';
@@ -51,7 +51,7 @@ async function fixture(overrides: Partial<TaskRunnerDeps> = {}) {
     return lease;
   });
   const handoffs = new AgentSessionHandoffStore();
-  const adapter = new StubRuntimeAdapter('pi');
+  const adapter = new StubBrainAdapter('pi');
   const sent: Envelope[] = [];
   const terminalSent = deferred();
   const committing = deferred();
@@ -102,8 +102,8 @@ async function fixture(overrides: Partial<TaskRunnerDeps> = {}) {
 describe('Octop F1 cancel write failures (#554, plan gaps 1a-1d)', () => {
   it('1a: retains ownership after close failure and withholds task.cancelled until close retry and terminal commit succeed', async () => {
     const failures = vi.fn();
-    const h = await fixture({ onRuntimeDisposalFailure: failures });
-    h.close.mockRejectedValueOnce(new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'cancel close failed' }));
+    const h = await fixture({ onBrainDisposalFailure: failures });
+    h.close.mockRejectedValueOnce(new BrainDisposalFailure({ stage: 'cleanup', reason: 'cancel close failed' }));
     try {
       await h.cancel();
       expect(failures).toHaveBeenCalledTimes(1);

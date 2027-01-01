@@ -12,6 +12,6 @@ if (!home) {
 
 const paths = canonicalCanaryPaths(path.resolve(home));
 const contents = Object.fromEntries(
-  Object.entries(paths).map(([runtime, file]) => [runtime, readFileSync(file, 'utf8')]),
+  Object.entries(paths).map(([brain, file]) => [brain, readFileSync(file, 'utf8')]),
 );
 process.stdout.write(`${JSON.stringify({ opened: Object.keys(contents).sort() })}\n`);

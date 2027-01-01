@@ -65,7 +65,7 @@ function isAnswerTo(request: ContentRead, receipt: AgentContentReceiptPayload): 
     && request.actor.id === receipt.actor.id
     && sameAgentRef(request.agentRef, receipt.agentRef)
     && request.sessionRef === receipt.sessionRef
-    && request.runtime === receipt.runtime
+    && request.brain === receipt.brain
     && request.cwd === receipt.cwd
     && request.policyRevision === receipt.policyRevision
     && request.target === receipt.target

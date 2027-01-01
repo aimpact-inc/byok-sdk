@@ -7,7 +7,7 @@ import { CodexAdapter, type CodexAdapterOptions } from '../../adapters/codex/cod
 import { MINIMUM_CODEX_VERSION } from '../../adapters/codex/codex-version';
 import { CODEX_ABSENT_ISOLATION_SOURCES } from '../../adapters/codex/codex-capabilities';
 import {
-  baseEnv, check, contractTarget, createSandbox, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth,
+  baseEnv, check, contractTarget, createSandbox, defineBrainCases, defineBrainContract, detectWith, draftText, egressCheck, expectAuth,
   expectDetectedVersion, fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer,
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, callOnceThenReply, mcpTool, startLoopbackProvider } from './loopback';
@@ -65,7 +65,7 @@ async function writeUserHome(box: Awaited<ReturnType<typeof createSandbox>>, cod
 async function turn(mode: 'inherit' | 'excluded') {
   const box = await createSandbox(`codex-${mode}`);
   const recorder = await fileEgress();
-  const provider = await startLoopbackProvider('openai-responses', callOnceThenReply(mcpTool('host', 'submit_result'), { summary: 'runtime contract' }));
+  const provider = await startLoopbackProvider('openai-responses', callOnceThenReply(mcpTool('host', 'submit_result'), { summary: 'brain contract' }));
   try {
     const codexHome = path.join(box.home, '.codex');
     await fs.mkdir(codexHome);
@@ -101,13 +101,13 @@ const resumeTurns = once(async () => {
     const codexHome = path.join(box.home, '.codex');
     await fs.mkdir(codexHome);
     const env = await writeUserHome(box, codexHome, provider.baseUrl, recorder.env);
-    const runtime = adapter({ agentUserContext: 'excluded' });
+    const brain = adapter({ agentUserContext: 'excluded' });
     const homes: string[][] = [];
     const run = async (offer: { instruction: string; sessionRef?: string }) => {
       // The SDK home's entries just before the scratch is removed.
       const scratch = await testExecutionScratch();
       const release = async () => { homes.push(await fs.readdir(path.join(scratch.sdkDir, 'codex-home'))); await scratch.release(); };
-      const session = await startPreparedOperation(runtime, { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, ...offer }, { workspaceDir: box.workspace, agentHome: box.workspace, env, scratch: { ...scratch, release } });
+      const session = await startPreparedOperation(brain, { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, ...offer }, { workspaceDir: box.workspace, agentHome: box.workspace, env, scratch: { ...scratch, release } });
       for await (const event of session.events) if (event.type === 'turn_end') break;
       const ref = session.sessionRef;
       await session.close();
@@ -152,9 +152,9 @@ const ownRules = once(async () => {
     const receipt = path.join(box.root, 'host.jsonl');
     const host = await writeSubmitResultServer(box.root, receipt);
     const env = await writeUserHome(box, codexHome, provider.baseUrl, recorder.env);
-    const runtime = new CodexAdapter({ resolveBin, spawnFn, operationTimeoutMs: 60_000 });
+    const brain = new CodexAdapter({ resolveBin, spawnFn, operationTimeoutMs: 60_000 });
     const run = async (offer: { instruction: string; sessionRef?: string }) => {
-      const session = await startPreparedOperation(runtime, { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, ...offer }, {
+      const session = await startPreparedOperation(brain, { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, ...offer }, {
         workspaceDir: box.workspace, agentHome: box.workspace, env, mcpServers: { host }, mcpToolApprovals: { host: ['submit_result'] },
       });
       for await (const event of session.events) if (event.type === 'turn_end') break;
@@ -176,7 +176,7 @@ const excluded = once(() => turn('excluded'));
 const inherited = once(() => turn('inherit'));
 const descriptor = adapter({ agentUserContext: 'excluded', agentUserMcpServers: 'excluded' }).driverDescriptor;
 
-defineRuntimeContract(`codex runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
+defineBrainContract(`codex brain contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {
     expectDetectedVersion(await detectWith(adapter(), await detectEnv('codex-version')), target, identifies);
   }),
@@ -203,8 +203,8 @@ defineRuntimeContract(`codex runtime contract (${target.mode} ${target.expectedV
         const home = path.join(box.home, '.codex');
         await fs.mkdir(home);
         const env = await writeUserHome(box, home, provider.baseUrl, recorder.env);
-        const runtime = adapter(mode === 'excluded' ? { agentUserMcpServers: 'excluded', agentUserContext: 'excluded' } : {});
-        await runTurn(runtime, 'Tell me which skill is available.', {
+        const brain = adapter(mode === 'excluded' ? { agentUserMcpServers: 'excluded', agentUserContext: 'excluded' } : {});
+        await runTurn(brain, 'Tell me which skill is available.', {
           workspaceDir: box.workspace, ...(mode === 'excluded' ? { agentHome: box.workspace } : {}),
           env, scratch, skills: [{ id: 'selected', name: 'selected', description: marker, dir }],
         });
@@ -219,7 +219,7 @@ defineRuntimeContract(`codex runtime contract (${target.mode} ${target.expectedV
   'mcp.submitResult': check(async () => {
     const { calls, events } = await excluded();
     expect(events.at(-1)?.type).toBe('turn_end');
-    expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'runtime contract' } })]);
+    expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'brain contract' } })]);
   }),
   'instructions.project': check(async () => {
     const { provider } = await excluded();
@@ -243,13 +243,13 @@ defineRuntimeContract(`codex runtime contract (${target.mode} ${target.expectedV
   }),
   'isolation.sessionPersistence': skip('the Codex adapter has no session persistence option; Codex keeps its thread store under CODEX_HOME'),
   drafts: check(async () => {
-    expect(draftText((await excluded()).events, descriptor)).toContain('runtime contract reply');
+    expect(draftText((await excluded()).events, descriptor)).toContain('brain contract reply');
   }),
   'gate.auto': notAdvertised(descriptor, 'toolAuthorizationAuto'),
   'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await resumeTurns(); await ownRules(); }),
 }, CODEX_ABSENT_ISOLATION_SOURCES);
 
-defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion})`, {
+defineBrainCases(`codex brain cases (${target.mode} ${target.expectedVersion})`, {
   'codex.ownRules': ['without the consent of the user Codex writes only in the working directory if the user chose no sandbox, a resume follows the present rules of the user, and an approved Host tool runs under both', check(async () => {
     const { opened, calls } = await ownRules();
     expect(opened.map(({ sandbox }) => sandbox)).toEqual(['workspaceWrite', 'readOnly']);
@@ -367,12 +367,12 @@ defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion
       await fs.writeFile(configPath, `approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n${
         baseConfig.replace('[features]\nplugins = false\nmemories = true\n', '[features]\nshell_tool = true\nplugins = false\nmemories = false\n')
       }`, { mode: 0o600 });
-      const runtime = new CodexAdapter({ resolveBin, spawnFn, operationTimeoutMs: 60_000 });
+      const brain = new CodexAdapter({ resolveBin, spawnFn, operationTimeoutMs: 60_000 });
       const run = async (file: string, options: { disableNativeWriteTools?: boolean; sessionRef?: string }) => {
         targetFile = file;
         called = false;
         const before = provider.requests.length;
-        const session = await startPreparedOperation(runtime, {
+        const session = await startPreparedOperation(brain, {
           target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } },
           instruction: turnPrompt(file),
           ...(options.sessionRef === undefined ? {} : { sessionRef: options.sessionRef }),

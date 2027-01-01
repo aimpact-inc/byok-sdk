@@ -1,7 +1,7 @@
 import { beforeEach } from 'vitest';
 import { setLoginShellSnapshotSource, setWindowsLogonRegistrySource } from '@byok-sdk/platform';
 
-const sourceCallsKey = Symbol.for('byok.desktop-test.runtime-environment-source-calls');
+const sourceCallsKey = Symbol.for('byok.desktop-test.brain-environment-source-calls');
 /** @type {import('@byok-sdk/platform').LoginShellSnapshot} */
 const snapshot = process.platform === 'win32'
   ? { status: { source: 'windows-session' } }

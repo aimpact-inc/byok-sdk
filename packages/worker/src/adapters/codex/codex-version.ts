@@ -1,6 +1,6 @@
-import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
-import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
-import { codexVersionToken } from '@byok-sdk/runtime/internal';
+import type { BrainVersionPolicy } from '@byok-sdk/brain';
+import { compareBrainSemver } from '@byok-sdk/brain/internal';
+import { codexVersionToken } from '@byok-sdk/brain/internal';
 
 export { codexVersionToken };
 
@@ -13,11 +13,11 @@ export const CODEX_TOOLSET_MINIMUM_VERSION = '0.48.0';
 export const MINIMUM_CODEX_VERSION = '0.175.0';
 
 /** The adapter's default policy (#2772). A block is Host-only, so none is declared here. */
-export const CODEX_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
+export const CODEX_VERSION_POLICY: BrainVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_CODEX_VERSION,
 });
 
 export function supportsCodexToolsetSelection(output: string | undefined): boolean {
   if (output === undefined) return false;
-  return (compareRuntimeSemver(codexVersionToken(output), CODEX_TOOLSET_MINIMUM_VERSION) ?? -1) >= 0;
+  return (compareBrainSemver(codexVersionToken(output), CODEX_TOOLSET_MINIMUM_VERSION) ?? -1) >= 0;
 }

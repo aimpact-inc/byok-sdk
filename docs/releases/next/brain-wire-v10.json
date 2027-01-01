@@ -1,0 +1,25 @@
+[
+  {
+    "id": "brain-wire-v10",
+    "impact": "breaking",
+    "summary": "Upgrade both endpoints to wire v10. Choose a Brain through @byok-sdk/brain, update the daemon configuration and event names, and migrate retained account and session metadata offline. Provision a new Host database.",
+    "migration": "docs/releases/next/brain-wire-v10.md#move-the-device-and-host-to-brain-and-wire-v10",
+    "items": [
+      "config:agentEgress",
+      "config:brainAllowlist",
+      "config:brainEnvironment",
+      "config:brainInstallRoot",
+      "config:brainPreference",
+      "config:brains",
+      "config:runtimeAllowlist",
+      "config:runtimeEnvironment",
+      "config:runtimeInstallRoot",
+      "config:runtimePreference",
+      "config:toolAuthorization",
+      "union:daemon-event#brain-disposal-failed",
+      "union:daemon-event#brains-detected",
+      "union:daemon-event#runtime-disposal-failed",
+      "union:daemon-event#runtimes-detected"
+    ]
+  }
+]

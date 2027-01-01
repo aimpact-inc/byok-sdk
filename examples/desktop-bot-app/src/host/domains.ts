@@ -14,7 +14,7 @@ import type {
   OpenedDevice,
 } from '@byok-sdk/device';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import type { HostMcpToolRule, Runtime } from '@byok-sdk/runtime';
+import type { HostMcpToolRule, Brain } from '@byok-sdk/brain';
 import type { KeyStore } from '@byok-sdk/platform';
 import { joinHandlers, type MethodHandlers, type MethodTable } from '../bridge/domain.ts';
 import type { WatchMethods } from '../bridge/domains/watch.ts';
@@ -34,7 +34,7 @@ import type { EmbeddedHost } from '@byok-sdk/host/node';
 import { type BotsParts, createBotsDomain } from './bots/domain.ts';
 import type { ConfirmableExtension, WatchPlugin } from './bots/contract.ts';
 import type { PreparedBots } from './bots/open.ts';
-import type { RuntimeAccess } from './bots/providers.ts';
+import type { BrainAccess } from './bots/providers.ts';
 import type { BotResources } from './resources/service.ts';
 import type { DraftUpdate } from './conversation/view.ts';
 import { createUsageDomain } from './usage/domain.ts';
@@ -46,7 +46,7 @@ import type { RunWithoutAskingStore } from './permissions/run-without-asking.ts'
 import type { ToolDecisionStore } from './permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
-import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
+import type { ReadOperationBrainEvidence } from './routines/types.ts';
 import type { HostStore } from './store/store.ts';
 import { createGoogleDomain } from './google/domain.ts';
 import type { GoogleConnection } from './google/service.ts';
@@ -135,7 +135,7 @@ export interface HostContext {
   readonly productToolsets: ProductToolsetPolicy;
   readonly productToolsetSpecs: readonly ProductReservedToolsetSpec[];
   readonly extraMcpToolRules?: readonly HostMcpToolRule[];
-  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
+  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationBrainEvidence | undefined;
   readonly mcpToolAuthorizer?: { bind(authorizer: McpToolAuthorizer): void };
   readonly bindHeadlessRoutineHost?: (handle: HeadlessRoutineHostHandle) => void;
   /** The owner's answer to agents that run without asking: the daemon and the Bots read it, `permissions.setRunWithoutAsking` saves it. */
@@ -145,15 +145,15 @@ export interface HostContext {
   readonly sdkHelperHost?: SdkHelperHostConfig;
   readonly toolConnections?: ToolConnections;
   readonly daemonConfig: DeviceEngineOptions;
-  /** The runtimes `composeHost` built for `openDevice`, reused by on-demand auth probes. */
-  readonly adapters: readonly Runtime[];
-  /** What the daemon knows about the runtimes and logins of this computer (ADR-064). */
-  readonly runtime: RuntimeAccess;
+  /** The brains `composeHost` built for `openDevice`, reused by on-demand auth probes. */
+  readonly adapters: readonly Brain[];
+  /** What the daemon knows about the brains and logins of this computer (ADR-064). */
+  readonly brain: BrainAccess;
   /** How many runs the daemon takes at once. */
   readonly deviceLimit: number;
   /** Gives the daemon the folders that the owner gave to a Bot. It asks for each offer. */
   bindResourceFolders(folders: BotResources['folders']): void;
-  /** Lossless runtime `tool_use` file-path sink, bound once the Host opens so topic file touches persist before egress coalescing. */
+  /** Lossless brain `tool_use` file-path sink, bound once the Host opens so topic file touches persist before egress coalescing. */
   readonly touchedFiles: { bind(recorder: TaskFileRecorder): void };
   /** Aborted when Host shutdown starts, before in-flight RPCs are drained, so long probes cancel promptly. */
   readonly shutdownSignal: AbortSignal;

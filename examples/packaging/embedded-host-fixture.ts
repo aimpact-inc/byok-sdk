@@ -22,11 +22,11 @@ import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/h
 import { resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
-import { createRuntimes } from '@byok-sdk/worker';
+import { createBrains } from '@byok-sdk/worker';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
 import { SqliteProviderProfileStore, openDevice } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/brain';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { FAKE_CLI_MODEL, FAKE_CLI_REPLY, runFakeAcpCli } from './fake-acp-cli.js';
 
@@ -110,23 +110,23 @@ async function host(): Promise<void> {
   const binding = exactProviderProfileBinding(profile);
   const providerProfile = { ...binding, requiredCapabilities: [...binding.requiredCapabilities] };
   const storeDir = path.join(root, 'store');
-  const runtimes = createRuntimes({
-    runtimeAllowlist: openCode ? ['pi', 'opencode'] : ['pi'],
+  const brains = createBrains({
+    brainAllowlist: openCode ? ['pi', 'opencode'] : ['pi'],
     ...hosting.adapters,
-    runtimes: { ...hosting.adapters.runtimes, ...(openCode ? { opencode: { executable: process.execPath, models: [FAKE_CLI_MODEL] } } : {}) },
+    brains: { ...hosting.adapters.brains, ...(openCode ? { opencode: { executable: process.execPath, models: [FAKE_CLI_MODEL] } } : {}) },
     piByokLauncher: { command: helperHost.executable, args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), LAUNCHER_COMMAND],
       profileDbPath, sessionDir: path.join(root, 'sessions') },
   });
   const device = await openDevice({
     rootPath: storeDir,
     settings: { productId: PRODUCT_ID, deviceName: 'packaging-host', serverUrl },
-    runtimes: runtimes.map(runtime => ({ runtime })),
+    brains: brains.map(brain => ({ brain })),
     providerSecrets: new InMemoryKeyStore(),
     engine: {
       localAgentRelease: { version: '0.0.0-packaging' }, productName: 'BYOK Packaging', productId: PRODUCT_ID, deviceName: 'packaging-host', serverUrl,
       storeDir, storage: { scratchRoot: path.join(root, 'scratch') },
       agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
-      runtimeAllowlist: openCode ? ['pi', 'opencode'] : ['pi'], ...hosting.daemon,
+      brainAllowlist: openCode ? ['pi', 'opencode'] : ['pi'], ...hosting.daemon,
       // OpenCode runs only with this consent.
       runWithoutAsking: openCode,
     },

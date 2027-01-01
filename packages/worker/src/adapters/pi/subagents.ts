@@ -16,7 +16,7 @@ const PI_SUBAGENTS_REQUIRED_CHILD_EXTENSIONS: string = 'pi-subagents/required-ch
 
 /** The client's exact pi-subagents dependency, the only version an asset root may hold. */
 export const PI_SUBAGENTS_PIN = `${PI_SUBAGENTS}@${clientDependencies['pi-subagents']}`;
-/** Pi asset root directory of the pi-subagents package, with its runtime dependencies in its own `node_modules`. */
+/** Pi asset root directory of the pi-subagents package, with its brain dependencies in its own `node_modules`. */
 export const PI_SUBAGENTS_ASSET_DIR = 'pi-subagents';
 /** Pi asset root directory of the SDK extensions every native child loads by path. */
 export const PI_SUBAGENT_EXTENSIONS_ASSET_DIR = 'pi-subagent-extensions';
@@ -41,7 +41,7 @@ type PiCommandParser = (this: { _extensionRunner: { getCommand(name: string): vo
 
 /** Keep Host commands out of executor paths without a tool_call approval. */
 export function refusePiSubagentHostCommands(session: CreateAgentSessionResult['session'], sources: readonly string[]): void {
-  // SAFETY: Pi's private method owns first-space parsing. Its runtime
+  // SAFETY: Pi's private method owns first-space parsing. Its brain
   // type is checked below; pin tests must re-check it on every Pi upgrade.
   const parse = (session as unknown as { _throwIfExtensionCommand?: PiCommandParser })._throwIfExtensionCommand;
   if (typeof parse !== 'function') {
@@ -50,7 +50,7 @@ export function refusePiSubagentHostCommands(session: CreateAgentSessionResult['
   const guarded = new WeakSet<typeof session.extensionRunner>();
   const boundary = <Args extends [string, ...unknown[]], Result>(method: (...args: Args) => Promise<Result>, expands?: (...args: Args) => boolean) => async (...args: Args): Promise<Result> => {
     // Reload replaces the runner; session replacement installs this boundary
-    // through the runtime factory. Pi alone parses text and resolves aliases.
+    // through the brain factory. Pi alone parses text and resolves aliases.
     const runner = session.extensionRunner;
     if (!guarded.has(runner)) {
       const getCommand = runner.getCommand.bind(runner);
@@ -121,7 +121,7 @@ export async function loadPiSubagentsAsset(
   try {
     manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
   } catch (error) {
-    throw new Error(`pi_bundled_assets_unavailable: the Pi asset root has no ${PI_SUBAGENTS_ASSET_DIR} package; rebuild it with copyPiRuntimeAssets`, { cause: error });
+    throw new Error(`pi_bundled_assets_unavailable: the Pi asset root has no ${PI_SUBAGENTS_ASSET_DIR} package; rebuild it with copyPiBrainAssets`, { cause: error });
   }
   if (`${String(manifest.name)}@${String(manifest.version)}` !== PI_SUBAGENTS_PIN) {
     throw new Error(`pi_bundled_assets_unavailable: the Pi asset root holds ${String(manifest.name)}@${String(manifest.version)}, not ${PI_SUBAGENTS_PIN}`);

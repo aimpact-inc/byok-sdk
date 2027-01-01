@@ -17,7 +17,7 @@ import path from 'node:path';
  */
 const UPGRADE_TRAIN_PACKAGES = [
   '@byok-sdk/cli', '@byok-sdk/bot-collaboration', '@byok-sdk/device', '@byok-sdk/host', '@byok-sdk/kernel',
-  '@byok-sdk/market-data', '@byok-sdk/platform', '@byok-sdk/runtime', '@byok-sdk/store', '@byok-sdk/watch-worker',
+  '@byok-sdk/market-data', '@byok-sdk/platform', '@byok-sdk/brain', '@byok-sdk/store', '@byok-sdk/watch-worker',
   '@byok-sdk/wire', '@byok-sdk/worker',
 ] as const;
 

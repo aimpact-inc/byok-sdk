@@ -5,7 +5,7 @@
  * the ciphertext, the fields its sealed branch drops, and the rule of each
  * digest field (D16).
  *
- * Plain data with no runtime imports, so `wire-additions.ts` can derive the
+ * Plain data with no brain imports, so `wire-additions.ts` can derive the
  * sealed gates from it and stay free of zod.
  */
 import type { MessageType } from './messages.js';

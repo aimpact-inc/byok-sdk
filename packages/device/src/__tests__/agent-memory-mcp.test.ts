@@ -23,7 +23,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
 import * as taskRunnerFinish from '../daemon/task-runner/finish';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { expectAgentMemoryNameRules, expectAgentMemoryRawByteCompare, expectAgentMemoryRestoreCleanup } from './fixtures/agent-memory-name-rules';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -56,7 +56,7 @@ async function memory(agentId = 'agent-memory'): Promise<{ context: AgentMemoryT
   return {
     context: {
       taskId: 'task-memory', tenantId: 'tenant-memory', deviceId: 'device-memory', agentRef: binding.resolution.agentRef,
-      sessionRef: 'session-memory', runtimeId: 'codex', canonicalHome: binding.resolution.canonicalHome, leaseId: binding.lease.leaseId, homeIdentity: binding.lease.homeIdentity,
+      sessionRef: 'session-memory', brainId: 'codex', canonicalHome: binding.resolution.canonicalHome, leaseId: binding.lease.leaseId, homeIdentity: binding.lease.homeIdentity,
     },
     release: () => binding.lease.release(),
   };
@@ -213,11 +213,11 @@ describe('Agent memory MCP local authority', () => {
     })).toThrow('reserved by the daemon');
   });
 
-  itWithMemoryMcp('declines a named strict Agent runtime that cannot project required memory MCP before claim', async () => {
+  itWithMemoryMcp('declines a named strict Agent brain that cannot project required memory MCP before claim', async () => {
     const hostStorageRoot = await root();
     const storeDir = await root();
     const sent: Envelope[] = [];
-    const adapter = new StubRuntimeAdapter('codex', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('codex', { kind: 'available' }, {
       steer: true,
       resume: true,
       approvalInteractive: true,
@@ -258,16 +258,16 @@ describe('Agent memory MCP local authority', () => {
     expect(adapter.startCalls).toHaveLength(0);
   });
 
-  itWithMemoryMcp('skips an unsupported runtime during automatic strict Agent selection and injects required memory MCP into the selected runtime', async () => {
+  itWithMemoryMcp('skips an unsupported runtime during automatic strict Agent selection and injects required memory MCP into the selected brain', async () => {
     const hostStorageRoot = await root();
     const storeDir = await root();
-    const unsupported = new StubRuntimeAdapter('unsupported-memory-runtime', { kind: 'available' }, {
+    const unsupported = new StubBrainAdapter('unsupported-memory-brain', { kind: 'available' }, {
       steer: true,
       resume: true,
       approvalInteractive: true,
       mcpToolsets: false,
     });
-    const supported = new StubRuntimeAdapter('supported-memory-runtime', { kind: 'available' }, {
+    const supported = new StubBrainAdapter('supported-memory-brain', { kind: 'available' }, {
       steer: true,
       resume: true,
       approvalInteractive: true,
@@ -295,7 +295,7 @@ describe('Agent memory MCP local authority', () => {
       'task.offer',
       {
         target: { lane: 'auto' },
-        ...FRESH_OFFER, instruction: 'automatic strict Agent selection must skip MCP-incompatible runtimes',
+        ...FRESH_OFFER, instruction: 'automatic strict Agent selection must skip MCP-incompatible brains',
         agentRef: { agentId: 'agent-memory-mcp-selection', profileRevision: 'profile-1' },
       },
       { taskId: 'task-memory-mcp-selection', seq: 1 },
@@ -315,7 +315,7 @@ describe('Agent memory MCP local authority', () => {
   // #1861: the token exists before start() returns, the task is active only after it.
   async function memoryCallDuringBlockedStart() {
     const hostStorageRoot = await root();
-    const adapter = new StubRuntimeAdapter('codex', { kind: 'available' }, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
+    const adapter = new StubBrainAdapter('codex', { kind: 'available' }, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
     const releaseStart = adapter.blockStart();
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), scratchRoot: testScratchOwner(),
       adapters: [adapter],
@@ -361,7 +361,7 @@ describe('Agent memory MCP local authority', () => {
     const { offer, recall, releaseStart } = await memoryCallDuringBlockedStart();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
-      releaseStart(new Error('runtime start failed'));
+      releaseStart(new Error('brain start failed'));
       await offer;
       await expect(recall).rejects.toThrow('invalid, expired, or quiescing Agent memory task context');
     } finally { consoleError.mockRestore(); }
@@ -401,7 +401,7 @@ describe('Agent memory MCP local authority', () => {
         const close = session.close.bind(session);
         vi.spyOn(session, 'close').mockImplementation(async () => {
           closeEntered();
-          // Model a runtime that drains its outstanding MCP request on close.
+          // Model a brain that drains its outstanding MCP request on close.
           await Promise.race([recall.catch(() => undefined), closeGate]);
           await close();
         });

@@ -1,7 +1,7 @@
 // #1099 S6: production wiring proof for terminal/finish/shutdown and the
 // Agent-message completion gate.
 //
-// The behavioral oracles stay `task-runner-shutdown`, `task-runner-runtime-failure`,
+// The behavioral oracles stay `task-runner-shutdown`, `task-runner-brain-failure`,
 // `task-runner-resource-limits`, `task-runner-close-receipt`,
 // `task-runner-cancel-durability`, `task-runner-execution-record`,
 // `agent-message-completion-gate`, `journal-integration`,
@@ -21,7 +21,7 @@ import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used in this test'); },
@@ -36,7 +36,7 @@ function makeRunner(
     ...freshOfferRunnerDeps(),
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement,
     scratchRoot: testScratchOwner(),
-    adapters: [new StubRuntimeAdapter()],
+    adapters: [new StubBrainAdapter()],
     ...testAgentHomeDeps(),
     deviceId: 'device-1',
     send: envelope => { sent.push(envelope); },
@@ -67,7 +67,7 @@ function wireTypes(sent: Envelope[], taskId: string): string[] {
 
 describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
   it('first-terminal-wins: a complete/cancel race publishes exactly one terminal', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
     const taskId = 'task-s6-race';
@@ -89,7 +89,7 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
   });
 
   it('cancel vs done: a turn_end after cancel only audits and never revives the task', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
     const taskId = 'task-s6-cancel-first';
@@ -109,7 +109,7 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
   });
 
   it('finish during approval drains the dispatched request fail-closed and still publishes one terminal', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
     const taskId = 'task-s6-finish-approval';
@@ -129,7 +129,7 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
   });
 
   it('shutdown emits one retryable task.fail then no terminal after the shutdown acknowledgement', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
     const taskId = 'task-s6-shutdown';
@@ -155,7 +155,7 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
   });
 
   it('a message acceptance arriving after the terminal only audits (no second terminal)', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
     const taskId = 'task-s6-late-message';
@@ -176,7 +176,7 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
   });
 
   it('a failed terminal commit retains ownership and retries with the same token and bytes', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let failCommit = true;
     const { runner } = makeRunner(sent, {

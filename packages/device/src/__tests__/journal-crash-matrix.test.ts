@@ -5,7 +5,7 @@ import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execut
  * Sprint S3.4's crash matrix, points 1-6 (P-007).
  *
  * The six injection points walk the one window this whole slice defends:
- * mailbox row -> local commit -> ack -> admission -> claim -> runtime ->
+ * mailbox row -> local commit -> ack -> admission -> claim -> brain ->
  * terminal -> cloud receipt -> local completion mark. Each point asserts the
  * same four invariants: **no lost task**, **no duplicate side effect**,
  * **stable recovery status**, **protected data untouched**.
@@ -45,7 +45,7 @@ import {
   type JournalFaultStep,
 } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { submitAgentRun, terminalBytes, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -212,9 +212,9 @@ describe('S3.4 crash matrix, points 1-6', () => {
   });
 
   // -------------------------------------------------------------------
-  // 4. Crash AFTER the claim, BEFORE the runtime starts.
+  // 4. Crash AFTER the claim, BEFORE the brain starts.
   // -------------------------------------------------------------------
-  it('4: crash after the claim and before runtime start recovers a stable, complete task record', async () => {
+  it('4: crash after the claim and before brain start recovers a stable, complete task record', async () => {
     const storeDir = await store('byok-crash-4-');
 
     const beforeCrash = new SqliteLocalTaskJournal({ storeDir });
@@ -222,24 +222,24 @@ describe('S3.4 crash matrix, points 1-6', () => {
     await beforeCrash.recordAdmission({
       taskId: 'task-4',
       admitted: true,
-      claimedRuntime: 'claude',
+      claimedBrain: 'claude',
       effectivePolicyHash: journalHash('policy'),
       workspaceRef: '/workspaces/task-4',
       decidedAt: '2026-08-07T00:00:01.000Z',
     });
     await beforeCrash.recordTransition({ transitionId: 'tr-claim', taskId: 'task-4', from: 'received', to: 'Claimed', occurredAt: '2026-08-07T00:00:02.000Z' });
-    // The runtime session was never started — and could not be resumed even if
+    // The brain session was never started — and could not be resumed even if
     // it had been, which is why recovery marks rather than resumes.
 
     const afterCrash = new SqliteLocalTaskJournal({ storeDir });
     const [recovered] = await afterCrash.listRecoverable();
 
     // No lost task, and everything the operator needs to act on it survived:
-    // which runtime was claimed, under which policy, in which workspace.
+    // which brain was claimed, under which policy, in which workspace.
     expect(recovered).toMatchObject({
       taskId: 'task-4',
       localState: 'Claimed',
-      claimedRuntime: 'claude',
+      claimedBrain: 'claude',
       workspaceRef: '/workspaces/task-4',
     });
 
@@ -284,7 +284,7 @@ describe('S3.4 crash matrix, points 1-6', () => {
     }> {
       cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, rereadMs: 20 });
       const storeDir = await store('byok-crash-cloud-store-');
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       // The journal is injected so this test owns its lifetime — it has to
       // outlive the daemon that used it, which is the whole point of a crash.
       journal = new SqliteLocalTaskJournal({ storeDir });

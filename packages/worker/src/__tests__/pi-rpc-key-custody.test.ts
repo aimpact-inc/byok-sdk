@@ -1,4 +1,4 @@
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
 import { promises as fs, readFileSync } from 'node:fs';
@@ -9,15 +9,15 @@ import type { AgentEvent } from '@byok-sdk/wire';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { PI_RPC_IPC_KEY_MARKER } from '../adapters/pi/launcher-credential';
-import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import { testBrainEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 // Relative and test-only: the shipped graph keeps `@byok-sdk/keys` and the dispatch packages disjoint.
 import { buildPiProviderProjection } from '../pi-provider-projection';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 /**
@@ -122,7 +122,7 @@ describe('pi-rpc BYOK key custody (#385)', () => {
         instruction,
         target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile: binding,
           ...(modelId === undefined ? {} : { modelId }) } },
-      }, { workspaceDir: home, scratch, ...(withoutAsking ? { withoutAsking: true } : {}), env: { ...testRuntimeEnv(), HOME: root, PI_CODING_AGENT_DIR: ambientAgent } });
+      }, { workspaceDir: home, scratch, ...(withoutAsking ? { withoutAsking: true } : {}), env: { ...testBrainEnv(), HOME: root, PI_CODING_AGENT_DIR: ambientAgent } });
       sessions.push(session);
       runs.push({ session, scratch });
       for await (const event of session.events) { events.push(event); if (event.type === 'turn_end' || event.type === 'error') break; }
@@ -244,7 +244,7 @@ describe('pi-rpc BYOK key custody (#385)', () => {
     }
   }, 60_000);
 
-  // A pi-subagents child session opens its own model runtime and would read the
+  // A pi-subagents child session opens its own model brain and would read the
   // projection marker, not the in-memory key, so the lane never loads subagents.
   it.skipIf(BUN_BIN === undefined)('the lane offers no subagent tool and never sends the IPC marker as a key', async () => {
     const { events, received } = await runLane('Delegate a task.', toolCall('subagent', { agent: 'probe-worker', task: 'Reply with OK.', async: false }), async (home) => {

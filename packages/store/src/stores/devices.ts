@@ -17,12 +17,12 @@ import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import {
   type PresenceHarnessFact,
   type PresenceLevel,
-  type PresenceRuntimeUnavailableFact,
+  type PresenceBrainUnavailableFact,
   type PresenceStore,
   type TenantReadiness,
   type TenantReadinessDevice,
   freezePresenceHarnessFact,
-  freezePresenceRuntimeUnavailable,
+  freezePresenceBrainUnavailable,
 } from '../presence.js';
 import type { Clock } from '../stores.js';
 import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '../run-store.js';
@@ -493,7 +493,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
       presence_client_version: string | null;
       presence_protocol_versions: readonly number[] | null;
       presence_harnesses: readonly PresenceHarnessFact[] | null;
-      presence_runtime_unavailable: readonly PresenceRuntimeUnavailableFact[] | null;
+      presence_runtime_unavailable: readonly PresenceBrainUnavailableFact[] | null;
       presence_observed_at: string | null;
       presence_expires_at: string | null;
       active_paired_device_count: number | string;
@@ -563,7 +563,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
                 : { harnesses: Object.freeze(device.presence_harnesses.map(freezePresenceHarnessFact)) }),
               ...(device.presence_runtime_unavailable === null
                 ? {}
-                : { runtimeUnavailable: freezePresenceRuntimeUnavailable(device.presence_runtime_unavailable) }),
+                : { brainUnavailable: freezePresenceBrainUnavailable(device.presence_runtime_unavailable) }),
               observedAt: device.presence_observed_at!,
               expiresAt: device.presence_expires_at!,
             },

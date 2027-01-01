@@ -1,8 +1,8 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { serveAgentResultMcpOverStdio, type AgentResultMcpDeps } from '../bin/agent-result-mcp-server';
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
-import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
+import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
 
 const SCHEMA = {
   type: 'object',

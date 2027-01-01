@@ -1,4 +1,4 @@
-// Kept apart from subagents.ts so the Pi runtime host and adapter import only
+// Kept apart from subagents.ts so the Pi brain host and adapter import only
 // this, not the pi-subagents loader and its package-manifest reads.
 import path from 'node:path';
 import type { Extension, SettingsManager } from '@earendil-works/pi-coding-agent';

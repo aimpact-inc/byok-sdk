@@ -47,16 +47,16 @@ const STATE_GLYPHS: Readonly<Record<BotState, { symbol: string; tone: string } |
   working: { symbol: "◐", tone: "text-muted-foreground" },
   waiting: { symbol: "!", tone: "text-warning" },
   profile_updating: { symbol: "↻", tone: "text-muted-foreground" },
-  runtime_unavailable: { symbol: "▲", tone: "text-destructive" },
+  brain_unavailable: { symbol: "▲", tone: "text-destructive" },
   archived: { symbol: "■", tone: "text-muted-foreground" },
 };
 
 /**
  * The glyph before a Bot row's preview (DESIGN.md §17): pending approvals show `!` in `warning` over any state but an
- * archived Bot or an unavailable runtime, which keep theirs.
+ * archived Bot or an unavailable brain, which keep theirs.
  */
 function rowGlyph(bot: BotView): RowGlyph | null {
-  if (bot.pendingApprovals > 0 && bot.state !== "archived" && bot.state !== "runtime_unavailable") {
+  if (bot.pendingApprovals > 0 && bot.state !== "archived" && bot.state !== "brain_unavailable") {
     return { symbol: "!", tone: "text-warning", label: tCount("shell.approvals", bot.pendingApprovals) };
   }
   const glyph = STATE_GLYPHS[bot.state];

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { McpToolsetConfig } from '@byok-sdk/runtime';
+import type { McpToolsetConfig } from '@byok-sdk/brain';
 import { writeJsonAtomically } from './atomic-json.ts';
 import type { McpToolsetsFile, PluginEntrySource } from './types.ts';
 

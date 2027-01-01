@@ -13,7 +13,7 @@ import {
   renderWireJsonSchema,
 } from './generate-wire-json-schema.js';
 
-// Wire v9 JSON Schema is a derived wire-shape drift gate generated from Zod
+// Wire v10 JSON Schema is a derived wire-shape drift gate generated from Zod
 // with `{ io: 'input', unrepresentable: 'throw' }`. `.refine()` and
 // `.superRefine()` checks do not appear in JSON Schema, so this artifact never
 // replaces runtime Zod validation. Regenerate with:
@@ -46,7 +46,7 @@ describe(`wire v${VERSION} JSON Schema`, () => {
     }
   });
 
-  it('converts every wire v9 payload schema and resolved z.custom() schema under { io: "input", unrepresentable: "throw" }', () => {
+  it('converts every wire v10 payload schema and resolved z.custom() schema under { io: "input", unrepresentable: "throw" }', () => {
     for (const type of MESSAGE_TYPES) {
       const payloadSchema = z.toJSONSchema(MESSAGE_PAYLOAD_SCHEMAS[type], WIRE_JSON_SCHEMA_OPTIONS) as Record<string, unknown>;
       expect(payloadSchema.$schema, type).toBe('https://json-schema.org/draft/2020-12/schema');

@@ -9,7 +9,7 @@
  * below. See `INPUT_PREPARATION_VERSION` in the client for what each version
  * changed.
  */
-export const INPUT_PREPARATION_WIRE_VERSION = 9 as const;
+export const INPUT_PREPARATION_WIRE_VERSION = 10 as const;
 
 
 /** Additive daemon capability names. Server/cloud admission consumes these exactly. */
@@ -17,7 +17,7 @@ export const AGENT_EGRESS_POLICY_CAPABILITY = 'agent-egress-policy' as const;
 
 export const AGENT_EGRESS_RELIABLE_ACK_CAPABILITY = 'agent-egress-reliable-ack' as const;
 
-/** Admits the distinct offer whose runtime mints its session only after start. */
+/** Admits the distinct offer whose brain mints its session only after start. */
 export const AGENT_EGRESS_FRESH_SESSION_CAPABILITY = 'agent-egress-fresh-session' as const;
 
 /** Admits the distinct Agent-authored message lane; activity policy remains independent. */
@@ -38,10 +38,10 @@ export const AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY = 'agent-home-projec
 /** Contract §8.1's capability gate for `byok-task-assertion-v1` tool authority. */
 export const TASK_CONTEXT_CAPABILITY = 'host-mcp-task-context' as const;
 
-/** Device capability for `provider.provisioning.available`. Wire v9 keeps the name; no device advertises it. */
+/** Device capability for `provider.provisioning.available`. Wire v10 keeps the name; no device advertises it. */
 export const PROVIDER_PROVISIONING_CAPABILITY = 'provider-provisioning.v1' as const;
 
-/** Device capability for `agent.memory.intent.available`. Wire v9 keeps the name; no device advertises it. */
+/** Device capability for `agent.memory.intent.available`. Wire v10 keeps the name; no device advertises it. */
 export const AGENT_MEMORY_INTENT_CAPABILITY = 'agent-memory-intent.v1' as const;
 
 /** Device capability required before an ordinary Agent offer may carry `agentMemory`. */
@@ -82,24 +82,24 @@ export const SEALED_PAYLOAD_V2_CAPABILITY = 'sealed-payload-v2' as const;
 
 /**
  * The closed classes of `task.fail.failure.class`: OAR's
- * `FailureClass` values. `unknown` means the runtime gave no structured
+ * `FailureClass` values. `unknown` means the brain gave no structured
  * evidence. Single value authority shared by schema validation and
  * schema-free consumers.
  */
-export const RUNTIME_FAILURE_CLASSES = [
+export const BRAIN_FAILURE_CLASSES = [
   'auth', 'quota', 'rate_limited', 'billing', 'model_unavailable', 'input_too_large', 'invalid_request',
-  'overloaded', 'provider', 'runtime_exited', 'limit_reached', 'output_schema', 'unknown',
+  'overloaded', 'provider', 'brain_exited', 'limit_reached', 'output_schema', 'unknown',
 ] as const;
 
 /**
  * The `task.fail.failure.class` values a device sends when an Agent home's
- * memory refuses a claimed task before its runtime starts (#1843). They name a
+ * memory refuses a claimed task before its brain starts (#1843). They name a
  * state of the home that holds until a write task or the owner changes it:
  * the resident `MEMORY.md` (over its byte limit, more than one hard link, not
  * a regular file, not UTF-8) or the start copy of a commit-on-success task
  * (over the snapshot file or byte limit, or any other non-retryable refusal).
  * A missing file, a changed home identity and an I/O failure stay `unknown`.
- * Adapters never emit them, so they are not {@link RUNTIME_FAILURE_CLASSES}.
+ * Adapters never emit them, so they are not {@link BRAIN_FAILURE_CLASSES}.
  */
 export const AGENT_MEMORY_START_REFUSALS = [
   'agent_memory_resident_over_limit', 'agent_memory_resident_multiple_links',
@@ -110,7 +110,7 @@ export const AGENT_MEMORY_START_REFUSALS = [
 export type AgentMemoryStartRefusal = (typeof AGENT_MEMORY_START_REFUSALS)[number];
 
 /** The values of a `quota` failure's `scope` (#1271), shared by schema and schema-free consumers. */
-export const RUNTIME_QUOTA_SCOPES = ['account', 'model'] as const;
+export const BRAIN_QUOTA_SCOPES = ['account', 'model'] as const;
 
 /** Single value authority shared by schema validation and schema-free consumers. */
 export const PREPARED_AGENT_MEMORY_MODES = ['none', 'read', 'read-write'] as const;
@@ -136,7 +136,7 @@ export const HARNESS_SERVICE_TIER_CAPABILITY = 'harness-service-tier' as const;
  * harness from that account's own configuration directory. Absent names the
  * harness's own default sign-in.
  */
-export const RUNTIME_ACCOUNTS_CAPABILITY = 'runtime-accounts' as const;
+export const BRAIN_ACCOUNTS_CAPABILITY = 'brain-accounts' as const;
 
 export const HARNESS_SERVICE_TIER_MAX_LENGTH = 64;
 export const HARNESS_SERVICE_TIER_TOKEN = /^[\x21-\x7e]+$/u;

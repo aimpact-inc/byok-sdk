@@ -1,2 +1,2 @@
-export { bindFileScopeGate, fileScopeGateBinding } from '@byok-sdk/runtime/internal';
-export type { FileScopeGateBinding } from '@byok-sdk/runtime/internal';
+export { bindFileScopeGate, fileScopeGateBinding } from '@byok-sdk/brain/internal';
+export type { FileScopeGateBinding } from '@byok-sdk/brain/internal';

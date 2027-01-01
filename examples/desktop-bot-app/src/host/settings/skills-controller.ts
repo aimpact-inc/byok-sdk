@@ -8,7 +8,7 @@ import {
   type SkillErrorCode,
   Skills,
 } from '@byok-sdk/device';
-import type { SkillEntryStatus, SkillRegistryStatus, SkillSource } from '@byok-sdk/runtime';
+import type { SkillEntryStatus, SkillRegistryStatus, SkillSource } from '@byok-sdk/brain';
 import { CONFIGURED_SKILLS_MAX_ITEMS, SkillIdSchema } from '@byok-sdk/wire';
 import { isPluginEntrySource, isRecord } from './mcp-store.ts';
 import { SkillsDamagedError, type SkillsFile, type StoredSkillEntry, type skillsStore } from './skills-store.ts';

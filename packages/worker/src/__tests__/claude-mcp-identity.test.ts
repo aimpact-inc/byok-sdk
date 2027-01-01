@@ -9,8 +9,8 @@ import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { claudeMcpEventIdentities, createClaudeMcpIdentityResolver } from '../adapters/claude/mcp-identity';
-import { AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import { AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/brain/internal';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
 import type { DriverSession } from '../adapters/runtime-session.js';
@@ -66,7 +66,7 @@ describe('Claude MCP identity from its own mcp_status answer', () => {
     expect(source.identities.size).toBe(1);
   });
 
-  it('maps Claude runtime names to the configured server and original tool names', () => {
+  it('maps Claude brain names to the configured server and original tool names', () => {
     const identities = claudeMcpEventIdentities(
       status({ name: 'market.feed', tools: ['get.quote', 'get_snapshot'] }),
       configured('market.feed'),
@@ -92,7 +92,7 @@ describe('Claude MCP identity from its own mcp_status answer', () => {
       { name: 'a', tools: ['b__c'] },
       { name: 'a__b', tools: ['c'] },
     ), configured('a', 'a__b')).size).toBe(0);
-    // `get.quote` and `get_quote` normalize to one runtime name.
+    // `get.quote` and `get_quote` normalize to one brain name.
     expect(claudeMcpEventIdentities(status({ name: 'm', tools: ['get.quote', 'get_quote'] }), configured('m')).size).toBe(0);
   });
 
@@ -185,7 +185,7 @@ describe('ordinary ClaudeAdapter MCP event identity against fake-claude', () => 
     await expect(fs.access(receipt)).rejects.toThrow();
   });
 
-  it('leaves mcp absent when the runtime name is ambiguous across reported servers', async () => {
+  it('leaves mcp absent when the brain name is ambiguous across reported servers', async () => {
     const { events } = await runTurn('acme:find-leads', {
       // `find.leads` and `find_leads` both become `mcp__acme__find_leads` in Claude.
       FAKE_CLAUDE_MCP_STATUS: JSON.stringify(status({

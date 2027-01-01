@@ -1266,9 +1266,9 @@ describe('non-finance custom report catalog and Markdown export', () => {
     const stored = store.report(WRITER.id, 'r1')!;
     expect(stored.record.hostBoundByComponentId['tbl']?.catalogId).toBe(CRM_CATALOG_ID);
 
-    const runtime = genUiRuntimeOf(extensions);
+    const brain = genUiRuntimeOf(extensions);
     const onRefused = vi.fn();
-    expect(reportView(stored, onRefused, runtime)).toMatchObject({
+    expect(reportView(stored, onRefused, brain)).toMatchObject({
       kind: 'report', key: 'r1', rev: 2, title: 'Weekly CRM Renewals', subjects: ['CTR-1001', 'CTR-2026-01'],
       envelope: { blockCount: 1, readyBlockCount: 1, degradedBlockCount: 0 },
     });
@@ -1870,7 +1870,7 @@ describe('dynamic_report.v2 built-in DataTable, pure narrative, and zero-fin-ui 
     expect(mdFromSurface).toBe(mdFromRecord);
   });
 
-  it('keeps fin-ui and @aimpact-inc/fin-ui-spec isolated to optional finance-assembly modules (static + runtime zero-load proof)', async () => {
+  it('keeps fin-ui and @aimpact-inc/fin-ui-spec isolated to optional finance-assembly modules (static + brain zero-load proof)', async () => {
     const desktopRoot = path.resolve(import.meta.dirname, '../../..');
     const scanDirs = [
       'src/widgets',

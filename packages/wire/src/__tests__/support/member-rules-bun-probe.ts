@@ -9,4 +9,4 @@ import { checkMemberRulesVectors, type MemberRulesVectors } from './member-rules
 
 const bunVersion = (globalThis as { Bun?: { version: string } }).Bun?.version;
 const counts = await checkMemberRulesVectors(golden as unknown as MemberRulesVectors);
-process.stdout.write(`${JSON.stringify({ ok: true, runtime: bunVersion === undefined ? 'not-bun' : `bun ${bunVersion}`, counts })}\n`);
+process.stdout.write(`${JSON.stringify({ ok: true, brain: bunVersion === undefined ? 'not-bun' : `bun ${bunVersion}`, counts })}\n`);

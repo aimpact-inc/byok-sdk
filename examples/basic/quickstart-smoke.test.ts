@@ -2,7 +2,7 @@ import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 // Quickstart smoke (#389 item 2, #384 item 1, #418): the README's "Run it" loop
 // against the unmodified `server.ts`, with every network and lifecycle default
-// left alone and a stub runtime in place of a real agent. No `longPollHoldMs`
+// left alone and a stub brain in place of a real agent. No `longPollHoldMs`
 // or other long-poll override anywhere: the server holds an empty poll ~50s, so
 // anything that waits on a returned poll instead of the accepted `conn.hello`
 // misses a 5s deadline on every run. Linux CI only (the `build-test` job); the
@@ -45,7 +45,7 @@ describe('examples/basic quickstart with default settings', () => {
     device = await openDevice({
       rootPath: storeDir,
       settings: { productId: PRODUCT_ID, deviceName: 'ci-smoke', serverUrl: server.url },
-      runtimes: [{ runtime: adapter }],
+      brains: [{ brain: adapter }],
       providerSecrets: new InMemoryKeyStore(),
       engine: {
         localAgentRelease: { version: '0.0.0-example-stub' },
@@ -73,21 +73,21 @@ describe('examples/basic quickstart with default settings', () => {
       expect(device!.connection.lifecycle()).toEqual(OPEN);
     }, { timeout: DEADLINE_MS, interval: 25 });
 
-    // ...and the machine is listed with the runtime the daemon reported.
+    // ...and the machine is listed with the brain the daemon reported.
     await vi.waitFor(async () => {
       const machines = (await (await fetch(`${server!.url}/api/machines`)).json()) as Array<{ deviceId: string; harnesses?: Array<{ id: string }> }>;
-      expect(machines.find((machine) => machine.deviceId === deviceId)?.harnesses?.map((runtime) => runtime.id)).toEqual(['pi']);
+      expect(machines.find((machine) => machine.deviceId === deviceId)?.harnesses?.map((brain) => brain.id)).toEqual(['pi']);
     }, { timeout: DEADLINE_MS, interval: 50 });
 
     // Step 3: dispatch. A poll that is open but never polled again would never see this.
     const dispatched = await fetch(`${server.url}/api/tasks`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ deviceId, instruction: 'quickstart smoke', runtime: 'pi' }),
+      body: JSON.stringify({ deviceId, instruction: 'quickstart smoke', brain: 'pi' }),
     });
     expect(dispatched.status).toBe(200);
     const { taskId } = (await dispatched.json()) as { taskId: string };
-    // Wait for the runtime session started for this task.
+    // Wait for the brain session started for this task.
     await vi.waitFor(() => {
       expect(adapter.sessionList).toHaveLength(1);
     }, { timeout: DEADLINE_MS, interval: 25 });

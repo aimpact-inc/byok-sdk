@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { botId } from '@byok-sdk/bot-collaboration';
-import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { BrainOperationStartInput } from '@byok-sdk/brain';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { mainThread } from '../host/bots/contract.ts';
 import type { ComposedHost } from '../host/compose.ts';
@@ -53,7 +53,7 @@ export interface HeadlessRoutineTask {
   readonly turnId: string;
   readonly threadId: string;
   readonly taskId: string;
-  readonly start: RuntimeOperationStartInput;
+  readonly start: BrainOperationStartInput;
   readonly session: NonNullable<ReturnType<DesktopResultRuntime['sessions']['get']>>;
 }
 
@@ -64,7 +64,7 @@ export interface HeadlessRoutineHelper {
      */
     create(input: HeadlessRoutineCreateInput): Promise<RoutineView>;
     /**
-     * Sets the clock to the `nextRunAt` of the routine, and waits until the daemon has started its turn on `runtime`.
+     * Sets the clock to the `nextRunAt` of the routine, and waits until the daemon has started its turn on `brain`.
      */
     runNow(input: HeadlessRoutineRunNowInput): Promise<HeadlessRoutineTask>;
     /** Changes the routine as the owner. */
@@ -85,29 +85,29 @@ async function waitUntil<T>(probe: () => T | undefined | Promise<T | undefined>,
 /**
  * Portable headless test helper for desktop-bot-app and clean-room fork tests (#3215 / #3220).
  * Everything of it is real but the clock and
- * the runtime. The app itself has no way to start a routine at once.
+ * the brain. The app itself has no way to start a routine at once.
  */
 export function createRoutineHeadlessHelper(options: {
   readonly host: ComposedHost;
-  readonly runtime: DesktopResultRuntime;
+  readonly brain: DesktopResultRuntime;
   readonly clock: HeadlessClock;
   readonly timeoutMs?: number;
 }): HeadlessRoutineHelper {
-  const { host, runtime, clock } = options;
+  const { host, brain, clock } = options;
   const defaultTimeoutMs = options.timeoutMs ?? 15_000;
   const handle = getHeadlessRoutineHost(host);
   const { handlers } = host.domains;
 
-  const waitForRuntimeTask = async (
+  const waitForBrainTask = async (
     taskIdOf: () => Promise<string | undefined>,
     timeoutMs: number,
     label: string,
-  ): Promise<{ readonly taskId: string; readonly start: RuntimeOperationStartInput; readonly session: NonNullable<ReturnType<DesktopResultRuntime['sessions']['get']>> }> =>
+  ): Promise<{ readonly taskId: string; readonly start: BrainOperationStartInput; readonly session: NonNullable<ReturnType<DesktopResultRuntime['sessions']['get']>> }> =>
     waitUntil(async () => {
       const taskId = await taskIdOf();
       if (taskId === undefined) return undefined;
-      const session = runtime.sessions.get(taskId);
-      const start = runtime.starts.find(entry => entry.manifest.taskId === taskId);
+      const session = brain.sessions.get(taskId);
+      const start = brain.starts.find(entry => entry.manifest.taskId === taskId);
       if (session === undefined || start === undefined) return undefined;
       return { taskId, start, session };
     }, timeoutMs, label);
@@ -122,7 +122,7 @@ export function createRoutineHeadlessHelper(options: {
           threadId: mainThread(botId(input.botId)),
           text: `Schedule routine: ${input.prompt}`,
         });
-        const running = await waitForRuntimeTask(
+        const running = await waitForBrainTask(
           () => handle.taskIdForTurn(sent.turnId),
           defaultTimeoutMs,
           `main Turn ${sent.turnId} to start for routine.create`,
@@ -162,10 +162,10 @@ export function createRoutineHeadlessHelper(options: {
         const dueAt = Math.max(clock.now(), routine.nextRunAt);
         clock.advanceTo(dueAt);
         const wake = await handle.deliverScheduledWake(input.routineId, routine.nextRunAt);
-        const started = await waitForRuntimeTask(
+        const started = await waitForBrainTask(
           () => handle.taskIdForTurn(wake.turnId),
           timeoutMs,
-          `routine Turn ${wake.turnId} to start on runtime`,
+          `routine Turn ${wake.turnId} to start on brain`,
         );
         return {
           ...wake,

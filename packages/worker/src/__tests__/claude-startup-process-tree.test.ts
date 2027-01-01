@@ -5,13 +5,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import type { SpawnFn } from '../adapters/claude/claude-adapter';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
-// Only inert Node fixtures run here. No installed runtime, provider or MCP.
+// Only inert Node fixtures run here. No installed brain, provider or MCP.
 describe('Claude rejected startup process-tree receipt', () => {
   it.skipIf(process.platform === 'win32')('does not return ordinary resume mismatch while its TERM-resistant descendants survive', async () => {
     const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-rejected-tree-'));
@@ -35,7 +35,7 @@ describe('Claude rejected startup process-tree receipt', () => {
       const failure = await startPreparedOperation(adapter, { target: CLAUDE_TARGET,
         instruction: 'hello', sessionRef: 'requested-session',
       }, { workspaceDir, env: process.env }).catch(error => error);
-      expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(failure).toBeInstanceOf(BrainExecutionFailure);
       expect(failure).toMatchObject({ phase: 'start', retry: 'non-retryable' });
       const receipt = JSON.parse(await fs.readFile(receiptFile, 'utf8')) as { rootPid: number; descendantPid: number; grandchildPid: number };
       Object.values(receipt).forEach(expectProcessNotLive);

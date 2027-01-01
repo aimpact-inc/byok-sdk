@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { type Daemon } from '@byok-sdk/device/internal';
 import { createTestEngine, createTestEngineWithAdapters } from './fixtures/test-device';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 
@@ -27,13 +27,13 @@ async function tmpDir(prefix: string): Promise<string> {
 /**
  * M3-1 white-label config coverage:
  *  - `DaemonConfig.branding` is carried through to `status().branding` verbatim.
- *  - `createDaemon` builds its bundled adapter set FROM `runtimeAllowlist`
- *    (see `adapters/runtime-adapters.ts`'s `buildRuntimeAdapters`/`createDaemon` doc
+ *  - `createDaemon` builds its bundled adapter set FROM `brainAllowlist`
+ *    (see `adapters/brain-adapters.ts`'s `buildBrainAdapters`/`createDaemon` doc
  *    comments for the exact unset-vs-set contract this locks in) instead of
  *    the old hard-wired pi-only default.
- *  - `runtimeAllowlist`'s separate, pre-existing enforcement in
+ *  - `brainAllowlist`'s separate, pre-existing enforcement in
  *    `TaskRunner.pickAdapter` (task-runner.ts, untouched by M3-1) still
- *    fail-closed-declines a disallowed runtime.
+ *    fail-closed-declines a disallowed brain.
  */
 describe('DaemonConfig.branding', () => {
   let server: TestServer;
@@ -55,7 +55,7 @@ describe('DaemonConfig.branding', () => {
 
     daemon = createTestEngineWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-product', serverUrl: server.url, storeDir, branding },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
     );
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -68,7 +68,7 @@ describe('DaemonConfig.branding', () => {
 
     daemon = createTestEngineWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-product-nobrand', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
     );
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -77,7 +77,7 @@ describe('DaemonConfig.branding', () => {
   });
 });
 
-describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
+describe('createDaemon — brainAllowlist-driven bundled adapter set', () => {
   let server: TestServer;
   let daemon: Daemon | undefined;
   const ORIGINAL_PI_BIN = process.env.BYOK_PI_BIN;
@@ -117,7 +117,7 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
     else process.env.FAKE_ACP_VERSION = ORIGINAL_ACP_VERSION;
   });
 
-  it('runtimeAllowlist: ["claude", "codex"] advertises exactly those two runtimes, never pi', async () => {
+  it('brainAllowlist: ["claude", "codex"] advertises exactly those two brains, never pi', async () => {
     const storeDir = await tmpDir('byok-allowlist-store-');
 
     daemon = createTestEngine({ storage: { scratchRoot: testScratchRoot() },
@@ -126,7 +126,7 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
       serverUrl: server.url,
       agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       storeDir,
-      runtimeAllowlist: ['claude', 'codex'],
+      brainAllowlist: ['claude', 'codex'],
     });
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -155,7 +155,7 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
     const ids = (hello.payload.harnesses ?? []).map((r) => r.id).sort();
     // With `runWithoutAsking` off by default, agy stays in `harnesses` only on macOS (`coordinator: 'tools-off'`).
     expect(ids).toEqual(process.platform === 'darwin' ? ['agy', 'claude', 'codex', 'pi'] : ['claude', 'codex', 'pi']);
-    expect(hello.payload.runtimeUnavailable).toEqual([{ id: 'agy', cause: 'needs_user_consent', retryable: false }]);
+    expect(hello.payload.brainUnavailable).toEqual([{ id: 'agy', cause: 'needs_user_consent', retryable: false }]);
     if (process.platform === 'darwin') {
       expect(hello.payload.harnesses.find(harness => harness.id === 'agy')?.capabilities.selectionModes).toEqual(['device-default', 'subscription']);
     }
@@ -163,7 +163,7 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
   });
 });
 
-describe('runtimeAllowlist enforcement regression (TaskRunner.pickAdapter, unchanged by M3-1)', () => {
+describe('brainAllowlist enforcement regression (TaskRunner.pickAdapter, unchanged by M3-1)', () => {
   let server: TestServer;
   let daemon: Daemon | undefined;
 
@@ -177,13 +177,13 @@ describe('runtimeAllowlist enforcement regression (TaskRunner.pickAdapter, uncha
     await server.close();
   });
 
-  it('still fail-closed-declines (never claims) a task naming a runtime outside the allowlist', async () => {
-    // `runtime` is constrained by the frozen protocol to 'pi'|'claude'|'codex'
-    // (RuntimeIdSchema — mirrors daemon-task-loop.test.ts's identical
-    // reasoning), so the stubs must claim real runtime ids to exercise a
-    // genuine RuntimeTaskInput.
-    const pi = new StubRuntimeAdapter('pi');
-    const claude = new StubRuntimeAdapter('claude');
+  it('still fail-closed-declines (never claims) a task naming a brain outside the allowlist', async () => {
+    // `brain` is constrained by the frozen protocol to 'pi'|'claude'|'codex'
+    // (BrainIdSchema — mirrors daemon-task-loop.test.ts's identical
+    // reasoning), so the stubs must claim real brain ids to exercise a
+    // genuine BrainTaskInput.
+    const pi = new StubBrainAdapter('pi');
+    const claude = new StubBrainAdapter('claude');
     const storeDir = await tmpDir('byok-allowlist-enforce-store-');
 
     daemon = createTestEngineWithAdapters(
@@ -193,7 +193,7 @@ describe('runtimeAllowlist enforcement regression (TaskRunner.pickAdapter, uncha
         serverUrl: server.url,
         agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
         storeDir,
-        runtimeAllowlist: ['pi'],
+        brainAllowlist: ['pi'],
       },
       [pi, claude],
     );

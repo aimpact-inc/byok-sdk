@@ -171,7 +171,7 @@ export interface AgentHomeResolution {
   /** SDK-owned `<hostStorageRoot>/agents` authority, after realpath. */
   readonly agentsRoot: string;
   /**
-   * Canonical absolute Agent home. It is the runtime cwd of a writer Attempt;
+   * Canonical absolute Agent home. It is the brain cwd of a writer Attempt;
    * a memory-reader Attempt runs in its run directory under this home.
    */
   readonly homeDir: string;
@@ -179,7 +179,7 @@ export interface AgentHomeResolution {
 }
 
 export interface AgentHomeProjectionInput extends AgentHomeResolution {
-  /** Runtime cwd: the home for a writer, the run directory for a memory-reader. */
+  /** Brain cwd: the home for a writer, the run directory for a memory-reader. */
   readonly cwd: string;
 }
 
@@ -224,7 +224,7 @@ export interface AgentHomeExecutionLease extends AgentHomeLease {
    * own run directory, `<home>/.byok/runs/<name>`, which is then `cwd`.
    */
   readonly homeAccess: AgentHomeAccessMode;
-  /** Fresh tasks are task-keyed until the runtime returns its durable session id. */
+  /** Fresh tasks are task-keyed until the brain returns its durable session id. */
   bindSession(sessionRef: string): Promise<void>;
   /**
    * Whether a writer Attempt of the same home was active at any time while

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { AgentEventSchema } from '../../../wire/src/agent-event.js';
-import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
-import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
+import { mcpEventIdentities } from '@byok-sdk/brain/internal';
 import { AcpTurnBuffer } from '../adapters/acp-turn-buffer';
 import { mapClaudeMessageToAgentEvents, type ToolUseCorrelation } from '../adapters/claude/projection';
 import { mapPiMessageToAgentEvent } from '../adapters/pi/events';
@@ -15,7 +15,7 @@ import { DshProjection } from '../adapters/dsh/projection';
 import { GrokProjection } from '../adapters/grok/projection';
 import { AcpProjection } from '../adapters/acp-dialect';
 import { createSessionKernel } from '@botiverse/oar/kernel';
-import { projectMcpTools } from '@byok-sdk/runtime/internal';
+import { projectMcpTools } from '@byok-sdk/brain/internal';
 
 const identities = mcpEventIdentities({ market__feed: { toolsetId: 'market', serverName: 'market__feed', serverInfo: { name: 'market', version: '1' }, protocolVersion: '2025-03-26', tools: [
   { name: 'get__quote', description: 'quote', inputSchema: { type: 'object' } },
@@ -96,7 +96,7 @@ it('rejects ambiguous qualified-name collisions rather than assigning an arbitra
   expect(() => mcpEventIdentities({
     a__b: { ...server, tools: [{ ...tool, name: 'c' }] },
     a: { ...server, tools: [{ ...tool, name: 'b__c' }] },
-  })).toThrow('duplicate MCP runtime tool name');
+  })).toThrow('duplicate MCP brain tool name');
 });
 
 it('projects canonical Claude MCP observations with structuredContent while leaving non-MCP tools unchanged', () => {
@@ -336,7 +336,7 @@ it('projects canonical Codex MCP observations while keeping non-MCP Codex branch
     { type: 'tool_use', tool: 'mcp_tool_call', toolCallId: 'm4', mcp: { server: 'market', tool: 'quote' }, input: { symbol: 'INT' } },
     { type: 'tool_use', tool: 'command_execution', toolCallId: 'c1', input: { command: 'sleep 9' } },
     { type: 'tool_result', tool: 'mcp_tool_call', toolCallId: 'm4', mcp: { server: 'market', tool: 'quote' }, isError: true, output: { content: [] } },
-    { type: 'tool_result', tool: 'command_execution', toolCallId: 'c1', output: { status: 'interrupted', reason: 'closed after turn interruption; runtime did not report item completion' } },
+    { type: 'tool_result', tool: 'command_execution', toolCallId: 'c1', output: { status: 'interrupted', reason: 'closed after turn interruption; brain did not report item completion' } },
     { type: 'turn_end' },
   ]);
   for (const event of out) expect(AgentEventSchema.parse(event)).toEqual(event);
@@ -431,7 +431,7 @@ it('projects canonical Antigravity ACP MCP observations without truncation or OA
     { type: 'tool_use', tool: agyName, toolCallId: 'a3', mcp, input: { symbol: 'INT' } },
     { type: 'tool_use', tool: 'run_command', toolCallId: 'r2', input: { CommandLine: 'sleep 9', command: 'sleep 9' } },
     { type: 'tool_result', tool: agyName, toolCallId: 'a3', mcp, isError: true, output: { content: [] } },
-    { type: 'tool_result', tool: 'run_command', toolCallId: 'r2', output: { status: 'interrupted', reason: 'closed at turn end; runtime did not report the call ended' } },
+    { type: 'tool_result', tool: 'run_command', toolCallId: 'r2', output: { status: 'interrupted', reason: 'closed at turn end; brain did not report the call ended' } },
   ]);
   for (const event of out) expect(AgentEventSchema.parse(event)).toEqual(event);
 });
@@ -471,7 +471,7 @@ it('assigns DSH no MCP identity because its bridge emits model-rendered tool res
 
 it('assigns OpenCode no MCP identity from v1 tool names or v2 sandbox execute calls without observation', () => {
   const events: AgentEvent[] = [];
-  const projection = new AcpProjection('root', { runtime: 'opencode', trackOutput: true });
+  const projection = new AcpProjection('root', { brain: 'opencode', trackOutput: true });
   const tools = ['market_get_quote', name, 'execute', 'bash'];
   for (const [index, tool] of tools.entries()) {
     const callId = `oc-${index}`;
@@ -524,7 +524,7 @@ it('projects observed MCP identity and CallToolResult across Grok, OpenCode, and
 
   // OpenCode: <server>_<tool>
   const ocEvents: AgentEvent[] = [];
-  const ocProjection = new AcpProjection('root', { runtime: 'opencode', trackOutput: true, identities: mcpEventIdentities(observation, undefined, 'opencode') });
+  const ocProjection = new AcpProjection('root', { brain: 'opencode', trackOutput: true, identities: mcpEventIdentities(observation, undefined, 'opencode') });
   ocProjection.consume({
     seq: 1, sessionId: 'root', agentPath: [], kind: 'frame',
     body: {

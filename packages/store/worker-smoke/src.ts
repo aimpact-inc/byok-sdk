@@ -154,7 +154,7 @@ async function runProbe(connectionString: string, env: Env) {
     const executor = { id: 'codex' };
     const agentRef = { agentId: 'agent', profileRevision: '1' };
     await say(createEnvelope('conn.hello', {
-      protocolVersions: [9], deviceId, productId, capabilities: ['agent-home-contract'],
+      protocolVersions: [10], deviceId, productId, capabilities: ['agent-home-contract'],
       harnesses: [{ ...executor, capabilities: { selectionModes: ['device-default'], effort: false } }],
     }));
 

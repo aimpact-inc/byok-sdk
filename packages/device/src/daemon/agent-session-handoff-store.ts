@@ -8,24 +8,24 @@ export type AgentTerminalCause = 'complete' | 'failed' | 'cancelled';
 
 export interface AgentSessionHandoff {
   readonly agentRef: AgentRef;
-  /** Task that created the native runtime session. */
+  /** Task that created the native brain session. */
   readonly taskId: string;
   readonly sessionRef: string;
-  readonly runtimeId: string;
+  readonly brainId: string;
   /**
-   * Runtime cwd. For a writer session it is the canonical Agent home. For a
+   * Brain cwd. For a writer session it is the canonical Agent home. For a
    * `memory-reader` session it is the run directory `<home>/.byok/runs/<taskId>`
    * that the first Attempt created; a resume runs there again.
    */
   readonly cwd: string;
   /**
-   * The cwd the runtime saved the session in, where the runtime's rule makes
+   * The cwd the brain saved the session in, where the brain's rule makes
    * it differ from `cwd` (an agy reader's first Git write worktree). Not part
    * of the identity: every activation records the current value, and a resume
    * whose cwd would differ starts fresh. Absent on records written before it
    * existed, which then resume unchecked.
    */
-  readonly runtimeCwd?: string;
+  readonly brainCwd?: string;
   /**
    * Whether the user let the agent run without asking when this session last
    * started. Codex keeps that in the session, so a resume under the other
@@ -49,7 +49,7 @@ export interface AgentSessionHandoff {
 export interface AgentSessionHandoffMatch {
   readonly agentRef: AgentRef;
   readonly sessionRef: string;
-  readonly runtimeId: string;
+  readonly brainId: string;
   /**
    * Canonical Agent home. The session ledger lives in its
    * `.byok/runtime-sessions/`. Defaults to `cwd`, which is the home of a
@@ -63,8 +63,8 @@ export interface AgentSessionHandoffMatch {
 export interface AgentTaskTerminalEvidence {
   readonly agentRef: AgentRef;
   readonly taskId: string;
-  readonly runtimeId: string;
-  /** Sealed runtime cwd: the canonical Agent home, or a reader's run directory. */
+  readonly brainId: string;
+  /** Sealed brain cwd: the canonical Agent home, or a reader's run directory. */
   readonly cwd: string;
   /** Present for a `memory-reader` Attempt only. */
   readonly homeAccess?: 'memory-reader';
@@ -79,7 +79,7 @@ export interface AgentTaskTerminalEvidence {
 export interface AgentTaskTerminalMatch {
   readonly agentRef: AgentRef;
   readonly taskId: string;
-  readonly runtimeId: string;
+  readonly brainId: string;
   /** Canonical Agent home, as in {@link AgentSessionHandoffMatch.home}. Defaults to `cwd`. */
   readonly home?: string;
   readonly cwd: string;
@@ -138,7 +138,7 @@ function parseTaskTerminalEntry(value: unknown): AgentTaskTerminalEvidence {
     );
   }
   assertNonEmptyString(value.taskId, 'taskTerminal.taskId');
-  assertNonEmptyString(value.runtimeId, 'taskTerminal.runtimeId');
+  assertNonEmptyString(value.brainId, 'taskTerminal.brainId');
   assertNonEmptyString(value.leaseId, 'taskTerminal.leaseId');
   assertNonEmptyString(value.terminalReason, 'taskTerminal.terminalReason');
   assertNonEmptyString(value.updatedAt, 'taskTerminal.updatedAt');
@@ -158,7 +158,7 @@ function parseTaskTerminalEntry(value: unknown): AgentTaskTerminalEvidence {
   return Object.freeze({
     agentRef,
     taskId: value.taskId,
-    runtimeId: value.runtimeId,
+    brainId: value.brainId,
     cwd: path.resolve(value.cwd),
     ...(value.homeAccess === undefined ? {} : { homeAccess: 'memory-reader' as const }),
     leaseId: value.leaseId,
@@ -201,14 +201,14 @@ function parseEntry(value: unknown): AgentSessionHandoff {
   }
   assertNonEmptyString(value.taskId, 'handoff.taskId');
   assertNonEmptyString(value.sessionRef, 'handoff.sessionRef');
-  assertNonEmptyString(value.runtimeId, 'handoff.runtimeId');
+  assertNonEmptyString(value.brainId, 'handoff.brainId');
   assertNonEmptyString(value.leaseId, 'handoff.leaseId');
   assertNonEmptyString(value.updatedAt, 'handoff.updatedAt');
   if (typeof value.cwd !== 'string' || !path.isAbsolute(value.cwd)) {
     throw new AgentSessionHandoffCorruptError('handoff.cwd must be an absolute path');
   }
-  if (value.runtimeCwd !== undefined && (typeof value.runtimeCwd !== 'string' || !path.isAbsolute(value.runtimeCwd))) {
-    throw new AgentSessionHandoffCorruptError('handoff.runtimeCwd must be an absolute path');
+  if (value.brainCwd !== undefined && (typeof value.brainCwd !== 'string' || !path.isAbsolute(value.brainCwd))) {
+    throw new AgentSessionHandoffCorruptError('handoff.brainCwd must be an absolute path');
   }
   if (value.withoutAsking !== undefined && typeof value.withoutAsking !== 'boolean') {
     throw new AgentSessionHandoffCorruptError('handoff.withoutAsking must be a boolean');
@@ -234,9 +234,9 @@ function parseEntry(value: unknown): AgentSessionHandoff {
     agentRef,
     taskId: value.taskId,
     sessionRef: value.sessionRef,
-    runtimeId: value.runtimeId,
+    brainId: value.brainId,
     cwd: path.resolve(value.cwd),
-    ...(value.runtimeCwd === undefined ? {} : { runtimeCwd: path.resolve(value.runtimeCwd) }),
+    ...(value.brainCwd === undefined ? {} : { brainCwd: path.resolve(value.brainCwd) }),
     ...(value.withoutAsking === undefined ? {} : { withoutAsking: value.withoutAsking }),
     ...(value.homeAccess === undefined ? {} : { homeAccess: 'memory-reader' as const }),
     leaseId: value.leaseId,
@@ -253,7 +253,7 @@ function sameMatch(
   return (
     sameAgentRef(entry.agentRef, expected.agentRef) &&
     entry.sessionRef === expected.sessionRef &&
-    entry.runtimeId === expected.runtimeId &&
+    entry.brainId === expected.brainId &&
     entry.cwd === path.resolve(expected.cwd) &&
     entry.homeAccess === expected.homeAccess
   );
@@ -266,7 +266,7 @@ function sameTaskTerminalMatch(
   return (
     sameAgentRef(entry.agentRef, expected.agentRef) &&
     entry.taskId === expected.taskId &&
-    entry.runtimeId === expected.runtimeId &&
+    entry.brainId === expected.brainId &&
     entry.cwd === path.resolve(expected.cwd) &&
     entry.homeAccess === expected.homeAccess
   );
@@ -303,19 +303,19 @@ function missingHandoff(sessionRef: string): AgentSessionHandoffMismatchError {
   );
 }
 
-export function sessionFileName(runtimeId: string, sessionRef: string): string {
-  const runtime = runtimeId.replace(/[^a-z0-9._-]/giu, '_').slice(0, 64) || 'runtime';
-  return `${runtime}${sessionFileSuffix(sessionRef)}`;
+export function sessionFileName(brainId: string, sessionRef: string): string {
+  const brain = brainId.replace(/[^a-z0-9._-]/giu, '_').slice(0, 64) || 'brain';
+  return `${brain}${sessionFileSuffix(sessionRef)}`;
 }
 
 function sessionFileSuffix(sessionRef: string): string {
   return `-${createHash('sha256').update(sessionRef, 'utf8').digest('hex')}.jsonl`;
 }
 
-function taskTerminalFileName(runtimeId: string, taskId: string): string {
+function taskTerminalFileName(brainId: string, taskId: string): string {
   const digest = createHash('sha256').update(taskId, 'utf8').digest('hex');
-  const runtime = runtimeId.replace(/[^a-z0-9._-]/giu, '_').slice(0, 64) || 'runtime';
-  return `${runtime}-task-${digest}.jsonl`;
+  const brain = brainId.replace(/[^a-z0-9._-]/giu, '_').slice(0, 64) || 'brain';
+  return `${brain}-task-${digest}.jsonl`;
 }
 
 async function evidenceDirectory(homeInput: string): Promise<string> {
@@ -392,7 +392,7 @@ export class AgentSessionHandoffStore {
       for (const entry of entries) {
         if (!sameMatch(entry, expected)) {
           throw new AgentSessionHandoffMismatchError(
-            `Agent session history ${expected.sessionRef} contains a different AgentRef/profileRevision/runtime/cwd`,
+            `Agent session history ${expected.sessionRef} contains a different AgentRef/profileRevision/brain/cwd`,
           );
         }
       }
@@ -406,7 +406,7 @@ export class AgentSessionHandoffStore {
     if (entry === undefined) throw missingHandoff(expected.sessionRef);
     if (!sameMatch(entry, expected)) {
       throw new AgentSessionHandoffMismatchError(
-        `Agent session handoff ${expected.sessionRef} does not match AgentRef/profileRevision/runtime/cwd/homeAccess exactly`,
+        `Agent session handoff ${expected.sessionRef} does not match AgentRef/profileRevision/brain/cwd/homeAccess exactly`,
       );
     }
     return entry;
@@ -415,22 +415,22 @@ export class AgentSessionHandoffStore {
   /**
    * The run directory a `memory-reader` session recorded, for its resume.
    * Throws a mismatch when no handoff exists, when the session was recorded
-   * by a writer, or when the AgentRef or runtime differ.
+   * by a writer, or when the AgentRef or brain differ.
    */
   async readerSessionCwd(
     expected: Omit<AgentSessionHandoffMatch, 'home' | 'cwd' | 'homeAccess'> & { readonly home: string },
-    runtimeIds: readonly string[] = [],
+    brainIds: readonly string[] = [],
   ): Promise<string> {
     const lookup = { ...expected, cwd: expected.home, homeAccess: 'memory-reader' as const };
     const entry = await this.get(lookup);
     if (entry === undefined) {
-      for (const runtimeId of runtimeIds) {
-        if (runtimeId === expected.runtimeId) continue;
-        const previous = await this.get({ ...lookup, runtimeId });
-        if (previous?.homeAccess === 'memory-reader' && previous.runtimeId === runtimeId
+      for (const brainId of brainIds) {
+        if (brainId === expected.brainId) continue;
+        const previous = await this.get({ ...lookup, brainId });
+        if (previous?.homeAccess === 'memory-reader' && previous.brainId === brainId
           && previous.sessionRef === expected.sessionRef && previous.agentRef.agentId === expected.agentRef.agentId) {
           throw new AgentSessionHandoffMismatchError(
-            `Agent session handoff ${expected.sessionRef} belongs to a different runtime`,
+            `Agent session handoff ${expected.sessionRef} belongs to a different brain`,
           );
         }
       }
@@ -446,7 +446,7 @@ export class AgentSessionHandoffStore {
       const detail = entry.agentRef.agentId === expected.agentRef.agentId
         && entry.agentRef.profileRevision !== expected.agentRef.profileRevision
         ? 'has a different profileRevision'
-        : 'does not match AgentRef/profileRevision/runtime/cwd/homeAccess exactly';
+        : 'does not match AgentRef/profileRevision/brain/cwd/homeAccess exactly';
       throw new AgentSessionHandoffMismatchError(
         `Agent session handoff ${expected.sessionRef} ${detail}`,
       );
@@ -501,9 +501,9 @@ export class AgentSessionHandoffStore {
         agentRef: validateAgentRef(input.agentRef),
         taskId: input.taskId,
         sessionRef: input.sessionRef,
-        runtimeId: input.runtimeId,
+        brainId: input.brainId,
         cwd: path.resolve(input.cwd),
-        ...(input.runtimeCwd === undefined ? {} : { runtimeCwd: path.resolve(input.runtimeCwd) }),
+        ...(input.brainCwd === undefined ? {} : { brainCwd: path.resolve(input.brainCwd) }),
         ...(input.withoutAsking === undefined ? {} : { withoutAsking: input.withoutAsking }),
         ...(input.homeAccess === undefined ? {} : { homeAccess: 'memory-reader' as const }),
         leaseId: input.leaseId,
@@ -511,7 +511,7 @@ export class AgentSessionHandoffStore {
       });
       if (prior !== undefined && !sameMatch(prior, next)) {
         throw new AgentSessionHandoffMismatchError(
-          `session ${input.sessionRef} is already bound to a different AgentRef/profileRevision/runtime/cwd/homeAccess`,
+          `session ${input.sessionRef} is already bound to a different AgentRef/profileRevision/brain/cwd/homeAccess`,
         );
       }
       await this.append(filePath, { version: 1, ...next });
@@ -558,7 +558,7 @@ export class AgentSessionHandoffStore {
     const expected: AgentTaskTerminalMatch = {
       agentRef: validateAgentRef(input.agentRef),
       taskId: input.taskId,
-      runtimeId: input.runtimeId,
+      brainId: input.brainId,
       ...(input.home === undefined ? {} : { home: input.home }),
       cwd: path.resolve(input.cwd),
       ...(input.homeAccess === undefined ? {} : { homeAccess: input.homeAccess }),
@@ -568,7 +568,7 @@ export class AgentSessionHandoffStore {
       const prior = await this.loadTaskTerminal(filePath);
       if (prior !== undefined && !sameTaskTerminalMatch(prior, expected)) {
         throw new AgentSessionHandoffMismatchError(
-          `task ${input.taskId} terminal evidence is bound to a different AgentRef/profileRevision/runtime/cwd`,
+          `task ${input.taskId} terminal evidence is bound to a different AgentRef/profileRevision/brain/cwd`,
         );
       }
       const { home: _home, ...identity } = expected;
@@ -586,21 +586,21 @@ export class AgentSessionHandoffStore {
   }
 
   private async filePath(
-    match: Pick<AgentSessionHandoffMatch, 'agentRef' | 'sessionRef' | 'runtimeId' | 'home' | 'cwd'>,
+    match: Pick<AgentSessionHandoffMatch, 'agentRef' | 'sessionRef' | 'brainId' | 'home' | 'cwd'>,
   ): Promise<string> {
     validateAgentRef(match.agentRef);
     assertNonEmptyString(match.sessionRef, 'handoff.sessionRef');
-    assertNonEmptyString(match.runtimeId, 'handoff.runtimeId');
+    assertNonEmptyString(match.brainId, 'handoff.brainId');
     const directory = await evidenceDirectory(match.home ?? match.cwd);
-    return path.join(directory, sessionFileName(match.runtimeId, match.sessionRef));
+    return path.join(directory, sessionFileName(match.brainId, match.sessionRef));
   }
 
   private async taskTerminalFilePath(match: AgentTaskTerminalMatch): Promise<string> {
     validateAgentRef(match.agentRef);
     assertNonEmptyString(match.taskId, 'taskTerminal.taskId');
-    assertNonEmptyString(match.runtimeId, 'taskTerminal.runtimeId');
+    assertNonEmptyString(match.brainId, 'taskTerminal.brainId');
     const directory = await evidenceDirectory(match.home ?? match.cwd);
-    return path.join(directory, taskTerminalFileName(match.runtimeId, match.taskId));
+    return path.join(directory, taskTerminalFileName(match.brainId, match.taskId));
   }
 
   private enqueue<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -621,7 +621,7 @@ export class AgentSessionHandoffStore {
   /**
    * The latest session entry of one ledger file, or `undefined` for a
    * task-terminal evidence file. The two file kinds share one directory, and
-   * a runtime id can make their names look alike, so the record kind decides.
+   * a brain id can make their names look alike, so the record kind decides.
    */
   private async loadSessionLedger(filePath: string): Promise<AgentSessionHandoff | undefined> {
     let first: unknown;

@@ -1,8 +1,8 @@
 import { acquirePiSessionRetention } from '../util/pi-session-retention';
 import { AsyncQueueOverflowError, DEFAULT_ASYNC_QUEUE_CAPACITY } from '../util/async-queue';
 import { PathMutationGateBusyError } from '@byok-sdk/platform';
-import { type RuntimeTaskInput } from '@byok-sdk/runtime';
-import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
+import { type BrainTaskInput } from '@byok-sdk/brain';
+import { PolicyUnsupportedError } from '@byok-sdk/brain/internal';
 import { testExecutionScratch } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { fileURLToPath } from 'node:url';
 import { spawn as realSpawn, type ChildProcess } from 'node:child_process';
@@ -14,14 +14,14 @@ import type { AgentEvent, ProviderProfileBinding } from '@byok-sdk/wire';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { resolveFileScopeGrant } from '../file-scope-guard';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import { resolvePiRuntimeIdentity } from '../adapters/pi/resolve-bin';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import { resolvePiBrainIdentity } from '../adapters/pi/resolve-bin';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { isSteerNotDeliveredError } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { isSteerNotDeliveredError } from '@byok-sdk/brain/internal';
 import { setLoginShellSnapshotSource } from '@byok-sdk/platform';
 import { TEST_LOGIN_SHELL_SNAPSHOT } from '../../../device/src/__tests__/fixtures/runtime-env';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
@@ -60,11 +60,11 @@ async function makeCtx(env: NodeJS.ProcessEnv = process.env): Promise<PreparedOp
   return { workspaceDir, env };
 }
 
-async function startAdapter(adapter: PiAdapter, task: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
+async function startAdapter(adapter: PiAdapter, task: BrainTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   return startPreparedOperation(adapter, task, resources);
 }
 
-const baseTask: RuntimeTaskInput = { target: PI_TARGET,
+const baseTask: BrainTaskInput = { target: PI_TARGET,
   instruction: 'say hi',
 };
 
@@ -97,9 +97,9 @@ describe('Pi native model selection', () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-catalog-'));
     const entry = fileURLToPath(new URL('../../../cli/dist/bin/byok-pi-rpc.js', import.meta.url));
     const catalog = new PiAdapter({ ...(selfHosted ? { sdkHelperHost: { mode: 'self-executable', entry } } : {}),
-      runtimeEnvironment: { base: 'allowlist' } });
-    const environment = await catalog.runtimeEnvironment();
-    vi.spyOn(catalog, 'runtimeEnvironment').mockResolvedValue({ ...environment, env: { ...environment.env,
+      brainEnvironment: { base: 'allowlist' } });
+    const environment = await catalog.brainEnvironment();
+    vi.spyOn(catalog, 'brainEnvironment').mockResolvedValue({ ...environment, env: { ...environment.env,
       PI_CODING_AGENT_DIR: root, XAI_API_KEY: 'synthetic-ambient-key' } });
     try {
       await fs.writeFile(path.join(root, 'auth.json'), JSON.stringify({
@@ -169,7 +169,7 @@ describe('Pi native model selection', () => {
     const ctx = await makeCtx();
     try {
       await expect(startPreparedOperation(adapter, { target: modelTarget('one/model'), instruction: 'hi' }, ctx))
-        .rejects.toThrow('manifest with different runtime selection');
+        .rejects.toThrow('manifest with different brain selection');
       expect(spawnFn).not.toHaveBeenCalled();
     } finally { await fs.rm(ctx.workspaceDir, { recursive: true, force: true }); }
   });
@@ -189,7 +189,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
     const adapter=new PiAdapter({resolveBin:()=>({command:FIXTURE_PATH,source:'env'}),spawnFn,
       validateProviderProfileBinding: validateProfile,
       byokLauncher:{command:'/opt/byok-pi-provider-launcher',profileDbPath:'/private/providers.sqlite',sessionDir:dir}});
-    const task:RuntimeTaskInput={...baseTask,target:PI_PROFILE_TARGET,...(resume?{sessionRef:'fake-session-1'}:{})};
+    const task:BrainTaskInput={...baseTask,target:PI_PROFILE_TARGET,...(resume?{sessionRef:'fake-session-1'}:{})};
     let session:DriverSession|undefined;
     try{
       session=await startAdapter(adapter,task,await makeCtx({...process.env,FAKE_PI_HANG_AFTER_TOOL:'1'}));
@@ -205,8 +205,8 @@ describe('PiAdapter against the fake-pi fixture', () => {
     const adapter=new PiAdapter({resolveBin:()=>({command:FIXTURE_PATH,source:'env'}),spawnFn:spawnFn as never,
       validateProviderProfileBinding: validateProfile,
       byokLauncher:{command:'/opt/byok-pi-provider-launcher',profileDbPath:'/private/providers.sqlite',sessionDir:dir}});
-    const task:RuntimeTaskInput={...baseTask,sessionRef:'fake-session-1',target:PI_PROFILE_TARGET};
-    let retained:import('@byok-sdk/runtime').RuntimeSessionLease|undefined;
+    const task:BrainTaskInput={...baseTask,sessionRef:'fake-session-1',target:PI_PROFILE_TARGET};
+    let retained:import('@byok-sdk/brain').BrainSessionLease|undefined;
     const wrapped:import('../adapters/runtime-session.js').DriverHost={driverDescriptor:adapter.driverDescriptor,detect:()=>adapter.detect(),prepare:async input=>{
       const result=await adapter.prepare(input);if(result.kind!=='prepared')return result;
       retained=await result.operation.acquireSessionLease!(task.sessionRef!);
@@ -220,7 +220,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
     const adapter = fakePiAdapter();
     const result = await adapter.detect();
     expect(result.kind).toBe('available');
-    if (result.kind !== 'available') throw new Error('expected available runtime');
+    if (result.kind !== 'available') throw new Error('expected available brain');
     expect(result.version).toBe('1.9.1');
     expect(result.versionVerdict).toEqual({ state: 'allow', minimumVersion: '1.9.1' });
   });
@@ -266,10 +266,10 @@ describe('PiAdapter against the fake-pi fixture', () => {
   it('start() fails closed when the required package or explicit sidecar cannot resolve', async () => {
     const adapter = new PiAdapter({
       resolveBin: () => {
-        throw new Error('required pi runtime is unavailable');
+        throw new Error('required pi brain is unavailable');
       },
     });
-    await expect(startAdapter(adapter, baseTask, await makeCtx())).rejects.toThrow(/required pi runtime is unavailable/);
+    await expect(startAdapter(adapter, baseTask, await makeCtx())).rejects.toThrow(/required pi brain is unavailable/);
   });
 
   it('start() drives the canned prompt sequence into normalized AgentEvents', async () => {
@@ -311,7 +311,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
     } catch (error) {
       failure = error;
     }
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ phase: 'start', retry: 'retryable' });
   });
 
@@ -332,7 +332,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
         sessionDir: '/private/pi-sessions',
       },
     });
-    const task: RuntimeTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
+    const task: BrainTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
     const ctx = await makeCtx({ ...process.env, OPENAI_API_KEY: 'sk-sentinel' });
     const session = await startAdapter(adapter, task, ctx);
     openSessions.push(session);
@@ -394,7 +394,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
         macosKeychainPath: '/Users/test/Library/Keychains/login.keychain-db',
       },
     });
-    const task: RuntimeTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
+    const task: BrainTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
 
     const ctx = await makeCtx();
     const session = await startAdapter(adapter, task, ctx);
@@ -464,18 +464,18 @@ describe('PiAdapter against the fake-pi fixture', () => {
     const adapter = new PiAdapter({
       resolveBin: () => { throw new Error('a single-file product resolves no installed Pi package'); },
       spawnFn,
-      sdkHelperHost: { mode: 'self-executable', executable: '/product/runtime', entry: '/product/release/sdk.js' },
+      sdkHelperHost: { mode: 'self-executable', executable: '/product/brain', entry: '/product/release/sdk.js' },
       validateProviderProfileBinding: validateProfile,
       byokLauncher: { command: '/opt/byok-pi-provider-launcher', profileDbPath: '/private/providers.sqlite', sessionDir: '/private/pi-sessions' },
       packageDir: PRODUCT_ASSETS,
     });
-    const task: RuntimeTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
+    const task: BrainTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
     const ctx = await makeCtx();
     const session = await startAdapter(adapter, task, ctx);
     openSessions.push(session);
     const args = calls[0]?.args ?? [];
     expect(calls[0]?.command).toBe('/opt/byok-pi-provider-launcher');
-    expect(args.slice(0, 2)).toEqual(['--pi-bin', '/product/runtime']);
+    expect(args.slice(0, 2)).toEqual(['--pi-bin', '/product/brain']);
     expect(args.slice(args.indexOf('--pi-entry'), args.indexOf('--pi-entry') + 4))
       .toEqual(['--pi-entry', '/product/release/sdk.js', '--pi-fixed-args', JSON.stringify(['__byok_sdk_helper', 'pi-rpc'])]);
   });
@@ -486,7 +486,7 @@ describe('PiAdapter against the fake-pi fixture', () => {
       sdkHelperHost: { mode: 'self-executable' },
       packageDir: PRODUCT_ASSETS,
     });
-    await expect(adapter.detect()).resolves.toMatchObject({ kind: 'available', version: resolvePiRuntimeIdentity().version });
+    await expect(adapter.detect()).resolves.toMatchObject({ kind: 'available', version: resolvePiBrainIdentity().version });
     expect(() => new PiAdapter({ sdkHelperHost: { mode: 'self-executable', executable: 'relative' } })).toThrow(/absolute executable path/);
   });
 
@@ -506,8 +506,8 @@ const __executionScratch = await testExecutionScratch();
     } finally { await fs.rm(empty, { recursive: true, force: true }); }
     const prepared = await bundle.prepare({ offer: { target: PI_TARGET, instruction: 'Never sent' }, descriptor: bundle.driverDescriptor, requiredToolsetIds: [] });
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
-    await expect(prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd: os.tmpdir(), env: {},  }))
-      .rejects.toMatchObject({ name: 'RuntimeExecutionFailure', phase: 'start', message: 'pi_bundled_assets_unavailable: an interpreter + bundle product must set runtimes.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root' });
+    await expect(prepared.operation.resolveBrainLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd: os.tmpdir(), env: {},  }))
+      .rejects.toMatchObject({ name: 'BrainExecutionFailure', phase: 'start', message: 'pi_bundled_assets_unavailable: an interpreter + bundle product must set brains.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root' });
   });
 
   // #1315: the asset root of a single-file product is `packageDir` alone, for
@@ -524,7 +524,7 @@ const __executionScratch = await testExecutionScratch();
       const { PI_PACKAGE_DIR: _assetRoot, ...env } = process.env;
       return env;
     };
-    const launch = async (adapter: PiAdapter) => startAdapter(adapter, baseTask, await makeCtx((await adapter.runtimeEnvironment()).env));
+    const launch = async (adapter: PiAdapter) => startAdapter(adapter, baseTask, await makeCtx((await adapter.brainEnvironment()).env));
 
     // Was: a Host value counted once the policy passed it. Now no environment
     // value counts, passed or not; the configured root reaches the pi-host child.
@@ -532,12 +532,12 @@ const __executionScratch = await testExecutionScratch();
       vi.stubEnv('PI_PACKAGE_DIR', PRODUCT_ASSETS);
       loginShell(withoutAssetRoot());
       const spawned: Array<NodeJS.ProcessEnv | undefined> = [];
-      const passed = new PiAdapter({ resolveBin, spawnFn: recordingSpawn(spawned), sdkHelperHost: bundle, runtimeEnvironment: { pass: ['PI_PACKAGE_DIR'] } });
+      const passed = new PiAdapter({ resolveBin, spawnFn: recordingSpawn(spawned), sdkHelperHost: bundle, brainEnvironment: { pass: ['PI_PACKAGE_DIR'] } });
       await expect(passed.detect()).resolves.toEqual({ kind: 'not-found' });
-      await expect(launch(passed)).rejects.toThrow('pi_bundled_assets_unavailable: an interpreter + bundle product must set runtimes.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root');
+      await expect(launch(passed)).rejects.toThrow('pi_bundled_assets_unavailable: an interpreter + bundle product must set brains.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root');
       expect(spawned).toHaveLength(0);
       const configured = new PiAdapter({ resolveBin, spawnFn: recordingSpawn(spawned), sdkHelperHost: bundle, packageDir: PRODUCT_ASSETS });
-      await expect(configured.detect()).resolves.toMatchObject({ kind: 'available', version: resolvePiRuntimeIdentity().version });
+      await expect(configured.detect()).resolves.toMatchObject({ kind: 'available', version: resolvePiBrainIdentity().version });
       openSessions.push(await launch(configured));
       expect(spawned.map((env) => env?.PI_PACKAGE_DIR)).toEqual([PRODUCT_ASSETS]);
     });
@@ -580,7 +580,7 @@ const __executionScratch = await testExecutionScratch();
         const spawned: Array<NodeJS.ProcessEnv | undefined> = [];
         const unset = new PiAdapter({ resolveBin, spawnFn: recordingSpawn(spawned), sdkHelperHost: bundle });
         await expect(unset.detect()).resolves.toEqual({ kind: 'not-found' });
-        await expect(launch(unset)).rejects.toThrow('pi_bundled_assets_unavailable: an interpreter + bundle product must set runtimes.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root');
+        await expect(launch(unset)).rejects.toThrow('pi_bundled_assets_unavailable: an interpreter + bundle product must set brains.pi.packageDir (PiAdapterOptions.packageDir) to its Pi asset root');
         loginShell({ ...withoutAssetRoot(), PI_PACKAGE_DIR: broken });
         vi.stubEnv('PI_PACKAGE_DIR', broken);
         const configured = new PiAdapter({ resolveBin, spawnFn: recordingSpawn(spawned), sdkHelperHost: bundle, packageDir: PRODUCT_ASSETS });
@@ -642,7 +642,7 @@ const __executionScratch = await testExecutionScratch();
   });
 
   it('fails closed before spawn when a BYOK selection has no credential launcher', async () => {
-    const task: RuntimeTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
+    const task: BrainTaskInput = { ...baseTask, target: PI_PROFILE_TARGET };
     await expect(startAdapter(fakePiAdapter(), task, await makeCtx())).rejects.toThrow(
       /requires a configured credential-custody launcher/,
     );
@@ -717,7 +717,7 @@ const __executionScratch = await testExecutionScratch();
   it.each([true, false])('delivers prompt and steer images only when Pi confirms model support (images=%s)', async supported => {
     const resources = await makeCtx({ ...process.env, FAKE_PI_IMAGES: supported ? '1' : '0', FAKE_PI_HANG_AFTER_TOOL: '1' });
     const scratch = await testExecutionScratch();
-    const imagePath = path.join(scratch.runtimeDir, 'fixture.png');
+    const imagePath = path.join(scratch.brainDir, 'fixture.png');
     const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
     await fs.writeFile(imagePath, Buffer.from(base64, 'base64'));
     const receipt = path.join(resources.workspaceDir, 'images.jsonl');
@@ -788,7 +788,7 @@ const __executionScratch = await testExecutionScratch();
       failure = error;
     }
     expect(events).toContainEqual({ type: 'error', message: 'provider still unavailable' });
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ phase: 'run', retry: 'non-retryable' });
   });
 
@@ -803,8 +803,8 @@ const __executionScratch = await testExecutionScratch();
     const events: Array<AgentEvent | MessageDraftDelta> = [];
     const failure = await (async () => { for await (const event of session.events) events.push(event); })().then(() => undefined, (error: unknown) => error);
     expect(events).toContainEqual({ type: 'error', message: finalError });
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
-    expect((failure as RuntimeExecutionFailure).failure).toEqual({ class: 'unknown' });
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
+    expect((failure as BrainExecutionFailure).failure).toEqual({ class: 'unknown' });
   });
 
   it.each([
@@ -814,7 +814,7 @@ const __executionScratch = await testExecutionScratch();
     const session = await startAdapter(fakePiAdapter(), baseTask, await makeCtx({ ...process.env, FAKE_PI_TRAJECTORY: trajectory }));
     openSessions.push(session);
     const failure = await (async () => { for await (const _event of session.events); })().then(() => undefined, (error: unknown) => error);
-    expect(failure).toMatchObject({ phase: 'run', retry, failure: { class: 'runtime_exited' } });
+    expect(failure).toMatchObject({ phase: 'run', retry, failure: { class: 'brain_exited' } });
   });
 
   it('does not retry when queue overflow hid a tool start from the event consumer', async () => {
@@ -851,16 +851,16 @@ const __executionScratch = await testExecutionScratch();
     expect(failure).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'unknown' } });
   });
 
-  it('marks pi exiting before it answers the initial prompt runtime_exited (#869)', async () => {
-    const task: RuntimeTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
+  it('marks pi exiting before it answers the initial prompt brain_exited (#869)', async () => {
+    const task: BrainTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
     await expect(startAdapter(fakePiAdapter(), task, await makeCtx())).rejects.toMatchObject({
-      phase: 'start', message: expect.stringMatching(/No session found matching/), failure: { class: 'runtime_exited' },
+      phase: 'start', message: expect.stringMatching(/No session found matching/), failure: { class: 'brain_exited' },
     });
   });
 
-  it('marks pi exiting before get_state runtime_exited, and a refused get_state unknown (#869)', async () => {
+  it('marks pi exiting before get_state brain_exited, and a refused get_state unknown (#869)', async () => {
     await expect(startAdapter(fakePiAdapter(), baseTask, await makeCtx({ ...process.env, FAKE_PI_GET_STATE_EXIT: '1' }))).rejects.toMatchObject({
-      phase: 'start', message: expect.stringMatching(/before yielding an authoritative session id/), failure: { class: 'runtime_exited' },
+      phase: 'start', message: expect.stringMatching(/before yielding an authoritative session id/), failure: { class: 'brain_exited' },
     });
     await expect(startAdapter(fakePiAdapter(), baseTask, await makeCtx({ ...process.env, FAKE_PI_GET_STATE_FAIL: '1' }))).rejects.toMatchObject({
       phase: 'start', failure: { class: 'unknown' },
@@ -875,7 +875,7 @@ const __executionScratch = await testExecutionScratch();
       baseTask,
       await makeCtx({ ...process.env, FAKE_PI_CRASH_WITH_STDERR: stderr }),
     ).then(() => undefined, (error: unknown) => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({
       phase: 'start',
       retry: 'non-retryable',
@@ -887,7 +887,7 @@ const __executionScratch = await testExecutionScratch();
   it('a task.offer carrying a known sessionRef resumes it via the real `--session <id>` flag', async () => {
     const adapter = fakePiAdapter();
     const ctx = await makeCtx({ ...process.env, FAKE_PI_SESSION_ID: 'resume-me-123' });
-    const task: RuntimeTaskInput = { ...baseTask, sessionRef: 'resume-me-123' };
+    const task: BrainTaskInput = { ...baseTask, sessionRef: 'resume-me-123' };
     const session = await startAdapter(adapter, task, ctx);
     openSessions.push(session);
     expect(session.sessionRef).toBe('resume-me-123');
@@ -897,7 +897,7 @@ const __executionScratch = await testExecutionScratch();
     const adapter = fakePiAdapter();
     // FAKE_PI_SESSION_ID defaults to 'fake-session-1' — this ref never matches it.
     const ctx = await makeCtx();
-    const task: RuntimeTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
+    const task: BrainTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
     await expect(startAdapter(adapter, task, ctx)).rejects.toThrow(/No session found matching/);
   });
 
@@ -1052,7 +1052,7 @@ const __executionScratch = await testExecutionScratch();
     return { ctx, adapter: wrapped };
   }
 
-  it.skipIf(process.platform === 'win32')('keeps runtime PATH and HOME out of the memory-lane MCP config', async () => {
+  it.skipIf(process.platform === 'win32')('keeps brain PATH and HOME out of the memory-lane MCP config', async () => {
     let mcpEnvNames: string[] | undefined;
     const { ctx, adapter } = await memoryLaneFixture({}, args => {
       mcpEnvNames = Object.keys(JSON.parse(readFileSync(args[args.indexOf('--config') + 1]!, 'utf8')).mcp.mcpEnv);
@@ -1159,7 +1159,7 @@ const __executionScratch = await testExecutionScratch();
       resolveBin: () => { throw new Error('resolveBin must not be reached'); },
       spawnFn: (() => { throw new Error('spawn must not be reached'); }) as never,
     });
-    const offer: RuntimeTaskInput = { ...baseTask };
+    const offer: BrainTaskInput = { ...baseTask };
     const rejection = await adapter.prepare({
       offer,
       descriptor: adapter.driverDescriptor,
@@ -1180,7 +1180,7 @@ const __executionScratch = await testExecutionScratch();
       resolveBin: () => { throw new Error('resolveBin must not be reached'); },
       spawnFn: (() => { throw new Error('spawn must not be reached'); }) as never,
     });
-    const offer: RuntimeTaskInput = { ...baseTask };
+    const offer: BrainTaskInput = { ...baseTask };
     const rejection = await adapter.prepare({
       offer,
       descriptor: adapter.driverDescriptor,
@@ -1195,7 +1195,7 @@ const __executionScratch = await testExecutionScratch();
 
   it('accepts a toolset offer and hands the observation to the extension', async () => {
     const adapter = fakePiAdapter();
-    const offer: RuntimeTaskInput = { ...baseTask };
+    const offer: BrainTaskInput = { ...baseTask };
     await expect(adapter.prepare({
       offer,
       descriptor: adapter.driverDescriptor,
@@ -1207,7 +1207,7 @@ const __executionScratch = await testExecutionScratch();
 
   it('prepares a valid blob-ref without fetching it; TaskRunner resolves its string after claim', async () => {
     const adapter = fakePiAdapter();
-    const task: RuntimeTaskInput = {
+    const task: BrainTaskInput = {
       ...baseTask,
       instruction: { blobRef: { blobId: 'b1', contentHash: `sha256:${'0'.repeat(64)}`, size: 10, contentType: 'text/plain' } },
     };
@@ -1236,12 +1236,12 @@ const __executionScratch = await testExecutionScratch();
   });
 });
 
-describe('PiAdapter against the pinned package runtime (no network/API key required)', () => {
+describe('PiAdapter against the pinned package brain (no network/API key required)', () => {
   it('detect() reads back the pinned executable version', async () => {
     const adapter = new PiAdapter();
     const result = await adapter.detect();
     // The pin is an npm alias onto the SDK's Pi fork, so the executable reports
     // the fork's own version; the client manifest is the one authority for it.
-    expect(result).toMatchObject({ kind: 'available', version: resolvePiRuntimeIdentity().version });
+    expect(result).toMatchObject({ kind: 'available', version: resolvePiBrainIdentity().version });
   });
 });

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
 import { attemptId } from '@byok-sdk/kernel';
 import * as sdkClient from '@byok-sdk/device';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { requestTaskAssertion } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import * as sdkServer from '@byok-sdk/host/node';
@@ -102,10 +102,10 @@ const failureOf = ({ result }: Reply) => {
   return JSON.parse(result!.content![0]!.text) as { error: string };
 };
 
-/** A real Host: server, listener, daemon, Bots and store. Only the runtime that would run the model is a stub. */
+/** A real Host: server, listener, daemon, Bots and store. Only the brain that would run the model is a stub. */
 async function openHost({ inMain = false, ...options }: Pick<HostCompositionOptions, 'reportExtensions'> & { readonly inMain?: boolean } = {}) {
   const adapter = new DesktopResultRuntime();
-  vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
+  vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
   const openEmbedded = vi.spyOn(sdkServer, 'openEmbeddedHost');
   // A second audience lets a test mint a real assertion that the widget route must refuse.
@@ -379,7 +379,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
   });
 
   it('answers 503 until the Bots are there, and a failed start closes the listener', async () => {
-    vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([new DesktopResultRuntime()]);
+    vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([new DesktopResultRuntime()]);
     const listen = vi.spyOn(sdkServer, 'listenLoopback');
     let url: URL | undefined;
     vi.spyOn(sdkServer, 'openEmbeddedHost').mockImplementationOnce(async () => {
@@ -426,7 +426,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
 });
 
 /**
- * A report registry for the real Host, where the stub runtime renders base widgets only: a progress widget of the Bot is
+ * A report registry for the real Host, where the stub brain renders base widgets only: a progress widget of the Bot is
  * a block that draws a one-holder `Shareholding`, ready once the progress reaches 50 and empty before, and a retry reads
  * again the widget that the block's pinned request names. It exercises the extension seam of `composeHost`; the public
  * app's own registry refuses progress as model-filled (see below).

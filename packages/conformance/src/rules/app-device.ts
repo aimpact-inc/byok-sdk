@@ -121,7 +121,7 @@ export class Device {
 
   greet(host: Host, capabilities: readonly string[] = CAPABILITIES) {
     return this.say(host, createEnvelope('conn.hello', {
-      protocolVersions: [9], capabilities: [...capabilities], deviceId: this.id, productId: PRODUCT, harnesses: [HARNESS],
+      protocolVersions: [10], capabilities: [...capabilities], deviceId: this.id, productId: PRODUCT, harnesses: [HARNESS],
     }));
   }
 }

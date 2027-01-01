@@ -4,12 +4,12 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { validateInputPreparationLimits } from '@byok-sdk/runtime';
+import { validateInputPreparationLimits } from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationRequestV1,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
 import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
@@ -20,8 +20,8 @@ import {
   type CompilePreparedInputRequest,
   type CompiledPreparedInput,
   type InputPreparationCompiler,
-} from '@byok-sdk/runtime';
-import { InputPreparationCompileError, SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { InputPreparationCompileError, SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/brain/internal';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
@@ -76,7 +76,7 @@ function stubCompiler(
   const calls: CompilePreparedInputRequest[] = [];
   return {
     calls,
-    runtime: {
+    brain: {
       packageName: '@byok-sdk/pi-coding-agent',
       packageVersion: '0.85.1001',
       tarballIntegrity: 'sha512-test', provenanceDigest: 'a'.repeat(64), closureDigest: 'b'.repeat(64),
@@ -85,7 +85,7 @@ function stubCompiler(
       requestFormat: 'pi.openai-completions.prepared',
       // The contract this build prepares against, unless a test states another
       // one on purpose — a fixture that pinned a literal would quietly make
-      // every receipt in this file carry `runtime_contract_superseded`.
+      // every receipt in this file carry `brain_contract_superseded`.
       compilerVersion: options.compilerVersion ?? SUPPORTED_PREPARED_COMPILER_VERSION,
     },
     async compile(compileRequest: CompilePreparedInputRequest): Promise<CompiledPreparedInput> {
@@ -144,12 +144,12 @@ async function harness() {
   await service.store.pin(recordId, { taskId, manifestDigest: 'manifest', sealedAt: new Date().toISOString() });
   const gc = vi.spyOn(service.store, 'gc');
   // Exercise the actual TaskRunner terminal-release helper against its real
-  // held-pin map. Admission/runtime launching is outside this retention test;
+  // held-pin map. Admission/brain launching is outside this retention test;
   // no launch ownership guard or provider is mocked/bypassed.
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, scratchRoot: testScratchOwner(), adapters: [], deviceId: 'device-1', storeDir: dir, productId: 'retention-test', send: () => {},
     blobClient: { resolveInstruction: async () => { throw new Error('unused'); }, uploadArtifact: async () => { throw new Error('unused'); } },
     approvalRegistry: new ApprovalRegistry(),
-    inputPreparationLane: { store: service.store, open: () => service.open(), authorizeAgentMemory: async () => {}, runtime: compiler.runtime, policyRevision: LIMITS.revision },
+    inputPreparationLane: { store: service.store, open: () => service.open(), authorizeAgentMemory: async () => {}, brain: compiler.brain, policyRevision: LIMITS.revision },
   });
   const terminal = contextFor(runner);
   terminal.preparationPinsByTask.set(taskId, recordId);

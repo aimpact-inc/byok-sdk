@@ -2,9 +2,9 @@
   "name": "@byok-sdk/worker",
   "version": "0.57.1",
   "byok": {
-    "piRuntimePin": "1.9.1"
+    "piBrainPin": "1.9.1"
   },
-  "description": "BYOK SDK worker drivers: coding-agent process adapters, Pi/OAR runtime host, and per-driver subpaths",
+  "description": "BYOK SDK worker drivers: coding-agent process adapters, Pi/OAR brain host, and per-driver subpaths",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
@@ -130,7 +130,7 @@
     "@botiverse/oar": "0.159.1",
     "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/brain": "workspace:*",
     "@earendil-works/chord": "1.9.1",
     "@earendil-works/pi-agent-core": "1.9.1",
     "@earendil-works/pi-ai": "1.9.1",

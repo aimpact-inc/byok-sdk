@@ -1,6 +1,6 @@
 import { isTenantId } from '@byok-sdk/kernel';
 import type { DeviceEngineOptions } from '@byok-sdk/device';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import { DeviceStore } from '@byok-sdk/device';
 import { createDeviceCredentialStore } from '@byok-sdk/device/internal';
 import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
@@ -12,17 +12,17 @@ import type { DiagnosticsSnapshot } from './types.js';
 export type { DiagnosticsSnapshot, DiagnosticCheck, DiagnosticStatus } from './types.js';
 
 export interface DiagnoseDeviceOptions {
-  /** The same runtimes used by an embedded host; omitted uses bundled runtimes. */
-  runtimes?: Runtime[];
-  runtimeProbeTimeoutMs?: number;
+  /** The same brains used by an embedded host; omitted uses bundled brains. */
+  brains?: Brain[];
+  brainProbeTimeoutMs?: number;
 }
 
 /** Read-only device observation; does not read OS credentials or prove Agent readiness. */
 export function diagnoseDevice(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, options: DiagnoseDeviceOptions = {}): Promise<DiagnosticsSnapshot> {
   // Do not forward private collector DI seams supplied by untyped callers.
   return collectDiagnostics(config, DeviceStore.resolveDir(config.productId, config.storeDir), {
-    runtimes: options.runtimes,
-    runtimeProbeTimeoutMs: options.runtimeProbeTimeoutMs,
+    brains: options.brains,
+    brainProbeTimeoutMs: options.brainProbeTimeoutMs,
   });
 }
 
@@ -64,7 +64,7 @@ export class DeviceMetadataRepairError extends Error {
 
 /**
  * Explicitly restore missing/valid-stale device.json from its existing OS authority.
- * Does not instantiate AuthManager, renew credentials, pair, or start a runtime.
+ * Does not instantiate AuthManager, renew credentials, pair, or start a brain.
  * Ordinary doctor remains credential-blind; only this confirmed action opens the OS store.
  */
 export async function repairDeviceEnrollmentMetadata(

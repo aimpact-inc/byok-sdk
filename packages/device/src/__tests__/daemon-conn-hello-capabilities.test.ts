@@ -1,4 +1,4 @@
-import { testRuntimeEnvironment } from './fixtures/runtime-env';
+import { testBrainEnvironment } from './fixtures/runtime-env';
 import { testAgentHomeConfig } from './fixtures/test-agent';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
@@ -11,8 +11,8 @@ import { type Daemon } from '../daemon/create-daemon';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import { freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { TestServer } from './fixtures/test-server';
 import { scriptCommand } from '../../../cli/src/__tests__/fixtures/script-command';
 import {
@@ -21,7 +21,7 @@ import {
   HARNESS_SERVICE_TIER_CAPABILITY,
 } from '@byok-sdk/wire/internal';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
-import * as memoryRuntime from '../daemon/agent-memory';
+import * as memoryBrain from '../daemon/agent-memory';
 import * as helperClient from '../daemon/agent-memory-fs-helper-internal';
 import {
   copyAgentMemoryHelperAssets,
@@ -77,7 +77,7 @@ describe('conn.hello harnesses', () => {
     await server.close();
   });
 
-  it('advertises truthful, per-runtime capabilities for all three bundled runtimes', async () => {
+  it('advertises truthful, per-brain capabilities for all three bundled brains', async () => {
     const storeDir = await tmpDir('byok-conn-hello-store-');
     const pi = new PiAdapter({
       resolveBin: () => ({ command: piCommand, source: 'env' }),
@@ -114,7 +114,7 @@ describe('conn.hello harnesses', () => {
     if (hello.type !== 'conn.hello') throw new Error('unreachable');
 
     expect(hello.payload.clientVersion).toBe('0.0.0-test');
-    const runtimes = hello.payload.harnesses ?? [];
+    const brains = hello.payload.harnesses ?? [];
     expect(hello.payload.capabilities).toContain('toolset-selection');
     expect(hello.payload.capabilities).toContain('skill-selection');
     expect(hello.payload.capabilities).toContain('input-images');
@@ -123,10 +123,10 @@ describe('conn.hello harnesses', () => {
     expect(JSON.stringify(hello.payload)).not.toContain('/private/device/acme-connector');
     expect(JSON.stringify(hello.payload)).not.toContain('/private/device/crm-connector');
     expect(JSON.stringify(hello.payload)).not.toContain('--stdio');
-    expect(runtimes).toHaveLength(3);
-    const byId = new Map(runtimes.map((r) => [r.id, r.capabilities]));
+    expect(brains).toHaveLength(3);
+    const byId = new Map(brains.map((r) => [r.id, r.capabilities]));
 
-    // pi: the only bundled runtime that can express mid-turn steering; its
+    // pi: the only bundled brain that can express mid-turn steering; its
     // task-scoped pi-mcp-adapter bridge also consumes selected MCP toolsets.
     expect(byId.get('pi')).toMatchObject({
       skills: true,
@@ -198,7 +198,7 @@ describe('conn.hello harnesses', () => {
 
 /**
  * `conn.hello.capabilities` carries the CONNECTION-level flags, distinct from
- * the per-runtime `conn.hello.runtimes[].capabilities` matrix the describe
+ * the per-brain `conn.hello.brains[].capabilities` matrix the describe
  * block above covers. Wire v4 has no approval flag: every approval request
  * and decision names its approval.
  */
@@ -216,9 +216,9 @@ describe('conn.hello.capabilities', () => {
   });
 
   it('advertises exactly the connection flags, with no approval flag', async () => {
-    const pi: RuntimeAdapter = {
-      runtimeEnvironment: async () => testRuntimeEnvironment(),
-      descriptor: freezeRuntimeAdapterDescriptor({
+    const pi: BrainAdapter = {
+      brainEnvironment: async () => testBrainEnvironment(),
+      descriptor: freezeBrainAdapterDescriptor({
         id: 'pi',
         supportsEffort: true,
         selectionModes: ['device-default', 'subscription'],
@@ -260,9 +260,9 @@ describe('conn.hello.capabilities', () => {
   });
 
   it('withholds dispatch-selection when a custom built-in-id adapter has not opted into exact target semantics', async () => {
-    const opaquePi: RuntimeAdapter = {
-      runtimeEnvironment: async () => testRuntimeEnvironment(),
-      descriptor: freezeRuntimeAdapterDescriptor({
+    const opaquePi: BrainAdapter = {
+      brainEnvironment: async () => testBrainEnvironment(),
+      descriptor: freezeBrainAdapterDescriptor({
         id: 'pi',
         selectionModes: ['device-default'],
         capabilities: {
@@ -292,7 +292,7 @@ describe('conn.hello.capabilities', () => {
     expect(hello.payload.capabilities).not.toContain('task-execution-options');
   });
 
-  it('withholds dispatch-selection when no selectable runtime adapter is configured', async () => {
+  it('withholds dispatch-selection when no selectable brain adapter is configured', async () => {
     const storeDir = await tmpDir('byok-conn-hello-capflags-empty-store-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product', serverUrl: server.url, storeDir },
@@ -520,11 +520,11 @@ describe('conn.hello.capabilities (agent-memory-commit-on-success)', () => {
   });
 
   (process.platform === 'linux' ? it : it.skip).each(['EINVAL', 'EPERM', 'EIO'])('withholds the Linux capability after a real directory-probe %s', async code => {
-    const originalProbe = memoryRuntime.probeAgentMemoryStrictDirectorySync;
+    const originalProbe = memoryBrain.probeAgentMemoryStrictDirectorySync;
     const originalOpen = fs.open.bind(fs);
     let probing = false;
     let refusals = 0;
-    const probe = vi.spyOn(memoryRuntime, 'probeAgentMemoryStrictDirectorySync').mockImplementation(async directory => {
+    const probe = vi.spyOn(memoryBrain, 'probeAgentMemoryStrictDirectorySync').mockImplementation(async directory => {
       probing = true;
       try { return await originalProbe(directory); } finally { probing = false; }
     });

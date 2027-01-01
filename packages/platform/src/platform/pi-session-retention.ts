@@ -13,7 +13,7 @@ export async function acquirePiSessionRebinding(waitMs = 0): Promise<PathMutatio
   return acquirePathMutationGate({ scope: 'pi-session-rebinding' }, { waitMs });
 }
 
-/** Short-lived barrier: a fresh runtime has not reported its authoritative id yet. */
+/** Short-lived barrier: a fresh brain has not reported its authoritative id yet. */
 export async function acquirePiSessionDiscovery(sessionDir: string, waitMs = 0): Promise<PathMutationGate> {
   const { acquirePathMutationGate } = await import('../util/path-mutation-gate.js');
   return acquirePathMutationGate({ scope: 'pi-session-discovery', targetPath: sessionDir }, { waitMs });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { codexUserMcpServerNames, withCodexUserMcpServersExcluded, verifyCodexUserMcpServersExcluded } from '../adapters/codex/agent-user-mcp-servers';
 import type { CodexOpenStepRequest } from '../adapters/codex/transport';
-import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { isBrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 // Shapes as Codex 0.160.0 and 0.164.0 answered them in a synthetic CODEX_HOME:
 // a user stdio server, a dotted name and a trusted project-layer server.
@@ -25,8 +25,8 @@ async function refusal(work: () => unknown): Promise<string> {
   try {
     await work();
   } catch (error) {
-    expect(isRuntimeExecutionFailure(error)).toBe(true);
-    if (!isRuntimeExecutionFailure(error)) throw error;
+    expect(isBrainExecutionFailure(error)).toBe(true);
+    if (!isBrainExecutionFailure(error)) throw error;
     expect([error.phase, error.retry, error.failure.class]).toEqual(['start', 'non-retryable', 'unknown']);
     return error.message;
   }

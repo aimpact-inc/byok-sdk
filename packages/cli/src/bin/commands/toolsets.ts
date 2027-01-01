@@ -1,6 +1,6 @@
 import type { DeviceEngineOptions } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
-import type { McpToolsetReloadReceipt } from '@byok-sdk/runtime';
+import type { McpToolsetReloadReceipt } from '@byok-sdk/brain';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
 import { formatToolsetsReloadReceiptLines } from '../../diagnostics/format.js';

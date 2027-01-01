@@ -6,7 +6,7 @@ import { artifactsOf, mainId, mainSummary } from "./testkit.ts";
 
 type Call = { method: string; params: any };
 
-const MODELS = [{ id: "zai-chat", label: "ZAI Chat", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
+const MODELS = [{ id: "zai-chat", label: "ZAI Chat", brain: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
 
 function bot(id: string, name: string, overrides: Partial<BotView> = {}): BotView {
   return {
@@ -1148,8 +1148,8 @@ describe("Composer: / skills, + menu, model and 思考深度 (owner 2026-12-07, 
     const BOT_OVERLAYS = { "claude:fable2": { enabled: true }, "claude:opus2": { unavailable: true } };
     const conf = (w: object) => ({ coordinator: "claude", overlays: { "claude:fable2": { enabled: false } }, bots: { w: { overlays: BOT_OVERLAYS, ...w } } });
     const classified = (speed: string) => ({ status: "classified", enabled: true, unavailable: false, relativeSpeed: { value: speed, source: "builtin" } });
-    const model = (id: string, label: string, runtime: string, extra: object = {}) => ({
-      id, label, runtime, executor: true, effort: true, keyProfile: false, admitted: true, effective: { status: "unclassified", enabled: true, unavailable: false }, ...extra,
+    const model = (id: string, label: string, brain: string, extra: object = {}) => ({
+      id, label, brain, executor: true, effort: true, keyProfile: false, admitted: true, effective: { status: "unclassified", enabled: true, unavailable: false }, ...extra,
     });
     const app = await openWriter(calls, {
       providers: {
@@ -1180,7 +1180,7 @@ describe("Composer: / skills, + menu, model and 思考深度 (owner 2026-12-07, 
     expect(app.shows("id:conv-model-claude:sonnet >> text:Sonnet")).toBe(true);
     expect(app.shows("id:conv-model-claude:sonnet >> text:Balanced")).toBe(true);
     expect(app.shows("id:conv-model-claude:haiku >> text:Haiku 5.5")).toBe(true);
-    // The runtime's own default is no thread provider: picking it would mean Auto.
+    // The brain's own default is no thread provider: picking it would mean Auto.
     expect(app.shows("id:conv-model-claude")).toBe(false);
     expect(app.shows("id:conv-model-claude:fable")).toBe(false);
     expect(app.shows("id:conv-model-claude:gateway")).toBe(false);
@@ -1288,7 +1288,7 @@ describe("A thread's AI, fresh start and rename (#2856, ADR-057 D4, D9, ADR-064)
   };
   const PROVIDERS = {
     deviceId: "dev", configuration: {}, exhausted: [],
-    models: [{ id: "claude-sonnet", label: "Sonnet", runtime: "claude", executor: true, keyProfile: false, effective: { status: "classified" } }],
+    models: [{ id: "claude-sonnet", label: "Sonnet", brain: "claude", executor: true, keyProfile: false, effective: { status: "classified" } }],
   };
 
   function threadShell(calls: Call[]) {

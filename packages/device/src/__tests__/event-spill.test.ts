@@ -12,7 +12,7 @@ import {
 
 /**
  * `spillOversizedEvent` is the daemon's only per-event size bound for the two
- * runtime-authored `AgentEvent` fields (`tool_use.input`,
+ * brain-authored `AgentEvent` fields (`tool_use.input`,
  * `tool_result.output`). The invariant it exists to hold is measurable, so
  * every test here measures it rather than trusting the arithmetic: the
  * replacement event's ACTUAL `JSON.stringify` byte length is at or under the
@@ -297,7 +297,7 @@ describe('spillOversizedEvent: cap invariant at the configured minimum', () => {
     const { blobClient } = recordingBlobClient({ blobId: `blob_${'B'.repeat(195)}` });
     const event: AgentEvent = {
       type: 'tool_result',
-      tool: 'shell_exec_with_a_long_runtime_specific_name',
+      tool: 'shell_exec_with_a_long_brain_specific_name',
       toolCallId: '11111111-1111-4111-8111-111111111111',
       isError: true,
       output: { stdout: '漢'.repeat(80_000), stderr: '🙂'.repeat(40_000) },
@@ -370,7 +370,7 @@ describe('spillOversizedEvent: cap invariant at the configured minimum', () => {
  * successful upload can hand back a locator that does not fit the very cap
  * this module exists to hold. That must never throw: `spillOversizedEvent`
  * runs inside `TaskRunner.pump`, where an escaping error is caught at the
- * runtime boundary and fails the task, blaming the adapter for what is a
+ * brain boundary and fails the task, blaming the adapter for what is a
  * telemetry-plane problem.
  */
 describe('spillOversizedEvent: the blob locator itself does not fit', () => {

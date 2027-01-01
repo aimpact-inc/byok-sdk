@@ -11,14 +11,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AgentSession, ModelRuntime, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { startToolAuthorizationIpc, type ToolAuthorizationIpcConfig } from '../../../tool-authorization-ipc';
 import { InMemoryCredentialStore } from '@earendil-works/pi-ai';
-import type { InputPreparationModelV1 } from '@byok-sdk/runtime';
+import type { InputPreparationModelV1 } from '@byok-sdk/brain';
 import type {
   InputPreparationCompiledSnapshotV1,
-} from '../../../../../runtime/src/input-preparation.js';
+} from '../../../../../brain/src/input-preparation.js';
 import {
   createPiInputPreparationCompiler,
   InputPreparationCompileError,
-  resolvePinnedPiRuntimeIdentity,
+  resolvePinnedPiBrainIdentity,
   verifyPreparedPiInput,
   type CompilePreparedInputRequest,
   type PreparedPiExpectedV1,
@@ -76,7 +76,7 @@ function snapshot(overrides: Partial<InputPreparationCompiledSnapshotV1['prompt'
 
 const BINDING = Object.freeze({
   inputIdentity: 'rev:digest',
-  runtimeIdentity: 'runtime',
+  brainIdentity: 'brain',
   policyIdentity: 'policy',
   profileRevision: 'profile',
 });
@@ -108,7 +108,7 @@ afterEach(() => {
 });
 
 async function compile(request = compileRequest()) {
-  return createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()).compile(request);
+  return createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()).compile(request);
 }
 
 interface Run {

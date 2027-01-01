@@ -56,7 +56,7 @@ const SEND: Partial<Record<MessageType, Send>> = {
  */
 const NOT_SENT: readonly MessageType[] = ['agent.message.disposition', 'agent.home.projection', 'provider.provisioning.available', 'agent.memory.intent.available'];
 
-const lines = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const lines = readFileSync(new URL('../../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw, index) => {

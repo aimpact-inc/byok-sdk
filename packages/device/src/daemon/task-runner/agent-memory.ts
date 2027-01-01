@@ -27,7 +27,7 @@ export function activeMemoryContext(ctx: TaskRunnerContext, contextToken: string
     active.agentBinding.resolution.agentRef.agentId !== registered.agentRef.agentId ||
     active.agentBinding.resolution.agentRef.profileRevision !== registered.agentRef.profileRevision ||
     active.agentHandoff.sessionRef !== active.session.sessionRef ||
-    active.agentHandoff.runtimeId !== active.adapter.descriptor.id ||
+    active.agentHandoff.brainId !== active.adapter.descriptor.id ||
     active.agentHandoff.cwd !== active.agentBinding.lease.cwd ||
     active.agentBinding.lease.canonicalHome !== active.agentBinding.resolution.canonicalHome
   ) {
@@ -39,7 +39,7 @@ export function activeMemoryContext(ctx: TaskRunnerContext, contextToken: string
     deviceId: ctx.deps.deviceId,
     agentRef: Object.freeze({ ...active.agentRef }),
     sessionRef: active.session.sessionRef,
-    runtimeId: active.adapter.descriptor.id,
+    brainId: active.adapter.descriptor.id,
     canonicalHome: active.agentBinding.resolution.canonicalHome,
     leaseId: active.agentBinding.lease.leaseId,
     homeIdentity: active.agentBinding.lease.homeIdentity,
@@ -47,7 +47,7 @@ export function activeMemoryContext(ctx: TaskRunnerContext, contextToken: string
 }
 
 /**
- * A runtime may call memory before its `start()` returns (#1861): the context
+ * A brain may call memory before its `start()` returns (#1861): the context
  * token is registered before the start, the task enters `tasks` only at
  * activation. A call for a valid token whose offer is still in flight waits
  * for that offer's own outcome, activation or the end of the offer, and then
@@ -125,7 +125,7 @@ export async function quiesceAgentMemory(ctx: TaskRunnerContext, active: ActiveT
       deviceId: ctx.deps.deviceId,
       agentRef: active.agentRef,
       sessionRef: active.agentHandoff.sessionRef,
-      runtimeId: active.agentHandoff.runtimeId,
+      brainId: active.agentHandoff.brainId,
       canonicalHome: active.agentBinding.resolution.canonicalHome,
       leaseId: active.agentBinding.lease.leaseId,
       homeIdentity: active.agentBinding.lease.homeIdentity,
@@ -142,7 +142,7 @@ export async function quiesceAgentMemory(ctx: TaskRunnerContext, active: ActiveT
 
 /**
  * The one memory write the SDK makes itself (#1439): a writer Attempt that left
- * `MEMORY.md` over the limit gets that file back as it started. The runtime has
+ * `MEMORY.md` over the limit gets that file back as it started. The brain has
  * stopped and in-flight memory operations have drained; the terminal already reported the written size.
  * `notes/` stay as they are. A failed compare-and-swap leaves the file for the
  * next fresh task to refuse, and is audited, not retried.

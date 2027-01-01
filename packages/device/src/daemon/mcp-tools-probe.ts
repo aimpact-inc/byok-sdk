@@ -1,7 +1,7 @@
-import type { McpServerConfig } from '@byok-sdk/runtime';
-import { McpAuthorityError } from '@byok-sdk/runtime/internal';
+import type { McpServerConfig } from '@byok-sdk/brain';
+import { McpAuthorityError } from '@byok-sdk/brain/internal';
 import { observeMcpServer } from '../mcp/observe-server.js';
-import type { McpServerObservation } from '@byok-sdk/runtime';
+import type { McpServerObservation } from '@byok-sdk/brain';
 
 /**
  * The daemon's admission-time use of the shared MCP core (`../mcp/`).
@@ -35,11 +35,11 @@ export interface McpToolsProbeOptions {
   label?: string;
   timeoutMs?: number;
   /**
-   * The exact base environment the RUNTIME child of this task receives
-   * (`RuntimeAdapter.runtimeEnvironment`, `../runtime/environment.ts`) — never `process.env`. The probe
+   * The exact base environment the BRAIN child of this task receives
+   * (`BrainAdapter.brainEnvironment`, `../runtime/environment.ts`) — never `process.env`. The probe
    * spawns a host-configured command, so it must not become the one place
    * this SDK's own `BYOK_*` control-plane variables reach a server the real
-   * runtime path would have filtered out. Required, deliberately: a caller
+   * brain path would have filtered out. Required, deliberately: a caller
    * that forgets it fails to compile rather than passing `process.env`.
    */
   env: Readonly<Record<string, string>>;
@@ -50,9 +50,9 @@ export interface McpToolsProbeOptions {
  * `tools/list`, and return everything it reported about itself.
  *
  * No `tools/call` is ever sent, so an authenticated task binding stays unused
- * until the real runtime invokes it. The child is always killed before this
+ * until the real brain invokes it. The child is always killed before this
  * resolves — the observation proves the server can start and enumerate its
- * tools; the runtime spawns its own copy.
+ * tools; the brain spawns its own copy.
  */
 export async function probeMcpServer(
   serverName: string,

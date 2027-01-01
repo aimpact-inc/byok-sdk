@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { ExtensionAPI, ExtensionFactory } from '@earendil-works/pi-coding-agent';
-import { type McpToolProjection, projectMcpTools } from '@byok-sdk/runtime/internal';
+import { type McpToolProjection, projectMcpTools } from '@byok-sdk/brain/internal';
 import { createPiMcpTools, type PiMcpToolNaming } from './mcp-tools.js';
 import {
   McpServerPool,
@@ -8,8 +8,8 @@ import {
   type TaskScopedMcpConfig,
 } from './mcp-server-pool.js';
 import { BYOK_PI_MCP_CONFIG_PATH } from './mcp-config.js';
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
-import { compareCodeUnits } from '@byok-sdk/runtime/internal';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
+import { compareCodeUnits } from '@byok-sdk/brain/internal';
 
 /**
  * The SDK's own Pi MCP extension, built on the shared core (`../../mcp/`).
@@ -98,7 +98,7 @@ function registerByokMcpToolsWithConfig(pi: ExtensionAPI, config: TaskScopedMcpC
       }
       registered.add(tool.name);
       // Pi types `ToolDefinition.parameters` as a TypeBox schema object; an
-      // MCP tool's `inputSchema` is a plain runtime JSON Schema that no
+      // MCP tool's `inputSchema` is a plain brain JSON Schema that no
       // compile-time type can describe, and rebuilding it as TypeBox would
       // make this file the authority on a schema the server owns. Pi treats
       // the value as JSON Schema at runtime — empirically honoured by

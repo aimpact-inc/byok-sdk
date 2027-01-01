@@ -10,17 +10,17 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { getDocsPath, getExamplesPath, getReadmePath } from '@earendil-works/pi-coding-agent';
 import { assemblePreparedPiToolSurface } from '../../../worker/src/adapters/pi/prepared-tools.js';
-import { copyPiRuntimeAssets } from '@byok-sdk/worker';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
+import { copyPiBrainAssets } from '@byok-sdk/worker';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '@byok-sdk/worker/internal';
 import { resolveSdkReservedHelperBin } from '@byok-sdk/platform';
 import {
   createPreparedToolSurfaceAssembler,
 } from '../../../device/src/daemon/prepared-tool-surface.js';
 import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/brain/internal';
 import { observeMcpServer } from '../../../device/src/mcp/observe-server.js';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 import { serializePiHostConfig } from '../../../worker/src/adapters/pi/runtime-host-binding.js';
 import { sdkBundleImportMetaExemptions } from '../adapters/packaging';
@@ -30,7 +30,7 @@ const BUN_BIN = resolveBunBin();
 const CLIENT_DIST = fileURLToPath(new URL('../../dist/index.js', import.meta.url));
 const WORKER_PI_DIST = fileURLToPath(new URL('../../../worker/dist/adapters/pi/pi-adapter.js', import.meta.url));
 const PLATFORM_DIST = fileURLToPath(new URL('../../../platform/dist/index.js', import.meta.url));
-const RUNTIME_DIST = fileURLToPath(new URL('../../../runtime/dist/index.js', import.meta.url));
+const BRAIN_DIST = fileURLToPath(new URL('../../../brain/dist/index.js', import.meta.url));
 
 /**
  * The bootstrap is a Acme-style single-file SDK consumer, not a copy of
@@ -45,13 +45,13 @@ import path from 'node:path';
 import {readFileSync} from 'node:fs';
 let sdk;
 try {
-  const [cliSdk, workerPi, platformSdk, runtimeSdk] = await Promise.all([
+  const [cliSdk, workerPi, platformSdk, brainSdk] = await Promise.all([
     import(${JSON.stringify(CLIENT_DIST)}),
     import(${JSON.stringify(WORKER_PI_DIST)}),
     import(${JSON.stringify(PLATFORM_DIST)}),
-    import(${JSON.stringify(RUNTIME_DIST)}),
+    import(${JSON.stringify(BRAIN_DIST)}),
   ]);
-  sdk = { ...cliSdk, ...workerPi, ...platformSdk, ...runtimeSdk };
+  sdk = { ...cliSdk, ...workerPi, ...platformSdk, ...brainSdk };
 } catch (error) {
   if(process.argv[2]==='capture'){
     const input=JSON.parse(await fs.readFile(process.argv[3],'utf8'));
@@ -63,7 +63,7 @@ if (process.argv[2] !== 'capture') {
   if (!await sdk.runSdkReservedHelperCommand(process.argv.slice(2))) throw new Error('not an SDK helper invocation');
 } else {
   const input=JSON.parse(await fs.readFile(process.argv[3],'utf8'));
-  let capture; let runtime; let stage='prepare';
+  let capture; let brain; let stage='prepare';
   try {
     const adapter=new sdk.PiAdapter({sdkHelperHost:{mode:'self-executable',executable:process.execPath,entry:process.argv[1]},packageDir:input.piPackageDir,spawnFn:(command,args,options)=>{
       const configPath=args[args.indexOf('--config')+1];
@@ -71,24 +71,24 @@ if (process.argv[2] !== 'capture') {
       capture={command,args,options,configPath,configBytes,config:JSON.parse(configBytes)};
       throw new Error('S2_CAPTURE_BEFORE_PROMPT');
     }});
-    const prepared=await adapter.prepare({offer:{target:{lane:'runtime',runtimeId:'pi'},instruction:'Never sent'},
+    const prepared=await adapter.prepare({offer:{target:{lane:'brain',brainId:'pi'},instruction:'Never sent'},
       descriptor:adapter.driverDescriptor,requiredToolsetIds:[],mcpServers:input.mcpServers,mcpToolsetTools:input.observation});
     if(prepared.kind!=='prepared') throw new Error(prepared.reason);
     const scratch=await sdk.createExecutionScratch({root:input.scratchRoot});
     stage='resolve';
-    runtime=await prepared.operation.resolveRuntimeLaunch({kind:input.kind,cwd:input.cwd,env:input.env,
+    brain=await prepared.operation.resolveBrainLaunch({kind:input.kind,cwd:input.cwd,env:input.env,
       scratch});
     stage='start';
-    const manifest=sdk.sealRuntimeOperationManifest({...(input.kind==='prepared'?{agentMemory:'none'}:{}),taskId:'s2-'+input.kind,runtimeId:'pi',descriptor:adapter.driverDescriptor,
-      requiredToolsetIds:[],requiredSkillIds:[],workspace:{workspaceDir:input.cwd},forwardedEnvironmentNames:Object.keys(runtime.env).sort()});
+    const manifest=sdk.sealBrainOperationManifest({...(input.kind==='prepared'?{agentMemory:'none'}:{}),taskId:'s2-'+input.kind,brainId:'pi',descriptor:adapter.driverDescriptor,
+      requiredToolsetIds:[],requiredSkillIds:[],workspace:{workspaceDir:input.cwd},forwardedEnvironmentNames:Object.keys(brain.env).sort()});
     await prepared.operation.start({scratch,kind:input.kind,...(input.kind==='prepared'?{preparation:input.preparation}:{instruction:'Never sent'}),
-      manifest,runtimeLaunch:runtime,env:runtime.env,mcpEnv:input.mcpEnv,mcpServers:input.mcpServers,
+      manifest,brainLaunch:brain,env:brain.env,mcpEnv:input.mcpEnv,mcpServers:input.mcpServers,
       mcpToolsetTools:input.observation});
     throw new Error('unexpected prompt-capable start');
   } catch(error) {
     await fs.writeFile(input.report,JSON.stringify({stage,error:String(error),capture,
-      launch:runtime===undefined?undefined:{command:runtime.command,entry:runtime.entry,fixedArgs:runtime.fixedArgs,cwd:runtime.cwd},env:runtime?.env}));
-  } finally {await runtime?.release();}
+      launch:brain===undefined?undefined:{command:brain.command,entry:brain.entry,fixedArgs:brain.fixedArgs,cwd:brain.cwd},env:brain?.env}));
+  } finally {await brain?.release();}
 }
 `;
 
@@ -181,10 +181,10 @@ async function preparedFixture(root: string, cwd: string, env: Record<string, st
   await fs.copyFile(fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url)), script);
   const server = { command: process.execPath, args: [script, '{}'] };
   const registry = new McpToolsetRegistry({ 's2.echo.v1': { mcpServers: { fixture: server } } });
-  const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
-  const runtimeIdentity = `${compiler.runtime.packageName}@${compiler.runtime.packageVersion}+${compiler.runtime.closureDigest}.compiler-${compiler.runtime.compilerVersion}`;
-  const assembled = await createPreparedToolSurfaceAssembler({ toolsetRegistry: registry, runtimeEnv: async () => env })
-    .assemble({ agentMemory: 'none', requiredToolsets: ['s2.echo.v1'], runtimeIdentity });
+  const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
+  const brainIdentity = `${compiler.brain.packageName}@${compiler.brain.packageVersion}+${compiler.brain.closureDigest}.compiler-${compiler.brain.compilerVersion}`;
+  const assembled = await createPreparedToolSurfaceAssembler({ toolsetRegistry: registry, brainEnv: async () => env })
+    .assemble({ agentMemory: 'none', requiredToolsets: ['s2.echo.v1'], brainIdentity });
   if (!assembled.ok) throw new Error(`fixture assembly failed: ${assembled.detail}`);
   const surface = assembled.surface;
   const observed = await observeMcpServer('fixture', server, { env, timeoutMs: 15_000 });
@@ -192,14 +192,14 @@ async function preparedFixture(root: string, cwd: string, env: Record<string, st
   const validation = await assemblePreparedPiToolSurface({ agentMemory: 'none', memory: null,
     observation, toolsetDefinitionRevisions: surface.toolsetDefinitionRevisions,
     servers: [{ serverName: 'fixture', toolsetId: 's2.echo.v1', command: server.command, args: server.args }],
-    runtimeIdentity,
+    brainIdentity,
     expectedToolBindingDigest: surface.toolBindingDigest, expectedObservationDigest: surface.observationDigest,
     host: { call: async () => { throw new Error('fixture validation must not call a tool'); } } });
   if (!validation.ok) throw new Error(`invalid prepared fixture: ${validation.code}: ${validation.message}`);
   const model = { id: 'glm-4.6', name: 'Synthetic GLM 4.6 fixture', api: 'openai-completions' as const, provider: 'zai',
     baseUrl: providerUrl, reasoning: false, input: ['text' as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 8192, maxTokens: 1024 };
-  const binding = { inputIdentity: 's2-input', runtimeIdentity, policyIdentity: 's2-policy', profileRevision: 's2-profile' };
+  const binding = { inputIdentity: 's2-input', brainIdentity, policyIdentity: 's2-policy', profileRevision: 's2-profile' };
   // A startup-only fixture. No prompt_prepared frame is ever sent, but the
   // retained envelope is real, rather than bypassing the adapter's artifact guard.
   // The Host owns the whole system message on official Pi (`customPrompt`).
@@ -211,7 +211,7 @@ async function preparedFixture(root: string, cwd: string, env: Record<string, st
     recordId: 's2-record', requestDigest: compiled.requestDigest, envelopeDigest: compiled.envelopeDigest,
     toolManifestDigest: compiled.toolManifestDigest, requestBody: compiled.requestBody, counterProjection: compiled.counterProjection,
     projection: compiled.projection, residual: [...compiled.residual], envelope: compiled.envelope }));
-  return { model, runtime: compiler.runtime, mcpServers: { fixture: server }, observation,
+  return { model, brain: compiler.brain, mcpServers: { fixture: server }, observation,
     preparation: { agentMemory: 'none', memory: null, reference: { scopeId: 's2', agentRef: 's2', requestId: 's2', recordId: 's2-record' }, artifactPath,
       expected: { envelopeDigest: compiled.envelopeDigest, toolManifestDigest: compiled.toolManifestDigest, model, binding },
       toolBindingDigest: surface.toolBindingDigest, observationDigest: surface.observationDigest,
@@ -249,7 +249,7 @@ describe('Pi launch path — single-file product re-entry (sdkHelperHost)', () =
           api: 'openai-completions', baseUrl: providerUrl, apiKey: 'synthetic-never-sent', models: [fixture.model] } } }));
         await fs.writeFile(path.join(env.PI_CODING_AGENT_DIR, 'settings.json'), JSON.stringify({ defaultProvider: 'zai', defaultModel: 'glm-4.6' }));
         await fs.writeFile(path.join(release, 'sdk-entry.ts'), BUNDLE_ENTRY_SOURCE);
-        // The actual SDK root dispatcher remains the runtime entry (no test dispatch copy).
+        // The actual SDK root dispatcher remains the brain entry (no test dispatch copy).
         const buildSource = `
           const result=await Bun.build({entrypoints:['./sdk-entry.ts'],target:'bun',format:'esm',
             outdir:'.',naming:'sdk-entry.js',sourcemap:'external'});
@@ -265,7 +265,7 @@ describe('Pi launch path — single-file product re-entry (sdkHelperHost)', () =
         // node_modules is copied; export template/vendor scripts are browser
         // export resources. Photon WASM is executable code, sealed here as a
         // component; its loader closure awaits native gate.
-        for (const relative of await copyPiRuntimeAssets({ outDir: assetRoot, form: 'interpreter+bundle' })) {
+        for (const relative of await copyPiBrainAssets({ outDir: assetRoot, form: 'interpreter+bundle' })) {
           await fs.chmod(path.join(assetRoot, relative), 0o444);
         }
         const context = path.join(runDir, 'mcp helper context.json');
@@ -330,7 +330,7 @@ describe('Pi launch path — single-file product re-entry (sdkHelperHost)', () =
           registryAttempts, providerRequests }));
         expect(escaped, `Pi launch paths resolved outside the release ${release}`).toEqual([]);
         expect(await fs.readdir(cacheDir), 'the S2 launch path auto-installed into the bun cache').toEqual([]);
-        // `@t@` is Bun's runtime transpiler cache, written when the host loads the pi-subagents asset sources; it holds no package.
+        // `@t@` is Bun's brain transpiler cache, written when the host loads the pi-subagents asset sources; it holds no package.
         const installed = (existsSync(childCache) ? await fs.readdir(childCache) : []).filter(name => name !== '@t@');
         expect(installed, 'the actual host auto-installed into its isolated HOME cache').toEqual([]);
         // Bun 1.4.2 registry override was independently measured with two
@@ -528,7 +528,7 @@ describe('Pi host — single-pass CommonJS product bundle (#701)', () => {
       await fs.rm(path.join(release, 'entry.mjs'));
 
       const assetRoot = path.join(release, 'assets');
-      await copyPiRuntimeAssets({ outDir: assetRoot, form: 'interpreter+bundle' });
+      await copyPiBrainAssets({ outDir: assetRoot, form: 'interpreter+bundle' });
       const agentDir = path.join(release, 'agent');
       await fs.mkdir(agentDir);
       const model = { id: 'glm-4.6', name: 'Synthetic GLM 4.6 fixture', reasoning: false, input: ['text'],

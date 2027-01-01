@@ -1,8 +1,8 @@
 import type { CallToolResult } from '@modelcontextprotocol/client';
-import { type McpToolProjection, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
+import { type McpToolProjection, qualifiedMcpToolName } from '@byok-sdk/brain/internal';
 
 /**
- * Turn the runtime-agnostic MCP projection into Pi tool definitions.
+ * Turn the brain-agnostic MCP projection into Pi tool definitions.
  *
  * Shared on purpose: the ordinary extension (`./mcp-extension.ts`) and the
  * prepared launch entry both build their tool list from here, so "the prepared

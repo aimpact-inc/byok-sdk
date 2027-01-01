@@ -23,20 +23,20 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { connectMcpStdio } from '../daemon/remote-mcp-oauth';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps, resumeSession } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
-import { type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeCapabilities, type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
-import { type ToolAuthorizationDecision, type ToolReminder } from '@byok-sdk/runtime';
+import { type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainCapabilities, type BrainOperationStartInput, freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
+import { type ToolAuthorizationDecision, type ToolReminder } from '@byok-sdk/brain';
 import {
   type ToolAuthorizationResolver,
   parseToolAuthorizationPolicy,
   toolAuthorizationResolver,
-} from '@byok-sdk/runtime/internal';
-import type { ToolAuthorizationTask } from '../../../runtime/src/tool-authorization.js';
+} from '@byok-sdk/brain/internal';
+import type { ToolAuthorizationTask } from '../../../brain/src/tool-authorization.js';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 const unusedBlobClient: BlobResolver = {
@@ -45,10 +45,10 @@ const unusedBlobClient: BlobResolver = {
 };
 
 /** Records the daemon-built start input, including the `auto` gate. */
-class GateCapturingAdapter extends StubRuntimeAdapter {
-  readonly inputs: RuntimeOperationStartInput[] = [];
-  constructor(capabilities: RuntimeCapabilities, runtimeId = 'pi') { super(runtimeId, { kind: 'available', version: '0.0.0' }, capabilities); }
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+class GateCapturingAdapter extends StubBrainAdapter {
+  readonly inputs: BrainOperationStartInput[] = [];
+  constructor(capabilities: BrainCapabilities, brainId = 'pi') { super(brainId, { kind: 'available', version: '0.0.0' }, capabilities); }
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const result = await super.prepare(input);
     if (result.kind !== 'prepared') return result;
     const start = result.operation.start;
@@ -56,10 +56,10 @@ class GateCapturingAdapter extends StubRuntimeAdapter {
   }
 }
 
-const AUTO_CAPABLE: RuntimeCapabilities = { steer: true, resume: true, approvalInteractive: false, mcpToolsets: true, toolAuthorizationAuto: true };
-const NO_AUTO: RuntimeCapabilities = { steer: true, resume: true, approvalInteractive: false, mcpToolsets: true };
+const AUTO_CAPABLE: BrainCapabilities = { steer: true, resume: true, approvalInteractive: false, mcpToolsets: true, toolAuthorizationAuto: true };
+const NO_AUTO: BrainCapabilities = { steer: true, resume: true, approvalInteractive: false, mcpToolsets: true };
 
-function makeRunner(adapter: RuntimeAdapter, sent: Envelope[], extra: Partial<Pick<TaskRunnerDeps,
+function makeRunner(adapter: BrainAdapter, sent: Envelope[], extra: Partial<Pick<TaskRunnerDeps,
   'toolAuthorization' | 'onToolReminder' | 'onToolAuthorizationDecision' | 'approvalTimeoutMs'
   | 'getMcpToolsetSnapshot' | 'recordMcpToolsetObservedTools' | 'readerToolsetDefaults' | 'resolveOfferOptions'>> = {}) {
   const approvalRegistry = new ApprovalRegistry();
@@ -168,7 +168,7 @@ describe('daemon tool authorization', () => {
     expect(sent.some(event => event.type === 'task.await_approval')).toBe(false);
   });
 
-  it('defaults to all: no gate reaches the runtime, a high-risk tool_use only emits a reminder', async () => {
+  it('defaults to all: no gate reaches the brain, a high-risk tool_use only emits a reminder', async () => {
     const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
     const sent: Envelope[] = [];
     const reminders: ToolReminder[] = [];
@@ -239,7 +239,7 @@ describe('daemon tool authorization', () => {
     const resolver: ToolAuthorizationResolver = (task) => { seen.push(task); return { default: 'auto', onAsk: 'prompt' }; };
     const { runner, approvalRegistry } = makeRunner(adapter, sent, { toolAuthorization: resolver, onToolReminder: r => reminders.push(r) });
     await offer(runner, 'task-auto');
-    expect(seen).toEqual([expect.objectContaining({ taskId: 'task-auto', runtimeId: 'pi', agentRef: expect.any(Object) })]);
+    expect(seen).toEqual([expect.objectContaining({ taskId: 'task-auto', brainId: 'pi', agentRef: expect.any(Object) })]);
     const gate = adapter.inputs[0]!.toolAuthorization!;
     expect(gate).toBeDefined();
     const workspace = adapter.inputs[0]!.manifest.workspace.workspaceDir;
@@ -323,21 +323,21 @@ describe('daemon tool authorization', () => {
     expect(approvalRegistry.list()).toEqual([]);
   });
 
-  it('auto on a runtime without a pre-execution gate is declined before claim, never run ungated', async () => {
+  it('auto on a brain without a pre-execution gate is declined before claim, never run ungated', async () => {
     const adapter = new GateCapturingAdapter(NO_AUTO);
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent, { toolAuthorization: () => ({ default: 'auto' }) });
     await offer(runner, 'task-unsupported');
     expect(adapter.inputs).toEqual([]);
     expect(sent.some(e => e.type === 'task.claim')).toBe(false);
-    expect(plainDecline(sent)).toMatchObject({ code: 'tool_authorization_unsupported', reason: expect.stringMatching(/^runtime pi /) });
+    expect(plainDecline(sent)).toMatchObject({ code: 'tool_authorization_unsupported', reason: expect.stringMatching(/^brain pi /) });
   });
 
   it.each([
     { reader: true }, { reader: false },
   ])('mediates direct MCP tools (reader=$reader)', async ({ reader }) => {
     const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
-    Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+    Object.defineProperty(adapter, 'descriptor', { value: freezeBrainAdapterDescriptor({
       ...adapter.descriptor, mcpLoopbackGateway: true,
     }) });
     const spec = { command: process.execPath, args: [path.join(import.meta.dirname, 'fixtures', 'mcp-fixture-server.mjs')] };
@@ -390,7 +390,7 @@ describe('daemon tool authorization', () => {
 
   it('re-checks DaemonOfferOptions.authorizeMcpToolCall before every loopback MCP call and fails closed on mid-Turn revocation, non-escalation, post-approval revocation, or error', async () => {
     const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
-    Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+    Object.defineProperty(adapter, 'descriptor', { value: freezeBrainAdapterDescriptor({
       ...adapter.descriptor, mcpLoopbackGateway: true,
     }) });
     const recordDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-live-mcp-auth-'));
@@ -494,9 +494,9 @@ describe('daemon tool authorization', () => {
     }
   });
 
-  it('records the tools that a runtime with its own discovery lists through the gateway', async () => {
+  it('records the tools that a brain with its own discovery lists through the gateway', async () => {
     const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
-    Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+    Object.defineProperty(adapter, 'descriptor', { value: freezeBrainAdapterDescriptor({
       ...adapter.descriptor, mcpLoopbackGateway: true, requiresMcpToolsetToolObservation: false,
     }) });
     const registry = new McpToolsetRegistry({ docs: { mcpServers: { docs: {
@@ -534,9 +534,9 @@ describe('daemon tool authorization', () => {
       docs: { mcpServers: { docs: { ...spec, approveTools: ['find_leads'] } } },
     });
 
-    // Runtime without mcpLoopbackGateway must decline non-retryably when authorizeMcpToolCall is present.
+    // Brain without mcpLoopbackGateway must decline non-retryably when authorizeMcpToolCall is present.
     const noGateway = new GateCapturingAdapter(AUTO_CAPABLE);
-    Object.defineProperty(noGateway, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+    Object.defineProperty(noGateway, 'descriptor', { value: freezeBrainAdapterDescriptor({
       ...noGateway.descriptor, mcpLoopbackGateway: false,
     }) });
     const sentNoGw: Envelope[] = [];
@@ -568,7 +568,7 @@ describe('daemon tool authorization', () => {
 
   it.each([true, false])('projects a Host connection only through the authorized gateway (supported=%s)', async supported => {
     const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
-    Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+    Object.defineProperty(adapter, 'descriptor', { value: freezeBrainAdapterDescriptor({
       ...adapter.descriptor, mcpLoopbackGateway: supported, requiresMcpToolsetToolObservation: true,
     }) });
     const lifetime = new AbortController();
@@ -715,14 +715,14 @@ describe('daemon tool authorization', () => {
     expect(adapter.sessions[1]!.interruptCalled).toBe(false);
   });
 
-  it.each(['codex', 'grok'])('auto rules do not add missing pre-tool support to %s', async runtimeId => {
-    const adapter = new GateCapturingAdapter(NO_AUTO, runtimeId);
+  it.each(['codex', 'grok'])('auto rules do not add missing pre-tool support to %s', async brainId => {
+    const adapter = new GateCapturingAdapter(NO_AUTO, brainId);
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent, { toolAuthorization: () => ({ default: 'auto', rules: {
       allowWithoutAsking: [{ id: 'allow-read', match: { toolName: 'read' } }],
     } }) });
-    await offer(runner, `unsupported-${runtimeId}`);
-    expect(plainDecline(sent)).toMatchObject({ code: 'tool_authorization_unsupported', reason: expect.stringMatching(new RegExp(`^runtime ${runtimeId} `)) });
+    await offer(runner, `unsupported-${brainId}`);
+    expect(plainDecline(sent)).toMatchObject({ code: 'tool_authorization_unsupported', reason: expect.stringMatching(new RegExp(`^brain ${brainId} `)) });
     expect(sent.some(event => event.type === 'task.claim')).toBe(false);
     expect(adapter.inputs).toEqual([]);
   });

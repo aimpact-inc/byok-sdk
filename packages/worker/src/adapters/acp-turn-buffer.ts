@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/runtime';
+import type { AgentEvent } from '@byok-sdk/brain';
 import { BufferedToolUse } from './buffered-tool-use.js';
 import { accumulateUsage, mcpCallToolResultOutput, objectRecord as record, projectProviderContext } from './shared-rules.js';
 
@@ -234,7 +234,7 @@ export class AcpTurnBuffer {
       }
       emit({
         type: 'tool_result', tool: tracked.tool, toolCallId, ...this.attribution,
-        output: { status: interrupted ? 'interrupted' : 'ended', reason: 'closed at turn end; runtime did not report the call ended' },
+        output: { status: interrupted ? 'interrupted' : 'ended', reason: 'closed at turn end; brain did not report the call ended' },
       });
     }
     this.tools.clear();

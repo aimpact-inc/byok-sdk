@@ -2,7 +2,7 @@
  * What the Host and its widget MCP child share (ADR-053 D5, #3216). Plain Node loads the child in tests, so neither
  * this file nor `mcp-server.ts` statically imports Host composition code or `fin-ui` / `@aimpact-inc/fin-ui-spec`.
  */
-import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
+import type { HostReservedToolsetConfig } from '@byok-sdk/brain';
 import { reportLayoutSpec, reportPatchInput } from '../../reports/layout/report-layout.ts';
 import { z } from 'zod';
 import { CORE_WIDGET_CATALOG } from '../../widgets/spec.ts';
@@ -32,8 +32,8 @@ export const WIDGET_TOOL_ROUTES = {
 export type WidgetToolRoute = (typeof WIDGET_TOOL_ROUTES)[keyof typeof WIDGET_TOOL_ROUTES];
 
 /**
- * How every Bot Turn on every runtime presents figures (#2922): the Host adds it to the base instruction of each template
- * that requires the widget toolset, so main and every thread see it whatever runtime runs them.
+ * How every Bot Turn on every brain presents figures (#2922): the Host adds it to the base instruction of each template
+ * that requires the widget toolset, so main and every thread see it whatever brain runs them.
  */
 export const WIDGET_GUIDANCE = [
   `Widgets: this app shows widgets in the conversation through the ${RENDER_WIDGET_TOOL} tool (server ${WIDGET_TOOLSET_ID}).`,

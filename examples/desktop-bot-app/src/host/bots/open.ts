@@ -10,7 +10,7 @@ import { taskCallers } from './callers.ts';
 import { type ActionGroup, type ActionGroupFactory, type BotsHost, OWNER, type Roster, type TaskCallers } from './contract.ts';
 import { type Guidance, instructionsOf } from './instructions.ts';
 import { DesktopProduct, type ToolSwitches, localTimeZones } from './product.ts';
-import { Providers, type ProvidersOptions, type RuntimeAccess } from './providers.ts';
+import { Providers, type ProvidersOptions, type BrainAccess } from './providers.ts';
 import { BotRoster } from './roster.ts';
 import { HostRows } from './rows.ts';
 import { EndedTurns } from './turn-log.ts';
@@ -25,7 +25,7 @@ export interface BotsOptions {
   readonly device: () => string;
   /** How many runs the computer takes at once. */
   readonly deviceLimit: number;
-  readonly runtime: RuntimeAccess;
+  readonly brain: BrainAccess;
   readonly adapters: ProvidersOptions['adapters'];
   /** The models that this app can run now. */
   readonly catalog: () => ModelCatalog;
@@ -75,7 +75,7 @@ export interface OpenBots {
 }
 
 export function prepareBots(options: BotsOptions): PreparedBots {
-  const { tenant, store, runtime, device, catalog, nudge, now, onError } = options;
+  const { tenant, store, brain, device, catalog, nudge, now, onError } = options;
   let opened: BotsHost | null = null;
   const host = (): BotsHost => {
     if (opened === null) throw new Error('The Host is not open yet');
@@ -83,10 +83,10 @@ export function prepareBots(options: BotsOptions): PreparedBots {
   };
   const rows = new HostRows(tenant);
   const providers = new Providers({
-    rows, device, runtime, adapters: options.adapters, catalog, bot: id => store.bot(id), now, changed: () => roster.changed('all'), onError,
+    rows, device, brain, adapters: options.adapters, catalog, bot: id => store.bot(id), now, changed: () => roster.changed('all'), onError,
   });
   const product: DesktopProduct = new DesktopProduct({
-    rows, store, providers, catalog, runtime, device, deviceLimit: options.deviceLimit, tools: options.tools, runsWithoutAsking: options.runsWithoutAsking,
+    rows, store, providers, catalog, brain, device, deviceLimit: options.deviceLimit, tools: options.tools, runsWithoutAsking: options.runsWithoutAsking,
     offer: bot => actions.offer(bot), nightModels: options.nightModels, timeZones: localTimeZones(), now,
   });
   const roster = new BotRoster({

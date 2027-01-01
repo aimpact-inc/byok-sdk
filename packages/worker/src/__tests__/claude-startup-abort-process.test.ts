@@ -6,11 +6,11 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import type { SpawnFn } from '../adapters/claude/claude-adapter';
-import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { BrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { sealBrainOperationManifest } from '@byok-sdk/brain';
 import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
 
-it.skipIf(process.platform === 'win32')('cancels a silent inert runtime and retains its TERM-resistant process tree until disposal', async () => {
+it.skipIf(process.platform === 'win32')('cancels a silent inert brain and retains its TERM-resistant process tree until disposal', async () => {
 const __executionScratch = await testExecutionScratch();
 
   const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-aborted-tree-'));
@@ -37,7 +37,7 @@ const __executionScratch = await testExecutionScratch();
   try {
     const startup = prepared.operation.start({ scratch: __executionScratch,
       kind: 'instruction', instruction: 'hello', env: process.env, signal: controller.signal,
-      manifest: sealRuntimeOperationManifest({ taskId: 'silent-fixture', runtimeId: 'claude', descriptor: adapter.driverDescriptor,
+      manifest: sealBrainOperationManifest({ taskId: 'silent-fixture', brainId: 'claude', descriptor: adapter.driverDescriptor,
         requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir }, forwardedEnvironmentNames: Object.keys(process.env) }),
     });
     void startup.catch(error => { failure = error; });
@@ -45,8 +45,8 @@ const __executionScratch = await testExecutionScratch();
     const receipt = JSON.parse(await fs.readFile(receiptFile, 'utf8')) as { rootPid: number; descendantPid: number; grandchildPid: number };
     const identities = Object.values(receipt).map(captureProcessIdentity);
     controller.abort();
-    await expect.poll(() => failure, { timeout: 1000 }).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    await (failure as RuntimeStartupDisposalFailure).retryDisposal();
+    await expect.poll(() => failure, { timeout: 1000 }).toBeInstanceOf(BrainStartupDisposalFailure);
+    await (failure as BrainStartupDisposalFailure).retryDisposal();
     identities.forEach(expectProcessNotLive);
   } finally {
     if (child?.pid !== undefined) {

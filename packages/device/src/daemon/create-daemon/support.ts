@@ -3,7 +3,7 @@ import type {
   CapabilityFlag,
   ContentReadPolicy,
   Envelope,
-  RuntimeUnavailableEntry,
+  BrainUnavailableEntry,
 } from '@byok-sdk/wire';
 import { EXTENDED_TOOLSET_SELECTION_CAPABILITY } from '@byok-sdk/wire/internal';
 import { type JournalIdentity, type ReceivedEnvelopeRecord, journalHash } from '../journal/journal.js';
@@ -25,16 +25,16 @@ import {
   AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY,
   AGENT_MEMORY_SELECTION_CAPABILITY,
 } from '@byok-sdk/wire/internal';
-import type { RuntimeAdapter, RuntimeDetectResult } from '@byok-sdk/runtime/internal';
+import type { BrainAdapter, BrainDetectResult } from '@byok-sdk/brain/internal';
 import type { DaemonConfigIssue } from '../config-schema/validate.js';
 import { type HarnessInfo } from '@byok-sdk/wire';
 import { HarnessIdSchema } from '@byok-sdk/wire/internal';
-import { type RuntimeObservation } from '@byok-sdk/runtime';
-import { detectedRuntimeCapabilities, validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
-import { projectRuntimeObservationWithUpgrade } from '@byok-sdk/runtime/internal';
-import { runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '@byok-sdk/runtime/internal';
-import { runtimeVersionPolicyProjection } from '@byok-sdk/runtime/internal';
-import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';
+import { type BrainObservation } from '@byok-sdk/brain';
+import { detectedBrainCapabilities, validateBrainDetectResult } from '@byok-sdk/brain/internal';
+import { projectBrainObservationWithUpgrade } from '@byok-sdk/brain/internal';
+import { brainUnavailableForDetection, brainUnavailableRetryable } from '@byok-sdk/brain/internal';
+import { brainVersionPolicyProjection } from '@byok-sdk/brain/internal';
+import { toBrainInfoCapabilities } from '../runtime-capabilities.js';
 import { type AgentContentReadSurface, type AgentContentReadPolicySelection, AGENT_CONTENT_READ_CAPABILITIES, createAgentContentReadPolicy, type AgentContentReadPolicy } from '../agent-content-read.js';
 import { DEVICE_ASSERTION_MAX_TTL_MS } from '@byok-sdk/wire';
 import { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS } from '@byok-sdk/wire/internal';
@@ -42,7 +42,7 @@ import type { AgentContentReadConfig, DaemonConfig, DeviceAssertionConfig } from
 
 /**
  * Module-scope helpers of the daemon composition (#926): constants, adapter
- * construction, runtime detection and capability computation that
+ * construction, brain detection and capability computation that
  * `buildDaemonWithAdapters` and its stages share. None is part of the public
  * surface; `create-daemon.ts` keeps every exported declaration.
  */
@@ -54,7 +54,7 @@ import type { AgentContentReadConfig, DaemonConfig, DeviceAssertionConfig } from
  * `DaemonConfig.shutdownGraceMs`. Bound on how long the graceful-shutdown
  * sequence waits for `TaskRunner.shutdownActiveTasks` before proceeding to
  * the rest of teardown regardless — an active task's `session.interrupt()`
- * hanging (a misbehaving runtime adapter) must never block the daemon from
+ * hanging (a misbehaving brain adapter) must never block the daemon from
  * actually stopping.
  */
 export const SHUTDOWN_TASK_TEARDOWN_DEADLINE_MS = 10_000;
@@ -119,7 +119,7 @@ export function toJournalEnvelopeRecord(envelope: Envelope, identity: JournalIde
   };
 }
 
-const RUNTIME_PROBE_CONCURRENCY = 8;
+const BRAIN_PROBE_CONCURRENCY = 8;
 
 /** An offer is declined when the product's function throws, so nothing runs without asking then. */
 export function presentRunWithoutAsking(value: DaemonConfig['runWithoutAsking']): boolean {
@@ -127,7 +127,7 @@ export function presentRunWithoutAsking(value: DaemonConfig['runWithoutAsking'])
 }
 
 /** One scanned executor entry in adapter order, before applying `runWithoutAsking`. */
-export type ScannedRuntimeEntry =
+export type ScannedBrainEntry =
   | {
       readonly kind: 'available';
       readonly harness: HarnessInfo;
@@ -136,99 +136,99 @@ export type ScannedRuntimeEntry =
     }
   | {
       readonly kind: 'unavailable';
-      readonly entry: RuntimeUnavailableEntry;
+      readonly entry: BrainUnavailableEntry;
     };
 
 /**
  * Project one raw detection scan onto the wire `harnesses` and
- * `runtimeUnavailable` lists for the current `runWithoutAsking` setting.
+ * `brainUnavailable` lists for the current `runWithoutAsking` setting.
  *
- * While `runWithoutAsking` is off, every available `onlyWithoutAsking` runtime
+ * While `runWithoutAsking` is off, every available `onlyWithoutAsking` brain
  * is reported with `needs_user_consent` (not retryable). One with
  * `coordinator: 'tools-off'` (agy on macOS) stays in `harnesses` too because
  * the cloud enqueue gate checks only that list and its read-only main chat
  * still runs while the setting is off.
  */
 export function projectHarnessInventory(
-  scanned: readonly ScannedRuntimeEntry[],
+  scanned: readonly ScannedBrainEntry[],
   runWithoutAsking: boolean,
-): { harnesses: HarnessInfo[]; runtimeUnavailable: RuntimeUnavailableEntry[] } {
+): { harnesses: HarnessInfo[]; brainUnavailable: BrainUnavailableEntry[] } {
   const harnesses: HarnessInfo[] = [];
-  const runtimeUnavailable: RuntimeUnavailableEntry[] = [];
+  const brainUnavailable: BrainUnavailableEntry[] = [];
   const unavailableIds = new Set<string>();
   for (const item of scanned) {
     if (item.kind === 'unavailable') {
       if (!unavailableIds.has(item.entry.id)) {
         unavailableIds.add(item.entry.id);
-        runtimeUnavailable.push(item.entry);
+        brainUnavailable.push(item.entry);
       }
       continue;
     }
     if (item.onlyWithoutAsking && !runWithoutAsking) {
       if (!unavailableIds.has(item.harness.id)) {
         unavailableIds.add(item.harness.id);
-        runtimeUnavailable.push({
+        brainUnavailable.push({
           id: item.harness.id,
           cause: 'needs_user_consent',
-          retryable: runtimeUnavailableRetryable('needs_user_consent'),
+          retryable: brainUnavailableRetryable('needs_user_consent'),
         });
       }
       if (!item.toolsOffCoordinator) continue;
     }
     harnesses.push(item.harness);
   }
-  return { harnesses, runtimeUnavailable };
+  return { harnesses, brainUnavailable };
 }
 
 /** Runs adapter detection, refusing platforms outside `adapter.descriptor.platforms`. */
-async function observeRuntimeDetection(adapter: RuntimeAdapter, signal?: AbortSignal): Promise<RuntimeDetectResult> {
+async function observeBrainDetection(adapter: BrainAdapter, signal?: AbortSignal): Promise<BrainDetectResult> {
   if (adapter.descriptor.platforms !== undefined && !adapter.descriptor.platforms.includes(process.platform)) {
-    return validateRuntimeDetectResult({ kind: 'refused', reason: 'platform_unsupported' });
+    return validateBrainDetectResult({ kind: 'refused', reason: 'platform_unsupported' });
   }
-  return validateRuntimeDetectResult(await adapter.detect(signal));
+  return validateBrainDetectResult(await adapter.detect(signal));
 }
 
 /** Scan the configured adapters for executor inventory and local diagnostics. */
-export async function detectRuntimes(
-  adapters: RuntimeAdapter[],
+export async function detectBrains(
+  adapters: BrainAdapter[],
   allowlist?: readonly string[],
   signal?: AbortSignal,
   runWithoutAsking = false,
 ): Promise<{
   harnesses: HarnessInfo[];
-  observations: RuntimeObservation[];
-  runtimeUnavailable: RuntimeUnavailableEntry[];
-  scanned: ScannedRuntimeEntry[];
+  observations: BrainObservation[];
+  brainUnavailable: BrainUnavailableEntry[];
+  scanned: ScannedBrainEntry[];
 }> {
   const pending = adapters.entries();
-  const detections: Awaited<ReturnType<typeof observeRuntimeDetection>>[] = [];
+  const detections: Awaited<ReturnType<typeof observeBrainDetection>>[] = [];
   let failed = false;
   async function probe(): Promise<void> {
     try {
       for (const [index, adapter] of pending) {
         if (failed) return;
         signal?.throwIfAborted();
-        detections[index] = await observeRuntimeDetection(adapter, signal);
+        detections[index] = await observeBrainDetection(adapter, signal);
       }
     } catch (error) {
       failed = true;
       throw error;
     }
   }
-  await Promise.all(Array.from({ length: Math.min(adapters.length, RUNTIME_PROBE_CONCURRENCY) }, probe));
-  const observations: RuntimeObservation[] = [];
-  const scanned: ScannedRuntimeEntry[] = [];
+  await Promise.all(Array.from({ length: Math.min(adapters.length, BRAIN_PROBE_CONCURRENCY) }, probe));
+  const observations: BrainObservation[] = [];
+  const scanned: ScannedBrainEntry[] = [];
   const unavailableIds = new Set<string>();
   for (const [index, adapter] of adapters.entries()) {
     const detected = detections[index]!;
-    const observation = projectRuntimeObservationWithUpgrade(adapter.descriptor, detected);
+    const observation = projectBrainObservationWithUpgrade(adapter.descriptor, detected);
     observations.push(observation);
     const selectable = adapter.descriptor.selectionModes.length > 0;
     if (detected.kind !== 'available' || detected.versionVerdict?.state === 'block' || !selectable) {
       // One typed cause per failure, with the same retryable default the
       // decline path reports. Never a guessed cause from display text.
-      const cause = detected.kind !== 'available' ? runtimeUnavailableForDetection(detected).cause
-        : detected.versionVerdict?.state === 'block' ? 'version_blocked' : 'runtime_not_configured';
+      const cause = detected.kind !== 'available' ? brainUnavailableForDetection(detected).cause
+        : detected.versionVerdict?.state === 'block' ? 'version_blocked' : 'brain_not_configured';
       if (!unavailableIds.has(adapter.descriptor.id)) {
         unavailableIds.add(adapter.descriptor.id);
         scanned.push({
@@ -236,7 +236,7 @@ export async function detectRuntimes(
           entry: {
             id: adapter.descriptor.id,
             cause,
-            retryable: runtimeUnavailableRetryable(cause),
+            retryable: brainUnavailableRetryable(cause),
           },
         });
       }
@@ -244,8 +244,8 @@ export async function detectRuntimes(
     }
     // Absence of a verdict means the adapter declares no policy: omit the
     // field rather than inventing `allow` (#1103 D8/D9).
-    const versionPolicy = runtimeVersionPolicyProjection(detected.versionVerdict);
-    const capabilities = toRuntimeInfoCapabilities(detectedRuntimeCapabilities(adapter.descriptor, detected));
+    const versionPolicy = brainVersionPolicyProjection(detected.versionVerdict);
+    const capabilities = toBrainInfoCapabilities(detectedBrainCapabilities(adapter.descriptor, detected));
     if (allowlist !== undefined && !allowlist.includes(adapter.descriptor.id)) continue;
     scanned.push({
       kind: 'available',
@@ -270,8 +270,8 @@ export async function detectRuntimes(
       toolsOffCoordinator: adapter.descriptor.coordinator === 'tools-off',
     });
   }
-  const { harnesses, runtimeUnavailable } = projectHarnessInventory(scanned, runWithoutAsking);
-  return { harnesses, observations, runtimeUnavailable, scanned };
+  const { harnesses, brainUnavailable } = projectHarnessInventory(scanned, runWithoutAsking);
+  return { harnesses, observations, brainUnavailable, scanned };
 }
 
 /**
@@ -279,7 +279,7 @@ export async function detectRuntimes(
  * not a static spread of every known flag.
  */
 export function computeCapabilities(
-  adapters: RuntimeAdapter[],
+  adapters: BrainAdapter[],
   agentHomeConfigured = false,
   agentHomeProjectionConfigured = false,
   agentEgressConfigured = false,
@@ -401,9 +401,9 @@ export function policyRevisionMismatchPolicies(
  */
 const CREATE_DAEMON_ONLY_KEYS = [
   ['codexSandbox', 'configure the injected Codex adapter directly'],
-  ['runtimeEnvironment', 'pass runtimeEnvironment to each injected adapter'],
-  ['runtimeInstallRoot', 'pass runtimeInstallRoot to each injected adapter'],
-  ['runtimes', 'pass the isolation options to each injected adapter'],
+  ['brainEnvironment', 'pass brainEnvironment to each injected adapter'],
+  ['brainInstallRoot', 'pass brainInstallRoot to each injected adapter'],
+  ['brains', 'pass the isolation options to each injected adapter'],
 ] as const;
 
 /** The createDaemon-only keys `config` sets, in check order, with the message `createDaemonWithAdapters` throws. */
@@ -414,7 +414,7 @@ export function injectedAdapterConfigConflicts(config: Pick<DaemonConfig, (typeo
 }
 
 /** The first repeated adapter ID, shared by construction and configuration preflight. */
-export function duplicateAdapterIdIssues(adapters: readonly RuntimeAdapter[]): DaemonConfigIssue[] {
+export function duplicateAdapterIdIssues(adapters: readonly BrainAdapter[]): DaemonConfigIssue[] {
   const ids = new Set<string>();
   for (const [index, adapter] of adapters.entries()) {
     const id = adapter.descriptor.id;

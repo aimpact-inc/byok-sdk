@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
+import { BrainEnvironmentUnavailableError } from '@byok-sdk/platform';
 import type { DriverDetectResult } from './runtime-session.js';
 
 type ProbeFailure = Exclude<DriverDetectResult, { kind: 'available' }>;
@@ -7,10 +7,10 @@ type VersionProbeResult = ProbeFailure | { kind: 'available'; stdout: string; st
 
 /**
  * OS/process codes only. Arbitrary messages, streams and resolver paths never
- * escape. A runtime environment that cannot be built is a refusal (#1095).
+ * escape. A brain environment that cannot be built is a refusal (#1095).
  */
 export function classifyDetectError(error: unknown): ProbeFailure {
-  if (error instanceof RuntimeEnvironmentUnavailableError) return { kind: 'refused', reason: 'runtime_environment_unavailable', code: error.reason };
+  if (error instanceof BrainEnvironmentUnavailableError) return { kind: 'refused', reason: 'brain_environment_unavailable', code: error.reason };
   const code = error !== null && typeof error === 'object'
     ? (error as { code?: unknown }).code
     : undefined;
@@ -42,7 +42,7 @@ export interface DetectCommandOptions {
  */
 export function runDetectCommand(command: string, args: readonly string[], options: DetectCommandOptions): Promise<DetectCommandOutcome> {
   const { timeoutMs, env, cwd, signal } = options;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new TypeError('invalid runtime probe timeout');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new TypeError('invalid brain probe timeout');
   if (signal?.aborted) return Promise.resolve({ kind: 'aborted', reason: signal.reason });
   return new Promise((resolve) => {
     let timer: NodeJS.Timeout | undefined;
@@ -88,9 +88,9 @@ export function runDetectCommand(command: string, args: readonly string[], optio
 
 /**
  * The probe gets `env`: the environment a task child gets
- * (`RuntimeAdapter.runtimeEnvironment`). A caller abort rethrows its reason.
+ * (`BrainAdapter.brainEnvironment`). A caller abort rethrows its reason.
  */
-export async function probeRuntimeVersion(command: string, timeoutMs: number, env: Readonly<Record<string, string>>, prefixArgs: readonly string[] = [], signal?: AbortSignal): Promise<VersionProbeResult> {
+export async function probeBrainVersion(command: string, timeoutMs: number, env: Readonly<Record<string, string>>, prefixArgs: readonly string[] = [], signal?: AbortSignal): Promise<VersionProbeResult> {
   const outcome = await runDetectCommand(command, [...prefixArgs, '--version'], { timeoutMs, env, signal });
   switch (outcome.kind) {
     case 'ok': return { kind: 'available', stdout: outcome.stdout, stderr: outcome.stderr };

@@ -1,5 +1,5 @@
 // BYOK owns unanswered native permission requests. No changes to the user's OpenCode configuration.
-import { resolveRuntimeInvocation, runtimeInvocationHost } from '../runtime-invocation.ts';
+import { resolveBrainInvocation, brainInvocationHost } from '../runtime-invocation.ts';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { isAbsolute } from 'node:path';
@@ -15,7 +15,7 @@ function peer(input, output) {
 
 export async function runOpenCode(command, args, observe) {
   if (!command || !isAbsolute(command)) throw new Error('Expected an absolute OpenCode executable');
-  const invocation = resolveRuntimeInvocation(command, runtimeInvocationHost(process.env));
+  const invocation = resolveBrainInvocation(command, brainInvocationHost(process.env));
   const child = spawn(invocation.command, [...invocation.args, ...args], { windowsHide: true, stdio: args[0] === 'acp' ? ['pipe', 'pipe', 'inherit'] : 'inherit' });
   const closed = once(child, 'close');
   if (args[0] !== 'acp') return (await closed)[0] ?? 1;

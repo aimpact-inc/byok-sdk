@@ -54,7 +54,7 @@ async function run(outcome: unknown) {
     serverUrl: server.url, storeDir: path.join(root, 'store'),
     agentHome: { hostStorageRoot: path.join(root, 'home') },
     agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
-  }, [new CodexAdapter({ runtimeEnvironment: { pass: ['PATH', 'FAKE_CODEX_*'] }, resolveBin: () => ({ command: FAKE_CODEX, source: 'path' }) })],
+  }, [new CodexAdapter({ brainEnvironment: { pass: ['PATH', 'FAKE_CODEX_*'] }, resolveBin: () => ({ command: FAKE_CODEX, source: 'path' }) })],
   { deviceCredentials: new InMemoryDeviceCredentialBackend() });
   cleanup.push(() => daemon.stop());
   await daemon.pair('pairing-code');
@@ -69,7 +69,7 @@ async function run(outcome: unknown) {
   return { terminal, tools: JSON.parse(readFileSync(toolsReceipt, 'utf8')) as { tools: Array<Record<string, unknown>> } };
 }
 
-it.skipIf(process.platform === 'win32')('a CLI daemon completes with the outcome the runtime submitted through the shipped helper', async () => {
+it.skipIf(process.platform === 'win32')('a CLI daemon completes with the outcome the brain submitted through the shipped helper', async () => {
   const { terminal, tools } = await run({ verdict: 'pass', score: 8 });
   expect(tools.tools).toEqual([expect.objectContaining({ name: 'submit_result', inputSchema: SCHEMA })]);
   expect(terminal.type).toBe('task.complete');

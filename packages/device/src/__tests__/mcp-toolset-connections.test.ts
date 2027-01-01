@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolvePreparedToolBinding } from '../daemon/prepared-tool-surface';
 import { resolveMcpServers } from '../daemon/task-runner/mcp-contexts';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import type { McpToolsetConnectionResolver } from '@byok-sdk/runtime';
+import type { McpToolsetConnectionResolver } from '@byok-sdk/brain';
 
 const config = (connectionId = 'binding-1') => ({ docs: { mcpServers: { search: { connectionId } } } });
 

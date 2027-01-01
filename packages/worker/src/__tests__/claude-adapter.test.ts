@@ -1,4 +1,4 @@
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { fileURLToPath } from 'node:url';
 import { spawn as realSpawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -8,21 +8,21 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { ClaudeAdapter, claudeProbeTimeouts, type SpawnFn } from '../adapters/claude/claude-adapter';
-import { type MessageDraftDelta } from '@byok-sdk/runtime';
-import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
+import { type MessageDraftDelta } from '@byok-sdk/brain';
+import { SteerUnsupportedError } from '@byok-sdk/brain/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { BrainExecutionFailure, projectBrainBoundaryFailure } from '@byok-sdk/brain/internal';
 import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import type { RawEvent } from '@botiverse/oar/browser';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
+import { observeAdmissionDetection } from '@byok-sdk/brain/internal';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
@@ -30,7 +30,7 @@ const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode:
 const FIXTURE_PATH = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
 
 function fakeClaudeAdapter(): ClaudeAdapter {
-  return new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] } });
+  return new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), brainEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] } });
 }
 
 async function takeEvents(session: DriverSession, count: number): Promise<Array<AgentEvent | MessageDraftDelta>> {
@@ -53,11 +53,11 @@ async function makeCtx(env: NodeJS.ProcessEnv = process.env): Promise<PreparedOp
   return { workspaceDir, env };
 }
 
-async function startAdapter(adapter: ClaudeAdapter, task: RuntimeTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
+async function startAdapter(adapter: ClaudeAdapter, task: BrainTaskInput, resources: PreparedOperationResources): Promise<DriverSession> {
   return startPreparedOperation(adapter, task, resources);
 }
 
-const baseTask: RuntimeTaskInput = { target: CLAUDE_TARGET,
+const baseTask: BrainTaskInput = { target: CLAUDE_TARGET,
   instruction: 'say hi',
 };
 
@@ -71,7 +71,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
 
   it.each(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'])('refuses a short %s before spawning the BYOK process', async name => {
     const spawnFn = vi.fn();
-    const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), runtimeEnvironment: { base: 'allowlist' }, spawnFn });
+    const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), brainEnvironment: { base: 'allowlist' }, spawnFn });
     const resources = await makeCtx({ PATH: process.env.PATH, [name]: 'short-placeholder' });
     try {
       await expect(startAdapter(adapter, baseTask, resources)).rejects.toMatchObject({
@@ -89,7 +89,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
   ])('refuses %s with edge whitespace before spawn', async (name, whitespace) => {
     const key = 'synthetic-claude-edge-whitespace-key';
     const spawnFn = vi.fn(() => { throw new Error('unexpected spawn'); });
-    const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), runtimeEnvironment: { base: 'allowlist' }, spawnFn });
+    const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), brainEnvironment: { base: 'allowlist' }, spawnFn });
     const value = name === 'ANTHROPIC_API_KEY' ? whitespace + key : key + whitespace;
     const resources = await makeCtx({ PATH: process.env.PATH, [name]: value });
     try {
@@ -125,7 +125,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
         openSessions.push(session);
         return undefined;
       }, (error: unknown) => error);
-      expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(failure).toBeInstanceOf(BrainExecutionFailure);
       expect(failure).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' } });
       expect(String(failure)).not.toContain(key);
     } finally {
@@ -194,13 +194,13 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const adapter = fakeClaudeAdapter();
     const result = await adapter.detect();
     expect(result.kind).toBe('available');
-    if (result.kind !== 'available') throw new Error('expected available runtime');
+    if (result.kind !== 'available') throw new Error('expected available brain');
     expect(result.version).toBe('2.1.336');
     expect(result.versionVerdict).toEqual({ state: 'allow', minimumVersion: '2.1.336' });
     expect(result.authPresent).toBe(true);
     const oldAdapter = new ClaudeAdapter({
       resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }),
-      runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_CLAUDE_*'] },
+      brainEnvironment: { base: 'allowlist', pass: ['FAKE_CLAUDE_*'] },
     });
     vi.stubEnv('FAKE_CLAUDE_VERSION', '2.1.335 (Claude Code)');
     try {
@@ -216,14 +216,14 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
 
   it('detect() reports authPresent:false when the fake `auth status --json` fails, without affecting present', async () => {
     const adapter = new ClaudeAdapter({
-      resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] },
+      resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }), brainEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] },
     });
     const original = process.env.FAKE_CLAUDE_AUTH_STATUS_FAIL;
     process.env.FAKE_CLAUDE_AUTH_STATUS_FAIL = '1';
     try {
       const result = await adapter.detect();
       expect(result.kind).toBe('available');
-      if (result.kind !== 'available') throw new Error('expected available runtime');
+      if (result.kind !== 'available') throw new Error('expected available brain');
       expect(result.authPresent).toBe(false);
     } finally {
       if (original === undefined) delete process.env.FAKE_CLAUDE_AUTH_STATUS_FAIL;
@@ -529,7 +529,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const target = { lane: 'harness', harnessId: 'claude', selection: { mode: 'byok', providerId: 'anthropic', modelId: 'opus' } } as const;
     const resources = await makeCtx({ ...process.env, ...(phase === 'startup' ? { FAKE_CLAUDE_CRASH_WITH_STDERR: echoed } : {}) });
     const failure = await startAdapter(adapter, { ...baseTask, target }, resources).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     const diagnostic = inspect(failure, { depth: null, showHidden: true });
     expect(diagnostic).toContain('fixture refused [redacted]');
     expect(diagnostic).not.toContain(key);
@@ -642,7 +642,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     try {
       await expect(startAdapter(adapter, { ...baseTask, serviceTier: 'fast' }, {
         ...resources, startTierOptions: { serviceTierFallback: 'default' },
-      })).rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', message: expect.stringContaining('different runtime selection') });
+      })).rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', message: expect.stringContaining('different brain selection') });
       expect(spawnFn).not.toHaveBeenCalled();
     } finally {
       await fs.rm(resources.workspaceDir, { recursive: true, force: true });
@@ -652,7 +652,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
   it('a task.offer carrying a known sessionRef resumes via the real --resume flag, matching session_id', async () => {
     const adapter = fakeClaudeAdapter();
     const ctx = await makeCtx({ ...process.env, FAKE_CLAUDE_SESSION_ID: 'resume-me-123' });
-    const task: RuntimeTaskInput = { ...baseTask, sessionRef: 'resume-me-123' };
+    const task: BrainTaskInput = { ...baseTask, sessionRef: 'resume-me-123' };
     const session = await startAdapter(adapter, task, ctx);
     openSessions.push(session);
     expect(session.sessionRef).toBe('resume-me-123');
@@ -665,14 +665,14 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
       FAKE_CLAUDE_SESSION_ID: 'resume-me-123', // what the --resume-target validation checks against (so the resume itself "succeeds")
       FAKE_CLAUDE_REPORTED_SESSION_ID: 'other-session-id',
     });
-    const task: RuntimeTaskInput = { ...baseTask, sessionRef: 'resume-me-123' };
+    const task: BrainTaskInput = { ...baseTask, sessionRef: 'resume-me-123' };
     let failure: unknown;
     try {
       await startAdapter(adapter, task, ctx);
     } catch (error) {
       failure = error;
     }
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ phase: 'start', retry: 'non-retryable' });
     expect(failure).toHaveProperty('message', 'claude --resume echoed a different session id than requested');
   });
@@ -681,7 +681,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const adapter = fakeClaudeAdapter();
     // FAKE_CLAUDE_SESSION_ID defaults to 'fake-claude-session-1' — this ref never matches it.
     const ctx = await makeCtx();
-    const task: RuntimeTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
+    const task: BrainTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
     await expect(startAdapter(adapter, task, ctx)).rejects.toThrow(/No conversation found with session ID/);
   });
 
@@ -694,7 +694,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     } catch (error) {
       failure = error;
     }
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ phase: 'start', retry: 'retryable' });
     expect(failure).toHaveProperty('message', expect.stringMatching(/simulated crash for stderr-capture test/));
   });
@@ -705,12 +705,12 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const adapter = fakeClaudeAdapter();
     const ctx = await makeCtx({ PATH: process.env.PATH, ANTHROPIC_API_KEY: key, FAKE_CLAUDE_CRASH_WITH_STDERR: stderr });
     const failure = await startAdapter(adapter, baseTask, ctx).then(() => undefined, (error: unknown) => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
-    expect(failure).toMatchObject({ phase: 'start', failure: { class: 'runtime_exited' },
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
+    expect(failure).toMatchObject({ phase: 'start', failure: { class: 'brain_exited' },
       message: expect.stringContaining('stderr echoes [redacted]'), cause: { message: expect.stringContaining('stderr echoes [redacted]') } });
     expect(String(failure)).not.toContain(key);
     expect(String((failure as Error).cause)).not.toContain(key);
-    const projection = projectRuntimeBoundaryFailure(failure, 'start');
+    const projection = projectBrainBoundaryFailure(failure, 'start');
     const wire = encodeEnvelope(createEnvelope('task.fail', { reason: projection.reason, retryable: projection.retryable },
       { taskId: '7c5b6b0e-7d0b-4d5f-9b0a-2b9f8b4f0c11' }));
     expect(wire).not.toContain(key);
@@ -740,8 +740,8 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
         return takeTurn(session);
       };
       const failure = await run().then(() => undefined, (error: unknown) => error);
-      expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
-      expect(failure).toMatchObject({ phase, failure: { class: 'runtime_exited' } });
+      expect(failure).toBeInstanceOf(BrainExecutionFailure);
+      expect(failure).toMatchObject({ phase, failure: { class: 'brain_exited' } });
       const cause = (failure as Error).cause as Error;
       expect(cause.message.includes(ending)).toBe(true);
       for (const message of [String(failure), cause.message, cause.stack ?? '']) {
@@ -754,27 +754,27 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     }
   });
 
-  it('redacts registered credentials from runtime stderr exposed on the error cause', async () => {
-    const key = '/synthetic/provider/runtime-credential';
+  it('redacts registered credentials from brain stderr exposed on the error cause', async () => {
+    const key = '/synthetic/provider/brain-credential';
     const ctx = await makeCtx({ PATH: process.env.PATH, ANTHROPIC_AUTH_TOKEN: key,
       FAKE_CLAUDE_FAILURES: JSON.stringify([{ exit: true, stderr: `run stderr echoes ${key}` }]) });
     const session = await startAdapter(fakeClaudeAdapter(), baseTask, ctx);
     openSessions.push(session);
     const failure = await takeTurn(session).then(() => undefined, (error: unknown) => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
-    expect(failure).toMatchObject({ phase: 'run', failure: { class: 'runtime_exited' },
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
+    expect(failure).toMatchObject({ phase: 'run', failure: { class: 'brain_exited' },
       cause: { message: expect.stringContaining('run stderr echoes [redacted]') } });
     expect(String(failure)).not.toContain(key);
     expect(String((failure as Error).cause)).not.toContain(key);
   });
 
-  it('redacts credentials through nested runtime causes', async () => {
+  it('redacts credentials through nested brain causes', async () => {
     const key = '/synthetic/provider/nested-credential';
     const cause = new Error(`outer ${key}`, { cause: new Error(`inner ${key}`) });
     let child!: ChildProcessWithoutNullStreams;
     const adapter = new ClaudeAdapter({
       resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }),
-      runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] },
+      brainEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] },
       spawnFn: ((...args: Parameters<SpawnFn>) => {
         child = realSpawn(...args) as ChildProcessWithoutNullStreams;
         return child;
@@ -786,7 +786,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
       openSessions.push(session);
       child.stdin.emit('error', cause);
       const failure = await takeTurn(session).then(() => undefined, (error: unknown) => error);
-      expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(failure).toBeInstanceOf(BrainExecutionFailure);
       expect(failure).toMatchObject({ phase: 'run', cause: { message: 'outer [redacted]', cause: { message: 'inner [redacted]' } } });
       for (let current: unknown = failure; current instanceof Error; current = current.cause) {
         expect(current.stack).not.toContain(key);
@@ -809,7 +809,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const rm = vi.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('fixture cleanup denial'));
 
     const failure = await session.close().catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(RuntimeDisposalFailure);
+    expect(failure).toBeInstanceOf(BrainDisposalFailure);
     expect(failure).toMatchObject({ stage: 'cleanup' });
     rm.mockRestore();
     await expect(session.close()).resolves.toBeUndefined();
@@ -867,7 +867,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
 
   it('prepares a valid blob-ref without fetching it; TaskRunner resolves its string after claim', async () => {
     const adapter = fakeClaudeAdapter();
-    const task: RuntimeTaskInput = {
+    const task: BrainTaskInput = {
       ...baseTask,
       instruction: { blobRef: { blobId: 'b1', contentHash: `sha256:${'0'.repeat(64)}`, size: 10, contentType: 'text/plain' } },
     };
@@ -954,7 +954,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
       await stream.dispose();
     }
   });
-  it('ACK does not synthesize terminal completion; a late real result remains a runtime fact', async () => {
+  it('ACK does not synthesize terminal completion; a late real result remains a brain fact', async () => {
     const ctx=await makeCtx();ctx.env={...ctx.env,FAKE_CLAUDE_HANG_AFTER_TOOL:'1',FAKE_CLAUDE_INTERRUPT_LATE_SUCCESS:'1',FAKE_CLAUDE_INTERRUPT_RESULT_DELAY_MS:'40'};
     const session=await startAdapter(fakeClaudeAdapter(),baseTask,ctx);openSessions.push(session);
     await session.interrupt();const events=await takeTurn(session);expect(events.at(-1)?.type).toBe('turn_end');expect(events.some(e=>e.type==='error')).toBe(false);
@@ -1008,7 +1008,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const lastEvent = events[events.length - 1] as { type: string; message?: string };
     expect(lastEvent.type).toBe('error');
     expect(lastEvent.message).toMatch(/missing\/invalid is_error flag/);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ phase: 'run', retry: 'non-retryable' });
   }, 5000);
 
@@ -1102,7 +1102,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     } finally { await stream.dispose(); }
   });
 
-  it('classifies an exit during the initial prompt receipt as runtime_exited (#1941)', async () => {
+  it('classifies an exit during the initial prompt receipt as brain_exited (#1941)', async () => {
     let child!: ChildProcessWithoutNullStreams;
     let written!: () => void;
     const writing = new Promise<void>(resolve => { written = resolve; });
@@ -1116,11 +1116,11 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     });
     const start = startAdapter(adapter, baseTask, await makeCtx());
     const failed = expect(start).rejects.toMatchObject({
-      phase: 'start', message: 'claude exited before yielding an authoritative session id: owned line process closed during write', failure: { class: 'runtime_exited' },
+      phase: 'start', message: 'claude exited before yielding an authoritative session id: owned line process closed during write', failure: { class: 'brain_exited' },
       cause: expect.objectContaining({ message: 'owned line process closed during write' }),
     });
     await writing;
-    child.kill(); // An exit outside owned disposal leaves the runtime_exited evidence intact.
+    child.kill(); // An exit outside owned disposal leaves the brain_exited evidence intact.
     await failed;
   });
 
@@ -1168,25 +1168,25 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const failedTurn = async () => takeTurn(session).then(() => undefined, (error: unknown) => error);
 
     const first = await failedTurn();
-    expect(first).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(first).toBeInstanceOf(BrainExecutionFailure);
     expect(first).toMatchObject({ message: 'claude reported terminal task failure', failure: { class: 'quota', resetsAt: new Date(resetsAt * 1000).toISOString() } });
 
     await session.followUp({ target: CLAUDE_TARGET, instruction: 'again' });
     const second = await failedTurn();
-    expect((second as RuntimeExecutionFailure).failure).toEqual({ class: 'model_unavailable' });
+    expect((second as BrainExecutionFailure).failure).toEqual({ class: 'model_unavailable' });
   });
 
-  it('marks a process exit before the result frame runtime_exited (#869)', async () => {
+  it('marks a process exit before the result frame brain_exited (#869)', async () => {
     const ctx = await makeCtx({ ...process.env, FAKE_CLAUDE_FAILURES: JSON.stringify([{ exit: true }]) });
     const session = await startAdapter(fakeClaudeAdapter(), baseTask, ctx);
     openSessions.push(session);
-    await expect(takeTurn(session)).rejects.toMatchObject({ failure: { class: 'runtime_exited' } });
+    await expect(takeTurn(session)).rejects.toMatchObject({ failure: { class: 'brain_exited' } });
   });
 
-  it('marks claude exiting before system/init on a --resume of a missing session runtime_exited (#869)', async () => {
-    const task: RuntimeTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
+  it('marks claude exiting before system/init on a --resume of a missing session brain_exited (#869)', async () => {
+    const task: BrainTaskInput = { ...baseTask, sessionRef: 'some-other-unknown-id' };
     await expect(startAdapter(fakeClaudeAdapter(), task, await makeCtx())).rejects.toMatchObject({
-      phase: 'start', message: expect.stringMatching(/No conversation found/), failure: { class: 'runtime_exited' },
+      phase: 'start', message: expect.stringMatching(/No conversation found/), failure: { class: 'brain_exited' },
     });
   });
 
@@ -1305,7 +1305,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     // unsupported (non-retryable) rather than a transient handler failure.
     await expect(session.steer('change course')).rejects.toBeInstanceOf(SteerUnsupportedError);
     await expect(session.steer('change course')).rejects.toThrow(/does not support mid-turn steering/);
-    await expect(session.steer('change course')).rejects.toMatchObject({ runtimeId: 'claude' });
+    await expect(session.steer('change course')).rejects.toMatchObject({ brainId: 'claude' });
   });
 
   it('records an unmapped top-level frame type once, and still processes the rest of the turn normally', async () => {
@@ -1476,7 +1476,7 @@ describe('ClaudeAdapter agentUserContext', () => {
     let filesAtRelease: string[] | undefined;
     const scratch = { ...owned, release: async () => { filesAtRelease ??= await fs.readdir(owned.sdkDir); await owned.release(); } };
     const failure = await startAdapter(adapter, baseTask, { ...await shape(ctx), scratch }).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ phase: 'start', retry: 'non-retryable' });
     expect((failure as Error).message).not.toContain(path.basename(ctx.workspaceDir));
     expect(spawned).toEqual([]);
@@ -1615,7 +1615,7 @@ describe('ClaudeAdapter agentSessionPersistence', () => {
 
       const neverSpawn = new ClaudeAdapter({
         resolveBin: () => ({ command: FIXTURE_PATH, source: 'path' }),
-        runtimeEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] },
+        brainEnvironment: { base: 'allowlist', allow: ['FAKE_CLAUDE_*'] },
         spawnFn: (() => { throw new Error('unexpected spawn'); }) as unknown as SpawnFn,
       });
       await expect(startAdapter(neverSpawn, baseTask, {
@@ -1623,7 +1623,7 @@ describe('ClaudeAdapter agentSessionPersistence', () => {
         scratch,
         skills: [{ id: 'deep-research', name: 'deep-research', description: 'Outside', dir: ctx.workspaceDir }],
       })).rejects.toMatchObject({
-        name: 'RuntimeExecutionFailure',
+        name: 'BrainExecutionFailure',
         phase: 'start',
         retry: 'non-retryable',
         message: 'Claude skill path must be inside execution scratch',

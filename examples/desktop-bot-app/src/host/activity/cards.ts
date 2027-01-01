@@ -224,7 +224,7 @@ export function todoProgress(timeline: TaskTimelineSnapshot | readonly TimelineI
 /** A tool that a running agent asked for. */
 export interface AskedTool {
   readonly approvalId: string;
-  /** Absent when the runtime says nothing about it. */
+  /** Absent when the brain says nothing about it. */
   readonly summary?: string;
   /** What the owner said here, or `null` while he is asked. */
   readonly answer: { readonly decision: 'approve' | 'reject'; readonly at: number } | null;

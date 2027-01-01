@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/runtime';
+import type { AgentEvent } from '@byok-sdk/brain';
 
 type ToolUse = Extract<AgentEvent, { type: 'tool_use' }>;
 

@@ -34,7 +34,7 @@ export interface HostOfferContext {
   /** Agent identity for a pre-claim `task.decline` send. */
   agentRef?: unknown;
   /** #1103 typed cause for the next pre-claim `task.decline` send. */
-  runtimeUnavailable?: unknown;
+  brainUnavailable?: unknown;
   /** Structured decline code for the next pre-claim `task.decline` send. */
   declineCode?: TaskDeclineCode;
   /** True for strict pre-claim declines (capabilities / sealed unopenable). */
@@ -373,9 +373,9 @@ export class TaskRunnerHost {
     if (context !== undefined) context.agentRef = agentRef;
   }
 
-  setRuntimeUnavailable(taskId: string, runtimeUnavailable: unknown): void {
+  setBrainUnavailable(taskId: string, brainUnavailable: unknown): void {
     const context = this.offers.get(taskId);
-    if (context !== undefined) context.runtimeUnavailable = runtimeUnavailable;
+    if (context !== undefined) context.brainUnavailable = brainUnavailable;
   }
 
   setDeclineCode(taskId: string, code: TaskDeclineCode | undefined): void {

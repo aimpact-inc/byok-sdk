@@ -59,7 +59,7 @@ async function fixture(serverUrl: string, macosKeychainPath?: string): Promise<{
     serverUrl,
     agentHome: testAgentHomeConfig(),
     storeDir,
-    runtimeAllowlist: ['claude'],
+    brainAllowlist: ['claude'],
     ...(macosKeychainPath === undefined ? {} : { deviceCredentials: { macosKeychainPath } }),
   }));
   return { home, storeDir, configPath };
@@ -84,7 +84,7 @@ interface ChildReport {
   ready: true;
   environment: { source: string; shell?: string };
   detected: string[];
-  runtimes: Array<{ id: string; outcome: string }>;
+  brains: Array<{ id: string; outcome: string }>;
   byokNames: string[];
   pathHasFakeBin: boolean;
 }
@@ -124,11 +124,11 @@ describe.runIf(supportedShell)('service login-shell environment, end to end (iss
     expect(report.environment).toMatchObject({ source: 'login-shell', shell: path.basename(passwdShell!) });
     expect(report.pathHasFakeBin).toBe(true);
     expect(report.detected).toEqual(['claude']);
-    expect(report.runtimes).toMatchObject([{ id: 'claude', outcome: 'available' }]);
+    expect(report.brains).toMatchObject([{ id: 'claude', outcome: 'available' }]);
     expect(report.byokNames).toEqual(['BYOK_TEST_ENV_MARKER']);
     const hello = await server.waitFor((envelope) => envelope.type === 'conn.hello');
     if (hello.type !== 'conn.hello') throw new Error('expected hello');
-    expect(hello.payload.harnesses.map(runtime => runtime.id)).toEqual(['claude']);
+    expect(hello.payload.harnesses.map(brain => brain.id)).toEqual(['claude']);
     expect(await stop(child)).toBe(0);
   }, 60_000);
 
@@ -141,10 +141,10 @@ describe.runIf(supportedShell)('service login-shell environment, end to end (iss
     expect(report.environment).toMatchObject({ source: 'login-shell', shell: path.basename(passwdShell!) });
     expect(report.pathHasFakeBin).toBe(false);
     expect(report.detected).toEqual(['claude']);
-    expect(report.runtimes).toMatchObject([{ id: 'claude', outcome: 'available' }]);
+    expect(report.brains).toMatchObject([{ id: 'claude', outcome: 'available' }]);
     const hello = await server.waitFor((envelope) => envelope.type === 'conn.hello');
     if (hello.type !== 'conn.hello') throw new Error('expected hello');
-    expect(hello.payload.harnesses.map(runtime => runtime.id)).toEqual(['claude']);
+    expect(hello.payload.harnesses.map(brain => brain.id)).toEqual(['claude']);
     expect(await stop(child)).toBe(0);
   }, 60_000);
 

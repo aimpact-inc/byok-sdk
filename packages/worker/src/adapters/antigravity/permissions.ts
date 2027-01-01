@@ -17,7 +17,7 @@ export function isInside(root: string, target: string): boolean {
 /**
  * The answer when agy asks. A `cancelled` answer means the client cancelled
  * the turn, so every answer here is an explicit option. A writer runs in all
- * mode, as on other runtimes. Decline reported reader writes to the home
+ * mode, as on other brains. Decline reported reader writes to the home
  * outside its run directory. agy 1.6.1 asks for no `write_file` below the home,
  * so the terminal audit is what covers memory changes.
  */

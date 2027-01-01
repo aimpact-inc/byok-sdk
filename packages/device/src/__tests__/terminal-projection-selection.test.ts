@@ -14,8 +14,8 @@ import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { RESULT_NOT_SUBMITTED_REASON_PREFIX } from '../daemon/task-runner/result-reason-prefixes';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { AgentEgressController } from '../daemon/agent-egress-controller';
@@ -52,7 +52,7 @@ const AGENT_REF = { agentId: 'review-agent', profileRevision: '7' } as const;
 async function harness(overrides: Partial<TaskRunnerDeps> = {}) {
   const sent: Envelope[] = [];
   const hostStorageRoot = await temporary('byok-result-home-');
-  const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+  const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
     steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
   });
   const preflight = vi.fn<NonNullable<TaskRunnerDeps['agentResultMcpPreflight']>>(async () => {});
@@ -82,7 +82,7 @@ async function offerResult(runner: TaskRunner, taskId: string, terminalProjectio
   }, { taskId, seq: 1 }));
 }
 
-function resultToken(adapter: StubRuntimeAdapter, index = 0): string {
+function resultToken(adapter: StubBrainAdapter, index = 0): string {
   const token = reservedMcpToken(adapter.startCalls[index]?.ctx.mcpServers?.byokagentresult);
   if (token === undefined) throw new Error('result helper was not injected');
   return token;
@@ -173,7 +173,7 @@ describe('submit_result: admission (R6, R8)', () => {
 });
 
 describe('submit_result: unknown SDK outcome contract (ADR-057 D5)', () => {
-  it.each(['bot-turn-outcome.v3', 'bot-turn-outcome.v5'])('declines %s before claim, with no runtime start', async (contract) => {
+  it.each(['bot-turn-outcome.v3', 'bot-turn-outcome.v5'])('declines %s before claim, with no brain start', async (contract) => {
     const { adapter, runner, sent } = await harness();
     const schema = composeBotTurnOutcomeSchema({ ask_user: botTurnOutcomeFragments.askUser() });
     await offerResult(runner, 'unknown-contract-task', { mode: 'result-document', contract, schema });
@@ -269,11 +269,11 @@ describe('submit_result: stage, ack and turn_end', () => {
     noDocumentAnywhere(sent);
   });
 
-  it('a runtime failure after staging reports task.fail with no document and leaves no result file on disk', async () => {
+  it('a brain failure after staging reports task.fail with no document and leaves no result file on disk', async () => {
     const { adapter, runner, sent, hostStorageRoot } = await harness();
     await offerResult(runner, 'failed-task');
     await runner.submitAgentResult({ contextToken: resultToken(adapter), outcome: { verdict: 'pass', score: 3 } });
-    adapter.sessions[0]!.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'runtime exited' }));
+    adapter.sessions[0]!.fail(new BrainExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'brain exited' }));
     expect((await waitForTerminal(sent, 'failed-task')).type).toBe('task.fail');
     noDocumentAnywhere(sent);
     expect(await resultsDirEntries(hostStorageRoot)).toEqual([]);
@@ -291,11 +291,11 @@ describe('submit_result: stage, ack and turn_end', () => {
   });
 });
 
-describe('submit_result: one document shape for every runtime lane', () => {
+describe('submit_result: one document shape for every brain lane', () => {
   // Durable Pi gets the same reserved helper (pi-durable-host registers every
   // reserved server's tools as bare durable tools) and the same daemon
   // resolution, so the document is the staged canonical outcome either way.
-  it('durable Pi and a CLI runtime produce the identical task.complete document', async () => {
+  it('durable Pi and a CLI brain produce the identical task.complete document', async () => {
     const documents: unknown[] = [];
     for (const durableLane of [false, true]) {
       const { adapter, runner, sent } = await harness();

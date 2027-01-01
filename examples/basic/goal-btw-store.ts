@@ -1,6 +1,6 @@
 // Copy-and-own Host reference. This is not an SDK storage adapter or public API.
 // Select a separate Host database explicitly; never point it at an Agent home
-// or the daemon's SDK store. Acceptance uses SQLite and stub runtimes only.
+// or the daemon's SDK store. Acceptance uses SQLite and stub brains only.
 import { DatabaseSync } from 'node:sqlite';
 import {
   SQLITE_USER_OBJECT,

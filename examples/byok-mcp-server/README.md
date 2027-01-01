@@ -62,7 +62,7 @@ export function composeMcp(host: EmbeddedHost, origin: string, sdkOrigin: string
 ## Keys
 
 Only code of your Host calls `ledger.issueKey`. It takes a label, scopes, device IDs,
-runtimes, an optional AgentRef and optional limits, and returns `{ token, key }` once.
+brains, an optional AgentRef and optional limits, and returns `{ token, key }` once.
 Put the token in the credential field of the Bot, and do not log it. The store has only
 a salted digest of its 256-bit secret, which is compared in constant time.
 
@@ -123,12 +123,12 @@ in the state `Queued`, also when the key may have more open tasks.
 
 | Tool | Scope | Input | Result |
 | --- | --- | --- | --- |
-| `byok_whoami` | any key | `{}` | Key ID, label, scopes, runtimes, devices, limits and use |
-| `byok_runtimes` | `tasks.read` | `{}` | For each device: the runtimes of the key, `installed` (`null` when the device is away), version |
-| `byok_task_submit` | `tasks.dispatch` | `{ runtime, instruction, toolsets?, clientRequestId? }` | `{ taskId, state, deduplicated }` |
+| `byok_whoami` | any key | `{}` | Key ID, label, scopes, brains, devices, limits and use |
+| `byok_brains` | `tasks.read` | `{}` | For each device: the brains of the key, `installed` (`null` when the device is away), version |
+| `byok_task_submit` | `tasks.dispatch` | `{ brain, instruction, toolsets?, clientRequestId? }` | `{ taskId, state, deduplicated }` |
 | `byok_task_status` | `tasks.read` | `{ taskId, waitSeconds? }` (0–50) | `{ taskId, state, finalMessage?, document?, artifacts, reason?, code?, retryable? }` |
 | `byok_task_cancel` | `tasks.cancel` | `{ taskId, reason? }` | `{ taskId, state }` |
-| `byok_task_list` | `tasks.read` | `{ cursor?, limit? (1–50, default 20), state? }` | `{ tasks: [{ taskId, runtime, createdAt, state }], nextCursor? }` |
+| `byok_task_list` | `tasks.read` | `{ cursor?, limit? (1–50, default 20), state? }` | `{ tasks: [{ taskId, brain, createdAt, state }], nextCursor? }` |
 | `byok_artifact_url` | `artifacts.read` | `{ taskId, index }` | `{ taskId, index, url, contentType, size }` |
 
 A refusal is a result with `isError: true` and the JSON text `{ code, message, retryAfterSeconds? }`.
@@ -136,7 +136,7 @@ A refusal is a result with `isError: true` and the JSON text `{ code, message, r
 - **States.** `Queued`, `Waiting`, `Offered`, `Running` and `Stopping` are open.
   `Complete`, `Failed`, `Cancelled` and `Expired` are the end. A task that no device
   took within 24 hours expires.
-- **Device.** Submit takes the first device of the key that reports the runtime now, then
+- **Device.** Submit takes the first device of the key that reports the brain now, then
   one that is offline (the task waits for it), then one that is online without it. With no
   paired device, or a device that cannot take the task, the answer is `unavailable`.
 - **One try.** A failed task is not repeated. The Bot reads the reason and decides.
@@ -155,8 +155,8 @@ state, but no message, document or artifact.
 
 | Tool | Scope | Input | Result |
 | --- | --- | --- | --- |
-| `byok_routine_create` | `routines.write` | `{ localId, schedule, task: { runtime, instruction, toolsets?, resultSchema? } }` | `{ routineId, lifecycle, nextAt, deduplicated }` |
-| `byok_routine_list` | `routines.read` | `{ cursor?, limit? (1–50, default 20) }` | `{ routines: [{ routineId, localId, createdAt, lifecycle, nextAt, schedule, runtime, lastOccurrence? }], nextCursor? }` |
+| `byok_routine_create` | `routines.write` | `{ localId, schedule, task: { brain, instruction, toolsets?, resultSchema? } }` | `{ routineId, lifecycle, nextAt, deduplicated }` |
+| `byok_routine_list` | `routines.read` | `{ cursor?, limit? (1–50, default 20) }` | `{ routines: [{ routineId, localId, createdAt, lifecycle, nextAt, schedule, brain, lastOccurrence? }], nextCursor? }` |
 | `byok_routine_cancel` | `routines.write` | `{ routineId }` | `{ routineId, state: "completed" }` |
 
 `schedule` is `{ minute, hour, tz }` with an optional `daysOfWeek`, or `dayOfMonth` with an
@@ -195,7 +195,7 @@ late repeat still finds its task.
 `ledger.test.ts` and `recovery.test.ts` need only a SQLite file. `recovery.test.ts` stops
 the process just before and just after each commit, opens the file again, and checks that
 nothing is lost and nothing happens twice. The other tests use the standard MCP client over
-a loopback port, with the real daemon and a scripted runtime, or with the device simulator
+a loopback port, with the real daemon and a scripted brain, or with the device simulator
 of `@byok-sdk/testkit`. No test needs a model or an account.
 
 ```sh

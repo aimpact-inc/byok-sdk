@@ -18,12 +18,12 @@ import { MAX_SECRET_BYTES } from '@byok-sdk/platform';
 import {
   GRANTABLE_MCP_SERVER_NAME,
   MCP_MAX_FRAME_BYTES,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   McpStdioClient,
   compareCodeUnits,
   qualifiedMcpToolName,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import type { ToolsetId } from '@byok-sdk/wire';
 import {
   Client,

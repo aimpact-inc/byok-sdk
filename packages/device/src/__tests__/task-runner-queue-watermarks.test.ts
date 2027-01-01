@@ -6,7 +6,7 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -30,7 +30,7 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
 ): Promise<{ runner: TaskRunner; approvalRegistry: ApprovalRegistry }> {
   const approvalRegistry = new ApprovalRegistry();
@@ -58,13 +58,13 @@ async function offerAndActivate(runner: TaskRunner, taskId: string): Promise<voi
 
 describe('TaskRunner.getQueueWatermarks', () => {
   it('is empty when there are no active tasks', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { runner } = await makeRunner(adapter, []);
     expect(runner.getQueueWatermarks()).toEqual([]);
   });
 
   it('starts at zero for a freshly-activated task with no progress and no pending approvals', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { runner } = await makeRunner(adapter, []);
     const taskId = 'task-fresh-1';
     await offerAndActivate(runner, taskId);
@@ -73,7 +73,7 @@ describe('TaskRunner.getQueueWatermarks', () => {
   });
 
   it('progressBatcherPending reflects events buffered but not yet flushed as task.progress', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { runner } = await makeRunner(adapter, []);
     const taskId = 'task-progress-1';
     await offerAndActivate(runner, taskId);
@@ -91,7 +91,7 @@ describe('TaskRunner.getQueueWatermarks', () => {
   });
 
   it('pendingApprovals counts the one dispatched approval plus anything queued behind it, and drops back down as each resolves', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-approvals-1';
@@ -120,7 +120,7 @@ describe('TaskRunner.getQueueWatermarks', () => {
   });
 
   it('drops the task entirely once it finishes', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { runner } = await makeRunner(adapter, []);
     const taskId = 'task-finish-1';
     await offerAndActivate(runner, taskId);

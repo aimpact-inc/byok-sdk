@@ -261,7 +261,7 @@ function signalCode(error: unknown): string {
 /**
  * Signal each of `entries` that `table` (read just before) shows still
  * running, the same process (same start time), and the process group each
- * belongs to now: the runtime's own, or one a descendant made, which can hold
+ * belongs to now: the brain's own, or one a descendant made, which can hold
  * processes started since the entries were read. Never the host, nor its group,
  * nor a group `mayKillGroup` holds back. Says what was actually sent.
  */

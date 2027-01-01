@@ -1,11 +1,11 @@
-import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
+import { testBrainEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
 import * as childProcess from 'node:child_process';
 import { once } from 'node:events';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { probeRuntimeVersion } from '@byok-sdk/worker/internal';
+import { probeBrainVersion } from '@byok-sdk/worker/internal';
 import {
   classifyDetectError,
   runDetectCommand,
@@ -13,21 +13,21 @@ import {
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import { probeRuntimes } from '../diagnostics/runtime-probe';
-import { runRuntimesCommand } from '../bin/commands/runtimes';
+import { probeBrains } from '../diagnostics/runtime-probe';
+import { runBrainsCommand } from '../bin/commands/runtimes';
 import { runStatusCommand } from '../bin/commands/status';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { collectDiagnostics } from '../diagnostics/diagnostics';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
-import { projectRuntimeObservation } from '@byok-sdk/runtime';
-import { observeAdmissionDetection, validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
+import { projectBrainObservation } from '@byok-sdk/brain';
+import { observeAdmissionDetection, validateBrainDetectResult } from '@byok-sdk/brain/internal';
 import type {
-  RuntimeDetectResult,
-} from '@byok-sdk/runtime/internal';
+  BrainDetectResult,
+} from '@byok-sdk/brain/internal';
 import type { DaemonConfig } from '@byok-sdk/device/internal';
-import { runtimeFromAdapter } from './fixtures/test-device';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { brainFromAdapter } from './fixtures/test-device';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof childProcess>();
@@ -58,7 +58,7 @@ function controlledVersionProbe(command: string) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const exec = vi.mocked(childProcess.execFile);
   exec.mockClear();
-  const result = probeRuntimeVersion(command, 1_000, testRuntimeEnv());
+  const result = probeBrainVersion(command, 1_000, testBrainEnv());
   const child: childProcess.ChildProcess = exec.mock.results[0]!.value;
   children.push(child);
   return { child, result };
@@ -76,7 +76,7 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-describe('runtime probe evidence', () => {
+describe('brain probe evidence', () => {
   it.each([
     ['ENOENT', 'not-found'], ['EACCES', 'not-executable'], ['EPERM', 'not-executable'],
     ['ENOEXEC', 'not-executable'], [17, 'probe-failed'], ['UNKNOWN', 'probe-failed'],
@@ -202,7 +202,7 @@ else if (arg === 'login') console.log('Logged in using ChatGPT');`);
 });
 
 describe.skipIf(process.platform === 'win32')('runDetectCommand', () => {
-  const env = testRuntimeEnv();
+  const env = testBrainEnv();
 
   it('keeps the streams of a non-zero exit and reports a clean exit as ok', async () => {
     const command = await executable("console.log(JSON.stringify({ loggedIn: process.argv[2] === 'in' })); process.exit(process.argv[2] === 'in' ? 0 : 1);");
@@ -300,36 +300,36 @@ describe.skipIf(process.platform === 'win32')('observeAdmissionDetection (#2468)
   });
 });
 
-describe('one runtime detection authoring contract', () => {
+describe('one brain detection authoring contract', () => {
   it.each([
     { present: true }, { kind: 'available', present: true }, { kind: 'invented' },
     { kind: 'timeout', version: secret }, { kind: 'probe-failed', message: secret },
     { kind: 'available', version: 123 }, { kind: 'available', authPresent: 'yes' }, null, [],
   ])('rejects malformed or mixed results without translating them: %j', async (value) => {
-    expect(() => validateRuntimeDetectResult(value)).toThrow('invalid runtime detection result');
-    const adapter = new StubRuntimeAdapter('test', value as RuntimeDetectResult);
-    const [result] = await probeRuntimes([runtimeFromAdapter(adapter)]);
+    expect(() => validateBrainDetectResult(value)).toThrow('invalid brain detection result');
+    const adapter = new StubBrainAdapter('test', value as BrainDetectResult);
+    const [result] = await probeBrains([brainFromAdapter(adapter)]);
     expect(result).toMatchObject({ present: false, outcome: 'probe-failed' });
     expect(JSON.stringify(result)).not.toContain(secret);
   });
 
   it('projects each outcome and bounds custom-adapter silence without fabricating presence', async () => {
-    const adapters = kinds.map((kind) => new StubRuntimeAdapter(kind, { kind }));
-    const throwing = new StubRuntimeAdapter('throwing');
+    const adapters = kinds.map((kind) => new StubBrainAdapter(kind, { kind }));
+    const throwing = new StubBrainAdapter('throwing');
     throwing.detect = async () => { throw new Error(secret); };
-    const silent = new StubRuntimeAdapter('silent');
-    silent.detect = () => new Promise<RuntimeDetectResult>(() => {});
-    const results = await probeRuntimes([...adapters, throwing, silent].map(runtimeFromAdapter), { timeoutMs: 20 });
+    const silent = new StubBrainAdapter('silent');
+    silent.detect = () => new Promise<BrainDetectResult>(() => {});
+    const results = await probeBrains([...adapters, throwing, silent].map(brainFromAdapter), { timeoutMs: 20 });
     expect(results.map(({ outcome }) => outcome)).toEqual([...kinds, 'probe-failed', 'timeout']);
     expect(results.map(({ present }) => present)).toEqual([true, false, false, false, false, false, false]);
     expect(JSON.stringify(results)).not.toContain(secret);
   });
 
   it('validates the version verdict as the one policy authority', () => {
-    expect(validateRuntimeDetectResult({
+    expect(validateBrainDetectResult({
       kind: 'available', version: '2.0.0', versionVerdict: { state: 'allow', minimumVersion: '1.0.0' },
     })).toEqual({ kind: 'available', version: '2.0.0', versionVerdict: { state: 'allow', minimumVersion: '1.0.0' } });
-    expect(validateRuntimeDetectResult({
+    expect(validateBrainDetectResult({
       kind: 'available', version: '2.0.0',
       versionVerdict: { state: 'block', minimumVersion: '1.0.0', matched: '2.0.0' },
     })).toEqual(expect.objectContaining({ versionVerdict: { state: 'block', minimumVersion: '1.0.0', matched: '2.0.0' } }));
@@ -340,46 +340,46 @@ describe('one runtime detection authoring contract', () => {
       { kind: 'available', versionVerdict: { state: 'warn', minimumVersion: '1.0.0' } },
       { kind: 'available', versionVerdict: { state: 'invented', minimumVersion: '1.0.0' } },
     ]) {
-      expect(() => validateRuntimeDetectResult(value)).toThrow('invalid runtime detection result');
+      expect(() => validateBrainDetectResult(value)).toThrow('invalid brain detection result');
     }
   });
 
   it('copies the validated result so later custom-adapter mutation cannot change the observation', () => {
     const value = { kind: 'available' as const, version: 'one' };
-    const result = validateRuntimeDetectResult(value);
+    const result = validateBrainDetectResult(value);
     value.version = 'two';
     expect(result).toEqual({ kind: 'available', version: 'one' });
     expect(Object.isFrozen(result)).toBe(true);
   });
 });
 
-it('carries failure outcomes through runtimes/status and doctor JSON/text without private diagnostics', async () => {
+it('carries failure outcomes through brains/status and doctor JSON/text without private diagnostics', async () => {
   const dir = await directory();
   const config: DaemonConfig = {
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Probe', productId: 'probe-product',
     serverUrl: 'http://example.invalid', storeDir: dir,
   };
-  const adapters = kinds.map((kind) => new StubRuntimeAdapter(kind, { kind }));
+  const adapters = kinds.map((kind) => new StubBrainAdapter(kind, { kind }));
   const connectControl = async () => ({ ok: false as const, reason: 'offline' });
   const lines: string[] = [];
   const log = (line: string) => { lines.push(line); };
-  await runRuntimesCommand(config, { runtimes: adapters.map(runtimeFromAdapter), log });
-  await appendAuditRecord(dir, createDaemonRecordProjector().project({ kind: 'runtimes-detected', ts: '2026-10-14T00:00:00.000Z', runtimes: await Promise.all(adapters.map(async adapter => projectRuntimeObservation(adapter.descriptor, await adapter.detect()))) })[0]!);
+  await runBrainsCommand(config, { brains: adapters.map(brainFromAdapter), log });
+  await appendAuditRecord(dir, createDaemonRecordProjector().project({ kind: 'brains-detected', ts: '2026-10-14T00:00:00.000Z', brains: await Promise.all(adapters.map(async adapter => projectBrainObservation(adapter.descriptor, await adapter.detect()))) })[0]!);
   await runStatusCommand(config, { log, connectControl });
   for (const kind of kinds.filter((kind) => kind !== 'available')) {
     expect(lines).toContain(`${kind}: ${kind}`);
-    expect(lines.find((line) => line.startsWith('runtimes:'))).toContain(`${kind}=${kind}`);
+    expect(lines.find((line) => line.startsWith('brains:'))).toContain(`${kind}=${kind}`);
   }
-  const snapshot = await collectDiagnostics(config, dir, { runtimes: adapters.map(runtimeFromAdapter), connectControl });
-  expect(snapshot.runtimes.map(({ outcome }) => outcome)).toEqual(kinds);
-  expect(snapshot.runtimes.map(({ present }) => present)).toEqual([true, false, false, false, false]);
-  const check = snapshot.checks.find(({ id }) => id === 'runtimes');
+  const snapshot = await collectDiagnostics(config, dir, { brains: adapters.map(brainFromAdapter), connectControl });
+  expect(snapshot.brains.map(({ outcome }) => outcome)).toEqual(kinds);
+  expect(snapshot.brains.map(({ present }) => present)).toEqual([true, false, false, false, false]);
+  const check = snapshot.checks.find(({ id }) => id === 'brains');
   expect(check?.status).toBe('pass');
   expect(check?.summary).toBe('local-shell: 1/5 present; not-found=1 not-executable=1 timeout=1 probe-failed=1');
-  await runDoctorCommand(config, { runtimes: adapters.map(runtimeFromAdapter), connectControl, log });
+  await runDoctorCommand(config, { brains: adapters.map(brainFromAdapter), connectControl, log });
   expect(lines.some((line) => line.includes(check!.summary))).toBe(true);
   const json: string[] = [];
-  await runDoctorCommand(config, { runtimes: adapters.map(runtimeFromAdapter), connectControl, json: true, log: (line) => { json.push(line); } });
-  expect(JSON.parse(json[0]!).diagnostics.runtimes.map((runtime: { outcome: string }) => runtime.outcome)).toEqual(kinds);
+  await runDoctorCommand(config, { brains: adapters.map(brainFromAdapter), connectControl, json: true, log: (line) => { json.push(line); } });
+  expect(JSON.parse(json[0]!).diagnostics.brains.map((brain: { outcome: string }) => brain.outcome)).toEqual(kinds);
   expect(json.join('')).not.toContain(secret);
 });

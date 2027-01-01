@@ -1,5 +1,5 @@
 export const DURABLE_MAX_RESPAWNS = 2;
-import type { DurableLifecycle } from '@byok-sdk/runtime';
+import type { DurableLifecycle } from '@byok-sdk/brain';
 /** Parent authority: replica claims can never grant recovery or clear unsafe work. */
 export class DurableRecovery {
   private readonly inflight = new Set<string>();

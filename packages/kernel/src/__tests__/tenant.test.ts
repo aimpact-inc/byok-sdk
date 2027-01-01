@@ -1,7 +1,7 @@
 /**
  * The mint point (§12.6.2 layer 1).
  *
- * The branding is compile-time only, so the runtime half of the guarantee is
+ * The branding is compile-time only, so the brain half of the guarantee is
  * entirely in `tenantId()`: if it accepts a value the control plane would not
  * recognize as an id, the type system's promise is hollow.
  */

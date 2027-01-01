@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     const { dbPath } = JSON.parse(raw!) as { dbPath: string };
     const store = new SqliteProviderProfileStore({ path: dbPath });
     const lock = await store.acquireConfigurationLock();
-    // Keep the lock strongly reachable: a runtime may collect (and finalize)
+    // Keep the lock strongly reachable: a brain may collect (and finalize)
     // an unreachable SQLite connection, which would drop the lock early.
     (globalThis as { heldConfigurationLock?: unknown }).heldConfigurationLock = lock;
     process.stdout.write('locked\n');

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { attemptPhase, conclusionOf, now, submitAgentRun, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -36,7 +36,7 @@ describe('a task.cancel sent while the daemon is not polling is delivered when p
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },

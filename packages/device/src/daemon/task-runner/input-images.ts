@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type InputImageBlobRef } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
-import type { RuntimeInputImage } from '@byok-sdk/runtime';
+import type { BrainInputImage } from '@byok-sdk/brain';
 import { BlobIntegrityError, type BlobClient } from '../blob-client.js';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 
@@ -11,8 +11,8 @@ const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif',
 
 export async function materializeInputImages(
   images: readonly InputImageBlobRef[], blobClient: Pick<BlobClient, 'downloadBlob'>, scratch: ExecutionScratch, signal: AbortSignal,
-): Promise<readonly RuntimeInputImage[]> {
-  const files: RuntimeInputImage[] = [];
+): Promise<readonly BrainInputImage[]> {
+  const files: BrainInputImage[] = [];
   // Codex can read a file after acknowledging input. Keep it for the execution.
   for (const { blob, mediaType } of images) {
     signal.throwIfAborted();

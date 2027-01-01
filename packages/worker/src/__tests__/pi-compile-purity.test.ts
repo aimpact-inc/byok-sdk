@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createPiInputPreparationCompiler,
-  resolvePinnedPiRuntimeIdentity,
+  resolvePinnedPiBrainIdentity,
 } from '../adapters/pi/input-preparation';
-import { preparedCompileRequest } from '../../../runtime/src/__tests__/fixtures/prepared-compile-snapshot';
+import { preparedCompileRequest } from '../../../brain/src/__tests__/fixtures/prepared-compile-snapshot';
 
 /**
  * CALL-TIME purity of the prepared compile, measured where it can actually be
@@ -119,7 +119,7 @@ interface ProbeEvent {
   readonly api: string;
   readonly detail: string;
   readonly origin: string;
-  readonly source: 'official' | 'sdk' | 'dependency' | 'runtime' | 'other';
+  readonly source: 'official' | 'sdk' | 'dependency' | 'brain' | 'other';
   readonly count: number;
 }
 
@@ -128,7 +128,7 @@ interface ProbeEnvEvent {
   readonly key: string;
   readonly via: string;
   readonly origin: string;
-  readonly source: 'official' | 'sdk' | 'dependency' | 'runtime' | 'other';
+  readonly source: 'official' | 'sdk' | 'dependency' | 'brain' | 'other';
   readonly count: number;
 }
 
@@ -136,7 +136,7 @@ interface ProbeNondeterminismEvent {
   readonly phase: string;
   readonly api: string;
   readonly origin: string;
-  readonly source: 'official' | 'sdk' | 'dependency' | 'runtime' | 'other';
+  readonly source: 'official' | 'sdk' | 'dependency' | 'brain' | 'other';
   readonly count: number;
 }
 
@@ -191,7 +191,7 @@ interface ProbeRun {
 const temporaryRoots: string[] = [];
 
 /**
- * The baseline environment: nothing set that the runtime could take as an
+ * The baseline environment: nothing set that the brain could take as an
  * override, but `HOME` still points at a throwaway directory full of canaries,
  * so "the compile read nothing under the home directory" is a measured fact
  * rather than a fact about the developer's machine.
@@ -207,7 +207,7 @@ function baselineEnvironment(root: string, canaryValue: string): NodeJS.ProcessE
 /**
  * One poisoned ambient environment.
  *
- * Every variable that could steer the runtime's own discovery is pointed at a
+ * Every variable that could steer the brain's own discovery is pointed at a
  * throwaway directory that really exists and really holds canary content:
  * `HOME`/`USERPROFILE` and the XDG pair for home discovery, `PI_PACKAGE_DIR`
  * for `getPackageDir()`, `PI_CODING_AGENT_DIR` (`config.js:406`, the agent-dir
@@ -229,7 +229,7 @@ function ambientEnvironment(
     XDG_DATA_HOME: path.join(home, '.local', 'share'),
     PI_PACKAGE_DIR: path.join(root, 'pi-package'),
     PI_CODING_AGENT_DIR: path.join(home, '.pi', 'agent'),
-    // `long` and `short` are the two values the runtime's cache-retention setting
+    // `long` and `short` are the two values the brain's cache-retention setting
     // actually discriminates on, one in each poisoned run. A value it cannot
     // parse would be inert and would poison nothing. Independence is still
     // established by the zero-env-read assertion rather than by the pair being
@@ -331,13 +331,13 @@ async function runProbe(
 const officialEvents = (phase: ProbePhase): ProbeEvent[] => phase.events.filter((event) => event.source === 'official');
 const officialEnvReads = (phase: ProbePhase): ProbeEnvEvent[] =>
   phase.envReads.filter((event) => event.source === 'official');
-/** Events of every class that is not the runtime's own loader traffic. */
-const nonRuntimeEvents = (phase: ProbePhase): ProbeEvent[] => phase.events.filter((event) => event.source !== 'runtime');
+/** Events of every class that is not the brain's own loader traffic. */
+const nonBrainEvents = (phase: ProbePhase): ProbeEvent[] => phase.events.filter((event) => event.source !== 'brain');
 
 /**
  * Everything reported for a phase, in the shape the assertions compare.
  *
- * Every environment read falsifies, whatever its stack origin. The `runtime`
+ * Every environment read falsifies, whatever its stack origin. The `brain`
  * class is a statement about which FRAME made the call, not about whether the
  * value can reach D: the ESM loader reading `NODE_V8_COVERAGE` while loading a
  * module the compile pulled in is still an ambient value entering the compile
@@ -418,7 +418,7 @@ const nondeterminismOffAllowlist = (phase: ProbePhase): unknown[] =>
  * all three call forms, every `child_process`, `net`, `http`, `https`,
  * `http2`, `dns`, `tls`, `dgram` and `worker_threads` entry, `os.homedir`,
  * `process.cwd` and both egress globals install successfully. An absent entry
- * from any of those families would be a hole in the gate, not a runtime fact,
+ * from any of those families would be a hole in the gate, not a brain fact,
  * and this equality is what turns it into a failure.
  */
 const EXPECTED_ABSENT_MONITORS = [
@@ -533,7 +533,7 @@ describe('B-P2 native composition: call-time purity, measured in an isolated chi
     // honest: the body it produced and the body `adapters/pi/input-preparation.ts`
     // produces from the SHARED fixture are the same bytes, so a drift between
     // the two makes this fail rather than quietly moving what is measured.
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const compiled = await compiler.compile(preparedCompileRequest());
 
     expect(clean.report.failure).toBeNull();
@@ -638,7 +638,7 @@ describe('B-P2 native composition: call-time purity, measured in an isolated chi
     // official lane never loads. So the allowlist is empty, and the probe ran
     // with every home, agent, config and credential location pointed at
     // canaries.
-    expect(nonRuntimeEvents(load).map((event) => ({ api: event.api, origin: event.origin }))).toEqual([]);
+    expect(nonBrainEvents(load).map((event) => ({ api: event.api, origin: event.origin }))).toEqual([]);
 
     // No path any actor read during the load lies outside an installed
     // package, so the loader half of the phase is module loading and nothing
@@ -669,18 +669,18 @@ describe('B-P2 native composition: call-time purity, measured in an isolated chi
     // EMPTY on the official path: no `PI_PACKAGE_DIR` (the coding-agent
     // `config.js` is not loaded) and no `OSTYPE` (`cross-spawn`'s `which` came
     // in through the prompt builder's `utils/child-process.js`). Everything the
-    // phase records is the runtime's own (`WATCH_REPORT_DEPENDENCIES`,
+    // phase records is the brain's own (`WATCH_REPORT_DEPENDENCIES`,
     // `NODE_V8_COVERAGE`, read by the ESM loader for every module it loads).
     expect(
       load.envReads
-        .filter((event) => event.source !== 'runtime')
+        .filter((event) => event.source !== 'brain')
         .map((event) => ({ key: event.key, origin: event.origin })),
     ).toEqual([]);
   });
 
   it('is independent of the ambient environment: two poisoned homes compile identical bytes', () => {
     // Same explicit input, two throwaway homes with different canaries in
-    // every location the runtime could discover: HOME/USERPROFILE, the XDG pair,
+    // every location the brain could discover: HOME/USERPROFILE, the XDG pair,
     // PI_PACKAGE_DIR, the agent dir, proxy variables and fake key names.
     expect(ambientA.report.failure).toBeNull();
     expect(ambientB.report.failure).toBeNull();
@@ -702,23 +702,23 @@ describe('B-P2 native composition: call-time purity, measured in an isolated chi
       // included: not the home itself, not `.pi/agent/auth.json`, not the XDG
       // directories. The fork honoured `PI_PACKAGE_DIR` at load (and called
       // `os.homedir()` expanding it); the official compile graph takes no
-      // override at load at all, so no non-runtime load event is recorded.
+      // override at load at all, so no non-brain load event is recorded.
       const home = path.join(run.ambientRoot, 'home');
       const phases = [run.report.load, run.report.compileCold, run.report.compileWarm];
       expect(phases.flatMap((phase) => phase.events).filter((event) => event.detail.startsWith(home))).toEqual([]);
-      expect(nonRuntimeEvents(run.report.load)).toEqual([]);
+      expect(nonBrainEvents(run.report.load)).toEqual([]);
 
       // The load-phase ENV READS are pinned too, not just the events, so a
       // poisoned run that started reading a new ambient variable at load
-      // would fail here. The runtime's own two loader keys are read in a
+      // would fail here. The brain's own two loader keys are read in a
       // platform-dependent order, so they are asserted as a set; nothing else
       // is read at load.
       const loadEnvReads = run.report.load.envReads.map((event) => ({ key: event.key, origin: event.origin }));
-      expect(loadEnvReads.filter((event) => event.origin === '(runtime-internal)').map((event) => event.key).sort()).toEqual([
+      expect(loadEnvReads.filter((event) => event.origin === '(brain-internal)').map((event) => event.key).sort()).toEqual([
         'NODE_V8_COVERAGE',
         'WATCH_REPORT_DEPENDENCIES',
       ]);
-      expect(loadEnvReads.filter((event) => event.origin !== '(runtime-internal)')).toEqual([]);
+      expect(loadEnvReads.filter((event) => event.origin !== '(brain-internal)')).toEqual([]);
       expect(run.report.load.envWrites).toEqual([]);
     }
   });

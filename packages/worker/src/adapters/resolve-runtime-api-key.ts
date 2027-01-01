@@ -1,19 +1,19 @@
 import { validateHeaderValue } from 'node:http';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
-type RuntimeWithHostCredential = 'claude' | 'dsh' | 'agy';
-type RuntimeKeySource = RuntimeWithHostCredential | `Claude ${'ANTHROPIC_API_KEY' | 'ANTHROPIC_AUTH_TOKEN'}`;
-const MIN_RUNTIME_KEY_LENGTH = 20;
+type BrainWithHostCredential = 'claude' | 'dsh' | 'agy';
+type BrainKeySource = BrainWithHostCredential | `Claude ${'ANTHROPIC_API_KEY' | 'ANTHROPIC_AUTH_TOKEN'}`;
+const MIN_BRAIN_KEY_LENGTH = 20;
 
-export function requireRuntimeApiKey(key: unknown, source: RuntimeKeySource): string {
-  if (typeof key !== 'string' || key.length < MIN_RUNTIME_KEY_LENGTH || key.trim() === '' || /[\0\r\n]/u.test(key)) {
-    throw new RuntimeExecutionFailure({
+export function requireBrainApiKey(key: unknown, source: BrainKeySource): string {
+  if (typeof key !== 'string' || key.length < MIN_BRAIN_KEY_LENGTH || key.trim() === '' || /[\0\r\n]/u.test(key)) {
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'non-retryable', failure: { class: 'auth' },
-      reason: `${source} provider API key must contain at least ${MIN_RUNTIME_KEY_LENGTH} characters and cannot be all whitespace or contain NUL or line breaks`,
+      reason: `${source} provider API key must contain at least ${MIN_BRAIN_KEY_LENGTH} characters and cannot be all whitespace or contain NUL or line breaks`,
     });
   }
   if (key.trim() !== key) {
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'non-retryable', failure: { class: 'auth' },
       reason: `${source} provider API key cannot contain leading or trailing whitespace`,
     });
@@ -21,16 +21,16 @@ export function requireRuntimeApiKey(key: unknown, source: RuntimeKeySource): st
   return key;
 }
 
-function resolutionFailed(runtime: RuntimeWithHostCredential): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure({
+function resolutionFailed(brain: BrainWithHostCredential): BrainExecutionFailure {
+  return new BrainExecutionFailure({
     phase: 'start', retry: 'non-retryable', failure: { class: 'auth' },
-    reason: `${runtime} provider API key resolution failed`,
+    reason: `${brain} provider API key resolution failed`,
   });
 }
 
 /** Resolve one spawn's credential. Host exceptions and cancellation reasons can contain secrets. */
-export async function resolveRuntimeApiKey(runtime: RuntimeWithHostCredential, resolveKey: () => Promise<string>, signal?: AbortSignal): Promise<string> {
-  const cancelled = () => new Error(`${runtime} start was cancelled`);
+export async function resolveBrainApiKey(brain: BrainWithHostCredential, resolveKey: () => Promise<string>, signal?: AbortSignal): Promise<string> {
+  const cancelled = () => new Error(`${brain} start was cancelled`);
   if (signal?.aborted) throw cancelled();
   const stopped = Promise.withResolvers<never>();
   const abort = () => stopped.reject(cancelled());
@@ -43,14 +43,14 @@ export async function resolveRuntimeApiKey(runtime: RuntimeWithHostCredential, r
     })]);
   } catch {
     if (signal?.aborted) throw cancelled();
-    throw resolutionFailed(runtime);
+    throw resolutionFailed(brain);
   } finally {
     signal?.removeEventListener('abort', abort);
   }
   if (signal?.aborted) throw cancelled();
-  const key = requireRuntimeApiKey(resolved, runtime);
-  if (runtime === 'agy') {
-    try { validateHeaderValue('x-goog-api-key', key); } catch { throw resolutionFailed(runtime); }
+  const key = requireBrainApiKey(resolved, brain);
+  if (brain === 'agy') {
+    try { validateHeaderValue('x-goog-api-key', key); } catch { throw resolutionFailed(brain); }
   }
   return key;
 }

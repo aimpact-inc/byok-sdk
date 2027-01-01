@@ -78,7 +78,7 @@ async function main(): Promise<void> {
 
   process.stdout.write(`${JSON.stringify({
     ok: true,
-    runtime: bunVersion === undefined ? 'not-bun' : `bun ${bunVersion}`,
+    brain: bunVersion === undefined ? 'not-bun' : `bun ${bunVersion}`,
     encryptions,
     wycheproofEcdh: wycheproofEcdh.total,
     wycheproofAesGcm: wycheproofAesGcm.total,

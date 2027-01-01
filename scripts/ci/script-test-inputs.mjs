@@ -5,7 +5,7 @@ export const credentialSources = Object.freeze([
   /^packages\/cli\/src\/(?:bin\/pi-provider-launcher|pi-provider-launcher-|pi-projection-windows)/,
   /^packages\/device\/src\/(?:__tests__\/acl-evidence|index\.ts$|anthropic-client|credential-namespace|custody|fixtures\/|headers|http|model-discovery|openai-client|profile-store|provider-|registry|sqlite-|store-compatibility|windows-credential)/,
   /^packages\/platform\/src\/(?:command-runner|errors|fixtures\/|linux-secret-service|macos-keychain|platform\/(?:os-credential-entry|scratch(?:-held-login)?|win32-credential-api)|secret-|windows-credential)/,
-  /^packages\/runtime\/src\/(?:fixtures\/|pi-api|pi-model-config|provider-profile|url\.)/,
+  /^packages\/brain\/src\/(?:fixtures\/|pi-api|pi-model-config|provider-profile|url\.)/,
   /^packages\/worker\/src\/pi-(?:image-models|provider-projection)/,
 ]);
 export const desktopModules = /^examples\/desktop-bot-app\/src\/(?:host\/(?:keys\/model-profiles|personal-host)|keys\/|reports\/layout\/)/;
@@ -20,7 +20,7 @@ export const scriptTestInputs = Object.freeze({
     /^packages\/(?:device\/daemon-config\.schema|cli\/upgrade-manifest)\.json$/,
     /^packages\/cli\/upgrade-history\/(?:0\.31\.0-0\.32\.0|0\.32\.0-0\.33\.0|0\.33\.0-0\.34\.0)\.json$/,
     /^packages\/store\/src\/stores\/sqlite\/index\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/journal\/sqlite-journal|util\/path-mutation-gate)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:daemon\/journal\/sqlite-journal|util\/path-mutation-gate)\.ts$/,
     ...credentialSources,
     /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona)\.ts$/,
     /^examples\/desktop-bot-app\/src\/host\/personal-host\.ts$/,
@@ -57,11 +57,11 @@ export const scriptTestInputs = Object.freeze({
   'scripts/docs/device-setup.test.mjs': { inputs: [
     /^docs\/device-setup\.md$/,
     /^packages\/(?:device\/daemon-config\.schema|cli\/upgrade-manifest)\.json$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:setup-error-catalog\.json|daemon-(?:errors|lifecycle)\.ts|config-schema\/(?:validate|errors|removed-fields)\.ts)$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/daemon\/(?:setup-error-catalog\.json|daemon-(?:errors|lifecycle)\.ts|config-schema\/(?:validate|errors|removed-fields)\.ts)$/,
     /^scripts\/docs\/device-setup\.mjs$/,
   ] },
   'scripts/api-surface/check-oar-bridge.test.mjs': { install: true, inputs: [
-    /^packages\/(?:device|worker|platform|runtime|cli|kernel|wire|store|host|bot-collaboration)\/(?:src\/|package\.json$)/,
+    /^packages\/(?:device|worker|platform|brain|cli|kernel|wire|store|host|bot-collaboration)\/(?:src\/|package\.json$)/,
     desktopModules,
     /^bun\.lock$/,
     /^scripts\/api-surface\/(?:oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/,

@@ -23,7 +23,7 @@ config JSON; selecting an OS keyring never falls back to a file if it fails or
 locks).
 
 To enable OpenCode on a qualified macOS or Windows device, list `opencode` in
-`runtimeAllowlist`. Supply `runtimes.opencode.models` to let the device use
+`brainAllowlist`. Supply `brains.opencode.models` to let the device use
 configured defaults. With that list omitted, send each task with an explicit
 `adapter-model` selection. See the
 [OpenCode qualification contract](adapter-capabilities.md#opencode-implementation-and-qualification-1538).
@@ -161,11 +161,11 @@ A Host that wraps each SDK adapter before injecting it builds the set with
 `createRuntimeAdapters` from `@byok-sdk/worker`, instead of
 constructing `PiAdapter`, `ClaudeAdapter`, `CodexAdapter` and `GrokAdapter`
 itself. It takes the `DaemonConfig` keys that configure adapters
-(`runtimeAllowlist`, `runtimes`, `codexSandbox`, `runtimeEnvironment`,
+(`brainAllowlist`, `brains`, `codexSandbox`, `brainEnvironment`,
 `nativeAssetRoot`, `sdkHelperHost`, `piByokLauncher`) and returns the adapters
 `createDaemon` builds from them. Pass those keys to the factory only; the
-`createDaemonWithAdapters` config still rejects `runtimes`, `codexSandbox` and
-`runtimeEnvironment`. The durable Pi lane (`runtimes.pi.durableLane`) needs the
+`createDaemonWithAdapters` config still rejects `brains`, `codexSandbox` and
+`brainEnvironment`. The durable Pi lane (`brains.pi.durableLane`) needs the
 daemon journal, so the factory refuses it.
 
 ```ts
@@ -173,19 +173,19 @@ import { createDaemonWithAdapters } from '@byok-sdk/device';
 import { createRuntimeAdapters } from '@byok-sdk/worker';
 
 const adapters = createRuntimeAdapters({
-  runtimeAllowlist: ['pi', 'claude', 'codex'],
-  runtimes: { pi: { packageDir: '/opt/acme/pi' } },
+  brainAllowlist: ['pi', 'claude', 'codex'],
+  brains: { pi: { packageDir: '/opt/acme/pi' } },
 }).map(guard); // guard: the Host's own adapter wrapper
 const daemon = createDaemonWithAdapters(config, adapters);
 ```
 
 A product that bundles Pi sets its Pi asset root (the absolute form of
-`SdkPackagingAssets.piPackageDir`) as `runtimes.pi.packageDir`. It is the only
+`SdkPackagingAssets.piPackageDir`) as `brains.pi.packageDir`. It is the only
 source: the SDK gives it to Pi and the pi-host helper process as
 `PI_PACKAGE_DIR`, no other runtime gets it, and a `PI_PACKAGE_DIR` in the
 login shell or the Host environment never reaches Pi. Naming
-`PI_PACKAGE_DIR` in the `pass` of Pi's effective policy (`runtimes.pi.runtimeEnvironment`,
-else `runtimeEnvironment`) is an error.
+`PI_PACKAGE_DIR` in the `pass` of Pi's effective policy (`brains.pi.brainEnvironment`,
+else `brainEnvironment`) is an error.
 
 A Host that keeps one store per tenant places each store outside
 `<hostStorageRoot>/agents/`, which the SDK owns for Agent homes, and leaves the
@@ -201,16 +201,16 @@ the Host sets does not reach an agent.
 
 - A Host that wants a runtime to receive a variable it sets (before or after
   start) lists the name in `pass`:
-  `DaemonConfig.runtimeEnvironment: { pass: ['ACME_TOKEN_FILE'] }` with
+  `DaemonConfig.brainEnvironment: { pass: ['ACME_TOKEN_FILE'] }` with
   `createDaemon` is the default of every runtime it builds, and
-  `DaemonConfig.runtimes.<id>.runtimeEnvironment` is one runtime's own policy
+  `DaemonConfig.brains.<id>.brainEnvironment` is one runtime's own policy
   (#1759). A runtime's own policy replaces the default for that runtime and is
   not merged with its `pass`, so a key named only there, such as a dsh model
   key, reaches that runtime alone. With `createDaemonWithAdapters`, which
   rejects both `DaemonConfig` fields, pass the policy as each adapter's
-  `runtimeEnvironment` option. Custom adapters implement `runtimeEnvironment()`, normally with
+  `brainEnvironment` option. Custom adapters implement `brainEnvironment()`, normally with
   `buildRuntimeEnvironment(policy)`, which returns `{ env, report }`. A caller
-  of `runtimeEnvironment()` reads `.env`.
+  of `brainEnvironment()` reads `.env`.
 - `{ base: 'allowlist', allow: [...] }` is the strict mode: the platform
   baseline plus `allow`, from the live environment, with no login-shell capture.
 - If the capture fails (an rc that exits non-zero, hangs past 10 s or prints
@@ -218,14 +218,14 @@ the Host sets does not reach an agent.
   `environment: unavailable code=<code>`, every `login-shell` runtime shows
   `refused:runtime_environment_unavailable:<code>` and offers are declined. Fix
   the rc and restart the daemon.
-- Windows has no login shell: runtimes get the platform baseline names
+- Windows has no login shell: brains get the platform baseline names
   (`windows-session`). `PATH` and `PATHEXT` are the values Windows builds at
   logon from the machine and user `Environment` registry keys (System
   Properties > Environment Variables), so a directory added only in a
   PowerShell profile is not on a runtime's `PATH`: add it to the user `Path`
   there instead. The other names come from the live session, including a
   `CODEX_HOME`, `CLAUDE_CONFIG_DIR` or `PI_CODING_AGENT_DIR` you set. If the registry
-  cannot be read, runtimes show
+  cannot be read, brains show
   `refused:runtime_environment_unavailable:logon-registry-unavailable`. List
   any other name in `pass`.
 - `byok-agent doctor` lists, per runtime, the names the running daemon builds
@@ -246,11 +246,11 @@ same effective report for a constructed daemon.
 Read `directories` for the resolved store, optional Host root, Agent-home parent,
 service log directory (`logDir`) and scratch root (including its source and
 socket byte budget); `memory` for
-helper resolution/admission; `mcpServers` for mount availability; `runtimes` for
+helper resolution/admission; `mcpServers` for mount availability; `brains` for
 adapter source, auto-authorization support and isolation settings (the
-configured `runtimes` value, else the adapter default); and `toolAuthorization`
+configured `brains` value, else the adapter default); and `toolAuthorization`
 for the mode (`all`, or `static` with each runtime's resolved mode in
-`byRuntime`) and local approval policy.
+`byBrain`) and local approval policy.
 
 Missing required fields, invalid types/values, unknown fields and CLI-forbidden
 values are errors, both in `config check` and at startup; a field an older
@@ -260,7 +260,7 @@ and cross-field constraints are also checked by `config check`.
 
 ### Runtime isolation and tool authorization
 
-A CLI config sets the isolation options of the bundled runtimes in `runtimes`
+A CLI config sets the isolation options of the bundled brains in `brains`
 and a static tool-authorization policy in `toolAuthorization`:
 
 ```json
@@ -270,8 +270,8 @@ and a static tool-authorization policy in `toolAuthorization`:
   "serverUrl": "http://localhost:8787",
   "storeDir": "/tmp/byok-example-store",
   "agentHome": { "hostStorageRoot": "/tmp/byok-example-home" },
-  "runtimeAllowlist": ["pi"],
-  "runtimes": {
+  "brainAllowlist": ["pi"],
+  "brains": {
     "pi": { "agentUserContext": "excluded" }
   },
   "toolAuthorization": {
@@ -286,36 +286,36 @@ and a static tool-authorization policy in `toolAuthorization`:
   `toolAuthorization` gate, Pi refuses commands and writes only in the working
   folder and folders shared for writing, and not in `.git` or `.agents` there. agy, Grok and OpenCode
   are not used then, except agy for a main chat on macOS. The value holds from
-  the next start. `config check`, `runtimes` and `doctor` show it.
-- `runtimes.pi.agentUserContext`, `runtimes.pi.packageDir`,
-  `runtimes.claude.agentUserContext`,
-  `runtimes.claude.agentSessionPersistence`,
-  `runtimes.codex.agentUserMcpServers`, `runtimes.grok.compatInstructions` and
-  `runtimes.grok.agentUserMcpServers` go to the adapter constructors. An unset
-  option keeps the adapter default (`inherit`, `enabled`). Which runtimes run
-  stays `runtimeAllowlist`; the Codex sandbox stays `codexSandbox`. Grok is a
-  custom harness, so `createDaemon` builds it only when `runtimeAllowlist`
+  the next start. `config check`, `brains` and `doctor` show it.
+- `brains.pi.agentUserContext`, `brains.pi.packageDir`,
+  `brains.claude.agentUserContext`,
+  `brains.claude.agentSessionPersistence`,
+  `brains.codex.agentUserMcpServers`, `brains.grok.compatInstructions` and
+  `brains.grok.agentUserMcpServers` go to the adapter constructors. An unset
+  option keeps the adapter default (`inherit`, `enabled`). Which brains run
+  stays `brainAllowlist`; the Codex sandbox stays `codexSandbox`. Grok is a
+  custom harness, so `createDaemon` builds it only when `brainAllowlist`
   lists `grok`; it runs on darwin and linux and reports `platform_unsupported`
-  elsewhere. dsh requires an embedded Host to supply `runtimes.dsh.resolveKey`
+  elsewhere. dsh requires an embedded Host to supply `brains.dsh.resolveKey`
   to read the provider key for each authenticated spawn; plain JSON
   configuration cannot start dsh. dsh runs on macOS and Linux. Configure
-  `runtimes.dsh` with an absolute SDK-owned `home` and a `model` with
+  `brains.dsh` with an absolute SDK-owned `home` and a `model` with
   `provider`, `model` and `baseUrl` (required for `custom`). `sandbox` defaults
   to `workspace-write`. agy is in the default runtime set, but runs only while
   `runWithoutAsking` is on, except for a main chat on macOS. It runs on macOS,
   Linux and Windows, and uses the user's own Google sign-in under `~/.gemini`
-  by default (`device-default` and `subscription`). Setting `runtimes.agy.home`
-  (an absolute SDK-owned home) together with `runtimes.agy.resolveKey` (an
+  by default (`device-default` and `subscription`). Setting `brains.agy.home`
+  (an absolute SDK-owned home) together with `brains.agy.resolveKey` (an
   embedded Host key resolver) adds the Gemini-key (`byok`) lane; plain JSON
   configuration can run agy on the user's login without setting `home` or
   `resolveKey`. agy rejects Host toolset entries carrying `env` or `headers`.
-  `createDaemonWithAdapters` rejects `runtimes`: configure injected adapters
+  `createDaemonWithAdapters` rejects `brains`: configure injected adapters
   directly.
-- `toolAuthorization.byRuntime` gives a runtime its own mode; `default` covers
-  the rest. A `byRuntime` key that is not a runtime of the daemon is an error.
+- `toolAuthorization.byBrain` gives a runtime its own mode; `default` covers
+  the rest. A `byBrain` key that is not a runtime of the daemon is an error.
 - Static `auto` requires the runtime's `toolAuthorizationAuto` capability.
-  With the example's default `auto`, adding Codex to `runtimeAllowlist`
-  requires `toolAuthorization.byRuntime.codex` set to `"all"`.
+  With the example's default `auto`, adding Codex to `brainAllowlist`
+  requires `toolAuthorization.byBrain.codex` set to `"all"`.
 - An embedded Host may pass a function instead of the static policy; a config
   file cannot.
 
@@ -1004,12 +1004,12 @@ the server no longer retains the start of that history, the start halts
 ```sh
 byok-agent doctor --json --config device.json
 byok-agent support-bundle --output support.json --config device.json
-byok-agent runtimes --config device.json
+byok-agent brains --config device.json
 byok-agent status --config device.json
 ```
 
 `status` distinguishes live control readback from persisted observations;
-`runtimes` performs a fresh local probe. Online doctor/support bundles use the
+`brains` performs a fresh local probe. Online doctor/support bundles use the
 daemon's runtime observations; offline probes are labeled `local-shell`.
 `doctor --fix --yes` applies supported repairs, not an arbitrary storage reset.
 Read the diagnosis before choosing a repair, and inspect a support bundle before
@@ -1175,7 +1175,7 @@ linked JSON schema for full array/union shapes and descriptions.
 | `nativeAssetRoot` | advanced | string |
 | `toolAuthorization` | advanced | object |
 | `toolAuthorization.default` | required when parent is set | "all" / "auto" |
-| `toolAuthorization.byRuntime` | advanced | object |
+| `toolAuthorization.byBrain` | advanced | object |
 | `toolAuthorization.onAsk` | advanced | "prompt" / "refuse" |
 | `toolAuthorization.rules` | advanced | object |
 | `toolAuthorization.rules.alwaysAsk` | advanced | array |
@@ -1205,7 +1205,7 @@ linked JSON schema for full array/union shapes and descriptions.
 | `storage.retention.ttlMs.confirmed-journal` | advanced | number |
 | `storage.retention.ttlMs.daemon-temp` | advanced | number |
 | `storage.retention.ttlMs.durable-replica` | advanced | number |
-| `storage.retention.ttlMs.exec-runtime` | advanced | number |
+| `storage.retention.ttlMs.exec-brain` | advanced | number |
 | `storage.retention.ttlMs.exec-sdk` | advanced | number |
 | `storage.retention.ttlMs.grok-session-store` | advanced | number |
 | `storage.retention.ttlMs.home-temp` | advanced | number |
@@ -1268,58 +1268,58 @@ linked JSON schema for full array/union shapes and descriptions.
 | `agentEgress.contentRead.artifact.maxTextBytes` | required when parent is set | number |
 | `agentEgress.contentRead.artifact.textMimeTypes` | required when parent is set | array |
 | `agentEgress.contentRead.artifact.sensitiveNames` | advanced | array |
-| `agentEgress.contentRead.runtimeAllowlistedRoots` | advanced | array |
-| `runtimeAllowlist` | common | array |
-| `runtimeInstallRoot` | advanced | string |
-| `runtimes` | advanced | object |
-| `runtimes.pi` | advanced | object |
-| `runtimes.pi.durableLane` | advanced | boolean |
-| `runtimes.pi.agentUserContext` | advanced | "excluded" / "inherit" |
-| `runtimes.pi.versionPolicy` | advanced | object |
-| `runtimes.pi.versionPolicy.minimumVersion` | required when parent is set | string |
-| `runtimes.pi.versionPolicy.block` | advanced | array |
-| `runtimes.pi.runtimeEnvironment` | advanced | union |
-| `runtimes.pi.packageDir` | advanced | string |
-| `runtimes.claude` | advanced | object |
-| `runtimes.claude.byok` | embedded-only | embedded-only |
-| `runtimes.claude.agentUserContext` | advanced | "excluded" / "inherit" |
-| `runtimes.claude.agentSessionPersistence` | advanced | "disabled" / "enabled" |
-| `runtimes.claude.versionPolicy` | advanced | object |
-| `runtimes.claude.versionPolicy.minimumVersion` | required when parent is set | string |
-| `runtimes.claude.versionPolicy.block` | advanced | array |
-| `runtimes.claude.runtimeEnvironment` | advanced | union |
-| `runtimes.codex` | advanced | object |
-| `runtimes.codex.agentUserMcpServers` | advanced | "excluded" / "inherit" |
-| `runtimes.codex.agentUserContext` | advanced | "excluded" / "inherit" |
-| `runtimes.codex.versionPolicy` | advanced | object |
-| `runtimes.codex.versionPolicy.minimumVersion` | required when parent is set | string |
-| `runtimes.codex.versionPolicy.block` | advanced | array |
-| `runtimes.codex.runtimeEnvironment` | advanced | union |
-| `runtimes.grok` | advanced | object |
-| `runtimes.grok.compatInstructions` | advanced | "disabled" / "inherit" |
-| `runtimes.grok.agentUserMcpServers` | advanced | "excluded" / "inherit" |
-| `runtimes.grok.agentUserContext` | advanced | "excluded" / "inherit" |
-| `runtimes.grok.versionPolicy` | advanced | object |
-| `runtimes.grok.versionPolicy.minimumVersion` | required when parent is set | string |
-| `runtimes.grok.versionPolicy.block` | advanced | array |
-| `runtimes.grok.runtimeEnvironment` | advanced | union |
-| `runtimes.dsh` | embedded-only | embedded-only |
-| `runtimes.opencode` | advanced | object |
-| `runtimes.opencode.models` | advanced | array |
-| `runtimes.opencode.executable` | advanced | string |
-| `runtimes.opencode.versionPolicy` | advanced | object |
-| `runtimes.opencode.versionPolicy.minimumVersion` | required when parent is set | string |
-| `runtimes.opencode.versionPolicy.block` | advanced | array |
-| `runtimes.opencode.runtimeEnvironment` | advanced | union |
-| `runtimes.agy` | advanced | object |
-| `runtimes.agy.home` | advanced | string |
-| `runtimes.agy.resolveKey` | embedded-only | embedded-only |
-| `runtimes.agy.model` | advanced | string |
-| `runtimes.agy.versionPolicy` | advanced | object |
-| `runtimes.agy.versionPolicy.minimumVersion` | required when parent is set | string |
-| `runtimes.agy.versionPolicy.block` | advanced | array |
-| `runtimes.agy.runtimeEnvironment` | advanced | union |
-| `runtimeEnvironment` | advanced | union |
+| `agentEgress.contentRead.brainAllowlistedRoots` | advanced | array |
+| `brainAllowlist` | common | array |
+| `brainInstallRoot` | advanced | string |
+| `brains` | advanced | object |
+| `brains.pi` | advanced | object |
+| `brains.pi.durableLane` | advanced | boolean |
+| `brains.pi.agentUserContext` | advanced | "excluded" / "inherit" |
+| `brains.pi.versionPolicy` | advanced | object |
+| `brains.pi.versionPolicy.minimumVersion` | required when parent is set | string |
+| `brains.pi.versionPolicy.block` | advanced | array |
+| `brains.pi.brainEnvironment` | advanced | union |
+| `brains.pi.packageDir` | advanced | string |
+| `brains.claude` | advanced | object |
+| `brains.claude.byok` | embedded-only | embedded-only |
+| `brains.claude.agentUserContext` | advanced | "excluded" / "inherit" |
+| `brains.claude.agentSessionPersistence` | advanced | "disabled" / "enabled" |
+| `brains.claude.versionPolicy` | advanced | object |
+| `brains.claude.versionPolicy.minimumVersion` | required when parent is set | string |
+| `brains.claude.versionPolicy.block` | advanced | array |
+| `brains.claude.brainEnvironment` | advanced | union |
+| `brains.codex` | advanced | object |
+| `brains.codex.agentUserMcpServers` | advanced | "excluded" / "inherit" |
+| `brains.codex.agentUserContext` | advanced | "excluded" / "inherit" |
+| `brains.codex.versionPolicy` | advanced | object |
+| `brains.codex.versionPolicy.minimumVersion` | required when parent is set | string |
+| `brains.codex.versionPolicy.block` | advanced | array |
+| `brains.codex.brainEnvironment` | advanced | union |
+| `brains.grok` | advanced | object |
+| `brains.grok.compatInstructions` | advanced | "disabled" / "inherit" |
+| `brains.grok.agentUserMcpServers` | advanced | "excluded" / "inherit" |
+| `brains.grok.agentUserContext` | advanced | "excluded" / "inherit" |
+| `brains.grok.versionPolicy` | advanced | object |
+| `brains.grok.versionPolicy.minimumVersion` | required when parent is set | string |
+| `brains.grok.versionPolicy.block` | advanced | array |
+| `brains.grok.brainEnvironment` | advanced | union |
+| `brains.dsh` | embedded-only | embedded-only |
+| `brains.opencode` | advanced | object |
+| `brains.opencode.models` | advanced | array |
+| `brains.opencode.executable` | advanced | string |
+| `brains.opencode.versionPolicy` | advanced | object |
+| `brains.opencode.versionPolicy.minimumVersion` | required when parent is set | string |
+| `brains.opencode.versionPolicy.block` | advanced | array |
+| `brains.opencode.brainEnvironment` | advanced | union |
+| `brains.agy` | advanced | object |
+| `brains.agy.home` | advanced | string |
+| `brains.agy.resolveKey` | embedded-only | embedded-only |
+| `brains.agy.model` | advanced | string |
+| `brains.agy.versionPolicy` | advanced | object |
+| `brains.agy.versionPolicy.minimumVersion` | required when parent is set | string |
+| `brains.agy.versionPolicy.block` | advanced | array |
+| `brains.agy.brainEnvironment` | advanced | union |
+| `brainEnvironment` | advanced | union |
 | `piByokLauncher` | advanced | object |
 | `piByokLauncher.command` | required when parent is set | string |
 | `piByokLauncher.args` | advanced | array |
@@ -1327,7 +1327,7 @@ linked JSON schema for full array/union shapes and descriptions.
 | `piByokLauncher.sessionDir` | required when parent is set | string |
 | `piByokLauncher.macosKeychainPath` | advanced | string |
 | `piByokLauncher.secretServicePrefix` | advanced | string |
-| `runtimePreference` | common | array |
+| `brainPreference` | common | array |
 | `storeDir` | common | string |
 | `serviceEnrollment` | advanced | object |
 | `serviceEnrollment.enabled` | required when parent is set | true |
@@ -1386,7 +1386,7 @@ input or environment. Codes do not replace the reported field/path or cause.
 | `host_layout_input_invalid` | no | Fix the named HostLayoutOptions field, then call resolveHostLayout again. | [guide](#directory-ownership) |
 | `invalid_type` | no | Fix the reported field or construction constraint, then run config check. | [guide](#configuration) |
 | `invalid_value` | no | Fix the reported field or construction constraint, then run config check. | [guide](#configuration) |
-| `invalid_version_policy` | no | Fix the reported runtime version policy field: set a valid semver minimumVersion, use exact/prefix specs in block, end a prefix with ".", remove duplicates, and configure block only from the Host. | [guide](#configuration) |
+| `invalid_version_policy` | no | Fix the reported brain version policy field: set a valid semver minimumVersion, use exact/prefix specs in block, end a prefix with ".", remove duplicates, and configure block only from the Host. | [guide](#configuration) |
 | `missing_required` | no | Supply the required field at the reported path. | [guide](#configuration) |
 | `not_an_object` | no | Supply a JSON object. | [guide](#configuration) |
 | `protocol_negotiation_failed` | no | Read the HTTP status in the halt. On 404, check the server base URL and that the Host mounts the messages route; otherwise upgrade the server side and the daemons to the same wire protocol major. | [guide](#troubleshooting) |
@@ -1446,5 +1446,5 @@ Manifest transition: **0.57.1 → 0.57.1**. Versions and entries below come from
 Run `bun run docs:device-setup` after changing the schema, catalog or manifest;
 `bun run check:device-setup` fails on stale tables or missing catalog entries.
 Client tests validate both example configurations against the schema. Real
-CLI/embedded first-dispatch smokes with authenticated runtimes remain a follow-up;
+CLI/embedded first-dispatch smokes with authenticated brains remain a follow-up;
 these doc checks do not claim live enrollment or execution acceptance.

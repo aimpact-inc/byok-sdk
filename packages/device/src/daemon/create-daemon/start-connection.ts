@@ -15,14 +15,14 @@ import type { HeldOffers } from './held-offers.js';
  * The last stage of `runStartUnderLease` (#926), synchronous: builds this
  * start's connection manager — its transport, settlement and inbound routing.
  */
-export function createStartConnection(daemonScope: DaemonScope, heldOffers: HeldOffers, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'runtimeUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
+export function createStartConnection(daemonScope: DaemonScope, heldOffers: HeldOffers, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'brainUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
   const {
     daemonState, config, localAgentRelease, toolsetRegistry, cursorStore, observer, terminalCommits,
     overrides, outbound, setLifecycle, applyCapabilityDeclaration, runPresenceDiscovery, notifyCapabilitySettlement,
     halted, crashed, dispatchReliableRecord, operationalHealth, taskSettlement,
   } = daemonScope;
   const {
-    record, capabilities, harnesses, runtimeUnavailable, handleAgentHomeProjectionEnvelope,
+    record, capabilities, harnesses, brainUnavailable, handleAgentHomeProjectionEnvelope,
     handleAgentInputPreparationEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
     handleAgentContentReadEnvelope, activePressureEngine, journalIdentity, activeJournal,
@@ -37,7 +37,7 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
     getCapabilityRevision: () => daemonState.helloCapabilityRevision,
     clientVersion: localAgentRelease.version,
     harnesses,
-    runtimeUnavailable,
+    brainUnavailable,
     getConfiguredToolsets: () => toolsetRegistry.snapshot().configuredToolsets,
     auth: daemonState.auth,
     cursorStore,
@@ -147,7 +147,7 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
           const task = await activeJournal.readTask(taskId, journalIdentity);
           if (!task || !('envelopeBytes' in task)) throw new Error(`missing durable offer of recovered task ${taskId}`);
           const cancelled = createEnvelope('task.cancelled', { reason: envelope.payload.reason,
-            ...terminalIdentity(task.claimedRuntime, binding.agentRef) }, { taskId });
+            ...terminalIdentity(task.claimedBrain, binding.agentRef) }, { taskId });
           sendEnvelope(await opened.sealRecovered(decodeEnvelope(task.envelopeBytes), cancelled));
           await terminalCommits.receipt(taskId);
         });

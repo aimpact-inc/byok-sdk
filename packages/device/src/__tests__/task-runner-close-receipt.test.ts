@@ -8,8 +8,8 @@ import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -25,10 +25,10 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map(directory => fs.rm(directory, { recursive: true, force: true })));
 });
 
-async function makeRunner(overrides: Partial<Pick<TaskRunnerDeps, 'awaitTerminalCommit' | 'onRuntimeDisposalFailure'>> = {}) {
+async function makeRunner(overrides: Partial<Pick<TaskRunnerDeps, 'awaitTerminalCommit' | 'onBrainDisposalFailure'>> = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-close-receipt-'));
   directories.push(directory);
-  const adapter = new StubRuntimeAdapter();
+  const adapter = new StubBrainAdapter();
   const sent: Envelope[] = [];
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [adapter],
@@ -98,7 +98,7 @@ describe('TaskRunner active Session close receipt', () => {
     const awaitTerminalCommit = vi.fn(async () => {});
     const { runner, session, taskId, terminals } = await makeRunner({
       awaitTerminalCommit,
-      onRuntimeDisposalFailure: event => { evidence.push(event); },
+      onBrainDisposalFailure: event => { evidence.push(event); },
     });
     const originalClose = session.close.bind(session);
     let closeCalls = 0;
@@ -106,7 +106,7 @@ describe('TaskRunner active Session close receipt', () => {
     session.close = () => {
       closeCalls += 1;
       if (!allowClose) {
-        if (kind === 'typed') throw new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'receipt fixture failed' });
+        if (kind === 'typed') throw new BrainDisposalFailure({ stage: 'cleanup', reason: 'receipt fixture failed' });
         throw new Error('receipt fixture failed');
       }
       return originalClose();

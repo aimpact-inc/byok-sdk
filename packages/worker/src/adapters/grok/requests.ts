@@ -1,8 +1,8 @@
-import type { RuntimeFailureClass } from '@byok-sdk/runtime';
+import type { BrainFailureClass } from '@byok-sdk/brain';
 import { objectRecord as record } from '../shared-rules.js';
 import type { GrokTurnOutcome } from './projection.js';
 
-const retryTypes = new Map<string, RuntimeFailureClass>([
+const retryTypes = new Map<string, BrainFailureClass>([
   ['auth', 'auth'], ['context_length', 'input_too_large'], ['rate_limited', 'rate_limited'], ['api', 'provider'],
 ]);
 
@@ -10,8 +10,8 @@ const retryTypes = new Map<string, RuntimeFailureClass>([
 // Retain only the structured evidence for the matching root request.
 export class GrokRequests {
   constructor(private readonly persona?: string) {}
-  private prompt?: { id: unknown; sessionId: unknown; retry?: RuntimeFailureClass };
-  private failure?: RuntimeFailureClass | 'text';
+  private prompt?: { id: unknown; sessionId: unknown; retry?: BrainFailureClass };
+  private failure?: BrainFailureClass | 'text';
 
   sent(frame: Record<string, unknown>) {
     const params = record(frame.params);

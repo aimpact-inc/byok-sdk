@@ -23,23 +23,23 @@ export const AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES = 512;
 /**
  * Maximum UTF-8 bytes of the resident Agent-memory file, `MEMORY.md` (#1439).
  * The device refuses a larger `memory_save` or Host intent, and a writer
- * terminal reports a larger file a runtime left with its own file tools
+ * terminal reports a larger file a brain left with its own file tools
  * (`residentMemoryOverLimit`). Nothing truncates it.
  */
 export const MOST_RESIDENT_BYTES = 8 * 1024;
 
-/** The closed wire v9 runtime ids. Other adapter ids use the harness ID namespace (`harnessId`). */
-export const RUNTIME_IDS = Object.freeze(['pi', 'claude', 'codex', 'agy'] as const);
+/** The closed wire v10 brain ids. Other adapter ids use the harness ID namespace (`harnessId`). */
+export const BRAIN_IDS = Object.freeze(['pi', 'claude', 'codex', 'agy'] as const);
 
 /**
- * Why a runtime is unavailable before claim (#1103 D6). Append-only: a cause is
+ * Why a brain is unavailable before claim (#1103 D6). Append-only: a cause is
  * never renamed, removed or given a new meaning. The wire reads an unknown
  * well-formed token as `unknown` and keeps it verbatim (#1121), so a newer
  * device can add one without a protocol bump. Names are snake_case, unlike the
  * kebab-case detection kinds, because the mapping is explicit and never a
  * string transformation.
  */
-export const RUNTIME_UNAVAILABLE_CAUSES = Object.freeze([
+export const BRAIN_UNAVAILABLE_CAUSES = Object.freeze([
   /** Detection: `not-found`. */
   'not_installed',
   /** Detection: `not-executable`. */
@@ -59,19 +59,19 @@ export const RUNTIME_UNAVAILABLE_CAUSES = Object.freeze([
   /** A Host-configured version policy blocked the installed token (#1103). */
   'version_blocked',
   /** The offer named an id this daemon has no adapter for. */
-  'runtime_not_configured',
-  /** The device runtime allowlist excludes the requested id. */
-  'runtime_not_allowed',
+  'brain_not_configured',
+  /** The device brain allowlist excludes the requested id. */
+  'brain_not_allowed',
   /** Automatic selection exhausted every candidate. */
   'none_available',
   /**
    * Detection: `refused` / `agent_user_context_unavailable`. The device cannot
-   * build the SDK-owned runtime home that `agentUserContext: 'excluded'` needs
+   * build the SDK-owned brain home that `agentUserContext: 'excluded'` needs
    * (on Windows: no symbolic links without Developer Mode or an administrator).
    */
   'agent_user_context_unavailable',
   /**
-   * The runtime may run tool calls without asking (`onlyWithoutAsking`), and
+   * The brain may run tool calls without asking (`onlyWithoutAsking`), and
    * the user on this device has not enabled `DaemonConfig.runWithoutAsking`.
    */
   'needs_user_consent',
@@ -85,8 +85,8 @@ declare const unrecognized: unique symbol;
  */
 export type UnrecognizedToken = string & { readonly [unrecognized]: true };
 
-/** One append-only `runtime_unavailable` cause, or one that this version does not know. */
-export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number] | UnrecognizedToken;
+/** One append-only `brain_unavailable` cause, or one that this version does not know. */
+export type BrainUnavailableCause = (typeof BRAIN_UNAVAILABLE_CAUSES)[number] | UnrecognizedToken;
 
 /** Maximum length of a served model name. */
 export const TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH = 160;

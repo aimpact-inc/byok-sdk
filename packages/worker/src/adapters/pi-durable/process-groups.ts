@@ -4,7 +4,7 @@ import {
   processSignalState,
   readProcessGroupRows as rows,
 } from '@byok-sdk/platform/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 export function assertDurableShellOwner(pid: number, worker: number): void {
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new Error('invalid durable shell pid');
   const row = rows().find(([id]) => Number(id) === pid);
@@ -17,7 +17,7 @@ export async function disposeDurableShellGroups(groups: Set<number>): Promise<vo
       try { process.kill(-pid, 'SIGKILL'); }
       catch (error) {
         const state = processSignalState(error);
-        if (state === 'unknown') throw new RuntimeDisposalFailure({stage:'signal',reason:'durable shell group signal failed'});
+        if (state === 'unknown') throw new BrainDisposalFailure({stage:'signal',reason:'durable shell group signal failed'});
         if (state === 'live') initialRefusals?.set(pid, error);
       }
     }
@@ -27,7 +27,7 @@ export async function disposeDurableShellGroups(groups: Set<number>): Promise<vo
   const gone = (): boolean => {
     if (!groups.size) return true;
     let snapshot: string[][];
-    try { snapshot = rows(); } catch { throw new RuntimeDisposalFailure({stage:'quiescence',reason:'durable shell group snapshot unavailable'}); }
+    try { snapshot = rows(); } catch { throw new BrainDisposalFailure({stage:'quiescence',reason:'durable shell group snapshot unavailable'}); }
     for (const pid of groups) {
       const error = refused.get(pid);
       const gone = error === undefined
@@ -38,7 +38,7 @@ export async function disposeDurableShellGroups(groups: Set<number>): Promise<vo
     return groups.size === 0;
   };
   if (!(await killProcessGroupsUntilGone(signal, gone, deadline))) {
-    if ([...groups].some(pid => refused.has(pid))) throw new RuntimeDisposalFailure({stage:'signal',reason:'durable shell group signal refused (EPERM) and live members remain'});
-    throw new RuntimeDisposalFailure({stage:'quiescence',reason:'durable shell groups did not quiesce'});
+    if ([...groups].some(pid => refused.has(pid))) throw new BrainDisposalFailure({stage:'signal',reason:'durable shell group signal refused (EPERM) and live members remain'});
+    throw new BrainDisposalFailure({stage:'quiescence',reason:'durable shell groups did not quiesce'});
   }
 }

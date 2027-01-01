@@ -2,7 +2,7 @@
  * The words that describe a model, the profiles of the models that the desktop knows, and what the owner changes about
  * them in Settings.
  */
-import type { ReasoningEffort, RuntimeId } from '@byok-sdk/wire';
+import type { ReasoningEffort, BrainId } from '@byok-sdk/wire';
 
 /** Vendor families represented in model profiles. */
 export const MODEL_FAMILIES = Object.freeze(['anthropic', 'google', 'openai', 'zhipu', 'deepseek'] as const);
@@ -35,9 +35,9 @@ export type ModelRelativeSpeed = (typeof MODEL_RELATIVE_SPEEDS)[number];
 export const MODEL_RELATIVE_COSTS = Object.freeze(['low', 'medium', 'high'] as const);
 export type ModelRelativeCost = (typeof MODEL_RELATIVE_COSTS)[number];
 
-/** One runtime route for invoking a logical model. */
+/** One brain route for invoking a logical model. */
 export interface ModelRoute {
-  readonly runtimeId: RuntimeId;
+  readonly brainId: BrainId;
   readonly model: string;
   readonly effort?: ReasoningEffort;
 }
@@ -151,8 +151,8 @@ export interface ModelProfile {
   readonly bestFor: string;
 }
 
-const route = (runtimeId: RuntimeId, model: string, effort?: ReasoningEffort): ModelRoute =>
-  Object.freeze(effort === undefined ? { runtimeId, model } : { runtimeId, model, effort });
+const route = (brainId: BrainId, model: string, effort?: ReasoningEffort): ModelRoute =>
+  Object.freeze(effort === undefined ? { brainId, model } : { brainId, model, effort });
 
 const defineProfile = (profile: ModelProfile): ModelProfile => Object.freeze({
   ...profile,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mapPiMessageToAgentEvent, ROUTINE_PI_EVENT_TYPES } from '../adapters/pi/events';
 import type { PiRpcMessage } from '../adapters/pi/rpc-client';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 describe('mapPiMessageToAgentEvent', () => {
   it('recognizes host readiness without mapping it to task output', () => {
@@ -87,9 +87,9 @@ describe('mapPiMessageToAgentEvent', () => {
   ] satisfies PiRpcMessage[])('fails closed when a bundled tool frame has no valid native ID: %j', (msg) => {
     try {
       mapPiMessageToAgentEvent(msg);
-      throw new Error('expected RuntimeExecutionFailure');
+      throw new Error('expected BrainExecutionFailure');
     } catch (error) {
-      expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(error).toBeInstanceOf(BrainExecutionFailure);
       expect(error).toMatchObject({ phase: 'run', retry: 'non-retryable' });
     }
   });
@@ -100,9 +100,9 @@ describe('mapPiMessageToAgentEvent', () => {
   ] satisfies PiRpcMessage[])('fails closed when a bundled tool result has no valid native outcome: %j', (msg) => {
     try {
       mapPiMessageToAgentEvent(msg);
-      throw new Error('expected RuntimeExecutionFailure');
+      throw new Error('expected BrainExecutionFailure');
     } catch (error) {
-      expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(error).toBeInstanceOf(BrainExecutionFailure);
       expect(error).toMatchObject({ phase: 'run', retry: 'non-retryable' });
     }
   });

@@ -1,14 +1,14 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { RuntimeAccountIdentity } from './account-store.js';
+import type { BrainAccountIdentity } from './account-store.js';
 
 /**
- * Who a runtime is signed in as, read from the files the runtime itself writes at sign-in (ADR-066 D1). No credential
+ * Who a brain is signed in as, read from the files the brain itself writes at sign-in (ADR-066 D1). No credential
  * is read: Claude Code keeps the account in `.claude.json`; Codex's `auth.json` holds tokens, of which only the
  * id token's identity claims are decoded (never verified or used). `configDir` undefined reads the default sign-in.
  */
-export type AccountIdentityReader = (configDir: string | undefined, home?: string) => Promise<RuntimeAccountIdentity | undefined>;
+export type AccountIdentityReader = (configDir: string | undefined, home?: string) => Promise<BrainAccountIdentity | undefined>;
 
 async function readJson(file: string): Promise<Record<string, unknown> | undefined> {
   try {
@@ -21,7 +21,7 @@ async function readJson(file: string): Promise<Record<string, unknown> | undefin
 
 const text = (value: unknown): string | undefined => typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 
-function identityOf(email: string | undefined, organization: string | undefined, organizationName: string | undefined): RuntimeAccountIdentity | undefined {
+function identityOf(email: string | undefined, organization: string | undefined, organizationName: string | undefined): BrainAccountIdentity | undefined {
   if (email === undefined) return undefined;
   return Object.freeze({
     email,
@@ -66,7 +66,7 @@ export const ACCOUNT_IDENTITY_READERS: Readonly<Record<string, AccountIdentityRe
 });
 
 /** Two sign-ins are the same account when email and organization match (case-insensitive email). */
-export function sameAccount(a: RuntimeAccountIdentity | undefined, b: RuntimeAccountIdentity | undefined): boolean {
+export function sameAccount(a: BrainAccountIdentity | undefined, b: BrainAccountIdentity | undefined): boolean {
   return a?.email !== undefined && b?.email !== undefined
     && a.email.toLowerCase() === b.email.toLowerCase() && (a.organization ?? '') === (b.organization ?? '');
 }

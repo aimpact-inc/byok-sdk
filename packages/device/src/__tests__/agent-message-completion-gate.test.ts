@@ -13,13 +13,13 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import * as runtimeStart from '../daemon/runtime-start';
-import { isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import * as brainStart from '../daemon/runtime-start';
+import { isBrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { projectPiMcpEnvironment } from '../../../worker/src/adapters/pi/mcp-environment.js';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { DriverSession as Session } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { DriverSession as Session } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { reservedMcpContext, reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -40,7 +40,7 @@ async function cancellationFixture() {
     const sent: Envelope[] = [];
     const storeDir = await temporary('byok-publish-cancel-store-');
     const hostStorageRoot = await temporary('byok-publish-cancel-home-');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -329,7 +329,7 @@ describe('required Agent message completion gate', () => {
         // Startup performs real filesystem work. Its actual start barrier,
         // rather than a one-second poll, defines the pre-active cancel window.
         await Promise.race([startReached, offer.then(() => {
-          throw new Error('offer settled before the staged runtime started');
+          throw new Error('offer settled before the staged brain started');
         })]);
         expect(adapter.startCalls).toHaveLength(index + 1);
         const ctx = adapter.startCalls[index]!.ctx;
@@ -391,20 +391,20 @@ describe('required Agent message completion gate', () => {
         return startReceipt;
       } } };
     });
-    const startOwnedRuntime = runtimeStart.startOwnedRuntime;
+    const startOwnedBrain = brainStart.startOwnedBrain;
     // Exercise the other catch branch with an explicit quiescent startup
     // failure receipt, after the real aborted start's late Session is closed.
-    const startSpy = vi.spyOn(runtimeStart, 'startOwnedRuntime').mockImplementation(async (...args) => {
-      try { return await startOwnedRuntime(...args); } catch (error) {
-        if (mode === 'late-session' || !isRuntimeStartupDisposalFailure(error)) throw error;
+    const startSpy = vi.spyOn(brainStart, 'startOwnedBrain').mockImplementation(async (...args) => {
+      try { return await startOwnedBrain(...args); } catch (error) {
+        if (mode === 'late-session' || !isBrainStartupDisposalFailure(error)) throw error;
         releaseStart();
         await startReceipt;
         expect(adapter.sessions).toHaveLength(1);
-        const ownedStart = runtimeStart.abortedStartOf(error);
+        const ownedStart = brainStart.abortedStartOf(error);
         expect(ownedStart).toBeDefined();
         await ownedStart!.settled;
         await error.retryDisposal();
-        throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: 'cancelled startup is quiescent' });
+        throw new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: 'cancelled startup is quiescent' });
       }
     });
     const taskId = `revoke-failure-${mode}`;
@@ -417,7 +417,7 @@ describe('required Agent message completion gate', () => {
         agentRef: { agentId: 'revoke-failure-agent', profileRevision: '1' }, session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
         messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
       }, { taskId, seq: 1 }));
-      await Promise.race([reachedStart, offer.then(() => { throw new Error('offer settled before the staged runtime started'); })]);
+      await Promise.race([reachedStart, offer.then(() => { throw new Error('offer settled before the staged brain started'); })]);
       expect(adapter.startCalls).toHaveLength(1);
       const ctx = adapter.startCalls[0]!.ctx;
       const token = reservedMcpToken(ctx.mcpServers!.byokagentmessage);
@@ -481,7 +481,7 @@ describe('required Agent message completion gate', () => {
         agentRef: { agentId: 'startup-agent', profileRevision: '1' }, session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
         messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
       }, { taskId, seq: 1 }));
-      await Promise.race([reachedStart, offer.then(() => { throw new Error('offer settled before the staged runtime started'); })]);
+      await Promise.race([reachedStart, offer.then(() => { throw new Error('offer settled before the staged brain started'); })]);
       expect(adapter.startCalls).toHaveLength(1);
       const ctx = adapter.startCalls[0]!.ctx;
       const token = reservedMcpToken(ctx.mcpServers!.byokagentmessage);
@@ -614,7 +614,7 @@ describe('required Agent message completion gate', () => {
       const sent: Envelope[] = [];
       const storeDir = await temporary('byok-refusal-store-');
       const hostStorageRoot = await temporary('byok-refusal-home-');
-      const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+      const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
         steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
       });
       const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -702,7 +702,7 @@ describe('required Agent message completion gate', () => {
     const sent: Envelope[] = [];
     const storeDir = await temporary('byok-message-preflight-store-');
     const hostStorageRoot = await temporary('byok-message-preflight-home-');
-    const adapter = new StubRuntimeAdapter('codex', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('codex', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -734,7 +734,7 @@ describe('required Agent message completion gate', () => {
     const sent: Envelope[] = [];
     const storeDir = await temporary('byok-message-store-');
     const hostStorageRoot = await temporary('byok-message-home-');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const helperPreflight = vi.fn<NonNullable<TaskRunnerDeps['agentMessageMcpPreflight']>>(async () => {});
@@ -764,7 +764,7 @@ describe('required Agent message completion gate', () => {
     expect(helperPreflight).toHaveBeenCalledOnce();
     // The helper is proved under the conditions it will actually run in: the
     // exact server config, the environment this Pi task's MCP servers get
-    // (the runtime env through the Pi MCP projection; never `process.env` —
+    // (the brain env through the Pi MCP projection; never `process.env` —
     // `BYOK_*` is hard-denied there).
     const [preflightServer, preflightEnv] = helperPreflight.mock.calls[0]!;
     expect(preflightServer).toEqual(messageMcp);
@@ -789,7 +789,7 @@ describe('required Agent message completion gate', () => {
     expect(message.payload).not.toHaveProperty('deviceId');
     expect(message.payload).not.toHaveProperty('target');
 
-    adapter.sessions[0]!.emit({ type: 'progress', text: 'runtime activity stays separate' });
+    adapter.sessions[0]!.emit({ type: 'progress', text: 'brain activity stays separate' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(sent.some((envelope) => envelope.type === 'task.complete')).toBe(false));
     const exact = {
@@ -851,11 +851,11 @@ describe('required Agent message completion gate', () => {
     restarted.retryRecoveredAgentMessages();
     expect(restartSent.filter((envelope) => envelope.type === 'agent.message.publish')).toHaveLength(0);
   });
-  it('delivers the runtime final output on the message lane when the model never called the tool', async () => {
+  it('delivers the brain final output on the message lane when the model never called the tool', async () => {
     const sent: Envelope[] = [];
     const storeDir = await temporary('byok-message-auto-store-');
     const hostStorageRoot = await temporary('byok-message-auto-home-');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -877,12 +877,12 @@ describe('required Agent message completion gate', () => {
       messageEgress: { mode: 'required', contract: 'example.chat.v1', contentType: 'text/markdown', maxBytes: 100_000 },
     }, { taskId, seq: 1 }));
 
-    adapter.sessions[0]!.emit({ type: 'progress', text: 'Hello from the runtime' });
+    adapter.sessions[0]!.emit({ type: 'progress', text: 'Hello from the brain' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(sent.some((envelope) => envelope.type === 'agent.message.publish')).toBe(true));
     const message = sent.find((envelope) => envelope.type === 'agent.message.publish');
     if (message?.type !== 'agent.message.publish' || message.payload.sealed !== undefined) throw new Error('missing message publish');
-    expect(message.payload.body).toBe('Hello from the runtime');
+    expect(message.payload.body).toBe('Hello from the brain');
     expect(message.payload.contract).toBe('example.chat.v1');
     expect(sent.some((envelope) => envelope.type === 'task.complete')).toBe(false);
 
@@ -894,11 +894,11 @@ describe('required Agent message completion gate', () => {
     await vi.waitFor(() => expect(sent.some((envelope) => envelope.type === 'task.complete')).toBe(true));
   });
 
-  it('fails closed when the runtime produced no final output for the required message', async () => {
+  it('fails closed when the brain produced no final output for the required message', async () => {
     const sent: Envelope[] = [];
     const storeDir = await temporary('byok-message-empty-store-');
     const hostStorageRoot = await temporary('byok-message-empty-home-');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -933,7 +933,7 @@ describe('required Agent message completion gate', () => {
     const sent: Envelope[] = [];
     const storeDir = await temporary('byok-message-cap-store-');
     const hostStorageRoot = await temporary('byok-message-cap-home-');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -967,24 +967,24 @@ describe('required Agent message completion gate', () => {
   /**
    * Shared setup for the daemon-authored final-text-run cases below: a
    * `messageEgress.mode:'required'` task whose model never calls the message
-   * tool, so the DAEMON authors the body from the runtime's own text.
+   * tool, so the DAEMON authors the body from the brain's own text.
    */
   async function startRequiredMessageTask(prefix: string, taskId: string, wholeMessages = false): Promise<{
     sent: Envelope[];
-    adapter: StubRuntimeAdapter;
+    adapter: StubBrainAdapter;
     runner: TaskRunner;
     agentRef: { agentId: string; profileRevision: string };
   }> {
     const sent: Envelope[] = [];
     const storeDir = await temporary(`byok-${prefix}-store-`);
     const hostStorageRoot = await temporary(`byok-${prefix}-home-`);
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     if (wholeMessages) {
       // The Codex adapter's descriptor shape: one `progress` per whole message.
       Object.defineProperty(adapter, 'descriptor', {
-        value: freezeRuntimeAdapterDescriptor({ ...adapter.descriptor, progressMessageBoundary: 'event' }),
+        value: freezeBrainAdapterDescriptor({ ...adapter.descriptor, progressMessageBoundary: 'event' }),
       });
     }
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),

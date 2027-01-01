@@ -12,7 +12,7 @@ const COMPARED = ['v', 'suite', 'category', 'scope', 'paddedLength', 'contentMac
 const RESEALED = ['chainHead', 'sender', 'salt', 'nonce', 'sig', 'ciphertext', 'ciphertextRef'] as const;
 
 const FIRST = {
-  runtime: 'pi',
+  brain: 'pi',
   workspaceHint: 'repo-a',
   sealing: { scopeId: 'scope-a', epoch: 1, categories: ['task-input'] },
   sealed: {
@@ -48,7 +48,7 @@ describe('the comparison projection of a sealed submission (#654 §9.2)', () => 
     expect(sameSealedProjection(FIRST, withSealed(field))).toBe(true);
   });
 
-  it.each(['runtime', 'workspaceHint', 'sealing'])('a change of the plaintext field %s is other content', (field) => {
+  it.each(['brain', 'workspaceHint', 'sealing'])('a change of the plaintext field %s is other content', (field) => {
     expect(sameSealedProjection(FIRST, { ...FIRST, [field]: 'changed' })).toBe(false);
   });
 });

@@ -13,14 +13,14 @@ import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { hostFor, forgetHost } from '../daemon/task-runner/host';
 import { executionReport } from '@byok-sdk/kernel';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import type { BlobResolver } from '../daemon/blob-client';
-import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
+import type { BrainAdapterPrepareInput, BrainAdapterPrepareResult } from '@byok-sdk/brain';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used in this test'); },
@@ -35,7 +35,7 @@ function makeRunner(
     ...freshOfferRunnerDeps(),
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement,
     scratchRoot: testScratchOwner(),
-    adapters: [new StubRuntimeAdapter()],
+    adapters: [new StubBrainAdapter()],
     ...testAgentHomeDeps(),
     deviceId: 'device-1',
     send: envelope => { sent.push(envelope); },
@@ -77,12 +77,12 @@ function claimGate(): { deps: Pick<TaskRunnerDeps, 'awaitClaimSettlement'>; sett
 }
 
 /** A start that waits for the test and then throws a typed quiescent failure, so a cancel can race it. */
-class GatedFailingAdapter extends StubRuntimeAdapter {
+class GatedFailingAdapter extends StubBrainAdapter {
   private enter!: () => void;
   private releaseGate!: () => void;
   readonly entered = new Promise<void>(resolve => { this.enter = resolve; });
   private readonly gate = new Promise<void>(resolve => { this.releaseGate = resolve; });
-  constructor(private readonly errorFactory: () => Error = () => new RuntimeExecutionFailure({
+  constructor(private readonly errorFactory: () => Error = () => new BrainExecutionFailure({
     phase: 'start',
     retry: 'non-retryable',
     reason: 'fixture start failure',
@@ -92,7 +92,7 @@ class GatedFailingAdapter extends StubRuntimeAdapter {
 
   release(): void { this.releaseGate(); }
 
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const base = await super.prepare(input);
     if (base.kind !== 'prepared') return base;
     return {
@@ -111,7 +111,7 @@ class GatedFailingAdapter extends StubRuntimeAdapter {
 
 describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
   it('reduces a cancel while start is suspended and lets C6 win over C5', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
     const taskId = 'task-s4-cancel-during-start';
@@ -143,7 +143,7 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
   });
 
   it('interrupts the session when the cancel is still being written while the start is recorded', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let writeCancel!: () => void;
     const cancelWritten = new Promise<void>(resolve => { writeCancel = resolve; });
@@ -207,7 +207,7 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
   });
 
   it('records claiming, starting and running before task.started is visible as running', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
     const taskId = 'task-s4-claim-started';
@@ -301,8 +301,8 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     forgetHost(runner);
   });
 
-  it('starts the runtime once the cloud answers the claim as a duplicate (#2294)', async () => {
-    const adapter = new StubRuntimeAdapter();
+  it('starts the brain once the cloud answers the claim as a duplicate (#2294)', async () => {
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const gate = claimGate();
     const { runner } = makeRunner(sent, { adapters: [adapter], ...gate.deps });
@@ -323,7 +323,7 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
   });
 
   it('a cancel while the claim is unsettled sends task.cancelled and never starts; a late acceptance changes nothing (#2294)', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const gate = claimGate();
     const { runner } = makeRunner(sent, { adapters: [adapter], ...gate.deps });
@@ -345,8 +345,8 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     forgetHost(runner);
   });
 
-  it('the startup deadline ends an unsettled claim and never starts the runtime (#2294)', async () => {
-    const adapter = new StubRuntimeAdapter();
+  it('the startup deadline ends an unsettled claim and never starts the brain (#2294)', async () => {
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const gate = claimGate();
     const { runner } = makeRunner(sent, { adapters: [adapter], startupTimeoutMs: 2_000, ...gate.deps });
@@ -361,7 +361,7 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(adapter.startCalls).toHaveLength(0);
     expect(wireTypes(sent, taskId)).toEqual(['task.claim', 'task.fail']);
     expect(sent.find(envelope => envelope.type === 'task.fail')?.payload).toMatchObject({
-      reason: 'runtime startup deadline exceeded', retryable: true, executor: { id: 'pi' },
+      reason: 'brain startup deadline exceeded', retryable: true, executor: { id: 'pi' },
     });
     expect(executionReport(hostFor(runner).archivedTask(taskId)!)).toMatchObject({ kind: 'failed', retryable: true });
     forgetHost(runner);
@@ -388,7 +388,7 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
   });
 
   it('records a start failure without a cancel and fails the claimed task', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     adapter.startError = new Error('fixture start boom');
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
@@ -405,7 +405,7 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
   });
 
   it('records an activation failure and fails the claimed task', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, deps } = makeRunner(sent, { adapters: [adapter] });
     vi.spyOn(deps.agentSessionHandoffs!, 'record').mockRejectedValueOnce(new Error('fixture handoff failure'));

@@ -128,7 +128,7 @@ export async function createBotsDomain(context: BotsContext): Promise<BotsDomain
   };
   let nudge = (): void => {};
   const prepared = prepareBots({
-    tenant: serverTenantId(context.daemonConfig.productId), store, device, deviceLimit: context.deviceLimit, runtime: context.runtime, adapters: context.adapters,
+    tenant: serverTenantId(context.daemonConfig.productId), store, device, deviceLimit: context.deviceLimit, brain: context.brain, adapters: context.adapters,
     catalog: () => catalog,
     tools: {
       givenTo: bot => [

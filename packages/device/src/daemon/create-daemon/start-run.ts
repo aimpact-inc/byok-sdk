@@ -40,9 +40,9 @@ import { terminalIdentity } from '../terminal-identity.js';
 import { assertJournalEnvelopeProtocol } from '../daemon-errors.js';
 import { resultReplyFailureFromState } from '../result-reply-failure.js';
 import { loginShellSnapshot, serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
-import { detectRuntimes, presentRunWithoutAsking } from './support.js';
+import { detectBrains, presentRunWithoutAsking } from './support.js';
 import { agentMemoryBackendProof, initializeAgentMemoryBackend } from './services.js';
-import { recordRuntimeVersionChanges } from '../runtime-versions-store.js';
+import { recordBrainVersionChanges } from '../runtime-versions-store.js';
 import { BlobClient } from '../blob-client.js';
 import type { DaemonScope } from './scope.js';
 
@@ -51,7 +51,7 @@ import type { DaemonScope } from './scope.js';
  * reaps owned process groups left by a killed daemon, opens scratch and hosted
  * storage, loads the device record, binds egress, runs startup recovery and
  * the first retention pass, starts the control server, resolves the service
- * environment and detects runtimes. It ends at its own last `await`.
+ * environment and detects brains. It ends at its own last `await`.
  */
 export async function openStartRun(daemonScope: DaemonScope, requestEpoch: number) {
   const {
@@ -61,7 +61,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     observer, adapters, taskSettlement,
   } = daemonScope;
   // #384 item 3 / #393: on POSIX a SIGKILLed or OOM-killed daemon leaves its
-  // owned runtime groups running, and a tool process in one could still be
+  // owned brain groups running, and a tool process in one could still be
   // writing the Agent home or Git workspace a recovered task is handed back
   // for. With the owner lease held, every ledger record is such a residue:
   // end it before anything else here — before `daemon_interrupted` is
@@ -79,7 +79,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   daemonState.reconciledOwnerLease = reconciledLease;
   if (reconciliation.recorded > 0) {
     console.warn(
-      `[byok/client] previous daemon run left owned runtime process groups: recorded=${reconciliation.recorded} found=${reconciliation.found} terminated=${reconciliation.terminated} survived=${reconciliation.survived} liveWriter=${reconciliation.liveWriter}`,
+      `[byok/client] previous daemon run left owned brain process groups: recorded=${reconciliation.recorded} found=${reconciliation.found} terminated=${reconciliation.terminated} survived=${reconciliation.survived} liveWriter=${reconciliation.liveWriter}`,
     );
   }
   // Validate and exclusively lock the canonical scratch root before sweeping
@@ -194,7 +194,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     const { agentRef } = offer.payload as { agentRef?: AgentRef };
     const failure = createEnvelope('task.fail', { reason, retryable: false,
       failure: DAEMON_TASK_FAILURE,
-      ...terminalIdentity(task.claimedRuntime, agentRef),
+      ...terminalIdentity(task.claimedBrain, agentRef),
       ...(interrupted ? { recovery: { kind: 'daemon_interrupted' as const, offerId: offer.id } } : {}),
     }, { taskId: task.taskId });
     const envelope = sealedRun.sealedTasks === undefined ? failure : await sealedRun.sealedTasks.sealRecovered(offer, failure);
@@ -211,7 +211,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     persisted: PersistedDeviceExecution | undefined,
   ): Promise<void> => {
     const { agentRef } = offer.payload as { agentRef?: AgentRef };
-    const executor = execution.phase.phase === 'ending' ? execution.phase.executor : (task.claimedRuntime ?? null);
+    const executor = execution.phase.phase === 'ending' ? execution.phase.executor : (task.claimedBrain ?? null);
     let plain: Envelope;
     let recoveryReason: string;
     if (report.kind === 'cancelled') {
@@ -226,7 +226,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       } else {
         plain = createEnvelope('task.cancelled', {
           ...(persisted?.cancelReason === undefined ? {} : { reason: persisted.cancelReason }),
-          ...terminalIdentity(task.claimedRuntime ?? executor, agentRef),
+          ...terminalIdentity(task.claimedBrain ?? executor, agentRef),
         }, { taskId: task.taskId });
         recoveryReason = persisted?.cancelReason ?? 'cancelled';
       }
@@ -243,7 +243,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
         reason: report.reason,
         retryable: report.retryable,
         failure: DAEMON_TASK_FAILURE,
-        ...terminalIdentity(task.claimedRuntime ?? executor ?? undefined, agentRef),
+        ...terminalIdentity(task.claimedBrain ?? executor ?? undefined, agentRef),
       }, { taskId: task.taskId });
       recoveryReason = report.reason;
     } else {
@@ -388,49 +388,49 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   await operationalHealth.startRun();
   // The owner alone publishes this host-process observation into the event
   // stream. CLI audit persistence uses that same event, with no second writer.
-  // The login-shell snapshot every default runtime environment is built from
-  // is taken here (#1095), before runtimes are detected.
+  // The login-shell snapshot every default brain environment is built from
+  // is taken here (#1095), before brains are detected.
   await loginShellSnapshot();
   daemonState.resolvedEnvironment = { ...serviceEnvironmentStatus() };
   daemonState.environmentResolvedAt = new Date().toISOString();
   // A later start() (re-pair) detects again: until it does, report nothing
   // rather than the previous start's outcomes.
-  daemonState.runtimeObservations = [];
+  daemonState.brainObservations = [];
   observer.noteEnvironmentResolved({ ...daemonState.resolvedEnvironment }, daemonState.environmentResolvedAt);
 
   daemonState.blobLifecycleAbort = new AbortController();
   // Configuration errors stay synchronous to start; only the volume barrier is background work.
   await initializeAgentMemoryBackend(daemonScope);
   const runWithoutAsking = presentRunWithoutAsking(config.runWithoutAsking);
-  const [{ harnesses, observations, runtimeUnavailable, scanned }, blobClient] = await Promise.all([
-    detectRuntimes(adapters, config.runtimeAllowlist, undefined, runWithoutAsking),
+  const [{ harnesses, observations, brainUnavailable, scanned }, blobClient] = await Promise.all([
+    detectBrains(adapters, config.brainAllowlist, undefined, runWithoutAsking),
     Promise.resolve(new BlobClient(config.serverUrl, daemonState.auth, { signal: daemonState.blobLifecycleAbort.signal })),
   ]);
   // #1103 §2.6: compare this run with the stored baseline before replacing
   // it. The comparison is local-only; the file and the tokens never reach
   // hello, presence, audit or a record. A write/read failure is a warning, not
   // a start failure.
-  const versionChanges = await recordRuntimeVersionChanges({ storeDir, observations });
+  const versionChanges = await recordBrainVersionChanges({ storeDir, observations });
   for (const [id, change] of versionChanges) {
     const direction = change.direction === 'downgrade' ? 'DOWNGRADED' : change.direction;
-    console.warn(`[byok/client] runtime ${id} version ${direction}: ${change.fromVersion} -> ${change.toVersion}${change.direction === 'downgrade' ? ' (the installed CLI may have been replaced)' : ''}`);
+    console.warn(`[byok/client] brain ${id} version ${direction}: ${change.fromVersion} -> ${change.toVersion}${change.direction === 'downgrade' ? ' (the installed CLI may have been replaced)' : ''}`);
   }
   // Startup owns detection: local status keeps every outcome, while
-  // conn.hello advertises only available runtimes. Neither re-probes.
-  daemonState.runtimeObservations = observations.map(observation => Object.freeze({
+  // conn.hello advertises only available brains. Neither re-probes.
+  daemonState.brainObservations = observations.map(observation => Object.freeze({
     ...observation,
     ...(versionChanges.get(observation.id) === undefined ? {} : { versionChange: versionChanges.get(observation.id)! }),
   }));
-  observer.noteRuntimesDetected(daemonState.runtimeObservations.map(observation => ({ ...observation })));
-  daemonState.detectedRuntimeScan = scanned;
+  observer.noteBrainsDetected(daemonState.brainObservations.map(observation => ({ ...observation })));
+  daemonState.detectedBrainScan = scanned;
   daemonState.detectedHarnessFacts = harnesses;
-  daemonState.detectedRuntimeUnavailable = runtimeUnavailable;
+  daemonState.detectedBrainUnavailable = brainUnavailable;
   // Startup reads readiness; only the run-owned background scheduler may probe.
   const agentMemoryBackend = agentMemoryBackendProof(daemonScope).backend;
   return {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
     sealedRun, recoveredHeldOffers, recoveredSealedEndings, recordRecoveryFailure, recordPersistedEndingTerminal,
-    harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
+    harnesses, brainUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
   };
 }
 
@@ -463,7 +463,7 @@ function reconstructRecoveryExecution(
   if (task.localState === 'received' && offer.payload.sealing !== undefined) {
     return { offer: deviceOffer, phase: { phase: 'received' }, said: null };
   }
-  const runner = { executor: task.claimedRuntime ?? 'unknown', steer: false };
+  const runner = { executor: task.claimedBrain ?? 'unknown', steer: false };
   const phase = task.localState === 'started'
     ? ({ phase: 'running', runner, approvals: [] } as const)
     : ({ phase: 'claiming', runner } as const);

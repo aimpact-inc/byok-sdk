@@ -1,4 +1,4 @@
-/** The turn of a thread that runs, and the session of the runtime that it uses. */
+/** The turn of a thread that runs, and the session of the brain that it uses. */
 import { type InstallationId, type RunId, canonical } from '@byok-sdk/kernel';
 import type { TurnId } from '../ids.js';
 import type { Denied } from './ask.js';
@@ -171,7 +171,7 @@ function planSession(slot: SessionSlot, setup: Setup, device: InstallationId): {
 /** Why a session that was made with the setup `before` cannot continue with `now`. */
 function resetBy(before: Setup, now: Setup): Reset | null {
   if (before.provider !== now.provider) return 'retarget';
-  if (before.runtime !== now.runtime || !now.canResume) return 'runtime_changed';
+  if (before.brain !== now.brain || !now.canResume) return 'brain_changed';
   if (canonical(before.account) !== canonical(now.account)) return 'account_changed';
   return before.opening === now.opening ? null : 'opening_changed';
 }

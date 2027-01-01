@@ -3,23 +3,23 @@ import path from 'node:path';
 import type { TerminalAgentHomeProjection } from '@byok-sdk/wire';
 import { AgentHomeBusyError, AgentHomeReaderRunMissingError, AgentHomeResolutionError, type AgentHomeExecutionBinding, type AgentHomeManager } from '../../agent-home.js';
 import { digestAgentHomeMemory } from '../../agent-home-readers.js';
-import { agyWorkspaceCwd } from '@byok-sdk/runtime/internal';
-import type { RuntimeSessionLease } from '@byok-sdk/runtime';
+import { agyWorkspaceCwd } from '@byok-sdk/brain/internal';
+import type { BrainSessionLease } from '@byok-sdk/brain';
 import { PathMutationGateBusyError } from '@byok-sdk/platform';
 import { AgentSessionHandoffMismatchError, type AgentSessionHandoff } from '../agent-session-handoff-store.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import { agentMessageOutbox } from './agent-message.js';
 import { releaseHomeHolder, type TaskRunnerContext } from './context.js';
-import type { OfferHeld, OfferRequest, OfferRuntime } from './offer.js';
+import type { OfferHeld, OfferRequest, OfferBrain } from './offer.js';
 import { projectReaderResourceFolders, reclaimReleasedReaderWorktrees } from './resource-worktrees.js';
 import { errorMessage, type ActiveTask, type OfferPhaseContext } from './support.js';
 
 export interface OfferWorkspaceInput extends Pick<OfferRequest, 'agentRef' | 'readerAttempt' | 'sessionRef' | 'homeAccess' | 'homeBusyCode'> {
-  readonly pick: OfferRuntime['pick'];
-  readonly resourceFolders: OfferRuntime['resourceFolders'];
-  readonly prepared: OfferRuntime['prepared'];
-  readonly disableNativeWriteTools: OfferRuntime['disableNativeWriteTools'];
-  readonly withoutAsking: OfferRuntime['withoutAsking'];
+  readonly pick: OfferBrain['pick'];
+  readonly resourceFolders: OfferBrain['resourceFolders'];
+  readonly prepared: OfferBrain['prepared'];
+  readonly disableNativeWriteTools: OfferBrain['disableNativeWriteTools'];
+  readonly withoutAsking: OfferBrain['withoutAsking'];
   readonly messageRequirement: ActiveTask['messageRequirement'];
   readonly resultContract: ActiveTask['resultContract'];
 }
@@ -38,7 +38,7 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       const recordedCwd = await ctx.deps.agentSessionHandoffs!.readerSessionCwd({
         agentRef: resolution.agentRef,
         sessionRef,
-        runtimeId: pick.descriptor.id,
+        brainId: pick.descriptor.id,
         home: resolution.canonicalHome,
       }, ctx.deps.adapters.map(adapter => adapter.descriptor.id));
       readerRunName = path.basename(recordedCwd);
@@ -87,7 +87,7 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
   let resourceFolders: OfferWorkspaceInput['resourceFolders'] = [];
   let appliedAgentHomeProjection: TerminalAgentHomeProjection | undefined;
   let readerMemoryBaseline: ActiveTask['readerMemoryBaseline'];
-  let sessionLease: RuntimeSessionLease | undefined;
+  let sessionLease: BrainSessionLease | undefined;
   let recorded: AgentSessionHandoff | undefined;
   if (sessionRef !== undefined) {
     try {
@@ -103,7 +103,7 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       recorded = await ctx.deps.agentSessionHandoffs!.requireMatch({
         agentRef: agentBinding.resolution.agentRef,
         sessionRef,
-        runtimeId: pick.descriptor.id,
+        brainId: pick.descriptor.id,
         home: agentBinding.resolution.canonicalHome,
         cwd: workspaceDir,
         ...(readerAttempt ? { homeAccess: 'memory-reader' as const } : {}),
@@ -148,22 +148,22 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       return;
     }
   }
-  // A runtime that binds resumed reader sessions to the first writable Git folder
+  // A brain that binds resumed reader sessions to the first writable Git folder
   // declines before claim when that folder changes, so the Host starts fresh.
-  const runtimeCwd = readerAttempt && pick.descriptor.readerCwdFollowsFirstGitWriteFolder === true
+  const brainCwd = readerAttempt && pick.descriptor.readerCwdFollowsFirstGitWriteFolder === true
     ? agyWorkspaceCwd(workspaceDir, resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path))
     : undefined;
-  if (recorded?.runtimeCwd !== undefined && recorded.runtimeCwd !== runtimeCwd) {
+  if (recorded?.brainCwd !== undefined && recorded.brainCwd !== brainCwd) {
     decline({ reason: `Agent session ${sessionRef} cannot resume: its first Git write folder changed`, retryable: false, code: 'reader_session_unavailable' });
     return;
   }
   // Legacy handoffs predating explicit `withoutAsking` recording cannot safely resume on
-  // runtimes that used to read the home's instructions implicitly.
+  // brains that used to read the home's instructions implicitly.
   if (recorded !== undefined && recorded.withoutAsking === undefined && pick.descriptor.requiresWithoutAskingHandoffForResume === true) {
     decline({ reason: `Agent session ${sessionRef} cannot resume: it began before the SDK passed the instructions of the Agent home to Codex`, retryable: false, code: 'reader_session_unavailable' });
     return;
   }
-  // A read-only turn sets its own limits again on each resume, and runtimes with no
+  // A read-only turn sets its own limits again on each resume, and brains with no
   // persisted permission mode (`resumeIgnoresWithoutAsking`) keep resuming cleanly.
   if (recorded !== undefined && !input.disableNativeWriteTools && pick.descriptor.resumeIgnoresWithoutAsking !== true
     && (recorded.withoutAsking ?? true) !== input.withoutAsking) {
@@ -223,5 +223,5 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
   }
   // A read-only turn does not change what the session saved for the next turn that may write.
   const handoffWithoutAsking = recorded !== undefined && input.disableNativeWriteTools ? recorded.withoutAsking : input.withoutAsking;
-  return { agentBinding, sessionLease, workspaceDir, runtimeCwd, handoffWithoutAsking, resourceFolders, appliedAgentHomeProjection, readerMemoryBaseline };
+  return { agentBinding, sessionLease, workspaceDir, brainCwd, handoffWithoutAsking, resourceFolders, appliedAgentHomeProjection, readerMemoryBaseline };
 }

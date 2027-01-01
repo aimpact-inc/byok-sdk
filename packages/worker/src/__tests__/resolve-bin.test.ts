@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import clientManifest from '../../package.json';
-import { PI_PACKAGE_NAME, resolvePiBin, resolvePiRuntimeIdentity } from '../adapters/pi/resolve-bin';
+import { PI_PACKAGE_NAME, resolvePiBin, resolvePiBrainIdentity } from '../adapters/pi/resolve-bin';
 
 // The pinned Pi identity comes from exactly one place: the statically imported client
 // manifest. Overriding that single read is enough to drive every fail-closed
@@ -17,7 +17,7 @@ vi.mock('../adapters/pi/client-manifest', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../adapters/pi/client-manifest')>();
   return {
     ...actual,
-    readClientPiRuntimePin: () => state.pin ?? actual.readClientPiRuntimePin(),
+    readClientPiBrainPin: () => state.pin ?? actual.readClientPiBrainPin(),
   };
 });
 
@@ -36,7 +36,7 @@ describe('resolvePiBin', () => {
 
   it('projects the exact pin from the bundled manifest import', () => {
     const expected = clientManifest.dependencies[PI_PACKAGE_NAME];
-    const identity = resolvePiRuntimeIdentity();
+    const identity = resolvePiBrainIdentity();
     expect(identity).toEqual({ name: PI_PACKAGE_NAME, version: expected });
   });
 
@@ -60,8 +60,8 @@ describe('resolvePiBin', () => {
     'latest',
   ])('rejects a Pi dependency spec that is not one exact version: %s', (spec) => {
     pinSpec(spec);
-    expect(() => resolvePiRuntimeIdentity()).toThrow(
-      `@byok-sdk/worker pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi runtime identity must be exact`,
+    expect(() => resolvePiBrainIdentity()).toThrow(
+      `@byok-sdk/worker pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi brain identity must be exact`,
     );
   });
 
@@ -91,17 +91,17 @@ describe('Pi exact version authority', () => {
     try {
       mkdirSync(path.join(root, 'scripts'));
       const manifest = JSON.parse(readFileSync(path.join(repoRoot, 'packages/worker/package.json'), 'utf8'));
-      manifest.byok.piRuntimePin = '9.9.9';
+      manifest.byok.piBrainPin = '9.9.9';
       writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest));
       const entry = path.join(root, 'scripts/check-adapters-entry.mjs');
       copyFileSync(path.join(repoRoot, 'packages/worker/scripts/check-adapters-entry.mjs'), entry);
       const result = spawnSync(process.execPath, [entry], { encoding: 'utf8', timeout: 10_000 });
       expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain('worker byok.piRuntimePin must exactly project dependency alias');
+      expect(result.stderr).toContain('worker byok.piBrainPin must exactly project dependency alias');
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
-  it('is literally identical in the TS runtime and the mjs release gate', () => {
+  it('is literally identical in the TS brain and the mjs release gate', () => {
     const ts = exactVersionSource('packages/worker/src/adapters/pi/resolve-bin.ts');
     const mjs = exactVersionSource('scripts/release/pi-runtime-identity.mjs');
     expect(mjs).toBe(ts);

@@ -3,7 +3,7 @@ import { AnthropicMessagesClient } from './anthropic-client.js';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { isProviderTransportError, type ProviderFetch } from './http.js';
 import { OpenAiCompatibleChatClient } from './openai-client.js';
-import type { ModelProviderProfile } from '@byok-sdk/runtime';
+import type { ModelProviderProfile } from '@byok-sdk/brain';
 
 /**
  * Closed set of key-check outcomes. `credential_rejected` means only an

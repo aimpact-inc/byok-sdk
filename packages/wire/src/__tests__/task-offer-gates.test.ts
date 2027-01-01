@@ -30,7 +30,7 @@ type Json = { [key: string]: unknown };
 type OfferRow = WireAddition & { readonly field: string };
 type OfferLine = { id: string; type: string; payload: Json };
 
-const corpusOfferLines = readFileSync(new URL('golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpusOfferLines = readFileSync(new URL('golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as OfferLine)
@@ -111,19 +111,19 @@ describe('task.offer gates: parity with the published v8 oracle (Q2)', () => {
   it('needs exactly the flags the oracle derived for every offer line it shipped', () => {
     expect(v8OfferLines.length).toBeGreaterThan(0);
     // The flag of the sealed content version is the one name that differs.
-    const renamed: Record<string, string> = { 'sealed-payload-v1': 'sealed-content-v2' };
+    const renamed: Record<string, string> = { 'agent-input-preparation-v9': 'agent-input-preparation-v10', 'sealed-payload-v1': 'sealed-content-v2' };
     for (const v8Line of v8OfferLines) {
-      const v9Line = corpusOfferLines.find((line) => line.id === v8Line.id)!;
-      expect(MESSAGE_PAYLOAD_SCHEMAS['task.offer'].safeParse(v9Line.payload).success).toBe(true);
+      const v10Line = corpusOfferLines.find((line) => line.id === v8Line.id)!;
+      expect(MESSAGE_PAYLOAD_SCHEMAS['task.offer'].safeParse(v10Line.payload).success).toBe(true);
       const expected = v8Release.requiredReceiverCapabilities('task.offer', v8Line.payload as never)
         .map((flag) => renamed[flag] ?? flag);
-      expect(new Set(requiredReceiverCapabilities('task.offer', v9Line.payload)), v8Line.id).toEqual(new Set(expected));
+      expect(new Set(requiredReceiverCapabilities('task.offer', v10Line.payload)), v8Line.id).toEqual(new Set(expected));
     }
   });
 });
 
 describe('per-task execution options (#2377)', () => {
-  it.each(['xhigh', 'max', 'vendor:next', 'a'.repeat(64)])('accepts runtime-enumerated effort %j', (effort) => {
+  it.each(['xhigh', 'max', 'vendor:next', 'a'.repeat(64)])('accepts brain-enumerated effort %j', (effort) => {
     expect(ReasoningEffortSchema.parse(effort)).toBe(effort);
   });
 

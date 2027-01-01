@@ -1,17 +1,17 @@
 import type { AgentRef, InputPreparationOfferBinding, TerminalProjectionSelection } from '@byok-sdk/wire';
 import type { PreparedAgentMemoryMode, PreparedOfferDeclineCode } from '@byok-sdk/wire/internal';
-import { type InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
+import { type InputPreparationBrainIdentityV1 } from '@byok-sdk/brain';
 import {
   inputPreparationDigest,
-  inputPreparationRuntimeIdentityString,
+  inputPreparationBrainIdentityString,
   preparedToolBindingDigest,
-} from '@byok-sdk/runtime/internal';
-import type { RuntimePreparedLaunchV1 } from '@byok-sdk/runtime';
-import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain/internal';
+import type { BrainPreparedLaunchV1 } from '@byok-sdk/brain';
+import type { McpToolsetServerObservation } from '@byok-sdk/brain';
 import { fingerprintPreparedToolSurface } from './prepared-tool-surface.js';
 import type { InputPreparationRecord } from './input-preparation-store.js';
 import { inputPreparationReadinessReasons } from './input-preparation-service.js';
-import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
+import type { PreparedAgentMemoryState } from '@byok-sdk/brain';
 
 /**
  * The item-by-item comparison one prepared `task.offer` must survive before a
@@ -29,7 +29,7 @@ import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
  * decides the shape of this file:
  *
  * - The binding answers device, Agent, profile revision, policy revision,
- *   runtime identity and request digest DIRECTLY. Those are
+ *   brain identity and request digest DIRECTLY. Those are
  *   compared as values.
  * - The artifact summary answers the envelope digest, the counted tool names
  *   and the two surface digests.
@@ -72,7 +72,7 @@ export interface PreparedOfferAdmission {
    * the caller seals, pins and claims first, and only then hands this to the
    * adapter.
    */
-  readonly launch: RuntimePreparedLaunchV1;
+  readonly launch: BrainPreparedLaunchV1;
 }
 
 export type PreparedOfferAdmissionResult = PreparedOfferAdmission | PreparedOfferDecline;
@@ -97,8 +97,8 @@ export interface PreparedOfferAdmissionInput {
   readonly deviceId: string;
   /** The operator's limits-policy revision in force on this daemon right now. */
   readonly policyRevision: string;
-  /** The VERIFIED installed runtime/compiler identity this daemon would compile with today. */
-  readonly runtime: InputPreparationRuntimeIdentityV1;
+  /** The VERIFIED installed brain/compiler identity this daemon would compile with today. */
+  readonly brain: InputPreparationBrainIdentityV1;
   /** The exact SDK memory selection re-presented by this prepared offer. */
   readonly offeredAgentMemory: PreparedAgentMemoryMode;
   /** The current descriptor observation; null only for `none`. */
@@ -210,12 +210,12 @@ export async function admitPreparedOffer(
   if (inputPreparationDigest(binding.terminalProjection ?? null) !== inputPreparationDigest(input.terminalProjection ?? null)) {
     return decline('preparation_result_schema_mismatch', 'the offered result selection differs from the schema and contract frozen by this preparation');
   }
-  const runtimeIdentity = inputPreparationRuntimeIdentityString(input.runtime);
-  if (inputPreparationDigest(binding.runtime) !== inputPreparationDigest(input.runtime)) {
+  const brainIdentity = inputPreparationBrainIdentityString(input.brain);
+  if (inputPreparationDigest(binding.brain) !== inputPreparationDigest(input.brain)) {
     return decline(
-      'preparation_runtime_identity_mismatch',
-      `the named preparation was compiled against ${JSON.stringify(inputPreparationRuntimeIdentityString(binding.runtime))},`
-      + ` and this device has ${JSON.stringify(runtimeIdentity)} installed`,
+      'preparation_brain_identity_mismatch',
+      `the named preparation was compiled against ${JSON.stringify(inputPreparationBrainIdentityString(binding.brain))},`
+      + ` and this device has ${JSON.stringify(brainIdentity)} installed`,
     );
   }
 
@@ -232,7 +232,7 @@ export async function admitPreparedOffer(
     terminalProjection: binding.terminalProjection,
     memory: input.memory,
     observation: input.observation,
-    runtimeIdentity,
+    brainIdentity,
     toolsetDefinitionRevisions: input.toolsetDefinitionRevisions,
   });
   if (!fingerprinted.ok) {
@@ -308,7 +308,7 @@ export async function admitPreparedOffer(
         model: record.model,
         binding: Object.freeze({
           inputIdentity: `${binding.source.revision}:${binding.source.digest}`,
-          runtimeIdentity: inputPreparationRuntimeIdentityString(binding.runtime),
+          brainIdentity: inputPreparationBrainIdentityString(binding.brain),
           policyIdentity: binding.policyRevision,
           profileRevision: binding.profileRevision,
         }),

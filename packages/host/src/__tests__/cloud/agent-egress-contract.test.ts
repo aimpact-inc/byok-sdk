@@ -25,7 +25,7 @@ describe('two agents of one device', () => {
     const position = (await polled(harness, device)).at(-1)!.seq!;
     for (const agentRef of [TEST_AGENT_REF, OTHER]) {
       expect(await harness.runs.readContent(TENANT_A, installation, {
-        requestId: id, surface: 'workspace', actor: { kind: 'user', id: 'user' }, agentRef, sessionRef: 'session', runtime: 'codex', cwd: '/work',
+        requestId: id, surface: 'workspace', actor: { kind: 'user', id: 'user' }, agentRef, sessionRef: 'session', brain: 'codex', cwd: '/work',
         policyRevision: 'policy', target: 'README.md', mimeType: 'text/plain', decodeAs: 'utf8', policy: { maxBytes: 100, allowedMimeTypes: ['text/plain'] },
       }, nowOf(harness))).toBe('committed');
     }

@@ -1,6 +1,6 @@
-import { testRuntimeEnvironment } from './fixtures/runtime-env';
-import type { RuntimeEnvironment } from '@byok-sdk/runtime';
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import { testBrainEnvironment } from './fixtures/runtime-env';
+import type { BrainEnvironment } from '@byok-sdk/brain';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { freshTestAgentRef, testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { promises as fs } from 'node:fs';
@@ -13,8 +13,8 @@ import { type Daemon, type DaemonConfig, type DaemonOverrides } from '../daemon/
 import { connectControlClient } from '../daemon/control-client';
 import type { ApprovalsListResult, ApprovalsRequestResult, ControlStatusResult } from '../daemon/control-protocol';
 import type { DaemonEvent } from '../daemon/observer';
-import { type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapter, RuntimeDetectResult, DriverSession as Session } from '@byok-sdk/runtime/internal';
+import { type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapter, BrainDetectResult, DriverSession as Session } from '@byok-sdk/brain/internal';
 import { AsyncQueue } from '../../../worker/src/util/async-queue.js';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -60,7 +60,7 @@ class ApprovalAwareSession implements Session {
   }
 
   /**
-   * Simulates the underlying (stubbed) runtime naturally continuing and
+   * Simulates the underlying (stubbed) brain naturally continuing and
    * finishing its own turn — e.g. after being unblocked by whichever path
    * actually won a pending approval. Pushed directly onto this session's own
    * event stream, exactly like a real adapter's stream-json reader would.
@@ -70,22 +70,22 @@ class ApprovalAwareSession implements Session {
   }
 }
 
-class ApprovalAwareAdapter implements RuntimeAdapter {
-  readonly descriptor = freezeRuntimeAdapterDescriptor({
+class ApprovalAwareAdapter implements BrainAdapter {
+  readonly descriptor = freezeBrainAdapterDescriptor({
     id: 'confirm-stub',
     selectionModes: ['device-default'],
     capabilities: { steer: false, resume: true, approvalInteractive: true },
   });
   readonly sessions: ApprovalAwareSession[] = [];
 
-  async runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return testRuntimeEnvironment();
+  async brainEnvironment(): Promise<BrainEnvironment> {
+    return testBrainEnvironment();
   }
 
-  async detect(): Promise<RuntimeDetectResult> {
+  async detect(): Promise<BrainDetectResult> {
     return { kind: 'available', version: '0.0.0' };
   }
-  async prepare(_input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(_input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     return {
       kind: 'prepared',
       operation: {
@@ -398,7 +398,7 @@ describe('M4 Phase 3: confirm-mode approval end-to-end (control socket + wire)',
       ).toBe(true);
     });
 
-    // The stubbed runtime continues on its own after being unblocked and
+    // The stubbed brain continues on its own after being unblocked and
     // finishes its turn normally — proving the stale wire message above
     // never touched this task's state (no fail(taskId) call).
     adapter.sessions[0]?.pushTurnEnd();

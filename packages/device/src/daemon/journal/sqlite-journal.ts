@@ -243,7 +243,7 @@ export interface SqliteLocalTaskJournalOptions {
  *
  * - `journal_envelope` — tenant/product/device, seq, envelope id, task id, raw
  *   bytes and hash, commit/ack times;
- * - `journal_task` — admission, claimed runtime, effective policy hash,
+ * - `journal_task` — admission, claimed brain, effective policy hash,
  *   workspace ref, current local state, recovery marker;
  * - `journal_transition` — transition id, from/to, `occurred_at`, idempotent
  *   by transition id;

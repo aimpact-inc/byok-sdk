@@ -4,7 +4,7 @@ import { runConclusion, runId } from '@byok-sdk/kernel';
 import type { RunStore } from '@byok-sdk/store';
 import { afterEach, expect, it } from 'vitest';
 import { BetaLedger, Routines, type KeySpec } from './index';
-import { runtimeTarget } from './model';
+import { brainTarget } from './model';
 import { AGENT, AGENT_EXECUTION_CAPABILITIES, TENANT, newDirectory, openStore, policy, stopping, workFor, wrapped } from './store.test-support';
 
 const cleanup: Array<() => void | Promise<void>> = [];
@@ -16,7 +16,7 @@ const START = Date.UTC(2026, 9, 20, 2);
 /** 09:00 in Hong Kong, which has no summer time. */
 const schedule = { minute: 0, hour: 9, tz: 'Asia/Hong_Kong' };
 const FIRST = Date.UTC(2026, 9, 21, 1);
-const spec: KeySpec = { label: 'Bot A', scopes: ['tasks.dispatch', 'tasks.read', 'routines.read', 'routines.write'], deviceIds: ['dev-a'], runtimes: ['pi'], agentRef: AGENT };
+const spec: KeySpec = { label: 'Bot A', scopes: ['tasks.dispatch', 'tasks.read', 'routines.read', 'routines.write'], deviceIds: ['dev-a'], brains: ['pi'], agentRef: AGENT };
 
 async function open(wrap?: (store: RunStore) => RunStore) {
   const path = join(newDirectory(cleanup), 'host.sqlite');
@@ -38,7 +38,7 @@ async function open(wrap?: (store: RunStore) => RunStore) {
     /** A new process opens the same file. */
     async restart() { await store.close(); store = await openStore(path); current = parts(); },
     create: async (localId: string) => current.routines.create(await caller(), { schedule }, { localId, schedule, deviceId: 'dev-a', offer: {
-      target: runtimeTarget('pi'), session: { mode: 'fresh' }, instruction: 'Write the daily report.', agentRef: AGENT, egressPolicy: policy, terminalProjection: { mode: 'none' } } }),
+      target: brainTarget('pi'), session: { mode: 'fresh' }, instruction: 'Write the daily report.', agentRef: AGENT, egressPolicy: policy, terminalProjection: { mode: 'none' } } }),
     routine: async (localId: string) => (await current.routines.list(await caller(), { limit: 100 })).routines.find(row => row.routine.localId === localId)!.routine,
     quota: async () => current.ledger.quota(await caller()),
     set now(time: number) { now = time; },
@@ -63,7 +63,7 @@ for (const moment of ['before', 'after'] as const) {
   it.each([['with an id', { clientRequestId: 'request-1' }], ['without an id', {}]])(`starts a submit %s once when the process stops ${moment} its commit`, async (_name, identity) => {
     const crash = stopping('commit', moment);
     const f = await open(crash.wrap);
-    const input = { runtime: 'pi' as const, instruction: 'Write the answer.', ...identity };
+    const input = { brain: 'pi' as const, instruction: 'Write the answer.', ...identity };
     const caller = await f.caller();
     crash.arm();
     await expect(f.ledger.submitTask(caller, input, 'dev-a', workFor('dev-a'))).rejects.toThrow('The process stopped.');
@@ -161,7 +161,7 @@ it.each([['with an id', { clientRequestId: 'request-1' }], ['without an id', {}]
   const race = beforeCommit();
   const f = await open(race.wrap);
   const caller = await f.caller();
-  const submit = () => f.ledger.submitTask(caller, { runtime: 'pi', instruction: 'Write the answer.', ...identity }, 'dev-a', workFor('dev-a'));
+  const submit = () => f.ledger.submitTask(caller, { brain: 'pi', instruction: 'Write the answer.', ...identity }, 'dev-a', workFor('dev-a'));
   let other: Awaited<ReturnType<typeof submit>> | undefined;
   race.first = async () => { f.now = START + 1; other = await submit(); };
   expect(await submit()).toEqual({ task: other!.task, deduplicated: true });
@@ -174,7 +174,7 @@ it('starts no task when the key is revoked while the submit is under way', async
   const f = await open(race.wrap);
   const caller = await f.caller();
   race.first = () => f.ledger.revokeKey(f.keyId);
-  await expect(f.ledger.submitTask(caller, { runtime: 'pi', instruction: 'Write the answer.' }, 'dev-a', workFor('dev-a'))).rejects.toMatchObject({ code: 'unauthorized' });
+  await expect(f.ledger.submitTask(caller, { brain: 'pi', instruction: 'Write the answer.' }, 'dev-a', workFor('dev-a'))).rejects.toMatchObject({ code: 'unauthorized' });
   expect(await f.store.host.runs.store.openRun(TENANT, workFor('dev-a')('any').installation)).toBeNull();
 });
 

@@ -1,5 +1,5 @@
 import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
-import { isScopedFileToolName } from '@byok-sdk/runtime/internal';
+import { isScopedFileToolName } from '@byok-sdk/brain/internal';
 import type { ToolAuthorizationIpcConfig } from '../../tool-authorization-ipc.js';
 import { piSubagentScopedToolSource } from './subagent-scope-registry.js';
 import { createPiToolAuthorizationHook } from './tool-authorization-hook.js';

@@ -1,52 +1,52 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
-import { requireRuntimeApiKey } from '../resolve-runtime-api-key.js';
-import { readNpmRuntime } from '../npm-reader.js';
-import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
+import { requireBrainApiKey } from '../resolve-runtime-api-key.js';
+import { readNpmBrain } from '../npm-reader.js';
+import { createBrainReaders } from '../../runtime/runtime-readers.js';
 import type {
   AccountProbeConfig,
   AccountUsage,
   Descriptor,
   Found,
   Launch,
-  RuntimeListModelsOptions,
-  RuntimeModelCatalog,
-} from '@byok-sdk/runtime';
-import { type RuntimeTaskInput } from '@byok-sdk/runtime';
-import { offerSelection } from '@byok-sdk/runtime/internal';
+  BrainListModelsOptions,
+  BrainModelCatalog,
+} from '@byok-sdk/brain';
+import { type BrainTaskInput } from '@byok-sdk/brain';
+import { offerSelection } from '@byok-sdk/brain/internal';
 import { createClaudeMcpIdentityResolver } from './mcp-identity.js';
-import { CLAUDE_RUNTIME_CAPABILITIES } from './claude-capabilities.js';
+import { CLAUDE_BRAIN_CAPABILITIES } from './claude-capabilities.js';
 import { claudeAgentUserContextSettings } from './agent-user-context.js';
 import { claudeAllowRules } from './permission-rules.js';
 import { stageClaudeTaskSkills } from './task-skills.js';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
+import { classifyDetectError, probeBrainVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
 import {
   bindVerifiedDetection,
   registerAdmissionDetect,
   takeVerifiedDetection,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentEvent, HarnessSelection } from '@byok-sdk/runtime';
+import type { AgentEvent, HarnessSelection } from '@byok-sdk/brain';
 import {
   type MessageDraftDelta,
-  type PreparedRuntimeOperation,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeLaunchResources,
-  type RuntimeOperationManifest,
-  type RuntimeOperationStartInput,
-  type RuntimeVersionPolicy,
+  type PreparedBrainOperation,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainLaunchResources,
+  type BrainOperationManifest,
+  type BrainOperationStartInput,
+  type BrainVersionPolicy,
   type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
 import {
   PolicyUnsupportedError,
   SteerUnsupportedError,
   isMcpHttpServerConfig,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import {
   accountProbeConfigDir,
   accountUsageFromDriver,
@@ -57,19 +57,19 @@ import {
   type DriverDetectResult,
   type DriverSession,
 } from '../runtime-session.js';
-import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
-import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { BrainStartupDisposalFailure, isBrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { BrainExecutionFailure, isBrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { isBrainDisposalFailure } from '@byok-sdk/platform/internal';
+import { assertBrainEnvironmentPolicy, buildBrainEnvironment, type BrainEnvironmentConflictRule, type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
 import { resolveClaudeBin, type ResolvedBin } from './resolve-bin.js';
-import { resolveRuntimeInvocation, runtimeInvocationHost, type RuntimeInvocation } from '../runtime-invocation.js';
-import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
-import { resolveManagedRuntime } from '../managed-runtime-path.js';
+import { resolveBrainInvocation, brainInvocationHost, type BrainInvocation } from '../runtime-invocation.js';
+import { resolveBrainCommand, brainExecutableFields } from '../runtime-executable.js';
+import { resolveManagedBrain } from '../managed-runtime-path.js';
 import { ClaudeToolAuthorizationBridge } from './tool-authorization.js';
 import { ClaudeNativeInteractionBridge, CLAUDE_NATIVE_INTERACTION_CAPABILITIES } from './native-interactions.js';
-import { type NativeInteractionChannel, type NativeInteractionHostOptions } from '@byok-sdk/runtime';
-import { snapshotNativeInteractionHostOptions } from '@byok-sdk/runtime/internal';
+import { type NativeInteractionChannel, type NativeInteractionHostOptions } from '@byok-sdk/brain';
+import { snapshotNativeInteractionHostOptions } from '@byok-sdk/brain/internal';
 import {
   CLAUDE_ARTIFACT_ENV, CLAUDE_ARTIFACT_TOOL, ClaudeNativeArtifacts, deniedArtifactTools,
 } from './native-artifacts.js';
@@ -81,17 +81,17 @@ import { ClaudeStreamSession, claudeNpmCapabilities } from './stream-session.js'
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import type { spawn } from 'node:child_process';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
-import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
+import { resolveBrainApiKey } from '../resolve-runtime-api-key.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
 import { servedModelName } from '../served-model.js';
 import { toOarMcpServers } from '../shared-rules.js';
 import { agentPersona } from '../agent-persona.js';
 import { CLAUDE_VERSION_POLICY, claudeVersionToken } from './claude-version.js';
 import {
-  resolveRuntimeVersionPolicy,
-  runtimeVersionDetectionFields,
-  runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime/internal';
+  resolveBrainVersionPolicy,
+  brainVersionDetectionFields,
+  brainVersionFloorRefusal,
+} from '@byok-sdk/brain/internal';
 
 
 /** Bounds a hung `claude --version` so it cannot block daemon startup or a task offer. */
@@ -108,7 +108,7 @@ const AUTH_STATUS_TIMEOUT_REASON = 'Claude login status did not answer before it
 const SUBSCRIPTION_REQUIRED = 'Claude subscription selection requires a Claude.ai login';
 type ClaudeAuthStatus = { loggedIn?: unknown; authMethod?: unknown; apiProvider?: unknown; apiKeySource?: unknown };
 type ClaudeAuthStatusRead = { readonly kind: 'ok'; readonly status: ClaudeAuthStatus } | { readonly kind: 'timeout' } | { readonly kind: 'failed' };
-interface ClaudeSubscriptionLaunch extends RuntimeLaunchResources {
+interface ClaudeSubscriptionLaunch extends BrainLaunchResources {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
 }
@@ -133,12 +133,12 @@ function redactClaudeFailure(error: unknown, credentials: CredentialRedactor): E
   // OAR copies Error diagnostics when redaction changes them. Rebuild the SDK
   // failures with their original typed control facts and the sanitized cause.
   const cause = safe instanceof Error ? safe.cause : undefined;
-  if (isRuntimeExecutionFailure(error)) {
-    return new RuntimeExecutionFailure({ phase: error.phase, retry: error.retry, failure: error.failure,
+  if (isBrainExecutionFailure(error)) {
+    return new BrainExecutionFailure({ phase: error.phase, retry: error.retry, failure: error.failure,
       reason: credentials.redact(error.message) }, { cause });
   }
-  if (isRuntimeDisposalFailure(error)) {
-    return new RuntimeDisposalFailure({ stage: error.stage, reason: credentials.redact(error.message) }, { cause });
+  if (isBrainDisposalFailure(error)) {
+    return new BrainDisposalFailure({ stage: error.stage, reason: credentials.redact(error.message) }, { cause });
   }
   return safe instanceof Error ? safe : new Error(typeof safe === 'string' ? safe : 'Claude operation failed', { cause: safe });
 }
@@ -146,9 +146,9 @@ function redactClaudeFailure(error: unknown, credentials: CredentialRedactor): E
 /** One owner covers process teardown and task config on every failed start. */
 async function rejectOwnedStartup(cause: unknown, credentials: CredentialRedactor, stream: ClaudeStreamSession | undefined, scratch: ExecutionScratch, retainPendingDisposal = false): Promise<never> {
   const safe = redactClaudeFailure(cause, credentials);
-  const failure = isRuntimeExecutionFailure(safe) ? safe : new RuntimeExecutionFailure({
+  const failure = isBrainExecutionFailure(safe) ? safe : new BrainExecutionFailure({
     phase: 'start', retry: 'retryable',
-    reason: 'claude runtime startup failed',
+    reason: 'claude brain startup failed',
   }, { cause: safe });
   let disposalAttempt: Promise<void> | undefined;
   const retryDisposal = (): Promise<void> => {
@@ -157,7 +157,7 @@ async function rejectOwnedStartup(cause: unknown, credentials: CredentialRedacto
         // Construction/adoption may already hold a cleanup receipt without
         // having returned a client. Preserve that owner, rather than guessing
         // that a thrown constructor means no process was spawned.
-        if (isRuntimeStartupDisposalFailure(cause)) await cause.retryDisposal();
+        if (isBrainStartupDisposalFailure(cause)) await cause.retryDisposal();
         else await stream?.dispose();
         await scratch.release();
       })();
@@ -172,12 +172,12 @@ async function rejectOwnedStartup(cause: unknown, credentials: CredentialRedacto
     // Cancellation must expose its owner even while teardown is pending.
     // The same callback joins this attempt and retries it only after failure.
     void retryDisposal().catch(() => {});
-    throw new RuntimeStartupDisposalFailure(retryDisposal, { cause: failure });
+    throw new BrainStartupDisposalFailure(retryDisposal, { cause: failure });
   }
   try {
     await retryDisposal();
   } catch (disposalError) {
-    throw new RuntimeStartupDisposalFailure(retryDisposal, {
+    throw new BrainStartupDisposalFailure(retryDisposal, {
       cause: new AggregateError([failure, disposalError], 'claude startup failed and owned disposal did not complete'),
     });
   }
@@ -185,14 +185,14 @@ async function rejectOwnedStartup(cause: unknown, credentials: CredentialRedacto
 }
 
 export interface ClaudeAdapterOptions {
-  /** SDK install root in which to find a managed runtime. */
-  runtimeInstallRoot?: string;
+  /** SDK install root in which to find a managed brain. */
+  brainInstallRoot?: string;
   /** Host API key for this pi-ai catalog provider, resolved just before each spawn. */
   byok?: Readonly<{ providerId: string; resolveKey: () => Promise<string> }>;
   /** Absolute product native asset directory; scoped to this adapter. */
   nativeAssetRoot?: string;
   /** The environment Claude and its MCP servers get (#1095). Default: the login-shell snapshot. */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  brainEnvironment?: BrainEnvironmentPolicy;
   /** Override bin resolution — tests substitute the fake-claude fixture script. */
   resolveBin?: () => ResolvedBin;
   /** Override process spawning — tests substitute a fake spawn. */
@@ -222,12 +222,12 @@ export interface ClaudeAdapterOptions {
    * transcript under `<config dir>/projects/`. Such a session cannot be
    * resumed: the descriptor declares `resume: false`, so the daemon declines
    * an offer carrying a `sessionRef` before claim with the non-retryable
-   * reason `runtime "claude" cannot resume a session`. Follow-ups in the same
+   * reason `brain "claude" cannot resume a session`. Follow-ups in the same
    * task still work. Other tasks are unchanged. Default `enabled`.
    */
   agentSessionPersistence?: 'enabled' | 'disabled';
   /** A complete Host version policy that replaces the descriptor default wholesale (#1103). */
-  versionPolicy?: RuntimeVersionPolicy;
+  versionPolicy?: BrainVersionPolicy;
 }
 
 /**
@@ -258,30 +258,30 @@ function claudeProviderCredentials(env: Readonly<Record<string, string | undefin
   const credentials: string[] = [];
   for (const [name, key] of Object.entries(env)) {
     const providerKey = CLAUDE_PROVIDER_KEYS.find(candidate => process.platform === 'win32' ? candidate === name.toUpperCase() : candidate === name);
-    if (providerKey !== undefined && key !== undefined) credentials.push(requireRuntimeApiKey(key, `Claude ${providerKey}`));
+    if (providerKey !== undefined && key !== undefined) credentials.push(requireBrainApiKey(key, `Claude ${providerKey}`));
   }
   return credentials;
 }
-const claudeEnvironmentConflicts: RuntimeEnvironmentConflictRule = (passed) =>
+const claudeEnvironmentConflicts: BrainEnvironmentConflictRule = (passed) =>
   CLAUDE_PROVIDER_NAMES.some((name) => passed.has(name))
     ? ['ANTHROPIC_*', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_OAUTH_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK']
     : [];
 
-export class ClaudeAdapter implements Runtime {
-  #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
+export class ClaudeAdapter implements Brain {
+  #brainReaders?: ReturnType<typeof createBrainReaders>;
 
   private get readers() {
-    return this.#runtimeReaders ??= createRuntimeReaders(this, {
+    return this.#brainReaders ??= createBrainReaders(this, {
       nativeAssetRoot: this.options.nativeAssetRoot,
       spawnFn: this.options.spawnFn,
-      command: (_env) => resolveRuntimeCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'claude')).bin.command,
+      command: (_env) => resolveBrainCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'claude')).bin.command,
       version: claudeVersionToken,
       environment: env => ({ env: claudeCredentialEnvironment(env), credentials: claudeProviderCredentials(env) }),
     });
   }
 
-  listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, (installation, reader) => readNpmRuntime('claude.models', installation, reader, this.options.spawnFn));
+  listModels(options: BrainListModelsOptions = {}): Promise<BrainModelCatalog> {
+    return this.readers.listModels(options, (installation, reader) => readNpmBrain('claude.models', installation, reader, this.options.spawnFn));
   }
 
   async accountUsage(config?: AccountProbeConfig): Promise<AccountUsage> {
@@ -289,14 +289,14 @@ export class ClaudeAdapter implements Runtime {
     return accountUsageFromDriver(await this.readers.accountUsage({
       ...(configDir === undefined ? {} : { configDir }),
       ...(config?.signal === undefined ? {} : { signal: config.signal }),
-    }, (installation, reader) => readNpmRuntime('claude.usage', installation, reader, this.options.spawnFn)));
+    }, (installation, reader) => readNpmBrain('claude.usage', installation, reader, this.options.spawnFn)));
   }
 
   readonly driverDescriptor: DriverDescriptor;
   private readonly byok?: NonNullable<ClaudeAdapterOptions['byok']>;
   private readonly nativeOptions?: NativeInteractionHostOptions;
-  private readonly environmentPolicy: RuntimeEnvironmentPolicy;
-  private readonly effectiveVersionPolicy: RuntimeVersionPolicy | undefined;
+  private readonly environmentPolicy: BrainEnvironmentPolicy;
+  private readonly effectiveVersionPolicy: BrainVersionPolicy | undefined;
   private readonly interruptTimeoutMs: number;
   private readonly maxRetainedBytes: number;
 
@@ -309,15 +309,15 @@ export class ClaudeAdapter implements Runtime {
     if (options.agentSessionPersistence !== undefined && options.agentSessionPersistence !== 'enabled' && options.agentSessionPersistence !== 'disabled')
       throw new TypeError('ClaudeAdapterOptions.agentSessionPersistence must be enabled or disabled');
     this.nativeOptions = options.nativeInteractions === undefined ? undefined : snapshotNativeInteractionHostOptions(options.nativeInteractions);
-    this.environmentPolicy = assertRuntimeEnvironmentPolicy(options.runtimeEnvironment, 'ClaudeAdapterOptions.runtimeEnvironment');
-    this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(CLAUDE_VERSION_POLICY, options.versionPolicy);
+    this.environmentPolicy = assertBrainEnvironmentPolicy(options.brainEnvironment, 'ClaudeAdapterOptions.brainEnvironment');
+    this.effectiveVersionPolicy = resolveBrainVersionPolicy(CLAUDE_VERSION_POLICY, options.versionPolicy);
     if (options.byok !== undefined) {
       if (!Object.hasOwn(PI_PROVIDER_ENV_KEYS, options.byok.providerId) || typeof options.byok.resolveKey !== 'function') {
         throw new TypeError('ClaudeAdapterOptions.byok requires a pi-ai catalog providerId and a resolveKey function');
       }
       this.byok = Object.freeze({ ...options.byok });
     }
-    this.driverDescriptor = freezeRuntimeAdapterDescriptor({
+    this.driverDescriptor = freezeBrainAdapterDescriptor({
       id: 'claude',
       selectionModes: ['device-default', 'subscription', ...(this.byok === undefined ? [] : ['byok' as const])],
       ...(this.byok === undefined ? {} : { byokProviderId: this.byok.providerId }),
@@ -336,10 +336,10 @@ export class ClaudeAdapter implements Runtime {
       readerResourceFolders: true,
       platforms: ['darwin', 'linux', 'win32'],
       capabilities: {
-        ...CLAUDE_RUNTIME_CAPABILITIES,
+        ...CLAUDE_BRAIN_CAPABILITIES,
         ...(options.agentSessionPersistence === 'disabled' ? { resume: false } : {}),
         isolation: {
-          ...CLAUDE_RUNTIME_CAPABILITIES.isolation!,
+          ...CLAUDE_BRAIN_CAPABILITIES.isolation!,
           ...(options.agentUserContext === 'excluded' ? {} : {
             userInstructions: false, userOutputStyle: false, userMemory: false, userMcpServers: false,
           }),
@@ -378,8 +378,8 @@ export class ClaudeAdapter implements Runtime {
     return startDriverSession(this, launch, signal);
   }
 
-  runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return buildRuntimeEnvironment(this.environmentPolicy, claudeEnvironmentConflicts);
+  brainEnvironment(): Promise<BrainEnvironment> {
+    return buildBrainEnvironment(this.environmentPolicy, claudeEnvironmentConflicts);
   }
 
   async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
@@ -395,16 +395,16 @@ export class ClaudeAdapter implements Runtime {
     const { checkAuth, signal } = options;
     signal?.throwIfAborted();
     try {
-      const { env: rawEnv } = await this.runtimeEnvironment();
+      const { env: rawEnv } = await this.brainEnvironment();
       claudeProviderCredentials(rawEnv);
       const env = claudeCredentialEnvironment(rawEnv);
-      const resolved = resolveRuntimeCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'claude'));
-      const invocation = resolveRuntimeInvocation(resolved.bin.command, runtimeInvocationHost(env));
-      const probe = await probeRuntimeVersion(invocation.command, claudeProbeTimeouts.of(this).version, env, invocation.args, signal);
+      const resolved = resolveBrainCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'claude'));
+      const invocation = resolveBrainInvocation(resolved.bin.command, brainInvocationHost(env));
+      const probe = await probeBrainVersion(invocation.command, claudeProbeTimeouts.of(this).version, env, invocation.args, signal);
       if (probe.kind !== 'available') return probe;
       const version = probe.stdout.trim();
       const token = claudeVersionToken(version);
-      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+      const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return floorRefusal;
       let authPresent: boolean | undefined;
       let subscriptionAuth: boolean | undefined;
@@ -419,8 +419,8 @@ export class ClaudeAdapter implements Runtime {
         kind: 'available', version, ...(authPresent === undefined ? {} : { authPresent }),
         ...(subscriptionAuth === undefined ? {} : { subscriptionAuth }),
         sessionCapabilities: { ...capabilities, steer: this.driverDescriptor.capabilities.steer },
-        ...runtimeExecutableFields(resolved, invocation.executable),
-        ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
+        ...brainExecutableFields(resolved, invocation.executable),
+        ...brainVersionDetectionFields(this.effectiveVersionPolicy, token),
       }, invocation);
     } catch (error) {
       signal?.throwIfAborted();
@@ -428,7 +428,7 @@ export class ClaudeAdapter implements Runtime {
     }
   }
 
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const { effort, serviceTier, serviceTierFallback } = input.offer;
     const requested = offerSelection(input.offer.target);
     if (requested?.mode === 'byok' && (requested.modelId === undefined || requested.modelId.trim() === '')) {
@@ -443,9 +443,9 @@ export class ClaudeAdapter implements Runtime {
     input.signal?.throwIfAborted();
     // Launch the invocation this offer's admission observation probed, when
     // this adapter made it; otherwise resolve the installation here.
-    let invocation = takeVerifiedDetection<RuntimeInvocation>(this, input.detected);
+    let invocation = takeVerifiedDetection<BrainInvocation>(this, input.detected);
     const detected = invocation === undefined ? undefined : input.detected as Extract<DriverDetectResult, { kind: 'available' }>;
-    let runtimeEnv: Readonly<Record<string, string>> | undefined;
+    let brainEnv: Readonly<Record<string, string>> | undefined;
     if (invocation === undefined) {
       let bin: { command: string };
       try {
@@ -454,8 +454,8 @@ export class ClaudeAdapter implements Runtime {
         return { kind: 'reject', reason: error instanceof Error ? error.message : String(error), retryable: true };
       }
       try {
-        runtimeEnv = (await this.runtimeEnvironment()).env;
-        invocation = resolveRuntimeInvocation(bin.command, runtimeInvocationHost(runtimeEnv));
+        brainEnv = (await this.brainEnvironment()).env;
+        invocation = resolveBrainInvocation(bin.command, brainInvocationHost(brainEnv));
       } catch (error) {
         // As Codex: the reason names the detect kind only, never a local path.
         return { kind: 'reject', reason: `claude installation refused: ${classifyDetectError(error).kind}`, retryable: false };
@@ -464,25 +464,25 @@ export class ClaudeAdapter implements Runtime {
     const launched = invocation;
     let installationVersion = detected?.version === undefined ? undefined : claudeVersionToken(detected.version);
     if (installationVersion === undefined && this.nativeOptions !== undefined) {
-      const env = claudeCredentialEnvironment(runtimeEnv ?? (await this.runtimeEnvironment()).env);
-      const probe = await probeRuntimeVersion(launched.command, claudeProbeTimeouts.of(this).version, env, launched.args, input.signal);
+      const env = claudeCredentialEnvironment(brainEnv ?? (await this.brainEnvironment()).env);
+      const probe = await probeBrainVersion(launched.command, claudeProbeTimeouts.of(this).version, env, launched.args, input.signal);
       if (probe.kind !== 'available') {
         const detail = probe.kind === 'refused' ? probe.reason : probe.kind;
         return { kind: 'reject', reason: `claude installation refused: ${detail}`, retryable: probe.kind === 'timeout' };
       }
       const token = claudeVersionToken(probe.stdout.trim());
-      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+      const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) {
         return { kind: 'reject', reason: `claude installation refused: ${floorRefusal.reason}`, retryable: false };
       }
       installationVersion = token;
     }
     let admittedLaunch: ClaudeSubscriptionLaunch | undefined;
-    const operation: PreparedRuntimeOperation = {
+    const operation: PreparedBrainOperation = {
       start: startInput => this.startPrepared(startInput, selection, launched, installationVersion, { effort, serviceTier, serviceTierFallback }, admittedLaunch),
     };
     if (selection.mode === 'subscription') {
-      operation.resolveRuntimeLaunch = async ({ cwd, env, scratch, agentHome, signal = input.signal }) => {
+      operation.resolveBrainLaunch = async ({ cwd, env, scratch, agentHome, signal = input.signal }) => {
         if (admittedLaunch !== undefined) throw invalidClaudeRequest('Claude subscription launch was already resolved');
         const launchEnv = Object.freeze(claudeCredentialEnvironment({ ...env, ...scratch.env }));
         const auth = await this.#readAuthStatus(agentHome === undefined ? launched : { ...launched, args: [...launched.args, ONLY_USER_SETTINGS] }, launchEnv, cwd, signal);
@@ -507,11 +507,11 @@ export class ClaudeAdapter implements Runtime {
   }
 
   private async startPrepared(
-    startInput: RuntimeOperationStartInput,
+    startInput: BrainOperationStartInput,
     selection: ClaudeSelection,
-    invocation: RuntimeInvocation,
+    invocation: BrainInvocation,
     installationVersion: string | undefined,
-    executionOptions: Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
+    executionOptions: Pick<BrainTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
     admittedLaunch: ClaudeSubscriptionLaunch | undefined,
   ): Promise<DriverSession> {
     const { effort, serviceTier, serviceTierFallback } = executionOptions;
@@ -520,9 +520,9 @@ export class ClaudeAdapter implements Runtime {
     const env = admittedLaunch === undefined ? claudeCredentialEnvironment(rawEnv) : { ...admittedLaunch.env };
     const taskMcpServers = startInput.mcpServers ?? {};
     const credentials = sessionCredentialRedactor({ env: rawEnv, mcpServers: toOarMcpServers(taskMcpServers) });
-    const cancellationFailure = () => new RuntimeExecutionFailure({
+    const cancellationFailure = () => new BrainExecutionFailure({
       phase: 'start', retry: 'retryable',
-      reason: 'claude runtime startup was cancelled',
+      reason: 'claude brain startup was cancelled',
     }, { cause: signal?.reason });
     if (signal?.aborted) {
       for (const [name, key] of Object.entries(rawEnv)) {
@@ -533,19 +533,19 @@ export class ClaudeAdapter implements Runtime {
       throw redactClaudeFailure(cancellationFailure(), credentials);
     }
     // This adapter has no prepared-input lane: a frozen provider request is
-    // compiled against the pi runtime's own verified closure, and claude cannot
+    // compiled against the pi brain's own verified closure, and claude cannot
     // be told to send someone else's bytes. Refused by name rather than
     // ignored, so a prepared Execution routed here fails visibly instead of
     // running as an ordinary turn with no instruction at all.
     if (startInput.kind !== 'instruction') {
-      throw new RuntimeExecutionFailure({
+      throw new BrainExecutionFailure({
         phase: 'start',
         retry: 'non-retryable',
         reason: 'the claude adapter has no prepared-input lane',
       });
     }
     if (typeof startInput.instruction !== 'string') {
-      throw new RuntimeExecutionFailure({
+      throw new BrainExecutionFailure({
         phase: 'start',
         retry: 'non-retryable',
         reason: 'prepared claude operation requires a resolved string instruction',
@@ -559,8 +559,8 @@ export class ClaudeAdapter implements Runtime {
     let native: ClaudeNativeInteractionBridge | undefined;
     // A halted or failed process answers nothing more: both bridges end with it.
     const closeBridges = () => { native?.close(); gate?.close(); };
-    let cancellation: RuntimeExecutionFailure | undefined;
-    let rejectCancellation!: (failure: RuntimeExecutionFailure) => void;
+    let cancellation: BrainExecutionFailure | undefined;
+    let rejectCancellation!: (failure: BrainExecutionFailure) => void;
     const cancelled = new Promise<never>((_, reject) => { rejectCancellation = reject; });
     // Aborts can arrive during awaited config work, before either race starts.
     void cancelled.catch(() => {});
@@ -624,30 +624,30 @@ export class ClaudeAdapter implements Runtime {
       try {
         manifestSelection = this.executionSelection(startInput.manifest.selection);
       } catch (cause) {
-        throw new RuntimeExecutionFailure({
+        throw new BrainExecutionFailure({
           phase: 'start',
           retry: 'non-retryable',
-          reason: 'prepared claude operation received an invalid runtime selection manifest',
+          reason: 'prepared claude operation received an invalid brain selection manifest',
         }, { cause });
       }
       const manifestModelId = manifestSelection.mode === 'device-default' ? undefined : manifestSelection.modelId;
       const modelId = selection.mode === 'device-default' ? undefined : selection.modelId;
       if (manifestSelection.mode !== selection.mode || manifestModelId !== modelId || startInput.manifest.effort !== effort
         || startInput.manifest.serviceTier !== serviceTier || startInput.manifest.serviceTierFallback !== serviceTierFallback) {
-        throw new RuntimeExecutionFailure({
+        throw new BrainExecutionFailure({
           phase: 'start',
           retry: 'non-retryable',
-          reason: 'prepared claude operation received a manifest with different runtime selection',
+          reason: 'prepared claude operation received a manifest with different brain selection',
         });
       }
       const manifestCwd = startInput.manifest.cwd;
       if (manifestCwd === undefined) {
-        throw new RuntimeExecutionFailure({
+        throw new BrainExecutionFailure({
           phase: 'start', retry: 'non-retryable',
           reason: 'prepared claude operation received a manifest without a sealed cwd',
         });
       }
-      if (selection.mode === 'subscription' && (admittedLaunch === undefined || admittedLaunch !== startInput.runtimeLaunch
+      if (selection.mode === 'subscription' && (admittedLaunch === undefined || admittedLaunch !== startInput.brainLaunch
         || admittedLaunch.cwd !== manifestCwd || admittedLaunch.scratch !== startInput.scratch)) {
         throw invalidClaudeRequest('Claude subscription start requires its exact admitted launch');
       }
@@ -668,7 +668,7 @@ export class ClaudeAdapter implements Runtime {
       const homeArgs = startInput.manifest.agentRef === undefined ? [] : await claudeHomeArgs(startInput.manifest, sdkDir);
       let launchModel = manifestModelId;
       if (effort !== undefined) {
-        let catalog: RuntimeModelCatalog;
+        let catalog: BrainModelCatalog;
         try {
           catalog = await this.listModels({ signal });
         } catch (cause) {
@@ -715,7 +715,7 @@ export class ClaudeAdapter implements Runtime {
         onFatal: error => { closeBridges(); stream?.fail(error); },
       }, resumeSessionId, startInput.withoutAsking === true);
       if (selection.mode === 'byok') {
-        const key = await resolveRuntimeApiKey('claude', this.byok!.resolveKey, signal);
+        const key = await resolveBrainApiKey('claude', this.byok!.resolveKey, signal);
         throwIfCancelled();
         env.ANTHROPIC_API_KEY = key;
         credentials.addExplicit(key);
@@ -757,16 +757,16 @@ export class ClaudeAdapter implements Runtime {
         void opening.catch(() => {});
         await Promise.race([opening, cancelled]);
       } catch (cause) {
-        if (isRuntimeStartupDisposalFailure(cause) || isRuntimeExecutionFailure(cause)) throw cause;
-        throw new RuntimeExecutionFailure({
+        if (isBrainStartupDisposalFailure(cause) || isBrainExecutionFailure(cause)) throw cause;
+        throw new BrainExecutionFailure({
           phase: 'start', retry: 'retryable',
-          reason: 'claude runtime process could not be opened',
+          reason: 'claude brain process could not be opened',
           failure: opened.startupExit(),
         }, { cause });
       }
       throwIfCancelled();
-      // No prompt is sent unless the runtime confirms the gate is registered.
-      if (gate !== undefined && opened.hooksApplied !== true) throw new RuntimeExecutionFailure({
+      // No prompt is sent unless the brain confirms the gate is registered.
+      if (gate !== undefined && opened.hooksApplied !== true) throw new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: 'tool_authorization_unsupported: Claude did not confirm registration of the PreToolUse authorization hook',
       });
@@ -781,7 +781,7 @@ export class ClaudeAdapter implements Runtime {
         void prompting.catch(() => {});
         const prompted = await Promise.race([prompting, cancelled]);
         if (prompted.response.body.kind !== 'accepted') {
-          throw new RuntimeExecutionFailure({
+          throw new BrainExecutionFailure({
             phase: 'start', retry: 'retryable',
             reason: `claude initial instruction transport failed: ${prompted.response.body.reason ?? prompted.response.body.kind}`,
             failure: opened.startupExit(),
@@ -792,9 +792,9 @@ export class ClaudeAdapter implements Runtime {
         // emits one and exits: fail closed, never a fabricated sessionRef.
         sessionRef = await Promise.race([opened.sessionRef, cancelled]);
       } catch (err) {
-        if (isRuntimeStartupDisposalFailure(err)) throw err;
-        if (isRuntimeExecutionFailure(err)) throw err;
-        throw new RuntimeExecutionFailure({
+        if (isBrainStartupDisposalFailure(err)) throw err;
+        if (isBrainExecutionFailure(err)) throw err;
+        throw new BrainExecutionFailure({
           phase: 'start', retry: 'retryable',
           reason: `claude exited before yielding an authoritative session id: ${errorMessage(err)}`,
           failure: opened.startupExit(),
@@ -827,7 +827,7 @@ export class ClaudeAdapter implements Runtime {
    * The CLI answers with exit 0 when logged in and 1 when logged out (as OAR's `auth-status.ts`);
    * a caller abort rethrows its reason.
    */
-  async #readAuthStatus(invocation: RuntimeInvocation, env: Readonly<Record<string, string>>, cwd?: string, signal?: AbortSignal): Promise<ClaudeAuthStatusRead> {
+  async #readAuthStatus(invocation: BrainInvocation, env: Readonly<Record<string, string>>, cwd?: string, signal?: AbortSignal): Promise<ClaudeAuthStatusRead> {
     const outcome = await runDetectCommand(invocation.command, [...invocation.args, 'auth', 'status', '--json'], {
       timeoutMs: claudeProbeTimeouts.of(this).authStatus, env, cwd, signal,
     });
@@ -846,7 +846,7 @@ export class ClaudeAdapter implements Runtime {
   }
 
   private resolveBin(): { command: string } {
-    return resolveRuntimeCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'claude')).bin;
+    return resolveBrainCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'claude')).bin;
   }
 }
 
@@ -862,7 +862,7 @@ const ONLY_USER_SETTINGS = '--setting-sources=user';
  * the launch passes it itself. Without the snapshot a resumed conversation
  * takes the present file.
  */
-async function claudeHomeArgs(manifest: RuntimeOperationManifest, sdkDir: string): Promise<string[]> {
+async function claudeHomeArgs(manifest: BrainOperationManifest, sdkDir: string): Promise<string[]> {
   const persona = await agentPersona('claude', manifest, { reappliesOnResume: true, name: 'CLAUDE.md' })
     ?? await agentPersona('claude', manifest, { reappliesOnResume: true });
   if (persona === undefined) return [ONLY_USER_SETTINGS];
@@ -873,7 +873,7 @@ async function claudeHomeArgs(manifest: RuntimeOperationManifest, sdkDir: string
 
 /** A deadline is retryable: the login is unconfirmed, not refused. */
 function requireClaudeSubscription(auth: ClaudeAuthStatusRead): void {
-  if (auth.kind === 'timeout') throw new RuntimeExecutionFailure({ phase: 'start', retry: 'retryable', reason: AUTH_STATUS_TIMEOUT_REASON });
+  if (auth.kind === 'timeout') throw new BrainExecutionFailure({ phase: 'start', retry: 'retryable', reason: AUTH_STATUS_TIMEOUT_REASON });
   if (auth.kind !== 'ok' || !claudeHasSubscription(auth.status)) throw invalidClaudeRequest(SUBSCRIPTION_REQUIRED);
 }
 
@@ -883,8 +883,8 @@ function claudeHasSubscription(status: ClaudeAuthStatus): boolean {
     && (status.apiKeySource === undefined || status.apiKeySource === null || status.apiKeySource === '');
 }
 
-function invalidClaudeRequest(reason: string, cause?: unknown): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason, failure: { class: 'invalid_request' } }, { cause });
+function invalidClaudeRequest(reason: string, cause?: unknown): BrainExecutionFailure {
+  return new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason, failure: { class: 'invalid_request' } }, { cause });
 }
 
 type ClaudeSelection = Extract<HarnessSelection, { mode: 'device-default' | 'subscription' | 'byok' }>;
@@ -964,7 +964,7 @@ class ClaudeSession implements DriverSession {
         // `Session.events`.
         const initialTier = stream.takeInitialServiceTier();
         let pending: Array<AgentEvent | MessageDraftDelta> = initialTier === undefined ? [] : [initialTier];
-        let terminalFailure: RuntimeExecutionFailure | undefined;
+        let terminalFailure: BrainExecutionFailure | undefined;
         // Cross-model re-review finding (P1 regression, the "claude-hang
         // class"): set once THIS turn's own `result` frame has been read off
         // `inner` — `result` is claude's real "whole run settled" signal and
@@ -1007,19 +1007,19 @@ class ClaudeSession implements DriverSession {
               try {
                 raw = await inner.next();
               } catch (cause) {
-                throw new RuntimeExecutionFailure({
+                throw new BrainExecutionFailure({
                   phase: 'run',
                   retry: 'retryable',
-                  reason: 'claude runtime event transport failed',
+                  reason: 'claude brain event transport failed',
                 }, { cause });
               }
               const { value: frame, done } = raw;
               if (done) {
-                throw new RuntimeExecutionFailure({
+                throw new BrainExecutionFailure({
                   phase: 'run',
                   retry: 'retryable',
-                  reason: 'claude runtime process ended before a terminal result frame',
-                  failure: { class: stream.processExited ? 'runtime_exited' : 'unknown' },
+                  reason: 'claude brain process ended before a terminal result frame',
+                  failure: { class: stream.processExited ? 'brain_exited' : 'unknown' },
                 }, { cause: stream.terminalError });
               }
 
@@ -1090,11 +1090,11 @@ class ClaudeSession implements DriverSession {
     );
   }
 
-  followUp(task: RuntimeTaskInput): Promise<void> {
+  followUp(task: BrainTaskInput): Promise<void> {
     return this.#followUp(task).catch(error => { throw redactClaudeFailure(error, this.stream.credentials); });
   }
 
-  async #followUp(task: RuntimeTaskInput): Promise<void> {
+  async #followUp(task: BrainTaskInput): Promise<void> {
     if (typeof task.instruction !== 'string') {
       throw new PolicyUnsupportedError('claude adapter only supports string instructions in M2 (no blob-ref fetch yet)');
     }
@@ -1128,7 +1128,7 @@ class ClaudeSession implements DriverSession {
     } catch (cause) {
       refusal = cause;
     }
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'run', retry: 'retryable',
       reason: 'claude follow-up instruction transport failed',
     }, { cause: refusal });

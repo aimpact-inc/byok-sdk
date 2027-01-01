@@ -1,35 +1,36 @@
+import { oarFailureClass } from '../runtime-start-failure.js';
 import { workspaceTaskSkills } from '../workspace-task-skills.js';
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
-import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
+import { createBrainReaders } from '../../runtime/runtime-readers.js';
 import type {
   AccountProbeConfig,
   AccountUsage,
   Descriptor,
   Found,
   Launch,
-  RuntimeListModelsOptions,
-  RuntimeModelCatalog,
-} from '@byok-sdk/runtime';
+  BrainListModelsOptions,
+  BrainModelCatalog,
+} from '@byok-sdk/brain';
 import { agyModels, agySignIn, agyUsage, agyVersionRefusal } from './readers.js';
 import type { spawn as nodeSpawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { acpCapabilities, NpmAcpTransport } from '../npm-acp/transport.js';
-import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/runtime';
+import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/brain';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
+import type { McpEventIdentities } from '@byok-sdk/brain/internal';
 import {
   type MessageDraftDelta,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeOperationManifest,
-  type RuntimeOperationStartInput,
-  type RuntimeVersionPolicy,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainOperationManifest,
+  type BrainOperationStartInput,
+  type BrainVersionPolicy,
   type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/runtime/internal';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/brain/internal';
 import {
   accountProbeConfigDir,
   accountUsageFromDriver,
@@ -40,20 +41,20 @@ import {
   type DriverDetectResult,
   type DriverSession,
 } from '../runtime-session.js';
-import { RuntimeExecutionFailure, runtimeFailureClassOf } from '@byok-sdk/runtime/internal';
-import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { assertBrainEnvironmentPolicy, buildBrainEnvironment, type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
+import type { BrainInputImage, BrainInputOptions } from '@byok-sdk/brain';
 import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord } from '../acp-types.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
-import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
+import { resolveBrainApiKey } from '../resolve-runtime-api-key.js';
 import { createOwnedTerminalSpawn } from '../owned-terminal-spawn.js';
 import {
-  resolveRuntimeVersionPolicy,
-  runtimeNativeVersionRefusal,
-  runtimeVersionDetectionFields,
-  runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime/internal';
+  resolveBrainVersionPolicy,
+  brainNativeVersionRefusal,
+  brainVersionDetectionFields,
+  brainVersionFloorRefusal,
+} from '@byok-sdk/brain/internal';
 import { AcpBaseSession, startSessionWithCleanup, verifyAdapterDetection } from '../acp-dialect.js';
 import { objectRecord, toOarMcpServers } from '../shared-rules.js';
 import { comparablePath } from '@byok-sdk/platform/internal';
@@ -63,12 +64,12 @@ import { startAgyGeminiProxy, type AgyGeminiProxy } from './agy-gemini-proxy.js'
 import { agyPermissionDecision, type AgyReaderScope } from './permissions.js';
 import { agyWorkspaceCwd } from './workspace-cwd.js';
 import { acquireAgySessionRetention, brandAgySessionStore } from '../../util/agy-session-retention.js';
-import { classifyDetectError, probeRuntimeVersion, probeTimeouts } from '../detect-outcome.js';
-import { bindVerifiedDetection, registerAdmissionDetect } from '@byok-sdk/runtime/internal';
-import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
+import { classifyDetectError, probeBrainVersion, probeTimeouts } from '../detect-outcome.js';
+import { bindVerifiedDetection, registerAdmissionDetect } from '@byok-sdk/brain/internal';
+import { resolveBrainCommand, brainExecutableFields } from '../runtime-executable.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 import { DirectoryNoSymlinkError } from '@byok-sdk/platform';
-import { AGY_RUNTIME_CAPABILITIES } from './agy-capabilities.js';
+import { AGY_BRAIN_CAPABILITIES } from './agy-capabilities.js';
 import { agyEnvironment, agyNativeEnvironment, agyNativeHome, agyStoreDir, ensureAgyHome, prepareAgyCoordinatorDir } from './agy-profile.js';
 import { AGY_VERSION_POLICY, agyVersionToken } from './agy-version.js';
 import { AgyProjection, agyMcpEventIdentities, type AgyTurnOutcome } from './projection.js';
@@ -114,9 +115,9 @@ export interface AgyAdapterOptions {
   /** Absolute product native asset directory; scoped to this adapter. */
   nativeAssetRoot?: string;
   /** The environment agy and its tools get (#1095). Default: the login-shell snapshot. */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  brainEnvironment?: BrainEnvironmentPolicy;
   /** A complete Host version policy that replaces the descriptor default wholesale (#1103). */
-  versionPolicy?: RuntimeVersionPolicy;
+  versionPolicy?: BrainVersionPolicy;
   resolveBin?: () => ResolvedBin;
   spawnFn?: typeof nodeSpawn;
   maxRetainedBytes?: number;
@@ -125,12 +126,12 @@ export interface AgyAdapterOptions {
 }
 
 const authority = (reason: string) =>
-  new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
+  new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
 const infrastructure = (reason: string, failure?: TaskFailure) =>
-  new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
+  new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
 /** OAR's own class on a refusal (`input_too_large` past agy's input bound) is structured evidence, so it reaches `task.fail`. */
 const refused = (body: AcpControl['response']['body'] | undefined, fallback: string) =>
-  infrastructure(body?.reason ?? fallback, body?.failure === undefined ? undefined : { class: runtimeFailureClassOf(body.failure) });
+  infrastructure(body?.reason ?? fallback, body?.failure === undefined ? undefined : { class: oarFailureClass(body.failure) });
 
 /**
  * The Antigravity CLI over its native ACP
@@ -143,17 +144,17 @@ const refused = (body: AcpControl['response']['body'] | undefined, fallback: str
  * with deny rules for file writes and shell commands on both lanes. The SDK
  * owns the process, record budget and permission policy on both lanes.
  */
-export class AgyAdapter implements Runtime {
+export class AgyAdapter implements Brain {
   /** When `agy models` last confirmed the native sign-in, for one installation (`command`, version). */
   #signedInAt: { readonly key: string; readonly at: number } | undefined;
-  #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
+  #brainReaders?: ReturnType<typeof createBrainReaders>;
 
   private get readers() {
     const keyed = this.byok;
-    return this.#runtimeReaders ??= createRuntimeReaders(this, {
+    return this.#brainReaders ??= createBrainReaders(this, {
       nativeAssetRoot: this.options.nativeAssetRoot,
       spawnFn: this.options.spawnFn,
-      command: (env) => resolveRuntimeCommand(this.options.resolveBin, () => resolveAgyBin(env)).bin.command,
+      command: (env) => resolveBrainCommand(this.options.resolveBin, () => resolveAgyBin(env)).bin.command,
       version: agyVersionToken,
       versionRefusal: agyVersionRefusal,
       environment: env => ({ env: keyed === undefined ? agyNativeEnvironment(env) : agyEnvironment(env, keyed.root) }),
@@ -167,7 +168,7 @@ export class AgyAdapter implements Runtime {
     });
   }
 
-  listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
+  listModels(options: BrainListModelsOptions = {}): Promise<BrainModelCatalog> {
     return this.readers.listModels(options, (installation, _reader, withAuthentication) =>
       withAuthentication(reader => agyModels(installation, reader)));
   }
@@ -183,13 +184,13 @@ export class AgyAdapter implements Runtime {
   /** The optional SDK-owned home and key resolver for the Gemini `byok` lane. */
   private readonly byok: AgyByokConfig | undefined;
   private readonly options: AgyAdapterOptions;
-  private readonly environmentPolicy: RuntimeEnvironmentPolicy;
-  private readonly effectiveVersionPolicy: RuntimeVersionPolicy | undefined;
+  private readonly environmentPolicy: BrainEnvironmentPolicy;
+  private readonly effectiveVersionPolicy: BrainVersionPolicy | undefined;
   private readonly interruptTimeoutMs: number;
   private readonly maxRetainedBytes: number;
 
   get driverDescriptor(): DriverDescriptor {
-    return freezeRuntimeAdapterDescriptor({
+    return freezeBrainAdapterDescriptor({
       id: 'agy',
       selectionModes: ['device-default', 'subscription', ...(this.byok === undefined ? [] : ['byok' as const])],
       ...(this.byok === undefined ? {} : { byokProviderId: AGY_PROVIDER_ID }),
@@ -203,7 +204,7 @@ export class AgyAdapter implements Runtime {
       mcpSchemaDialect: 'gemini',
       readerCwdFollowsFirstGitWriteFolder: true,
       platforms: ['darwin', 'linux', 'win32'],
-      capabilities: AGY_RUNTIME_CAPABILITIES,
+      capabilities: AGY_BRAIN_CAPABILITIES,
       ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),
     });
   }
@@ -225,8 +226,8 @@ export class AgyAdapter implements Runtime {
     }
     this.maxRetainedBytes = resolveMaxRetainedBytes(options.maxRetainedBytes, 'agy');
     this.interruptTimeoutMs = resolveInterruptTimeoutMs(options.interruptTimeoutMs, 'agy');
-    this.environmentPolicy = assertRuntimeEnvironmentPolicy(options.runtimeEnvironment, 'AgyAdapterOptions.runtimeEnvironment');
-    this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(AGY_VERSION_POLICY, options.versionPolicy);
+    this.environmentPolicy = assertBrainEnvironmentPolicy(options.brainEnvironment, 'AgyAdapterOptions.brainEnvironment');
+    this.effectiveVersionPolicy = resolveBrainVersionPolicy(AGY_VERSION_POLICY, options.versionPolicy);
     this.options = { ...options };
     // Never brand the user's native `~/.gemini/antigravity-cli`: retention only sweeps the SDK-owned BYOK store.
     if (this.byok !== undefined) brandAgySessionStore(this, agyStoreDir(this.byok.root));
@@ -258,12 +259,12 @@ export class AgyAdapter implements Runtime {
     return startDriverSession(this, launch, signal);
   }
 
-  runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return buildRuntimeEnvironment(this.environmentPolicy);
+  brainEnvironment(): Promise<BrainEnvironment> {
+    return buildBrainEnvironment(this.environmentPolicy);
   }
 
   private async authenticatedEnvironment(keyed: AgyByokConfig, base: Readonly<NodeJS.ProcessEnv>, signal?: AbortSignal) {
-    const apiKey = await resolveRuntimeApiKey('agy', keyed.resolveKey, signal);
+    const apiKey = await resolveBrainApiKey('agy', keyed.resolveKey, signal);
     const proxy = await startAgyGeminiProxy({ apiKey, environment: base, upstreamOrigin: agyEndpointOf(this) });
     return { env: agyEnvironment(base, keyed.root, proxy), proxy, credentials: [apiKey, proxy.token] };
   }
@@ -286,26 +287,26 @@ export class AgyAdapter implements Runtime {
     const { checkAuth, signal } = options;
     signal?.throwIfAborted();
     try {
-      const { env: base } = await this.runtimeEnvironment();
+      const { env: base } = await this.brainEnvironment();
       const env = agyNativeEnvironment(base);
-      const resolved = resolveRuntimeCommand(this.options.resolveBin, () => resolveAgyBin(base));
+      const resolved = resolveBrainCommand(this.options.resolveBin, () => resolveAgyBin(base));
       const command = resolved.bin.command;
       const timeouts = agyProbeTimeouts.of(this);
-      const version = await probeRuntimeVersion(command, timeouts.version, env, [], signal);
+      const version = await probeBrainVersion(command, timeouts.version, env, [], signal);
       if (version.kind !== 'available') return version;
       const token = agyVersionToken(version.stdout);
-      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+      const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return floorRefusal;
       const unsupported = await agyVersionRefusal(token);
-      if (unsupported !== null) return runtimeNativeVersionRefusal(this.effectiveVersionPolicy, unsupported);
+      if (unsupported !== null) return brainNativeVersionRefusal(this.effectiveVersionPolicy, unsupported);
       const authPresent = checkAuth ? await this.#signedIn(command, token, env, timeouts.authStatus, signal) : undefined;
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
         sessionCapabilities: await acpCapabilities('antigravity', command),
         version: token,
         ...(authPresent === undefined ? {} : { authPresent }),
-        ...runtimeExecutableFields(resolved, command),
-        ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
+        ...brainExecutableFields(resolved, command),
+        ...brainVersionDetectionFields(this.effectiveVersionPolicy, token),
       }, command);
     } catch (error) {
       signal?.throwIfAborted();
@@ -356,7 +357,7 @@ export class AgyAdapter implements Runtime {
     throw new PolicyUnsupportedError('agy does not support the selected credential source or provider');
   }
 
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const { effort, target } = input.offer;
     if (target.lane === 'harness' && target.harnessId !== 'agy') {
       return { kind: 'reject', reason: 'agy does not support the requested harness', retryable: false };
@@ -387,7 +388,7 @@ export class AgyAdapter implements Runtime {
     } };
   }
 
-  private async startDriver(input: RuntimeOperationStartInput, command: string, selection: AgySelection, effort: string | undefined): Promise<DriverSession> {
+  private async startDriver(input: BrainOperationStartInput, command: string, selection: AgySelection, effort: string | undefined): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string') throw authority('agy requires a resolved instruction');
     let manifestSelection: AgySelection;
     try {
@@ -474,7 +475,7 @@ export class AgyAdapter implements Runtime {
   }
 }
 
-function readerScope(manifest: RuntimeOperationManifest, cwd: string): AgyReaderScope | undefined {
+function readerScope(manifest: BrainOperationManifest, cwd: string): AgyReaderScope | undefined {
   if (manifest.homeAccess !== 'memory-reader') return undefined;
   const home = manifest.lease?.canonicalHome;
   if (!home || !manifest.cwd) throw authority('agy reader requires a sealed home and run directory');
@@ -540,7 +541,7 @@ class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
   private turnEnded(turn: AgyTurnOutcome, record: AcpRecord): void {
     this.active = false;
     const refused = this.refused;
-    void this.stopRuntime().then(() => {
+    void this.stopBrain().then(() => {
       if (turn.kind === 'failed') {
         // agy reports auth through ACP and quota through a timed native notice. OAR's
         // text-only classifications cannot authorize retries or change the account state.
@@ -557,7 +558,7 @@ class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     }, (error: unknown) => this.fail(error)).finally(() => this.turnWaiters.settleAll());
   }
 
-  async prompt(input: string, images?: readonly RuntimeInputImage[]): Promise<void> {
+  async prompt(input: string, images?: readonly BrainInputImage[]): Promise<void> {
     if (!this.raw) throw infrastructure('agy session is not open');
     this.requireImages(images);
     if (this.active) throw infrastructure('agy turn is already active');
@@ -573,7 +574,7 @@ class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
   async followUp(): Promise<void> {
     throw new PolicyUnsupportedError('agy runs one turn per process; a later turn resumes the session');
   }
-  async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
+  async steer(text: string, options?: BrainInputOptions): Promise<void> {
     const result = await this.raw?.steer?.(text, options);
     if (result?.response.body.kind !== 'accepted') throw refused(result?.response.body, 'agy steer refused');
   }

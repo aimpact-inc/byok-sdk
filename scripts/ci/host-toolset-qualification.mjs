@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from 'vitest';
 import { createEnvelope } from '../../packages/wire/dist/index.js';
-import { readClientPiRuntimePin } from '../../packages/worker/src/adapters/pi/client-manifest';
+import { readClientPiBrainPin } from '../../packages/worker/src/adapters/pi/client-manifest';
 import { MINIMUM_CODEX_VERSION } from '../../packages/worker/src/adapters/codex/codex-version';
 import { openCliDevice } from '../../packages/cli/src/lifecycle/create-daemon';
 import { testScratchRoot } from '../../packages/platform/src/__tests__/fixtures/execution-scratch';
@@ -85,17 +85,17 @@ async function withDaemon(runtime, box, provider, mcpToolsets, run) {
         serverUrl: server.url, storeDir: join(box.root, 'store'),
         storage: { scratchRoot: testScratchRoot() },
         agentHome: { hostStorageRoot: join(box.root, 'host') }, agentMemoryMcp: 'off',
-        runtimeAllowlist: [runtime], codexSandbox: 'inherit',
+        brainAllowlist: [runtime], codexSandbox: 'inherit',
         toolAuthorization: { default: 'all' }, agentEgress: FRESH_DAEMON_EGRESS,
-        runtimeEnvironment: { base: 'allowlist', allow: [...Object.keys(providerEnv), ...Object.keys(recorder.env)] },
+        brainEnvironment: { base: 'allowlist', allow: [...Object.keys(providerEnv), ...Object.keys(recorder.env)] },
         mcpToolsets,
       });
       try {
         await daemon.pair('pairing-code');
         await daemon.start();
         await server.waitFor(event => event.type === 'conn.hello');
-        const observed = daemon.status().runtimes.find(item => item.id === runtime);
-        const expected = runtime === 'pi' ? readClientPiRuntimePin() : MINIMUM_CODEX_VERSION;
+        const observed = daemon.status().brains.find(item => item.id === runtime);
+        const expected = runtime === 'pi' ? readClientPiBrainPin() : MINIMUM_CODEX_VERSION;
         expect(observed?.present, JSON.stringify(observed)).toBe(true);
         expect(observed.version?.trim().replace(/^codex-cli /, '')).toBe(expected);
         console.log(`${runtime} ${expected} on ${process.platform}/${process.arch}`);

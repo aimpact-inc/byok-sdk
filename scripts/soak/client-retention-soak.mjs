@@ -3,7 +3,7 @@
 // real retention registry/sweeper, sample every retention class, and write an
 // archivable JSON report.
 //
-// The runtime is a fake adapter (the same in-process shape the client suite uses):
+// The brain is a fake adapter (the same in-process shape the client suite uses):
 // it starts a session, stages one real submit_result outcome through
 // TaskRunner.submitAgentResult, writes a Pi-shaped session file, and emits turn_end.
 // Everything under test -- TaskRunner lifecycle, Agent-home leases, handoffs,
@@ -41,8 +41,8 @@ import { ScratchRoot } from '../../packages/platform/src/daemon/retention/scratc
 import { RetentionSweeper } from '../../packages/device/src/daemon/retention/sweeper.ts';
 import { testHarnesses } from '../../packages/device/src/__tests__/fixtures/activity-ingress.ts';
 import { TaskRunner } from '../../packages/device/src/daemon/task-runner.ts';
-import { buildRuntimeEnvironment } from '../../packages/worker/src/runtime/environment.ts';
-import { freezeRuntimeAdapterDescriptor } from '../../packages/runtime/src/types.ts';
+import { buildBrainEnvironment } from '../../packages/worker/src/runtime/environment.ts';
+import { freezeBrainAdapterDescriptor } from '../../packages/brain/src/types.ts';
 import { AsyncQueue } from '../../packages/worker/src/util/async-queue.ts';
 
 const DAY_MS = 86_400_000;
@@ -91,7 +91,7 @@ function parseArgs(argv) {
   return options;
 }
 
-/** The fake runtime's session: events are pushed by the driver, exactly like the client suite's stub. */
+/** The fake brain's session: events are pushed by the driver, exactly like the client suite's stub. */
 class SoakSession {
   #queue = new AsyncQueue();
   #closeGate;
@@ -111,17 +111,17 @@ class SoakSession {
   evidence() { return { decodeDropped: 0, unmappedFrames: 0, syntheticToolResults: 0 }; }
 }
 
-/** Fake runtime adapter: prepares a session and records start input (including the result helper env). */
-class SoakRuntimeAdapter {
+/** Fake brain adapter: prepares a session and records start input (including the result helper env). */
+class SoakBrainAdapter {
   startCalls = [];
   sessions = [];
   startError;
   #counter = 0;
-  descriptor = freezeRuntimeAdapterDescriptor({
+  descriptor = freezeBrainAdapterDescriptor({
     id: 'pi', selectionModes: ['device-default'], requiresMcpToolsetToolObservation: false,
     capabilities: { steer: false, resume: true, approvalInteractive: false, mcpToolsets: true },
   });
-  async runtimeEnvironment() { return buildRuntimeEnvironment({ base: 'allowlist' }); }
+  async brainEnvironment() { return buildBrainEnvironment({ base: 'allowlist' }); }
   async detect() { return { kind: 'available', version: '0.0.0-soak' }; }
   async prepare(input) {
     return { kind: 'prepared', operation: { start: startInput => this.#start(input, startInput) } };
@@ -137,11 +137,11 @@ class SoakRuntimeAdapter {
     const sessionRef = input.manifest.sessionRef ?? 'soak-session-' + this.#counter;
     const session = new SoakSession(sessionRef);
     this.sessions.push(session);
-    // A runtime writes its own output under the execution scratch's TMPDIR.
-    // Keeping a real file there exercises exec-runtime instead of only its
+    // A brain writes its own output under the execution scratch's TMPDIR.
+    // Keeping a real file there exercises exec-brain instead of only its
     // empty directory, which the usage classifier does not count.
     if (typeof input.env?.TMPDIR === 'string') {
-      await fs.writeFile(path.join(input.env.TMPDIR, 'output.log'), 'soak runtime output\n').catch(() => undefined);
+      await fs.writeFile(path.join(input.env.TMPDIR, 'output.log'), 'soak brain output\n').catch(() => undefined);
     }
     void prepared;
     return session;
@@ -270,13 +270,13 @@ async function main() {
     jitter: (_sequence, interval) => interval,
     onFailure: (trigger, classId, code) => failures.push({ trigger, classId, code }),
   });
-  const adapter = new SoakRuntimeAdapter();
+  const adapter = new SoakBrainAdapter();
   const adapters = [adapter];
   const harnesses = testHarnesses(adapters);
   const sent = [];
   const runner = new TaskRunner({
     getIngressBudget: () => ({ activityMaxEvents: 50, activityMaxBytes: 65_536 }),
-    // No cloud here: every claim is accepted, so the runtime starts (#2294).
+    // No cloud here: every claim is accepted, so the brain starts (#2294).
     awaitClaimSettlement: async () => ({ outcome: 'accepted' }),
     advertisedCapabilities: advertiseEveryDeviceFlag,
     advertisedHarnesses: () => harnesses,
@@ -299,7 +299,7 @@ async function main() {
   const binding = await home.prepare(agentRef);
   const canonicalHome = binding.resolution.canonicalHome;
   await binding.lease.release();
-  const ledgerDir = path.join(canonicalHome, '.byok', 'runtime-sessions');
+  const ledgerDir = path.join(canonicalHome, '.byok', 'brain-sessions');
   const resultsDir = path.join(canonicalHome, '.byok', 'results');
   const seen = { ledger: new Set(), results: new Set(), pi: new Set(), home: new Set() };
 
@@ -365,7 +365,7 @@ async function main() {
       const taskNumber = nextTask++;
       const taskId = 'soak-task-' + taskNumber.toString().padStart(6, '0');
       const shouldFail = options.failEvery > 0 && taskNumber > 0 && taskNumber % options.failEvery === 0;
-      adapter.startError = shouldFail ? new Error('soak deterministic runtime start failure') : undefined;
+      adapter.startError = shouldFail ? new Error('soak deterministic brain start failure') : undefined;
       const payload = {
         agentRef, instruction: 'retention soak task', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
         session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
@@ -382,7 +382,7 @@ async function main() {
         outcomes.failed++;
       } else {
         // The start that just resolved names the result helper's context file; stage the
-        // real staged-result record before the fake runtime ends its turn.
+        // real staged-result record before the fake brain ends its turn.
         const start = adapter.startCalls.at(-1);
         const contextFile = start?.input?.mcpServers?.byokagentresult?.args?.at(-1);
         let contextToken;

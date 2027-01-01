@@ -11,7 +11,7 @@ import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { testDeviceCredentials } from './fixtures/device-credentials';
 import { connectControlClient } from '../daemon/control-client';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { firstAttempt, now, submitAgentRun, waitForTerminal } from './fixtures/agent-run';
 import { OPEN_LIFECYCLE } from './fixtures/lifecycle-barrier';
 import { KEEP_MS, startRealServer } from './fixtures/real-server';
@@ -20,7 +20,7 @@ import { KEEP_MS, startRealServer } from './fixtures/real-server';
 // Summary, SummaryJob, CAS, ContextPack) lives only in this file; the SDK is
 // exercised through its public server surfaces. Source-level evidence, not
 // Host acceptance. Wire v3 (K7): the Summary is a result-document offer with
-// a frozen schema; the runtime submits it through the daemon's submit_result
+// a frozen schema; the brain submits it through the daemon's submit_result
 // route, never as text the Host or SDK parses.
 
 type TurnOutcome =
@@ -112,7 +112,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
     } } };
   const real = await startRealServer(options);
   let sdk: EmbeddedHost = real.host;
-  const adapter = new StubRuntimeAdapter('pi');
+  const adapter = new StubBrainAdapter('pi');
   const selector = { mode: 'result-document' as const, contract: 'synthetic-host.summary.v1', schema: {
     type: 'object' as const, additionalProperties: false as const,
     required: ['schemaVersion', 'jobId', 'coveredThroughTurnSeq', 'text'],
@@ -194,7 +194,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
         outcome = { kind: 'settled-without-reply', executionTerminal: 'task.fail',
           reason: terminal.envelope.payload.reason, retryable: terminal.envelope.payload.retryable };
       } else {
-        // The runtime authors its reply through the same daemon control route
+        // The brain authors its reply through the same daemon control route
         // the shipped message helper uses, then the execution fails or the
         // Host cancels it.
         const token = reservedMcpToken(adapter.startCalls[index]?.ctx.mcpServers?.byokagentmessage);
@@ -208,11 +208,11 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
           payload: { body: reply }, disposition: { outcome: 'accepted' },
         }), { timeout: 10000 });
         if (mode === 'reply-then-fail') {
-          session.fail(new Error('synthetic Host: runtime failed after its reply was accepted'));
+          session.fail(new Error('synthetic Host: brain failed after its reply was accepted'));
           await settledTerminal(taskId, 'task.fail');
           outcome = { kind: 'reply', text: reply, executionTerminal: 'task.fail' };
         } else {
-          // Host cancellation reaches the native session; the runtime ends the turn as an interrupt would.
+          // Host cancellation reaches the native session; the brain ends the turn as an interrupt would.
           await sdk.runs.cancel(sdk.tenant, runId(taskId), 'synthetic Host: user cancelled after the reply was accepted', now());
           await vi.waitFor(() => expect(session.interruptCalled).toBe(true), { timeout: 10000 });
           session.emit({ type: 'turn_end' });
@@ -245,7 +245,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
       expect(offer).not.toHaveProperty('messageEgress');
       const document: SummaryDocument = { schemaVersion: 'synthetic-host.summary.v1', jobId: job.jobId,
         coveredThroughTurnSeq: job.targetCoveredThrough, text };
-      // The runtime submits the Summary through the route the SDK result helper uses.
+      // The brain submits the Summary through the route the SDK result helper uses.
       const token = reservedMcpToken(adapter.startCalls[index]?.ctx.mcpServers?.byokagentresult);
       if (!token) throw new Error('synthetic Host: missing Agent result context');
       const connected = await connectControlClient({ storeDir, productId: options.productId });
@@ -276,7 +276,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
     expect(host.transcript.map(turn => turn.outcome)).toEqual([
       { kind: 'reply', text: 'A1', executionTerminal: 'task.complete' },
       { kind: 'settled-without-reply', executionTerminal: 'task.fail',
-        reason: 'runtime produced no reply text for the required Agent message', retryable: false },
+        reason: 'brain produced no reply text for the required Agent message', retryable: false },
       { kind: 'reply', text: 'A3', executionTerminal: 'task.fail' },
     ]);
 

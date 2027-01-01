@@ -13,13 +13,13 @@ import {
   type Event,
   type Found,
   type Launch,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
   type Session,
   type UserInput,
-} from '@byok-sdk/runtime';
-import { createRuntimes } from '@byok-sdk/worker';
+} from '@byok-sdk/brain';
+import { createBrains } from '@byok-sdk/worker';
 import {
   type BlobRef,
   type Envelope,
@@ -56,7 +56,7 @@ const FAKE_DESCRIPTOR: Descriptor = Object.freeze({
 export const PRODUCT_ID = 'mcp-example-test';
 export const cleanup: Array<() => void | Promise<void>> = [];
 
-/** A scripted coding agent behind the public Runtime contract. Tests emit its events. */
+/** A scripted coding agent behind the public Brain contract. Tests emit its events. */
 export class FakeSession implements Session {
   readonly sessionRef = `fake-${Math.random().toString(36).slice(2)}`;
   readonly control: Control;
@@ -67,8 +67,8 @@ export class FakeSession implements Session {
     this.control = {
       sessionRef: () => this.sessionRef,
       prompt: async (_input: UserInput) => {},
-      steer: async () => { throw new Error('fake runtime does not steer'); },
-      followUp: async () => { throw new Error('fake runtime takes one instruction'); },
+      steer: async () => { throw new Error('fake brain does not steer'); },
+      followUp: async () => { throw new Error('fake brain takes one instruction'); },
       interrupt: async () => { this.interrupted = true; },
       close: async () => { this.closed = true; this.wake?.(); this.wake = undefined; },
     };
@@ -84,20 +84,20 @@ export class FakeSession implements Session {
   };
   emit(event: Event): void { this.pending.push(event); this.wake?.(); this.wake = undefined; }
 }
-export class FakeRuntime implements Runtime {
+export class FakeBrain implements Brain {
   // Pi projects MCP toolsets. An Agent offer carries the Agent memory MCP whenever the daemon admits it.
   readonly sessions = new Map<string, FakeSession>();
   readonly sessionList: FakeSession[] = [];
-  readonly offers: RuntimeAdapterPrepareInput['offer'][] = [];
+  readonly offers: BrainAdapterPrepareInput['offer'][] = [];
   readonly starts: Launch[] = [];
   /** What the daemon reported, quoted when a session does not start. */
   diagnostics: () => unknown = () => undefined;
   descriptor(): Descriptor { return FAKE_DESCRIPTOR; }
   async probe(launch: Launch): Promise<Found> { return { executable: launch.executable ?? '/usr/bin/fake', version: '0.0.0-fake' }; }
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     this.offers.push(input.offer);
     return { kind: 'prepared', operation: { start: async start => {
-      const session = new FakeSession(); this.sessions.set(start.manifest.taskId, session); this.sessionList.push(session); return session as unknown as Awaited<ReturnType<Extract<RuntimeAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
+      const session = new FakeSession(); this.sessions.set(start.manifest.taskId, session); this.sessionList.push(session); return session as unknown as Awaited<ReturnType<Extract<BrainAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
     } } };
   }
   async start(launch: Launch): Promise<Session> {
@@ -142,20 +142,20 @@ export async function openHost(options: { now?: () => number } = {}) {
 }
 export type Host = Awaited<ReturnType<typeof openHost>>;
 
-/** The real daemon of `@byok-sdk/device`, paired with the Host, with a scripted runtime. */
+/** The real daemon of `@byok-sdk/device`, paired with the Host, with a scripted brain. */
 export async function openDaemonHost() {
-  const runtime = new FakeRuntime();
-  const opened = await withDaemon(runtime);
-  runtime.diagnostics = opened.diagnostics;
-  return { ...opened, runtime };
+  const brain = new FakeBrain();
+  const opened = await withDaemon(brain);
+  brain.diagnostics = opened.diagnostics;
+  return { ...opened, brain };
 }
-export async function withDaemon(adapter: Runtime) {
+export async function withDaemon(adapter: Brain) {
   const opened = await openHost();
   const storeDir = join(opened.root, 'sdk');
   const device: OpenedDevice = await openDevice({
     rootPath: storeDir,
     settings: { productId: PRODUCT_ID, deviceName: 'ci-smoke', serverUrl: opened.origin },
-    runtimes: [{ runtime: adapter }],
+    brains: [{ brain: adapter }],
     providerSecrets: new InMemoryKeyStore(),
     engine: {
       productId: PRODUCT_ID, productName: 'MCP example test', deviceName: 'ci-smoke', localAgentRelease: { version: '0.0.0-test' },

@@ -16,8 +16,8 @@ import {
   InputImagesSchema,
   isWithinInlineByteLimit,
   NO_SEALED_MEMBER,
-  RuntimeCapabilitiesSchema,
-  RuntimeUnavailableCauseSchema,
+  BrainCapabilitiesSchema,
+  BrainUnavailableCauseSchema,
 } from './messages-common.js';
 import { OFFER_SELECTION_RULES } from './messages-task-offer.js';
 
@@ -31,7 +31,7 @@ import { OFFER_SELECTION_RULES } from './messages-task-offer.js';
  * Semantics (M1 gap #3): the server's own state is authoritative on its own
  * action — calling the server-side `approve()` API moves the task record
  * `AwaitApproval -> Running` immediately. This wire message is a best-effort
- * *notification* telling the daemon to resume the paused runtime session; the
+ * *notification* telling the daemon to resume the paused brain session; the
  * daemon does not send a dedicated ack. Its outcome is observable through the
  * task's existing message stream (e.g. `task.progress` resuming, or
  * `task.fail`/`task.cancelled` if resuming turns out to be impossible) — no
@@ -127,7 +127,7 @@ export const OfferAdmissionTimingsSchema = z.object({
   messageHelperPreflightMs: OfferAdmissionDurationSchema.optional(),
   resultHelperPreflightMs: OfferAdmissionDurationSchema.optional(),
   toolsetProbeMs: OfferAdmissionDurationSchema.optional(),
-  runtimeLaunchMs: OfferAdmissionDurationSchema.optional(),
+  brainLaunchMs: OfferAdmissionDurationSchema.optional(),
 }).strict();
 export type OfferAdmissionTimings = z.infer<typeof OfferAdmissionTimingsSchema>;
 
@@ -145,13 +145,13 @@ export type OfferAdmissionTimings = z.infer<typeof OfferAdmissionTimingsSchema>;
  *
  * `capabilities` (S0/D-4, additive-minor — docs/protocol.md §2.4): the
  * TASK-level capability authority — what the claiming adapter reported about
- * itself at the moment it took this task, reusing `RuntimeCapabilitiesSchema`
+ * itself at the moment it took this task, reusing `BrainCapabilitiesSchema`
  * rather than introducing a second capability shape. Same source of
  * truth as `conn.hello.harnesses[].capabilities`, different scope: `conn.hello`
  * is CONNECTION-level discovery ("what could this device run"), which no
  * server-side task control decision may read, because it describes a device,
  * not the adapter that claimed this task. This field is task-shaped: it shares a lifecycle with
- * the task↔runtime binding the claim itself establishes, so a control gate
+ * the task↔brain binding the claim itself establishes, so a control gate
  * (`steerTask()`, `packages/server`'s `hub.ts`) can key off it and stay
  * correct across reconnects, adapter-set changes, and transports. Plain
  * optional property on this `z.object()`. A consumer that gates on it must
@@ -162,7 +162,7 @@ export const TaskClaimPayloadSchema = z.object({
   agentRef: AgentRefSchema.optional(),
   /** Wire v7: what this device runs the task with; the offer's `target` was only the request. */
   executor: ClaimedExecutorSchema,
-  capabilities: RuntimeCapabilitiesSchema.optional(),
+  capabilities: BrainCapabilitiesSchema.optional(),
   admission: OfferAdmissionTimingsSchema.optional(),
 });
 export type TaskClaimPayload = z.infer<typeof TaskClaimPayloadSchema>;
@@ -170,13 +170,13 @@ export type TaskClaimPayload = z.infer<typeof TaskClaimPayloadSchema>;
 /**
  * daemon -> server: explicit `Claimed -> Running` transition (M1 gap #2).
  * A `task.claim` no longer implies the task started running; the daemon
- * sends this once it has actually started the runtime session for the task.
+ * sends this once it has actually started the brain session for the task.
  */
 export const TaskStartedPayloadSchema = z.object({});
 
 /**
  * daemon -> server: decline an offer *before* claiming it (M1 gap #5) — e.g.
- * no compatible/available runtime. Fail-closed rejections must use this instead of silently
+ * no compatible/available brain. Fail-closed rejections must use this instead of silently
  * dropping the offer.
  *
  * Decision (see docs/protocol.md "Declined vs. Failed" for the full
@@ -192,13 +192,13 @@ export const TaskStartedPayloadSchema = z.object({});
 const HOME_DECLINE_CODES = ['agent_home_writer_busy', 'agent_home_reader_busy'] as const;
 /**
  * Wire v7: the offer admission outcomes that were a `<code>: ` prefix of the
- * decline `reason`, and `runtime_unavailable`, which devices already sent as
+ * decline `reason`, and `brain_unavailable`, which devices already sent as
  * a code. Each names device state, never user content.
  */
 const OFFER_ADMISSION_DECLINE_CODES = [
   'invalid_request',
   'model_unavailable',
-  'runtime_unavailable',
+  'brain_unavailable',
   'offer_capability_missing',
   'preparation_store_unavailable',
   'agent_memory_commit_unavailable',
@@ -233,14 +233,14 @@ export const DECLINE_CODES = [
 type KnownDeclineCode = (typeof DECLINE_CODES)[number];
 export type TaskDeclineCode = KnownDeclineCode | UnrecognizedToken;
 /**
- * The typed reason a runtime was unavailable before claim (#1103 D6).
+ * The typed reason a brain was unavailable before claim (#1103 D6).
  * Append-only: an unknown well-formed cause is accepted and kept verbatim
  * (#1121). The login-shell capture code travels only with
  * `environment_unavailable` (#1095); it is an open well-formed token so the
  * protocol never owns the client's closed environment-code list.
  */
-const RuntimeUnavailableSchema = z.object({
-  cause: RuntimeUnavailableCauseSchema,
+const BrainUnavailableSchema = z.object({
+  cause: BrainUnavailableCauseSchema,
   code: openVocabularyToken().optional(),
 }).refine((value) => value.code === undefined || value.cause === 'environment_unavailable', {
   message: 'only environment_unavailable carries an environment code',
@@ -253,7 +253,7 @@ const DeclineFields = z.object({
   retryable: z.boolean().optional(),
   agentRef: AgentRefSchema.optional(),
   code: z.union([z.enum(DECLINE_CODES), unrecognizedToken(DECLINE_CODES)]).optional(),
-  runtimeUnavailable: RuntimeUnavailableSchema.optional(),
+  brainUnavailable: BrainUnavailableSchema.optional(),
   admission: OfferAdmissionTimingsSchema.optional(),
 });
 
@@ -386,14 +386,14 @@ export const TaskAwaitApprovalPayloadSchema = z.union([
   TaskAwaitApprovalSealedPayloadSchema as typeof TaskAwaitApprovalSealedPayloadSchema,
 ]);
 
-/** Why a device did not deliver a `task.steer` to the runtime (#2009). Append-only. */
+/** Why a device did not deliver a `task.steer` to the brain (#2009). Append-only. */
 export const STEER_REFUSAL_REASONS = ['input_too_large', 'steer_unsupported', 'task_not_active'] as const;
 type KnownSteerRefusalReason = (typeof STEER_REFUSAL_REASONS)[number];
 export type SteerRefusalReason = KnownSteerRefusalReason | UnrecognizedToken;
 
 /**
  * daemon -> server (wire v7, #2009): the device received this `task.steer`
- * and did not deliver it to the runtime. It names the refused steer by its
+ * and did not deliver it to the brain. It names the refused steer by its
  * envelope id and carries no content, so it is plaintext on a sealed task too.
  * Its envelope id is `steerRefusalEnvelopeId(steerMessageId)`, so every
  * replay of one refusal is the same envelope. The first reason recorded wins.

@@ -28,7 +28,7 @@ import {
   parseInputPreparationLookupParams,
   parseInputPreparationRequestParams,
 } from '../daemon/control-protocol';
-import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
+import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
 
 describe('control-protocol: endpoint path derivation', () => {
   it('controlSocketPath uses <storeDir>/control.sock when comfortably short', () => {
@@ -247,7 +247,7 @@ describe('control-protocol: input_preparation param gates', () => {
   function accountingPolicyRef(): Record<string, unknown> {
     return {
       revision: 'accounting-r1',
-      ruledRuntime: '@byok-sdk/pi-coding-agent@0.85.1005+d981de1229ef899957bbe968bc8dcda02a21f477.5',
+      ruledBrain: '@byok-sdk/pi-coding-agent@0.85.1005+d981de1229ef899957bbe968bc8dcda02a21f477.5',
       ruledTarget: { endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.6' },
       ruledResidualKeys: ['max_tokens'],
     };
@@ -298,7 +298,7 @@ describe('control-protocol: input_preparation param gates', () => {
   });
 
   it.each([
-    ['an unknown top-level field', (r: Record<string, unknown>) => ({ ...r, runtimeIdentity: 'forged' })],
+    ['an unknown top-level field', (r: Record<string, unknown>) => ({ ...r, brainIdentity: 'forged' })],
     ['a caller-supplied executor map', (r: Record<string, unknown>) => ({ ...r, toolExecutors: { read: 'exec:read@1' } })],
     [
       'a caller-supplied tool schema',
@@ -347,7 +347,7 @@ describe('control-protocol: input_preparation param gates', () => {
     ['a non-string toolset id', (r: Record<string, unknown>) => ({ ...r, requiredToolsets: [7] })],
     ['an empty requestId', (r: Record<string, unknown>) => ({ ...r, requestId: '' })],
     ['an accounting ruling with an unknown field', (r: Record<string, unknown>) => ({ ...r, accountingPolicyRef: { ...accountingPolicyRef(), budget: 10 } })],
-    ['an accounting ruling naming no runtime', (r: Record<string, unknown>) => { const { ruledRuntime: _runtime, ...rest } = accountingPolicyRef(); return { ...r, accountingPolicyRef: rest }; }],
+    ['an accounting ruling naming no brain', (r: Record<string, unknown>) => { const { ruledBrain: _brain, ...rest } = accountingPolicyRef(); return { ...r, accountingPolicyRef: rest }; }],
     ['an accounting ruling naming no target', (r: Record<string, unknown>) => { const { ruledTarget: _target, ...rest } = accountingPolicyRef(); return { ...r, accountingPolicyRef: rest }; }],
     ['an accounting ruling repeating a residual key', (r: Record<string, unknown>) => ({ ...r, accountingPolicyRef: { ...accountingPolicyRef(), ruledResidualKeys: ['max_tokens', 'max_tokens'] } })],
     ['a null params value', () => null],

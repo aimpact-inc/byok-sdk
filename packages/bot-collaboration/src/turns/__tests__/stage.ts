@@ -99,7 +99,7 @@ class TestProduct implements Product {
       device: moved?.thread === thread.id ? moved.device : settings.device ?? this.device,
       deviceLimit: settings.deviceLimit,
       provider: 'fast',
-      runtime: 'codex',
+      brain: 'codex',
       account: { kind: 'default' },
       canResume: true,
       target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } },
@@ -235,7 +235,7 @@ const about = <T extends MessageType>(type: T, attempt: string, payload: Paramet
   createEnvelope(type, payload, { taskId: attempt } as never) as Envelope;
 
 const helloOf = (deviceId: InstallationId, without: readonly string[] = []) => createEnvelope('conn.hello', {
-  protocolVersions: [9], capabilities: CAPABILITIES.filter(name => !without.includes(name)), deviceId, productId: PRODUCT,
+  protocolVersions: [10], capabilities: CAPABILITIES.filter(name => !without.includes(name)), deviceId, productId: PRODUCT,
   harnesses: [{ id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }],
 });
 
@@ -486,7 +486,7 @@ export class Stage {
       finalMessage: text,
       sessionRef: session,
       agentRef,
-      usage: used ?? usage({ runtime: 'codex', promptTokens: 5, completionTokens: 2, durationMs: 9 }),
+      usage: used ?? usage({ brain: 'codex', promptTokens: 5, completionTokens: 2, durationMs: 9 }),
       ...(document === undefined ? {} : { document }),
       ...(memoryChanged === undefined ? {} : { agentHomeMemoryChange: { outcome: 'reader-attributed', paths: [...memoryChanged] } }),
       ...(this.hasLost ? {} : { agentHomeProjection: { profileRevision, projectionHash } }),

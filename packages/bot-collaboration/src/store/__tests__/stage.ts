@@ -35,7 +35,7 @@ export const MAIL: ActionKind = { name: 'mail.send', contract: 'v1', repeatable:
 export const MAILBOX: Target = { kind: 'connection', id: 'mailbox', label: 'me@example.org' };
 export const OFFERED: Offered = { providers: ['provider'], replaces: null, limits: DEFAULT_LIMITS, basis: [] };
 const CODEX = executor('codex');
-const SETUP: Setup = { provider: 'provider', runtime: 'codex', account: { kind: 'default' }, opening: 'opening', canResume: true };
+const SETUP: Setup = { provider: 'provider', brain: 'codex', account: { kind: 'default' }, opening: 'opening', canResume: true };
 const CAPABILITIES = [
   'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'agent-home-readers', 'agent-memory-selection',
   'agent-home-projection',

@@ -1,16 +1,16 @@
 import { parsePiMcpEnvironment } from './mcp-environment.js';
 import { isAbsolute } from 'node:path';
-import { McpAuthorityError } from '@byok-sdk/runtime/internal';
-import type { McpServerSpec } from '@byok-sdk/runtime';
+import { McpAuthorityError } from '@byok-sdk/brain/internal';
+import type { McpServerSpec } from '@byok-sdk/brain';
 import {
   GRANTABLE_TOOL_NAME,
   type McpToolDescriptor,
   type McpToolsetServerObservation,
-} from '@byok-sdk/runtime';
-import { McpServerPool as SharedMcpServerPool } from '@byok-sdk/runtime/internal';
-import type { McpToolProjection } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { McpServerPool as SharedMcpServerPool } from '@byok-sdk/brain/internal';
+import type { McpToolProjection } from '@byok-sdk/brain/internal';
 import type { McpToolCallHost } from './mcp-tools.js';
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
 
 /**
  * The ONE task-scoped MCP host both Pi entries run on.

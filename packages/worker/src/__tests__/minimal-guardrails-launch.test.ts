@@ -14,18 +14,18 @@ import { windowsSandboxConfig } from '../adapters/codex/windows-sandbox';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device/internal';
 
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
-import { StubRuntimeAdapter } from './fixtures/stub-adapter';
+import { StubBrainAdapter } from './fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 /**
- * Minimal guardrails: no PermissionPolicy reaches a runtime. The user's own
+ * Minimal guardrails: no PermissionPolicy reaches a brain. The user's own
  * rules decide, and only their consent on this device (`withoutAsking`) turns
- * the questions of a runtime off. Each adapter still projects the task's MCP
+ * the questions of a brain off. Each adapter still projects the task's MCP
  * servers. The daemon accepts an offer that carries no policy. Each adapter
  * inherits the user's own agent configuration: Claude MCP config, Pi extensions and
  * skills, and the Codex sandbox and approval policy.
@@ -364,7 +364,7 @@ describe('daemon admission', () => {
 
   it('claims and starts an offer that carries no policy', async () => {
     server = await TestServer.start();
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     daemon = createDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',

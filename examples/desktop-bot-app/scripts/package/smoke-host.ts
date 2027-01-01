@@ -22,9 +22,9 @@ import { resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
 import { SqliteProviderProfileStore, openDevice } from '@byok-sdk/device';
-import { createRuntimes } from '@byok-sdk/worker';
+import { createBrains } from '@byok-sdk/worker';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/brain';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
 type Work = Parameters<EmbeddedHost['runs']['submit']>[1];
@@ -133,22 +133,22 @@ async function smoke(): Promise<void> {
   const binding = exactProviderProfileBinding(profile);
   const providerProfile = { ...binding, requiredCapabilities: [...binding.requiredCapabilities] };
   const storeDir = path.join(root, 'store');
-  const runtimes = createRuntimes({
+  const brains = createBrains({
     ...hosting.adapters,
-    runtimes: { pi: { ...hosting.adapters.runtimes.pi, runtimeEnvironment: { pass: ['PI_CODING_AGENT_DIR'] } } },
+    brains: { pi: { ...hosting.adapters.brains.pi, brainEnvironment: { pass: ['PI_CODING_AGENT_DIR'] } } },
     piByokLauncher: { command: helperHost.executable, args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), LAUNCHER_COMMAND],
       profileDbPath, sessionDir: path.join(root, 'sessions') },
   });
   const daemon = await openDevice({
     rootPath: storeDir,
     settings: { productId: PRODUCT_ID, deviceName: 'desktop-smoke', serverUrl: listener.serverUrl },
-    runtimes: runtimes.map(runtime => ({ runtime })),
+    brains: brains.map(brain => ({ brain })),
     providerSecrets: new InMemoryKeyStore(),
     engine: {
       localAgentRelease: { version: '0.0.0-desktop-smoke' }, productName: 'BYOK Desktop Smoke', productId: PRODUCT_ID, deviceName: 'desktop-smoke', serverUrl: listener.serverUrl,
       storeDir, storage: { scratchRoot: path.join(root, 'scratch') },
       agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
-      runtimeAllowlist: ['pi'], ...hosting.daemon,
+      brainAllowlist: ['pi'], ...hosting.daemon,
       // Leg 2 exercises the bundled pi-subagents SEA refusal, which loads only with runWithoutAsking.
       runWithoutAsking: true,
     },

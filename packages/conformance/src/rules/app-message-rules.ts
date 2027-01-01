@@ -135,7 +135,7 @@ export function messageCases(stage: Stage): void {
     await device.poll(stage.host);
     const incapable = claim(device, 'steer-none.1') as Extract<Envelope, { type: 'task.claim' }>;
     await device.say(stage.host, { ...incapable, payload: { ...incapable.payload, capabilities: { steer: false } } }, started('steer-none.1'));
-    expect(await code(stage.host.runs.steer(tenant, attemptId('steer-none.1'), text, now()))).toBe('steer_unsupported_runtime');
+    expect(await code(stage.host.runs.steer(tenant, attemptId('steer-none.1'), text, now()))).toBe('steer_unsupported_brain');
     expect(await code(stage.host.runs.steer(tenant, attempt, { text: 'x'.repeat(65_537) }, now()))).toBe('coordination_input_invalid');
 
     const [first, second] = [await stage.host.runs.steer(tenant, attempt, text, now()), await stage.host.runs.steer(tenant, attempt, text, now())];
@@ -447,7 +447,7 @@ export function messageCases(stage: Stage): void {
     });
     const device = await pair(tenantId('app-prepare'));
     const { tenant, id } = device;
-    await device.greet(stage.host, [...CAPABILITIES, 'agent-input-preparation-v9']);
+    await device.greet(stage.host, [...CAPABILITIES, 'agent-input-preparation-v10']);
     const request = {
       requestId: randomUUID(), agentRef: AGENT, profileId: 'profile', policyRevision: 'policy', source: { revision: 'source', digest: SHA },
       selection: SELECTION, deadlineAt: '2030-01-01T00:00:00.000Z', context: { inline: '{"prompt":"private prompt"}' },
@@ -503,7 +503,7 @@ export function messageCases(stage: Stage): void {
     const { tenant, id } = device;
     await device.greet(stage.host, [...CAPABILITIES, 'agent-content-workspace-read']);
     const same = {
-      requestId: randomUUID(), surface: 'workspace', actor: { kind: 'user', id: 'user' }, agentRef: AGENT, sessionRef: 'session', runtime: 'codex',
+      requestId: randomUUID(), surface: 'workspace', actor: { kind: 'user', id: 'user' }, agentRef: AGENT, sessionRef: 'session', brain: 'codex',
       cwd: '/work', policyRevision: 'policy', target: 'private.txt', mimeType: 'text/plain', decodeAs: 'utf8',
     } as const;
     const read = { ...same, policy: { maxBytes: 100, allowedMimeTypes: ['text/plain'] } };

@@ -1,4 +1,4 @@
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import * as childProcess from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
-import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
+import { isBrainDisposalFailure } from '@byok-sdk/platform/internal';
+import { taskBrainTarget } from '@byok-sdk/brain/internal';
 import { adoptOwnedProcessTree, disposeOwnedProcessTree, withOwnedProcessTree } from '@byok-sdk/platform/internal';
 import {
   OWNED_TREE_OBSERVE_MS,
@@ -132,12 +132,12 @@ async function readReceipt(file: string, required: ReadonlyArray<keyof ProcessTr
   throw new Error('process-tree receipt was not written within 2 seconds');
 }
 
-describe('bundled runtime process-tree disposal', () => {
+describe('bundled brain process-tree disposal', () => {
   beforeEach(({ skip }) => skip(nativeTableDenied, 'requires a native process snapshot from /bin/ps'));
   it('escalates a TERM-resistant POSIX process group before resolving close', async () => {
     const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-process-tree-escalation-'));
     const receiptFile = path.join(workspaceDir, 'process-tree.json');
-    const offer: RuntimeTaskInput = { target: { lane: 'auto' }, instruction: 'stay alive' };
+    const offer: BrainTaskInput = { target: { lane: 'auto' }, instruction: 'stay alive' };
     const adapter = new PiAdapter({ resolveBin: () => ({ command: PI_FIXTURE, source: 'package' }) });
     const session = await startPreparedOperation(adapter, offer, {
       workspaceDir,
@@ -180,7 +180,7 @@ describe('bundled runtime process-tree disposal', () => {
   it('Pi close resolves only after its real root, descendant and grandchild are all gone', async () => {
     const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-process-tree-'));
     const receiptFile = path.join(workspaceDir, 'process-tree.json');
-    const offer: RuntimeTaskInput = { target: { lane: 'auto' }, instruction: 'stay alive' };
+    const offer: BrainTaskInput = { target: { lane: 'auto' }, instruction: 'stay alive' };
     const adapter = new PiAdapter({ resolveBin: () => ({ command: PI_FIXTURE, source: 'package' }) });
     const session = await startPreparedOperation(adapter, offer, {
       workspaceDir,
@@ -208,7 +208,7 @@ describe('bundled runtime process-tree disposal', () => {
     const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-process-tree-escape-'));
     const receiptFile = path.join(workspaceDir, 'process-tree.json');
     const escapeLog = path.join(workspaceDir, 'escapees.log');
-    const offer: RuntimeTaskInput = { target: { lane: 'auto' }, instruction: 'stay alive' };
+    const offer: BrainTaskInput = { target: { lane: 'auto' }, instruction: 'stay alive' };
     const adapter = new PiAdapter({ resolveBin: () => ({ command: PI_FIXTURE, source: 'package' }) });
     const session = await startPreparedOperation(adapter, offer, {
       workspaceDir,
@@ -245,7 +245,7 @@ describe('bundled runtime process-tree disposal', () => {
         for (const pid of recorded) expectProcessNotLive(before?.get(pid) ?? pid);
       } else {
         // Failed: it must be a typed quiescence failure, never a silent resolve.
-        expect(isRuntimeDisposalFailure(disposalFailure)).toBe(true);
+        expect(isBrainDisposalFailure(disposalFailure)).toBe(true);
         expect((disposalFailure as { stage: string }).stage).toBe('quiescence');
       }
     } finally {
@@ -255,21 +255,21 @@ describe('bundled runtime process-tree disposal', () => {
 
   it.each([
     {
-      runtime: 'Claude',
+      brain: 'Claude',
       adapter: () => new ClaudeAdapter({ resolveBin: () => ({ command: CLAUDE_FIXTURE, source: 'path' }) }),
       env: (receiptFile: string) => ({ FAKE_CLAUDE_PROCESS_TREE_FILE: receiptFile, FAKE_CLAUDE_HANG_AFTER_TOOL: '1' }),
     },
     {
-      runtime: 'Codex',
+      brain: 'Codex',
       adapter: () => new CodexAdapter({ resolveBin: () => ({ command: CODEX_FIXTURE, source: 'path' }) }),
       env: (receiptFile: string) => ({ FAKE_CODEX_PROCESS_TREE_FILE: receiptFile, FAKE_CODEX_HANG: '1' }),
     },
-  ])('$runtime close resolves only after its real root, descendant and grandchild are all gone', async ({ runtime, adapter, env }) => {
-    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), `byok-${runtime.toLowerCase()}-process-tree-`));
+  ])('$brain close resolves only after its real root, descendant and grandchild are all gone', async ({ brain, adapter, env }) => {
+    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), `byok-${brain.toLowerCase()}-process-tree-`));
     const receiptFile = path.join(workspaceDir, 'process-tree.json');
-    const runtimeAdapter = adapter();
-    const offer: RuntimeTaskInput = { target: taskRuntimeTarget(runtimeAdapter.driverDescriptor), instruction: 'stay alive' };
-    const session = await startPreparedOperation(runtimeAdapter, offer, {
+    const brainAdapter = adapter();
+    const offer: BrainTaskInput = { target: taskBrainTarget(brainAdapter.driverDescriptor), instruction: 'stay alive' };
+    const session = await startPreparedOperation(brainAdapter, offer, {
       workspaceDir,
       env: { ...process.env, ...env(receiptFile) },
     });
@@ -385,7 +385,7 @@ describe.skipIf(process.platform === 'win32')('POSIX descendants that left the o
       await vi.advanceTimersByTimeAsync(2200);
       const result = await outcome;
       expect(deliveries).toBeGreaterThan(1);
-      expect(result).toMatchObject({ elapsed: killGraceMs, error: { name: 'RuntimeDisposalFailure', stage: 'quiescence', message: 'EPERM fixture runtime process group remained live after SIGKILL' } });
+      expect(result).toMatchObject({ elapsed: killGraceMs, error: { name: 'BrainDisposalFailure', stage: 'quiescence', message: 'EPERM fixture brain process group remained live after SIGKILL' } });
     } finally {
       vi.useRealTimers();
     }
@@ -399,7 +399,7 @@ describe.skipIf(process.platform === 'win32')('POSIX descendants that left the o
       await expect(disposeOwnedProcessTree({
         child, waitClosed: () => new Promise(() => {}), isClosed: () => false, label: 'pi', readProcessTableFn: unreadable,
       })).rejects.toMatchObject({
-        name: 'RuntimeDisposalFailure', stage: 'signal', message: 'pi runtime process table could not be read: Process table ps: spawn_failed (ENOENT) after 1 ms',
+        name: 'BrainDisposalFailure', stage: 'signal', message: 'pi brain process table could not be read: Process table ps: spawn_failed (ENOENT) after 1 ms',
       });
       expect(processExists(child.pid!)).toBe(true);
     } finally {
@@ -423,7 +423,7 @@ describe.skipIf(process.platform === 'win32')('POSIX descendants that left the o
         if (signal === 'SIGTERM') rootRunning = false;
       },
     };
-    const unconfirmed = { name: 'RuntimeDisposalFailure', stage: 'quiescence', message: expect.stringContaining('not confirmed exited') };
+    const unconfirmed = { name: 'BrainDisposalFailure', stage: 'quiescence', message: expect.stringContaining('not confirmed exited') };
     await expect(disposeOwnedProcessTree(options)).rejects.toMatchObject(unconfirmed);
     await expect(disposeOwnedProcessTree(options)).rejects.toMatchObject(unconfirmed);
     unreadable.clear();
@@ -599,7 +599,7 @@ describe.skipIf(process.platform === 'win32')('POSIX descendants that left the o
       },
     };
     try {
-      await expect(disposeOwnedProcessTree(options)).rejects.toMatchObject({ name: 'RuntimeDisposalFailure', message: expect.stringContaining('exit unconfirmed') });
+      await expect(disposeOwnedProcessTree(options)).rejects.toMatchObject({ name: 'BrainDisposalFailure', message: expect.stringContaining('exit unconfirmed') });
       expect(processExists(receipt.grandchildPid)).toBe(true);
       const grandchild = captureProcessIdentity(receipt.grandchildPid);
       await disposeOwnedProcessTree(options);
@@ -626,7 +626,7 @@ describe.skipIf(process.platform === 'win32')('POSIX descendants that left the o
         child, waitClosed: () => new Promise(() => {}), isClosed: () => false, label: 'pi',
         killFn: (pid, signal) => { signals.push([pid, signal]); process.kill(pid, signal); },
         readProcessTableFn: () => readOwnedProcessTable('ps', fakePs),
-      })).rejects.toMatchObject({ name: 'RuntimeDisposalFailure', stage: 'signal', message: expect.stringContaining('exit unconfirmed') });
+      })).rejects.toMatchObject({ name: 'BrainDisposalFailure', stage: 'signal', message: expect.stringContaining('exit unconfirmed') });
       expect(Date.now() - started).toBeLessThan(4_000);
       expect(signals.filter(([pid, signal]) => pid < 0 && signal !== 0)).toEqual([]);
     } finally {

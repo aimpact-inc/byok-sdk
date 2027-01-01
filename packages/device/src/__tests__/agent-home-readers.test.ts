@@ -20,9 +20,9 @@ import {
   digestAgentHomeMemory,
   isReaderRunName,
 } from '../agent-home-readers';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
 import { resolveFileScopeTarget } from '../../../worker/src/file-scope-guard.js';
 import { readResidentMemory } from '../resident-memory';
 import { selectReaderRuns } from '../agent-home-reader-retention';
@@ -34,7 +34,7 @@ import * as taskRunnerAgentMemory from '../daemon/task-runner/agent-memory';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
@@ -65,7 +65,7 @@ async function age(dir: string, ms: number): Promise<void> {
 }
 
 // A known difference to byok-rust: there a run ID has at most 480 bytes of any characters but NUL, and the
-// attempt, which wire v9 calls taskId, is `<run>.<number>`. The cloud takes them all, a reader directory does not.
+// attempt, which wire v10 calls taskId, is `<run>.<number>`. The cloud takes them all, a reader directory does not.
 it('takes only the plain and short part of the task IDs that byok-rust allows', () => {
   expect(isReaderRunName(`${'r'.repeat(126)}.1`)).toBe(true);
   expect(isReaderRunName(`${'r'.repeat(127)}.1`)).toBe(false);
@@ -144,7 +144,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
 
   interface Harness {
     readonly daemon: Daemon;
-    readonly pi: StubRuntimeAdapter;
+    readonly pi: StubBrainAdapter;
     readonly hostStorageRoot: string;
     home(agentId: string): Promise<string>;
   }
@@ -152,12 +152,12 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
   async function start(
     overrides: Partial<DaemonConfig> = {},
     options?: Parameters<typeof createTestDaemonWithAdapters>[2],
-    extraAdapters: StubRuntimeAdapter[] = [],
+    extraAdapters: StubBrainAdapter[] = [],
   ): Promise<Harness> {
     const storeDir = await temp('byok-readers-store-');
     const hostStorageRoot = await temp('byok-readers-home-');
-    const pi = new StubRuntimeAdapter('pi');
-    Object.defineProperty(pi, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+    const pi = new StubBrainAdapter('pi');
+    Object.defineProperty(pi, 'descriptor', { value: freezeBrainAdapterDescriptor({
       ...pi.descriptor, mcpLoopbackGateway: true, coordinator: 'tools-off', readerResourceFolders: true,
       // As the real Pi adapter: its reader lane runs under the Host's file-scope gate (ADR-043).
       capabilities: { ...pi.descriptor.capabilities, toolAuthorizationAuto: true },
@@ -191,14 +191,14 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     agentMemory?: AgentMemorySelection;
     profileRevision?: string;
     /** `null` leaves the choice to the device. */
-    runtime?: 'pi' | 'claude' | 'codex' | 'agy' | null;
+    brain?: 'pi' | 'claude' | 'codex' | 'agy' | null;
     requiredToolsets?: string[];
   } = {}): void {
     server.send(createEnvelope('task.offer', {
       instruction: `work for ${agentId}`,
       agentRef: { agentId, profileRevision: options.profileRevision ?? 'r1' },
-      target: options.runtime === null ? { lane: 'auto' }
-        : { lane: 'harness', harnessId: options.runtime ?? 'pi', selection: { mode: 'device-default' } },
+      target: options.brain === null ? { lane: 'auto' }
+        : { lane: 'harness', harnessId: options.brain ?? 'pi', selection: { mode: 'device-default' } },
       ...(options.reader === true ? { homeAccess: 'memory-reader' as const } : {}),
       ...(options.coordinator ? { coordinator: options.coordinator } : {}),
       ...(options.requiredToolsets === undefined ? {} : { requiredToolsets: options.requiredToolsets }),
@@ -207,8 +207,8 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     }, { taskId, seq: server.nextSeq() }));
   }
 
-  // The daemon claims first, then starts the runtime and records the handoff,
-  // then sends task.started. Wait for task.started so that the runtime session
+  // The daemon claims first, then starts the brain and records the handoff,
+  // then sends task.started. Wait for task.started so that the brain session
   // and the handoff exist before a test reads them.
   async function claimed(taskId: string): Promise<void> {
     await server.waitFor((entry) => entry.type === 'task.claim' && entry.task_id === taskId);
@@ -422,7 +422,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
   // #2874: agy admits the folders Claude and Codex admit. The daemon hands it
   // the write folders in Host order; the adapter picks its cwd among them.
   it('admits agy reader folders in Host order: Git or not, below a Git root, and read folders passed nowhere', async () => {
-    const agy = new StubRuntimeAdapter('agy');
+    const agy = new StubBrainAdapter('agy');
     Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().driverDescriptor });
     const root = await fs.realpath(await temp('byok-agy-resource-'));
     const plain = path.join(root, 'plain notes');
@@ -437,7 +437,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
         { path: plain, access: 'write' }, { path: repo, access: 'write' },
         { path: path.join(nested, 'packages'), access: 'write' }, { path: uploads, access: 'read' },
       ] }) }, undefined, [agy]);
-      offer('agy-worktree', 'bounded', { reader: true, runtime: 'agy' });
+      offer('agy-worktree', 'bounded', { reader: true, brain: 'agy' });
       await claimed('agy-worktree');
       const { resourceFolders, workspaceDir, fileScope } = agy.startCalls[0]!.ctx;
       const worktree = resourceFolders![1]!;
@@ -465,7 +465,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     ['a non-Git write folder added first', ['a'], ['plain', 'a'], 'resumes'],
     ['a read folder added', ['a'], ['a', 'uploads'], 'resumes'],
   ] as const)('an agy reader resume with %s (folders %j, then %j) %s', async (_name, before, after, outcome) => {
-    const agy = new StubRuntimeAdapter('agy');
+    const agy = new StubBrainAdapter('agy');
     Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().driverDescriptor });
     const root = await fs.realpath(await temp('byok-agy-resume-cwd-'));
     const folders = {
@@ -482,7 +482,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       gitRepository(folders.b.path);
       const harness = await start({ runWithoutAsking: true, resolveOfferOptions: () => ({ resourceFolders: current.map(key => folders[key]) }) },
         undefined, [agy]);
-      offer('agy-first', agent.agentId, { reader: true, runtime: 'agy' });
+      offer('agy-first', agent.agentId, { reader: true, brain: 'agy' });
       await claimed('agy-first');
       const sessionRef = agy.sessions[0]!.sessionRef;
       harness.daemon.pinReaderSessions(agent, [sessionRef]);
@@ -490,7 +490,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === 'agy-first');
       await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the reader to release');
       current = after;
-      offer('agy-resume', agent.agentId, { reader: true, runtime: 'agy', sessionRef });
+      offer('agy-resume', agent.agentId, { reader: true, brain: 'agy', sessionRef });
       if (outcome === 'resumes') {
         await claimed('agy-resume');
         expect(agy.startCalls[1]!.task.sessionRef).toBe(sessionRef);
@@ -504,7 +504,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       expect(agy.startCalls).toHaveLength(1);
       // The Host's fresh re-offer (ADR-057 D4 `resume_failed`) starts in a run directory of its own.
       await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the declined reader to release');
-      offer('agy-fresh', agent.agentId, { reader: true, runtime: 'agy' });
+      offer('agy-fresh', agent.agentId, { reader: true, brain: 'agy' });
       await claimed('agy-fresh');
       expect(agy.startCalls[1]!.task.sessionRef).toBeUndefined();
       expect(agy.startCalls[1]!.ctx.workspaceDir).toBe(path.join(await harness.home(agent.agentId), '.byok', 'runs', 'agy-fresh'));
@@ -525,27 +525,27 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'bad-resource-folders')).toBe(false);
   });
 
-  it('hands the Host native artifact hook to the runtime, and declines a malformed one before claim', async () => {
+  it('hands the Host native artifact hook to the brain, and declines a malformed one before claim', async () => {
     const nativeArtifacts = { admit: () => undefined, published: () => undefined };
-    const codex = new StubRuntimeAdapter('codex');
-    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, readerResourceFolders: true }) });
+    const codex = new StubBrainAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeBrainAdapterDescriptor({ ...codex.descriptor, readerResourceFolders: true }) });
     let hook: unknown = nativeArtifacts;
     await start({ resolveOfferOptions: () => ({ nativeArtifacts: hook as typeof nativeArtifacts }) }, undefined, [codex]);
-    offer('native-artifacts', 'reader', { reader: true, runtime: 'codex' });
+    offer('native-artifacts', 'reader', { reader: true, brain: 'codex' });
     await claimed('native-artifacts');
     expect(codex.startCalls[0]!.ctx.nativeArtifacts).toBe(nativeArtifacts);
     hook = { admit: nativeArtifacts.admit };
-    offer('bad-native-artifacts', 'reader', { reader: true, runtime: 'codex' });
+    offer('bad-native-artifacts', 'reader', { reader: true, brain: 'codex' });
     expect(await declined('bad-native-artifacts')).toMatchObject({ retryable: false, code: 'invalid_request' });
   });
 
   it('gives an all-read Codex offer only the run directory as a native writable root and names the folder in the instruction', async () => {
-    const codex = new StubRuntimeAdapter('codex');
-    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, readerResourceFolders: true }) });
+    const codex = new StubBrainAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeBrainAdapterDescriptor({ ...codex.descriptor, readerResourceFolders: true }) });
     const folder = await temp('byok-codex-resource-');
     try {
       await start({ resolveOfferOptions: () => ({ resourceFolders: [{ path: folder, access: 'read' }] }) }, undefined, [codex]);
-      offer('codex-read-resource', 'reader', { reader: true, runtime: 'codex' });
+      offer('codex-read-resource', 'reader', { reader: true, brain: 'codex' });
       await claimed('codex-read-resource');
       const { resourceFolders, workspaceDir } = codex.startCalls[0]!.ctx;
       expect(resourceFolders).toEqual([workspaceDir]);
@@ -592,14 +592,14 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
   });
 
   it('declines agy before the claim without the consent of the user, a prompt-only coordinator too, and runs it with that consent', async () => {
-    const agy = new StubRuntimeAdapter('agy');
+    const agy = new StubBrainAdapter('agy');
     Object.defineProperty(agy, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'prompt-only' }),
+      value: freezeBrainAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'prompt-only' }),
     });
     let consent = false;
     await start({ runWithoutAsking: () => consent }, undefined, [agy]);
-    offer('agy-off', 'bounded', { reader: true, runtime: 'agy' });
-    offer('agy-prompt-only-off', 'coordinator', { runtime: 'agy', coordinator: true });
+    offer('agy-off', 'bounded', { reader: true, brain: 'agy' });
+    offer('agy-prompt-only-off', 'coordinator', { brain: 'agy', coordinator: true });
     for (const taskId of ['agy-off', 'agy-prompt-only-off']) {
       expect(await declined(taskId)).toMatchObject({ retryable: false, code: 'tool_authorization_unsupported' });
       expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === taskId)).toBe(false);
@@ -607,30 +607,30 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(agy.startCalls).toHaveLength(0);
     consent = true;
     await server.waitFor(entry => entry.type === 'conn.hello' && entry.payload.harnesses.some(harness => harness.id === 'agy'));
-    offer('agy-prompt-only', 'coordinator', { runtime: 'agy', coordinator: true });
+    offer('agy-prompt-only', 'coordinator', { brain: 'agy', coordinator: true });
     await claimed('agy-prompt-only');
     expect(agy.startCalls[0]!.ctx.disableNativeWriteTools).toBeUndefined();
   });
 
-  it('declines a coordinator offer before claim if the picked runtime has no mode', async () => {
-    const runtime = new StubRuntimeAdapter('codex');
-    await start({}, undefined, [runtime]);
-    offer('unsupported-coordinator', 'coordinator', { runtime: 'codex', coordinator: true });
+  it('declines a coordinator offer before claim if the picked brain has no mode', async () => {
+    const brain = new StubBrainAdapter('codex');
+    await start({}, undefined, [brain]);
+    offer('unsupported-coordinator', 'coordinator', { brain: 'codex', coordinator: true });
     expect(await declined('unsupported-coordinator')).toMatchObject({ retryable: false, code: 'coordinator_unsupported' });
     expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'unsupported-coordinator')).toBe(false);
   });
 
-  it('starts a coordinator that may change nothing only on a runtime without its own write tools', async () => {
-    const agy = new StubRuntimeAdapter('agy');
-    Object.defineProperty(agy, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...agy.descriptor, coordinator: 'prompt-only' }) });
+  it('starts a coordinator that may change nothing only on a brain without its own write tools', async () => {
+    const agy = new StubBrainAdapter('agy');
+    Object.defineProperty(agy, 'descriptor', { value: freezeBrainAdapterDescriptor({ ...agy.descriptor, coordinator: 'prompt-only' }) });
     const detect = vi.spyOn(agy, 'detect');
-    const { daemon: started, pi } = await start({ runtimePreference: ['agy', 'pi'], runWithoutAsking: () => true }, undefined, [agy]);
+    const { daemon: started, pi } = await start({ brainPreference: ['agy', 'pi'], runWithoutAsking: () => true }, undefined, [agy]);
     detect.mockClear();
-    // Without the tools of the memory, the device declines `read` before it looks at a runtime.
+    // Without the tools of the memory, the device declines `read` before it looks at a brain.
     const isAdmitted = started.status().agentMemoryMcp === 'admitted';
     for (const agentMemory of ['read-if-admitted', 'none', ...(isAdmitted ? ['read' as const] : [])] as const) {
       const taskId = `may-change-nothing-${agentMemory}`;
-      offer(taskId, 'coordinator', { runtime: 'agy', coordinator: true, agentMemory });
+      offer(taskId, 'coordinator', { brain: 'agy', coordinator: true, agentMemory });
       expect(await declined(taskId)).toMatchObject({
         retryable: false, code: 'coordinator_unsupported', reason: expect.stringContaining('may change nothing'),
       });
@@ -638,14 +638,14 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(detect).not.toHaveBeenCalled();
     expect(agy.startCalls).toHaveLength(0);
 
-    // The device picks the runtime that can keep the promise, though it prefers the other one.
-    offer('may-change-nothing-any', 'one', { runtime: null, coordinator: true, agentMemory: 'read-if-admitted' });
+    // The device picks the brain that can keep the promise, though it prefers the other one.
+    offer('may-change-nothing-any', 'one', { brain: null, coordinator: true, agentMemory: 'read-if-admitted' });
     await claimed('may-change-nothing-any');
     expect(pi.startCalls.map(({ ctx }) => ctx.disableNativeWriteTools)).toEqual([true]);
     expect(agy.startCalls).toHaveLength(0);
 
     // The main thread of the owner may change the memory, and runs on both.
-    offer('may-change-memory', 'two', { runtime: 'agy', coordinator: true, agentMemory: 'read-write-if-admitted' });
+    offer('may-change-memory', 'two', { brain: 'agy', coordinator: true, agentMemory: 'read-write-if-admitted' });
     await claimed('may-change-memory');
     offer('may-change-memory-off', 'three', { coordinator: true, agentMemory: 'read-write-if-admitted' });
     await claimed('may-change-memory-off');
@@ -998,7 +998,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     await expect(new AgentSessionHandoffStore().requireMatch({
       agentRef: { agentId: 'resume', profileRevision: 'r1' },
       sessionRef,
-      runtimeId: 'pi',
+      brainId: 'pi',
       home,
       cwd: path.join(home, '.byok', 'runs', 'resume-first'),
       homeAccess: 'memory-reader',
@@ -1038,18 +1038,18 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(harness.pi.startCalls).toHaveLength(1);
   });
 
-  it.each(['claude', 'codex', 'agy'] as const)('passes the prior reader session and its cwd to %s', async runtime => {
-    const adapter = new StubRuntimeAdapter(runtime);
+  it.each(['claude', 'codex', 'agy'] as const)('passes the prior reader session and its cwd to %s', async brain => {
+    const adapter = new StubBrainAdapter(brain);
     const harness = await start({}, undefined, [adapter]);
     const home = await harness.home('native-handoff');
-    offer('native-first', 'native-handoff', { reader: true, runtime });
+    offer('native-first', 'native-handoff', { reader: true, brain });
     await claimed('native-first');
     const sessionRef = adapter.sessions[0]!.sessionRef;
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === 'native-first');
     await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the reader to release');
 
-    offer('native-resume', 'native-handoff', { reader: true, runtime, sessionRef });
+    offer('native-resume', 'native-handoff', { reader: true, brain, sessionRef });
     await claimed('native-resume');
     expect(adapter.startCalls[1]).toMatchObject({
       task: { sessionRef },
@@ -1066,15 +1066,15 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     ['a session whose choice did not change', 'codex', { first: false, then: false }, 'resumes'],
     ['a main chat, which is read-only either way', 'codex', { first: true, then: false, coordinator: true }, 'resumes'],
     ['a Pi session', 'pi', { first: true, then: false }, 'resumes'],
-  ] as const)('%s', async (_name, runtime, turn, outcome) => {
+  ] as const)('%s', async (_name, brain, turn, outcome) => {
     const { first, then, coordinator, oldRecord } = { coordinator: false, oldRecord: false, ...turn };
-    const codex = new StubRuntimeAdapter('codex');
-    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
+    const codex = new StubBrainAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeBrainAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
     let consent: boolean = first;
     const harness = await start({ runWithoutAsking: () => consent }, undefined, [codex]);
-    const adapter = runtime === 'pi' ? harness.pi : codex;
+    const adapter = brain === 'pi' ? harness.pi : codex;
     const home = await harness.home('choice');
-    offer('choice-first', 'choice', { runtime, coordinator });
+    offer('choice-first', 'choice', { brain, coordinator });
     await claimed('choice-first');
     const sessionRef = adapter.sessions[0]!.sessionRef;
     adapter.sessions[0]!.emit({ type: 'turn_end' });
@@ -1089,7 +1089,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     }
     consent = then;
 
-    offer('choice-resumed', 'choice', { runtime, coordinator, sessionRef });
+    offer('choice-resumed', 'choice', { brain, coordinator, sessionRef });
     if (outcome === 'resumes') await claimed('choice-resumed');
     else {
       expect(await declined('choice-resumed')).toMatchObject({ code: 'reader_session_unavailable', retryable: false });
@@ -1099,38 +1099,38 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
   });
 
   it('keeps the choice of a session over a read-only turn in it', async () => {
-    const codex = new StubRuntimeAdapter('codex');
-    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
+    const codex = new StubBrainAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeBrainAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
     const harness = await start({ runWithoutAsking: () => true }, undefined, [codex]);
-    offer('kept-first', 'kept', { runtime: 'codex' });
+    offer('kept-first', 'kept', { brain: 'codex' });
     await claimed('kept-first');
     const sessionRef = codex.sessions[0]!.sessionRef;
     for (const [index, taskId, coordinator] of [[0, 'kept-first', false], [1, 'kept-read-only', true]] as const) {
       if (index > 0) {
-        offer(taskId, 'kept', { runtime: 'codex', coordinator, sessionRef });
+        offer(taskId, 'kept', { brain: 'codex', coordinator, sessionRef });
         await claimed(taskId);
       }
       codex.sessions[index]!.emit({ type: 'turn_end' });
       await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === taskId);
       await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, `${taskId} to release`);
     }
-    offer('kept-writer', 'kept', { runtime: 'codex', sessionRef });
+    offer('kept-writer', 'kept', { brain: 'codex', sessionRef });
     await claimed('kept-writer');
     expect(codex.startCalls.map(call => call.ctx.withoutAsking)).toEqual([true, undefined, true]);
   });
 
-  it('declines reuse on a different runtime before starting it', async () => {
-    const codex = new StubRuntimeAdapter('codex');
+  it('declines reuse on a different brain before starting it', async () => {
+    const codex = new StubBrainAdapter('codex');
     const harness = await start({}, undefined, [codex]);
-    offer('runtime-first', 'retarget', { reader: true });
-    await claimed('runtime-first');
+    offer('brain-first', 'retarget', { reader: true });
+    await claimed('brain-first');
     const sessionRef = harness.pi.sessions[0]!.sessionRef;
-    await complete(harness, 0, 'runtime-first');
+    await complete(harness, 0, 'brain-first');
     await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the reader to release');
 
-    offer('runtime-second', 'retarget', { reader: true, runtime: 'codex', sessionRef });
-    expect(await declined('runtime-second')).toEqual({
-      reason: `Agent session handoff mismatch: Agent session handoff ${sessionRef} belongs to a different runtime`,
+    offer('brain-second', 'retarget', { reader: true, brain: 'codex', sessionRef });
+    expect(await declined('brain-second')).toEqual({
+      reason: `Agent session handoff mismatch: Agent session handoff ${sessionRef} belongs to a different brain`,
       code: 'reader_session_unavailable',
       retryable: false,
     });
@@ -1539,7 +1539,7 @@ describe('durable Pi and memory-reader Attempts (#317)', () => {
   it('declines a reader offer on durable Pi before the lease, without retry', async () => {
     const hostStorageRoot = await temp('byok-readers-durable-home-');
     const storeDir = await temp('byok-readers-durable-store-');
-    const durable = new StubRuntimeAdapter('pi', { kind: 'available', version: '0.0.0' }, {
+    const durable = new StubBrainAdapter('pi', { kind: 'available', version: '0.0.0' }, {
       steer: false, resume: false, approvalInteractive: true, mcpToolsets: true, durableLane: true,
     });
     const sent: Envelope[] = [];
@@ -1578,7 +1578,7 @@ describe('reader admission after a published reader terminal (#476)', () => {
   it('a fifth reader waits for a finishing reader and is admitted once its lease is released', async () => {
     const hostStorageRoot = await temp('byok-readers-finishing-home-');
     const storeDir = await temp('byok-readers-finishing-store-');
-    const pi = new StubRuntimeAdapter('pi');
+    const pi = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const agentHome = new AgentHomeManager({ hostStorageRoot });
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -1638,7 +1638,7 @@ describe('reader admission after a published reader terminal (#476)', () => {
     const hostStorageRoot = await temp('byok-readers-resume-finishing-home-');
     const storeDir = await temp('byok-readers-resume-finishing-store-');
     try {
-      const pi = new StubRuntimeAdapter('pi');
+      const pi = new StubBrainAdapter('pi');
       const sent: Envelope[] = [];
       const agentHome = new AgentHomeManager({ hostStorageRoot });
       const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),

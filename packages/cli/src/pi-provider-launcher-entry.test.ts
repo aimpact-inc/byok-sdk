@@ -9,11 +9,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
 
 import type { CommandResult } from '../../platform/src/command-runner.js';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import type { ModelProviderProfileInput } from '../../runtime/src/provider-profile.js';
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
+import type { ModelProviderProfileInput } from '../../brain/src/provider-profile.js';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
 import { MODEL_PROVIDER_VENDORS } from '../../../examples/desktop-bot-app/src/keys/provider-catalog';
-import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../brain/src/fixtures/pi-model-config';
 import { MacOsKeychainSecretStore } from '@byok-sdk/platform/internal';
 import { LinuxSecretServiceSecretStore } from '@byok-sdk/platform/internal';
 import { PI_PROJECTED_KEY_ENV } from '@byok-sdk/worker/internal';
@@ -358,7 +358,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
 
   it.each(['pi-durable', 'pi-prepared'] as const)('refuses a keyless profile for %s at admission with a typed error', async (entry) => {
     const f = await fixture({ auth_mode: 'none' });
-    const options = { ...f.validate(), runtimeEntry: entry };
+    const options = { ...f.validate(), brainEntry: entry };
     await expect(runPiProviderLauncher(options, { createSecretStore: () => hostKeychain(HOST_PREFIX).store }))
       .rejects.toMatchObject({ code: 'PROVIDER_PROFILE_INVALID' });
   });

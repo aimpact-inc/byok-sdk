@@ -4,5 +4,5 @@ import type { AcpRecord, RawAcpSession, StartAcpSession } from '../acp-types.js'
 type SessionOptions = Parameters<StartAcpSession>[1];
 
 export declare function observeOpenCodeRecords(session: RawAcpSession, receive: (record: AcpRecord) => void): void;
-export declare function openOpenCodeSession(runtime: Pick<typeof opencodeRuntime, 'session'>, installation: Parameters<StartAcpSession>[0],
+export declare function openOpenCodeSession(brain: Pick<typeof opencodeRuntime, 'session'>, installation: Parameters<StartAcpSession>[0],
   options: Omit<SessionOptions, 'env'> & { readonly env?: Readonly<Record<string, string | null | undefined>> }, signal?: AbortSignal): Promise<RawAcpSession>;

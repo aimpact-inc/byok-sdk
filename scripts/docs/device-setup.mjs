@@ -10,7 +10,7 @@ const cell = (value) => String(value).replaceAll('|', '&#124;').replaceAll('\n',
 const table = (head, rows) => [head, head.replace(/[^|]/g, '-'), ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`)].join('\n');
 
 // Presentation tiers only; field existence, shape, requiredness and surface come from the schema.
-const common = new Set(['deviceName', 'storeDir', 'agentHome', 'runtimeAllowlist', 'runtimePreference', 'localToolApproval']);
+const common = new Set(['deviceName', 'storeDir', 'agentHome', 'brainAllowlist', 'brainPreference', 'localToolApproval']);
 function fields(properties, required = [], prefix = '') {
   return Object.entries(properties).flatMap(([name, value]) => {
     const field = prefix + name;
@@ -25,11 +25,11 @@ function fields(properties, required = [], prefix = '') {
 }
 
 export function declaredCodes() {
-  const union = read('packages/runtime/src/runtime-contract/runtime-config.ts').match(/export type DaemonConfigIssueCode\s*=([\s\S]*?);/);
+  const union = read('packages/brain/src/runtime-contract/runtime-config.ts').match(/export type DaemonConfigIssueCode\s*=([\s\S]*?);/);
   const halts = read('packages/device/src/daemon/daemon-lifecycle.ts').match(/export const DAEMON_HALT_REASONS\s*=\s*\[([\s\S]*?)\] as const/);
   if (!union || !halts) throw new Error('Setup error declarations changed shape; update coverage extraction.');
   const literals = (text) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
-  const classes = ['packages/device/src/daemon/daemon-errors.ts', 'packages/runtime/src/runtime-contract/runtime-config.ts', 'packages/device/src/daemon/host-layout.ts']
+  const classes = ['packages/device/src/daemon/daemon-errors.ts', 'packages/brain/src/runtime-contract/runtime-config.ts', 'packages/device/src/daemon/host-layout.ts']
     .flatMap((file) => [...read(file).matchAll(/readonly code\s*=\s*'([^']+)'/g)].map((m) => m[1]));
   if (!classes.length) throw new Error('No coded startup errors found');
   return [...new Set([...literals(union[1]), ...literals(halts[1]), ...classes])].sort();

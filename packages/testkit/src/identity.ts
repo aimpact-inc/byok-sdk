@@ -52,7 +52,7 @@ export async function createDeviceIdentity(): Promise<DeviceIdentity> {
   } catch (error) {
     if (isCoreError(error, 'webcrypto_unavailable')) {
       throw new Error(
-        '@byok-sdk/testkit needs WebCrypto: globalThis.crypto.subtle is unavailable in this runtime (Node >=24.15 or a Worker provides it).',
+        '@byok-sdk/testkit needs WebCrypto: globalThis.crypto.subtle is unavailable in this brain (Node >=24.15 or a Worker provides it).',
       );
     }
     throw error;

@@ -74,7 +74,7 @@ export function is_closed(state: HeadApproval): boolean {
 }
 
 /**
- * Wire v9 `task.approval_resolved` carries no rejection reason, so
+ * Wire v10 `task.approval_resolved` carries no rejection reason, so
  * cross-authority comparison checks only approve vs reject.
  */
 export function same_decision(left: Verdict, right: Verdict): boolean {

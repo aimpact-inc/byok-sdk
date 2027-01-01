@@ -13,9 +13,9 @@ import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import { OfferAdmissionTiming } from '../daemon/task-runner/offer-admission-timing';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
-import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import type { BrainAdapterPrepareInput, BrainAdapterPrepareResult } from '@byok-sdk/brain';
+import { StubBrainAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferRunnerDeps, resumeSession } from './fixtures/fresh-offer';
 
@@ -72,7 +72,7 @@ function agentOffer(taskId: string, seq: number, extra: { sessionRef?: string; h
 }
 
 async function agentRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   extra: Partial<TaskRunnerDeps> = {},
 ): Promise<{ runner: TaskRunner; agentHome: AgentHomeManager; sent: Envelope[]; deps: TaskRunnerDeps }> {
   const storeDir = await temporary('byok-offer-char-store-');
@@ -97,17 +97,17 @@ async function agentRunner(
 }
 
 /** Finishes the one admitted Session of a redelivery and waits until nothing is owned. */
-async function completeAdmitted(runner: TaskRunner, adapter: StubRuntimeAdapter, sent: Envelope[], taskId: string): Promise<void> {
+async function completeAdmitted(runner: TaskRunner, adapter: StubBrainAdapter, sent: Envelope[], taskId: string): Promise<void> {
   adapter.sessions.at(-1)!.emit({ type: 'turn_end' });
   await vi.waitFor(() => expect(terminals(sent, taskId).map((entry) => entry.type)).toEqual(['task.complete']));
   await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
 }
 
 /** Returns a Session whose ref differs from the one the offer resumes. */
-class DriftingSessionAdapter extends StubRuntimeAdapter {
+class DriftingSessionAdapter extends StubBrainAdapter {
   driftTo: string | undefined;
 
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const base = await super.prepare(input);
     const driftTo = this.driftTo;
     if (base.kind !== 'prepared' || driftTo === undefined) return base;
@@ -127,7 +127,7 @@ class DriftingSessionAdapter extends StubRuntimeAdapter {
 
 describe('handleOffer exit characterization (before the phase split)', () => {
   it('invalid AgentRef: declines a strict offer before registration and admits a valid redelivery', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter);
     const taskId = 'invalid-agent-ref';
     const valid = agentOffer(taskId, 1);
@@ -152,16 +152,16 @@ describe('handleOffer exit characterization (before the phase split)', () => {
     await completeAdmitted(runner, adapter, sent, taskId);
   });
 
-  it('runtime detection failed: declines retryably and gives the Agent home reservation back', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+  it('brain detection failed: declines retryably and gives the Agent home reservation back', async () => {
+    const adapter = new StubBrainAdapter('pi');
     vi.spyOn(adapter, 'detect').mockRejectedValueOnce(new Error('detect fixture failure'));
     const { runner, agentHome, sent } = await agentRunner(adapter);
-    const taskId = 'runtime-detection-failed';
+    const taskId = 'brain-detection-failed';
 
     await runner.handleEnvelope(agentOffer(taskId, 1));
 
     expect(declines(sent, taskId).map((entry) => entry.payload)).toEqual([{
-      reason: 'runtime detection failed: detect fixture failure', retryable: true, agentRef: AGENT, admission: { totalMs: expect.any(Number) },
+      reason: 'brain detection failed: detect fixture failure', retryable: true, agentRef: AGENT, admission: { totalMs: expect.any(Number) },
     }]);
     expect(claimed(sent, taskId)).toBe(0);
     expect(adapter.startCalls).toHaveLength(0);
@@ -175,16 +175,16 @@ describe('handleOffer exit characterization (before the phase split)', () => {
     await completeAdmitted(runner, adapter, sent, taskId);
   });
 
-  it('runtime preparation failed: declines retryably and gives the Agent home reservation back', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+  it('brain preparation failed: declines retryably and gives the Agent home reservation back', async () => {
+    const adapter = new StubBrainAdapter('pi');
     vi.spyOn(adapter, 'prepare').mockRejectedValueOnce(new Error('prepare fixture failure'));
     const { runner, agentHome, sent } = await agentRunner(adapter);
-    const taskId = 'runtime-preparation-failed';
+    const taskId = 'brain-preparation-failed';
 
     await runner.handleEnvelope(agentOffer(taskId, 1));
 
     expect(declines(sent, taskId).map((entry) => entry.payload)).toEqual([{
-      reason: 'runtime preparation failed: prepare fixture failure', retryable: true, agentRef: AGENT, admission: { totalMs: expect.any(Number) },
+      reason: 'brain preparation failed: prepare fixture failure', retryable: true, agentRef: AGENT, admission: { totalMs: expect.any(Number) },
     }]);
     expect(claimed(sent, taskId)).toBe(0);
     expect(adapter.startCalls).toHaveLength(0);
@@ -197,7 +197,7 @@ describe('handleOffer exit characterization (before the phase split)', () => {
   });
 
   it('execution scratch creation failed: declines retryably and admits the redelivery', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent, deps } = await agentRunner(adapter);
     vi.spyOn(deps.scratchRoot, 'create').mockRejectedValueOnce(new Error('scratch fixture failure'));
     const taskId = 'scratch-create-failed';
@@ -221,7 +221,7 @@ describe('handleOffer exit characterization (before the phase split)', () => {
   });
 
   it('claim journal admission failed: declines retryably without a claim or start and admits the redelivery', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent, deps } = await agentRunner(adapter);
     let journalFails = true;
     deps.beforeClaim = async () => {
@@ -248,7 +248,7 @@ describe('handleOffer exit characterization (before the phase split)', () => {
   });
 
   it('Agent home initialization failed: releases the execution lease before the decline', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter);
     const acquire = vi.spyOn(agentHome, 'acquireExecution');
     vi.spyOn(agentHome, 'initializeExecution').mockRejectedValueOnce(new Error('init fixture failure'));
@@ -271,7 +271,7 @@ describe('handleOffer exit characterization (before the phase split)', () => {
   });
 
   it('Agent message outbox initialization failed: releases the execution lease before the retryable decline', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter, {
       agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
       tenantId: 'tenant-offer-char',
@@ -307,7 +307,7 @@ describe('handleOffer exit characterization (before the phase split)', () => {
     expect(runner.activeTaskCount).toBe(0);
   });
 
-  it('could not bind the runtime session: fails the claimed Agent task and releases the lease through the startup owner', async () => {
+  it('could not bind the brain session: fails the claimed Agent task and releases the lease through the startup owner', async () => {
     const adapter = new DriftingSessionAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter);
 
@@ -316,7 +316,7 @@ describe('handleOffer exit characterization (before the phase split)', () => {
     const recordedSession = adapter.sessions[0]!.sessionRef;
     await completeAdmitted(runner, adapter, sent, 'bind-first');
 
-    // The resume binds its lease to `recordedSession`. The runtime returns a
+    // The resume binds its lease to `recordedSession`. The brain returns a
     // different session, so the lease refuses to rebind.
     adapter.driftTo = 'drifted-session';
     const taskId = 'bind-resume';
@@ -327,7 +327,7 @@ describe('handleOffer exit characterization (before the phase split)', () => {
     const failed = terminals(sent, taskId);
     expect(failed.map((entry) => entry.type)).toEqual(['task.fail']);
     const payload = failed[0]!.payload as { reason: string; retryable: boolean; agentRef?: unknown };
-    expect(payload.reason.startsWith('Agent session execution lease could not bind the runtime session: ')).toBe(true);
+    expect(payload.reason.startsWith('Agent session execution lease could not bind the brain session: ')).toBe(true);
     expect(payload.retryable).toBe(false);
     expect(payload.agentRef).toEqual(AGENT);
     const drifted = adapter.sessions.at(-1)!;
@@ -339,8 +339,8 @@ describe('handleOffer exit characterization (before the phase split)', () => {
     await binding.lease.release();
   });
 
-  it('runtime activation failed: fails the claimed task and releases the Session and Agent lease through the startup owner', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+  it('brain activation failed: fails the claimed task and releases the Session and Agent lease through the startup owner', async () => {
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const { runner, agentHome } = await agentRunner(adapter, {
       // A transport that throws on the `task.started` send fails activation
@@ -350,13 +350,13 @@ describe('handleOffer exit characterization (before the phase split)', () => {
         sent.push(envelope);
       },
     });
-    const taskId = 'runtime-activation-failed';
+    const taskId = 'brain-activation-failed';
 
     await runner.handleEnvelope(agentOffer(taskId, 1));
 
     expect(claimed(sent, taskId)).toBe(1);
     expect(terminals(sent, taskId).map((entry) => ({ type: entry.type, payload: entry.payload }))).toEqual([{
-      type: 'task.fail', payload: { reason: 'runtime activation failed: send fixture failure', retryable: false, failure: { class: 'unknown' }, agentRef: AGENT, executor: { id: 'pi' } },
+      type: 'task.fail', payload: { reason: 'brain activation failed: send fixture failure', retryable: false, failure: { class: 'unknown' }, agentRef: AGENT, executor: { id: 'pi' } },
     }]);
     expect(adapter.sessions).toHaveLength(1);
     expect(adapter.sessions[0]!.closeCalled).toBe(true);
@@ -391,7 +391,7 @@ function openOnNextCount(agentHome: AgentHomeManager, open: () => void): void {
 }
 
 /** Ends `first`'s turn and waits for its published terminal; its cleanup is what the caller holds. */
-async function publishFirstTerminal(adapter: StubRuntimeAdapter, sent: Envelope[], agentHome: AgentHomeManager): Promise<void> {
+async function publishFirstTerminal(adapter: StubBrainAdapter, sent: Envelope[], agentHome: AgentHomeManager): Promise<void> {
   adapter.sessions[0]!.emit({ type: 'turn_end' });
   await vi.waitFor(() => expect(terminals(sent, 'first').map((entry) => entry.type)).toEqual(['task.complete']));
   // The terminal is on the wire, the writer lease is not yet released.
@@ -402,7 +402,7 @@ const BUSY_WRITER = 'agent home busy: 1 active attempt(s)';
 
 describe('same-home admission after a published terminal (#476)', () => {
   it('waits for a finishing Attempt held at its terminal commit, then admits the same-home offer', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const commit = gate();
     const { runner, agentHome, sent } = await agentRunner(adapter, {
       awaitTerminalCommit: (taskId) => (taskId === 'first' ? commit.promise : Promise.resolve()),
@@ -421,7 +421,7 @@ describe('same-home admission after a published terminal (#476)', () => {
   });
 
   it('the parked offer claims with its Agent home wait; the first, unparked, claims without one (#1014)', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const commit = gate();
     const { runner, agentHome, sent } = await agentRunner(adapter, {
       awaitTerminalCommit: (taskId) => (taskId === 'first' ? commit.promise : Promise.resolve()),
@@ -440,7 +440,7 @@ describe('same-home admission after a published terminal (#476)', () => {
   });
 
   it('waits for a finishing Attempt held in Session.close(), then admits the same-home offer', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter);
     await runner.handleEnvelope(agentOffer('first', 1));
     const releaseClose = adapter.sessions[0]!.blockClose();
@@ -458,7 +458,7 @@ describe('same-home admission after a published terminal (#476)', () => {
 
   it('a finishing Attempt whose close fails keeps the slot: the parked offer is declined busy after the wait', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter);
     await runner.handleEnvelope(agentOffer('first', 1));
     const session = adapter.sessions[0]!;
@@ -466,7 +466,7 @@ describe('same-home admission after a published terminal (#476)', () => {
     const close = gate();
     session.close = async () => {
       await close.promise;
-      throw new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'held close fixture failed' });
+      throw new BrainDisposalFailure({ stage: 'cleanup', reason: 'held close fixture failed' });
     };
     await publishFirstTerminal(adapter, sent, agentHome);
 
@@ -491,7 +491,7 @@ describe('same-home admission after a published terminal (#476)', () => {
 
   describe('a parked offer is withdrawn without waiting for the finishing Attempt', () => {
     async function parkSecondBehindHeldClose(secondStartupTimeoutMs?: number) {
-      const adapter = new StubRuntimeAdapter('pi');
+      const adapter = new StubBrainAdapter('pi');
       const harness = await agentRunner(adapter);
       const { runner, agentHome, sent, deps } = harness;
       await runner.handleEnvelope(agentOffer('first', 1));
@@ -549,7 +549,7 @@ describe('same-home admission after a published terminal (#476)', () => {
       await offer;
 
       expect(declines(sent, 'second').map((entry) => entry.payload)).toEqual([
-        { reason: 'runtime startup deadline exceeded', retryable: true, agentRef: AGENT, admission: { totalMs: expect.any(Number), agentHomeWaitMs: expect.any(Number) } },
+        { reason: 'brain startup deadline exceeded', retryable: true, agentRef: AGENT, admission: { totalMs: expect.any(Number), agentHomeWaitMs: expect.any(Number) } },
       ]);
       expect(claimed(sent, 'second')).toBe(0);
       expect(adapter.startCalls).toHaveLength(1);
@@ -559,7 +559,7 @@ describe('same-home admission after a published terminal (#476)', () => {
   });
 
   it('an offer received after stopAcceptingOffers does not park on a finishing Attempt', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter);
     await runner.handleEnvelope(agentOffer('first', 1));
     const releaseClose = adapter.sessions[0]!.blockClose();
@@ -587,10 +587,10 @@ describe('same-home admission after a published terminal (#476)', () => {
    * already dispatched the task, so the hold starts after admission's count.
    * `prepare` runs between that count and the Agent-home lease acquire.
    */
-  class HoldDuringPrepareAdapter extends StubRuntimeAdapter {
+  class HoldDuringPrepareAdapter extends StubBrainAdapter {
     hold: (() => Promise<unknown>) | undefined;
 
-    override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+    override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
       const hold = this.hold;
       this.hold = undefined;
       await hold?.();
@@ -637,7 +637,7 @@ describe('same-home admission after a published terminal (#476)', () => {
   }, 15_000);
 
   it.each(['reservation', 'lease'] as const)('waits for a cancelled offer that still holds the home %s, then admits the same-home offer', async (held) => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent, deps } = await agentRunner(adapter);
     // Neither held step reacts to the cancel, so `first` keeps the home until `hold` opens.
     const hold = gate();
@@ -668,7 +668,7 @@ describe('same-home admission after a published terminal (#476)', () => {
   });
 
   it('a resumed reader below the reader limit waits for a cancelled offer of the same session, then is admitted', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, agentHome, sent } = await agentRunner(adapter);
     await runner.handleEnvelope(agentOffer('opens-session', 1, { homeAccess: 'memory-reader' }));
     const resumed = { homeAccess: 'memory-reader', sessionRef: adapter.sessions[0]!.sessionRef } as const;
@@ -700,7 +700,7 @@ describe('same-home admission after a published terminal (#476)', () => {
   });
 
   it('a live, not finishing Attempt is busy at once: no wait', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, sent } = await agentRunner(adapter);
     await runner.handleEnvelope(agentOffer('first', 1));
 

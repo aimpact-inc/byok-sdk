@@ -23,8 +23,8 @@ import { auditLogPath, createAuditAppender } from '@byok-sdk/device/internal';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { formatDaemonEventLine } from '../diagnostics/format';
 import type { DaemonEvent } from '@byok-sdk/device';
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import type { BrainCapabilities } from '@byok-sdk/brain';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
@@ -56,7 +56,7 @@ const PROPOSE_TOOLSET = 'acme.propose.v1';
 const READ_SERVER = 'acmeread';
 const PROPOSE_SERVER = 'acmepropose';
 
-const MCP_CAPABLE: RuntimeCapabilities = {
+const MCP_CAPABLE: BrainCapabilities = {
   steer: false,
   resume: true,
   approvalInteractive: true,
@@ -92,7 +92,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     daemon: Daemon;
     config: DaemonConfig;
     storeDir: string;
-    adapter: StubRuntimeAdapter;
+    adapter: StubBrainAdapter;
     signer: { count: number };
   }
 
@@ -102,7 +102,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     // `requiresMcpToolsetToolObservation = false`: these fixture commands never
     // exist on disk, so a real `tools/list` probe would decline the offer for a
     // reason that has nothing to do with what is under test here.
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
     const full: DaemonConfig = {
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Acme',
@@ -175,7 +175,7 @@ describe('task assertion broker: task_assertion.issue', () => {
   ): Promise<Started> {
     const storeDir = await tmpDir(`byok-task-assert-${productId}-store-`);
     const hostStorageRoot = await tmpDir(`byok-task-assert-${productId}-home-`);
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
     const full: DaemonConfig = {
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Acme',
@@ -803,7 +803,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     } finally { release(); unsubscribe(); }
   });
 
-  it('shutdown releases a pending offer without starting its runtime', async () => {
+  it('shutdown releases a pending offer without starting its brain', async () => {
     let release!: () => void;
     server.setCapabilityResponseGate(new Promise<void>((resolve) => { release = resolve; }));
     const built = await pairedAndStartedUngated('acme-cap-stop', {}, false);

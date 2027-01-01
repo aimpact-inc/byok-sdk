@@ -14,12 +14,12 @@ import { mintDeviceAssertion, mintTaskAssertion } from '../device-assertion-sign
 import { toHttpBase } from '../url.js';
 import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import type { DaemonScope } from './scope.js';
-import { RUNTIMES_ENVIRONMENT_METHOD, type ControlRuntimeEnvironment, type ControlRuntimesEnvironmentResult } from '../control-protocol.js';
-import { RUNTIMES_MODELS_METHOD, RUNTIMES_USAGE_METHOD, parseRuntimeReadParams } from '../control-protocol.js';
-import { boundRuntimeRead } from '@byok-sdk/runtime/internal';
-import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
-import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';
+import { BRAINS_ENVIRONMENT_METHOD, type ControlBrainEnvironment, type ControlBrainsEnvironmentResult } from '../control-protocol.js';
+import { BRAINS_MODELS_METHOD, BRAINS_USAGE_METHOD, parseBrainReadParams } from '../control-protocol.js';
+import { boundBrainRead } from '@byok-sdk/brain/internal';
+import { BrainEnvironmentUnavailableError } from '@byok-sdk/platform';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
+import type { BrainAccounts } from '../../accounts/runtime-accounts.js';
 
 /** The control-socket methods of one daemon (#926). */
 
@@ -30,8 +30,8 @@ export function createControlMethods(daemonScope: DaemonScope): ControlMethods {
       ...operationControlMethods(daemonScope),
       ...deviceAssertionControlMethods(daemonScope),
       ...taskAssertionControlMethods(daemonScope),
-      [RUNTIMES_ENVIRONMENT_METHOD]: () => describeRuntimeEnvironments(daemonScope.adapters),
-      ...runtimeReaderMethods(daemonScope.adapters, daemonScope.runtimeAccounts),
+      [BRAINS_ENVIRONMENT_METHOD]: () => describeBrainEnvironments(daemonScope.adapters),
+      ...brainReaderMethods(daemonScope.adapters, daemonScope.brainAccounts),
       shutdown: (params) => {
         // Close assertion issuance and cancel older auth requests before
         // the server dispatches another RPC from the same batch.
@@ -63,41 +63,41 @@ export function createControlMethods(daemonScope: DaemonScope): ControlMethods {
   };
 }
 
-function runtimeReaderMethods(adapters: readonly RuntimeAdapter[], accounts: RuntimeAccounts): ControlMethods['unary'] {
-  function adapterFor(runtimeId: string): RuntimeAdapter {
-    const adapter = adapters.find(candidate => candidate.descriptor.id === runtimeId);
-    if (adapter === undefined) throw new ControlError('bad_request', 'runtime is not configured');
+function brainReaderMethods(adapters: readonly BrainAdapter[], accounts: BrainAccounts): ControlMethods['unary'] {
+  function adapterFor(brainId: string): BrainAdapter {
+    const adapter = adapters.find(candidate => candidate.descriptor.id === brainId);
+    if (adapter === undefined) throw new ControlError('bad_request', 'brain is not configured');
     return adapter;
   }
   return {
-    [RUNTIMES_MODELS_METHOD]: (params, signal) => {
-      const { runtimeId, refresh } = parseRuntimeReadParams(params, true);
-      const adapter = adapterFor(runtimeId);
+    [BRAINS_MODELS_METHOD]: (params, signal) => {
+      const { brainId, refresh } = parseBrainReadParams(params, true);
+      const adapter = adapterFor(brainId);
       if (!adapter.listModels) return { kind: 'unsupported', reason: 'model listing unavailable' };
       const listModels = adapter.listModels.bind(adapter);
-      return boundRuntimeRead(signal, readSignal => listModels({ signal: readSignal, ...(refresh === undefined ? {} : { refresh }) }));
+      return boundBrainRead(signal, readSignal => listModels({ signal: readSignal, ...(refresh === undefined ? {} : { refresh }) }));
     },
-    [RUNTIMES_USAGE_METHOD]: (params, signal) => {
-      const { runtimeId, accountId } = parseRuntimeReadParams(params, false);
-      const adapter = adapterFor(runtimeId);
+    [BRAINS_USAGE_METHOD]: (params, signal) => {
+      const { brainId, accountId } = parseBrainReadParams(params, false);
+      const adapter = adapterFor(brainId);
       if (!adapter.accountUsage) return { kind: 'unsupported', reason: 'capability_unavailable' };
-      const configDir = accountId === undefined ? undefined : accounts.configDir(runtimeId, accountId);
+      const configDir = accountId === undefined ? undefined : accounts.configDir(brainId, accountId);
       if (accountId !== undefined && configDir === undefined) throw new ControlError('bad_request', 'no such account on this device');
       const accountUsage = adapter.accountUsage.bind(adapter);
-      return boundRuntimeRead(signal, readSignal => accountUsage({ signal: readSignal, ...(configDir === undefined ? {} : { configDir }) }));
+      return boundBrainRead(signal, readSignal => accountUsage({ signal: readSignal, ...(configDir === undefined ? {} : { configDir }) }));
     },
   };
 }
 
 /** #1095: forward environment names and sources only. */
-async function describeRuntimeEnvironments(adapters: readonly RuntimeAdapter[]): Promise<ControlRuntimesEnvironmentResult> {
-  const runtimes = await Promise.all(adapters.map(async (adapter): Promise<ControlRuntimeEnvironment> => {
-    const runtimeId = adapter.descriptor.id;
+async function describeBrainEnvironments(adapters: readonly BrainAdapter[]): Promise<ControlBrainsEnvironmentResult> {
+  const brains = await Promise.all(adapters.map(async (adapter): Promise<ControlBrainEnvironment> => {
+    const brainId = adapter.descriptor.id;
     try {
-      const { report } = await adapter.runtimeEnvironment();
+      const { report } = await adapter.brainEnvironment();
       // A custom adapter's report may carry more fields than the type names: only these cross the socket.
       return {
-        runtimeId,
+        brainId,
         status: 'built',
         names: report.names.map(({ name, source }) => ({ name, source })),
         removed: report.removed.map(({ name, rule }) => ({ name, rule })),
@@ -108,11 +108,11 @@ async function describeRuntimeEnvironments(adapters: readonly RuntimeAdapter[]):
         }),
       };
     } catch (error) {
-      if (error instanceof RuntimeEnvironmentUnavailableError) return { runtimeId, status: 'unavailable', code: error.reason };
-      return { runtimeId, status: 'failed' };
+      if (error instanceof BrainEnvironmentUnavailableError) return { brainId, status: 'unavailable', code: error.reason };
+      return { brainId, status: 'failed' };
     }
   }));
-  return { runtimes };
+  return { brains };
 }
 
 /** Enrollment, input preparation, toolset, approval, and Agent message, result and memory methods. */

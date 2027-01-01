@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
   AGENT_MEMORY_START_REFUSALS,
-  RUNTIME_FAILURE_CLASSES,
-  RUNTIME_QUOTA_SCOPES,
+  BRAIN_FAILURE_CLASSES,
+  BRAIN_QUOTA_SCOPES,
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
   boundFailureReason,
   type AgentMemoryStartRefusal,
@@ -20,7 +20,7 @@ import {
   AgentRefSchema,
   ClaimedExecutorSchema,
   NO_SEALED_MEMBER,
-  RuntimeIdSchema,
+  BrainIdSchema,
 } from './messages-common.js';
 
 // ---------------------------------------------------------------------------
@@ -68,7 +68,7 @@ export type ResultDocumentCheck = PlainJsonCheck;
  * function rather than re-deriving any part of it: a daemon that measured or
  * judged a document even slightly differently from the server that validates
  * it would either reject documents the wire would have accepted, or hand the
- * server a payload it is about to reject after the runtime session already
+ * server a payload it is about to reject after the brain session already
  * ended.
  *
  * **The contract is: a document must be PLAIN JSON DATA.** Not "an object
@@ -156,22 +156,22 @@ const TerminalInferenceReportedAtSchema = z
   .refine((value) => value.endsWith('Z'), 'reportedAt must be canonical UTC (Z)');
 
 /**
- * A bounded, non-billing observation associated with one terminal runtime
- * outcome. It is optional on every terminal payload because the runtime may
- * produce no usage observation. `promptTokens` and `completionTokens` are values a runtime
+ * A bounded, non-billing observation associated with one terminal brain
+ * outcome. It is optional on every terminal payload because the brain may
+ * produce no usage observation. `promptTokens` and `completionTokens` are values a brain
  * reported in its last root observation; they are not a storage-accounting or
  * invoice authority.
  */
 export const TerminalInferenceUsageSchema = z.object({
   /** The adapter that actually started this task, never a requested fallback. */
-  runtime: RuntimeIdSchema,
+  brain: BrainIdSchema,
   /** Omitted unless the adapter itself exposed this provider observation. */
   provider: z.string().min(1).max(TERMINAL_INFERENCE_USAGE_PROVIDER_MAX_LENGTH).optional(),
   /** Omitted unless the adapter itself exposed this model observation. */
   model: TerminalInferenceUsageModelSchema.optional(),
-  /** Direct projection of the runtime's final observed input token count. */
+  /** Direct projection of the brain's final observed input token count. */
   promptTokens: TerminalInferenceUsageNumberSchema.optional(),
-  /** Direct projection of the runtime's final observed output token count. */
+  /** Direct projection of the brain's final observed output token count. */
   completionTokens: TerminalInferenceUsageNumberSchema.optional(),
   /** Cache-read and reasoning counters from the same last root observation. */
   cachedInputTokens: TerminalInferenceUsageNumberSchema.optional(),
@@ -189,7 +189,7 @@ export const TerminalInferenceUsageSchema = z.object({
 export type TerminalInferenceUsage = z.infer<typeof TerminalInferenceUsageSchema>;
 
 /**
- * The prepared-only terminal observation: what the runtime reported about the
+ * The prepared-only terminal observation: what the brain reported about the
  * provider calls of ONE prepared Execution, bound to the frozen request it
  * launched.
  *
@@ -280,7 +280,7 @@ export const TerminalAgentHomeMemoryChangeSchema = z.discriminatedUnion('outcome
 export type TerminalAgentHomeMemoryChange = z.infer<typeof TerminalAgentHomeMemoryChangeSchema>;
 
 /**
- * A writer terminal's resident `MEMORY.md` that a runtime left larger than
+ * A writer terminal's resident `MEMORY.md` that a brain left larger than
  * `RESIDENT_MEMORY_MAX_BYTES` with its own file tools (#1439): `byteCount` is
  * the file size at the terminal decision. The device reports it only for a
  * writer Attempt that became active, only when the file is a regular file over
@@ -325,8 +325,8 @@ const TaskCompletePlainPayloadSchema = z.object({
   executor: ClaimedExecutorSchema,
   summary: z.string(),
   /**
-   * The runtime's closing reply: the assistant text after the last tool
-   * interaction, or the last whole message for a runtime whose `progress`
+   * The brain's closing reply: the assistant text after the last tool
+   * interaction, or the last whole message for a brain whose `progress`
    * events are whole messages (Codex). `summary` keeps the whole run's text,
    * so a host reads the final answer here without parsing commentary out of
    * it. Absent when the run ended with no closing text. An older server strips
@@ -370,21 +370,21 @@ export const TaskCompletePayloadSchema = z.union([
   TaskCompleteSealedPayloadSchema as typeof TaskCompleteSealedPayloadSchema,
 ]);
 
-/** A runtime failure class this version knows (#869), except `quota`, which has details. `unknown` means the runtime gave no structured evidence. */
-const RuntimeFailureClassSchema = z.enum(RUNTIME_FAILURE_CLASSES).exclude(['quota']);
-export type RuntimeFailureClass = z.infer<typeof RuntimeFailureClassSchema>;
+/** A brain failure class this version knows (#869), except `quota`, which has details. `unknown` means the brain gave no structured evidence. */
+const BrainFailureClassSchema = z.enum(BRAIN_FAILURE_CLASSES).exclude(['quota']);
+export type BrainFailureClass = z.infer<typeof BrainFailureClassSchema>;
 
 /** Whether a `quota` limit covers the whole account or one model (#1271). */
-export const RuntimeQuotaScopeSchema = z.enum(RUNTIME_QUOTA_SCOPES);
-export type RuntimeQuotaScope = z.infer<typeof RuntimeQuotaScopeSchema>;
+export const BrainQuotaScopeSchema = z.enum(BRAIN_QUOTA_SCOPES);
+export type BrainQuotaScope = z.infer<typeof BrainQuotaScopeSchema>;
 
-const KNOWN_FAILURE_CLASSES: readonly string[] = [...RUNTIME_FAILURE_CLASSES, ...AGENT_MEMORY_START_REFUSALS];
+const KNOWN_FAILURE_CLASSES: readonly string[] = [...BRAIN_FAILURE_CLASSES, ...AGENT_MEMORY_START_REFUSALS];
 
 /**
  * The machine-readable failure of a `task.fail` (#869); `reason` stays display
  * text. `resetsAt` (ISO 8601 UTC) and `scope` exist only on `quota`, and only
- * when the runtime reported them. `scope` is gated on the server's
- * `runtime-quota-scope` flag (#1271).
+ * when the brain reported them. `scope` is gated on the server's
+ * `brain-quota-scope` flag (#1271).
  *
  * A device-made Agent-memory start refusal carries one of
  * {@link AGENT_MEMORY_START_REFUSALS} (#1843).
@@ -395,8 +395,8 @@ const KNOWN_FAILURE_CLASSES: readonly string[] = [...RUNTIME_FAILURE_CLASSES, ..
  * typed reading.
  */
 export const TaskFailureSchema = z.union([
-  z.object({ class: z.literal('quota'), resetsAt: z.iso.datetime().optional(), scope: RuntimeQuotaScopeSchema.optional() }).strict(),
-  z.object({ class: RuntimeFailureClassSchema }).strict(),
+  z.object({ class: z.literal('quota'), resetsAt: z.iso.datetime().optional(), scope: BrainQuotaScopeSchema.optional() }).strict(),
+  z.object({ class: BrainFailureClassSchema }).strict(),
   z.object({ class: z.enum(AGENT_MEMORY_START_REFUSALS) }).strict(),
   z.looseObject({ class: unrecognizedToken(KNOWN_FAILURE_CLASSES) }),
 ]);
@@ -404,8 +404,8 @@ export type TaskFailure = z.infer<typeof TaskFailureSchema>;
 
 /** A {@link TaskFailure} as this version understands it: a class it does not know reads as `unknown`, its raw token kept. */
 export type TaskFailureReading =
-  | { readonly class: 'quota'; readonly resetsAt?: string; readonly scope?: RuntimeQuotaScope }
-  | { readonly class: Exclude<RuntimeFailureClass, 'unknown'> }
+  | { readonly class: 'quota'; readonly resetsAt?: string; readonly scope?: BrainQuotaScope }
+  | { readonly class: Exclude<BrainFailureClass, 'unknown'> }
   | { readonly class: AgentMemoryStartRefusal }
   | { readonly class: 'unknown'; readonly reportedClass?: string };
 
@@ -435,7 +435,7 @@ const TaskFailPlainPayloadSchema = z.object({
    */
   reason: z.string().transform(boundFailureReason),
   retryable: z.boolean().optional(),
-  /** Typed runtime failure evidence, plaintext on the sealed branch too. */
+  /** Typed brain failure evidence, plaintext on the sealed branch too. */
   failure: TaskFailureSchema.optional(),
   usage: TerminalInferenceUsageSchema.optional(),
   /** Present on a prepared Execution that observed provider usage before failing. */

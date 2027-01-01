@@ -29,7 +29,7 @@
     "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/market-data": "workspace:*",
     "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/brain": "workspace:*",
     "@byok-sdk/store": "workspace:*",
     "@byok-sdk/watch-worker": "workspace:*",
     "@byok-sdk/wire": "workspace:*",

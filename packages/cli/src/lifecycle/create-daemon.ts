@@ -1,4 +1,4 @@
-import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
+import { buildBrains, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import {
   DeviceStore,
   type DeviceEngineOptions,
@@ -9,12 +9,12 @@ import {
 } from '@byok-sdk/device';
 import { assertDaemonConfigValid } from '@byok-sdk/device/internal';
 import { openKeyStore } from '@byok-sdk/platform';
-import { assertCodexSandboxSetting } from '@byok-sdk/runtime';
-import { assertRuntimeEnvironmentPolicies } from '@byok-sdk/runtime/internal';
+import { assertCodexSandboxSetting } from '@byok-sdk/brain';
+import { assertBrainEnvironmentPolicies } from '@byok-sdk/brain/internal';
 
 /**
  * CLI composition helper over `openDevice` (`#3610`): constructs the SDK-built
- * `Runtime` instances in `cli` so `device` never imports `worker`.
+ * `Brain` instances in `cli` so `device` never imports `worker`.
  */
 export async function openCliDevice(
   config: DeviceEngineOptions,
@@ -23,9 +23,9 @@ export async function openCliDevice(
   if (config.codexSandbox !== undefined) {
     assertCodexSandboxSetting(config.codexSandbox, 'DeviceEngineOptions.codexSandbox');
   }
-  assertRuntimeEnvironmentPolicies(config);
+  assertBrainEnvironmentPolicies(config);
   assertDaemonConfigValid(config);
-  const runtimes = buildRuntimes(config, resolvePiByokLauncher(config));
+  const brains = buildBrains(config, resolvePiByokLauncher(config));
   const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
   const providerSecrets = openKeyStore<ModelProviderSecretName>({
     servicePrefix: `${config.productId}.provider`,
@@ -37,7 +37,7 @@ export async function openCliDevice(
       productId: config.productId,
       deviceName: config.deviceName ?? config.productName,
     },
-    runtimes: runtimes.map((runtime) => ({ runtime })),
+    brains: brains.map((brain) => ({ brain })),
     providerSecrets,
     engine: config,
     engineOverrides: overrides,

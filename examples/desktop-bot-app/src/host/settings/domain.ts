@@ -8,7 +8,7 @@ import type {
   McpToolsetConfig,
   McpToolsetRegistryStatus,
   McpToolsetReloadReceipt,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   MODEL_CAPABILITIES,
   MODEL_FAMILIES,

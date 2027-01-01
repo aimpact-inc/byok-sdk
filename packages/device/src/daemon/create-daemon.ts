@@ -1,15 +1,15 @@
 import path from 'node:path';
 import { agySessionStoreOf } from '@byok-sdk/platform/internal';
-import { RuntimeAccounts } from '../accounts/runtime-accounts.js';
+import { BrainAccounts } from '../accounts/runtime-accounts.js';
 import type { OutboundStatus } from './outbound-settlement.js';
 import { TaskSettlementRegistry, type DaemonTaskSettlement } from './task-settlement.js';
 import { TerminalCommitQueue } from './terminal-commit-queue.js';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { BrainObservation } from '@byok-sdk/brain';
 import { type ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import { serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
-import type { AgentEgressPolicy, AgentHomeAccess, Envelope, RuntimeId } from '@byok-sdk/wire';
-import type { HostReservedToolsetConfig, McpToolsetConfig, McpToolsetConnectionResolver, McpToolsetRegistryStatus, McpToolsetReloadReceipt, SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { AgentEgressPolicy, AgentHomeAccess, Envelope, BrainId } from '@byok-sdk/wire';
+import type { HostReservedToolsetConfig, McpToolsetConfig, McpToolsetConnectionResolver, McpToolsetRegistryStatus, McpToolsetReloadReceipt, SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import {
   type AgentHomeExecutionStatus,
   type AgentHomeProjection,
@@ -21,11 +21,11 @@ import {
 } from '../release-identity.js';
 import type {
   CodexSandboxSetting,
-  DaemonRuntimesConfig,
+  DaemonBrainsConfig,
   PiByokLauncherConfig,
-} from '@byok-sdk/runtime';
-import type { InputPreparationCompiler } from '@byok-sdk/runtime';
-import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
+import type { InputPreparationCompiler } from '@byok-sdk/brain';
+import type { BrainEnvironmentPolicy } from '@byok-sdk/brain';
 import { ApprovalRegistry, type LocalToolApprovalPolicy } from './approvals.js';
 import { AuthManager } from './auth-manager.js';
 import { resolveMachineId } from '@byok-sdk/platform/internal';
@@ -37,7 +37,7 @@ import type {
   InputPreparationAuthorityResolver,
   InputPreparationCounterAdapter,
   InputPreparationLimitsPolicyV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import { deterministicJitterMs } from './deterministic-jitter.js';
 import { type OperationalHealthSnapshot } from './operational-health.js';
 import type { StuckStartupRecord } from './startup-ownership.js';
@@ -69,7 +69,7 @@ import type { DaemonScope } from './create-daemon/scope.js';
 import { bindDaemonFunctions } from './create-daemon/functions.js';
 import { createControlMethods } from './create-daemon/control-methods.js';
 import { reclaimReleasedReaderWorktrees } from './task-runner/resource-worktrees.js';
-import type { ToolAuthorizationPolicy } from '@byok-sdk/runtime';
+import type { ToolAuthorizationPolicy } from '@byok-sdk/brain';
 import { describeEffectiveDaemonConfig, type DaemonEffectiveConfig } from './config-schema/effective.js';
 import { DaemonConfigInvalidError } from '../daemon-config-invalid-error.js';
 import { toolAuthorizationIssues } from './config-schema/static-tool-authorization.js';
@@ -110,11 +110,11 @@ export interface HostMcpToolCallContext {
  */
 export type HostMcpToolAuthorizer = (
   call: HostMcpToolCallContext,
-) => import('@byok-sdk/runtime').ToolAuthorizationVerdict
+) => import('@byok-sdk/brain').ToolAuthorizationVerdict
   | undefined
-  | Promise<import('@byok-sdk/runtime').ToolAuthorizationVerdict | undefined>;
+  | Promise<import('@byok-sdk/brain').ToolAuthorizationVerdict | undefined>;
 
-/** Local offer settings frozen before the runtime starts. No field is accepted from the wire. */
+/** Local offer settings frozen before the brain starts. No field is accepted from the wire. */
 export interface DaemonOfferOptions {
   /**
    * Absolute paths outside the Agent home with the Host's per-folder access grant. Only an offer with `homeAccess`
@@ -122,17 +122,17 @@ export interface DaemonOfferOptions {
    * `unsupported_input`, because its agent would work without the folders and nobody would notice.
    */
   readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[];
-  readonly mcpToolRules?: readonly import('@byok-sdk/runtime').HostMcpToolRule[];
+  readonly mcpToolRules?: readonly import('@byok-sdk/brain').HostMcpToolRule[];
   /** Live per-call Host authorization check invoked by the loopback MCP gateway before every MCP `tools/call`. */
   readonly authorizeMcpToolCall?: HostMcpToolAuthorizer;
   /** Host-installed cf binary and usage skill directories for ordinary local reader offers. */
   readonly cloudflareCli?: { readonly binDir: string; readonly skillId: string; readonly skillDir: string };
   /**
-   * Lets the runtime publish web pages with its own artifact tool and hands each page to this Host. Today that is
-   * Claude Code signed in with claude.ai, for a task that may write files; other runtimes ignore it. Publishing sends
-   * the page to the runtime's vendor, private to the signed-in account.
+   * Lets the brain publish web pages with its own artifact tool and hands each page to this Host. Today that is
+   * Claude Code signed in with claude.ai, for a task that may write files; other brains ignore it. Publishing sends
+   * the page to the brain's vendor, private to the signed-in account.
    */
-  readonly nativeArtifacts?: import('@byok-sdk/runtime').NativeArtifactHost;
+  readonly nativeArtifacts?: import('@byok-sdk/brain').NativeArtifactHost;
 }
 
 export interface DaemonConfig {
@@ -145,16 +145,16 @@ export interface DaemonConfig {
   }) => DaemonOfferOptions | undefined;
   /** Opt in to sanitized Pi session input sent to the device BYOK model. Default false. macOS/Linux only. */
   nativeSessions?: boolean;
-  /** Absolute native asset root for SDK-created runtime adapters. Custom adapters own their option. */
+  /** Absolute native asset root for SDK-created brain adapters. Custom adapters own their option. */
   nativeAssetRoot?: string;
   /**
-   * Per-task tool authorization, decided by this Host for every runtime:
+   * Per-task tool authorization, decided by this Host for every brain:
    * `all` (default) adds no gate of the SDK and emits a `tool-reminder` event for each
    * high-risk call; `auto` asks the user through the task's approval path
-   * before a high-risk call runs and is declined before claim on a runtime
-   * without `toolAuthorizationAuto`. `byRuntime` overrides the mode for one
-   * runtime id. `rules` move single calls across the ask boundary and apply
-   * to every runtime. A config file and an embedded Host supply the same
+   * before a high-risk call runs and is declined before claim on a brain
+   * without `toolAuthorizationAuto`. `byBrain` overrides the mode for one
+   * brain id. `rules` move single calls across the ask boundary and apply
+   * to every brain. A config file and an embedded Host supply the same
    * object; it is validated, copied and frozen before claim, once per offer
    * (including resume). Invalid policies decline the offer. Rules never
    * change the wire or native launch.
@@ -206,7 +206,7 @@ export interface DaemonConfig {
   /**
    * Strict Agent execution boundary. The host selects one absolute branded
    * storage root; the SDK alone composes `agents/<agentId>`, initializes the
-   * durable home, and binds it as runtime cwd. `projection` may write opaque,
+   * durable home, and binds it as brain cwd. `projection` may write opaque,
    * redacted host content into the canonical home supplied by the SDK.
    */
   agentHome?: {
@@ -250,7 +250,7 @@ export interface DaemonConfig {
   maxConcurrentReaderAttemptsPerAgentHome?: number;
   /**
    * How many tasks this daemon runs at once, across every Agent home, lane and
-   * runtime. Default {@link import('./task-runner.js').DEFAULT_MAX_CONCURRENT_TASKS} (16).
+   * brain. Default {@link import('./task-runner.js').DEFAULT_MAX_CONCURRENT_TASKS} (16).
    *
    * Active tasks and offers already admitted but still starting both count.
    * An offer over the cap is declined retryably (`task.decline` with
@@ -278,81 +278,81 @@ export interface DaemonConfig {
    */
   agentEgress?: AgentEgressConfig;
   /**
-   * Restricts which runtimes this daemon will ever use — enforced in two
+   * Restricts which brains this daemon will ever use — enforced in two
    * places that must stay consistent: `createDaemon` (this file) builds its
-   * bundled adapter set FROM this list (unset = `DEFAULT_RUNTIME_IDS` —
-   * pi, claude, codex and agy; set = exactly the listed runtime ids, unknown
-   * ids ignored — see `buildRuntimeAdapters`; the other custom harnesses,
+   * bundled adapter set FROM this list (unset = `DEFAULT_BRAIN_IDS` —
+   * pi, claude, codex and agy; set = exactly the listed brain ids, unknown
+   * ids ignored — see `buildBrainAdapters`; the other custom harnesses,
    * such as `grok` or `opencode`, are built only when listed), and `TaskRunner.pickAdapter`
    * (`task-runner.ts`) separately fail-closed-rejects any `task.offer`
-   * naming a runtime outside this list regardless of which adapters were
+   * naming a brain outside this list regardless of which adapters were
    * constructed. `createDaemonWithAdapters` callers supply their own
    * `adapters` array directly, so for them this field is enforcement-only,
    * unchanged from M1/M2.
    */
-  runtimeAllowlist?: string[];
-  /** SDK install root to read for explicitly installed, managed runtime CLIs. */
-  runtimeInstallRoot?: string;
+  brainAllowlist?: string[];
+  /** SDK install root to read for explicitly installed, managed brain CLIs. */
+  brainInstallRoot?: string;
   /**
-   * Isolation options of the runtime adapters `createDaemon` builds (#1094),
+   * Isolation options of the brain adapters `createDaemon` builds (#1094),
    * passed to each adapter's constructor; an unset option keeps the
-   * adapter's default, under which a runtime keeps the user's own context,
-   * sessions and MCP servers. Which runtimes are built stays
-   * `runtimeAllowlist`, and the Codex sandbox stays `codexSandbox`.
+   * adapter's default, under which a brain keeps the user's own context,
+   * sessions and MCP servers. Which brains are built stays
+   * `brainAllowlist`, and the Codex sandbox stays `codexSandbox`.
    * `createDaemonWithAdapters` rejects this key, even when undefined:
    * configure each injected adapter directly.
    */
-  runtimes?: DaemonRuntimesConfig;
+  brains?: DaemonBrainsConfig;
   /**
-   * The default environment a runtime `createDaemon` builds gives its
+   * The default environment a brain `createDaemon` builds gives its
    * children (#1095): by default the user's login-shell snapshot, so a
-   * variable the Host sets in `process.env` reaches a runtime only when `pass`
+   * variable the Host sets in `process.env` reaches a brain only when `pass`
    * names it. One exception: after applying the snapshot, the default base
    * sets `HOME` to the daemon's own live `HOME` (#2084); `PATH`, `XDG_*` and
    * other values the rc derived from its `HOME` stay as the snapshot has them.
    * A policy that passes `HOME` or uses `allowlist` is unchanged.
-   * `runtimes.<id>.runtimeEnvironment` overrides it for that runtime
+   * `brains.<id>.brainEnvironment` overrides it for that runtime
    * (#1759): it replaces this policy and is not merged with this `pass`.
    * `createDaemonWithAdapters` refuses this field: each injected adapter
-   * takes its own `runtimeEnvironment` option.
+   * takes its own `brainEnvironment` option.
    */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  brainEnvironment?: BrainEnvironmentPolicy;
   /**
    * Separate-process Pi BYOK credential boundary. Required only for an offer
-   * `target` in the `byok` or `byok-profile` lane; subscription runtimes and
+   * `target` in the `byok` or `byok-profile` lane; subscription brains and
    * Pi tasks without a model lane do not invoke it.
    */
   piByokLauncher?: PiByokLauncherConfig;
   /**
    * M5 batch-3 (workstream 1): explicit auto-select priority order for
-   * `TaskRunner.pickAdapter`'s no-explicit-runtime branch (`task-runner.ts`)
+   * `TaskRunner.pickAdapter`'s no-explicit-brain branch (`task-runner.ts`)
    * — tried in listed order; the first candidate that is both PRESENT
    * (`adapter.detect()`) and CAPABLE (declares the required MCP toolsets,
    * resume, dispatch selection and prepared input capabilities) wins. Unset defaults to
-   * `DEFAULT_RUNTIME_PREFERENCE` (`task-runner.ts`): `['claude', 'codex',
+   * `DEFAULT_BRAIN_PREFERENCE` (`task-runner.ts`): `['claude', 'codex',
    * 'agy', 'pi']` — pi LAST, deliberately.
    *
-   * Product decision: pi is this SDK's FALLBACK runtime, not its default.
+   * Product decision: pi is this SDK's FALLBACK brain, not its default.
    * Before this field existed, the auto-select path had no notion of
    * priority at all — it simply walked `deps.adapters` in whatever order
-   * `buildRuntimeAdapters`/the embedder constructed them, which for
+   * `buildBrainAdapters`/the embedder constructed them, which for
    * `createDaemon`'s bundled set meant its construction
-   * order (`DEFAULT_RUNTIME_IDS`) doubled as the de-facto selection
+   * order (`DEFAULT_BRAIN_IDS`) doubled as the de-facto selection
    * priority — silently making pi the default winner whenever it was
    * present, for no better reason than being listed first in an array never
    * meant to encode a priority. This field makes the real priority an
    * explicit, independently-configurable decision instead of an accident of
-   * construction order — see `DEFAULT_RUNTIME_IDS` for the
+   * construction order — see `DEFAULT_BRAIN_IDS` for the
    * construction-vs-selection-order split this introduces.
    *
    * Only affects the auto-select (`task.offer.target.lane: 'auto'`) path — an offer
-   * naming an explicit runtime is unaffected (unchanged semantics: that
+   * naming an explicit brain is unaffected (unchanged semantics: that
    * exact adapter is used, or the offer is declined; never a fallback
-   * substitution). Independent of `runtimeAllowlist` above (which restricts
-   * WHICH runtimes are eligible at all): this only orders the attempt
+   * substitution). Independent of `brainAllowlist` above (which restricts
+   * WHICH brains are eligible at all): this only orders the attempt
    * sequence among whatever that allowlist, if set, already let through.
    */
-  runtimePreference?: RuntimeId[];
+  brainPreference?: BrainId[];
   storeDir?: string;
   /**
    * Opt-in host composition for a daemon launched under a different OS
@@ -443,7 +443,7 @@ export interface DaemonConfig {
   startupTimeoutMs?: number;
   /**
    * Per-EVENT inline ceiling (default {@link import('./event-spill.js').DEFAULT_MAX_INLINE_EVENT_BYTES},
-   * 64 KiB) for the two `AgentEvent` fields a runtime authors freely:
+   * 64 KiB) for the two `AgentEvent` fields a brain authors freely:
    * `tool_use.input` and `tool_result.output`. An event whose serialization
    * exceeds this leaves `TaskRunner.pump` with that field replaced by a
    * UTF-8-safe head/tail preview (`{ preview: { head, tail } }`) and an
@@ -592,7 +592,7 @@ export interface AgentContentReadConfig {
   readonly workspace?: AgentContentReadSurfaceConfig;
   readonly transcript?: AgentContentReadSurfaceConfig;
   readonly artifact?: AgentContentReadSurfaceConfig;
-  readonly runtimeAllowlistedRoots?: readonly string[];
+  readonly brainAllowlistedRoots?: readonly string[];
 }
 
 /**
@@ -650,8 +650,8 @@ export interface DaemonStatus {
   environment: ServiceEnvironmentStatus;
   environmentResolvedAt?: string;
   /** Startup observations for every configured adapter; status never re-probes. */
-  runtimes: RuntimeObservation[];
-  /** The present `DaemonConfig.runWithoutAsking`. While false, a runtime with `onlyWithoutAsking` takes no task except a `tools-off` main chat. */
+  brains: BrainObservation[];
+  /** The present `DaemonConfig.runWithoutAsking`. While false, a brain with `onlyWithoutAsking` takes no task except a `tools-off` main chat. */
   runWithoutAsking: boolean;
   storage: ControlStorageStatus;
   /** Process-immutable Local Agent application release captured at construction. */
@@ -692,13 +692,13 @@ export interface DaemonStatus {
    * macOS or Windows x64 without the SDK release helper, or Windows arm64).
    */
   agentMemoryMcp: 'admitted' | 'off' | 'unavailable';
-  /** Startup runtime ownership retained after disposal failed; absent when none are stuck. */
+  /** Startup brain ownership retained after disposal failed; absent when none are stuck. */
   stuckStartups?: readonly StuckStartupRecord[];
   /**
    * Effective values of this daemon's configuration (#1094): resolved
    * directories (store, Agent homes, execution scratch root and its socket
    * budget), the MCP servers tasks may get, the memory helper resolution,
-   * each runtime's isolation options and the tool-authorization mode, plus
+   * each brain's isolation options and the tool-authorization mode, plus
    * unknown-field warnings. Resolved once at construction; the same report
    * `byok-agent config check` prints.
    */
@@ -759,11 +759,11 @@ export interface Daemon {
   waitForTaskMcpObservations(taskId: string, afterRevision: number, signal: AbortSignal): Promise<void>;
   /**
    * Resolves once the task's terminal had its first outbound settlement (no
-   * earlier than its local terminal event) and the runtime owner reported
+   * earlier than its local terminal event) and the brain owner reported
    * its first disposal outcome. A received offer with no execution owner
    * resolves as `cancelled`/`not-required`/`none` once its cloud cancellation
    * is journaled; no local terminal is required. Redelivery of that task id
-   * in this run keeps that result and cannot start a runtime. An offer
+   * in this run keeps that result and cannot start a brain. An offer
    * that was never claimed is not final by itself: it may be redelivered.
    * A task this daemon has not seen is read from the journal: after a restart
    * the result reflects the journal's current truth, so a refused terminal
@@ -802,13 +802,13 @@ export interface Daemon {
    */
   pinReaderSessions(agentRef: AgentRef, sessionRefs: readonly string[]): void;
   /**
-   * The device's runtime accounts (ADR-066): managed sign-ins, the login programs that add them, and per-account
+   * The device's brain accounts (ADR-066): managed sign-ins, the login programs that add them, and per-account
    * quota reads. Loaded by `start()`; an offer's `target.account` runs in the named account's directory.
    */
-  readonly accounts: RuntimeAccounts;
+  readonly accounts: BrainAccounts;
   /**
    * M3-2a: local observability — subscribe to live `DaemonEvent`s (task
-   * feed, connection/pairing state changes, runtime-detection results) as
+   * feed, connection/pairing state changes, brain-detection results) as
    * they happen on THIS daemon, no SaaS-side polling required. Returns an
    * unsubscribe function; a listener that throws is caught and logged, never
    * propagated (see `observer.ts`). Purely additive: emitting these never
@@ -844,7 +844,7 @@ export interface Daemon {
 }
 
 /** Custom adapter composition. Available custom descriptors are published through
- * the capability-gated harness inventory; built-in RuntimeId remains closed. */
+ * the capability-gated harness inventory; built-in BrainId remains closed. */
 export interface DaemonOverrides {
   /**
    * Explicit enrollment-custody dependency. The caller owns its secret storage
@@ -906,14 +906,14 @@ export interface AssertionIssueProbe {
 }
 
 /**
- * Construct a daemon with Host-supplied runtime adapters, one per `descriptor.id`.
+ * Construct a daemon with Host-supplied brain adapters, one per `descriptor.id`.
  * @throws {DaemonConfigInvalidError} If adapter IDs repeat; the message names
  * the duplicate ID. Remove duplicate registrations or give distinct custom
- * runtimes distinct IDs before constructing the daemon.
+ * brains distinct IDs before constructing the daemon.
  */
 export function createDaemonWithAdapters(
   config: DaemonConfig,
-  adapters: RuntimeAdapter[],
+  adapters: BrainAdapter[],
   overrides: DaemonOverrides = {},
 ): Daemon {
   const [conflict] = injectedAdapterConfigConflicts(config);
@@ -933,20 +933,20 @@ export function createDaemonWithAdapters(
  */
 export function buildDaemonWithAdapters(
   config: DaemonConfig,
-  adapters: RuntimeAdapter[],
+  adapters: BrainAdapter[],
   overrides: DaemonOverrides = {},
   assertionProbe?: AssertionIssueProbe,
   sharedOwnerLease?: DaemonOwnerLease,
-  runtimeSource: DaemonEffectiveConfig['runtimes'][number]['source'] = 'injected',
+  brainSource: DaemonEffectiveConfig['brains'][number]['source'] = 'injected',
 ): Daemon {
-  return buildDaemon(config, () => adapters, runtimeSource, overrides, assertionProbe, sharedOwnerLease);
+  return buildDaemon(config, () => adapters, brainSource, overrides, assertionProbe, sharedOwnerLease);
 }
 
 /** `buildAdapters` receives the resolved Pi launcher, so default adapters and retention share one sessionDir. */
 function buildDaemon(
   config: DaemonConfig,
-  buildAdapters: (piByokLauncher: DaemonConfig['piByokLauncher']) => RuntimeAdapter[],
-  runtimeSource: DaemonEffectiveConfig['runtimes'][number]['source'],
+  buildAdapters: (piByokLauncher: DaemonConfig['piByokLauncher']) => BrainAdapter[],
+  brainSource: DaemonEffectiveConfig['brains'][number]['source'],
   overrides: DaemonOverrides,
   assertionProbe: AssertionIssueProbe | undefined,
   sharedOwnerLease?: DaemonOwnerLease,
@@ -961,23 +961,23 @@ function buildDaemon(
   // The durable worker's lease and journal barriers live in the Agent home.
   const durable = adapters.find(adapter => adapter.descriptor.capabilities.durableLane === true);
   if (durable !== undefined && !config.agentHome) throw new Error(`the ${durable.descriptor.id} durable lane requires Agent home`);
-  const authorizationIssues = toolAuthorizationIssues(config, adapters, runtimeSource);
+  const authorizationIssues = toolAuthorizationIssues(config, adapters, brainSource);
   if (authorizationIssues.length > 0) throw new DaemonConfigInvalidError(authorizationIssues);
   const {
     agentHomeReaderLimit, egressPolicy, egressBatcherOptions, presenceCadence, deviceAssertionAudiences,
     deviceAssertionTtlMs, storeDir, skillRegistry, storageConfig, retentionClock, scratchRoot, storagePressure,
     inputPreparationLimits, preparedToolSurface, store, memberRecords, sealIdentityOf,
   } = composeDaemonStores({ config, overrides, agentMemoryMcpEnabled, resolveAgentMemoryFilesystemHelperBin, toolsetRegistry, agentMemoryDescribeBin, adapters });
-  // ADR-066: managed sign-ins of runtimes that run several accounts, each in its own configuration directory.
-  const runtimeAccounts = new RuntimeAccounts({
+  // ADR-066: managed sign-ins of brains that run several accounts, each in its own configuration directory.
+  const brainAccounts = new BrainAccounts({
     root: path.join(storeDir, 'accounts'),
     adapters,
-    executable: runtime => daemonState.runtimeObservations.find(observation => observation.id === runtime && observation.present)?.executablePath,
+    executable: brain => daemonState.brainObservations.find(observation => observation.id === brain && observation.present)?.executablePath,
   });
   // Config-derived, so resolved once; `byok-agent config check` builds the same report.
   const effectiveConfig = describeEffectiveDaemonConfig({
     config, memoryHelper, agentMemoryMcpAdmission, storeDir,
-    scratchRoot: storageConfig.scratchRoot, adapters, runtimeSource, skills: skillRegistry.status(),
+    scratchRoot: storageConfig.scratchRoot, adapters, brainSource, skills: skillRegistry.status(),
   });
 
   const memberStatus = (): DeviceMemberStatus => daemonState.deviceMember ?? (daemonState.memberResuming ? 'resuming' : 'none');
@@ -1109,9 +1109,9 @@ function buildDaemon(
     reconciledOwnerLease: undefined,
     presencePublisher: undefined,
     detectedHarnessFacts: [],
-    detectedRuntimeUnavailable: [],
-    detectedRuntimeScan: [],
-    runtimeObservations: [],
+    detectedBrainUnavailable: [],
+    detectedBrainScan: [],
+    brainObservations: [],
     resolvedEnvironment: serviceEnvironmentStatus(),
     environmentResolvedAt: undefined,
     presenceDiscovery: undefined,
@@ -1140,7 +1140,7 @@ function buildDaemon(
     agentHomeManager, agentSessionHandoffs, agentContentReadPolicies, initialAgentEgress,
     retentionRegistry, retentionSweeper, terminalCommits,
     outbound, observer, taskSettlement, approvalRegistry, capabilityDiscoveryTimeoutMs, pendingLateMutationBarriers,
-    buildAuthManager, daemonState, runtimeAccounts,
+    buildAuthManager, daemonState, brainAccounts,
     get controlMethods() { return controlMethods; },
     get reliableEnvelopes() { return reliableEnvelopes; },
     ...bindDaemonFunctions(() => daemonScope),
@@ -1163,7 +1163,7 @@ function buildDaemon(
     status,
     reloadMcpToolsets,
     reloadSkills,
-    accounts: runtimeAccounts,
+    accounts: brainAccounts,
     pinReaderSessions(agentRef, sessionRefs) {
       if (agentSessionHandoffs === undefined) throw new Error('pinReaderSessions requires DaemonConfig.agentHome');
       agentSessionHandoffs.pinReaderSessions(agentRef, sessionRefs);
@@ -1192,7 +1192,7 @@ function buildDaemon(
  */
 export function buildSdkDaemon(
   config: DaemonConfig,
-  buildAdapters: (piByokLauncher: DaemonConfig['piByokLauncher']) => RuntimeAdapter[],
+  buildAdapters: (piByokLauncher: DaemonConfig['piByokLauncher']) => BrainAdapter[],
   overrides: DaemonOverrides = {},
 ): Daemon {
   return buildDaemon(config, buildAdapters, 'sdk-built', overrides, undefined);

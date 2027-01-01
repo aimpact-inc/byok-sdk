@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 
 /**
- * The two network endpoints of a runtime contract run. Neither forwards
+ * The two network endpoints of a brain contract run. Neither forwards
  * anything: the egress recorder refuses every proxied request and records its
  * target, and the loopback provider answers model requests from a fixed
  * script, so no run spends real credits (the #1058 / #1072 pattern).
@@ -18,7 +18,7 @@ export interface EgressAttempt {
 export interface EgressRecorder {
   readonly attempts: EgressAttempt[];
   phase: EgressAttempt['phase'];
-  /** Proxy variables for a runtime environment; loopback stays direct. */
+  /** Proxy variables for a brain environment; loopback stays direct. */
   readonly env: Readonly<Record<string, string>>;
   close(): Promise<void>;
 }
@@ -47,7 +47,7 @@ export async function startEgressRecorder(): Promise<EgressRecorder> {
   const server = createServer((request, response) => {
     request.socket.on('error', () => {});
     attempts.push({ phase: state.phase, method: request.method ?? 'GET', target: request.url ?? '' });
-    response.writeHead(403, { connection: 'close' }).end('runtime contract: external requests are refused');
+    response.writeHead(403, { connection: 'close' }).end('brain contract: external requests are refused');
   });
   server.on('connect', (request: IncomingMessage, socket) => {
     socket.on('error', () => {});
@@ -109,7 +109,7 @@ export interface LoopbackProvider {
   close(): Promise<void>;
 }
 
-export const CONTRACT_REPLY_CHUNKS = Object.freeze(['runtime ', 'contract ', 'reply']);
+export const CONTRACT_REPLY_CHUNKS = Object.freeze(['brain ', 'contract ', 'reply']);
 
 /**
  * The default script: call the first tool `pick` selects once, then reply
@@ -127,7 +127,7 @@ export function callOnceThenReply(
 }
 
 /**
- * MCP tool `tool` of server `server` in each spelling a runtime uses:
+ * MCP tool `tool` of server `server` in each spelling a brain uses:
  * `mcp__<server>__<tool>`, a Responses namespace `mcp__<server>`, or a
  * `<server>`-prefixed name with an optional `mcp_` prefix.
  */
@@ -137,9 +137,9 @@ export function mcpTool(server: string, tool: string): (tools: readonly Provider
 }
 
 /**
- * A runtime that defers MCP tools behind its own search: the model searches,
+ * A brain that defers MCP tools behind its own search: the model searches,
  * reads the qualified name of `tool` from the search result, then invokes it
- * through the runtime's call bridge. The search query never spells the name,
+ * through the brain's call bridge. The search query never spells the name,
  * so the name can only come from the result.
  */
 export function searchThenCall(bridge: {
@@ -297,7 +297,7 @@ export async function startLoopbackProvider(wire: ProviderWire, script: Provider
         } else if (path.endsWith('/count_tokens')) {
           response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ input_tokens: 1 }));
         } else {
-          response.writeHead(404, { 'content-type': 'application/json', connection: 'close' }).end(JSON.stringify({ error: { message: `runtime contract: no route ${method} ${path}` } }));
+          response.writeHead(404, { 'content-type': 'application/json', connection: 'close' }).end(JSON.stringify({ error: { message: `brain contract: no route ${method} ${path}` } }));
         }
         return;
       }

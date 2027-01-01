@@ -53,7 +53,7 @@ function repositorySubset(t) {
   return root;
 }
 
-test('installed TypeScript AST distinguishes type syntax from runtime expressions (API drift sentinel)', t => {
+test('installed TypeScript AST distinguishes type syntax from brain expressions (API drift sentinel)', t => {
   const f = fixture(t);
   const file = f.write('input.ts', `
     import type { A } from 'type-clause';
@@ -86,11 +86,11 @@ test('installed TypeScript AST distinguishes type syntax from runtime expression
     ['dynamic-array', 'value'], ['dynamic-property', 'value'], ['dynamic-template', 'value'],
     ['commonjs', 'value'], ['equals', 'value'],
   ]);
-  // `process.getBuiltinModule` is a runtime load with no import statement.
+  // `process.getBuiltinModule` is a brain load with no import statement.
   assert.deepEqual(parsed.builtins.map(({ specifier, form }) => [specifier, form]), [['node:sqlite', 'get-builtin-module']]);
 });
 
-test('workspace values must be declared and lower-layer; type-only imports do not create runtime edges', t => {
+test('workspace values must be declared and lower-layer; type-only imports do not create brain edges', t => {
   const f = fixture(t);
   f.pkg('kernel', { '@byok-sdk/host': 'workspace:*' }); f.pkg('host'); f.pkg('device');
   const kernel = JSON.parse(readFileSync(path.join(f.root, 'packages/kernel/package.json'), 'utf8'));

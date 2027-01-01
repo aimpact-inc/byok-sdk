@@ -1,7 +1,7 @@
-import { type AgentEvent } from '@byok-sdk/runtime';
-import { HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN } from '@byok-sdk/runtime/internal';
-import { type McpServerConfig } from '@byok-sdk/runtime';
-import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
+import { type AgentEvent } from '@byok-sdk/brain';
+import { HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN } from '@byok-sdk/brain/internal';
+import { type McpServerConfig } from '@byok-sdk/brain';
+import { isMcpHttpServerConfig } from '@byok-sdk/brain/internal';
 
 type Usage = Extract<AgentEvent, { type: 'usage' }>;
 
@@ -66,7 +66,7 @@ export function accumulateUsage(next: Usage, tokens: Record<string, unknown> | u
 
 /**
  * Canonical MCP `CallToolResult` output envelope (`{ content, structuredContent? }`).
- * Always carries a `content` array (empty when the runtime produced no MCP payload)
+ * Always carries a `content` array (empty when the brain produced no MCP payload)
  * and omits `structuredContent` when absent or `null`.
  */
 export function mcpCallToolResultOutput(

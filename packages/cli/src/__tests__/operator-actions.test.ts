@@ -19,7 +19,7 @@ import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { AgentMessageOutbox } from '@byok-sdk/device/internal';
 import { OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device/internal';
-import { stubRuntime } from './fixtures/test-device';
+import { stubBrain } from './fixtures/test-device';
 import { currentBootId } from '../../../platform/src/platform/process-tree.js';
 import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device/internal';
 import { OWNED_PROCESSES_DIRECTORY } from '../../../device/src/daemon/owned-process-ledger.js';
@@ -99,15 +99,15 @@ describe('public device operator boundaries', () => {
 
   it('exports host adapter observations with redaction and never overwrites a bundle', async () => {
     const outputPath = path.join(root, 'support.json');
-    const result = await exportDeviceSupportBundle(config, { outputPath, runtimes: [stubRuntime()] });
+    const result = await exportDeviceSupportBundle(config, { outputPath, brains: [stubBrain()] });
     expect(result).toMatchObject({ status: 'written', bundleVersion: 1 });
     const bytes = await fs.readFile(outputPath, 'utf8');
     const report = JSON.parse(bytes);
-    expect(report.runtimes).toHaveLength(1);
+    expect(report.brains).toHaveLength(1);
     expect(report.redaction.policy).toBe('allowlist-v1');
     expect(bytes).not.toContain(root);
     expect(bytes).not.toContain('redacted.example.invalid');
-    await expect(exportDeviceSupportBundle(config, { outputPath, runtimes: [] })).rejects.toMatchObject({ code: 'output-exists' });
+    await expect(exportDeviceSupportBundle(config, { outputPath, brains: [] })).rejects.toMatchObject({ code: 'output-exists' });
     expect(await fs.readFile(outputPath, 'utf8')).toBe(bytes);
     await expect(fs.stat(config.storeDir!)).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -178,7 +178,7 @@ describe('public device operator boundaries', () => {
     await expect(fs.stat(path.join(root, 'audit'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it.skipIf(process.platform === 'win32')('#393: ends a crashed daemon\u2019s recorded runtime group before reclaiming its Agent home lease', async () => {
+  it.skipIf(process.platform === 'win32')('#393: ends a crashed daemon\u2019s recorded brain group before reclaiming its Agent home lease', async () => {
     await seed();
     // An orphaned group leader (re-parented, as after a daemon SIGKILL).
     const pidFile = path.join(root, 'orphan.pid');
@@ -205,7 +205,7 @@ describe('public device operator boundaries', () => {
     await fs.symlink(external, outbox.outboxPath);
     await expect(archiveAgentTerminalMessages(config, { ...target, archiveDirectory: path.join(root, 'audit') })).rejects.toMatchObject({ code: 'source-unavailable' });
     expect(await fs.readFile(external, 'utf8')).toBe(before);
-    try { await exportDeviceSupportBundle(config, { outputPath: path.join(root, 'private-secret-missing', 'bundle'), runtimes: [] }); }
+    try { await exportDeviceSupportBundle(config, { outputPath: path.join(root, 'private-secret-missing', 'bundle'), brains: [] }); }
     catch (error) {
       expect(error).toBeInstanceOf(DeviceOperatorError);
       expect(String(error)).not.toContain('private-secret-missing');

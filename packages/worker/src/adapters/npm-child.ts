@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { clientPackageRoot } from './pi/client-manifest.js';
 
-/** The SDK's own processes behind the npm OAR runtimes: the relays OAR starts in place of a CLI, and the reader worker. */
+/** The SDK's own processes behind the npm OAR brains: the relays OAR starts in place of a CLI, and the reader worker. */
 const SCRIPTS = {
   'acp-relay': 'npm-acp/relay-entry',
   'opencode-relay': 'opencode/relay-entry',
@@ -37,7 +37,7 @@ export async function runNpmChild(): Promise<void> {
     case 'acp-relay': await child.runAcpRelay(); break;
     case 'opencode-relay': await child.runOpenCodeRelay(); break;
     case 'reader': return await child.runNpmReader();
-    default: throw new Error('invalid SDK runtime process');
+    default: throw new Error('invalid SDK brain process');
   }
   // The product's entry could set its own exit code, and pipes are asynchronous on macOS.
   await Promise.all([process.stdout, process.stderr].map(stream => new Promise<void>(resolve => { stream.write('', () => resolve()); })));

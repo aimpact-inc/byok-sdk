@@ -66,7 +66,7 @@ export const ContentReadPolicySchema = z
 export type ContentReadPolicy = z.infer<typeof ContentReadPolicySchema>;
 
 /**
- * The latest-value activity lane. Agent events go to the Host as the runtime
+ * The latest-value activity lane. Agent events go to the Host as the brain
  * produced them; these limits only bound transport (coalesce window and one
  * event's byte size).
  */

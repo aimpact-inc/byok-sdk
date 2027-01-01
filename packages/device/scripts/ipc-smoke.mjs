@@ -252,7 +252,7 @@ function waitForStartupLine(child, marker, timeoutMs) {
 }
 
 try {
-  log(`runtime: platform=${process.platform} arch=${process.arch} node=${process.version} pid=${process.pid}`);
+  log(`brain: platform=${process.platform} arch=${process.arch} node=${process.version} pid=${process.pid}`);
   const port = await new Promise((resolve) => {
     httpServer = serve({ fetch: diagnosticFetch, port: 0 }, (info) => resolve(info.port));
     httpServer.on('connection', (socket) => {

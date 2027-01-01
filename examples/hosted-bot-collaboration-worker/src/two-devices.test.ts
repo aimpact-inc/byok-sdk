@@ -1,7 +1,7 @@
 /**
  * The device of the example: its command line, and two device processes that work for one Worker.
  *
- * Each process has its own pairing, store, workspace and homes, and a runtime that runs no model. The identities of the
+ * Each process has its own pairing, store, workspace and homes, and a brain that runs no model. The identities of the
  * machines are made up, so these are two devices on one computer.
  */
 import { execFile, spawn } from 'node:child_process';
@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url';
 import * as client from '@byok-sdk/device';
 import { type AttemptId, type TenantId, tenantId } from '@byok-sdk/kernel';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import type * as runtime from '@byok-sdk/runtime';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import type * as brain from '@byok-sdk/brain';
+import * as brainAdapters from '@byok-sdk/worker';
 import { type TurnId, turnId } from '@byok-sdk/bot-collaboration';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
@@ -27,7 +27,7 @@ import { OWNER, type Substrate, botOf, configOf, openSubstrate, until } from './
 import { type DeviceProcess, RUN, type WorkerInstance, attemptsOf, ended, firstAttempt, startDevice, startWorker } from './worker.test-support';
 
 type DaemonEventListener = Parameters<client.OpenedDevice['subscribe']>[0];
-const runnerArgs = ['--server-url', 'http://127.0.0.1:1234', '--pairing-code', 'test-pairing-secret', '--root', '/tmp/runner', '--runtime', 'stub'];
+const runnerArgs = ['--server-url', 'http://127.0.0.1:1234', '--pairing-code', 'test-pairing-secret', '--root', '/tmp/runner', '--brain', 'stub'];
 
 describe('device runner boundaries', () => {
   it.each(['direct', 'symlink'])('keeps every stdout line JSON with SDK diagnostics through a %s entry', async mode => {
@@ -48,12 +48,12 @@ describe('device runner boundaries', () => {
       const target = mode === 'symlink' ? path.join(directory, 'device-runner.ts') : entry;
       const tsx = createRequire(import.meta.url).resolve('tsx');
       const result = await new Promise<{ code: number | string | null | undefined; stdout: string; stderr: string }>(resolve => {
-        execFile(process.execPath, ['--import', tsx, '--import', preload, target, '--runtime', 'invalid'], (error, stdout, stderr) => {
+        execFile(process.execPath, ['--import', tsx, '--import', preload, target, '--brain', 'invalid'], (error, stdout, stderr) => {
           resolve({ code: error?.code, stdout, stderr });
         });
       });
       expect(result.code).toBe(1);
-      expect(result.stderr).toContain('device-runner failed; check arguments, local custody, runtime and Host state.');
+      expect(result.stderr).toContain('device-runner failed; check arguments, local custody, brain and Host state.');
       expect(result.stdout.trim().split('\n').map(line => JSON.parse(line))).toEqual([{ type: 'probe' }]);
       for (const diagnostic of ['SDK log diagnostic', '[byok/client] SDK info', 'SDK debug diagnostic']) {
         expect(result.stderr).toContain(diagnostic);
@@ -62,9 +62,9 @@ describe('device runner boundaries', () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 
-  it.each(['stub', 'real'])('selects %s explicitly and leaves OS identity and custody to the SDK', runtime => {
-    const options = runnerOptions([...runnerArgs.slice(0, -1), runtime]);
-    expect(options.runtime).toBe(runtime);
+  it.each(['stub', 'real'])('selects %s explicitly and leaves OS identity and custody to the SDK', brain => {
+    const options = runnerOptions([...runnerArgs.slice(0, -1), brain]);
+    expect(options.brain).toBe(brain);
     expect(options.config).toMatchObject({ storeDir: path.resolve('/tmp/runner/sdk'), agentHome: { hostStorageRoot: path.resolve('/tmp/runner/homes') } });
     expect(options.config).not.toHaveProperty('machineId');
     expect(options.config).not.toHaveProperty('deviceCredentials');
@@ -87,21 +87,21 @@ describe('device runner boundaries', () => {
     expect(() => runnerCommand(line)).toThrow();
   });
 
-  it('forwards real runtime hooks and reports only task metadata, without running a model', async () => {
+  it('forwards real brain hooks and reports only task metadata, without running a model', async () => {
     let listener!: DaemonEventListener;
-    let wrapped!: runtime.Runtime;
+    let wrapped!: brain.Brain;
     const send = vi.fn();
     const lease = vi.fn(), launch = vi.fn(), start = vi.fn(async () => ({ sessionRef: 'session' }));
-    const operation = { acquireSessionLease: lease, resolveRuntimeLaunch: launch, start };
+    const operation = { acquireSessionLease: lease, resolveBrainLaunch: launch, start };
     const adapter = {
       descriptor: () => ({ id: 'pi' }),
       probe: vi.fn(),
       prepare: vi.fn(async () => ({ kind: 'prepared', operation })),
       start: vi.fn(),
-    } as unknown as runtime.Runtime;
-    const factory = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
+    } as unknown as brain.Brain;
+    const factory = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
     const compose = vi.spyOn(client, 'openDevice').mockImplementation(async (options) => {
-      wrapped = options.runtimes[0]!.runtime;
+      wrapped = options.brains[0]!.brain;
       return {
         subscribe: (callback: DaemonEventListener) => { listener = callback; return () => {}; },
         close: vi.fn(),
@@ -114,12 +114,12 @@ describe('device runner boundaries', () => {
       const device = createDeviceSession(deviceConfig('http://localhost', '/tmp/real-runner'), 'real', send);
       expect(factory).toHaveBeenCalledWith({});
       await device.pair('code');
-      await wrapped.probe({} as runtime.Launch);
-      const prepared = await wrapped.prepare!({} as runtime.RuntimeAdapterPrepareInput);
+      await wrapped.probe({} as brain.Launch);
+      const prepared = await wrapped.prepare!({} as brain.BrainAdapterPrepareInput);
       if (prepared.kind !== 'prepared') throw new Error('expected prepared');
       await prepared.operation.acquireSessionLease!('session');
-      await prepared.operation.resolveRuntimeLaunch!({} as never);
-      await prepared.operation.start({ manifest: { taskId: 'task', agentRef: { agentId: 'agent' } } } as runtime.RuntimeOperationStartInput);
+      await prepared.operation.resolveBrainLaunch!({} as never);
+      await prepared.operation.start({ manifest: { taskId: 'task', agentRef: { agentId: 'agent' } } } as brain.BrainOperationStartInput);
       expect(lease.mock.contexts[0]).toBe(operation);
       expect(launch.mock.contexts[0]).toBe(operation);
       expect(start.mock.contexts[0]).toBe(operation);
@@ -127,10 +127,10 @@ describe('device runner boundaries', () => {
       listener({ kind: 'failed', taskId: 'task', ts: '', reason: 'secret', retryable: false });
       listener({ kind: 'cancelled', taskId: 'task', ts: '', reason: 'secret' });
       expect(send.mock.calls.map(([event]) => event)).toEqual([{ type: 'ready', deviceId: 'device' }, { type: 'started', taskId: 'task', agentId: 'agent' },
-        { type: 'finished', taskId: 'task' }, ...Array(2).fill({ type: 'error', taskId: 'task', message: 'runtime task did not complete' })]);
+        { type: 'finished', taskId: 'task' }, ...Array(2).fill({ type: 'error', taskId: 'task', message: 'brain task did not complete' })]);
       await expect(device.finish('task', {})).rejects.toThrow('only available with the stub');
       vi.mocked(adapter.prepare!).mockResolvedValueOnce({ kind: 'reject', reason: 'refused', retryable: false });
-      expect(await wrapped.prepare!({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'refused', retryable: false });
+      expect(await wrapped.prepare!({} as brain.BrainAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'refused', retryable: false });
       await device.stop();
     } finally { compose.mockRestore(); factory.mockRestore(); }
   });
@@ -152,7 +152,7 @@ describe('device runner boundaries', () => {
       await vi.advanceTimersByTimeAsync(30_025);
       await assertion;
       expect(send.mock.calls).toEqual(phase === 'connecting' ? [[{ type: 'ready', deviceId: 'device' }]] : []);
-      await expect(device.finish('missing-task', {})).rejects.toThrow('no runtime session');
+      await expect(device.finish('missing-task', {})).rejects.toThrow('no brain session');
       await device.stop();
     } finally { vi.useRealTimers(); compose.mockRestore(); }
   });
@@ -165,7 +165,7 @@ describe('device runner boundaries', () => {
       import { runDeviceRunner, protectTerminalInput } from ${JSON.stringify(entry)};
       const abort = new AbortController(), restore = protectTerminalInput(process.stdin, () => abort.abort());
       const send = event => process.stdout.write(JSON.stringify(event) + '\\n');
-      try { await runDeviceRunner(${JSON.stringify(runnerArgs)}, process.stdin, process.stdout, abort.signal, (config, runtime, report) => ({
+      try { await runDeviceRunner(${JSON.stringify(runnerArgs)}, process.stdin, process.stdout, abort.signal, (config, brain, report) => ({
         subscribe: () => () => {}, stop: async () => {},
         pair: async () => report({ type: 'ready', deviceId: 'physical' }),
         finish: async taskId => report({ type: 'finished', taskId }),
@@ -342,17 +342,17 @@ describe.skipIf(!RUN)('two device processes for one Worker', () => {
     const input = new PassThrough(), output = new PassThrough();
     let printed = '';
     output.on('data', chunk => { printed += chunk.toString(); });
-    const events = () => printed.trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as DeviceEvent & { runtime: string });
+    const events = () => printed.trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as DeviceEvent & { brain: string });
     const runnerScope = tenantId(`runner-${randomUUID()}`);
     const runnerToken = await substrate.provision(runnerScope, configOf(botOf('main')));
     await worker.admin('/host/bots', { scope: runnerScope });
     const { code } = await worker.admin<{ code: string }>('/host/pairing-code', { scope: runnerScope });
-    const running = runDeviceRunner(['--server-url', worker.base, '--root', root, '--runtime', 'stub', '--pairing-code', code], input, output,
-      new AbortController().signal, (config, runtime, send) => {
+    const running = runDeviceRunner(['--server-url', worker.base, '--root', root, '--brain', 'stub', '--pairing-code', code], input, output,
+      new AbortController().signal, (config, brain, send) => {
         expect(config.machineId).toBeUndefined();
         expect(config.deviceCredentials).toBeUndefined();
-        return keychain ? createDeviceSession({ ...config, deviceCredentials: { macosKeychainPath: keychain.path } }, runtime, send)
-          : createDeviceSession(config, runtime, send, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+        return keychain ? createDeviceSession({ ...config, deviceCredentials: { macosKeychainPath: keychain.path } }, brain, send)
+          : createDeviceSession(config, brain, send, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
       });
     // Listens before the first wait, so that a runner that fails at the start is no unhandled rejection.
     let failure: unknown;
@@ -374,9 +374,9 @@ describe.skipIf(!RUN)('two device processes for one Worker', () => {
       input.write('{"type":"stop"}\n');
       await running;
       expect(events()).toEqual([
-        { type: 'ready', deviceId, runtime: 'stub' },
-        { type: 'started', taskId: task, agentId: 'main', runtime: 'stub' },
-        { type: 'finished', taskId: task, runtime: 'stub' },
+        { type: 'ready', deviceId, brain: 'stub' },
+        { type: 'started', taskId: task, agentId: 'main', brain: 'stub' },
+        { type: 'finished', taskId: task, brain: 'stub' },
       ]);
       expect(printed).not.toContain(code);
       expect(printed).not.toMatch(/privateKey|accessToken|refreshToken/u);

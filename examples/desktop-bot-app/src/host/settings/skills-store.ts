@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { SkillSource } from '@byok-sdk/runtime';
+import type { SkillSource } from '@byok-sdk/brain';
 import { writeJsonAtomically } from './atomic-json.ts';
 import { isRecord } from './mcp-store.ts';
 import type { PluginEntrySource } from './types.ts';

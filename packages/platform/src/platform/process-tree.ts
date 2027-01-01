@@ -1,6 +1,6 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { RuntimeDisposalFailure } from './disposal-failure.js';
+import { BrainDisposalFailure } from './disposal-failure.js';
 import { resolveSystemTool } from '../system-tool.js';
 import { walkTaskkillPidSet } from './taskkill-pid-set.js';
 import { closePipesAfterExit, PIPE_CLOSE_MS } from './pipe-close.js';
@@ -87,9 +87,9 @@ const spawnSyncSystemTool = ((command: string, args: readonly string[], options:
   spawnSync(resolveSystemTool(command), args, options)) as typeof spawnSync;
 
 /**
- * Every bundled runtime root is an owned process-group leader on POSIX. Pipes
+ * Every bundled brain root is an owned process-group leader on POSIX. Pipes
  * remain referenced, so `detached` changes ownership topology without making
- * the runtime outlive the daemon. Windows uses taskkill's `/T` tree authority.
+ * the brain outlive the daemon. Windows uses taskkill's `/T` tree authority.
  */
 export function withOwnedProcessTree<T extends SpawnOptions>(options: T): T {
   return {
@@ -100,7 +100,7 @@ export function withOwnedProcessTree<T extends SpawnOptions>(options: T): T {
 
 /**
  * POSIX: the running owned roots whose descendants are observed, by child.
- * A runtime may start a tool in a session of its own (dsh, Claude and Pi do).
+ * A brain may start a tool in a session of its own (dsh, Claude and Pi do).
  * Once the root dies from an outside SIGKILL, that tool is re-parented and no
  * read from the root finds it, so its entry has to be taken while the root
  * runs. One table read per period serves every root.
@@ -361,9 +361,9 @@ function releaseTreeJob(child: ChildProcess): void {
 }
 
 /**
- * Take ownership of a just-spawned runtime tree, beyond what disposal covers.
+ * Take ownership of a just-spawned brain tree, beyond what disposal covers.
  *
- * Two backstops with different coverage, both kernel- or runtime-owned rather
+ * Two backstops with different coverage, both kernel- or brain-owned rather
  * than sweep-based:
  *
  * 1. Every platform: the tree joins a registry a once-installed, synchronous
@@ -464,7 +464,7 @@ async function recordOwnedGroup(child: ChildProcess, label: string, read: () => 
   if (ownedGroupLedgers.size === 0) return;
   // Fail closed: an owned tree whose record could not be written is refused,
   // like a win32 tree whose job assignment failed.
-  const record = ownedProcessGroupRecord(child, `${label} runtime`, read);
+  const record = ownedProcessGroupRecord(child, `${label} brain`, read);
   if (record === undefined) return;
   ownedGroupRecords.set(child, record);
   await Promise.all([...ownedGroupLedgers].map((ledger) => ledger.adopted(record)));
@@ -571,9 +571,9 @@ export async function reapOwnedProcessGroups(
   const readable = (table: ProcessTable): boolean => table.has(process.pid);
   const table = readOwnedProcessTable();
   if (!readable(table)) {
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'quiescence',
-      reason: 'the process table could not be read to end the previous daemon run\u2019s owned runtime process groups',
+      reason: 'the process table could not be read to end the previous daemon run\u2019s owned brain process groups',
     });
   }
   const bootId = currentBootId();
@@ -641,9 +641,9 @@ function positivePid(child: ChildProcess, label: string): number | undefined {
   const pid = child.pid;
   if (pid === undefined) return undefined;
   if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) {
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'signal',
-      reason: `${label} runtime process has an unsafe owned pid`,
+      reason: `${label} brain process has an unsafe owned pid`,
     });
   }
   return pid;
@@ -741,9 +741,9 @@ function readDisposalTable(options: OwnedProcessTreeOptions, stage: 'signal' | '
     if (options.readProcessTableFn !== undefined) return { table: options.readProcessTableFn(timeoutMs) };
     return observeOwnedProcessTable(undefined, undefined, timeoutMs);
   } catch (cause) {
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage,
-      reason: `${options.label} runtime process table could not be read: ${cause instanceof Error ? cause.message : String(cause)}`,
+      reason: `${options.label} brain process table could not be read: ${cause instanceof Error ? cause.message : String(cause)}`,
     }, { cause });
   }
 }
@@ -785,9 +785,9 @@ function groupExists(pid: number, label: string, kill: KillFn): boolean {
     const state = processSignalState(cause, pid);
     if (state === 'gone') return false;
     if (state === 'live') return true;
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'quiescence',
-      reason: `${label} runtime process-group state could not be verified`,
+      reason: `${label} brain process-group state could not be verified`,
     }, { cause });
   }
 }
@@ -801,9 +801,9 @@ function processExists(pid: number, label: string, kill: KillFn): boolean {
     const state = processSignalState(cause);
     if (state === 'gone') return false;
     if (state === 'live') return true;
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'quiescence',
-      reason: `${label} runtime process ${pid} state could not be verified`,
+      reason: `${label} brain process ${pid} state could not be verified`,
     }, { cause });
   }
 }
@@ -821,9 +821,9 @@ async function signalGroup(child: ChildProcess, pid: number, signal: NodeJS.Sign
       if (await waitUntil(() => isRunning(child) && processSignalState(cause, pid) !== 'gone', DEFAULT_KILL_GRACE_MS)) return false;
     }
     const code = (cause as NodeJS.ErrnoException).code;
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'signal',
-      reason: `${label} runtime process group ${pid} could not receive ${signal} (${code ?? 'unknown'})`,
+      reason: `${label} brain process group ${pid} could not receive ${signal} (${code ?? 'unknown'})`,
     }, { cause });
   }
 }
@@ -845,9 +845,9 @@ async function runTaskkill(pid: number, options: OwnedProcessTreeOptions): Promi
   const spawnFn = options.spawnFn ?? spawnSystemTool;
   return new Promise<string>((resolve, reject) => {
     const signalFailure = (cause: unknown): void => {
-      reject(new RuntimeDisposalFailure({
+      reject(new BrainDisposalFailure({
         stage: 'signal',
-        reason: `${options.label} runtime process tree termination could not be requested`,
+        reason: `${options.label} brain process tree termination could not be requested`,
       }, { cause }));
     };
     let taskkill: ChildProcess;
@@ -1072,9 +1072,9 @@ export async function disposeOwnedProcessTree(options: OwnedProcessTreeOptions):
 
   if (pid === undefined) {
     if (await waitWithDeadline(options.waitClosed(), killGraceMs)) return;
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'quiescence',
-      reason: `${options.label} runtime process did not settle after spawn failure`,
+      reason: `${options.label} brain process did not settle after spawn failure`,
     });
   }
 
@@ -1094,9 +1094,9 @@ export async function disposeOwnedProcessTree(options: OwnedProcessTreeOptions):
     let live = await filterNonRecycledWin32Pids(liveAcceptedPids(accepted, options.label, kill), accepted, state, readCreationTime);
     while (live.length > 0) {
       if (Date.now() >= deadline) {
-        throw new RuntimeDisposalFailure({
+        throw new BrainDisposalFailure({
           stage: 'quiescence',
-          reason: `${options.label} runtime process tree did not quiesce: ${live.length} of ${accepted.size} walked process ids were still alive at the disposal deadline`,
+          reason: `${options.label} brain process tree did not quiesce: ${live.length} of ${accepted.size} walked process ids were still alive at the disposal deadline`,
         });
       }
       if (!reswept && Date.now() >= resweepAt) {
@@ -1115,9 +1115,9 @@ export async function disposeOwnedProcessTree(options: OwnedProcessTreeOptions):
       live = await filterNonRecycledWin32Pids(liveAcceptedPids(accepted, options.label, kill), accepted, state, readCreationTime);
     }
     if (!(await waitWithDeadline(options.waitClosed(), killGraceMs))) {
-      throw new RuntimeDisposalFailure({
+      throw new BrainDisposalFailure({
         stage: 'quiescence',
-        reason: `${options.label} runtime root did not emit close after its process tree quiesced`,
+        reason: `${options.label} brain root did not emit close after its process tree quiesced`,
       });
     }
     // Proved gone: closing the tree's job can no longer end anything live.
@@ -1169,9 +1169,9 @@ export async function disposeOwnedProcessTree(options: OwnedProcessTreeOptions):
       () => !groupReachable || !groupExists(pid, options.label, kill),
       Date.now() + killGraceMs,
     ))) {
-      throw new RuntimeDisposalFailure({
+      throw new BrainDisposalFailure({
         stage: 'quiescence',
-        reason: `${options.label} runtime process group remained live after SIGKILL`,
+        reason: `${options.label} brain process group remained live after SIGKILL`,
       });
     }
   }
@@ -1180,9 +1180,9 @@ export async function disposeOwnedProcessTree(options: OwnedProcessTreeOptions):
   // discovered, so revalidate their identities before settling disposal.
   const closeGrace = stateFor(options.child).boundOutputPipes ? PIPE_CLOSE_MS + killGraceMs : killGraceMs;
   if (!(await waitWithDeadline(options.waitClosed(), closeGrace))) {
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'quiescence',
-      reason: `${options.label} runtime root did not emit close after its process group exited`,
+      reason: `${options.label} brain root did not emit close after its process group exited`,
     });
   }
   const state = stateFor(options.child);
@@ -1190,9 +1190,9 @@ export async function disposeOwnedProcessTree(options: OwnedProcessTreeOptions):
     killDescendants(options.child, () => readDisposalTable(options, 'quiescence'), zombies);
     return state.descendants.length > 0;
   }, killGraceMs))) {
-    throw new RuntimeDisposalFailure({
+    throw new BrainDisposalFailure({
       stage: 'quiescence',
-      reason: `${options.label} runtime descendants outside its process group were not confirmed exited after SIGKILL`,
+      reason: `${options.label} brain descendants outside its process group were not confirmed exited after SIGKILL`,
     });
   }
   const reapGraceMs = Math.min(killGraceMs, ZOMBIE_REAP_GRACE_MS);

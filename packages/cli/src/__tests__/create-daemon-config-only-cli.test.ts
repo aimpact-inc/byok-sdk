@@ -15,7 +15,7 @@ import { createTestEngine } from './fixtures/test-device';
 
 /**
  * #1094 acceptance: a Acme-shaped `byok-agent` config file sets the
- * runtime isolation options, a static `auto` tool authorization alone,
+ * brain isolation options, a static `auto` tool authorization alone,
  * without the embedded path. The recording subclasses
  * capture the options `createDaemon` constructs each bundled adapter with.
  */
@@ -114,13 +114,13 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
 
     const daemon = createTestEngine(config);
     const effective = daemon.status().config;
-    expect(effective.runtimes).toEqual([
-      { id: 'pi', source: 'sdk-built', toolAuthorizationAuto: true, isolation: { agentUserContext: 'excluded' }, versionPolicy: { minimumVersion: '1.9.1' }, runtimeEnvironment: { base: 'login-shell' } },
-      { id: 'claude', source: 'sdk-built', toolAuthorizationAuto: true, isolation: { agentUserContext: 'excluded', agentSessionPersistence: 'disabled' }, versionPolicy: { minimumVersion: '2.1.336' }, runtimeEnvironment: { base: 'login-shell' } },
+    expect(effective.brains).toEqual([
+      { id: 'pi', source: 'sdk-built', toolAuthorizationAuto: true, isolation: { agentUserContext: 'excluded' }, versionPolicy: { minimumVersion: '1.9.1' }, brainEnvironment: { base: 'login-shell' } },
+      { id: 'claude', source: 'sdk-built', toolAuthorizationAuto: true, isolation: { agentUserContext: 'excluded', agentSessionPersistence: 'disabled' }, versionPolicy: { minimumVersion: '2.1.336' }, brainEnvironment: { base: 'login-shell' } },
     ]);
     expect(effective.toolAuthorization).toEqual({
       mode: 'static',
-      byRuntime: { pi: 'auto', claude: 'auto' },
+      byBrain: { pi: 'auto', claude: 'auto' },
       localToolApproval: 'host-only',
     });
 
@@ -149,13 +149,13 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
 
   it('still expresses Codex isolation and its static all mode', async () => {
     const { file } = await acme((input) => {
-      input.runtimeAllowlist = ['codex'];
-      input.runtimes = { codex: { agentUserMcpServers: 'excluded', agentUserContext: 'excluded' } };
+      input.brainAllowlist = ['codex'];
+      input.brains = { codex: { agentUserMcpServers: 'excluded', agentUserContext: 'excluded' } };
       input.toolAuthorization = { default: 'all' };
     });
     const daemon = createTestEngine(loadConfig(file));
     const effective = daemon.status().config;
-    expect(effective.toolAuthorization).toEqual({ mode: 'static', byRuntime: { codex: 'all' }, localToolApproval: 'host-only' });
+    expect(effective.toolAuthorization).toEqual({ mode: 'static', byBrain: { codex: 'all' }, localToolApproval: 'host-only' });
     expect(constructed.codex).toEqual([expect.objectContaining({ agentUserMcpServers: 'excluded', agentUserContext: 'excluded' })]);
 
     const lines: string[] = [];
@@ -163,20 +163,20 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
     expect(lines.join('\n')).toContain('codex [sdk-built] auto unsupported agentUserMcpServers=excluded agentUserContext=excluded sandbox=user-or-workspace-write');
   });
 
-  it('builds the Grok adapter from the file alone when runtimeAllowlist lists grok', async () => {
+  it('builds the Grok adapter from the file alone when brainAllowlist lists grok', async () => {
     const versionPolicy = { minimumVersion: '1.0.100', block: [{ kind: 'exact' as const, version: '1.0.101' }] };
     const { file } = await acme((input) => {
-      input.runtimeAllowlist = ['grok'];
-      input.runtimes = { grok: { compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded', versionPolicy } };
+      input.brainAllowlist = ['grok'];
+      input.brains = { grok: { compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded', versionPolicy } };
       input.toolAuthorization = { default: 'all' };
     });
     const daemon = createTestEngine(loadConfig(file));
     const effective = daemon.status().config;
-    expect(effective.runtimes).toEqual([{
-      id: 'grok', source: 'sdk-built', toolAuthorizationAuto: false, onlyWithoutAsking: true, runtimeEnvironment: { base: 'login-shell' },
+    expect(effective.brains).toEqual([{
+      id: 'grok', source: 'sdk-built', toolAuthorizationAuto: false, onlyWithoutAsking: true, brainEnvironment: { base: 'login-shell' },
       isolation: { compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded' }, versionPolicy,
     }]);
-    expect(effective.toolAuthorization).toEqual({ mode: 'static', byRuntime: { grok: 'all' }, localToolApproval: 'host-only' });
+    expect(effective.toolAuthorization).toEqual({ mode: 'static', byBrain: { grok: 'all' }, localToolApproval: 'host-only' });
     expect(constructed.grok).toEqual([expect.objectContaining({
       compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded', versionPolicy,
     })]);
@@ -187,14 +187,14 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
     expect(lines.join('\n')).toContain('grok [sdk-built] auto unsupported compatInstructions=disabled agentUserMcpServers=excluded');
   });
 
-  it('does not build Grok without runtimeAllowlist, even when runtimes.grok is set', async () => {
+  it('does not build Grok without brainAllowlist, even when brains.grok is set', async () => {
     const { file } = await acme((input) => {
-      delete input.runtimeAllowlist;
-      input.runtimes = { grok: { compatInstructions: 'disabled' } };
+      delete input.brainAllowlist;
+      input.brains = { grok: { compatInstructions: 'disabled' } };
       input.toolAuthorization = { default: 'all' };
     });
     const daemon = createTestEngine(loadConfig(file));
-    expect(daemon.status().config.runtimes.map((runtime) => runtime.id)).toEqual(['pi', 'claude', 'codex', 'agy']);
+    expect(daemon.status().config.brains.map((brain) => brain.id)).toEqual(['pi', 'claude', 'codex', 'agy']);
     expect(constructed.grok).toEqual([]);
   });
 });

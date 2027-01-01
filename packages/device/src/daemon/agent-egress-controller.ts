@@ -109,7 +109,7 @@ export class AgentEgressController {
 
   /**
    * Coalesce to the latest value before TaskRunner builds a `task.progress`
-   * envelope. Events go to the Host as the runtime produced them. An `error`
+   * envelope. Events go to the Host as the brain produced them. An `error`
    * reports a failure, so every accepted `error` is sent. The applied tier,
    * the latest todo tool call (so a fast todo pair is not split or dropped in
    * a 250 ms batch), and ordinary progress each coalesce to their own latest

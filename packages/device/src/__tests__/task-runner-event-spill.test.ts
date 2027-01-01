@@ -13,7 +13,7 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -65,7 +65,7 @@ function fakeBlobClient(options: { fail?: Error } = {}) {
 }
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
   blobClient: BlobResolver,
   overrides: Partial<Pick<TaskRunnerDeps, 'maxInlineEventBytes' | 'maxTaskOutputBytes' | 'getIngressBudget' | 'getMcpToolsetSnapshot'>> = {},
@@ -119,7 +119,7 @@ describe('TaskRunner: MCP observation limits', () => {
     signal: AbortSignal,
     overrides: Partial<Pick<TaskRunnerDeps, 'getIngressBudget' | 'maxInlineEventBytes'>> = {},
   ) {
-    const adapter = new StubRuntimeAdapter('pi', undefined, undefined, false);
+    const adapter = new StubBrainAdapter('pi', undefined, undefined, false);
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, blobClient, {
       getMcpToolsetSnapshot: () => toolsets.snapshot(),
@@ -290,7 +290,7 @@ describe('TaskRunner: MCP observation limits', () => {
 
 describe('TaskRunner: maxInlineEventBytes spill to the blob plane', () => {
   it('sends a preview + spill.blob, uploads the original serialization, and counts only the post-spill bytes against maxTaskOutputBytes', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { client, uploads } = fakeBlobClient();
     // 300 KiB of tool output against a 128 KiB whole-task cap: this MUST NOT
@@ -351,7 +351,7 @@ describe('TaskRunner: maxInlineEventBytes spill to the blob plane', () => {
   });
 
   it('carries unstoredReason and still completes the task when the blob upload rejects', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { client, uploads } = fakeBlobClient({ fail: new Error('blob store unavailable: HTTP 503') });
     const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -387,12 +387,12 @@ describe('TaskRunner: maxInlineEventBytes spill to the blob plane', () => {
    * `BlobRefSchema.blobId` has no length bound, so a blob store can answer a
    * successful upload with a locator that does not fit `maxInlineEventBytes`.
    * The spill policy used to throw on that, and the throw escaped
-   * `TaskRunner.pump` into the runtime-boundary catch — failing a task that
+   * `TaskRunner.pump` into the brain-boundary catch — failing a task that
    * actually succeeded, and blaming the adapter. It must degrade to
    * `unstoredReason` instead.
    */
   it('completes the task when the blob store returns a locator too large to inline', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const uploads: RecordedUpload[] = [];
     const hugeBlobId = `blob_${'L'.repeat(3995)}`;
@@ -445,7 +445,7 @@ describe('TaskRunner: maxInlineEventBytes spill to the blob plane', () => {
   });
 
   it('leaves an under-cap tool_result byte-identical on the wire', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { client, uploads } = fakeBlobClient();
     const runner = await makeRunner(adapter, sent, client, { maxInlineEventBytes: 64 * 1024 });

@@ -220,7 +220,7 @@ describe('a free slot', () => {
 describe('a session', () => {
   it.each([
     ['it is gone', { code: 'reader_session_unavailable' }],
-    ['its agent is not there', { code: 'runtime_unavailable', runtimeUnavailable: { cause: 'probe_failed' } }],
+    ['its agent is not there', { code: 'brain_unavailable', brainUnavailable: { cause: 'probe_failed' } }],
     ['the device does not say why', {}],
   ] as const)('that a device refuses since %s starts again with what it knew', async (_, said) => {
     stage = await Stage.open();

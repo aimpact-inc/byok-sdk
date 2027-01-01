@@ -15,25 +15,25 @@ import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer'
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
 import { testExecutionScratch, testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { BrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { projectBrainBoundaryFailure } from '@byok-sdk/brain/internal';
 import * as driver from '../adapters/opencode/opencode-driver';
 import type { RawAcpSession } from '../adapters/acp-types';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
-import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
+import { driverAdapterFromBrain } from '@byok-sdk/device/internal';
 import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter';
-import { OPENCODE_RUNTIME_CAPABILITIES } from '../adapters/opencode/opencode-capabilities';
+import { OPENCODE_BRAIN_CAPABILITIES } from '../adapters/opencode/opencode-capabilities';
 import { opencodeVersionToken } from '../adapters/opencode/opencode-version';
 import { resolveOpenCodeBin } from '../adapters/opencode/resolve-bin';
-import { createRuntimes } from '../adapters/runtime-adapters';
-import { resolveRuntimeInvocation } from '../adapters/runtime-invocation';
+import { createBrains } from '../adapters/runtime-adapters';
+import { resolveBrainInvocation } from '../adapters/runtime-invocation';
 import { npmNodeShim } from './fixtures/npm-node-shim';
-import { check, defineRuntimeCases } from './runtime-contract/contract';
+import { check, defineBrainCases } from './runtime-contract/contract';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { captureProcessIdentity, expectProcessNotLive, type ProcessIdentity } from '../../../platform/src/__tests__/support/process-liveness';
-import { validateRuntimeDetectResult } from '@byok-sdk/runtime/internal';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import { validateBrainDetectResult } from '@byok-sdk/brain/internal';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 const OPENCODE_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } } as const;
@@ -42,7 +42,7 @@ const fake = path.join(import.meta.dirname, 'fixtures/fake-acp-agent.mjs');
 const models = ['fixture/first', 'fixture/next', 'fixture/third'];
 const TASK_MODEL_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'adapter-model', modelId: 'fixture/task' } } as const;
 const sessions: DriverSession[] = [];
-const runtime = opencodeRuntime.withPlacement('isolated');
+const brain = opencodeRuntime.withPlacement('isolated');
 
 // Keep a real npm session and inject failures at the API BYOK actually owns.
 async function interceptSession(patch: (raw: RawAcpSession) => Partial<RawAcpSession>) {
@@ -62,7 +62,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
-function setup(version = '1.18.35', extra: Record<string, string> = {}, options: { versionPolicy?: import('@byok-sdk/runtime').RuntimeVersionPolicy | null } = {}) {
+function setup(version = '1.18.35', extra: Record<string, string> = {}, options: { versionPolicy?: import('@byok-sdk/brain').BrainVersionPolicy | null } = {}) {
   const cwd = mkdtempSync(path.join(os.tmpdir(), 'oc-'));
   dirs.push(cwd);
   const log = path.join(cwd, 'log');
@@ -70,7 +70,7 @@ function setup(version = '1.18.35', extra: Record<string, string> = {}, options:
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
   const versionPolicy = options.versionPolicy === null ? undefined : (options.versionPolicy ?? { minimumVersion: '1.18.35' });
   const adapter = new OpenCodeAdapter({
-    models, resolveBin: () => ({ command: fake, source: 'env' }), runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
+    models, resolveBin: () => ({ command: fake, source: 'env' }), brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
     ...(versionPolicy === undefined ? {} : { versionPolicy }),
   });
   const facts = (): Array<Record<string, any>> => readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
@@ -212,7 +212,7 @@ it('#2469: prepare() reuses the admission observation of the same executable and
 });
 
 for (const version of ['1.18.35', 'opencode v2.0.26']) {
-  defineRuntimeCases(`OpenCode ${version} replay contract`, {
+  defineBrainCases(`OpenCode ${version} replay contract`, {
     'open.model.resume': ['passes the Host model, checks readback and resumes only in the original cwd', check(async () => {
       const box = setup(version);
       const first = await box.start('hello');
@@ -227,8 +227,8 @@ for (const version of ['1.18.35', 'opencode v2.0.26']) {
       const wrong = path.join(box.cwd, 'elsewhere');
       box.env.FAKE_ACP_LISTED_CWD = wrong;
       await expect(box.start('hello', first.sessionRef)).rejects.toMatchObject({
-        name: 'RuntimeExecutionFailure', phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
-        message: 'the session was saved in a different directory and this runtime resumes it only there',
+        name: 'BrainExecutionFailure', phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
+        message: 'the session was saved in a different directory and this brain resumes it only there',
       });
       expect(box.facts().filter(fact => fact.kind === 'open' && fact.method === 'session/resume')).toHaveLength(1);
       expect(box.facts().filter(fact => fact.kind === 'prompt')).toHaveLength(2);
@@ -347,7 +347,7 @@ it('delivers the same background child events on both OpenCode child channels an
 
 it.each(['appendSystemPrompt', 'systemPrompt'] as const)('refuses v2 %s before launch', async option => {
   const box = setup('opencode v2.0.26');
-  await expect(runtime.session(
+  await expect(brain.session(
     { kind: 'available', via: 'executable', command: fake, version: '2.0.26' },
     { cwd: box.cwd, env: box.env, [option]: 'required persona' },
   )).rejects.toMatchObject({ option });
@@ -380,16 +380,16 @@ it('distinguishes declared v1 steering from v2 negotiation', async () => {
 
 it('registers an opt-in adapter with truthful capabilities', async () => {
   const box = setup();
-  const [adapter] = createRuntimes({ runtimeAllowlist: ['opencode'], runtimes: { opencode: { models, executable: fake } } });
-  expect((adapter as OpenCodeAdapter).driverDescriptor).toEqual(expect.objectContaining({ id: 'opencode', platforms: ['darwin', 'win32'], capabilities: OPENCODE_RUNTIME_CAPABILITIES, versionPolicy: { minimumVersion: '1.19.5' } }));
-  expect(validateRuntimeDetectResult(await box.adapter.detect())).toMatchObject({ kind: 'available', version: '1.18.35', rawVersion: '1.18.35\n', executableSource: 'config' });
-  expect(OPENCODE_RUNTIME_CAPABILITIES.mcpToolsets).toBe(true);
+  const [adapter] = createBrains({ brainAllowlist: ['opencode'], brains: { opencode: { models, executable: fake } } });
+  expect((adapter as OpenCodeAdapter).driverDescriptor).toEqual(expect.objectContaining({ id: 'opencode', platforms: ['darwin', 'win32'], capabilities: OPENCODE_BRAIN_CAPABILITIES, versionPolicy: { minimumVersion: '1.19.5' } }));
+  expect(validateBrainDetectResult(await box.adapter.detect())).toMatchObject({ kind: 'available', version: '1.18.35', rawVersion: '1.18.35\n', executableSource: 'config' });
+  expect(OPENCODE_BRAIN_CAPABILITIES.mcpToolsets).toBe(true);
 });
 
 it.each([undefined, 'ses_opencode_fixture'])('applies OpenCode task options and never falls back from a task model (resume=%s)', async sessionRef => {
   const box = setup('1.19.5', { FAKE_ACP_EFFORT_MENU: '1', OPENAI_API_KEY: 'host-key' });
   const adapter = new OpenCodeAdapter({ models: [...models, 'fixture/task'], resolveBin: () => ({ command: fake, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] }, versionPolicy: { minimumVersion: '1.18.35' } });
+    brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] }, versionPolicy: { minimumVersion: '1.18.35' } });
   const session = await startPreparedOperation(adapter, { target: TASK_MODEL_TARGET, effort: 'high',
     instruction: 'opencode-limit-always', sessionRef }, { workspaceDir: box.cwd, env: box.env });
   sessions.push(session);
@@ -401,8 +401,8 @@ it.each([undefined, 'ses_opencode_fixture'])('applies OpenCode task options and 
 
 it('uses an explicit model without a configured list and keeps native model refusal typed', async () => {
   const box = setup('opencode v2.3.0', { FAKE_ACP_REFUSE_MODEL: 'fixture/task' });
-  const [adapter] = createRuntimes({ runtimeAllowlist: ['opencode'], runtimes: { opencode: { executable: fake,
-    runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } } } });
+  const [adapter] = createBrains({ brainAllowlist: ['opencode'], brains: { opencode: { executable: fake,
+    brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } } } });
   expect((adapter as OpenCodeAdapter).driverDescriptor.selectionModes).toEqual(['adapter-model']);
   await expect(startPreparedOperation(adapter as OpenCodeAdapter, { target: TASK_MODEL_TARGET, instruction: 'hello' }, { workspaceDir: box.cwd, env: box.env }))
     .rejects.toMatchObject({ phase: 'start', failure: { class: 'model_unavailable' } });
@@ -468,14 +468,14 @@ it('resolves a PATH executable, then the installer location, without configurati
 it('uses the exact npm command-shim entry and node through the owned-process invocation contract', () => {
   const shim = 'C:\\npm\\opencode.cmd';
   const node = 'C:\\npm\\node.exe';
-  expect(resolveRuntimeInvocation(shim, { platform: 'win32', env: {}, isFile: file => [shim, node].includes(file), isExecutable: () => false, readFile: () => npmNodeShim('node_modules\\@opencode\\cli\\bin\\opencode.js') })).toEqual({
+  expect(resolveBrainInvocation(shim, { platform: 'win32', env: {}, isFile: file => [shim, node].includes(file), isExecutable: () => false, readFile: () => npmNodeShim('node_modules\\@opencode\\cli\\bin\\opencode.js') })).toEqual({
     command: node, args: ['C:\\npm\\node_modules\\@opencode\\cli\\bin\\opencode.js'], executable: shim,
   });
 });
 
 it('retains the v1 appended-persona overlay and removes its private instruction file on disposal', async () => {
   const box = setup();
-  const raw = await runtime.session(
+  const raw = await brain.session(
     { kind: 'available', via: 'executable', command: fake, version: '1.18.35' },
     { cwd: box.cwd, env: box.env, appendSystemPrompt: 'required persona {env:UNCHANGED}' },
   );
@@ -498,20 +498,20 @@ it('refuses to start when the manifest changes the admitted model', async () => 
       manifest: { ...start.manifest, selection: { mode: 'adapter-model', modelId: models[1] } },
     }) } };
   });
-  await expect(box.start('hello')).rejects.toThrow('manifest with different runtime selection');
+  await expect(box.start('hello')).rejects.toThrow('manifest with different brain selection');
   expect(existsSync(box.log)).toBe(false);
 });
 
 it('reports native model refusal after claim as task.fail', async () => {
   const box = setup('opencode v2.3.0', { FAKE_ACP_REFUSE_MODEL: 'fixture/task' });
   const adapter = new OpenCodeAdapter({ resolveBin: () => ({ command: fake, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } });
+    brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } });
   const descriptor = adapter.driverDescriptor;
   vi.spyOn(adapter, 'driverDescriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
   const sent: Envelope[] = [];
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }),
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
-    adapters: [driverAdapterFromRuntime(adapter)!], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }),
+    adapters: [driverAdapterFromBrain(adapter)!], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }),
     agentSessionHandoffs: new AgentSessionHandoffStore(),
     deviceId: 'device-1', productId: 'opencode-test', storeDir: path.join(box.cwd, 'store'),
     send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
@@ -545,7 +545,7 @@ it('keeps the admitted native identity in task.complete and persisted terminal e
   const handoffs = new AgentSessionHandoffStore();
   const recorded = vi.spyOn(handoffs, 'recordTerminal');
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
-    adapters: [driverAdapterFromRuntime(box.adapter)!], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }), agentSessionHandoffs: handoffs,
+    adapters: [driverAdapterFromBrain(box.adapter)!], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }), agentSessionHandoffs: handoffs,
     deviceId: 'device-1', productId: 'opencode-test', storeDir: path.join(box.cwd, 'store'),
     send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     blobClient: { resolveInstruction: async () => { throw new Error('unused'); }, uploadArtifact: async () => { throw new Error('unused'); } },
@@ -603,13 +603,13 @@ it.each([
 it('classifies OpenCode process exits during start and a turn', async () => {
   const opening = setup('1.18.35', { FAKE_ACP_INITIALIZE: 'exit' });
   await expect(opening.start('hello')).rejects.toMatchObject({
-    phase: 'start', retry: 'retryable', failure: { class: 'runtime_exited' },
+    phase: 'start', retry: 'retryable', failure: { class: 'brain_exited' },
   });
   vi.unstubAllEnvs();
   const running = setup();
   const session = await running.start('exit');
   await expect(collect(session)).rejects.toMatchObject({
-    phase: 'run', retry: 'non-retryable', failure: { class: 'runtime_exited' },
+    phase: 'run', retry: 'non-retryable', failure: { class: 'brain_exited' },
   });
 });
 
@@ -627,7 +627,7 @@ it('normalizes startup failures to start while retaining native classification',
     const box = setup('1.18.35', env as Record<string, string>);
     const error = await box.start('hello').then(() => undefined, error => error);
     expect(error).toMatchObject({ phase: 'start', failure: { class: failure } });
-    expect(projectRuntimeBoundaryFailure(error, 'start')).toMatchObject({ contractViolation: false, failure: { class: failure } });
+    expect(projectBrainBoundaryFailure(error, 'start')).toMatchObject({ contractViolation: false, failure: { class: failure } });
   }
 });
 
@@ -645,7 +645,7 @@ it('reports a refused abort without sending native cancel', async () => {
     },
   }));
   const adapter = new OpenCodeAdapter({ models, interruptTimeoutMs: 1_000, resolveBin: () => ({ command: fake, source: 'env' }),
-    runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] }, versionPolicy: { minimumVersion: '1.18.35' } });
+    brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] }, versionPolicy: { minimumVersion: '1.18.35' } });
   const session = await startPreparedOperation(adapter, { target: OPENCODE_TARGET, instruction: 'hold' }, { workspaceDir: box.cwd, env: box.env });
   sessions.push(session);
   await vi.waitFor(() => expect(box.facts().some(fact => fact.kind === 'prompt')).toBe(true));
@@ -743,7 +743,7 @@ it('retains startup cleanup for retry when npm disposal fails before signalling'
     return {
       prompt: async () => { throw new Error('opening prompt failed'); },
       dispose: async () => {
-        if (blocked) throw new RuntimeDisposalFailure({ stage: 'signal', reason: 'injected signal failure' });
+        if (blocked) throw new BrainDisposalFailure({ stage: 'signal', reason: 'injected signal failure' });
         await raw.dispose();
       },
     };
@@ -751,12 +751,12 @@ it('retains startup cleanup for retry when npm disposal fails before signalling'
   try {
     const error = await startPreparedOperation(box.adapter, { target: OPENCODE_TARGET, instruction: 'hello' },
       { workspaceDir: box.cwd, env: box.env, scratch: { ...scratch, release } }).catch((reason: unknown) => reason);
-    expect(error).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    expect((error as RuntimeStartupDisposalFailure).cause).toMatchObject({ stage: 'signal' });
+    expect(error).toBeInstanceOf(BrainStartupDisposalFailure);
+    expect((error as BrainStartupDisposalFailure).cause).toMatchObject({ stage: 'signal' });
     expect(release).not.toHaveBeenCalled();
     await owned!.dispose();
     blocked = false;
-    await (error as RuntimeStartupDisposalFailure).retryDisposal();
+    await (error as BrainStartupDisposalFailure).retryDisposal();
     expect(release).toHaveBeenCalledTimes(1);
     expect(box.facts().some(fact => fact.kind === 'prompt')).toBe(false);
     expectProcessNotLive(box.facts().find(fact => fact.kind === 'start')!.pid);
@@ -796,7 +796,7 @@ it.each(['status', 'input', 'completion'] as const)('buffers ACP tool input unti
   const { AcpProjection } = await import('../adapters/acp-dialect');
   const { GrokProjection } = await import('../adapters/grok/projection');
   const { AgyProjection } = await import('../adapters/antigravity/projection');
-  for (const projection of [new AcpProjection('root', { runtime: 'opencode', trackOutput: true }), new GrokProjection('root'), new AgyProjection('root', new Map())]) {
+  for (const projection of [new AcpProjection('root', { brain: 'opencode', trackOutput: true }), new GrokProjection('root'), new AgyProjection('root', new Map())]) {
     const events: AgentEvent[] = [];
     const send = (update: Record<string, unknown>, derived: object[]) => projection.consume({ kind: 'frame', sessionId: 'root', agentPath: [], body: { native: { update }, events: derived } } as never, event => events.push(event as AgentEvent), () => {});
     send({ toolCallId: 'c', status: 'pending', rawInput: { cwd: '/repo' } }, [{ kind: 'tool_call_started', callId: 'c', tool: 'shell' }]);
@@ -851,7 +851,7 @@ it.each(['aborted', 'failed', 'completed'])('drains pending ACP calls once with 
   const { AcpProjection } = await import('../adapters/acp-dialect');
   const { GrokProjection } = await import('../adapters/grok/projection');
   const { AgyProjection } = await import('../adapters/antigravity/projection');
-  for (const projection of [new AcpProjection('root', { runtime: 'opencode', trackOutput: true }), new GrokProjection('root'), new AgyProjection('root', new Map())]) {
+  for (const projection of [new AcpProjection('root', { brain: 'opencode', trackOutput: true }), new GrokProjection('root'), new AgyProjection('root', new Map())]) {
     const events: AgentEvent[] = [];
     const emit = (event: AgentEvent | MessageDraftDelta) => { if (event.type !== 'message_draft_delta') events.push(event); };
     const send = (update: object, derived: object[]) => projection.consume({ kind: 'frame', sessionId: 'root', agentPath: [], body: { native: { update }, events: derived } } as never, emit,

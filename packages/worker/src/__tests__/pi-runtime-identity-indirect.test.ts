@@ -2,9 +2,9 @@ import { realpathSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '../adapters/pi/input-preparation';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '../adapters/pi/input-preparation';
 import { OFFICIAL_PI_PROVENANCE } from '../adapters/pi/official-pi-installation.mjs';
-import { preparedCompileRequest } from '../../../runtime/src/__tests__/fixtures/prepared-compile-snapshot';
+import { preparedCompileRequest } from '../../../brain/src/__tests__/fixtures/prepared-compile-snapshot';
 
 /**
  * Simulate a Host resolving an indirect Pi dependency to a newer release.
@@ -44,14 +44,14 @@ function installedTelemetryManifest(): string {
   }
 }
 
-describe('prepared runtime identity with newer indirect Pi packages installed', () => {
+describe('prepared brain identity with newer indirect Pi packages installed', () => {
   it('sees the newer indirect version in the installed tree', () => {
     const manifest = JSON.parse(readFileSync(installedTelemetryManifest(), 'utf8')) as { name: string; version: string };
     expect(manifest).toMatchObject({ name: '@earendil-works/pi-telemetry', version: NEWER_INDIRECT_VERSION });
   });
 
   it('resolves the pinned identity and compiles without reading the indirect versions', async () => {
-    const identity = resolvePinnedPiRuntimeIdentity();
+    const identity = resolvePinnedPiBrainIdentity();
     expect(identity).toMatchObject({
       packageName: OFFICIAL_PI_PROVENANCE.packageName,
       packageVersion: OFFICIAL_PI_PROVENANCE.packageVersion,

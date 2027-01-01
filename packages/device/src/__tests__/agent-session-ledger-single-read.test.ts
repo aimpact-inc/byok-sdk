@@ -10,7 +10,7 @@ async function fixture() {
   const store = new AgentSessionHandoffStore();
   const input = {
     agentRef: { agentId: 'agent', profileRevision: '1' }, taskId: 'reader',
-    sessionRef: 'session', runtimeId: 'test', home,
+    sessionRef: 'session', brainId: 'test', home,
     cwd: path.join(home, '.byok/runs/reader'), homeAccess: 'memory-reader' as const, leaseId: 'lease',
   };
   const first = await store.record(input);

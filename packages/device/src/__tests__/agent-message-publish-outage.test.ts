@@ -18,7 +18,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { openBarrier } from './fixtures/lifecycle-barrier';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
@@ -104,7 +104,7 @@ describe('one pending agent.message.publish per message during a route outage (#
   it('keeps one queued copy for the live task retry timer and still retries after the outage', async () => {
     const f = await openConnection();
     const storeDir = await temporary('byok-publish-outage-store-');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const sentPublishes: Envelope[] = [];

@@ -7,7 +7,7 @@ import { connectControlClient } from '../daemon/control-client';
 import { type Daemon } from '../daemon/create-daemon';
 import type { DaemonEvent } from '../daemon/observer';
 import { TaskRunner } from '../daemon/task-runner';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -46,7 +46,7 @@ describe('shutdown-complete fires even when TaskRunner.shutdownActiveTasks throw
 
   it('emits shutdown-complete despite shutdownActiveTasks rejecting, so a caller waiting on it is never left hanging', async () => {
     server = await TestServer.start();
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const storeDir = await tmpDir('byok-shutdown-hardening-store-');
     const built = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-shutdown-hardening', serverUrl: server.url, storeDir },

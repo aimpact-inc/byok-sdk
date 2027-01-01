@@ -40,7 +40,7 @@ import {
 
 /**
  * Each value is written `X as typeof X`. The assertion is type-only (no
- * runtime code). It makes declaration emit name each schema (`typeof X`)
+ * brain code). It makes declaration emit name each schema (`typeof X`)
  * instead of copying its full type, which keeps the published `.d.ts` small.
  * Every new entry follows this rule. Entries are grouped by direction.
  */

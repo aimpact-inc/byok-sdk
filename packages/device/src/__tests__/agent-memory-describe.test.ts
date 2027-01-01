@@ -13,11 +13,11 @@ import {
   preparedAgentMemoryModeWithinCeiling,
   preparedAgentMemoryTools,
   validatePreparedAgentMemoryObservation,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import {
   preparedAgentMemoryDescriptorDigest,
   preparedAgentMemoryExecutorFingerprints,
-} from '../../../runtime/src/agent-memory/prepared-capability.js';
+} from '../../../brain/src/agent-memory/prepared-capability.js';
 
 function descriptor(): unknown {
   return {
@@ -53,7 +53,7 @@ describe('prepared Agent-memory descriptor', () => {
     expect(preparedAgentMemoryModeWithinCeiling('read-write', 'read')).toBe(false);
 
     const first = preparedAgentMemoryDescriptorDigest(observation);
-    const fingerprints = preparedAgentMemoryExecutorFingerprints(observation, 'read-write', 'runtime-identity');
+    const fingerprints = preparedAgentMemoryExecutorFingerprints(observation, 'read-write', 'brain-identity');
     expect(first).toMatch(/^sha256:[a-f0-9]{64}$/u);
     expect(fingerprints).toHaveLength(2);
     expect(new Set(fingerprints).size).toBe(2);

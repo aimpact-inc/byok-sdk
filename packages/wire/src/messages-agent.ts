@@ -36,7 +36,7 @@ import {
   isWithinInlineByteLimit,
   MAX_INLINE_BYTES,
   NO_SEALED_MEMBER,
-  RuntimeIdSchema,
+  BrainIdSchema,
   ToolsetSelectionSchema,
 } from './messages-common.js';
 
@@ -204,7 +204,7 @@ export const AgentContentReadPayloadSchema = z
     actor: AgentContentActorSchema,
     agentRef: AgentRefSchema,
     sessionRef: EGRESS_SESSION_REF,
-    runtime: RuntimeIdSchema,
+    brain: BrainIdSchema,
     cwd: AGENT_CONTENT_CWD,
     policyRevision: AgentEgressPolicyRevisionSchema,
     target: AGENT_CONTENT_TARGET,
@@ -228,7 +228,7 @@ export const AgentContentReceiptPayloadSchema = z.discriminatedUnion('decision',
       actor: AgentContentActorSchema,
       agentRef: AgentRefSchema,
       sessionRef: EGRESS_SESSION_REF,
-      runtime: RuntimeIdSchema,
+      brain: BrainIdSchema,
       cwd: AGENT_CONTENT_CWD,
       policyRevision: AgentEgressPolicyRevisionSchema,
       target: AGENT_CONTENT_TARGET,
@@ -249,7 +249,7 @@ export const AgentContentReceiptPayloadSchema = z.discriminatedUnion('decision',
       actor: AgentContentActorSchema,
       agentRef: AgentRefSchema,
       sessionRef: EGRESS_SESSION_REF,
-      runtime: RuntimeIdSchema,
+      brain: BrainIdSchema,
       cwd: AGENT_CONTENT_CWD,
       policyRevision: AgentEgressPolicyRevisionSchema,
       target: AGENT_CONTENT_TARGET,
@@ -299,7 +299,7 @@ export type AgentHomeProjectionPayload = z.infer<typeof AgentHomeProjectionPaylo
  * Server -> daemon: a Host-approved Agent memory intent is waiting for this
  * device (capability `agent-memory-intent.v1`).
  *
- * No Host sends this and no device advertises the capability any more. Wire v9
+ * No Host sends this and no device advertises the capability any more. Wire v10
  * keeps the type, so a device acknowledges a notice that an older Host left in
  * its mailbox and reads the messages after it. `.strict()` and exactly two
  * fields: a mailbox row or journal line never holds memory content.
@@ -358,7 +358,7 @@ const InputPreparationBlobContextSchema = z
  * cleanly either: on long-poll it freezes the cursor, so the enqueue capability
  * gate is the compatibility boundary.
  *
- * What is deliberately NOT here (§17 B): `tools`, `toolExecutors`, runtime or
+ * What is deliberately NOT here (§17 B): `tools`, `toolExecutors`, brain or
  * compiler identity, `tenantId` and `deviceId`. The first three are local
  * observations; the last two come from the device's own authenticated record,
  * never from the payload — a sender that could name them could redirect a

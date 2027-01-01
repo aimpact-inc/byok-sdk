@@ -1,7 +1,7 @@
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import type { ProjectedSkill } from '@byok-sdk/runtime';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import type { ProjectedSkill } from '@byok-sdk/brain';
 
 const SKILL_ID_MAX_LENGTH = 128;
 const SKILL_ID_PATTERN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u;
@@ -13,8 +13,8 @@ const PLUGIN_MANIFEST = JSON.stringify({
   description: 'BYOK task-scoped Host skills',
 });
 
-function authorityFailure(reason: string, cause?: unknown): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason }, cause === undefined ? undefined : { cause });
+function authorityFailure(reason: string, cause?: unknown): BrainExecutionFailure {
+  return new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason }, cause === undefined ? undefined : { cause });
 }
 
 async function copyVerifiedSkillDirectory(sourceDir: string, targetDir: string): Promise<boolean> {

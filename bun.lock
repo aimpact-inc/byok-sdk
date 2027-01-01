@@ -27,7 +27,7 @@
         "@byok-sdk/host": "workspace:*",
         "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/store": "workspace:*",
         "@byok-sdk/wire": "workspace:*",
         "@byok-sdk/worker": "workspace:*",
@@ -54,7 +54,7 @@
       },
       "devDependencies": {
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/testkit": "workspace:*",
         "@byok-sdk/worker": "workspace:*",
         "@hono/node-server": "^2.1.3",
@@ -69,7 +69,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/worker": "workspace:*",
       },
       "devDependencies": {
@@ -92,7 +92,7 @@
         "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/market-data": "workspace:*",
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/store": "workspace:*",
         "@byok-sdk/watch-worker": "workspace:*",
         "@byok-sdk/wire": "workspace:*",
@@ -118,7 +118,7 @@
         "@byok-sdk/host": "workspace:*",
         "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/store": "workspace:*",
         "@byok-sdk/wire": "workspace:*",
         "@byok-sdk/worker": "workspace:*",
@@ -141,7 +141,7 @@
         "@byok-sdk/device": "workspace:*",
         "@byok-sdk/host": "workspace:*",
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/worker": "workspace:*",
       },
       "devDependencies": {
@@ -202,7 +202,7 @@
         "@byok-sdk/host": "workspace:*",
         "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/store": "workspace:*",
         "@byok-sdk/wire": "workspace:*",
         "@byok-sdk/worker": "workspace:*",
@@ -235,7 +235,7 @@
       "dependencies": {
         "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/store": "workspace:*",
         "@byok-sdk/wire": "workspace:*",
         "@modelcontextprotocol/client": "2.4.0",
@@ -292,7 +292,7 @@
       "devDependencies": {
         "@botiverse/oar": "0.159.1",
         "@byok-sdk/device": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/worker": "workspace:*",
       },
       "optionalDependencies": {
@@ -305,8 +305,8 @@
         "@byok-sdk/cli",
       ],
     },
-    "packages/runtime": {
-      "name": "@byok-sdk/runtime",
+    "packages/brain": {
+      "name": "@byok-sdk/brain",
       "version": "0.57.1",
       "dependencies": {
         "@byok-sdk/kernel": "workspace:*",
@@ -370,7 +370,7 @@
         "zod": "^4.6.6",
       },
       "devDependencies": {
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@byok-sdk/store": "workspace:*",
         "@hpke/core": "1.10.0",
         "byok-protocol-previous": "https://registry.npmjs.org/@byok-sdk/protocol/-/protocol-0.48.0.tgz",
@@ -384,7 +384,7 @@
         "@botiverse/oar": "0.159.1",
         "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/brain": "workspace:*",
         "@earendil-works/chord": "1.9.1",
         "@earendil-works/pi-agent-core": "1.9.1",
         "@earendil-works/pi-ai": "1.9.1",
@@ -519,7 +519,7 @@
 
     "@byok-sdk/platform": ["@byok-sdk/platform@workspace:packages/platform"],
 
-    "@byok-sdk/runtime": ["@byok-sdk/runtime@workspace:packages/runtime"],
+    "@byok-sdk/brain": ["@byok-sdk/brain@workspace:packages/brain"],
 
     "@byok-sdk/store": ["@byok-sdk/store@workspace:packages/store"],
 

@@ -76,7 +76,7 @@ export default defineConfig([
       name: 'inline-workspace-source',
       setup(build) {
         const packagesRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-        build.onResolve({ filter: /^@byok-sdk\/(kernel|platform|runtime)(\/internal)?$/ }, args => {
+        build.onResolve({ filter: /^@byok-sdk\/(kernel|platform|brain)(\/internal)?$/ }, args => {
           const [pkg, entry = 'index'] = args.path.slice('@byok-sdk/'.length).split('/');
           return { path: path.join(packagesRoot, pkg, 'src', `${entry}.ts`) };
         });

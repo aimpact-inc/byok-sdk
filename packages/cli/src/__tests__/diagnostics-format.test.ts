@@ -5,8 +5,8 @@ import {
   formatApprovalsListLines,
   formatDaemonEventLine,
   formatLiveStatusLines,
-  formatRuntimeEnvironmentLines,
-  formatRuntimeLines,
+  formatBrainEnvironmentLines,
+  formatBrainLines,
   formatRunWithoutAsking,
   formatStatusLines,
   formatTaskLine,
@@ -16,7 +16,7 @@ import {
 } from '../diagnostics/format';
 import type { PendingApproval } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { BrainObservation } from '@byok-sdk/brain';
 
 // eslint-disable-next-line no-control-regex
 const ANSI_ESCAPE_RE = /\x1b\[/;
@@ -78,9 +78,9 @@ describe('diagnostics/format: formatDaemonEventLine', () => {
   });
   it('renders each DaemonEvent kind on one plain line prefixed with its timestamp', () => {
     const cases: DaemonEvent[] = [
-      { kind: 'offered', ts: 'T', taskId: 't1', runtime: 'pi' },
+      { kind: 'offered', ts: 'T', taskId: 't1', brain: 'pi' },
       { kind: 'claimed', ts: 'T', taskId: 't1' },
-      { kind: 'claimed', ts: 'T', taskId: 't1', claimedRuntime: 'pi' },
+      { kind: 'claimed', ts: 'T', taskId: 't1', claimedBrain: 'pi' },
       { kind: 'started', ts: 'T', taskId: 't1' },
       { kind: 'progress', ts: 'T', taskId: 't1', event: { type: 'turn_end' } },
       { kind: 'artifact', ts: 'T', taskId: 't1', name: 'out.txt', contentType: 'text/plain' },
@@ -94,16 +94,16 @@ describe('diagnostics/format: formatDaemonEventLine', () => {
       { kind: 'lifecycle', ts: 'T', lifecycle: { phase: 'running', connection: 'open' } },
       { kind: 'paired', ts: 'T', deviceId: 'dev-1' },
       { kind: 'unpaired', ts: 'T' },
-      { kind: 'runtimes-detected', ts: 'T', runtimes: ['pi', 'claude'].map(id => ({ id, present: true, outcome: 'available' as const, steer: true, resume: true })) },
+      { kind: 'brains-detected', ts: 'T', brains: ['pi', 'claude'].map(id => ({ id, present: true, outcome: 'available' as const, steer: true, resume: true })) },
       { kind: 'shutdown-complete', ts: 'T', reason: 'operator' },
       { kind: 'shutdown-complete', ts: 'T', reason: 'operator', undeliveredOutboxCount: 0 },
       { kind: 'shutdown-complete', ts: 'T', reason: 'operator', undeliveredOutboxCount: 2 },
     ];
 
     expect(cases.map((event) => formatDaemonEventLine(event))).toEqual([
-      '[T] offered taskId="t1" runtime=pi',
+      '[T] offered taskId="t1" brain=pi',
       '[T] claimed taskId="t1"',
-      '[T] claimed taskId="t1" claimedRuntime=pi',
+      '[T] claimed taskId="t1" claimedBrain=pi',
       '[T] started taskId="t1"',
       '[T] progress taskId="t1" turn_end',
       '[T] artifact taskId="t1" name=out.txt contentType=text/plain',
@@ -117,7 +117,7 @@ describe('diagnostics/format: formatDaemonEventLine', () => {
       '[T] lifecycle phase=running connection=open',
       '[T] paired deviceId=dev-1',
       '[T] unpaired',
-      '[T] runtimes-detected ids=pi,claude',
+      '[T] brains-detected ids=pi,claude',
       '[T] shutdown-complete reason="operator"',
       '[T] shutdown-complete reason="operator" undeliveredOutboxCount=0',
       '[T] shutdown-complete reason="operator" undeliveredOutboxCount=2',
@@ -126,7 +126,7 @@ describe('diagnostics/format: formatDaemonEventLine', () => {
 
   it('never emits ANSI escape sequences (plain/headless-safe by construction)', () => {
     const events: DaemonEvent[] = [
-      { kind: 'offered', ts: 'T', taskId: 't1', runtime: 'pi' },
+      { kind: 'offered', ts: 'T', taskId: 't1', brain: 'pi' },
       { kind: 'progress', ts: 'T', taskId: 't1', event: { type: 'progress', text: 'hi' } },
       { kind: 'lifecycle', ts: 'T', lifecycle: { phase: 'stopped' } },
     ];
@@ -141,14 +141,14 @@ describe('diagnostics/format: formatTaskLine / formatTaskListLines', () => {
     const task: DaemonTaskInfo = {
       taskId: 't1',
       state: 'Complete',
-      runtime: 'pi',
-      claimedRuntime: 'claude',
+      brain: 'pi',
+      claimedBrain: 'claude',
       summary: 'all done',
       sessionRef: 'sess-1',
       declined: true,
       updatedAt: 'T',
     };
-    expect(formatTaskLine(task)).toBe('"t1" Complete runtime=pi claimedRuntime=claude updatedAt=T sessionRef=sess-1 declined=true summary="all done"');
+    expect(formatTaskLine(task)).toBe('"t1" Complete brain=pi claimedBrain=claude updatedAt=T sessionRef=sess-1 declined=true summary="all done"');
   });
 
   it('renders a minimal task with no optional fields', () => {
@@ -176,34 +176,34 @@ describe('diagnostics/format: formatTaskLine / formatTaskListLines', () => {
 
 });
 
-describe('diagnostics/format: formatRuntimeLines', () => {
-  it('shows a placeholder for an empty runtime list', () => {
-    expect(formatRuntimeLines([])).toEqual(['(no runtimes configured — check runtimeAllowlist)']);
+describe('diagnostics/format: formatBrainLines', () => {
+  it('shows a placeholder for an empty brain list', () => {
+    expect(formatBrainLines([])).toEqual(['(no brains configured — check brainAllowlist)']);
   });
 
-  it('renders an absent runtime minimally', () => {
-    const runtimes: RuntimeObservation[] = [{ id: 'claude', present: false, outcome: 'not-found', steer: true, resume: true }];
-    expect(formatRuntimeLines(runtimes)).toEqual(['claude: not-found']);
+  it('renders an absent brain minimally', () => {
+    const brains: BrainObservation[] = [{ id: 'claude', present: false, outcome: 'not-found', steer: true, resume: true }];
+    expect(formatBrainLines(brains)).toEqual(['claude: not-found']);
   });
 
-  it('renders a present runtime with full detail', () => {
-    const runtimes: RuntimeObservation[] = [
+  it('renders a present brain with full detail', () => {
+    const brains: BrainObservation[] = [
       { id: 'pi', present: true, outcome: 'available', version: '1.2.3', authPresent: true, steer: true, resume: true },
     ];
-    expect(formatRuntimeLines(runtimes)).toEqual([
+    expect(formatBrainLines(brains)).toEqual([
       'pi: present version=1.2.3 authPresent=true capabilities=steer,resume',
     ]);
   });
 
   it('renders a below-minimum refusal with required upgrade advice and a Host block verdict', () => {
-    const runtimes: RuntimeObservation[] = [
+    const brains: BrainObservation[] = [
       {
         id: 'codex',
         present: false,
         outcome: 'refused',
         reason: 'version_unsupported',
         unsupportedVersion: { installedVersion: '0.161.0', requiredVersion: '0.175.0' },
-        upgrade: { state: 'required', installedVersion: '0.161.0', minimumVersion: '0.175.0', command: 'byok-agent runtime upgrade codex' },
+        upgrade: { state: 'required', installedVersion: '0.161.0', minimumVersion: '0.175.0', command: 'byok-agent brain upgrade codex' },
         steer: true,
         resume: true,
       },
@@ -217,15 +217,15 @@ describe('diagnostics/format: formatRuntimeLines', () => {
         resume: true,
       },
     ];
-    expect(formatRuntimeLines(runtimes)).toEqual([
-      'codex: refused:version_unsupported installedVersion=0.161.0 requiredVersion=0.175.0 upgrade=required minimum=0.175.0 action="byok-agent runtime upgrade codex"',
+    expect(formatBrainLines(brains)).toEqual([
+      'codex: refused:version_unsupported installedVersion=0.161.0 requiredVersion=0.175.0 upgrade=required minimum=0.175.0 action="byok-agent brain upgrade codex"',
       'claude: present version=2.1.340 versionVerdict=block blockedBy=device-version-policy(matched=2.1.340,minimum=2.1.336) capabilities=steer,resume',
     ]);
   });
 
   it('renders (none) for capabilities when they are empty', () => {
-    const runtimes: RuntimeObservation[] = [{ id: 'codex', present: true, outcome: 'available', steer: false, resume: false }];
-    expect(formatRuntimeLines(runtimes)).toEqual(['codex: present capabilities=(none)']);
+    const brains: BrainObservation[] = [{ id: 'codex', present: true, outcome: 'available', steer: false, resume: false }];
+    expect(formatBrainLines(brains)).toEqual(['codex: present capabilities=(none)']);
   });
 });
 
@@ -236,7 +236,7 @@ describe('diagnostics/format: formatStatusLines', () => {
       productId: 'acme-product',
       localAgentRelease: { version: '1.2.3', buildId: 'build-a' },
       paired: false,
-      runtimes: [],
+      brains: [],
       taskCounts: { total: 0, Offered: 0, Claimed: 0, Running: 0, AwaitApproval: 0, Complete: 0, Failed: 0, Cancelled: 0 },
       auditLogPath: '/store/audit.jsonl',
       auditLogRecordCount: 0,
@@ -300,17 +300,17 @@ describe('diagnostics/format: formatStatusLines', () => {
     expect(otherMajor.find((l) => l.startsWith('lifecycle-remedy: '))).toMatch(/HTTP 400.*wire protocol major/);
   });
 
-  it('summarizes runtimes as presence and failure outcomes', () => {
+  it('summarizes brains as presence and failure outcomes', () => {
     const lines = formatStatusLines(
       baseView({
-        runtimesDetectedAt: 'T',
-        runtimes: [
+        brainsDetectedAt: 'T',
+        brains: [
           { id: 'pi', present: true, outcome: 'available', steer: true, resume: true },
           { id: 'claude', present: false, outcome: 'not-found', steer: true, resume: true },
         ],
       }),
     );
-    expect(lines).toContain('runtimes: last-known pi=available claude=not-found at=T');
+    expect(lines).toContain('brains: last-known pi=available claude=not-found at=T');
   });
 
   it('renders full task counts', () => {
@@ -336,7 +336,7 @@ describe('diagnostics/format: formatStatusLines', () => {
         paired: true,
         deviceId: 'dev-1',
         lifecycle: { lifecycle: { phase: 'running', connection: 'open' }, ts: 'T' },
-        runtimes: [{ id: 'pi', present: true, outcome: 'available', version: '1.0', authPresent: true, steer: true, resume: true }],
+        brains: [{ id: 'pi', present: true, outcome: 'available', version: '1.0', authPresent: true, steer: true, resume: true }],
       }),
     );
     for (const line of lines) expect(line).not.toMatch(ANSI_ESCAPE_RE);
@@ -353,7 +353,7 @@ describe('diagnostics/format: formatLiveStatusLines', () => {
       paired: true,
       lifecycle: { phase: 'running', connection: 'open' },
       activeTasks: [],
-      runtimes: [{ id: 'pi', present: true, outcome: 'available', steer: true, resume: true }],
+      brains: [{ id: 'pi', present: true, outcome: 'available', steer: true, resume: true }],
       environment: { source: 'inherited' },
       queueWatermarks: [],
       approvals: [],
@@ -378,11 +378,11 @@ describe('diagnostics/format: formatLiveStatusLines', () => {
     expect(lines).toContain('live-storage-class: terminal-evidence bytes=5 entries=1 protected=false measured=true truncated=true');
   });
 
-  it('renders pid/uptime/lifecycle, paired+deviceId, and runtimes on their own lines', () => {
-    const lines = formatLiveStatusLines(baseLive({ deviceId: 'dev-1', runtimes: ['pi', 'claude'].map(id => ({ id, present: true, outcome: 'available' as const, steer: true, resume: true })) }));
+  it('renders pid/uptime/lifecycle, paired+deviceId, and brains on their own lines', () => {
+    const lines = formatLiveStatusLines(baseLive({ deviceId: 'dev-1', brains: ['pi', 'claude'].map(id => ({ id, present: true, outcome: 'available' as const, steer: true, resume: true })) }));
     expect(lines).toContain('live: pid=123 uptimeMs=4567 phase=running connection=open');
     expect(lines).toContain('live-paired: yes deviceId=dev-1');
-    expect(lines).toContain('live-runtimes: pi=available claude=available');
+    expect(lines).toContain('live-brains: pi=available claude=available');
     expect(lines).toContain('live-local-agent-release: 1.1.0 buildId=live-build');
   });
 
@@ -619,7 +619,7 @@ describe('diagnostics/format: live view and environment', () => {
       productId: 'acme',
       paired: true,
       deviceId: 'dev-1',
-      runtimes: [],
+      brains: [],
       taskCounts: { total: 0, Offered: 0, Claimed: 0, Running: 0, AwaitApproval: 0, Complete: 0, Failed: 0, Cancelled: 0 },
       auditLogPath: '/x/audit.jsonl',
       auditLogRecordCount: 0,
@@ -635,15 +635,15 @@ describe('diagnostics/format: live view and environment', () => {
     expect(formatStatusLines({ ...view, environment: { ts: at, status: { source: 'inherited' } } })).toContain(`environment: inherited at=${at}`);
   });
 
-  it('prints one line per runtime environment lane after the removed names', () => {
-    expect(formatRuntimeEnvironmentLines({ status: 'known', runtimes: [{
-      runtimeId: 'pi', status: 'built', names: [{ name: 'PI_OFFLINE', source: 'pass' }], removed: [],
+  it('prints one line per brain environment lane after the removed names', () => {
+    expect(formatBrainEnvironmentLines({ status: 'known', brains: [{
+      brainId: 'pi', status: 'built', names: [{ name: 'PI_OFFLINE', source: 'pass' }], removed: [],
       lanes: [{ lane: 'pi-prepared', narrowedBy: 'sdk', removed: ['PI_OFFLINE', 'TERM'] }, { lane: 'pi-keys-profile', narrowedBy: 'keys-launcher' }],
     }] })).toEqual([
-      'runtime-environment pi: 1 names, 0 removed',
+      'brain-environment pi: 1 names, 0 removed',
       '  PI_OFFLINE (pass)',
       '  lane pi-prepared removes PI_OFFLINE, TERM',
-      '  lane pi-keys-profile: the keys launcher passes only its fixed names; runtimeEnvironment.pass names do not reach Pi',
+      '  lane pi-keys-profile: the keys launcher passes only its fixed names; brainEnvironment.pass names do not reach Pi',
     ]);
   });
 

@@ -10,7 +10,7 @@ import {
   piApiOf,
   piCompatIssues,
   piSupportedThinkingLevels,
-} from '@byok-sdk/runtime/provider-profile';
+} from '@byok-sdk/brain/provider-profile';
 import { PI_MODEL_CATALOG } from './pi-model-catalog.generated.ts';
 
 export { PI_MODEL_CATALOG_PI_AI_VERSION } from './pi-model-catalog.generated.ts';

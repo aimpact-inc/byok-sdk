@@ -1,7 +1,7 @@
 import type { AgentEvent } from '@byok-sdk/wire';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import type { SessionEvidence } from '@byok-sdk/runtime';
-import type { RuntimeAdapterDescriptor, DriverSession as Session } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import type { SessionEvidence } from '@byok-sdk/brain';
+import type { BrainAdapterDescriptor, DriverSession as Session } from '@byok-sdk/brain/internal';
 
 /**
  * The optional `Session` members that the adapter descriptor declares, bound
@@ -26,14 +26,14 @@ export interface DeclaredSessionMembers {
  * `progressMessageBoundary: 'session'` and the session has no
  * `progressStartsMessage()`; the caller still owns and closes the session.
  */
-export function bindDeclaredSessionMembers(descriptor: RuntimeAdapterDescriptor, session: Session): DeclaredSessionMembers {
+export function bindDeclaredSessionMembers(descriptor: BrainAdapterDescriptor, session: Session): DeclaredSessionMembers {
   let progressStartsMessage: DeclaredSessionMembers['progressStartsMessage'];
   if (descriptor.progressMessageBoundary === 'session') {
     if (typeof session.progressStartsMessage !== 'function') {
-      throw new RuntimeExecutionFailure({
+      throw new BrainExecutionFailure({
         phase: 'start',
         retry: 'non-retryable',
-        reason: `runtime_session_incomplete: runtime "${descriptor.id}" declares progressMessageBoundary "session" but its Session has no progressStartsMessage()`,
+        reason: `brain_session_incomplete: brain "${descriptor.id}" declares progressMessageBoundary "session" but its Session has no progressStartsMessage()`,
       });
     }
     progressStartsMessage = session.progressStartsMessage.bind(session);

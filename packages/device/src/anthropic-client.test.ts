@@ -6,7 +6,7 @@ import {
 } from './anthropic-client';
 import type { ModelProviderClientOptions } from './openai-client';
 import type { ProviderFetch } from './http';
-import type { ModelProviderProfileInput } from '../../runtime/src/provider-profile.js';
+import type { ModelProviderProfileInput } from '../../brain/src/provider-profile.js';
 
 const CANARY = 'sk-ant-canary-0001';
 

@@ -17,10 +17,10 @@ const workerDir = path.resolve(scriptDir, '..');
 const deviceDistIndex = path.join(workerDir, '..', 'device', 'dist', 'index.js');
 const serverDistIndex = path.join(workerDir, '..', 'host', 'dist', 'node.js');
 const fixtureDir = path.join(workerDir, 'src', '__tests__', 'fixtures');
-const runtimes = ['claude', 'codex', 'pi'];
+const brains = ['claude', 'codex', 'pi'];
 // The AGY fixture is executable on POSIX. Windows cannot execFile its .mjs.
 const runsAgy = process.platform !== 'win32';
-const allowedRuntimes = runsAgy ? [...runtimes, 'agy'] : runtimes;
+const allowedBrains = runsAgy ? [...brains, 'agy'] : brains;
 const piProfile = Object.freeze({ profileRef: 'smoke', profileRevision: '1', profileHash: `sha256:${'a'.repeat(64)}`,
   requiredCapabilities: [] });
 const smokeTarget = (harnessId) => ({ lane: 'harness', harnessId, selection: harnessId === 'pi'
@@ -175,28 +175,28 @@ function rawExecFileCode(command) {
 async function smokeNpmShimDetection({ ClaudeAdapter, CodexAdapter }, shimBin, hostPath) {
   const adapters = { claude: ClaudeAdapter, codex: CodexAdapter };
   const overrides = { claude: 'BYOK_CLAUDE_BIN', codex: 'BYOK_CODEX_BIN' };
-  const shimFile = (runtime) => path.join(shimBin, process.platform === 'win32' ? `${runtime}.cmd` : runtime);
+  const shimFile = (brain) => path.join(shimBin, process.platform === 'win32' ? `${brain}.cmd` : brain);
   // The shim directory joins the live PATH below, so detection reads PATH through the public policy.
-  const runtimeEnvironment = { pass: ['PATH'] };
+  const brainEnvironment = { pass: ['PATH'] };
   const failures = [];
-  for (const runtime of ['claude', 'codex']) {
+  for (const brain of ['claude', 'codex']) {
     process.env.PATH = `${shimBin}${path.delimiter}${hostPath}`;
     if (process.platform === 'win32') {
-      console.log(`npm shim ${runtime}: raw execFile by name -> ${rawExecFileCode(runtime)}; by .cmd path -> ${rawExecFileCode(shimFile(runtime))}`);
+      console.log(`npm shim ${brain}: raw execFile by name -> ${rawExecFileCode(brain)}; by .cmd path -> ${rawExecFileCode(shimFile(brain))}`);
     }
-    const viaPath = await new adapters[runtime]({ runtimeEnvironment }).detect();
+    const viaPath = await new adapters[brain]({ brainEnvironment }).detect();
     if (viaPath.kind !== 'available' || viaPath.version !== npmShimVersion) {
-      failures.push(`${runtime} npm shim on PATH: ${JSON.stringify(viaPath)}`);
+      failures.push(`${brain} npm shim on PATH: ${JSON.stringify(viaPath)}`);
     }
     process.env.PATH = hostPath;
-    process.env[overrides[runtime]] = shimFile(runtime);
+    process.env[overrides[brain]] = shimFile(brain);
     try {
-      const viaOverride = await new adapters[runtime]({ runtimeEnvironment }).detect();
+      const viaOverride = await new adapters[brain]({ brainEnvironment }).detect();
       if (viaOverride.kind !== 'available' || viaOverride.version !== npmShimVersion) {
-        failures.push(`${runtime} npm shim as ${overrides[runtime]}: ${JSON.stringify(viaOverride)}`);
+        failures.push(`${brain} npm shim as ${overrides[brain]}: ${JSON.stringify(viaOverride)}`);
       }
     } finally {
-      delete process.env[overrides[runtime]];
+      delete process.env[overrides[brain]];
     }
   }
   process.env.PATH = hostPath;
@@ -217,12 +217,12 @@ const suppliedHome = process.env.BYOK_SMOKE_HOME;
 try {
   await assertFile(deviceDistIndex, '@byok-sdk/device dist');
   await assertFile(serverDistIndex, '@byok-sdk/host/node dist');
-  for (const runtime of runtimes) {
-    await assertFile(path.join(fixtureDir, `fake-${runtime}.mjs`), `${runtime} fixture`);
+  for (const brain of brains) {
+    await assertFile(path.join(fixtureDir, `fake-${brain}.mjs`), `${brain} fixture`);
   }
 
   workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-adapter-task-smoke-'));
-  // Audit evidence may live under a long CI workspace path. Runtime sockets
+  // Audit evidence may live under a long CI workspace path. Brain sockets
   // need a separate, short, private root even when TMPDIR points at that path.
   scratchRoot = await fs.realpath(await fs.mkdtemp(path.join(
     process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-sm-',
@@ -242,15 +242,15 @@ try {
   // The task loop runs Claude and Codex through npm shims on every OS. Each bin
   // entry imports the fake CLI, so detection and launch both use the adapter's
   // own command resolution, with no spawnFn and no stand-in detect.
-  const runtimeShimBin = await installNpmPackage(workDir, 'byok-npm-runtime-fixture', Object.fromEntries(
-    ['claude', 'codex'].map((runtime) => [`${runtime}.mjs`,
-      `#!/usr/bin/env node\nawait import(${JSON.stringify(pathToFileURL(path.join(fixtureDir, `fake-${runtime}.mjs`)).href)});\n`]),
+  const brainShimBin = await installNpmPackage(workDir, 'byok-npm-brain-fixture', Object.fromEntries(
+    ['claude', 'codex'].map((brain) => [`${brain}.mjs`,
+      `#!/usr/bin/env node\nawait import(${JSON.stringify(pathToFileURL(path.join(fixtureDir, `fake-${brain}.mjs`)).href)});\n`]),
   ), { claude: 'claude.mjs', codex: 'codex.mjs' });
-  const runtimeShim = (runtime) => path.join(runtimeShimBin, process.platform === 'win32' ? `${runtime}.cmd` : runtime);
-  console.log(`claude and codex task runs use npm shims: ${runtimeShim('claude')}, ${runtimeShim('codex')}`);
+  const brainShim = (brain) => path.join(brainShimBin, process.platform === 'win32' ? `${brain}.cmd` : brain);
+  console.log(`claude and codex task runs use npm shims: ${brainShim('claude')}, ${brainShim('codex')}`);
 
   // Do not let a developer's ambient credential/config variables reach a fake
-  // runtime. Keep only the platform values needed to execute Node and create
+  // brain. Keep only the platform values needed to execute Node and create
   // the isolated temp files; the daemon's environment allowlist is exercised on
   // top of this already-synthetic ambient environment.
   const hostPath = process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin';
@@ -286,7 +286,7 @@ try {
     `synthetic home authority escaped isolation: ${os.homedir()}`,
   );
 
-  const [{ openEmbeddedHost }, { runConclusion }, { serve }, { createDaemonWithAdapters, driverAdapterFromRuntime },
+  const [{ openEmbeddedHost }, { runConclusion }, { serve }, { createDaemonWithAdapters, driverAdapterFromBrain },
     { ClaudeAdapter }, { CodexAdapter }, { PiAdapter }, { AgyAdapter }] = await Promise.all([
     import(pathToFileURL(serverDistIndex).href),
     import('@byok-sdk/kernel'),
@@ -310,7 +310,7 @@ try {
   const serverUrl = `http://127.0.0.1:${listening.port}`;
   console.log(`real @byok-sdk/host/node listening at ${serverUrl}`);
 
-  const fake = (runtime) => path.join(fixtureDir, `fake-${runtime}.mjs`);
+  const fake = (brain) => path.join(fixtureDir, `fake-${brain}.mjs`);
   const spawnFixture = (command, args, options) =>
     process.platform === 'win32'
       ? spawn(process.execPath, [command, ...args], options)
@@ -322,20 +322,20 @@ try {
           descriptor: adapter.driverDescriptor,
           detect: async () => ({ kind: 'available', version: 'fixture' }),
           prepare: (input) => adapter.prepare(input),
-          runtimeEnvironment: () => adapter.runtimeEnvironment(),
+          brainEnvironment: () => adapter.brainEnvironment(),
         }
       : adapter;
   let piSpawnCount = 0;
   // Each fake reads its lifecycle variables, set on the live environment below, from its child environment.
-  const fakeEnvironment = (runtime) => ({ pass: ['PATH', `FAKE_${runtime.toUpperCase()}_*`] });
+  const fakeEnvironment = (brain) => ({ pass: ['PATH', `FAKE_${brain.toUpperCase()}_*`] });
   const agyLog = path.join(workDir, 'agy.jsonl');
   const agyModel = 'gemini-3-pro-preview';
   Object.assign(process.env, { FAKE_ACP_VERSION: '1.6.1', FAKE_ACP_LOG: agyLog, FAKE_ACP_MODEL_CATALOG: agyModel });
   const adapters = [
-    new ClaudeAdapter({ runtimeEnvironment: fakeEnvironment('claude'), resolveBin: () => ({ command: runtimeShim('claude'), source: 'path' }) }),
-    new CodexAdapter({ runtimeEnvironment: fakeEnvironment('codex'), resolveBin: () => ({ command: runtimeShim('codex'), source: 'path' }) }),
+    new ClaudeAdapter({ brainEnvironment: fakeEnvironment('claude'), resolveBin: () => ({ command: brainShim('claude'), source: 'path' }) }),
+    new CodexAdapter({ brainEnvironment: fakeEnvironment('codex'), resolveBin: () => ({ command: brainShim('codex'), source: 'path' }) }),
     lifecycleAdapter(new PiAdapter({
-      runtimeEnvironment: fakeEnvironment('pi'),
+      brainEnvironment: fakeEnvironment('pi'),
       resolveBin: () => ({ command: fake('pi'), source: 'path' }),
       byokLauncher: { command: fake('pi'), profileDbPath: path.join(workDir, 'pi-profiles.sqlite'), sessionDir: path.join(workDir, 'pi-sessions') },
       validateProviderProfileBinding: async (binding) => assertNode.deepEqual(binding, piProfile),
@@ -349,7 +349,7 @@ try {
     ...(runsAgy ? [new AgyAdapter({
       home: path.join(workDir, 'agy-home'),
       resolveKey: async () => AGY_AUDIT_KEY,
-      runtimeEnvironment: { pass: ['PATH', 'FAKE_ACP_*'] },
+      brainEnvironment: { pass: ['PATH', 'FAKE_ACP_*'] },
       resolveBin: () => ({ command: path.join(fixtureDir, 'fake-acp-agent.mjs'), source: 'path' }),
     })] : []),
   ];
@@ -364,15 +364,15 @@ try {
       serverUrl,
       storeDir,
       storage: { scratchRoot },
-      runtimeAllowlist: allowedRuntimes,
-      runtimePreference: runtimes,
+      brainAllowlist: allowedBrains,
+      brainPreference: brains,
       // agy runs only with this consent.
       runWithoutAsking: runsAgy,
       shutdownGraceMs: 2_000,
       agentHome: { hostStorageRoot: path.join(workDir, 'agent-home') },
       agentEgress: {},
     },
-    adapters.map((adapter) => (typeof adapter.descriptor === 'function' ? driverAdapterFromRuntime(adapter) : adapter)),
+    adapters.map((adapter) => (typeof adapter.descriptor === 'function' ? driverAdapterFromBrain(adapter) : adapter)),
     {
       deviceCredentials: new InMemoryDeviceCredentialBackend(),
       backoff: { baseMs: 10, maxMs: 100, factor: 1.5 },
@@ -437,15 +437,15 @@ try {
   assert(piSpawnCount === preAdmissionPiSpawns, 'a missing model spawned Pi');
   console.log('PASS pi: Host refused a missing model before it stored or spawned anything');
 
-  for (const runtime of runtimes) {
+  for (const brain of brains) {
     const handle = await withTimeout(
-      submit(`adapter-smoke-${runtime}`, { instruction: `adapter task smoke: ${runtime}`, target: smokeTarget(runtime) }),
-      `${runtime} submit`,
+      submit(`adapter-smoke-${brain}`, { instruction: `adapter task smoke: ${brain}`, target: smokeTarget(brain) }),
+      `${brain} submit`,
     );
-    const conclusion = await conclusionOf(handle.run, `${runtime} task lifecycle`);
+    const conclusion = await conclusionOf(handle.run, `${brain} task lifecycle`);
     await waitFor(
       () => localEvents.some((event) => event.taskId === handle.taskId && event.kind === 'completed'),
-      `${runtime} Host terminal settlement`,
+      `${brain} Host terminal settlement`,
     );
     const { phase } = await host.runs.attempt(host.tenant, handle.taskId);
     const claimedExecutor = phase.settlement?.executor;
@@ -456,24 +456,24 @@ try {
       .filter((event) => event.taskId === handle.taskId)
       .map((event) => event.kind);
 
-    assert(conclusion.kind === 'completed', `${runtime} run was not completed: ${JSON.stringify(conclusion)}`);
-    assert(claimedExecutor === runtime, `${runtime} Host executor mismatch: ${JSON.stringify(phase)}`);
-    assert(localTask?.state === 'Complete', `${runtime} local observer task was not Complete: ${JSON.stringify(localTask)}`);
-    assert(localClaim?.claimedRuntime === runtime, `${runtime} local claimed event runtime mismatch: ${JSON.stringify(localClaim)}`);
-    assert(localTask?.claimedRuntime === runtime, `${runtime} local observer claimedRuntime mismatch: ${JSON.stringify(localTask)}`);
+    assert(conclusion.kind === 'completed', `${brain} run was not completed: ${JSON.stringify(conclusion)}`);
+    assert(claimedExecutor === brain, `${brain} Host executor mismatch: ${JSON.stringify(phase)}`);
+    assert(localTask?.state === 'Complete', `${brain} local observer task was not Complete: ${JSON.stringify(localTask)}`);
+    assert(localClaim?.claimedBrain === brain, `${brain} local claimed event brain mismatch: ${JSON.stringify(localClaim)}`);
+    assert(localTask?.claimedBrain === brain, `${brain} local observer claimedBrain mismatch: ${JSON.stringify(localTask)}`);
 
-    const offered = indexOfOrThrow(states, 'offered', `${runtime} Host phases`);
-    const claimed = indexOfOrThrow(states, 'claimed', `${runtime} Host phases`);
-    const started = indexOfOrThrow(states, 'running', `${runtime} Host phases`);
-    const settled = indexOfOrThrow(states, 'settled', `${runtime} Host phases`);
-    assert(offered < claimed && claimed < started && started < settled, `${runtime} Host lifecycle order was ${JSON.stringify(states)}`);
+    const offered = indexOfOrThrow(states, 'offered', `${brain} Host phases`);
+    const claimed = indexOfOrThrow(states, 'claimed', `${brain} Host phases`);
+    const started = indexOfOrThrow(states, 'running', `${brain} Host phases`);
+    const settled = indexOfOrThrow(states, 'settled', `${brain} Host phases`);
+    assert(offered < claimed && claimed < started && started < settled, `${brain} Host lifecycle order was ${JSON.stringify(states)}`);
     for (const kind of ['offered', 'claimed', 'started', 'completed']) {
-      assert(localKinds.includes(kind), `${runtime} local observer omitted ${kind}: ${JSON.stringify(localKinds)}`);
+      assert(localKinds.includes(kind), `${brain} local observer omitted ${kind}: ${JSON.stringify(localKinds)}`);
     }
 
     console.log(
-      `PASS ${runtime}: offer -> claim(${runtime}) -> started -> complete; ` +
-        `Host executor=${claimedExecutor}; local observer claimedRuntime=${localTask.claimedRuntime}`,
+      `PASS ${brain}: offer -> claim(${brain}) -> started -> complete; ` +
+        `Host executor=${claimedExecutor}; local observer claimedBrain=${localTask.claimedBrain}`,
     );
   }
 
@@ -497,19 +497,19 @@ try {
     codex: { receipt: 'FAKE_CODEX_PROCESS_TREE_FILE', hang: 'FAKE_CODEX_HANG' },
     pi: { receipt: 'FAKE_PI_PROCESS_TREE_FILE', hang: 'FAKE_PI_HANG_AFTER_TOOL' },
   };
-  for (const runtime of runtimes) {
-    const receiptFile = path.join(workDir, `${runtime}-process-tree.json`);
-    const envNames = lifecycleEnv[runtime];
+  for (const brain of brains) {
+    const receiptFile = path.join(workDir, `${brain}-process-tree.json`);
+    const envNames = lifecycleEnv[brain];
     process.env[envNames.receipt] = receiptFile;
     process.env[envNames.hang] = '1';
     try {
       const handle = await withTimeout(
-        submit(`adapter-lifecycle-${runtime}`, { instruction: `adapter lifecycle smoke: ${runtime}`, target: smokeTarget(runtime) }),
-        `${runtime} lifecycle submit`,
+        submit(`adapter-lifecycle-${brain}`, { instruction: `adapter lifecycle smoke: ${brain}`, target: smokeTarget(brain) }),
+        `${brain} lifecycle submit`,
       );
       await waitFor(
         () => localEvents.some((event) => event.taskId === handle.taskId && event.kind === 'started'),
-        `${runtime} lifecycle start`,
+        `${brain} lifecycle start`,
       );
       // The fixture blocks until this receipt is complete before emitting its
       // first frame, so a single read after `started` is sufficient — see
@@ -523,15 +523,15 @@ try {
         ['grandchild', receipt.grandchildPid],
       ];
       for (const [level, pid] of tree) {
-        assert(Number.isSafeInteger(pid) && pid > 0, `${runtime} receipt did not record a ${level} pid`);
-        assert(processExists(pid), `${runtime} ${level} was not live before cancellation`);
+        assert(Number.isSafeInteger(pid) && pid > 0, `${brain} receipt did not record a ${level} pid`);
+        assert(processExists(pid), `${brain} ${level} was not live before cancellation`);
       }
-      await withTimeout(host.runs.cancel(host.tenant, handle.run, 'lifecycle smoke cancellation', BigInt(Date.now())), `${runtime} lifecycle cancel`);
-      await waitFor(() => daemon.status().activeTaskCount === 0, `${runtime} quiescent disposal`);
+      await withTimeout(host.runs.cancel(host.tenant, handle.run, 'lifecycle smoke cancellation', BigInt(Date.now())), `${brain} lifecycle cancel`);
+      await waitFor(() => daemon.status().activeTaskCount === 0, `${brain} quiescent disposal`);
       for (const [level, pid] of tree) {
-        assert(!processExists(pid), `${runtime} ${level} remained live after TaskRunner released ownership`);
+        assert(!processExists(pid), `${brain} ${level} remained live after TaskRunner released ownership`);
       }
-      console.log(`PASS ${runtime} lifecycle: cancel -> quiescent root+descendant+grandchild disposal`);
+      console.log(`PASS ${brain} lifecycle: cancel -> quiescent root+descendant+grandchild disposal`);
     } finally {
       delete process.env[envNames.receipt];
       delete process.env[envNames.hang];

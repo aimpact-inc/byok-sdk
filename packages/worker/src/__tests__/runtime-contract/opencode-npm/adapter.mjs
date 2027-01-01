@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { OpenCodeAdapter } from '../../../adapters/opencode/opencode-adapter.js';
-import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { sealBrainOperationManifest } from '@byok-sdk/brain';
 
 const cwd = process.env.HOME;
 const model = 'fixture/first';
@@ -11,7 +11,7 @@ const selection = { mode: 'device-default' };
 const target = { lane: 'harness', harnessId: 'opencode', selection };
 const adapter = new OpenCodeAdapter({
   resolveBin: () => ({ command: path.join(import.meta.dirname, '../../fixtures/fake-acp-agent.mjs'), source: 'env' }),
-  runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
+  brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
   models: [model, 'fixture/next'],
 });
 Object.assign(process.env, { FAKE_ACP_OPENCODE: '1', FAKE_ACP_VERSION: 'opencode v2.3.0',
@@ -21,12 +21,12 @@ assert.equal(detected.kind, 'available');
 
 async function run(instruction, id) {
   const log = path.join(cwd, id + '.jsonl');
-  const { env } = await adapter.runtimeEnvironment();
+  const { env } = await adapter.brainEnvironment();
   env.FAKE_ACP_LOG = log;
   const offer = { target, instruction };
   const prepared = await adapter.prepare({ descriptor: adapter.driverDescriptor, offer, requiredToolsetIds: [] });
   assert.equal(prepared.kind, 'prepared');
-  const manifest = sealRuntimeOperationManifest({ taskId: id, runtimeId: 'opencode', descriptor: adapter.driverDescriptor,
+  const manifest = sealBrainOperationManifest({ taskId: id, brainId: 'opencode', descriptor: adapter.driverDescriptor,
     selection, workspace: { workspaceDir: cwd }, requiredSkillIds: [], requiredToolsetIds: [], forwardedEnvironmentNames: Object.keys(env) });
   const scratch = { env: { TMPDIR: process.env.TMPDIR }, release: async () => {} };
   const session = await prepared.operation.start({ kind: 'instruction', manifest, instruction, env, scratch, mcpEnv: {} });
@@ -71,10 +71,10 @@ writeFileSync(${JSON.stringify(receipt)}, String(process.pid));
 setTimeout(() => process.exit(1), 20000);
 `, { mode: 0o700 });
   const reader = new OpenCodeAdapter({
-    resolveBin: () => ({ command: executable, source: 'env' }), runtimeEnvironment: { base: 'allowlist' },
+    resolveBin: () => ({ command: executable, source: 'env' }), brainEnvironment: { base: 'allowlist' },
   });
   const controller = new AbortController();
-  const listing = assert.rejects(reader.listModels({ signal: controller.signal }), /runtime read cancelled/);
+  const listing = assert.rejects(reader.listModels({ signal: controller.signal }), /brain read cancelled/);
   const deadline = performance.now() + 10000;
   let pid;
   try {

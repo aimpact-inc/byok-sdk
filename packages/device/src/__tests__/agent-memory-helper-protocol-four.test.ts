@@ -266,7 +266,7 @@ describe('recoverable daemon memory proof (#2200)', () => {
       agentHomeManager: { layout: { hostRootInput: () => root }, supportsTaskFreeProjection: () => false },
       resolveAgentMemoryFilesystemHelperBin: () => path.resolve('helper'),
       daemonState: { blobLifecycleAbort: abort, helloCapabilities: [], connection: { refreshHello } },
-      effectiveConfig: { runtimes: [] },
+      effectiveConfig: { brains: [] },
       adapters: [], overrides: {}, observer: {},
     } as unknown as DaemonScope;
     Object.assign(selected, { setHelloCapability: (flag: Parameters<typeof setHelloCapability>[1], wanted: boolean) => setHelloCapability(selected, flag, wanted) });
@@ -275,7 +275,7 @@ describe('recoverable daemon memory proof (#2200)', () => {
   }
   function lanes(selected: DaemonScope) {
     // SAFETY: only the fields used by lane composition and the supplied runner callbacks are needed.
-    const run = { record: { tenantId: 'tenant', deviceId: 'device' }, sealedRun: {}, runtimes: [], harnesses: [], agentMemoryBackend: undefined } as unknown as StartRun;
+    const run = { record: { tenantId: 'tenant', deviceId: 'device' }, sealedRun: {}, brains: [], harnesses: [], agentMemoryBackend: undefined } as unknown as StartRun;
     const result = composeStartLanes(selected, run);
     const { deps } = composeStartRunnerDeps(selected, { ...run, ...result, sendEnvelope: vi.fn(), withReplyTransition: async work => work(), recordReplyState: vi.fn(), awaitClaimSettlement: vi.fn() });
     return { ...result, deps };
@@ -512,7 +512,7 @@ describe('recoverable daemon memory proof (#2200)', () => {
       initializeOwnedHostedStorage: () => ({ listRecoveryTasks: async () => [], listPendingTerminals: async () => [] }),
       cursorStore: { load: async () => 0 }, taskSettlement: { bindJournal: vi.fn() },
       terminalCommits: { hasPending: () => false }, operationalHealth: { startRun: noop },
-      observer: { noteEnvironmentResolved: vi.fn(), noteRuntimesDetected: vi.fn() },
+      observer: { noteEnvironmentResolved: vi.fn(), noteBrainsDetected: vi.fn() },
       // A deterministic slow dependency for the former blocking startup composition.
       provenAgentMemoryBackend: () => new Promise(() => {}),
     });

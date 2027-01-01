@@ -12,8 +12,8 @@ import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
 import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
 import { connectControlClient, isControlDaemonGone } from '@byok-sdk/device/internal/cli-control';
 import { runUnpairCommand } from '../bin/commands/unpair';
-import type { RuntimeDetectResult } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import type { BrainDetectResult } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { nextEvent, until } from '../../../device/src/__tests__/fixtures/until';
 import { createTestEngineWithAdapters } from './fixtures/test-device';
@@ -28,7 +28,7 @@ import { createTestEngineWithAdapters } from './fixtures/test-device';
  */
 
 /** Holds `detect()`, which a start reaches after it has promoted the control methods. */
-class GatedAdapter extends StubRuntimeAdapter {
+class GatedAdapter extends StubBrainAdapter {
   readonly reached: Promise<void>;
   private reach!: () => void;
   private opened!: () => void;
@@ -38,7 +38,7 @@ class GatedAdapter extends StubRuntimeAdapter {
     this.reached = new Promise<void>((resolve) => { this.reach = resolve; });
   }
   open(): void { this.opened(); }
-  override async detect(): Promise<RuntimeDetectResult> {
+  override async detect(): Promise<BrainDetectResult> {
     this.reach();
     await this.gate;
     return super.detect();
@@ -46,9 +46,9 @@ class GatedAdapter extends StubRuntimeAdapter {
 }
 
 /** Fails `detect()`, which a start reaches after it has promoted the control methods. */
-class FailingDetectAdapter extends StubRuntimeAdapter {
+class FailingDetectAdapter extends StubBrainAdapter {
   constructor() { super('pi'); }
-  override async detect(): Promise<RuntimeDetectResult> {
+  override async detect(): Promise<BrainDetectResult> {
     throw new Error('detect failed');
   }
 }
@@ -77,7 +77,7 @@ describe('service enrollment handover (#1165 WinSW unpair)', () => {
     await fs.rm(storeDir, { recursive: true, force: true });
   });
 
-  const build = (adapter: StubRuntimeAdapter = new StubRuntimeAdapter('pi')) =>
+  const build = (adapter: StubBrainAdapter = new StubBrainAdapter('pi')) =>
     createTestEngineWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...config }, [adapter]);
   const ownerPath = () => path.join(storeDir, DAEMON_OWNER_FILENAME);
   const leaseHeld = () => existsSync(ownerPath());
@@ -91,7 +91,7 @@ describe('service enrollment handover (#1165 WinSW unpair)', () => {
     if (!conn.ok) throw new Error(`control endpoint unreachable: ${conn.reason}`);
     return conn.client;
   }
-  async function enrolling(adapter?: StubRuntimeAdapter): Promise<Daemon> {
+  async function enrolling(adapter?: StubBrainAdapter): Promise<Daemon> {
     daemon = build(adapter);
     await daemon.start();
     expect(daemon.status().lifecycle).toEqual({ phase: 'awaiting-enrollment' });

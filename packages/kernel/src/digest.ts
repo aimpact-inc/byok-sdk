@@ -1,7 +1,7 @@
 /**
  * Content addressing primitives (`sha256:<64 lowercase hex>`).
  *
- * Kept in its own kernel-layer module so store ports, runtime contracts, and
+ * Kept in its own kernel-layer module so store ports, brain contracts, and
  * compositions can share {@link ContentHash} without depending on the object
  * manifest store port (`blob.ts`).
  */

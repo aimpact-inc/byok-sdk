@@ -12,9 +12,9 @@ import { prependAgentMemoryGuidance } from '../daemon/memory-guidance';
 import { toDriverAdapter } from './fixtures/test-device';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapter, DriverSession as Session } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapter, DriverSession as Session } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 
 const unusedBlobClient: BlobResolver = {
@@ -27,16 +27,16 @@ const unusedBlobClient: BlobResolver = {
 };
 
 /** A stub whose descriptor declares whole-message `progress` events, as the Codex adapter does. */
-function wholeMessageAdapter(): StubRuntimeAdapter {
-  const adapter = new StubRuntimeAdapter('codex');
+function wholeMessageAdapter(): StubBrainAdapter {
+  const adapter = new StubBrainAdapter('codex');
   Object.defineProperty(adapter, 'descriptor', {
-    value: freezeRuntimeAdapterDescriptor({ ...adapter.descriptor, progressMessageBoundary: 'event' }),
+    value: freezeBrainAdapterDescriptor({ ...adapter.descriptor, progressMessageBoundary: 'event' }),
   });
   return adapter;
 }
 
 /** A Host guard around the Claude adapter (aiphabee#427) that forwards `progressStartsMessage` or drops it. */
-function wrappedClaude(forwardProgressStartsMessage: boolean): RuntimeAdapter {
+function wrappedClaude(forwardProgressStartsMessage: boolean): BrainAdapter {
   const inner = new ClaudeAdapter({ resolveBin: () => ({ command: CLAUDE_FIXTURE, source: 'path' }) });
   const wrap = (session: Session): Session => ({
     get sessionRef() { return session.sessionRef; },
@@ -50,14 +50,14 @@ function wrappedClaude(forwardProgressStartsMessage: boolean): RuntimeAdapter {
   return {
     descriptor: inner.driverDescriptor,
     detect: () => inner.detect(),
-    runtimeEnvironment: () => inner.runtimeEnvironment(),
+    brainEnvironment: () => inner.brainEnvironment(),
     prepare: async input => {
       const result = await inner.prepare(input);
       if (result.kind !== 'prepared') return result;
       const { operation } = result;
       return { kind: 'prepared', operation: {
         ...(operation.acquireSessionLease === undefined ? {} : { acquireSessionLease: ref => operation.acquireSessionLease!(ref) }),
-        ...(operation.resolveRuntimeLaunch === undefined ? {} : { resolveRuntimeLaunch: launch => operation.resolveRuntimeLaunch!(launch) }),
+        ...(operation.resolveBrainLaunch === undefined ? {} : { resolveBrainLaunch: launch => operation.resolveBrainLaunch!(launch) }),
         start: async start => wrap(await operation.start(start)),
       } };
     },
@@ -69,7 +69,7 @@ const INSTRUCTION = 'reply with exactly: CONSOLIDATED';
 const CLAUDE_FIXTURE = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
 
 async function makeRunner(
-  adapter: RuntimeAdapter,
+  adapter: BrainAdapter,
   sent: Envelope[],
   extra: Partial<TaskRunnerDeps> = {},
 ): Promise<TaskRunner> {
@@ -86,9 +86,9 @@ async function makeRunner(
   });
 }
 
-async function startTask(runner: TaskRunner, taskId: string, runtime: 'pi' | 'claude' | 'codex'): Promise<void> {
+async function startTask(runner: TaskRunner, taskId: string, brain: 'pi' | 'claude' | 'codex'): Promise<void> {
   await runner.handleEnvelope(
-    createEnvelope('task.offer', { agentRef: freshTestAgentRef(),  instruction: INSTRUCTION, target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } }, ...FRESH_OFFER }, { taskId, seq: 1 }),
+    createEnvelope('task.offer', { agentRef: freshTestAgentRef(),  instruction: INSTRUCTION, target: { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } }, ...FRESH_OFFER }, { taskId, seq: 1 }),
   );
 }
 
@@ -113,7 +113,7 @@ describe('TaskRunner task.complete.finalMessage (#322)', () => {
 
       await vi.waitFor(() => expect(sent.some(item => item.type === 'task.fail' && item.task_id === 'claude-wrapped-drop')).toBe(true));
       const fail = sent.find(item => item.type === 'task.fail' && item.task_id === 'claude-wrapped-drop');
-      expect(JSON.stringify(fail)).toContain('runtime_session_incomplete: runtime \\"claude\\" declares progressMessageBoundary');
+      expect(JSON.stringify(fail)).toContain('brain_session_incomplete: brain \\"claude\\" declares progressMessageBoundary');
       expect(sent.filter(item => item.task_id === 'claude-wrapped-drop' && (item.type === 'task.complete' || item.type === 'task.progress'))).toEqual([]);
     } finally {
       vi.unstubAllEnvs();
@@ -212,7 +212,7 @@ describe('TaskRunner task.complete.finalMessage (#322)', () => {
   });
 
   it('joins streaming deltas after the last tool interaction for a delta adapter', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     await startTask(runner, 'pi-deltas', 'pi');

@@ -1,11 +1,11 @@
 import path from 'node:path';
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
 import {
   AGENT_MEMORY_MCP_SERVER_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
   compareCodeUnits,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { CONFIGURED_TOOLSETS_MAX_ITEMS, ToolsetIdSchema, type ToolsetId } from '@byok-sdk/wire';
 import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import {

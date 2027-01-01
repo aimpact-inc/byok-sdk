@@ -1,5 +1,5 @@
-import type { ModelProviderProfile, Runtime } from '@byok-sdk/runtime';
-import { desktopRuntimeInfo, type DesktopRuntimeInfo } from '../runtime-view.ts';
+import type { ModelProviderProfile, Brain } from '@byok-sdk/brain';
+import { desktopBrainInfo, type DesktopBrainInfo } from '../runtime-view.ts';
 import type { AgentEgressPolicy, ExecutionTarget } from '@byok-sdk/wire';
 import { keyTarget, profileOfKeyModel } from '../keys/catalog.ts';
 import { MODEL_PROFILES, type ModelProfileBase } from '../keys/model-profiles.ts';
@@ -14,7 +14,7 @@ export const AGENT_EGRESS_POLICY: AgentEgressPolicy = {
   transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
 };
 
-/** One brand label: the picker shows it for the runtime adapter of the same id. */
+/** One brand label: the picker shows it for the brain adapter of the same id. */
 export interface ModelEntry {
   readonly label: string;
 }
@@ -42,39 +42,39 @@ export interface ConversationBrand {
   readonly instruction: string;
   readonly roles: readonly RolePreset[];
   /**
-   * Picker order and labels, keyed by runtime adapter id; the first composed one is the default execution. It decides
-   * neither which runtimes exist (the Host's composed adapters do) nor which can run (detection does).
+   * Picker order and labels, keyed by brain adapter id; the first composed one is the default execution. It decides
+   * neither which brains exist (the Host's composed adapters do) nor which can run (detection does).
    */
   readonly models: Readonly<Record<string, ModelEntry>>;
 }
 
-/** One model that a Bot can have: what the window shows of it, and what its runtime can do. */
+/** One model that a Bot can have: what the window shows of it, and what its brain can do. */
 export interface ModelChoice {
   readonly id: string;
   readonly label: string;
-  /** The id of the runtime that runs it. `settings.device` says whether this computer has it. */
-  readonly runtime: string;
+  /** The id of the brain that runs it. `settings.device` says whether this computer has it. */
+  readonly brain: string;
   /** Whether a Bot with this model can have tools. */
   readonly mcpToolsets: boolean;
   /** Whether it can have skills. */
   readonly skills: boolean;
   /** Whether it can have folders and files of the owner. */
   readonly resources: boolean;
-  /** How the runtime keeps a main thread from doing the work itself. Absent when it cannot lead a main thread. */
-  readonly coordinator?: DesktopRuntimeInfo['coordinator'];
+  /** How the brain keeps a main thread from doing the work itself. Absent when it cannot lead a main thread. */
+  readonly coordinator?: DesktopBrainInfo['coordinator'];
   /** It runs with a saved key, so it needs no login. */
   readonly keyProfile: boolean;
-  /** The runtime never asks, so it takes no work until the owner lets agents run without asking. */
+  /** The brain never asks, so it takes no work until the owner lets agents run without asking. */
   readonly onlyWithoutAsking?: true;
 }
 
-/** The part of an offer that says which runtime runs which model. */
+/** The part of an offer that says which brain runs which model. */
 export type ModelTarget = Extract<ExecutionTarget, { lane: 'harness' }>;
 
 /** One model that this app can run. */
 export interface CatalogModel extends ModelChoice {
   readonly target: ModelTarget;
-  /** The name of the model wherever it runs. Absent for the usual model of a runtime. */
+  /** The name of the model wherever it runs. Absent for the usual model of a brain. */
   readonly logicalModelId?: string;
   /** What the desktop knows about it. A model without it works on a thread only after the owner said what it is good for. */
   readonly modelProfile?: ModelProfileBase;
@@ -94,26 +94,26 @@ export interface ModelCatalog {
 export const profileModelId = (profileRef: string): string => `pi:${profileRef}`;
 
 /**
- * The models of the runtimes that this app has: the usual one of each runtime, in the order of the brand; each model that
- * the desktop knows and that a subscription of a runtime can run; and one for each saved key that Pi can use.
+ * The models of the brains that this app has: the usual one of each brain, in the order of the brand; each model that
+ * the desktop knows and that a subscription of a brain can run; and one for each saved key that Pi can use.
  *
- * What this computer has now does not matter. A Bot keeps its model while the runtime is missing or signed out, and the
+ * What this computer has now does not matter. A Bot keeps its model while the brain is missing or signed out, and the
  * window shows why.
  *
- * @throws {Error} when no runtime can run its usual model, and when a runtime has the id of a saved key.
+ * @throws {Error} when no brain can run its usual model, and when a brain has the id of a saved key.
  */
 export function modelCatalog(
-  labels: ConversationBrand['models'], adapters: readonly Pick<Runtime, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
+  labels: ConversationBrand['models'], adapters: readonly Pick<Brain, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
 ): ModelCatalog {
   const order = Object.keys(labels);
   const rank = (id: string) => order.includes(id) ? order.indexOf(id) : order.length;
-  const runtimes = adapters.map(adapter => desktopRuntimeInfo(adapter.descriptor()))
+  const brains = adapters.map(adapter => desktopBrainInfo(adapter.descriptor()))
     .filter(descriptor => descriptor.selectionModes.includes('device-default'))
     .sort((one, other) => rank(one.id) - rank(other.id));
-  if (runtimes.length === 0) throw new Error('No runtime of this app can run its usual model');
+  if (brains.length === 0) throw new Error('No brain of this app can run its usual model');
   const labelOf = (id: string) => labels[id]?.label ?? id;
 
-  const usual = runtimes.map((descriptor): CatalogModel => ({
+  const usual = brains.map((descriptor): CatalogModel => ({
     ...abilities(descriptor),
     id: descriptor.id,
     label: labelOf(descriptor.id),
@@ -121,9 +121,9 @@ export function modelCatalog(
     ...(descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true } : {}),
     target: { lane: 'harness', harnessId: descriptor.id, selection: { mode: 'device-default' } },
   }));
-  const providers = runtimes.filter(({ id, selectionModes }) => id !== 'pi' && selectionModes.includes('subscription'))
+  const providers = brains.filter(({ id, selectionModes }) => id !== 'pi' && selectionModes.includes('subscription'))
     .flatMap(descriptor => Object.values(MODEL_PROFILES).flatMap((profile): CatalogModel[] => {
-      const route = profile.routes.find(({ runtimeId }) => runtimeId === descriptor.id);
+      const route = profile.routes.find(({ brainId }) => brainId === descriptor.id);
       if (route === undefined) return [];
       return [{
         ...abilities(descriptor),
@@ -134,12 +134,12 @@ export function modelCatalog(
         modelProfile: profile,
         target: {
           lane: 'harness', harnessId: descriptor.id, selection: { mode: 'subscription', modelId: route.model },
-          // A device refuses an effort that its runtime does not take.
+          // A device refuses an effort that its brain does not take.
           ...(route.effort !== undefined && descriptor.supportsEffort === true ? { effort: route.effort } : {}),
         },
       }];
     }));
-  const pi = runtimes.find(({ id }) => id === 'pi');
+  const pi = brains.find(({ id }) => id === 'pi');
   const keys = pi === undefined ? [] : profiles.flatMap((profile): CatalogModel[] => {
     const target = keyTarget(profile);
     if (target === undefined) return [];
@@ -162,10 +162,10 @@ export function modelCatalog(
   return { models, choices: [...usual, ...keys].map(choiceOf), providers: providers.map(choiceOf) };
 }
 
-function abilities(descriptor: DesktopRuntimeInfo) {
+function abilities(descriptor: DesktopBrainInfo) {
   const { id, capabilities, readerResourceFolders, coordinator } = descriptor;
   return {
-    runtime: id,
+    brain: id,
     mcpToolsets: capabilities.mcpToolsets === true,
     skills: capabilities.skills === true,
     resources: readerResourceFolders === true,

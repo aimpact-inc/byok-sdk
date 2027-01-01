@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Readable, Writable } from 'node:stream';
 
 /**
- * Each runtime's own login program (ADR-066 D3), run by the device so the person never types a command. The program
+ * Each brain's own login program (ADR-066 D3), run by the device so the person never types a command. The program
  * opens the browser itself where it can, prints its link (and a one-time code for device sign-in), stores the sign-in
  * in its configuration directory and exits 0. The SDK never reads or stores the sign-in: it only watches the output.
  */
@@ -16,7 +16,7 @@ export const SIGN_IN_ARGS: Readonly<Record<string, readonly string[]>> = Object.
   agy: Object.freeze(['acp', '--login']),
 });
 
-/** The sign-in pages each login program may send the person to: only a link on its runtime's list is reported. */
+/** The sign-in pages each login program may send the person to: only a link on its brain's list is reported. */
 export const SIGN_IN_ORIGINS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   claude: Object.freeze(['https://claude.ai', 'https://console.anthropic.com', 'https://platform.claude.com']),
   codex: Object.freeze(['https://auth.openai.com']),
@@ -32,7 +32,7 @@ const URL_PATTERN = /https:\/\/[^\s"'<>`]+(?=[\s"'<>`])/g;
 const USER_CODE = /\b([A-Z0-9]{4,5}-[A-Z0-9]{4,5})\b/;
 const ASKS_FOR_CODE = /paste\s+(?:the\s+)?(?:auth(?:orization)?\s+)?code|enter\s+(?:the\s+)?(?:auth(?:orization)?\s+)?code/i;
 
-/** A link a login program printed, admitted only as plain https on its runtime's sign-in origins. */
+/** A link a login program printed, admitted only as plain https on its brain's sign-in origins. */
 export function signInUrl(target: string, origins: readonly string[]): string | null {
   if (!URL.canParse(target)) return null;
   const url = new URL(target);
@@ -50,14 +50,14 @@ export type SignInError = 'not_installed' | 'timeout' | 'exited' | 'no_link' | '
 
 export interface SignInView {
   readonly sessionId: string;
-  readonly runtime: string;
+  readonly brain: string;
   /**
-   * The account this sign-in is for: null for the runtime's own default sign-in, a managed account's id, or, for
+   * The account this sign-in is for: null for the brain's own default sign-in, a managed account's id, or, for
    * "add another account", absent until the sign-in succeeded and the account was added.
    */
   readonly accountId?: string | null;
   readonly phase: SignInPhase;
-  /** The sign-in page, once the login program printed it; always on the runtime's {@link SIGN_IN_ORIGINS}. */
+  /** The sign-in page, once the login program printed it; always on the brain's {@link SIGN_IN_ORIGINS}. */
   readonly url?: string;
   /** A one-time code the person types on that page (device sign-in). */
   readonly userCode?: string;
@@ -89,8 +89,8 @@ const spawnLogin: SignInSpawn = (command, args, env) =>
 
 /** What one sign-in runs: the program, its environment, and what to do once it exits 0. */
 export interface SignInLaunch {
-  readonly runtime: string;
-  /** The slot this sign-in holds: one running sign-in per slot (`<runtime>` default, `<runtime>:<id>`, `<runtime>:new`). */
+  readonly brain: string;
+  /** The slot this sign-in holds: one running sign-in per slot (`<brain>` default, `<brain>:<id>`, `<brain>:new`). */
   readonly slot: string;
   readonly accountId?: string | null;
   readonly executable: string;
@@ -140,8 +140,8 @@ export class SignInSessions {
   }
 
   start(launch: SignInLaunch): SignInChange {
-    const args = SIGN_IN_ARGS[launch.runtime];
-    if (args === undefined) return { ok: false, code: 'unsupported', message: `${launch.runtime} has no sign-in the app can run` };
+    const args = SIGN_IN_ARGS[launch.brain];
+    if (args === undefined) return { ok: false, code: 'unsupported', message: `${launch.brain} has no sign-in the app can run` };
     const active = this.running(launch.slot);
     if (active !== undefined) return { ok: true, ...active };
     const now = this.#options.now?.() ?? Date.now();
@@ -151,11 +151,11 @@ export class SignInSessions {
       child = (this.#options.spawn ?? spawnLogin)(launch.executable, args, launch.env);
     } catch {
       void launch.abandoned();
-      return { ok: false, code: 'not_installed', message: `${launch.runtime} could not start` };
+      return { ok: false, code: 'not_installed', message: `${launch.brain} could not start` };
     }
     const session: Session = {
       view: {
-        sessionId: randomUUID(), runtime: launch.runtime, phase: 'starting', expiresAt: new Date(now + timeoutMs).toISOString(),
+        sessionId: randomUUID(), brain: launch.brain, phase: 'starting', expiresAt: new Date(now + timeoutMs).toISOString(),
         ...(launch.accountId === undefined ? {} : { accountId: launch.accountId }),
       },
       launch,
@@ -224,7 +224,7 @@ export class SignInSessions {
   #read(session: Session, chunk: string): void {
     if (session.ended || session.output.length >= OUTPUT_MAX) return;
     session.output = (session.output + chunk.replace(ANSI, '')).slice(0, OUTPUT_MAX);
-    const origins = SIGN_IN_ORIGINS[session.view.runtime] ?? [];
+    const origins = SIGN_IN_ORIGINS[session.view.brain] ?? [];
     const url = session.view.url ?? [...session.output.matchAll(URL_PATTERN)]
       .map(match => signInUrl(match[0].replace(/[.,;:)\]]+$/, ''), origins))
       .find((href): href is string => href !== null);

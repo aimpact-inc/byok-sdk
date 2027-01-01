@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
-import { type Envelope, type RuntimeId, createEnvelope } from '@byok-sdk/wire';
+import { type Envelope, type BrainId, createEnvelope } from '@byok-sdk/wire';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { ClaudeStreamSession } from '../../../worker/src/adapters/claude/stream-session.js';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
@@ -19,20 +19,20 @@ import { toDriverAdapter } from './fixtures/test-device';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
-import type { RuntimeAdapter, DriverSession as Session } from '@byok-sdk/runtime/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import type { BrainAdapter, DriverSession as Session } from '@byok-sdk/brain/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import { TestServer } from './fixtures/test-server';
 import { until } from './fixtures/until';
 import { readyGate } from '../../../cli/src/__tests__/fixtures/start-ready';
-import { cancellationTiming } from '../../../runtime/src/__tests__/fixtures/task-runner-cancel-timing';
+import { cancellationTiming } from '../../../brain/src/__tests__/fixtures/task-runner-cancel-timing';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
 const fixture = fileURLToPath(new URL('./fixtures/task-runner-cancel-runtime.mjs', import.meta.url));
 
-function cancellationTarget(runtime: RuntimeId): import('@byok-sdk/wire').ExecutionTarget {
-  if (runtime !== 'pi') return { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } };
+function cancellationTarget(brain: BrainId): import('@byok-sdk/wire').ExecutionTarget {
+  if (brain !== 'pi') return { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } };
   return {
     lane: 'harness', harnessId: 'pi', selection: {
       mode: 'byok-profile', providerProfile: {
@@ -54,7 +54,7 @@ function failClaudeDisposalUntilReleased() {
   let released = false;
   const realDispose = ClaudeStreamSession.prototype.dispose;
   const dispose = vi.spyOn(ClaudeStreamSession.prototype, 'dispose').mockImplementation(function (this: ClaudeStreamSession) {
-    if (!released) return Promise.reject(new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'fixture withholds startup disposal receipt' }));
+    if (!released) return Promise.reject(new BrainDisposalFailure({ stage: 'cleanup', reason: 'fixture withholds startup disposal receipt' }));
     return realDispose.call(this);
   });
   const release = () => { released = true; };
@@ -73,7 +73,7 @@ function alive(pid: number): boolean {
     throw error;
   }
 }
-async function setup(runtime: RuntimeId, scenario: string, {
+async function setup(brain: BrainId, scenario: string, {
   holdStartupReceipt = false, interruptTimeoutMs = 60, ...overrides
 }: Partial<Pick<TaskRunnerDeps, 'startupTimeoutMs' | 'shutdownInterruptTimeoutMs'>> & { holdStartupReceipt?: boolean; interruptTimeoutMs?: number } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-t1-native-'));
@@ -83,25 +83,25 @@ async function setup(runtime: RuntimeId, scenario: string, {
   const resultGate = path.join(dir, 'result-gate');
   const childTiming = process.env.T1_TIMING_EVIDENCE_DIR ? path.join(dir, 'native-timing.jsonl') : undefined;
   vi.stubEnv('T1_TIMING_TRACE', childTiming);
-  const timing = cancellationTiming(runtime, scenario);
+  const timing = cancellationTiming(brain, scenario);
   const startupDisposed = deferred();
   let startupReceiptReleased = !holdStartupReceipt;
   const releaseStartupReceipt = () => {
     startupReceiptReleased = true;
     timing.record('startup.disposal.receipt.release');
   };
-  if (runtime !== 'codex' && holdStartupReceipt) {
+  if (brain !== 'codex' && holdStartupReceipt) {
     // Claude and Pi abort native startup immediately. Run their REAL tree
     // disposal, then withhold only the acknowledgement so retention does not
     // depend on startup being uncancellable. A retry cannot claim quiescence
     // before release.
-    const prototype: { dispose(): Promise<void> } = runtime === 'claude' ? ClaudeStreamSession.prototype : PiRpcClient.prototype;
+    const prototype: { dispose(): Promise<void> } = brain === 'claude' ? ClaudeStreamSession.prototype : PiRpcClient.prototype;
     const dispose = prototype.dispose;
     vi.spyOn(prototype, 'dispose').mockImplementation(async function (this: unknown) {
       await dispose.call(this);
       timing.record('startup.disposal.real.complete');
       startupDisposed.resolve();
-      if (!startupReceiptReleased) throw new RuntimeDisposalFailure({
+      if (!startupReceiptReleased) throw new BrainDisposalFailure({
         stage: 'quiescence', reason: 'fixture is withholding the completed startup disposal receipt',
       });
       timing.record('startup.disposal.receipt.return');
@@ -109,8 +109,8 @@ async function setup(runtime: RuntimeId, scenario: string, {
   }
   for (const [name, value] of Object.entries({ T1_SCENARIO: scenario, T1_TREE: tree, T1_TRACE: traceFile, T1_GATE: gate, T1_RESULT_GATE: resultGate })) vi.stubEnv(name, value);
   const resolveBin = () => ({ command: fixture, source: 'path' as const });
-  const adapter: RuntimeAdapter = toDriverAdapter(runtime === 'claude' ? new ClaudeAdapter({ resolveBin, interruptTimeoutMs, spawnFn: timing.spawnFn })
-    : runtime === 'codex' ? new CodexAdapter({ resolveBin, interruptTimeoutMs, spawnFn: timing.spawnFn })
+  const adapter: BrainAdapter = toDriverAdapter(brain === 'claude' ? new ClaudeAdapter({ resolveBin, interruptTimeoutMs, spawnFn: timing.spawnFn })
+    : brain === 'codex' ? new CodexAdapter({ resolveBin, interruptTimeoutMs, spawnFn: timing.spawnFn })
     : new PiAdapter({
         resolveBin: () => ({ command: fixture, source: 'env' }),
         spawnFn: timing.spawnFn,
@@ -178,7 +178,7 @@ async function setup(runtime: RuntimeId, scenario: string, {
   });
   const taskId = 'native-task';
   const offer = (limits?: { maxDurationMs: number }) => runner.handleEnvelope(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER,
-    instruction: 'observe native cancellation', target: cancellationTarget(runtime), limits,
+    instruction: 'observe native cancellation', target: cancellationTarget(brain), limits,
   }, { taskId, seq: 1 }));
   const cancel = () => {
     timing.record('cancel.request');
@@ -199,23 +199,23 @@ async function setup(runtime: RuntimeId, scenario: string, {
   // Ownership ends only after the terminal publishes and session.close()
   // returns its receipt. Await those two events instead of polling a fixed
   // budget that would also have to cover native detect/spawn time.
-  const waitForRuntimeRelease = async () => {
+  const waitForBrainRelease = async () => {
     await terminalPublished.promise;
     await timing.waitFor(event => event.event === 'disposal.settled' || event.event === 'disposal.rejected');
   };
   const assertStartupReceiptRetained = async () => {
-    if (runtime !== 'codex') {
+    if (brain !== 'codex') {
       await startupDisposed.promise;
       await assertTreeReaped();
       expect(sessions).toHaveLength(0);
     }
     expect(runner.activeTaskCount).toBe(1);
   };
-  const c = { runtime, dir, tree, gate, resultGate, adapter, runner, sent, sessions, startSettled, hasStarted: () => started,
+  const c = { brain, dir, tree, gate, resultGate, adapter, runner, sent, sessions, startSettled, hasStarted: () => started,
     offer, cancel, terminals, events, trace, assertReaped, assertStartupReceiptRetained, releaseStartupReceipt,
     timing, synchronizeInterruptClock, restoreClock,
     cleanup: undefined as (() => Promise<void>) | undefined,
-    stopTimers: timing.stopTimers, waitForTerminal: () => terminalPublished.promise, waitForRuntimeRelease,
+    stopTimers: timing.stopTimers, waitForTerminal: () => terminalPublished.promise, waitForBrainRelease,
     saveEvidence: () => timing.save(dir, childTiming, expect.getState().currentTestName) };
   cases.push(c);
   return c;
@@ -245,7 +245,7 @@ afterEach(async () => {
 function expectNoErrors(c: Awaited<ReturnType<typeof setup>>) { expect(c.events().filter(event => event.type === 'error')).toEqual([]); }
 function expectUsage(c: Awaited<ReturnType<typeof setup>>, promptTokens: number, completionTokens: number) {
   expect(c.terminals()).toHaveLength(1);
-  expect(c.terminals()[0]?.payload).toMatchObject({ usage: { runtime: c.runtime, promptTokens, completionTokens } });
+  expect(c.terminals()[0]?.payload).toMatchObject({ usage: { brain: c.brain, promptTokens, completionTokens } });
 }
 
 describe('TaskRunner prompt Claude startup disposal', () => {
@@ -286,9 +286,9 @@ describe('TaskRunner prompt Claude startup disposal', () => {
   });
 });
 
-describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s and an owned fixture tree', runtime => {
+describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s and an owned fixture tree', brain => {
   it('cancels a queued offer without spawning; duplicate cancels are inert', async () => {
-    const c = await setup(runtime, 'stream');
+    const c = await setup(brain, 'stream');
     await c.cancel(); await c.cancel(); await c.offer();
     expect(c.sent.map(event => event.type)).toEqual(['task.decline']);
     expect(c.adapter.prepare).not.toHaveBeenCalled(); expect(c.sessions).toHaveLength(0);
@@ -296,7 +296,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   });
 
   it('withdraws in-flight pre-claim admission without starting a process', async () => {
-    const c = await setup(runtime, 'stream');
+    const c = await setup(brain, 'stream');
     const entered = deferred(); const release = deferred();
     const raw = driverHostOf(c.adapter) as typeof c.adapter;
     const detect = raw.detect.bind(raw);
@@ -307,7 +307,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   });
 
   it('cancels gated native startup and reaps the late-returning owner once', async () => {
-    const c = await setup(runtime, 'startup'); const offered = c.offer();
+    const c = await setup(brain, 'startup'); const offered = c.offer();
     await c.timing.waitFor(event => event.event === 'startup.ready');
     expect(await c.trace()).toContain('startup');
     expect(c.runner.activeTaskCount).toBe(0);
@@ -320,16 +320,16 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   });
 
   it('shutdown exposes a gated startup owner and reaps it on retry without a second terminal', async () => {
-    const c = await setup(runtime, 'startup', { holdStartupReceipt: true }); const offered = c.offer();
+    const c = await setup(brain, 'startup', { holdStartupReceipt: true }); const offered = c.offer();
     await c.timing.waitFor(event => event.event === 'startup.ready');
     expect(await c.trace()).toContain('startup');
     c.runner.stopAcceptingOffers();
-    await expect(c.runner.shutdownActiveTasks('operator')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(c.runner.shutdownActiveTasks('operator')).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     await offered;
     expect(c.terminals()).toHaveLength(1);
     expect(c.terminals()[0]).toMatchObject({ type: 'task.fail', payload: { retryable: true } });
     await c.assertStartupReceiptRetained();
-    await expect(c.runner.shutdownActiveTasks('receipt still held')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(c.runner.shutdownActiveTasks('receipt still held')).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     expect(c.terminals()).toHaveLength(1);
     await fs.writeFile(c.gate, 'release'); await c.startSettled.promise;
     await new Promise<void>(resolve => setImmediate(resolve));
@@ -337,12 +337,12 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
     await c.runner.shutdownActiveTasks('retry'); await c.cancel();
     expect(c.terminals()).toHaveLength(1);
     expect(c.sent.some(event => event.type === 'task.started')).toBe(false);
-    if (runtime !== 'codex') expect(c.sessions).toHaveLength(0);
+    if (brain !== 'codex') expect(c.sessions).toHaveLength(0);
     expectNoErrors(c); await c.assertReaped();
   });
 
   it('startup deadline publishes one failure and retains the late owner until its disposal receipt', async () => {
-    const c = await setup(runtime, 'startup', { startupTimeoutMs: 1000, holdStartupReceipt: true });
+    const c = await setup(brain, 'startup', { startupTimeoutMs: 1000, holdStartupReceipt: true });
     // Own when the unchanged 1s startup deadline fires, so a slow fixture boot cannot expire it before native init is gated.
     c.synchronizeInterruptClock();
     const offered = c.offer();
@@ -353,14 +353,14 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
     let settled = false;
     void offered.then(() => { settled = true; });
     await vi.waitFor(() => expect(settled && c.terminals().length === 1).toBe(true), { timeout: 5_000 });
-    if (runtime !== 'codex') await vi.waitFor(() => expect(c.timing.events.some(event => event.event === 'startup.disposal.real.complete')).toBe(true), { timeout: 5_000 });
-    // The abort grace for a start that has not returned (runtime-start.ts, 5s) is armed on the same fake clock.
+    if (brain !== 'codex') await vi.waitFor(() => expect(c.timing.events.some(event => event.event === 'startup.disposal.real.complete')).toBe(true), { timeout: 5_000 });
+    // The abort grace for a start that has not returned (brain-start.ts, 5s) is armed on the same fake clock.
     await vi.advanceTimersByTimeAsync(5_000);
     c.restoreClock();
-    expect(c.terminals()[0]).toMatchObject({ type: 'task.fail', payload: { reason: 'runtime startup deadline exceeded', retryable: false } });
+    expect(c.terminals()[0]).toMatchObject({ type: 'task.fail', payload: { reason: 'brain startup deadline exceeded', retryable: false } });
     expect(c.sent.some(event => event.type === 'task.started')).toBe(false);
     await c.assertStartupReceiptRetained();
-    await expect(c.runner.shutdownActiveTasks('receipt still held')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(c.runner.shutdownActiveTasks('receipt still held')).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     expect(c.terminals()).toHaveLength(1);
     await fs.writeFile(c.gate, 'release'); await c.startSettled.promise;
     await new Promise<void>(resolve => setImmediate(resolve));
@@ -368,7 +368,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
     await c.runner.shutdownActiveTasks('deadline owner disposal'); await c.cancel();
     expect(c.terminals()).toHaveLength(1);
     expect(c.sent.some(event => event.type === 'task.started')).toBe(false);
-    if (runtime !== 'codex') expect(c.sessions).toHaveLength(0);
+    if (brain !== 'codex') expect(c.sessions).toHaveLength(0);
     expectNoErrors(c); await c.assertReaped();
   });
 
@@ -377,7 +377,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
     // frozen clock can strand the queued cancel on the server. Keep real timers
     // here and give the native ACK a deadline that load cannot beat; the 60ms
     // deadline races stay covered by the runner-level cases in this suite.
-    const c = await setup(runtime, 'tool', { interruptTimeoutMs: 5_000 });
+    const c = await setup(brain, 'tool', { interruptTimeoutMs: 5_000 });
     const server = await TestServer.start();
     const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       productName: 'T1 cancellation integration', productId: 't1-native-host', serverUrl: server.url,
@@ -388,20 +388,20 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
     }, [c.adapter]);
     c.cleanup = async () => { await daemon.stop(); await server.close(); };
     await daemon.pair('pairing-code'); await daemon.start();
-    server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'Host cancellation', target: cancellationTarget(runtime) },
+    server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'Host cancellation', target: cancellationTarget(brain) },
       { taskId: 'host-task', seq: server.nextSeq() }));
     await server.waitFor(event => event.type === 'task.progress' && event.task_id === 'host-task'
       && event.payload.sealed === undefined && event.payload.events.some(event => event.type === 'tool_use'));
     server.send(createEnvelope('task.cancel', { reason: 'Host stop' }, { taskId: 'host-task', seq: server.nextSeq() }));
     const terminal = await server.waitFor(event => event.type === 'task.cancelled' && event.task_id === 'host-task');
-    expect(terminal).toMatchObject({ type: 'task.cancelled', payload: { usage: { runtime, promptTokens: 456, completionTokens: 29 } } });
+    expect(terminal).toMatchObject({ type: 'task.cancelled', payload: { usage: { brain, promptTokens: 456, completionTokens: 29 } } });
     await daemon.stop();
     expect(server.received.filter(event => event.task_id === 'host-task' && ['task.complete', 'task.fail', 'task.cancelled'].includes(event.type))).toHaveLength(1);
     await c.assertReaped();
   });
 
   it.each(['stream', 'tool'])('cancels during %s, retains interrupt usage and deduplicates terminal work', async scenario => {
-    const c = await setup(runtime, scenario); await c.offer();
+    const c = await setup(brain, scenario); await c.offer();
     await vi.waitFor(() => expect(c.events().some(event => event.type === (scenario === 'tool' ? 'tool_use' : 'progress'))).toBe(true));
     c.synchronizeInterruptClock();
     const progressCount = c.sent.filter(event => event.type === 'task.progress').length;
@@ -414,7 +414,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   });
 
   it('shutdown races cancel with one retryable terminal and preserved usage', async () => {
-    const c = await setup(runtime, 'tool'); await c.offer();
+    const c = await setup(brain, 'tool'); await c.offer();
     await vi.waitFor(() => expect(c.events().some(event => event.type === 'tool_use')).toBe(true));
     c.synchronizeInterruptClock();
     c.runner.stopAcceptingOffers(); await Promise.all([c.runner.shutdownActiveTasks('operator'), c.cancel()]);
@@ -424,7 +424,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   });
 
   it('wall-clock timeout reaps with one non-retryable failure and final usage', async () => {
-    const c = await setup(runtime, 'tool');
+    const c = await setup(brain, 'tool');
     c.synchronizeInterruptClock();
     await c.offer({ maxDurationMs: 100 });
     await c.timing.waitFor(event => event.event === 'agent.yield'
@@ -436,15 +436,15 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   });
 
   it.each(['no-ack', 'ack-only'])('%s interrupt reaps without a competing failure or fabricated usage', async scenario => {
-    const c = await setup(runtime, scenario); await c.offer();
+    const c = await setup(brain, scenario); await c.offer();
     await vi.waitFor(() => expect(c.events().some(event => event.type === 'progress')).toBe(true)); await c.cancel();
     expect(c.terminals().map(event => event.type)).toEqual(['task.cancelled']);
-    if (runtime === 'claude') expect(c.terminals()[0]?.payload).not.toHaveProperty('usage'); else expectUsage(c, 123, 17);
+    if (brain === 'claude') expect(c.terminals()[0]?.payload).not.toHaveProperty('usage'); else expectUsage(c, 123, 17);
     expectNoErrors(c); await c.assertReaped();
   });
 
   it('waits for usage arriving in a later native frame after the interrupt ACK', async () => {
-    const c = await setup(runtime, 'delayed-result'); await c.offer();
+    const c = await setup(brain, 'delayed-result'); await c.offer();
     await vi.waitFor(() => expect(c.events().some(event => event.type === 'progress')).toBe(true));
     c.synchronizeInterruptClock();
     await c.cancel(); expect(c.terminals().map(event => event.type)).toEqual(['task.cancelled']);
@@ -452,32 +452,32 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
   });
 
   it('repeated cancel after completion cannot change its result or charge twice', async () => {
-    const c = await setup(runtime, 'complete'); await c.offer();
-    await c.waitForRuntimeRelease(); await vi.waitFor(() => expect(c.runner.activeTaskCount).toBe(0));
+    const c = await setup(brain, 'complete'); await c.offer();
+    await c.waitForBrainRelease(); await vi.waitFor(() => expect(c.runner.activeTaskCount).toBe(0));
     expect(c.terminals().map(event => event.type)).toEqual(['task.complete']); expectUsage(c, 123, 17);
     await Promise.all([c.cancel(), c.cancel(), c.runner.shutdownActiveTasks('already ended')]); await c.offer();
     expect(c.terminals()).toHaveLength(1); expectNoErrors(c); await c.assertReaped();
   });
 
   it('mid-turn native process exit yields one infrastructure failure and reaps descendants', async () => {
-    const c = await setup(runtime, 'exit'); await c.offer();
+    const c = await setup(brain, 'exit'); await c.offer();
     await vi.waitFor(() => expect(c.events().some(event => event.type === 'progress')).toBe(true));
     await fs.writeFile(c.gate, 'exit');
     await vi.waitFor(() => expect(c.terminals()).toHaveLength(1)); await vi.waitFor(() => expect(c.runner.activeTaskCount).toBe(0));
     // Codex deliberately classifies infrastructure failures non-retryable;
     // Pi/Claude use retryable. Keep each bundled adapter's existing policy.
-    expect(c.terminals()[0], JSON.stringify(c.terminals())).toMatchObject({ type: 'task.fail', payload: { retryable: runtime !== 'codex' } });
-    if (runtime !== 'claude') expectUsage(c, 123, 17);
+    expect(c.terminals()[0], JSON.stringify(c.terminals())).toMatchObject({ type: 'task.fail', payload: { retryable: brain !== 'codex' } });
+    if (brain !== 'claude') expectUsage(c, 123, 17);
     await c.cancel(); expect(c.terminals()).toHaveLength(1); await c.assertReaped();
   });
 
   it('native interruption alone retains the existing turn_end contract without inventing Host cancellation', async () => {
-    const c = await setup(runtime, 'native-abort'); await c.offer();
-    await c.waitForRuntimeRelease(); await vi.waitFor(() => expect(c.runner.activeTaskCount).toBe(0));
+    const c = await setup(brain, 'native-abort'); await c.offer();
+    await c.waitForBrainRelease(); await vi.waitFor(() => expect(c.runner.activeTaskCount).toBe(0));
     // The frozen AgentEvent turn_end has no cancellation cause. Only a Host
     // task.cancel reserves task.cancelled; preserve the bundled contract here.
     expect(c.terminals().map(event => event.type)).toEqual(['task.complete']);
-    expectUsage(c, runtime === 'claude' ? 456 : 123, runtime === 'claude' ? 29 : 17);
+    expectUsage(c, brain === 'claude' ? 456 : 123, brain === 'claude' ? 29 : 17);
     await c.cancel(); expect(c.terminals()).toHaveLength(1); expectNoErrors(c); await c.assertReaped();
   });
 });
@@ -514,7 +514,7 @@ describe('native Claude with an explicitly failed startup disposal receipt', () 
       c.restoreClock();
       await c.waitForTerminal();
     }
-    await expect(c.runner.shutdownActiveTasks('receipt unavailable')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(c.runner.shutdownActiveTasks('receipt unavailable')).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     await offered;
     expect(disposal.dispose).toHaveBeenCalled();
     expect(c.runner.activeTaskCount).toBe(1);
@@ -524,7 +524,7 @@ describe('native Claude with an explicitly failed startup disposal receipt', () 
     expect(c.sessions).toHaveLength(0);
     await expect(fs.stat(c.gate)).rejects.toMatchObject({ code: 'ENOENT' });
     // A second failed cleanup cannot release quarantine or republish terminal.
-    await expect(c.runner.shutdownActiveTasks('still unavailable')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(c.runner.shutdownActiveTasks('still unavailable')).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     expect(c.runner.activeTaskCount).toBe(1);
     expect(c.terminals()).toHaveLength(1);
     const failedAttempts = disposal.dispose.mock.calls.length;

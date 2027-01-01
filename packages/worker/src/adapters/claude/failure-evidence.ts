@@ -1,8 +1,8 @@
-import type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import type { BrainFailureClass, BrainQuotaScope, TaskFailure } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import type { ClaudeStreamMessage } from './projection.js';
 
-function failureFromHttpStatus(status: number): RuntimeFailureClass {
+function failureFromHttpStatus(status: number): BrainFailureClass {
   switch (status) {
     case 400: return 'invalid_request';
     case 401: return 'auth';
@@ -19,7 +19,7 @@ function failureFromHttpStatus(status: number): RuntimeFailureClass {
  * Classes of the public `assistant.error` values of Claude Code 2.1.302
  * stream-json. `rate_limit` is classified with the rate-limit report.
  */
-const ASSISTANT_ERROR_CLASSES: Readonly<Record<string, RuntimeFailureClass>> = {
+const ASSISTANT_ERROR_CLASSES: Readonly<Record<string, BrainFailureClass>> = {
   authentication_failed: 'auth',
   oauth_org_not_allowed: 'auth',
   cloud_credential_error: 'auth',
@@ -33,7 +33,7 @@ const ASSISTANT_ERROR_CLASSES: Readonly<Record<string, RuntimeFailureClass>> = {
 };
 
 /** Scopes of Claude Code 2.1.302 `rate_limit_info.rateLimitType` values (#1271); any other names none. */
-const RATE_LIMIT_SCOPES: Readonly<Record<string, RuntimeQuotaScope>> = {
+const RATE_LIMIT_SCOPES: Readonly<Record<string, BrainQuotaScope>> = {
   five_hour: 'account',
   seven_day: 'account',
   seven_day_opus: 'model',
@@ -49,7 +49,7 @@ const MAX_RESETS_AT_SECONDS = 253_402_300_799;
  * result's `api_error_status`, else `unknown`. `reason` is never read.
  * `observe` takes every raw frame before it is mapped; a `result` frame ends
  * the turn and its error. The latest `rate_limit_info` is kept across turns:
- * it is the runtime's last report. `attach` gives a failed `result` frame's
+ * it is the brain's last report. `attach` gives a failed `result` frame's
  * failure the class of its turn.
  */
 export class ClaudeFailureEvidence {
@@ -68,9 +68,9 @@ export class ClaudeFailureEvidence {
     }
   }
 
-  attach(frame: ClaudeStreamMessage, failure: RuntimeExecutionFailure): RuntimeExecutionFailure {
+  attach(frame: ClaudeStreamMessage, failure: BrainExecutionFailure): BrainExecutionFailure {
     if (frame.type !== 'result' || frame.is_error !== true || this.#turn === undefined) return failure;
-    return new RuntimeExecutionFailure({
+    return new BrainExecutionFailure({
       phase: failure.phase,
       retry: failure.retry,
       reason: failure.message,

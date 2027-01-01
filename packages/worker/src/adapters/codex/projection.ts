@@ -1,9 +1,9 @@
 import { BASE_CONTENT_TYPES as contentTypes, mcpCallToolResultOutput, objectRecord as record, projectedServiceTier } from '../shared-rules.js';
 import path from 'node:path';
-import type { AgentEvent } from '@byok-sdk/runtime';
-import type { HarnessTodoTool } from '@byok-sdk/runtime/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { AgentEvent } from '@byok-sdk/brain';
+import type { HarnessTodoTool } from '@byok-sdk/brain/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 
 /** Structural SPI: complete kernel records enter here from the published npm OAR Codex session. */
 export interface CodexRecord {
@@ -32,7 +32,7 @@ interface StreamState {
   draftItem?: unknown;
 }
 const failure = (reason: string) =>
-  new RuntimeExecutionFailure({
+  new BrainExecutionFailure({
     phase: 'run',
     retry: 'non-retryable',
     reason,
@@ -254,7 +254,7 @@ export class CodexProjection {
                   output: {
                     status: 'interrupted',
                     reason:
-                      'closed after turn interruption; runtime did not report item completion',
+                      'closed after turn interruption; brain did not report item completion',
                   },
                 },
           );

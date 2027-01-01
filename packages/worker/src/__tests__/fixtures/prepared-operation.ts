@@ -1,16 +1,16 @@
-import { type RuntimeTaskInput } from '@byok-sdk/runtime';
-import { offerSelection } from '@byok-sdk/runtime/internal';
-import { isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { type BrainTaskInput } from '@byok-sdk/brain';
+import { offerSelection } from '@byok-sdk/brain/internal';
+import { isBrainStartupDisposalFailure } from '@byok-sdk/brain';
 import { projectPiMcpEnvironment } from '../../adapters/pi/mcp-environment';
 import { testExecutionScratch } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import {
   type McpStdioServerConfig,
   type McpToolsetToolObservation,
   type ProjectedSkill,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+  sealBrainOperationManifest,
+} from '@byok-sdk/brain';
 import type { DriverDetectResult, DriverHost, DriverSession } from '../../adapters/runtime-session.js';
-import type { ApprovalChannel } from '../../../../runtime/src/types.js';
+import type { ApprovalChannel } from '../../../../brain/src/types.js';
 
 /** Test-only resources passed to a prepared operation after admission. */
 export interface PreparedOperationResources {
@@ -20,7 +20,7 @@ export interface PreparedOperationResources {
   withoutAsking?: boolean;
   resourceFolders?: readonly string[];
   readOnlyFolders?: readonly string[];
-  nativeArtifacts?: import('@byok-sdk/runtime').NativeArtifactHost;
+  nativeArtifacts?: import('@byok-sdk/brain').NativeArtifactHost;
   scratch?: import('@byok-sdk/platform').ExecutionScratch;
   env: NodeJS.ProcessEnv;
   mcpServers?: Readonly<Record<string, McpStdioServerConfig>>;
@@ -39,9 +39,9 @@ export interface PreparedOperationResources {
    */
   startMcpToolsetTools?: McpToolsetToolObservation;
   /** Test a start whose sealed tier options differ from the admitted offer. */
-  startTierOptions?: Pick<RuntimeTaskInput, 'serviceTier' | 'serviceTierFallback'>;
+  startTierOptions?: Pick<BrainTaskInput, 'serviceTier' | 'serviceTierFallback'>;
   approvalChannel?: ApprovalChannel;
-  toolAuthorization?: import('@byok-sdk/runtime').ToolAuthorizationGate;
+  toolAuthorization?: import('@byok-sdk/brain').ToolAuthorizationGate;
   /** Seals a `memory-reader` Agent manifest whose run directory is `workspaceDir`. */
   reader?: { canonicalHome: string };
   /** Seals a canonical writer Agent manifest. */
@@ -53,7 +53,7 @@ export interface PreparedOperationResources {
 /** Exercise the public descriptor → prepare → sealed-manifest → operation path in adapter unit tests. */
 export async function startPreparedOperation(
   adapter: DriverHost,
-  offer: RuntimeTaskInput,
+  offer: BrainTaskInput,
   resources: PreparedOperationResources,
 ): Promise<DriverSession> {
   const prepared = await adapter.prepare({
@@ -66,9 +66,9 @@ export async function startPreparedOperation(
   });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
   if (typeof offer.instruction !== 'string') throw new Error('prepared adapter accepted a non-string instruction');
-  const manifest = sealRuntimeOperationManifest({
+  const manifest = sealBrainOperationManifest({
     taskId: 'adapter-unit-test',
-    runtimeId: adapter.driverDescriptor.id,
+    brainId: adapter.driverDescriptor.id,
     descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [],
     requiredSkillIds: resources.skills?.map(skill => skill.id) ?? [],
@@ -94,7 +94,7 @@ export async function startPreparedOperation(
   });
   const scratch = resources.scratch ?? await testExecutionScratch();
   try {
-    const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch?.({
+    const brainLaunch = await prepared.operation.resolveBrainLaunch?.({
       kind: 'instruction', cwd: resources.workspaceDir, env: resources.env, scratch, signal: resources.signal,
       ...(resources.disableNativeWriteTools === undefined ? {} : { disableNativeWriteTools: resources.disableNativeWriteTools }),
       ...(resources.withoutAsking === undefined ? {} : { withoutAsking: resources.withoutAsking }),
@@ -102,7 +102,7 @@ export async function startPreparedOperation(
         access: manifest.homeAccess ?? 'writer' } }),
     });
     return await prepared.operation.start({ scratch,
-      ...(runtimeLaunch === undefined ? {} : { runtimeLaunch }),
+      ...(brainLaunch === undefined ? {} : { brainLaunch }),
       kind: 'instruction',
       ...(resources.skills === undefined ? {} : { skills: resources.skills }),
       ...(resources.disableNativeWriteTools === undefined ? {} : { disableNativeWriteTools: resources.disableNativeWriteTools }),
@@ -126,7 +126,7 @@ export async function startPreparedOperation(
       ...(resources.signal === undefined ? {} : { signal: resources.signal }),
     });
   } catch (error) {
-    if (!isRuntimeStartupDisposalFailure(error)) await scratch.release();
+    if (!isBrainStartupDisposalFailure(error)) await scratch.release();
     throw error;
   }
 }

@@ -1,10 +1,10 @@
 import type { AgentSessionRuntime, CreateAgentSessionOptions, CreateAgentSessionServicesOptions, ExtensionFactory, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { createScopedFileTools, type ScopedFileToolOptions } from '../file-scope-tools.js';
-import { SCOPED_FILE_TOOL_NAMES, isScopedFileToolName } from '@byok-sdk/runtime/internal';
+import { SCOPED_FILE_TOOL_NAMES, isScopedFileToolName } from '@byok-sdk/brain/internal';
 import type { PiToolLoadoutSession } from './pi-session-runtime.js';
 
-import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
-export { PI_MEMORY_LANE } from '@byok-sdk/runtime';
+import { PI_MEMORY_LANE } from '@byok-sdk/brain';
+export { PI_MEMORY_LANE } from '@byok-sdk/brain';
 
 export class PiMemoryLaneError extends Error {
   constructor(readonly code: 'memory_lane_tool_set_mismatch' | 'memory_lane_closed' | 'memory_lane_operation_denied') {
@@ -33,7 +33,7 @@ export interface PiMemoryLane {
   readonly toolOptions: Pick<CreateAgentSessionOptions, 'tools' | 'noTools' | 'excludeTools' | 'customTools'>;
   readonly resourceLoaderOptions: CreateAgentSessionServicesOptions['resourceLoaderOptions'];
   close(): Promise<void>;
-  bindRuntime(runtime: AgentSessionRuntime): void;
+  bindBrain(brain: AgentSessionRuntime): void;
 }
 
 export function createPiMemoryLane(options: ScopedFileToolOptions): PiMemoryLane {
@@ -76,17 +76,17 @@ export function createPiMemoryLane(options: ScopedFileToolOptions): PiMemoryLane
       // bypass SYSTEM.md and APPEND_SYSTEM.md discovery before any file read.
       systemPrompt: '', appendSystemPrompt: [],
     },
-    bindRuntime(runtime: AgentSessionRuntime): void {
-      const session = runtime.session;
+    bindBrain(brain: AgentSessionRuntime): void {
+      const session = brain.session;
       assertPiMemoryToolLoadout(session);
       const denied = async (): Promise<never> => { throw new PiMemoryLaneError('memory_lane_operation_denied'); };
       // RPC has shell/export/replacement commands outside the tool pipeline.
       session.executeBash = denied;
       session.exportToHtml = denied;
-      runtime.newSession = denied;
-      runtime.switchSession = denied;
-      runtime.fork = denied;
-      runtime.importFromJsonl = denied;
+      brain.newSession = denied;
+      brain.switchSession = denied;
+      brain.fork = denied;
+      brain.importFromJsonl = denied;
       const prompt = session.prompt.bind(session);
       session.prompt = async (...args) => {
         assertOpen();
@@ -98,8 +98,8 @@ export function createPiMemoryLane(options: ScopedFileToolOptions): PiMemoryLane
         const drained = close();
         try { await abort(); } finally { await drained; }
       };
-      const dispose = runtime.dispose.bind(runtime);
-      runtime.dispose = async () => {
+      const dispose = brain.dispose.bind(brain);
+      brain.dispose = async () => {
         await session.abort();
         await dispose();
       };

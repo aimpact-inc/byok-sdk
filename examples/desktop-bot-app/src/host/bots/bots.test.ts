@@ -24,9 +24,9 @@ afterEach(() => stage.dispose());
 /** The model, login and effort of the run that the device has. */
 async function placeOf(thread: ThreadId) {
   const { offer: { target } } = await stage.running(thread);
-  if (target.lane !== 'harness') throw new Error('not a runtime');
+  if (target.lane !== 'harness') throw new Error('not a brain');
   const { selection, account, effort } = target;
-  return { runtime: target.harnessId, model: 'modelId' in selection ? selection.modelId : null, account: account ?? null, effort: effort ?? null };
+  return { brain: target.harnessId, model: 'modelId' in selection ? selection.modelId : null, account: account ?? null, effort: effort ?? null };
 }
 
 const saves = (configuration: ProviderConfiguration) => stage.bots.providers.setConfiguration(configuration);
@@ -160,7 +160,7 @@ describe('a crash between the two files', () => {
     expect(await stage.host.turns.profile(stage.host.tenant, BOT)).toMatchObject({ name: 'Poet' });
     expect(await stage.host.turns.bots.bot(stage.host.tenant, botId('other'))).toMatchObject({ standing: 'archived' });
     await stage.say(MAIN, 'Hello');
-    expect(await placeOf(MAIN)).toMatchObject({ runtime: 'codex' });
+    expect(await placeOf(MAIN)).toMatchObject({ brain: 'codex' });
   });
 });
 
@@ -183,16 +183,16 @@ describe('the model of a main thread', () => {
     await stage.advance();
     expect(await stage.block()).toEqual({ kind: 'no_offer', reason: 'model_unavailable' });
     await stage.bot('writer', { model: 'codex' });
-    expect(await placeOf(MAIN)).toMatchObject({ runtime: 'codex' });
+    expect(await placeOf(MAIN)).toMatchObject({ brain: 'codex' });
   });
 
-  it('waits for the permission to run without asking, when its runtime uses tools of its own', async () => {
+  it('waits for the permission to run without asking, when its brain uses tools of its own', async () => {
     await stage.bot('writer', { model: 'agy' });
     await stage.say(MAIN, 'Hello');
     await stage.advance();
     expect(await stage.block()).toEqual({ kind: 'no_offer', reason: 'tool_authorization_unsupported' });
     await stage.changed({ runsWithoutAsking: true });
-    expect(await placeOf(MAIN)).toMatchObject({ runtime: 'agy' });
+    expect(await placeOf(MAIN)).toMatchObject({ brain: 'agy' });
   });
 
   it('goes to another login when one has no quota left, and with none left it runs all the same', async () => {
@@ -221,7 +221,7 @@ describe('the model of another thread', () => {
     expect(await models()).not.toContain('claude:opus');
     const thread = await stage.thread('work');
     await stage.say(thread, 'Write');
-    expect(await placeOf(thread)).toEqual({ runtime: 'claude', model: 'sonnet', account: null, effort: 'high' });
+    expect(await placeOf(thread)).toEqual({ brain: 'claude', model: 'sonnet', account: null, effort: 'high' });
   });
 
   it('is only the one that the owner picked, with his effort, while it can work', async () => {
@@ -238,10 +238,10 @@ describe('the model of another thread', () => {
     ['an account', { kind: 'unavailable' }, 'unavailable'],
   ])('is another one when the picked one lacks %s, and the thread says why', async (_what, usage, reason) => {
     await saves({ bots: { writer: { threadModel: { model: 'claude:haiku' } } } });
-    await says(runtime => runtime === 'claude' ? usage : { kind: 'unsupported' });
+    await says(brain => brain === 'claude' ? usage : { kind: 'unsupported' });
     const thread = await stage.thread('work');
     await stage.say(thread, 'Write');
-    expect(await placeOf(thread)).toMatchObject({ runtime: 'codex' });
+    expect(await placeOf(thread)).toMatchObject({ brain: 'codex' });
     expect((await stage.state(thread)).replaces).toEqual({ picked: 'claude:haiku', reason });
   });
 
@@ -250,9 +250,9 @@ describe('the model of another thread', () => {
     expect(await models()).toContain('claude:opus');
   });
 
-  it('comes back 30 seconds after a runtime said that it is too much at once', async () => {
+  it('comes back 30 seconds after a brain said that it is too much at once', async () => {
     const busy = { ...used(0.3, { resetsAt: new Date(stage.now + 100 * HOUR).toISOString() }), rateLimited: true };
-    await says(runtime => runtime === 'claude' ? busy : { kind: 'unsupported' });
+    await says(brain => brain === 'claude' ? busy : { kind: 'unsupported' });
     expect(await models()).not.toContain('claude:opus');
     stage.clock.advance(30_000);
     expect(await models()).toContain('claude:opus');
@@ -261,7 +261,7 @@ describe('the model of another thread', () => {
   it('runs on the login with the most quota left, and stays there', async () => {
     const left: Record<string, number> = { [WORK]: 0.2, [HOME]: 0.1 };
     await stage.changed({ accounts: [WORK, HOME] });
-    await says((_runtime, account) => used(left[account ?? ''] ?? 0.9));
+    await says((_brain, account) => used(left[account ?? ''] ?? 0.9));
     const thread = await stage.thread('work', 'claude:opus');
     await stage.say(thread, 'Write');
     expect(await placeOf(thread)).toMatchObject({ account: HOME });
@@ -317,13 +317,13 @@ describe('the model of another thread', () => {
 });
 
 describe('the settings of the models', () => {
-  it('offer the usual model of each runtime in the order of the brand, and then what the brand does not name', () => {
+  it('offer the usual model of each brain in the order of the brand, and then what the brand does not name', () => {
     const [claude, codex, agy] = stage.settings.models;
     const keyOnly = { descriptor: () => ({ ...claude!.descriptor(), id: 'opencode', subscription: false, providerKey: false, provider: true }) };
     const labels = { codex: { label: 'Codex' }, claude: { label: 'Claude Code' } };
     const { choices } = modelCatalog(labels, [agy!, keyOnly, claude!, codex!], []);
     expect(choices.map(({ id, label }) => [id, label])).toEqual([['codex', 'Codex'], ['claude', 'Claude Code'], ['agy', 'agy']]);
-    expect(() => modelCatalog(labels, [keyOnly], [])).toThrow('No runtime of this app can run its usual model');
+    expect(() => modelCatalog(labels, [keyOnly], [])).toThrow('No brain of this app can run its usual model');
   });
 
   beforeEach(() => stage.bot());
@@ -342,7 +342,7 @@ describe('the settings of the models', () => {
     await saves({ coordinator: 'codex' });
     await stage.restart();
     expect((await stage.bots.providers.view()).configuration).toEqual({ coordinator: 'codex' });
-    expect(await placeOf(MAIN)).toMatchObject({ runtime: 'codex' });
+    expect(await placeOf(MAIN)).toMatchObject({ brain: 'codex' });
   });
 });
 

@@ -5,5 +5,5 @@
   "source": "component.desktop.host",
   "target": "module.sdk.worker",
   "synchrony": "synchronous",
-  "intent": "Detect and launch concrete agent runtime adapters."
+  "intent": "Detect and launch concrete agent Brain adapters."
 }

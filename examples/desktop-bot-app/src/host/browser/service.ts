@@ -417,7 +417,7 @@ export class BrowserPages {
       }
       case 'insert': await this.#send(tab, 'Input.insertText', { text: input.text }); break;
       case 'copy': {
-        const { result } = await this.#send<{ result: { value?: string } }>(tab, 'Runtime.evaluate', {
+        const { result } = await this.#send<{ result: { value?: string } }>(tab, 'Brain.evaluate', {
           expression: 'getSelection().toString()', returnByValue: true,
         });
         socket.send({ type: 'copy', text: result.value ?? '' });
@@ -430,7 +430,7 @@ export class BrowserPages {
   async #drop(tab: Tab, files: Extract<ViewerInput, { type: 'drop' }>['files']): Promise<void> {
     const contents = files.map(file => Buffer.from(file.data, 'base64'));
     if (contents.reduce((total, bytes) => total + bytes.length, 0) > maxFileBytes) throw new Error('Files are too large.');
-    const { result } = await this.#send<{ result: { objectId?: string } }>(tab, 'Runtime.evaluate', {
+    const { result } = await this.#send<{ result: { objectId?: string } }>(tab, 'Brain.evaluate', {
       expression: 'document.activeElement?.matches("input[type=file]") ? document.activeElement : null',
     });
     const { objectId } = result;
@@ -452,7 +452,7 @@ export class BrowserPages {
       if (folder) await rm(folder, { recursive: true, force: true });
       throw error;
     } finally {
-      if (this.#tabs.has(tab.id)) await this.#send(tab, 'Runtime.releaseObject', { objectId });
+      if (this.#tabs.has(tab.id)) await this.#send(tab, 'Brain.releaseObject', { objectId });
     }
   }
 }

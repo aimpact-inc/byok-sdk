@@ -34,7 +34,7 @@ describe('Acme fake connector MCP end to end', () => {
     });
     const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
       adapters: [toDriverAdapter(adapter)],
-      runtimeAllowlist: ['claude'],
+      brainAllowlist: ['claude'],
       ...testAgentHomeDeps(),
       deviceId: 'device-acme',
       send: (envelope) => sent.push(envelope),

@@ -1,5 +1,5 @@
-import type { Runtime } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { Brain } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import {
   buildSdkDaemon,
   createDaemonWithAdapters,
@@ -7,23 +7,23 @@ import {
   type DaemonConfig,
   type DaemonOverrides,
 } from '../../daemon/create-daemon.js';
-import { driverAdapterFromRuntime } from '../../daemon/driver-adapter.js';
+import { driverAdapterFromBrain } from '../../daemon/driver-adapter.js';
 
-export function toDriverAdapter(entry: Runtime | RuntimeAdapter): RuntimeAdapter {
+export function toDriverAdapter(entry: Brain | BrainAdapter): BrainAdapter {
   if (typeof entry.descriptor === 'function') {
-    const adapter = driverAdapterFromRuntime(entry as Runtime);
+    const adapter = driverAdapterFromBrain(entry as Brain);
     if (adapter === undefined) {
-      throw new TypeError(`runtime "${(entry as Runtime).descriptor().id}" lacks driverDescriptor`);
+      throw new TypeError(`brain "${(entry as Brain).descriptor().id}" lacks driverDescriptor`);
     }
     return adapter;
   }
-  return entry as RuntimeAdapter;
+  return entry as BrainAdapter;
 }
 
 /** Thin shared test factory over `createDaemonWithAdapters` preserving exact options, overrides, and types. */
 export function createTestDaemonWithAdapters(
   config: DaemonConfig,
-  adapters: readonly (Runtime | RuntimeAdapter)[],
+  adapters: readonly (Brain | BrainAdapter)[],
   overrides: DaemonOverrides = {},
 ): Daemon {
   return createDaemonWithAdapters(config, adapters.map(toDriverAdapter), overrides);
@@ -32,7 +32,7 @@ export function createTestDaemonWithAdapters(
 /** Thin shared test factory over `buildSdkDaemon` preserving exact options, overrides, and types. */
 export function buildTestSdkDaemon(
   config: DaemonConfig,
-  buildAdapters: (piByokLauncher: DaemonConfig['piByokLauncher']) => readonly (Runtime | RuntimeAdapter)[],
+  buildAdapters: (piByokLauncher: DaemonConfig['piByokLauncher']) => readonly (Brain | BrainAdapter)[],
   overrides: DaemonOverrides = {},
 ): Daemon {
   return buildSdkDaemon(config, (launcher) => buildAdapters(launcher).map(toDriverAdapter), overrides);

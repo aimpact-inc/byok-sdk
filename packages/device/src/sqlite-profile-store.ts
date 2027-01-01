@@ -29,7 +29,7 @@ import {
   PROVIDER_AUTH_MODES,
   type ProviderProfileRef,
   parseModelProviderProfile,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   closeSqliteDatabaseAfterInitializationFailure,
   loadSqliteModule,
@@ -296,7 +296,7 @@ function createSchemaIfEmpty(database: DatabaseSync, path: string): { id: string
 /**
  * Lock connections currently held by this process. Holding them here keeps
  * each one strongly reachable until `release`, independent of how a caller
- * holds the lock object: a runtime that collects an unreachable connection
+ * holds the lock object: a brain that collects an unreachable connection
  * (observed with Bun) would otherwise finalize it and drop the lock early.
  */
 const HELD_LOCK_CONNECTIONS = new Set<DatabaseSync>();

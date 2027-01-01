@@ -1,6 +1,6 @@
 import { FRESH_DAEMON_EGRESS } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -38,7 +38,7 @@ describe('defaultServiceHealthCheck (#1097)', () => {
   it('resolves for an enrolled-but-unpaired daemon instead of waiting for running', async () => {
     server = await TestServer.start();
     storeDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-install-health-')));
-    // The daemon rejects symlinked ancestors and a runtime socket needs a
+    // The daemon rejects symlinked ancestors and a brain socket needs a
     // short root; os.tmpdir() is /var/folders/... under the /var symlink on macOS.
     const shortTemp = process.platform === 'darwin' ? '/tmp' : os.tmpdir();
     scratchRoot = await fs.realpath(await fs.mkdtemp(path.join(shortTemp, 'bh-')));
@@ -53,7 +53,7 @@ describe('defaultServiceHealthCheck (#1097)', () => {
       storeDir,
       serviceEnrollment: { enabled: true },
       storage: { scratchRoot },
-    }, [new StubRuntimeAdapter('pi')], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
+    }, [new StubBrainAdapter('pi')], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
     await daemon.start();
 
     const connection = await connectControlClient({ storeDir, productId });

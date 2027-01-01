@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon, type DaemonConfig } from '@byok-sdk/device/internal';
 import { DaemonHaltError } from '@byok-sdk/device/internal';
 import { resetDeviceCursor, DeviceCursorResetError } from '../diagnostics/device-doctor';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { submitAgentRun, waitForConclusion } from '../../../device/src/__tests__/fixtures/agent-run';
 import { type RealServerHandle, startRealServer, waitForConnected } from '../../../device/src/__tests__/fixtures/real-server';
 import { createTestEngineWithAdapters } from './fixtures/test-device';
@@ -49,7 +49,7 @@ describe('an unreadable delivery cursor halts until the operator resets it (real
       productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(),
       agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
     };
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     daemon = createTestEngineWithAdapters(config, [adapter], LONG_POLL_DAEMON_OPTIONS);
     const record = await daemon.pair((await real.createPairingCode()).code);
     await daemon.start();

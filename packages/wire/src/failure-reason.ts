@@ -1,11 +1,11 @@
 /**
  * The single authority for the display text of a `task.fail` `reason` (#1124).
  *
- * A runtime's stderr tail can carry credentials a runtime or proxy printed
+ * A brain's stderr tail can carry credentials a brain or proxy printed
  * while failing. The `task.fail` schema applies this to `reason` on every
  * parse, so `createEnvelope` bounds what a daemon sends (sealed or not) and
  * every decode bounds what a receiver holds. The raw tail stays local, on the
- * adapter's `RuntimeExecutionFailure`. The result is a fixed point: applying
+ * adapter's `BrainExecutionFailure`. The result is a fixed point: applying
  * it to its own output changes nothing, so a bounded envelope round-trips
  * byte-for-byte.
  *

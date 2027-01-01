@@ -4,23 +4,23 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/worker
-//   CopyPiRuntimeAssetsOptions -> dist/adapters/pi/runtime-assets.d.ts
+//   BrainAdaptersConfig -> dist/adapters/runtime-adapters.d.ts
+//   CopyPiBrainAssetsOptions -> dist/adapters/pi/runtime-assets.d.ts
 //   CopySdkNativeAssetsOptions -> dist/sdk-native-assets.d.ts
-//   PI_LAUNCHER_RUNTIME_ENTRIES -> dist/pi-provider-projection.d.ts
+//   PI_LAUNCHER_BRAIN_ENTRIES -> dist/pi-provider-projection.d.ts
 //   PI_PACKAGE_NAME -> dist/adapters/pi/resolve-bin.d.ts
 //   PI_WORKER_IMAGE_MODELS -> dist/pi-image-models.d.ts
-//   PiLauncherRuntimeEntry -> dist/pi-provider-projection.d.ts
-//   PiRuntimeAssetForm -> dist/adapters/pi/runtime-assets.d.ts
-//   RuntimeAdaptersConfig -> dist/adapters/runtime-adapters.d.ts
+//   PiBrainAssetForm -> dist/adapters/pi/runtime-assets.d.ts
+//   PiLauncherBrainEntry -> dist/pi-provider-projection.d.ts
 //   SdkDistributionBin -> dist/sdk-native-assets.d.ts
 //   SdkDistributionBinRole -> dist/sdk-native-assets.d.ts
 //   SdkPackagingFormat -> dist/sdk-native-assets.d.ts
 //   SpawnFn -> dist/adapters/pi/rpc-client.d.ts
+//   buildBrainEnvironment -> dist/runtime/environment.d.ts
 //   buildPiProviderProjection -> dist/pi-provider-projection.d.ts
-//   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
-//   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
+//   copyPiBrainAssets -> dist/adapters/pi/runtime-assets.d.ts
 //   copySdkNativeAssets -> dist/sdk-native-assets.d.ts
-//   createRuntimes -> dist/adapters/runtime-adapters.d.ts
+//   createBrains -> dist/adapters/runtime-adapters.d.ts
 //   sdkDistributionManifest -> dist/sdk-native-assets.d.ts
 //   sdkNativeAssetTargets -> dist/sdk-native-assets.d.ts
 //   sdkPackagingAssetLayout -> dist/sdk-native-assets.d.ts
@@ -37,14 +37,14 @@
 // entry @byok-sdk/worker/codex
 //   CodexAdapter -> dist/adapters/codex/codex-adapter.d.ts
 //   CodexAdapterOptions -> dist/adapters/codex/codex-adapter.d.ts
-//   CodexSandboxSetting -> @byok-sdk/runtime#CodexSandboxSetting
-//   assertCodexSandboxSetting -> @byok-sdk/runtime#assertCodexSandboxSetting
+//   CodexSandboxSetting -> @byok-sdk/brain#CodexSandboxSetting
+//   assertCodexSandboxSetting -> @byok-sdk/brain#assertCodexSandboxSetting
 //   codexProbeTimeouts -> dist/adapters/codex/codex-adapter.d.ts
 // entry @byok-sdk/worker/dsh
 //   DshAdapter -> dist/adapters/dsh/dsh-adapter.d.ts
 //   DshAdapterOptions -> dist/adapters/dsh/dsh-adapter.d.ts
-//   DshModelSelection -> @byok-sdk/runtime#DshModelSelection
-//   DshSandboxMode -> @byok-sdk/runtime#DshSandboxMode
+//   DshModelSelection -> @byok-sdk/brain#DshModelSelection
+//   DshSandboxMode -> @byok-sdk/brain#DshSandboxMode
 // entry @byok-sdk/worker/grok
 //   GrokAdapter -> dist/adapters/grok/grok-adapter.d.ts
 //   GrokAdapterOptions -> dist/adapters/grok/grok-adapter.d.ts
@@ -54,28 +54,28 @@
 // entry @byok-sdk/worker/pi
 //   PiAdapter -> dist/adapters/pi/pi-adapter.d.ts
 //   PiAdapterOptions -> dist/adapters/pi/pi-adapter.d.ts
-//   PiByokLauncherConfig -> @byok-sdk/runtime#PiByokLauncherConfig
+//   PiByokLauncherConfig -> @byok-sdk/brain#PiByokLauncherConfig
 // entry @byok-sdk/worker/pi-runtime-host
 //   runPiDurableHost -> dist/bin/pi-durable-host.d.ts
 //   runPiPreparedHost -> dist/bin/pi-prepared-host.d.ts
 //   runPiRpcHost -> dist/bin/pi-rpc-host.d.ts
 //   usePiJitiSeed -> dist/adapters/pi/jiti-seed.d.mts
 // entry @byok-sdk/worker/testing
-//   FakeRuntimeBehavior -> dist/testing/index.d.ts
-//   FakeRuntimeId -> dist/testing/index.d.ts
+//   FakeBrainBehavior -> dist/testing/index.d.ts
+//   FakeBrainId -> dist/testing/index.d.ts
 //   InMemoryDeviceCredentialBackend -> @byok-sdk/platform/testing#InMemoryDeviceCredentialBackend
 //   LoginShellSnapshot -> @byok-sdk/platform#LoginShellSnapshot
 //   WindowsLogonRegistry -> @byok-sdk/platform#WindowsLogonRegistry
-//   fakeRuntime -> dist/testing/index.d.ts
+//   fakeBrain -> dist/testing/index.d.ts
 //   setLoginShellSnapshotSource -> @byok-sdk/platform#setLoginShellSnapshotSource
 //   setWindowsLogonRegistrySource -> @byok-sdk/platform#setWindowsLogonRegistrySource
-//   stubRuntimeDescriptor -> @byok-sdk/runtime/testing#stubRuntimeDescriptor
+//   stubBrainDescriptor -> @byok-sdk/brain/testing#stubBrainDescriptor
 // ==== @byok-sdk/worker dist/adapters/antigravity/agy-adapter.d.ts ====
-import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
 import type { spawn as nodeSpawn } from 'node:child_process';
-import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainVersionPolicy, type Session } from '@byok-sdk/brain';
 import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
-import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 export declare const agyProbeTimeouts: {
     of(owner: object): {
@@ -92,17 +92,17 @@ export interface AgyAdapterOptions {
     resolveKey?: () => Promise<string>;
     model?: string;
     nativeAssetRoot?: string;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    versionPolicy?: RuntimeVersionPolicy;
+    brainEnvironment?: BrainEnvironmentPolicy;
+    versionPolicy?: BrainVersionPolicy;
     resolveBin?: () => ResolvedBin;
     spawnFn?: typeof nodeSpawn;
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class AgyAdapter implements Runtime {
+export declare class AgyAdapter implements Brain {
     #private;
     private get readers();
-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+    listModels(options?: BrainListModelsOptions): Promise<BrainModelCatalog>;
     accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
     private readonly byok;
     private readonly options;
@@ -115,20 +115,20 @@ export declare class AgyAdapter implements Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
     start(launch: Launch, signal?: AbortSignal): Promise<Session>;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
+    brainEnvironment(): Promise<BrainEnvironment>;
     private authenticatedEnvironment;
     detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     private executionSelection;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
     private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/claude/claude-adapter.d.ts ====
-import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
+import { type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainVersionPolicy, type Session } from '@byok-sdk/brain';
 import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
-import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
 import { type ResolvedBin } from './resolve-bin.js';
-import { type NativeInteractionHostOptions } from '@byok-sdk/runtime';
+import { type NativeInteractionHostOptions } from '@byok-sdk/brain';
 import type { spawn } from 'node:child_process';
 export declare const claudeProbeTimeouts: {
     of(owner: object): {
@@ -142,13 +142,13 @@ export declare const claudeProbeTimeouts: {
 };
 export type SpawnFn = typeof spawn;
 export interface ClaudeAdapterOptions {
-    runtimeInstallRoot?: string;
+    brainInstallRoot?: string;
     byok?: Readonly<{
         providerId: string;
         resolveKey: () => Promise<string>;
     }>;
     nativeAssetRoot?: string;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    brainEnvironment?: BrainEnvironmentPolicy;
     resolveBin?: () => ResolvedBin;
     spawnFn?: SpawnFn;
     interruptTimeoutMs?: number;
@@ -156,13 +156,13 @@ export interface ClaudeAdapterOptions {
     nativeInteractions?: NativeInteractionHostOptions;
     agentUserContext?: 'inherit' | 'excluded';
     agentSessionPersistence?: 'enabled' | 'disabled';
-    versionPolicy?: RuntimeVersionPolicy;
+    versionPolicy?: BrainVersionPolicy;
 }
-export declare class ClaudeAdapter implements Runtime {
+export declare class ClaudeAdapter implements Brain {
     #private;
     private readonly options;
     private get readers();
-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+    listModels(options?: BrainListModelsOptions): Promise<BrainModelCatalog>;
     accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
     readonly driverDescriptor: DriverDescriptor;
     private readonly byok?;
@@ -175,9 +175,9 @@ export declare class ClaudeAdapter implements Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
     start(launch: Launch, signal?: AbortSignal): Promise<Session>;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
+    brainEnvironment(): Promise<BrainEnvironment>;
     detect(signal?: AbortSignal): Promise<DriverDetectResult>;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
     private executionSelection;
     private startPrepared;
     private resolveBin;
@@ -189,12 +189,12 @@ export interface ResolvedBin {
     source: 'env' | 'path';
 }
 // ==== @byok-sdk/worker dist/adapters/codex/codex-adapter.d.ts ====
-import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import { type NativeInteractionHostOptions } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
+import { type NativeInteractionHostOptions } from '@byok-sdk/brain';
 import { type spawn as nodeSpawn } from 'node:child_process';
-import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainVersionPolicy, type Session } from '@byok-sdk/brain';
 import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
-import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
 import { type ResolvedBin } from './resolve-bin.js';
 export declare const codexProbeTimeouts: {
     of(owner: object): {
@@ -208,12 +208,12 @@ export declare const codexProbeTimeouts: {
         authStatus: number;
     }>): void;
 };
-import { type CodexSandboxSetting } from '@byok-sdk/runtime';
-export { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/runtime';
+import { type CodexSandboxSetting } from '@byok-sdk/brain';
+export { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/brain';
 export interface CodexAdapterOptions {
-    runtimeInstallRoot?: string;
+    brainInstallRoot?: string;
     nativeAssetRoot?: string;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    brainEnvironment?: BrainEnvironmentPolicy;
     sandbox?: CodexSandboxSetting;
     resolveBin?: () => ResolvedBin;
     spawnFn?: typeof nodeSpawn;
@@ -223,13 +223,13 @@ export interface CodexAdapterOptions {
     nativeInteractions?: NativeInteractionHostOptions;
     agentUserMcpServers?: 'inherit' | 'excluded';
     agentUserContext?: 'inherit' | 'excluded';
-    versionPolicy?: RuntimeVersionPolicy;
+    versionPolicy?: BrainVersionPolicy;
 }
-export declare class CodexAdapter implements Runtime {
+export declare class CodexAdapter implements Brain {
     #private;
     private readonly options;
     private get readers();
-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+    listModels(options?: BrainListModelsOptions): Promise<BrainModelCatalog>;
     accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
     get driverDescriptor(): DriverDescriptor;
     private readonly environmentPolicy;
@@ -240,10 +240,10 @@ export declare class CodexAdapter implements Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
     start(launch: Launch, signal?: AbortSignal): Promise<Session>;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
+    brainEnvironment(): Promise<BrainEnvironment>;
     detect(signal?: AbortSignal): Promise<DriverDetectResult>;
     private detectInstallation;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
     private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/codex/resolve-bin.d.ts ====
@@ -253,32 +253,32 @@ export interface ResolvedBin {
     source: 'env' | 'path';
 }
 // ==== @byok-sdk/worker dist/adapters/dsh/dsh-adapter.d.ts ====
-import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import type { BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
 import { type spawn as nodeSpawn } from 'node:child_process';
-import { type Descriptor, type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type Descriptor, type Found, type Launch, type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainVersionPolicy, type Session } from '@byok-sdk/brain';
 import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
-import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
-import type { DshModelSelection, DshSandboxMode } from '@byok-sdk/runtime';
-export type { DshModelSelection, DshSandboxMode } from '@byok-sdk/runtime';
+import type { DshModelSelection, DshSandboxMode } from '@byok-sdk/brain';
+export type { DshModelSelection, DshSandboxMode } from '@byok-sdk/brain';
 export interface DshAdapterOptions {
-    runtimeInstallRoot?: string;
+    brainInstallRoot?: string;
     home: string;
     model: DshModelSelection;
     resolveKey: () => Promise<string>;
     sandbox?: DshSandboxMode;
     nativeAssetRoot?: string;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    versionPolicy?: RuntimeVersionPolicy;
+    brainEnvironment?: BrainEnvironmentPolicy;
+    versionPolicy?: BrainVersionPolicy;
     resolveBin?: () => ResolvedBin;
     spawnFn?: typeof nodeSpawn;
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class DshAdapter implements Runtime {
+export declare class DshAdapter implements Brain {
     #private;
     private get readers();
-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+    listModels(options?: BrainListModelsOptions): Promise<BrainModelCatalog>;
     private readonly root;
     private readonly options;
     private readonly sandbox;
@@ -292,37 +292,37 @@ export declare class DshAdapter implements Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
     start(launch: Launch, signal?: AbortSignal): Promise<Session>;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
+    brainEnvironment(): Promise<BrainEnvironment>;
     private ensureRoot;
     detect(signal?: AbortSignal): Promise<DriverDetectResult>;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
     private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/grok/grok-adapter.d.ts ====
-import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import type { AccountProbeConfig, AccountUsage, Descriptor, Found, Launch, BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
 import { type spawn as nodeSpawn } from 'node:child_process';
-import { type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainVersionPolicy, type Session } from '@byok-sdk/brain';
 import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
-import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 export interface GrokAdapterOptions {
     nativeAssetRoot?: string;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    brainEnvironment?: BrainEnvironmentPolicy;
     model?: string;
     compatInstructions?: 'inherit' | 'disabled';
     agentUserContext?: 'inherit' | 'excluded';
     agentUserMcpServers?: 'inherit' | 'excluded';
-    versionPolicy?: RuntimeVersionPolicy;
+    versionPolicy?: BrainVersionPolicy;
     resolveBin?: () => ResolvedBin;
     spawnFn?: typeof nodeSpawn;
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class GrokAdapter implements Runtime {
+export declare class GrokAdapter implements Brain {
     #private;
     private readonly options;
     private get readers();
-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+    listModels(options?: BrainListModelsOptions): Promise<BrainModelCatalog>;
     accountUsage(config?: AccountProbeConfig): Promise<AccountUsage>;
     get driverDescriptor(): DriverDescriptor;
     private readonly environmentPolicy;
@@ -333,30 +333,30 @@ export declare class GrokAdapter implements Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
     start(launch: Launch, signal?: AbortSignal): Promise<Session>;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
+    brainEnvironment(): Promise<BrainEnvironment>;
     detect(signal?: AbortSignal): Promise<DriverDetectResult>;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
     private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/opencode/opencode-adapter.d.ts ====
-import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import { type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import { type Descriptor, type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import type { BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
+import { type BrainEnvironmentPolicy } from '../../runtime/environment.js';
+import { type Descriptor, type Found, type Launch, type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainVersionPolicy, type Session } from '@byok-sdk/brain';
 import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 export interface OpenCodeAdapterOptions {
-    runtimeInstallRoot?: string;
+    brainInstallRoot?: string;
     models?: readonly string[];
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    versionPolicy?: RuntimeVersionPolicy;
+    brainEnvironment?: BrainEnvironmentPolicy;
+    versionPolicy?: BrainVersionPolicy;
     resolveBin?: () => ResolvedBin;
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }
-export declare class OpenCodeAdapter implements Runtime {
+export declare class OpenCodeAdapter implements Brain {
     #private;
     private get readers();
-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+    listModels(options?: BrainListModelsOptions): Promise<BrainModelCatalog>;
     private readonly options;
     private readonly environment;
     private readonly policy?;
@@ -365,14 +365,14 @@ export declare class OpenCodeAdapter implements Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
     start(launch: Launch, signal?: AbortSignal): Promise<Session>;
-    runtimeEnvironment(): Promise<import("@byok-sdk/runtime").RuntimeEnvironment>;
+    brainEnvironment(): Promise<import("@byok-sdk/brain").BrainEnvironment>;
     private probeInstallation;
     detect(signal?: AbortSignal): Promise<DriverDetectResult>;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
     private startDriver;
 }
 // ==== @byok-sdk/worker dist/adapters/pi-durable/replica.d.ts ====
-export type { SqliteFileProbe } from '@byok-sdk/runtime/internal';
+export type { SqliteFileProbe } from '@byok-sdk/brain/internal';
 // ==== @byok-sdk/worker dist/adapters/pi/jiti-seed.d.mts ====
 // support
 export type PiJitiSeedGroup = 'parent' | 'runner' | 'host-peers';
@@ -382,10 +382,10 @@ export interface PiJitiSeedUse {
 }
 export function usePiJitiSeed(seedRoot: string | undefined, loaderUrls: readonly string[], report: (reason: string) => void): PiJitiSeedUse;
 // ==== @byok-sdk/worker dist/adapters/pi/pi-adapter.d.ts ====
-import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import type { ProviderProfileBinding } from '@byok-sdk/runtime';
-import { type Descriptor, type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeVersionPolicy, type Session } from '@byok-sdk/runtime';
+import { type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
+import type { BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
+import type { ProviderProfileBinding } from '@byok-sdk/brain';
+import { type Descriptor, type Found, type Launch, type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult, type BrainVersionPolicy, type Session } from '@byok-sdk/brain';
 import { type DriverDescriptor, type DriverDetectResult } from '../runtime-session.js';
 import { type SdkHelperHostConfig } from '../../sdk-reserved-helper-host.js';
 import { type ResolvedBin } from './resolve-bin.js';
@@ -394,7 +394,7 @@ export interface PiAdapterOptions {
     agentUserContext?: 'inherit' | 'excluded';
     agentExtensionPaths?: readonly string[];
     nativeAssetRoot?: string;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    brainEnvironment?: BrainEnvironmentPolicy;
     packageDir?: string;
     durableLane?: boolean;
     resolveBin?: () => ResolvedBin;
@@ -402,11 +402,11 @@ export interface PiAdapterOptions {
     byokLauncher?: PiByokLauncherConfig;
     sdkHelperHost?: SdkHelperHostConfig;
     validateProviderProfileBinding?: (binding: ProviderProfileBinding, launcher: PiByokLauncherConfig, modelId?: string) => Promise<void>;
-    versionPolicy?: RuntimeVersionPolicy;
+    versionPolicy?: BrainVersionPolicy;
 }
-import type { PiByokLauncherConfig } from '@byok-sdk/runtime';
-export type { PiByokLauncherConfig } from '@byok-sdk/runtime';
-export declare class PiAdapter implements Runtime {
+import type { PiByokLauncherConfig } from '@byok-sdk/brain';
+export type { PiByokLauncherConfig } from '@byok-sdk/brain';
+export declare class PiAdapter implements Brain {
     private readonly options;
     readonly driverDescriptor: DriverDescriptor;
     private readonly agentResources;
@@ -416,11 +416,11 @@ export declare class PiAdapter implements Runtime {
     descriptor(): Descriptor;
     probe(launch: Launch): Promise<Found>;
     start(launch: Launch, signal?: AbortSignal): Promise<Session>;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+    brainEnvironment(): Promise<BrainEnvironment>;
+    listModels(options?: BrainListModelsOptions): Promise<BrainModelCatalog>;
     projectMcpEnvironment(env: Readonly<Record<string, string>>): Readonly<Record<string, string>>;
     detect(signal?: AbortSignal): Promise<DriverDetectResult>;
-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+    prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
     private resolveBin;
 }
 // ==== @byok-sdk/worker dist/adapters/pi/resolve-bin.d.ts ====
@@ -434,33 +434,33 @@ export interface ResolvedBin {
 import { spawn } from 'node:child_process';
 export type SpawnFn = typeof spawn;
 // ==== @byok-sdk/worker dist/adapters/pi/runtime-assets.d.ts ====
-export type PiRuntimeAssetForm = 'interpreter+bundle' | 'compiled-executable';
-export interface CopyPiRuntimeAssetsOptions {
+export type PiBrainAssetForm = 'interpreter+bundle' | 'compiled-executable';
+export interface CopyPiBrainAssetsOptions {
     readonly outDir: string;
-    readonly form: PiRuntimeAssetForm;
+    readonly form: PiBrainAssetForm;
 }
-export declare function copyPiRuntimeAssets(options: CopyPiRuntimeAssetsOptions): Promise<readonly string[]>;
+export declare function copyPiBrainAssets(options: CopyPiBrainAssetsOptions): Promise<readonly string[]>;
 // ==== @byok-sdk/worker dist/adapters/runtime-adapters.d.ts ====
-import type { Runtime, RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+import type { Brain, BrainEnvironmentPolicy } from '@byok-sdk/brain';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import { type CodexSandboxSetting, type PiByokLauncherConfig, type RuntimeAdaptersRuntimes } from '@byok-sdk/runtime';
-export interface RuntimeAdaptersConfig {
-    runtimeInstallRoot?: string;
+import { type CodexSandboxSetting, type PiByokLauncherConfig, type BrainAdaptersBrains } from '@byok-sdk/brain';
+export interface BrainAdaptersConfig {
+    brainInstallRoot?: string;
     nativeAssetRoot?: string;
     sdkHelperHost?: SdkHelperHostConfig;
-    runtimeAllowlist?: string[];
-    runtimes?: RuntimeAdaptersRuntimes;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    brainAllowlist?: string[];
+    brains?: BrainAdaptersBrains;
+    brainEnvironment?: BrainEnvironmentPolicy;
     piByokLauncher?: PiByokLauncherConfig;
     codexSandbox?: CodexSandboxSetting;
 }
-export declare function createRuntimes(config: RuntimeAdaptersConfig): Runtime[];
+export declare function createBrains(config: BrainAdaptersConfig): Brain[];
 // ==== @byok-sdk/worker dist/adapters/runtime-session.d.ts ====
-import type { RuntimeAdapterPrepareInput } from '@byok-sdk/runtime';
+import type { BrainAdapterPrepareInput } from '@byok-sdk/brain';
 // support
-export type DriverDescriptor = RuntimeAdapterPrepareInput['descriptor'];
+export type DriverDescriptor = BrainAdapterPrepareInput['descriptor'];
 // support
-export type DriverDetectResult = NonNullable<RuntimeAdapterPrepareInput['detected']>;
+export type DriverDetectResult = NonNullable<BrainAdapterPrepareInput['detected']>;
 // ==== @byok-sdk/worker dist/bin/pi-durable-host.d.ts ====
 import { type SqliteFileProbe } from '../adapters/pi-durable/replica.js';
 export declare function runPiDurableHost(argv: readonly string[], sqliteProbe: SqliteFileProbe): Promise<void>;
@@ -476,28 +476,28 @@ export { usePiJitiSeed } from '../adapters/pi/jiti-seed.mjs';
 // ==== @byok-sdk/worker dist/index.d.ts ====
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
 export type { SpawnFn } from './adapters/pi/rpc-client.js';
-export { copyPiRuntimeAssets } from './adapters/pi/runtime-assets.js';
-export type { CopyPiRuntimeAssetsOptions, PiRuntimeAssetForm } from './adapters/pi/runtime-assets.js';
-export { createRuntimes } from './adapters/runtime-adapters.js';
-export type { RuntimeAdaptersConfig } from './adapters/runtime-adapters.js';
+export { copyPiBrainAssets } from './adapters/pi/runtime-assets.js';
+export type { CopyPiBrainAssetsOptions, PiBrainAssetForm } from './adapters/pi/runtime-assets.js';
+export { createBrains } from './adapters/runtime-adapters.js';
+export type { BrainAdaptersConfig } from './adapters/runtime-adapters.js';
 export { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
-export { PI_LAUNCHER_RUNTIME_ENTRIES, buildPiProviderProjection } from './pi-provider-projection.js';
-export type { PiLauncherRuntimeEntry } from './pi-provider-projection.js';
-export { buildRuntimeEnvironment } from './runtime/environment.js';
+export { PI_LAUNCHER_BRAIN_ENTRIES, buildPiProviderProjection } from './pi-provider-projection.js';
+export type { PiLauncherBrainEntry } from './pi-provider-projection.js';
+export { buildBrainEnvironment } from './runtime/environment.js';
 export { copySdkNativeAssets, sdkDistributionManifest, sdkNativeAssetTargets, sdkPackagingAssetLayout, sdkPackagingFormats, } from './sdk-native-assets.js';
 export type { CopySdkNativeAssetsOptions, SdkDistributionBin, SdkDistributionBinRole, SdkPackagingFormat, } from './sdk-native-assets.js';
 // ==== @byok-sdk/worker dist/pi-image-models.d.ts ====
-import type { PiModelApi } from '@byok-sdk/runtime';
+import type { PiModelApi } from '@byok-sdk/brain';
 export declare const PI_WORKER_IMAGE_MODELS: Readonly<Record<string, Readonly<Partial<Record<PiModelApi, readonly string[]>>>>>;
 // ==== @byok-sdk/worker dist/pi-provider-projection.d.ts ====
-import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/runtime';
-export declare const PI_LAUNCHER_RUNTIME_ENTRIES: readonly ['pi-rpc', 'pi-prepared', 'pi-durable'];
-export type PiLauncherRuntimeEntry = (typeof PI_LAUNCHER_RUNTIME_ENTRIES)[number];
-export declare function buildPiProviderProjection(profile: ModelProviderProfile, runtimeEntry: PiLauncherRuntimeEntry, modelId?: string, requiredCapabilities?: readonly ProviderModelCapability[]): object;
+import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/brain';
+export declare const PI_LAUNCHER_BRAIN_ENTRIES: readonly ['pi-rpc', 'pi-prepared', 'pi-durable'];
+export type PiLauncherBrainEntry = (typeof PI_LAUNCHER_BRAIN_ENTRIES)[number];
+export declare function buildPiProviderProjection(profile: ModelProviderProfile, brainEntry: PiLauncherBrainEntry, modelId?: string, requiredCapabilities?: readonly ProviderModelCapability[]): object;
 // ==== @byok-sdk/worker dist/runtime/environment.d.ts ====
-import { type RuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
-export { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
-export declare function buildRuntimeEnvironment(policy: RuntimeEnvironmentPolicy, conflicts?: RuntimeEnvironmentConflictRule): Promise<RuntimeEnvironment>;
+import { type BrainEnvironment, type BrainEnvironmentConflictRule, type BrainEnvironmentPolicy } from '@byok-sdk/brain';
+export { type BrainEnvironment, type BrainEnvironmentPolicy } from '@byok-sdk/brain';
+export declare function buildBrainEnvironment(policy: BrainEnvironmentPolicy, conflicts?: BrainEnvironmentConflictRule): Promise<BrainEnvironment>;
 // ==== @byok-sdk/worker dist/sdk-native-assets.d.ts ====
 import type { SdkReservedHelperKind } from './sdk-reserved-helper-host.js';
 export declare const sdkNativeAssetTargets: Readonly<{
@@ -536,17 +536,17 @@ export declare const sdkPackagingFormats: Readonly<{
     readonly esm: Readonly<{
         esbuildFormat: "esm";
         helperHost: "node-entry";
-        piRuntimeForm: "interpreter+bundle";
+        piBrainForm: "interpreter+bundle";
     }>;
     readonly cjs: Readonly<{
         esbuildFormat: "cjs";
         helperHost: "node-entry";
-        piRuntimeForm: "interpreter+bundle";
+        piBrainForm: "interpreter+bundle";
     }>;
     readonly sea: Readonly<{
         esbuildFormat: "cjs";
         helperHost: "executable";
-        piRuntimeForm: "interpreter+bundle";
+        piBrainForm: "interpreter+bundle";
     }>;
 }>;
 export type SdkPackagingFormat = keyof typeof sdkPackagingFormats;
@@ -557,7 +557,7 @@ export declare const sdkPackagingAssetLayout: Readonly<{
 }>;
 export declare const sdkDistributionManifest: Readonly<{
     version: 1;
-    piRuntimePin: string;
+    piBrainPin: string;
     nodeEngine: string;
     bins: Readonly<Readonly<Record<string, SdkDistributionBin>>>;
     reservedHelperKinds: readonly SdkReservedHelperKind[];
@@ -584,17 +584,17 @@ export declare const sdkDistributionManifest: Readonly<{
         readonly esm: Readonly<{
             esbuildFormat: "esm";
             helperHost: "node-entry";
-            piRuntimeForm: "interpreter+bundle";
+            piBrainForm: "interpreter+bundle";
         }>;
         readonly cjs: Readonly<{
             esbuildFormat: "cjs";
             helperHost: "node-entry";
-            piRuntimeForm: "interpreter+bundle";
+            piBrainForm: "interpreter+bundle";
         }>;
         readonly sea: Readonly<{
             esbuildFormat: "cjs";
             helperHost: "executable";
-            piRuntimeForm: "interpreter+bundle";
+            piBrainForm: "interpreter+bundle";
         }>;
     }>;
     assetLayout: Readonly<{
@@ -607,18 +607,18 @@ export declare const sdkDistributionManifest: Readonly<{
 export type { SdkHelperHostConfig, SdkReservedHelperKind } from '@byok-sdk/platform';
 // ==== @byok-sdk/worker dist/testing/index.d.ts ====
 import { type DriverDetectResult } from '../adapters/runtime-session.js';
-import { type Found, type Launch, type Runtime, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
-export type FakeRuntimeId = 'agy' | 'claude' | 'codex' | 'dsh' | 'grok' | 'pi';
-export interface FakeRuntimeBehavior {
+import { type Found, type Launch, type Brain, type BrainAdapterPrepareInput, type BrainAdapterPrepareResult } from '@byok-sdk/brain';
+export type FakeBrainId = 'agy' | 'claude' | 'codex' | 'dsh' | 'grok' | 'pi';
+export interface FakeBrainBehavior {
     readonly probe?: Found | ((launch: Launch) => Promise<Found>);
     readonly detect?: DriverDetectResult | ((signal?: AbortSignal) => Promise<DriverDetectResult>);
-    readonly prepare?: (input: RuntimeAdapterPrepareInput) => Promise<RuntimeAdapterPrepareResult>;
-    readonly start?: Runtime['start'];
-    readonly accountStatus?: Runtime['accountStatus'];
-    readonly accountUsage?: Runtime['accountUsage'];
+    readonly prepare?: (input: BrainAdapterPrepareInput) => Promise<BrainAdapterPrepareResult>;
+    readonly start?: Brain['start'];
+    readonly accountStatus?: Brain['accountStatus'];
+    readonly accountUsage?: Brain['accountUsage'];
 }
-export declare function fakeRuntime(id: FakeRuntimeId, behavior?: FakeRuntimeBehavior): Runtime;
+export declare function fakeBrain(id: FakeBrainId, behavior?: FakeBrainBehavior): Brain;
 export { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-export { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
+export { stubBrainDescriptor } from '@byok-sdk/brain/testing';
 export { type LoginShellSnapshot, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, } from '@byok-sdk/platform';
 export type { WindowsLogonRegistry } from '@byok-sdk/platform';

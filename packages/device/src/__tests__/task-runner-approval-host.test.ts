@@ -20,7 +20,7 @@ import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used in this test'); },
@@ -28,7 +28,7 @@ const unusedBlobClient: BlobResolver = {
 };
 
 function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
   overrides: Partial<TaskRunnerDeps> = {},
 ): { runner: TaskRunner; approvalRegistry: ApprovalRegistry } {
@@ -73,7 +73,7 @@ function approvalsOf(execution: DeviceExecution | undefined): readonly string[] 
 
 describe('TaskRunner approval host wiring (S5)', () => {
   it('records approvals[0] on request and pops it back to [] on wire approve', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent);
     const taskId = 'task-s5-approve';
@@ -102,7 +102,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('an approval requested while start() is pending waits for activation and is recorded only afterwards', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent);
     const taskId = 'task-s5-early';
@@ -131,7 +131,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('a tool-authorization deny reports the local decision and keeps the turn running', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = makeRunner(adapter, sent);
     const taskId = 'task-s5-tool-deny';
@@ -155,7 +155,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('a task-terminal deny selects the failed terminal once and fails the task once', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent);
     const taskId = 'task-s5-terminal-deny';
@@ -176,7 +176,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('expiry fails closed and reports approval_resolved', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent, { approvalTimeoutMs: 20 });
     const taskId = 'task-s5-expiry';
@@ -195,7 +195,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('redelivery of an already-resolved decision only audits and never re-sends', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const stale: Array<{ taskId: string; decision: string; reason?: string }> = [];
     const { runner } = makeRunner(adapter, sent, {
@@ -222,7 +222,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('cancel while an approval is pending settles the caller fail-closed and selects the cancelled terminal', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = makeRunner(adapter, sent);
     const taskId = 'task-s5-cancel-race';
@@ -247,7 +247,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('fail-closed eviction of a task-terminal approval denies the call without failing the task', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = makeRunner(adapter, sent);
     const taskId = 'task-s5-eviction';
@@ -274,7 +274,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('drains queued host_decided when promoted ask_host throws inside dispatchSync so a3 promotes cleanly', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let failSecondSend = true;
     const { runner } = makeRunner(adapter, sent, {
@@ -311,7 +311,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('D5B-105: failed host_decided async persist restores registry entry and propagates error so retry succeeds', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let failOnce = true;
     const { runner, approvalRegistry } = makeRunner(adapter, sent, {
@@ -347,7 +347,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('#529-2a: concurrent redelivered task.approve during async host_decided persist joins cleanly without ApprovalNotFoundError', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let releasePersist!: () => void;
     let enteredPersist!: () => void;
@@ -379,7 +379,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('#529-2b & D5B-202: task-terminal reject propagates failed follow-up fail persist and retries only fail on replay', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let failPersistOnce = true;
     const { runner } = makeRunner(adapter, sent, {
@@ -425,7 +425,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('D5B-GK-001: intervening turn_end after committed task-terminal rejection and failed fail persist cannot commit task.complete', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let blockFailPersist = true;
     const { runner } = makeRunner(adapter, sent, {
@@ -472,7 +472,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
     // Subcase A: `host_decided` persist suspended while `turn_end` queues `completed`;
     // once `host_decided` commits, `fail` prepends ahead of `completed` and wins.
     {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       let enteredDecided!: () => void;
       const decidedEntered = new Promise<void>((resolve) => { enteredDecided = resolve; });
@@ -517,7 +517,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
     // Subcase B: double fault — `host_decided` suspended while `turn_end` queues `completed`,
     // then follow-up `fail` persist ALSO rejects once; queued `completed` is dropped and replay commits `task.fail`.
     {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       let enteredDecided!: () => void;
       const decidedEntered = new Promise<void>((resolve) => { enteredDecided = resolve; });
@@ -571,7 +571,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
   });
 
   it('D5B-GK-009: queued semantic refusal fail cannot commit after suspended task-terminal rejection commits even when rejection fail persist fails once', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     let enteredDecided!: () => void;
     const decidedEntered = new Promise<void>((resolve) => { enteredDecided = resolve; });

@@ -7,7 +7,7 @@ import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { withCodexMcpToolGrants } from '../adapters/codex/reserved-mcp-tool-grants';
 
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;

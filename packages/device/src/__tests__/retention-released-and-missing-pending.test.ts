@@ -146,7 +146,7 @@ it('a replaced pending daemon directory still fails identity validation and is n
   await fs.rename(target, path.join(f.store, 'displaced-pending'));
   await populate(target, 1);
   for (let pass = 0; pass < 2; pass++) {
-    await expect(registry.sweep('daemon-temp', budget().value)).rejects.toThrow('retention_runtime_identity_changed');
+    await expect(registry.sweep('daemon-temp', budget().value)).rejects.toThrow('retention_brain_identity_changed');
     expect(await fs.readFile(path.join(target, 'f0'), 'utf8')).toBe('x');
   }
 });

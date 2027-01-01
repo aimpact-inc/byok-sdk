@@ -1,3 +1,4 @@
+import { WORKSPACE_REMOVED_REASON } from './dependency-impact.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -13,12 +14,12 @@ export const workspaceGraph = {
   "examples/basic": {
     "name": "@byok-sdk/example-basic",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/cli",
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -27,11 +28,11 @@ export const workspaceGraph = {
   "examples/byok-mcp-server": {
     "name": "@byok-sdk/example-byok-mcp-server",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
       "@byok-sdk/testkit",
       "@byok-sdk/wire",
@@ -41,8 +42,8 @@ export const workspaceGraph = {
   "examples/codex-interaction-host": {
     "name": "@byok-sdk/example-codex-interaction-host",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/worker"
     ]
   },
@@ -50,13 +51,13 @@ export const workspaceGraph = {
     "name": "@byok-sdk/example-desktop-bot-app",
     "dependencies": [
       "@byok-sdk/bot-collaboration",
+      "@byok-sdk/brain",
       "@byok-sdk/cli",
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/market-data",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
       "@byok-sdk/watch-worker",
       "@byok-sdk/wire",
@@ -67,11 +68,11 @@ export const workspaceGraph = {
     "name": "@byok-sdk/example-hosted-bot-collaboration-worker",
     "dependencies": [
       "@byok-sdk/bot-collaboration",
+      "@byok-sdk/brain",
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -80,11 +81,11 @@ export const workspaceGraph = {
   "examples/packaging": {
     "name": "@byok-sdk/example-packaging",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/cli",
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/worker"
     ]
   },
@@ -110,11 +111,11 @@ export const workspaceGraph = {
   "packages/cli": {
     "name": "@byok-sdk/cli",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -133,12 +134,12 @@ export const workspaceGraph = {
   "packages/device": {
     "name": "@byok-sdk/device",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/cli",
       "@byok-sdk/conformance",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -166,14 +167,14 @@ export const workspaceGraph = {
   "packages/platform": {
     "name": "@byok-sdk/platform",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/cli",
       "@byok-sdk/device",
-      "@byok-sdk/runtime",
       "@byok-sdk/worker"
     ]
   },
-  "packages/runtime": {
-    "name": "@byok-sdk/runtime",
+  "packages/brain": {
+    "name": "@byok-sdk/brain",
     "dependencies": [
       "@byok-sdk/cli",
       "@byok-sdk/device",
@@ -210,20 +211,20 @@ export const workspaceGraph = {
   "packages/wire": {
     "name": "@byok-sdk/wire",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/kernel",
-      "@byok-sdk/runtime",
       "@byok-sdk/store"
     ]
   },
   "packages/worker": {
     "name": "@byok-sdk/worker",
     "dependencies": [
+      "@byok-sdk/brain",
       "@byok-sdk/cli",
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
       "@byok-sdk/wire"
     ]
@@ -238,7 +239,7 @@ export const knownFamilies = Object.freeze([
   'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop',
 ]);
 // The process, terminal, redaction and query helpers every runtime shares (ADR-0092).
-const sharedRuntimeHelpers = /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime|platform)\/(?:acp-terminal(?:-host)?|credential-redactor|json-record|pipe-close|process-table|query-deadline|redact-text)\.ts$/;
+const sharedRuntimeHelpers = /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:runtime|platform)\/(?:acp-terminal(?:-host)?|credential-redactor|json-record|pipe-close|process-table|query-deadline|redact-text)\.ts$/;
 
 // A routine PR selects a platform family only when it changes a path that the
 // family owns: its tests, smoke scripts and the source they qualify. Package
@@ -262,83 +263,83 @@ export const familyOwners = Object.freeze({
     /^packages\/platform\/native\/agent-memory-fs\//,
     /^packages\/platform\/scripts\/[a-z-]*agent-memory[a-z-]*\.mjs$/,
     /^scripts\/release\/agent-memory-helper-source\.test\.mjs$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-memory\/|agent-home|daemon\/(?:agent-memory|resolve-agent-memory)|util\/agent-memory-helper)/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:agent-memory|agent-home-directory-barrier|daemon-conn-hello-capabilities)[^/]*$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:agent-memory\/|agent-home|daemon\/(?:agent-memory|resolve-agent-memory)|util\/agent-memory-helper)/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/(?:agent-memory|agent-home-directory-barrier|daemon-conn-hello-capabilities)[^/]*$/,
     // daemon-conn-hello-capabilities' win32 branch spawns through this fixture; only this Windows leg runs it.
     /^packages\/cli\/src\/__tests__\/fixtures\/script-command\.ts$/,
   ],
   'execution-recovery-native': [
     /^packages\/store\/src\/util\/sqlite-support\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/journal|util\/sqlite-support\.ts)/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:execution-recovery|journal-sqlite)[^/]*$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:daemon\/journal|util\/sqlite-support\.ts)/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/(?:execution-recovery|journal-sqlite)[^/]*$/,
     // #2354: the fixture entries execution-recovery-kill.test.ts compiles with
     // `bun build --compile`, and the test-side modules they or the test import,
     // feed the compiled execution-recovery job, so changing them selects it too.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:fixtures\/(?:execution-recovery-daemon|execution-recovery-cloud|lifecycle-barrier|runtime-env(?:-setup)?|execution-scratch)|support\/cleanup-retry)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/(?:fixtures\/(?:execution-recovery-daemon|execution-recovery-cloud|lifecycle-barrier|runtime-env(?:-setup)?|execution-scratch)|support\/cleanup-retry)\.ts$/,
     sharedRuntimeHelpers,
   ],
   'adapter-lifecycle-smoke': [
     /^examples\/desktop-bot-app\/src\/host\/personal-host\.ts$/,
     /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/canonical)\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|platform)\//,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:adapters|runtime|platform)\//,
     /^packages\/worker\/scripts\/adapter-task-smoke\.mjs$/,
     /^packages\/bot-collaboration\//,
     // The Windows Bot qualification runs on this part of the Host.
     /^packages\/host\/src\/runs\//,
     /^examples\/basic\/goal-btw\.test-support\.ts$/,
     /^scripts\/ci\/run-windows-bot-tests\.mjs$/,
-    /^packages\/(?:device|platform|runtime|cli)\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|registry|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
+    /^packages\/(?:device|platform|brain|cli)\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|registry|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
   ],
   'windows-client': [
     // #2286: an existing journal past MAX_PATH reopened through the read-only check and the writable open.
     /^packages\/(?:(?:device|store)\/src\/(?:__tests__\/journal-sqlite-path\.test\.ts|util\/sqlite-support\.ts|daemon\/journal\/sqlite-journal\.ts)|store\/src\/sqlite-node\.ts)$/,
     // Runtime PATH detection is exercised on Windows, including native and batch candidates.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters\/(?:runtime-invocation\.ts|antigravity\/resolve-bin\.ts|opencode\/resolve-bin\.ts)|__tests__\/runtime-executable-detection\.test\.ts)$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:auth-manager|daemon-lifecycle|daemon-record)\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:util\/(?:secure-dir|atomic-write|fold-name-aliases|daemon-owner)\.ts|diagnostics\/|bin\/commands\/)/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:secure-dir|diagnostics|support-bundle|daemon-auth|daemon-stop-shutdown-parity|service-enrollment-handover|local-state-relocation|agent-home-contract)[^/]*$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:adapters\/(?:runtime-invocation\.ts|antigravity\/resolve-bin\.ts|opencode\/resolve-bin\.ts)|__tests__\/runtime-executable-detection\.test\.ts)$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/daemon\/(?:auth-manager|daemon-lifecycle|daemon-record)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:util\/(?:secure-dir|atomic-write|fold-name-aliases|daemon-owner)\.ts|diagnostics\/|bin\/commands\/)/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/(?:secure-dir|diagnostics|support-bundle|daemon-auth|daemon-stop-shutdown-parity|service-enrollment-handover|local-state-relocation|agent-home-contract)[^/]*$/,
     // #1165: service enrollment's handover on a named-pipe control endpoint.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:control-server|create-daemon\/(?:control-methods|lifecycle|start-run|start))\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/daemon\/(?:control-server|create-daemon\/(?:control-methods|lifecycle|start-run|start))\.ts$/,
     // #738: the Agent-home file write crash test, its child process and the code it qualifies.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-home\.ts|persona\.ts|__tests__\/(?:persona\.test\.ts|(?:fixtures\/)?agent-home-write-file[^/]*))$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:agent-home\.ts|persona\.ts|__tests__\/(?:persona\.test\.ts|(?:fixtures\/)?agent-home-write-file[^/]*))$/,
     // #1423: the file-scope guard on win32, the code it qualifies and the suites the job runs.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:file-scope-[^/]+\.ts|tool-authorization\.ts|daemon\/task-runner\/file-scope-admission\.ts)$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:file-scope-(?:guard|policy|launch|tool-approval|discovery-tools)|pi-scoped-file-tools)\.test\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:file-scope-[^/]+\.ts|tool-authorization\.ts|daemon\/task-runner\/file-scope-admission\.ts)$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/(?:file-scope-(?:guard|policy|launch|tool-approval|discovery-tools)|pi-scoped-file-tools)\.test\.ts$/,
     // #1317: the win32 runtime environment base and the suite that reads the real registry.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime\/environment\.ts|(?:login-shell-environment|windows-logon-registry)\.ts|__tests__\/environment\.test\.ts)$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:runtime\/environment\.ts|(?:login-shell-environment|windows-logon-registry)\.ts|__tests__\/environment\.test\.ts)$/,
     // The reserved MCP context file on win32: the writer, the scratch ACL it relies on and the suite.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts\.ts|(?:daemon\/retention|platform)\/scratch\.ts|__tests__\/task-assertion-broker\.test\.ts)$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts\.ts|(?:daemon\/retention|platform)\/scratch\.ts|__tests__\/task-assertion-broker\.test\.ts)$/,
     // #1710: the Pi host payload forms and the projection ACL on win32, with the code they qualify.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:pi-host-payload|pi-runtime-launch)\.test\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters\/pi\/runtime-launch|(?:adapters|platform)\/win32-job-object|sdk-native-assets-runtime)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/(?:pi-host-payload|pi-runtime-launch)\.test\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:adapters\/pi\/runtime-launch|(?:adapters|platform)\/win32-job-object|sdk-native-assets-runtime)\.ts$/,
   ],
   // The real agy run on Windows, its contract suite and the code it qualifies.
   'agy-real-windows': [
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/adapters\/(?:antigravity\/|agent-persona\.ts$)/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/adapters\/(?:antigravity\/|agent-persona\.ts$)/,
     /^packages\/worker\/src\/adapters\/acp-types\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/runtime-contract\/(?:agy\.contract|contract|loopback)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/runtime-contract\/(?:agy\.contract|contract|loopback)\.ts$/,
     sharedRuntimeHelpers,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
   ],
   // #1593: the OpenCode runtime contract on Windows, its lifecycle cases and the code it qualifies.
   'opencode-real-windows': [
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/adapters\/opencode\//,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/adapters\/opencode\//,
     /^packages\/worker\/src\/adapters\/agent-persona\.ts$/,
     /^packages\/worker\/src\/adapters\/acp-types\.ts$/,
     // The shared spawn, environment, ownership and cleanup code the adapter runs on.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime|platform)\/(?:environment|owned-line-process|owned-terminal-process)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:runtime|platform)\/(?:environment|owned-line-process|owned-terminal-process)\.ts$/,
     sharedRuntimeHelpers,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/adapters\/(?:runtime-invocation|runtime-executable|detect-outcome)\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime-failure|runtime-version-policy|login-shell-environment|windows-logon-registry)\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/util\/(?:async-queue|jsonl-lines)\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/runtime-contract\/(?:opencode[12]\.contract|opencode-contract|contract|loopback)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/adapters\/(?:runtime-invocation|runtime-executable|detect-outcome)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:runtime-failure|runtime-version-policy|login-shell-environment|windows-logon-registry)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/util\/(?:async-queue|jsonl-lines)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/runtime-contract\/(?:opencode[12]\.contract|opencode-contract|contract|loopback)\.ts$/,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
   ],
   'packageability-smoke': [
     /^examples\/packaging\//,
     /^templates\/packaging\//,
     /^packages\/platform\/native\/agent-memory-fs\//,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:sdk-native-assets|(?:platform\/)?sdk-reserved-helper-host|lifecycle\/sdk-reserved-helper-command)/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:sdk-native-assets|(?:platform\/)?sdk-reserved-helper-host|lifecycle\/sdk-reserved-helper-command)/,
     /^packages\/cli\/scripts\/single-file-sdk-helper-smoke\.mjs$/,
     /^packages\/host\/src\/(?:__tests__\/)?loopback[^/]*$/,
     /^examples\/byok-mcp-server\/src\/loopback[^/]*$/,
@@ -346,8 +347,8 @@ export const familyOwners = Object.freeze({
   // #1104: the embedded Host bundled as ESM, CJS and SEA on each OS, and the SDK bundle and asset code it qualifies.
   'packaging-consistency': [
     /^examples\/packaging\/(?:embedded-host-(?:fixture\.ts|smoke\.mjs)|fake-acp-cli\.ts|bundle-import-meta\.test\.ts)$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters\/(?:packaging|npm-[^/]+|npm-acp\/[^/]+|opencode\/(?:npm-[^/]+|opencode-driver|relay[^/]*))|sdk-native-assets|(?:platform\/)?sdk-reserved-helper-host|sdk-distribution-bins|lifecycle\/sdk-reserved-helper-command)\b/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/adapters\/pi\/(?:(?:runtime-assets|todo-locale-assets|client-manifest)\.ts|jiti-seed\.mjs)$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:adapters\/(?:packaging|npm-[^/]+|npm-acp\/[^/]+|opencode\/(?:npm-[^/]+|opencode-driver|relay[^/]*))|sdk-native-assets|(?:platform\/)?sdk-reserved-helper-host|sdk-distribution-bins|lifecycle\/sdk-reserved-helper-command)\b/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/adapters\/pi\/(?:(?:runtime-assets|todo-locale-assets|client-manifest)\.ts|jiti-seed\.mjs)$/,
     /^packages\/cli\/src\/pi-provider-launcher-core\.ts$/,
   ],
   // #1804: the private desktop example; its lane builds the NSH Mixed app and runs its Host, bridge and package checks.
@@ -371,24 +372,24 @@ export const familyOwners = Object.freeze({
     /^packages\/cli\/src\/__tests__\/lifecycle-installation\.test\.ts$/,
     /^examples\/service-upgrade\//,
     /^templates\/service\//,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/lifecycle\//,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/bin\/(?:byok-agent|commands\/(?:service|upgrade))\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/lifecycle\//,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/bin\/(?:byok-agent|commands\/(?:service|upgrade))\.ts$/,
     /^packages\/device\/src\/daemon\/control-client\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/owned-process-ledger|util\/daemon-owner)\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:diagnostics\/store-compatibility|adapters\/packaging)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:daemon\/owned-process-ledger|util\/daemon-owner)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:diagnostics\/store-compatibility|adapters\/packaging)\.ts$/,
     // #1366: operational health hardens storeDir through ensureSecureDir.
     /^packages\/device\/src\/daemon\/operational-health\.ts$/,
   ],
   'linux-systemd-smoke': [
     /^templates\/service\/systemd\//,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:lifecycle\/|util\/(?:secure-dir|exec-runner|path-mutation-gate)\.ts$)/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:lifecycle\/|util\/(?:secure-dir|exec-runner|path-mutation-gate)\.ts$)/,
   ],
   'windows-service-smoke': [
     /^templates\/service\/winsw\//,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:lifecycle\/|util\/(?:secure-dir|exec-runner)\.ts$)/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:lifecycle\/|util\/(?:secure-dir|exec-runner)\.ts$)/,
     // #1165: the control socket check pairs, queries and unpairs a WinSW
     // service daemon through service enrollment's handover to normal startup.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:control-server|create-daemon\/(?:control-methods|lifecycle|start-run|start))\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/daemon\/(?:control-server|create-daemon\/(?:control-methods|lifecycle|start-run|start))\.ts$/,
     /^packages\/cli\/src\/bin\/commands\/unpair\.ts$/,
     /^packages\/device\/src\/daemon\/control-client\.ts$/,
     /^packages\/cli\/scripts\/control-socket-check\.mjs$/,
@@ -396,8 +397,8 @@ export const familyOwners = Object.freeze({
   ],
   'ipc-smoke': [
     /^packages\/cli\/scripts\/control-socket-check\.mjs$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:control-protocol|control-server|device-credential-provider|device-credential-store)\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/control-client|util\/atomic-write)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/daemon\/(?:control-protocol|control-server|device-credential-provider|device-credential-store)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:daemon\/control-client|util\/atomic-write)\.ts$/,
     /^packages\/device\/src\/__tests__\/device-credential-store[^/]*$/,
     /^packages\/device\/scripts\/(?:ipc-smoke|control-socket-check)\.mjs$/,
   ],
@@ -405,22 +406,22 @@ export const familyOwners = Object.freeze({
   // adapter and runtime code it qualifies, and its installer.
   'runtime-contract': [
     /^packages\/worker\/src\/bin\/pi-/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|platform|mcp)\//,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:tool-authorization[a-z-]*|runtime-detection|types)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:adapters|runtime|platform|mcp)\//,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:tool-authorization[a-z-]*|runtime-detection|types)\.ts$/,
     /^packages\/cli\/src\/bin\/pi-[a-z-]+\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/runtime-contract\//,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/__tests__\/runtime-contract\//,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
     /^scripts\/ci\/vendor\/npm-runtimes\//,
     // The reserved helpers' context file: their entries, argv and reader.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts|sdk-reserved-helper-context|bin\/sdk-reserved-helper-runners|bin\/byok-agent-(?:message|result|memory)-mcp|lifecycle\/sdk-reserved-helper-command)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts|sdk-reserved-helper-context|bin\/sdk-reserved-helper-runners|bin\/byok-agent-(?:message|result|memory)-mcp|lifecycle\/sdk-reserved-helper-command)\.ts$/,
   ],
   'credential-isolation-audit': [
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/adapters\//,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/adapters\//,
     sharedRuntimeHelpers,
     /^packages\/worker\/scripts\/(?:credential-audit-core|credential-audit-positive-control|linux-credential-audit|adapter-task-smoke)\.mjs$/,
     ...credentialSources,
     // The reserved helpers' context file: their entries, argv and reader.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts|sdk-reserved-helper-context|bin\/sdk-reserved-helper-runners|bin\/byok-agent-(?:message|result|memory)-mcp|lifecycle\/sdk-reserved-helper-command)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts|sdk-reserved-helper-context|bin\/sdk-reserved-helper-runners|bin\/byok-agent-(?:message|result|memory)-mcp|lifecycle\/sdk-reserved-helper-command)\.ts$/,
   ],
   // #1364: the Windows leg runs these suites under a freshly created
   // standard-user account.
@@ -432,7 +433,7 @@ export const familyOwners = Object.freeze({
     // #1445: real Credential Manager under the standard-user token.
     /^packages\/device\/src\/__tests__\/device-credential-store\.native\.test\.ts$/,
     // The reserved helper argv that a packed product re-enters.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:bin\/sdk-reserved-helper-runners|bin\/byok-agent-(?:message|result|memory)-mcp|lifecycle\/sdk-reserved-helper-command)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|brain|worker)\/src\/(?:bin\/sdk-reserved-helper-runners|bin\/byok-agent-(?:message|result|memory)-mcp|lifecycle\/sdk-reserved-helper-command)\.ts$/,
   ],
 });
 // #649 and #702: release script paths that the owner reviewed for 0.28.2.
@@ -595,7 +596,7 @@ export const vitestTmpRootConsumers = Object.freeze([
   'packages/host',
   'packages/kernel',
   'packages/platform',
-  'packages/runtime',
+  'packages/brain',
   'packages/store',
   'packages/watch-worker',
   'packages/wire',
@@ -654,6 +655,27 @@ function requireMapping(path) {
   throw new Error(`Reviewed CI mapping required: unmapped or broad-impact path ${JSON.stringify(path)}; add it to scripts/ci/select-impact.mjs`);
 }
 
+// A package move removes the old workspace. Require the same dependency tree, package
+// versions, scripts and exports before selecting the workspace-removal matrix.
+function brainPackageMove(paths, context) {
+  const old = 'packages/runtime/package.json';
+  const current = 'packages/brain/package.json';
+  if (!paths.includes(old) || !paths.includes(current) || !paths.includes('bun.lock')) return false;
+  const cwd = context.cwd ?? process.cwd();
+  if (existsSync(resolve(cwd, old)) || readBaseFile(current, context) !== undefined) return false;
+  for (const file of paths) {
+    if (file === old || !(file === 'bun.lock' || /^(packages|examples)\/[^/]+\/package\.json$/.test(file))) continue;
+    const before = readBaseFile(file === current ? old : file, context);
+    const expected = before?.replaceAll('@byok-sdk/runtime', '@byok-sdk/brain')
+      .replaceAll('packages/runtime', 'packages/brain')
+      .replace('"piRuntimePin":', '"piBrainPin":')
+      .replace('SDK runtime contract:', 'SDK brain contract:')
+      .replace('Pi/OAR runtime host', 'Pi/OAR brain host');
+    if (expected === undefined || readFileSync(resolve(cwd, file), 'utf8') !== expected) requireMapping(file);
+  }
+  return true;
+}
+
 /** Deleted paths remain inputs. Never silently convert unknown impact to a full run. */
 export function selectImpact(paths, context = {}) {
   context = { ...context, workspaceGraph };
@@ -664,11 +686,22 @@ export function selectImpact(paths, context = {}) {
   const dependencyDirs = new Set();
   const families = new Set();
   let scripts = false;
-  let fullMatrixReason;
+  const moved = brainPackageMove(paths, context);
+  let fullMatrixReason = moved ? WORKSPACE_REMOVED_REASON : undefined;
   for (const path of paths) {
     if (typeof path !== 'string' || !path || /[\\\x00-\x1f\x7f]/.test(path)
       || path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..')) requireMapping(path);
     files.add(path);
+    if (moved && (path.startsWith('packages/runtime/') || path === 'api-surface/runtime.d.ts')) {
+      if (existsSync(resolve(context.cwd ?? process.cwd(), path)) || readBaseFile(path, context) === undefined) requireMapping(path);
+      dirs.add('packages/brain');
+      continue;
+    }
+    if (moved && (path === 'bun.lock' || /^(packages|examples)\/[^/]+\/package\.json$/.test(path))) {
+      if (path !== 'bun.lock') dirs.add(path.slice(0, -'/package.json'.length));
+      continue;
+    }
+    if (path === 'scripts/migrations/brain-v10.mjs') { dirs.add('packages/device'); scripts = true; continue; }
     if (migrationScripts.has(path) && !existsSync(resolve(context.cwd ?? process.cwd(), path))
       && readBaseFile(path, context) !== undefined) {
       scripts = true; continue;
@@ -810,7 +843,8 @@ export function selectImpact(paths, context = {}) {
       dirs.add('examples/desktop-bot-app'); families.add('desktop'); continue;
     }
     if (path === 'api-surface/entries.json') {
-      for (const dir of changedApiOwners(context)) {
+      for (const owner of changedApiOwners(context)) {
+        const dir = moved && owner === 'packages/runtime' ? 'packages/brain' : owner;
         if (!workspaceGraph[dir]) requireMapping(path);
         dirs.add(dir);
       }

@@ -2,9 +2,9 @@ import { accumulateUsage, mcpCallToolResultOutput, objectRecord as record, proje
 import { AcpChildTurns } from '../acp-turn-buffer.js';
 import { toAcpTurnOutcome, type AcpTurnOutcome } from '../acp-dialect.js';
 import { BufferedToolUse } from '../buffered-tool-use.js';
-import type { AgentEvent } from '@byok-sdk/runtime';
-import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import type { AgentEvent } from '@byok-sdk/brain';
+import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/brain/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 /** Structural SPI: one complete kernel record of a DSH session. */
 export interface DshRecord {
@@ -20,7 +20,7 @@ type Tokens = { input?: unknown; output?: unknown; reasoning?: unknown; cacheRea
 export type DshTurnOutcome = AcpTurnOutcome;
 
 const authority = (reason: string) =>
-  new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason });
+  new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason });
 
 function toolInput(native: unknown): Record<string, unknown> | undefined {
   const nativeData = record(native)?.data;
@@ -135,7 +135,7 @@ export class DshProjection {
         emit({ type: 'tool_result', ...tracked, toolCallId, isError: true, output: mcpCallToolResultOutput(undefined) });
         continue;
       }
-      emit({ type: 'tool_result', ...tracked, toolCallId, output: { status: turn.kind === 'aborted' ? 'interrupted' : 'ended', reason: 'closed at turn end; runtime did not report the call ended' } });
+      emit({ type: 'tool_result', ...tracked, toolCallId, output: { status: turn.kind === 'aborted' ? 'interrupted' : 'ended', reason: 'closed at turn end; brain did not report the call ended' } });
     }
     this.tools.clear();
     const usage = this.takePendingUsage();

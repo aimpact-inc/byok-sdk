@@ -5,14 +5,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BetaLedger, BetaError, DEFAULT_QUOTA, MAX_INSTRUCTION_BYTES, Routines, WINDOW_MS, canonicalJson,
   type Caller, type KeySpec, type TaskArguments } from './index';
 import { AGENT, TENANT, newDirectory, openStore, policy, workFor } from './store.test-support';
-import { runtimeTarget } from './model';
+import { brainTarget } from './model';
 
 const cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close(); });
-const spec: KeySpec = { label: 'local test Bot', scopes: ['tasks.dispatch', 'tasks.read', 'tasks.cancel', 'artifacts.read'], deviceIds: ['dev-a', 'dev-b'], runtimes: ['pi'],
+const spec: KeySpec = { label: 'local test Bot', scopes: ['tasks.dispatch', 'tasks.read', 'tasks.cancel', 'artifacts.read'], deviceIds: ['dev-a', 'dev-b'], brains: ['pi'],
   agentRef: AGENT };
 const { agentRef: _agentRef, ...agentless } = spec;
-const args: TaskArguments = { runtime: 'pi', instruction: 'test instruction' };
+const args: TaskArguments = { brain: 'pi', instruction: 'test instruction' };
 
 async function fixture(options: { now?: () => number } = {}) {
   const root = newDirectory(cleanup); const path = join(root, 'host.sqlite');
@@ -69,7 +69,7 @@ describe('keys, callers and the identity of a task', () => {
     const reader = await f.ledger.issueKey({ ...spec, scopes: ['tasks.read'] });
     const caller = await f.ledger.authenticate(`Bearer ${reader.token}`);
     await refuses(submit(f.ledger, caller, args), 'forbidden');
-    await refuses(submit(f.ledger, f.caller, { ...args, runtime: 'codex' }), 'forbidden');
+    await refuses(submit(f.ledger, f.caller, { ...args, brain: 'codex' }), 'forbidden');
     await refuses(submit(f.ledger, f.caller, args, 'foreign-device'), 'forbidden');
     expect((await f.ledger.quota(f.caller)).runningTasks).toBe(0);
   });
@@ -101,7 +101,7 @@ describe('keys, callers and the identity of a task', () => {
     const input = { ...args, resultSchema: { type: 'object', properties: { value: { type: 'string', description: 'text' } } } };
     const first = await submit(f.ledger, f.caller, input);
     now += 3000;
-    const reordered = { instruction: args.instruction, runtime: 'pi' as const,
+    const reordered = { instruction: args.instruction, brain: 'pi' as const,
       resultSchema: { properties: { value: { description: 'text', type: 'string' } }, type: 'object' } };
     expect(await submit(f.ledger, f.caller, reordered, 'dev-b')).toEqual({ ...first, deduplicated: true });
     now = first.task.createdAt + WINDOW_MS;
@@ -231,7 +231,7 @@ describe('quota', () => {
 describe('routines of a key', () => {
   const definition = { schedule: { minute: 0, hour: 9, tz: 'UTC' }, task: args };
   const fields = (localId: string) => ({ localId, schedule: definition.schedule, deviceId: 'dev-a', offer: {
-    target: runtimeTarget('pi'), session: { mode: 'fresh' as const }, instruction: 'test', agentRef: AGENT, egressPolicy: policy, terminalProjection: { mode: 'none' as const } } });
+    target: brainTarget('pi'), session: { mode: 'fresh' as const }, instruction: 'test', agentRef: AGENT, egressPolicy: policy, terminalProjection: { mode: 'none' as const } } });
   async function routineFixture(options: { now?: () => number } = {}) {
     const f = await fixture(options);
     const issued = await f.ledger.issueKey({ ...spec, scopes: ['routines.read', 'routines.write'] });

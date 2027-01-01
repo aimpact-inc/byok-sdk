@@ -239,7 +239,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
       actor: { kind: 'user', id: 'actor-cursor' },
       agentRef: { agentId: 'agent-cursor', profileRevision: 'profile-1' },
       sessionRef: 'session-cursor',
-      runtime: 'pi',
+      brain: 'pi',
       cwd: '/tmp/agent-cursor',
       policyRevision: 'policy-cursor',
       target: 'notes/readme.md',

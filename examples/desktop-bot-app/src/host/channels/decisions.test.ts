@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type TurnView, botId, cardId, questionId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { type Card, type CardEnding, DIRECT_OWNER, type Question, type QuestionEnding } from '@byok-sdk/bot-collaboration/rules';
-import type { Runtime, Session } from '@byok-sdk/runtime';
+import type { Brain, Session } from '@byok-sdk/brain';
 import { OWNER } from '../bots/contract.ts';
 import { HostStore } from '../store/store.ts';
 import type { TopicDecision } from '../store/types.ts';
@@ -315,9 +315,9 @@ describe('the files of a topic', () => {
       descriptor: () => ({ id: 'pi' }),
       driverDescriptor: { id: 'pi' },
       detect: async () => ({ kind: 'available', version: '1.0.0' }),
-      runtimeEnvironment: async () => ({ env: {}, report: [] }),
+      brainEnvironment: async () => ({ env: {}, report: [] }),
       prepare: async () => ({ kind: 'prepared', operation: { start: async () => rawSession } }),
-    } as unknown as Runtime;
+    } as unknown as Brain;
 
     const seen: Array<{ taskId: string; paths: readonly string[] }> = [];
     const wrapped = observeAdapterFiles(rawAdapter, (taskId, paths) => seen.push({ taskId, paths }));

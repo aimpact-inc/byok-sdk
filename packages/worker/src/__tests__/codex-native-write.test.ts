@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptions } from 'n
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import { CodexNativeInteractions } from '../adapters/codex/native-interactions';
-import type { NativeInteractionRequest } from '@byok-sdk/runtime';
+import type { NativeInteractionRequest } from '@byok-sdk/brain';
 const children: ReturnType<ReturnType<typeof createOwnedLineProcessSpawn>>[] = [];
 afterEach(async () => { for (const child of children.splice(0)) { child.kill(); await child.exited.catch(() => {}); } vi.useRealTimers(); });
 function transport() {

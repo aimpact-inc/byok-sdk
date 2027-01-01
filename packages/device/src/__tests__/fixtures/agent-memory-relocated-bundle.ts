@@ -12,7 +12,7 @@ const homeIdentity = { dev: stat.dev, ino: stat.ino };
 const helperBin = resolveAgentMemoryFilesystemHelper(assetRoot);
 const filesystem = await openAgentMemoryFilesystemHelper({ helperBin, assetRoot, canonicalHome, ancestorRoot: process.argv[3]!, homeIdentity });
 try {
-  const memory = new AgentMemoryService({ taskId: 'task', tenantId: 'tenant', deviceId: 'device', sessionRef: 'session', runtimeId: 'pi',
+  const memory = new AgentMemoryService({ taskId: 'task', tenantId: 'tenant', deviceId: 'device', sessionRef: 'session', brainId: 'pi',
     leaseId: 'isolated-fixture', agentRef: { agentId: 'one', profileRevision: '1' }, canonicalHome, homeIdentity, filesystem });
   const old = await filesystem.read('MEMORY.md', 8192);
   await memory.save({ op: 'replace', path: 'MEMORY.md', expectedRevision: old.revision, content: 'relocated SDK helper' });

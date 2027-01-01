@@ -14,12 +14,12 @@ import type { BlobResolver } from '../../../device/src/daemon/blob-client.js';
 import { TaskRunner } from '../../../device/src/daemon/task-runner.js';
 import type { TaskRunnerDeps } from '../../../device/src/daemon/task-runner/deps.js';
 import type {
-  RuntimeAdapterPrepareInput,
-  RuntimeAdapterPrepareResult,
-  RuntimeCapabilities,
-  RuntimeOperationStartInput,
-} from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from './fixtures/stub-adapter';
+  BrainAdapterPrepareInput,
+  BrainAdapterPrepareResult,
+  BrainCapabilities,
+  BrainOperationStartInput,
+} from '@byok-sdk/brain';
+import { StubBrainAdapter } from './fixtures/stub-adapter';
 import { freshTestAgentRef, testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
@@ -31,17 +31,17 @@ const unusedBlobClient: BlobResolver = {
   uploadArtifact: async () => { throw new Error('not used in this test'); },
 };
 
-const AUTO_CAPABLE: RuntimeCapabilities = {
+const AUTO_CAPABLE: BrainCapabilities = {
   steer: true, resume: true, approvalInteractive: false, mcpToolsets: true, toolAuthorizationAuto: true,
 };
 
 /** Records the daemon-built start input so a claim/start can be distinguished from a decline. */
-class GateCapturingAdapter extends StubRuntimeAdapter {
-  readonly inputs: RuntimeOperationStartInput[] = [];
+class GateCapturingAdapter extends StubBrainAdapter {
+  readonly inputs: BrainOperationStartInput[] = [];
   constructor() {
     super('pi', { kind: 'available', version: '0.0.0' }, AUTO_CAPABLE);
   }
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const result = await super.prepare(input);
     if (result.kind !== 'prepared') return result;
     const start = result.operation.start;
@@ -53,7 +53,7 @@ class GateCapturingAdapter extends StubRuntimeAdapter {
 }
 
 function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
   extra: Partial<Pick<TaskRunnerDeps, 'onFileScopeAudit' | 'toolAuthorization'>> = {},
 ): TaskRunner {

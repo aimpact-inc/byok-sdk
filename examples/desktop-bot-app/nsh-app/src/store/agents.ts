@@ -29,7 +29,7 @@ export const agentsView = resource(
     const view = await bridge.call("agents.view", undefined);
     // While a sign-in runs, read again on a timer too: the login program ends on its own time, and a missed hint
     // must not leave the panel open.
-    const running = view?.runtimes.some((entry) =>
+    const running = view?.brains.some((entry) =>
       [...entry.accounts.map((account) => account.signIn), entry.adding]
         .some((signIn) => signIn !== null && SIGN_IN_RUNNING.has(signIn.phase)),
     );
@@ -42,14 +42,14 @@ export const agentsView = resource(
 
 /** Renames, pauses or removes one of an AI's other accounts (#2885), then reads the view again. */
 export async function changeAgentAccount(
-  runtime: string,
+  brain: string,
   accountId: string,
   change: { label: string } | { paused: boolean } | { remove: true },
 ): Promise<AgentAccountChange> {
   try {
-    if ("label" in change) return await bridge.call("agents.rename", { runtime, accountId, label: change.label });
-    if ("paused" in change) return await bridge.call("agents.setPaused", { runtime, accountId, paused: change.paused });
-    return await bridge.call("agents.remove", { runtime, accountId });
+    if ("label" in change) return await bridge.call("agents.rename", { brain, accountId, label: change.label });
+    if ("paused" in change) return await bridge.call("agents.setPaused", { brain, accountId, paused: change.paused });
+    return await bridge.call("agents.remove", { brain, accountId });
   } finally {
     agentsReloadSignal.update((n) => n + 1);
   }
@@ -65,9 +65,9 @@ export async function signInAgent(
   try {
     if ("start" in action) {
       return await bridge.call("agents.signInStart", action.accountId === undefined
-        ? { runtime: action.start } : { runtime: action.start, accountId: action.accountId });
+        ? { brain: action.start } : { brain: action.start, accountId: action.accountId });
     }
-    if ("add" in action) return await bridge.call("agents.signInStart", { runtime: action.add, add: true });
+    if ("add" in action) return await bridge.call("agents.signInStart", { brain: action.add, add: true });
     if ("cancel" in action) return await bridge.call("agents.signInCancel", { sessionId: action.cancel });
     return await bridge.call("agents.signInSubmitCode", action);
   } finally {
@@ -109,8 +109,8 @@ export const usageView = resource(
  * Bypasses the Host's cache and shows the fresh read: one AI's quota for its Check again on AI accounts, else every
  * AI's quota and the product meter (the usage popover's Refresh).
  */
-export async function refreshUsage(runtimeId?: string): Promise<void> {
-  usageView.mutate(await bridge.call("usage.refresh", runtimeId === undefined ? { target: "all" } : { target: "runtime", runtimeId }));
+export async function refreshUsage(brainId?: string): Promise<void> {
+  usageView.mutate(await bridge.call("usage.refresh", brainId === undefined ? { target: "all" } : { target: "brain", brainId }));
 }
 
 /** Reads `usage.view` again (Retry). */

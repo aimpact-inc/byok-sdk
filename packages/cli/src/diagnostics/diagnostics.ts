@@ -8,7 +8,7 @@ import {
 } from '@byok-sdk/device/internal';
 import { type AgentHomeLeaseScan, scanAgentHomeLeaseMarkers } from '@byok-sdk/device/internal';
 import type { DiagnosticCheck, DiagnosticsSnapshot } from './types.js';
-import { RUNTIME_DETECTION_FAILURE_KINDS } from '@byok-sdk/runtime';
+import { BRAIN_DETECTION_FAILURE_KINDS } from '@byok-sdk/brain';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
@@ -27,35 +27,35 @@ import {
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { DeviceEngineOptions } from '@byok-sdk/device';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import {
   parseEnvironmentRecord,
   readLastEnvironmentRecord,
   readLastLifecycleRecord,
 } from '@byok-sdk/device/internal';
-import { type RuntimeObservation } from '@byok-sdk/runtime';
-import { parseControlStatusRuntimes } from '@byok-sdk/runtime/internal';
+import { type BrainObservation } from '@byok-sdk/brain';
+import { parseControlStatusBrains } from '@byok-sdk/brain/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatLifecycle, formatLifecycleRemedy } from './format.js';
 import { parseDaemonLifecycle } from '@byok-sdk/device/internal';
-import { probeRuntimes } from './runtime-probe.js';
-import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
+import { probeBrains } from './runtime-probe.js';
+import { buildBrains, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import {
-  type ControlRuntimeEnvironment,
-  type ControlRuntimesEnvironmentResult,
+  type ControlBrainEnvironment,
+  type ControlBrainsEnvironmentResult,
   type ControlStatusResult,
-  RUNTIMES_ENVIRONMENT_METHOD,
+  BRAINS_ENVIRONMENT_METHOD,
   isRecord,
 } from '@byok-sdk/device/internal/cli-control';
 import {
   SERVICE_ENVIRONMENT_UNAVAILABLE_CODES,
   type ServiceEnvironmentUnavailableCode,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type {
-  RuntimeEnvironmentLaneReport,
-  RuntimeEnvironmentRemovalRule,
-  RuntimeEnvironmentSource,
-} from '@byok-sdk/runtime';
+  BrainEnvironmentLaneReport,
+  BrainEnvironmentRemovalRule,
+  BrainEnvironmentSource,
+} from '@byok-sdk/brain';
 import { JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME } from '@byok-sdk/device/internal';
 import { isSqliteAvailable, openSqliteCopyReadOnly } from '@byok-sdk/store/sqlite';
 import type { DatabaseSync } from 'node:sqlite';
@@ -95,9 +95,9 @@ export type { DiagnosticStatus, DiagnosticCheck, DiagnosticsSnapshot } from './t
 
 export interface CollectDiagnosticsOptions {
   clock?: () => Date;
-  runtimes?: Runtime[];
+  brains?: Brain[];
   connectControl?: typeof connectControlClient;
-  runtimeProbeTimeoutMs?: number;
+  brainProbeTimeoutMs?: number;
 }
 
 import type { OperationalHealthFixResult } from './types.js';
@@ -628,14 +628,14 @@ function checksFor(
       summary: deviceReason === undefined ? snapshot.device.status : `${snapshot.device.status}: ${deviceReason}`,
     },
     {
-      id: 'runtimes',
-      status: snapshot.runtimes.some((runtime) => runtime.present) ? 'pass' : 'warn',
-      summary: `${snapshot.runtimeSource}: ${snapshot.runtimes.filter((runtime) => runtime.present).length}/${snapshot.runtimes.length} present; `
-        + RUNTIME_DETECTION_FAILURE_KINDS
-           .filter(kind => kind !== 'refused' || snapshot.runtimes.some(runtime => runtime.outcome === 'refused'))
-          .map((kind) => `${kind}=${snapshot.runtimes.filter((runtime) => runtime.outcome === kind).length}`).concat(
-            [...new Set(snapshot.runtimes.flatMap(runtime => runtime.outcome === 'refused' && runtime.reason !== undefined ? [runtime.reason] : []))].sort()
-              .map(reason => `refused:${reason}=${snapshot.runtimes.filter(runtime => runtime.outcome === 'refused' && runtime.reason === reason).length}`),
+      id: 'brains',
+      status: snapshot.brains.some((brain) => brain.present) ? 'pass' : 'warn',
+      summary: `${snapshot.brainSource}: ${snapshot.brains.filter((brain) => brain.present).length}/${snapshot.brains.length} present; `
+        + BRAIN_DETECTION_FAILURE_KINDS
+           .filter(kind => kind !== 'refused' || snapshot.brains.some(brain => brain.outcome === 'refused'))
+          .map((kind) => `${kind}=${snapshot.brains.filter((brain) => brain.outcome === kind).length}`).concat(
+            [...new Set(snapshot.brains.flatMap(brain => brain.outcome === 'refused' && brain.reason !== undefined ? [brain.reason] : []))].sort()
+              .map(reason => `refused:${reason}=${snapshot.brains.filter(brain => brain.outcome === 'refused' && brain.reason === reason).length}`),
           ).join(' '),
     },
     {
@@ -725,8 +725,8 @@ function parseClockSkew(value: unknown): Extract<DiagnosticsSnapshot['clockSkew'
   return { status: 'measured', deviceAheadMs, uncertaintyMs, observedAt };
 }
 
-const RUNTIME_ENVIRONMENT_SOURCES = new Set<string>(['login-shell', 'windows-session', 'allowlist', 'pass', 'sdk'] satisfies RuntimeEnvironmentSource[]);
-const RUNTIME_ENVIRONMENT_REMOVAL_RULES = new Set<string>(['deny', 'conflict'] satisfies RuntimeEnvironmentRemovalRule[]);
+const BRAIN_ENVIRONMENT_SOURCES = new Set<string>(['login-shell', 'windows-session', 'allowlist', 'pass', 'sdk'] satisfies BrainEnvironmentSource[]);
+const BRAIN_ENVIRONMENT_REMOVAL_RULES = new Set<string>(['deny', 'conflict'] satisfies BrainEnvironmentRemovalRule[]);
 const UNAVAILABLE_ENVIRONMENT_CODES = new Set<string>(SERVICE_ENVIRONMENT_UNAVAILABLE_CODES);
 
 function isEnvironmentName(value: unknown): value is string {
@@ -737,41 +737,41 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
-/** A control peer's `runtimes.environment` result is untrusted input: anything but the exact shape is `undefined`. */
-function parseRuntimesEnvironmentResult(value: unknown): ControlRuntimesEnvironmentResult | undefined {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['runtimes']) || !Array.isArray(value.runtimes)) return undefined;
-  const runtimes: ControlRuntimeEnvironment[] = [];
-  for (const entry of value.runtimes) {
-    if (!isRecord(entry) || typeof entry.runtimeId !== 'string' || entry.runtimeId.length === 0) return undefined;
-    const { runtimeId } = entry;
-    if (entry.status === 'failed' && hasOnlyKeys(entry, ['runtimeId', 'status'])) {
-      runtimes.push({ runtimeId, status: 'failed' });
-    } else if (entry.status === 'unavailable' && hasOnlyKeys(entry, ['runtimeId', 'status', 'code']) && typeof entry.code === 'string' && UNAVAILABLE_ENVIRONMENT_CODES.has(entry.code)) {
-      runtimes.push({ runtimeId, status: 'unavailable', code: entry.code as ServiceEnvironmentUnavailableCode });
-    } else if (entry.status === 'built' && hasOnlyKeys(entry, ['runtimeId', 'status', 'names', 'removed', 'lanes']) && Array.isArray(entry.names) && Array.isArray(entry.removed)) {
-      const names: { name: string; source: RuntimeEnvironmentSource }[] = [];
+/** A control peer's `brains.environment` result is untrusted input: anything but the exact shape is `undefined`. */
+function parseBrainsEnvironmentResult(value: unknown): ControlBrainsEnvironmentResult | undefined {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['brains']) || !Array.isArray(value.brains)) return undefined;
+  const brains: ControlBrainEnvironment[] = [];
+  for (const entry of value.brains) {
+    if (!isRecord(entry) || typeof entry.brainId !== 'string' || entry.brainId.length === 0) return undefined;
+    const { brainId } = entry;
+    if (entry.status === 'failed' && hasOnlyKeys(entry, ['brainId', 'status'])) {
+      brains.push({ brainId, status: 'failed' });
+    } else if (entry.status === 'unavailable' && hasOnlyKeys(entry, ['brainId', 'status', 'code']) && typeof entry.code === 'string' && UNAVAILABLE_ENVIRONMENT_CODES.has(entry.code)) {
+      brains.push({ brainId, status: 'unavailable', code: entry.code as ServiceEnvironmentUnavailableCode });
+    } else if (entry.status === 'built' && hasOnlyKeys(entry, ['brainId', 'status', 'names', 'removed', 'lanes']) && Array.isArray(entry.names) && Array.isArray(entry.removed)) {
+      const names: { name: string; source: BrainEnvironmentSource }[] = [];
       for (const item of entry.names) {
-        if (!isRecord(item) || !hasOnlyKeys(item, ['name', 'source']) || !isEnvironmentName(item.name) || typeof item.source !== 'string' || !RUNTIME_ENVIRONMENT_SOURCES.has(item.source)) return undefined;
-        names.push({ name: item.name, source: item.source as RuntimeEnvironmentSource });
+        if (!isRecord(item) || !hasOnlyKeys(item, ['name', 'source']) || !isEnvironmentName(item.name) || typeof item.source !== 'string' || !BRAIN_ENVIRONMENT_SOURCES.has(item.source)) return undefined;
+        names.push({ name: item.name, source: item.source as BrainEnvironmentSource });
       }
-      const removed: { name: string; rule: RuntimeEnvironmentRemovalRule }[] = [];
+      const removed: { name: string; rule: BrainEnvironmentRemovalRule }[] = [];
       for (const item of entry.removed) {
-        if (!isRecord(item) || !hasOnlyKeys(item, ['name', 'rule']) || !isEnvironmentName(item.name) || typeof item.rule !== 'string' || !RUNTIME_ENVIRONMENT_REMOVAL_RULES.has(item.rule)) return undefined;
-        removed.push({ name: item.name, rule: item.rule as RuntimeEnvironmentRemovalRule });
+        if (!isRecord(item) || !hasOnlyKeys(item, ['name', 'rule']) || !isEnvironmentName(item.name) || typeof item.rule !== 'string' || !BRAIN_ENVIRONMENT_REMOVAL_RULES.has(item.rule)) return undefined;
+        removed.push({ name: item.name, rule: item.rule as BrainEnvironmentRemovalRule });
       }
-      const lanes = entry.lanes === undefined ? undefined : parseRuntimeEnvironmentLanes(entry.lanes);
+      const lanes = entry.lanes === undefined ? undefined : parseBrainEnvironmentLanes(entry.lanes);
       if (lanes === null) return undefined;
-      runtimes.push({ runtimeId, status: 'built', names, removed, ...(lanes === undefined ? {} : { lanes }) });
+      brains.push({ brainId, status: 'built', names, removed, ...(lanes === undefined ? {} : { lanes }) });
     } else {
       return undefined;
     }
   }
-  return { runtimes };
+  return { brains };
 }
 
-function parseRuntimeEnvironmentLanes(value: unknown): RuntimeEnvironmentLaneReport[] | null {
+function parseBrainEnvironmentLanes(value: unknown): BrainEnvironmentLaneReport[] | null {
   if (!Array.isArray(value)) return null;
-  const lanes: RuntimeEnvironmentLaneReport[] = [];
+  const lanes: BrainEnvironmentLaneReport[] = [];
   for (const item of value) {
     if (!isRecord(item)) return null;
     if (item.lane === 'pi-keys-profile' && item.narrowedBy === 'keys-launcher' && hasOnlyKeys(item, ['lane', 'narrowedBy'])) {
@@ -796,15 +796,15 @@ export async function collectDiagnostics(
   return (await collectDoctorDiagnostics(config, storeDir, options)).snapshot;
 }
 
-/** The running daemon's runtime environments with their names: `doctor`'s view of `DiagnosticsSnapshot.runtimeEnvironment`. */
-export type DoctorRuntimeEnvironment =
-  | Extract<DiagnosticsSnapshot['runtimeEnvironment'], { status: 'unknown' }>
-  | ({ status: 'known' } & ControlRuntimesEnvironmentResult);
+/** The running daemon's brain environments with their names: `doctor`'s view of `DiagnosticsSnapshot.brainEnvironment`. */
+export type DoctorBrainEnvironment =
+  | Extract<DiagnosticsSnapshot['brainEnvironment'], { status: 'unknown' }>
+  | ({ status: 'known' } & ControlBrainsEnvironmentResult);
 
-/** {@link collectDiagnostics} plus the runtime environment names it counts, read on the same control connection. */
+/** {@link collectDiagnostics} plus the brain environment names it counts, read on the same control connection. */
 export interface DoctorDiagnostics {
   snapshot: DiagnosticsSnapshot;
-  runtimeEnvironment: DoctorRuntimeEnvironment;
+  brainEnvironment: DoctorBrainEnvironment;
   /** The markers `snapshot.agentHomeLeases` counts, with their paths; `undefined` when not measured. */
   agentHomeLeases?: AgentHomeLeaseScan;
 }
@@ -837,22 +837,22 @@ export async function collectDoctorDiagnostics(
   ]);
 
   let control: DiagnosticsSnapshot['control'];
-  let runtimeSource: DiagnosticsSnapshot['runtimeSource'] = 'unknown';
-  let observations: RuntimeObservation[] = [];
+  let brainSource: DiagnosticsSnapshot['brainSource'] = 'unknown';
+  let observations: BrainObservation[] = [];
   let environment: DiagnosticsSnapshot['environment'] = { status: 'unknown' };
   let liveLifecycle: ReturnType<typeof parseDaemonLifecycle>;
   let clockSkew: DiagnosticsSnapshot['clockSkew'] = { status: 'unknown', reason: 'daemon-offline' };
-  let liveRuntimeEnvironment: ControlRuntimesEnvironmentResult | undefined;
-  let runtimeEnvironmentUnknown: 'daemon-offline' | 'request-failed' = 'daemon-offline';
+  let liveBrainEnvironment: ControlBrainsEnvironmentResult | undefined;
+  let brainEnvironmentUnknown: 'daemon-offline' | 'request-failed' = 'daemon-offline';
   if (!controlConnection.ok) {
     control = { status: 'offline', reason: 'daemon control socket unavailable' };
   } else {
     try {
       const live = await controlConnection.client.request<ControlStatusResult>('status');
-      const observed = parseControlStatusRuntimes(live);
+      const observed = parseControlStatusBrains(live);
       if (observed !== undefined) {
         observations = observed;
-        runtimeSource = 'daemon';
+        brainSource = 'daemon';
       }
       if (live.environment !== undefined && live.environmentResolvedAt !== undefined) {
         environment = parseEnvironmentRecord({ kind: 'environment-resolved', ts: live.environmentResolvedAt, ...live.environment }) ?? { status: 'unknown' };
@@ -870,9 +870,9 @@ export async function collectDoctorDiagnostics(
         storage: live.storage,
       };
       clockSkew = parseClockSkew(live.clockSkew) ?? { status: 'unknown', reason: 'not-observed' };
-      liveRuntimeEnvironment = await controlConnection.client.request<unknown>(RUNTIMES_ENVIRONMENT_METHOD)
-        .then(parseRuntimesEnvironmentResult, () => undefined);
-      if (liveRuntimeEnvironment === undefined) runtimeEnvironmentUnknown = 'request-failed';
+      liveBrainEnvironment = await controlConnection.client.request<unknown>(BRAINS_ENVIRONMENT_METHOD)
+        .then(parseBrainsEnvironmentResult, () => undefined);
+      if (liveBrainEnvironment === undefined) brainEnvironmentUnknown = 'request-failed';
     } catch {
       control = { status: 'offline', reason: 'daemon status request failed' };
     } finally {
@@ -881,27 +881,27 @@ export async function collectDoctorDiagnostics(
   }
 
   if (control.status === 'offline') {
-    liveRuntimeEnvironment = undefined;
-    runtimeEnvironmentUnknown = 'daemon-offline';
-    observations = await probeRuntimes(options.runtimes ?? buildRuntimes(config, resolvePiByokLauncher(config)), { timeoutMs: options.runtimeProbeTimeoutMs });
-    runtimeSource = 'local-shell';
+    liveBrainEnvironment = undefined;
+    brainEnvironmentUnknown = 'daemon-offline';
+    observations = await probeBrains(options.brains ?? buildBrains(config, resolvePiByokLauncher(config)), { timeoutMs: options.brainProbeTimeoutMs });
+    brainSource = 'local-shell';
     environment = lastEnvironment === 'unreadable' || lastEnvironment === undefined ? { status: 'unknown' } : lastEnvironment;
   }
-  const runtimes: DiagnosticsSnapshot['runtimes'] = observations.map(runtime => ({
-    idHash: stableIdentifierHash(runtime.id),
-    present: runtime.present,
-    outcome: runtime.outcome,
-    ...(runtime.outcome === 'refused' ? { reason: runtime.reason } : {}),
-    versionPresent: runtime.version !== undefined || runtime.unsupportedVersion?.installedVersion !== undefined,
-    ...(runtime.unsupportedVersion === undefined ? {} : { unsupportedVersion: runtime.unsupportedVersion }),
-    ...(runtime.upgrade === undefined ? {} : { upgrade: { ...runtime.upgrade } }),
-    ...(runtime.versionVerdict === undefined ? {} : { versionVerdict: { ...runtime.versionVerdict } }),
-    ...(runtime.versionChange === undefined ? {} : { versionChange: { ...runtime.versionChange } }),
-    ...(runtime.executablePath === undefined ? {} : { executablePath: runtime.executablePath }),
-    ...(runtime.executableSource === undefined ? {} : { executableSource: runtime.executableSource }),
-    ...(runtime.authPresent === undefined ? {} : { authPresent: runtime.authPresent }),
-    steer: runtime.steer,
-    resume: runtime.resume,
+  const brains: DiagnosticsSnapshot['brains'] = observations.map(brain => ({
+    idHash: stableIdentifierHash(brain.id),
+    present: brain.present,
+    outcome: brain.outcome,
+    ...(brain.outcome === 'refused' ? { reason: brain.reason } : {}),
+    versionPresent: brain.version !== undefined || brain.unsupportedVersion?.installedVersion !== undefined,
+    ...(brain.unsupportedVersion === undefined ? {} : { unsupportedVersion: brain.unsupportedVersion }),
+    ...(brain.upgrade === undefined ? {} : { upgrade: { ...brain.upgrade } }),
+    ...(brain.versionVerdict === undefined ? {} : { versionVerdict: { ...brain.versionVerdict } }),
+    ...(brain.versionChange === undefined ? {} : { versionChange: { ...brain.versionChange } }),
+    ...(brain.executablePath === undefined ? {} : { executablePath: brain.executablePath }),
+    ...(brain.executableSource === undefined ? {} : { executableSource: brain.executableSource }),
+    ...(brain.authPresent === undefined ? {} : { authPresent: brain.authPresent }),
+    steer: brain.steer,
+    resume: brain.resume,
   }));
 
   // A daemon that could not set an owned store root to 0700 records nothing (its health file lives there), and an earlier run's lifecycle record says nothing about this start, so the current mode is the evidence.
@@ -924,23 +924,23 @@ export async function collectDoctorDiagnostics(
     config: {
       serverProtocol: safeProtocol(config.serverUrl),
       customStoreDir: config.storeDir !== undefined,
-      ...(config.runtimeAllowlist ? { runtimeAllowlistCount: config.runtimeAllowlist.length } : {}),
+      ...(config.brainAllowlist ? { brainAllowlistCount: config.brainAllowlist.length } : {}),
     },
     device: deviceInspection.device,
-    runtimes,
-    runtimeSource,
+    brains,
+    brainSource,
     environment,
     control,
     lifecycle,
     clockSkew,
-    runtimeEnvironment: liveRuntimeEnvironment === undefined
-      ? { status: 'unknown', reason: runtimeEnvironmentUnknown }
+    brainEnvironment: liveBrainEnvironment === undefined
+      ? { status: 'unknown', reason: brainEnvironmentUnknown }
       : {
           status: 'known',
-          runtimes: liveRuntimeEnvironment.runtimes.map((runtime) => {
-            const idHash = stableIdentifierHash(runtime.runtimeId);
-            if (runtime.status === 'built') return { idHash, status: 'built', names: runtime.names.length, removed: runtime.removed.length };
-            if (runtime.status === 'unavailable') return { idHash, status: 'unavailable', code: runtime.code };
+          brains: liveBrainEnvironment.brains.map((brain) => {
+            const idHash = stableIdentifierHash(brain.brainId);
+            if (brain.status === 'built') return { idHash, status: 'built', names: brain.names.length, removed: brain.removed.length };
+            if (brain.status === 'unavailable') return { idHash, status: 'unavailable', code: brain.code };
             return { idHash, status: 'failed' };
           }),
         },
@@ -969,9 +969,9 @@ export async function collectDoctorDiagnostics(
       lifecycle: liveLifecycle === undefined && lastAudited === 'unreadable',
       environment: control.status === 'offline' && lastEnvironment === 'unreadable',
     }) },
-    runtimeEnvironment: liveRuntimeEnvironment === undefined
-      ? { status: 'unknown', reason: runtimeEnvironmentUnknown }
-      : { status: 'known', runtimes: liveRuntimeEnvironment.runtimes },
+    brainEnvironment: liveBrainEnvironment === undefined
+      ? { status: 'unknown', reason: brainEnvironmentUnknown }
+      : { status: 'known', brains: liveBrainEnvironment.brains },
     ...(leaseScan === undefined || leaseScan === 'unavailable' ? {} : { agentHomeLeases: leaseScan }),
   };
 }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll } from 'vitest';
 import { createExecutionScratch, type ExecutionScratch } from '@byok-sdk/platform';
 import { ScratchRoot } from '@byok-sdk/platform/internal';
-import type { McpServerConfig } from '@byok-sdk/runtime';
+import type { McpServerConfig } from '@byok-sdk/brain';
 
 type ServerWithArgs = McpServerConfig | { readonly args?: readonly string[] } | undefined;
 

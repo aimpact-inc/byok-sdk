@@ -8,7 +8,7 @@ import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -30,7 +30,7 @@ describe('#1119 a halted daemon ends its active tasks', () => {
   let server: TestServer;
   let daemon: Daemon | undefined;
   let storeDir: string;
-  let adapter: StubRuntimeAdapter;
+  let adapter: StubBrainAdapter;
 
   let shutdownGraceMs: number | undefined;
 
@@ -50,7 +50,7 @@ describe('#1119 a halted daemon ends its active tasks', () => {
     server = await TestServer.start();
     storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-halt-tasks-store-'));
     hostStorageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-halt-tasks-home-'));
-    adapter = new StubRuntimeAdapter('pi');
+    adapter = new StubBrainAdapter('pi');
   });
 
   afterEach(async () => {
@@ -88,7 +88,7 @@ describe('#1119 a halted daemon ends its active tasks', () => {
     expect(daemon!.status().lifecycle).toMatchObject({ phase: 'halted', reason: 'device_revoked' });
   });
 
-  it('bounds the halt teardown by shutdownGraceMs even when the runtime never answers the interrupt', async () => {
+  it('bounds the halt teardown by shutdownGraceMs even when the brain never answers the interrupt', async () => {
     shutdownGraceMs = 50;
     const { deviceId } = await runningTask('hung-interrupt');
     const session = adapter.sessions[0]!;

@@ -1,5 +1,5 @@
 /**
- * Runtime-neutral HPKE conformance checks, shared by the Vitest suites (Node),
+ * Brain-neutral HPKE conformance checks, shared by the Vitest suites (Node),
  * `hpke-bun-probe.ts` (Bun), and `tests/nsh-quickjs/hpke-vectors.test.ts`
  * (hardened NSH QuickJS `Policy::harden`). Every check throws on the first
  * mismatch so a caller can only report success after all of them ran.

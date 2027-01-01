@@ -1,5 +1,5 @@
 import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
-import { type ModelProviderProfile, exactProviderProfileBinding } from '@byok-sdk/runtime';
+import { type ModelProviderProfile, exactProviderProfileBinding } from '@byok-sdk/brain';
 import type { ModelTarget } from '../conversation/catalog.ts';
 import { MODEL_PROFILES, type ModelProfile, isLogicalModelId } from './model-profiles.ts';
 
@@ -7,7 +7,7 @@ import { MODEL_PROFILES, type ModelProfile, isLogicalModelId } from './model-pro
 export function profileOfKeyModel(model: string): ModelProfile | undefined {
   if (isLogicalModelId(model)) return MODEL_PROFILES[model];
   return Object.values(MODEL_PROFILES)
-    .find(profile => profile.routes.some(route => route.runtimeId === 'pi' && route.model === model));
+    .find(profile => profile.routes.some(route => route.brainId === 'pi' && route.model === model));
 }
 
 /**

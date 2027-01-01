@@ -52,7 +52,7 @@ const OFFER_PROBE_VARIANTS = ['resume', 'fresh', 'prepared'] as const;
  *   - Its TYPE is constrained by `CodecRequirednessMatrix` below, computed
  *     purely from codec.ts's exported `CreateEnvelopeOptions<T>` — catches
  *     drift in codec.ts. A change to either source that isn't mirrored in
- *     the other breaks one of these checks with a pointed compile/runtime
+ *     the other breaks one of these checks with a pointed compile/brain
  *     error, not a vague downstream symptom.
  */
 function codecRequirednessMatrix(): CodecRequirednessMatrix {
@@ -272,9 +272,9 @@ describe('freeze guard: behavior assertions (unknown tolerance vs. fail-closed)'
     expect(result.success).toBe(false);
   });
 
-  it('the current wire major is 9', () => {
-    expect(VERSION).toBe(9);
-    expect(createEnvelope('task.started', {}, { taskId: 'task-1' }).v).toBe(9);
+  it('the current wire major is 10', () => {
+    expect(VERSION).toBe(10);
+    expect(createEnvelope('task.started', {}, { taskId: 'task-1' }).v).toBe(10);
   });
 
   it.each([1, 2, 3, 4, 5, 6])('a v%i envelope is REJECTED: there is no v1, v2, v3, v4, v5 or v6 reader', (v) => {
@@ -411,7 +411,7 @@ function minimalPayloadForProbe(type: MessageType): unknown {
         actor: { kind: 'user', id: 'actor-1' },
         agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
         sessionRef: 'session-1',
-        runtime: 'pi',
+        brain: 'pi',
         cwd: '/agents/agent-1',
         policyRevision: 'policy-r1',
         target: 'notes/today.md',
@@ -428,7 +428,7 @@ function minimalPayloadForProbe(type: MessageType): unknown {
         actor: { kind: 'user', id: 'actor-1' },
         agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
         sessionRef: 'session-1',
-        runtime: 'pi',
+        brain: 'pi',
         cwd: '/agents/agent-1',
         policyRevision: 'policy-r1',
         target: 'notes/today.md',
@@ -491,7 +491,7 @@ function minimalPayloadForProbe(type: MessageType): unknown {
     case 'task.started':
       return {};
     case 'task.decline':
-      return { reason: 'no compatible runtime' };
+      return { reason: 'no compatible brain' };
     case 'task.progress':
       return { seq: 1, events: [] };
     case 'task.artifact':
@@ -537,8 +537,8 @@ function fullEnvelopeFor(type: MessageType): Record<string, unknown> {
   return envelope;
 }
 
-/** The runtime half of the dual-source cross-check: what `envelope.ts`'s actual `EnvelopeSchema` requires per type, probed directly (not read from any hand-maintained table). */
-function runtimeRequirednessMatrix(): Record<MessageType, { taskId: 'required' | 'optional'; seq: 'required' | 'optional' }> {
+/** The brain half of the dual-source cross-check: what `envelope.ts`'s actual `EnvelopeSchema` requires per type, probed directly (not read from any hand-maintained table). */
+function brainRequirednessMatrix(): Record<MessageType, { taskId: 'required' | 'optional'; seq: 'required' | 'optional' }> {
   const result = {} as Record<MessageType, { taskId: 'required' | 'optional'; seq: 'required' | 'optional' }>;
   for (const type of MESSAGE_TYPES) {
     const full = fullEnvelopeFor(type);
@@ -565,13 +565,13 @@ describe('freeze guard: dual-source cross-check (envelope.ts vs. codec.ts)', () 
     // `codecRequirednessMatrix()`'s return TYPE is constrained by
     // `CodecRequirednessMatrix` (computed from codec.ts's exported
     // `CreateEnvelopeOptions<T>`) — this equality check is therefore the
-    // RUNTIME half of the cross-check (against envelope.ts); the COMPILE-TIME
+    // BRAIN half of the cross-check (against envelope.ts); the COMPILE-TIME
     // half (against codec.ts) already ran when this file typechecked, because
     // `codecRequirednessMatrix()`'s body wouldn't compile if its literal
     // values didn't match what `CreateEnvelopeOptions<T>` requires for every
     // T. Together: a drift in EITHER envelope.ts or codec.ts breaks one of
     // these two checks, at the specific type+field that drifted.
-    expect(runtimeRequirednessMatrix()).toEqual(codecRequirednessMatrix());
+    expect(brainRequirednessMatrix()).toEqual(codecRequirednessMatrix());
   });
 });
 

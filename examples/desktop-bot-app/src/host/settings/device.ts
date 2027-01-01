@@ -11,15 +11,15 @@ import {
 } from '@byok-sdk/cli';
 import type { DeviceEngineOptions, DeviceStatus, OpenedDevice } from '@byok-sdk/device';
 import { ensureSecureDir } from '@byok-sdk/platform';
-import { OpenError, type Runtime, type RuntimeObservation } from '@byok-sdk/runtime';
+import { OpenError, type Brain, type BrainObservation } from '@byok-sdk/brain';
 import { BridgeError } from '../../bridge/protocol.ts';
-import type { DeviceParams, DeviceView, RuntimeView } from './types.ts';
+import type { DeviceParams, DeviceView, BrainView } from './types.ts';
 
-export type { DeviceParams, DeviceView, RuntimeView };
+export type { DeviceParams, DeviceView, BrainView };
 
 const SEVERITY: Record<DiagnosticStatus, number> = { pass: 0, warn: 1, fail: 2 };
-/** Covers Claude's worst case (10 s version + 25 s auth status), matching the SDK's runtime probe budget. */
-const RUNTIME_PROBE_TIMEOUT_MS = 35_000;
+/** Covers Claude's worst case (10 s version + 25 s auth status), matching the SDK's brain probe budget. */
+const BRAIN_PROBE_TIMEOUT_MS = 35_000;
 
 const shutdownError = () => new BridgeError('method_failed', 'Host is shutting down');
 
@@ -39,28 +39,28 @@ function raceShutdown<T>(work: Promise<T>, signal: AbortSignal | undefined): Pro
   });
 }
 
-function projectRuntime(runtime: RuntimeObservation): RuntimeView {
-  const minimumVersion = runtime.versionVerdict?.minimumVersion ?? runtime.unsupportedVersion?.requiredVersion;
+function projectBrain(brain: BrainObservation): BrainView {
+  const minimumVersion = brain.versionVerdict?.minimumVersion ?? brain.unsupportedVersion?.requiredVersion;
   return {
-    id: runtime.id,
-    present: runtime.present,
-    outcome: runtime.outcome,
-    ...(runtime.reason === undefined ? {} : { reason: runtime.reason }),
-    ...(runtime.version === undefined ? {} : { version: runtime.version }),
-    ...(runtime.versionVerdict === undefined ? {} : { verdict: runtime.versionVerdict.state }),
+    id: brain.id,
+    present: brain.present,
+    outcome: brain.outcome,
+    ...(brain.reason === undefined ? {} : { reason: brain.reason }),
+    ...(brain.version === undefined ? {} : { version: brain.version }),
+    ...(brain.versionVerdict === undefined ? {} : { verdict: brain.versionVerdict.state }),
     ...(minimumVersion === undefined ? {} : { minimumVersion }),
-    ...(runtime.unsupportedVersion === undefined ? {} : { unsupportedVersion: { ...runtime.unsupportedVersion } }),
-    ...(runtime.upgrade === undefined ? {} : { upgrade: { ...runtime.upgrade } }),
-    ...(runtime.authPresent === undefined ? {} : { authPresent: runtime.authPresent }),
-    ...(runtime.executablePath === undefined ? {} : { executablePath: runtime.executablePath }),
-    ...(runtime.executableSource === undefined ? {} : { executableSource: runtime.executableSource }),
+    ...(brain.unsupportedVersion === undefined ? {} : { unsupportedVersion: { ...brain.unsupportedVersion } }),
+    ...(brain.upgrade === undefined ? {} : { upgrade: { ...brain.upgrade } }),
+    ...(brain.authPresent === undefined ? {} : { authPresent: brain.authPresent }),
+    ...(brain.executablePath === undefined ? {} : { executablePath: brain.executablePath }),
+    ...(brain.executableSource === undefined ? {} : { executableSource: brain.executableSource }),
   };
 }
 
 export function deviceView(
   status: DeviceStatus,
   doctor: DiagnosticsSnapshot,
-  runtimes: readonly RuntimeObservation[] = status.runtimes,
+  brains: readonly BrainObservation[] = status.brains,
 ): DeviceView {
   const worst = doctor.checks.reduce<DiagnosticStatus>((acc, check) => (SEVERITY[check.status] > SEVERITY[acc] ? check.status : acc), 'pass');
   return {
@@ -69,33 +69,33 @@ export function deviceView(
     lifecycle: status.lifecycle,
     activeTaskCount: status.activeTaskCount,
     pendingTerminalCommits: status.pendingTerminalCommits,
-    runtimes: runtimes.map(projectRuntime),
+    brains: brains.map(projectBrain),
     clockSkew: doctor.clockSkew,
     doctor: { generatedAt: doctor.generatedAt, worst, checks: doctor.checks },
   };
 }
 
 async function probeWithTimeout(
-  runtime: Runtime,
+  brain: Brain,
   timeoutMs: number,
   shutdownSignal: AbortSignal | undefined,
-): Promise<RuntimeObservation> {
-  const descriptor = runtime.descriptor();
+): Promise<BrainObservation> {
+  const descriptor = brain.descriptor();
   if (shutdownSignal?.aborted) throw shutdownError();
   let timer: ReturnType<typeof scheduleTimeout> | undefined;
   const controller = new AbortController();
   const onShutdown = () => controller.abort();
   shutdownSignal?.addEventListener('abort', onShutdown, { once: true });
   const base = { id: descriptor.id, steer: descriptor.steer, resume: descriptor.resume };
-  const probe = runtime.probe({
+  const probe = brain.probe({
     cwd: '', scratch: '', state: '', env: {}, subscription: false, mcpServers: [], readOnly: false,
     withoutAsking: descriptor.onlyWithoutAsking, images: false, skills: [], signal: controller.signal,
   }).then(
-    (found): RuntimeObservation => ({
+    (found): BrainObservation => ({
       ...base, present: true, outcome: 'available', executablePath: found.executable,
       ...(found.version === undefined ? {} : { version: found.version }),
     }),
-    (error): RuntimeObservation => {
+    (error): BrainObservation => {
       if (error instanceof OpenError && error.unavailable !== undefined) {
         const outcome = error.unavailable.cause === 'timed_out' ? 'timeout'
           : error.unavailable.cause === 'not_installed' ? 'not-found'
@@ -111,7 +111,7 @@ async function probeWithTimeout(
     return await raceShutdown(
       Promise.race([
         probe,
-        new Promise<RuntimeObservation>((resolve) => {
+        new Promise<BrainObservation>((resolve) => {
           timer = scheduleTimeout(() => {
             controller.abort();
             resolve({ ...base, present: false, outcome: 'timeout' });
@@ -128,20 +128,20 @@ async function probeWithTimeout(
 }
 
 async function probeAdapters(
-  adapters: readonly Runtime[],
-  existing: readonly RuntimeObservation[],
+  adapters: readonly Brain[],
+  existing: readonly BrainObservation[],
   timeoutMs: number,
   shutdownSignal: AbortSignal | undefined,
-): Promise<RuntimeObservation[]> {
-  const existingById = new Map(existing.map(runtime => [runtime.id, runtime]));
+): Promise<BrainObservation[]> {
+  const existingById = new Map(existing.map(brain => [brain.id, brain]));
   const probed = await Promise.all(
-    adapters.map(async (adapter): Promise<RuntimeObservation | undefined> => {
+    adapters.map(async (adapter): Promise<BrainObservation | undefined> => {
       // Pi uses BYOK key profiles on the desktop; keep its existing observation instead of reading standalone Pi auth files.
       if (adapter.descriptor().id === 'pi') return existingById.get('pi');
       return probeWithTimeout(adapter, timeoutMs, shutdownSignal);
     }),
   );
-  return probed.filter((runtime): runtime is RuntimeObservation => runtime !== undefined);
+  return probed.filter((brain): brain is BrainObservation => brain !== undefined);
 }
 
 /** The Host's device-page read. `config` is the DeviceEngineOptions the Host composed its device from. */
@@ -156,24 +156,24 @@ export interface DeviceSettingsOptions extends DiagnoseDeviceOptions {
 export function deviceSettings(
   daemon: OpenedDevice,
   config: DeviceEngineOptions,
-  adapters: readonly Runtime[],
+  adapters: readonly Brain[],
   options?: DeviceSettingsOptions,
 ): DeviceSettings {
-  const timeoutMs = options?.runtimeProbeTimeoutMs ?? RUNTIME_PROBE_TIMEOUT_MS;
+  const timeoutMs = options?.brainProbeTimeoutMs ?? BRAIN_PROBE_TIMEOUT_MS;
   const shutdownSignal = options?.shutdownSignal;
   return {
     device: async (params?: DeviceParams) => {
       if (params?.checkAuth === true) {
         if (shutdownSignal?.aborted) throw shutdownError();
         const status = daemon.status();
-        const [doctor, runtimes] = await raceShutdown(
+        const [doctor, brains] = await raceShutdown(
           Promise.all([
             diagnoseDevice(config, options),
-            probeAdapters(adapters, status.runtimes, timeoutMs, shutdownSignal),
+            probeAdapters(adapters, status.brains, timeoutMs, shutdownSignal),
           ]),
           shutdownSignal,
         );
-        return deviceView(daemon.status(), doctor, runtimes);
+        return deviceView(daemon.status(), doctor, brains);
       }
       return deviceView(daemon.status(), await diagnoseDevice(config, options));
     },

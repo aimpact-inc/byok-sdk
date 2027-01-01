@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type DaemonConfig } from '../daemon/create-daemon';
 import { DEFAULT_MAX_INLINE_EVENT_BYTES, MIN_MAX_INLINE_EVENT_BYTES } from '../daemon/event-spill';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -37,32 +37,32 @@ describe('createDaemonWithAdapters: DaemonConfig.maxTaskOutputBytes validation',
 
   it('rejects 0 synchronously with a clear message', async () => {
     const config = await buildConfig(0);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).toThrow(/maxTaskOutputBytes/);
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).toThrow(/maxTaskOutputBytes/);
   });
 
   it('rejects a negative number synchronously', async () => {
     const config = await buildConfig(-1);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).toThrow(/maxTaskOutputBytes/);
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).toThrow(/maxTaskOutputBytes/);
   });
 
   it('rejects NaN synchronously', async () => {
     const config = await buildConfig(Number.NaN);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).toThrow(/maxTaskOutputBytes/);
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).toThrow(/maxTaskOutputBytes/);
   });
 
   it('accepts Number.POSITIVE_INFINITY as the documented explicit opt-out', async () => {
     const config = await buildConfig(Number.POSITIVE_INFINITY);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).not.toThrow();
   });
 
   it('accepts an ordinary positive number', async () => {
     const config = await buildConfig(1024);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).not.toThrow();
   });
 
   it('accepts an unset value (the default applies later, inside TaskRunner)', async () => {
     const config = await buildConfig(undefined);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).not.toThrow();
   });
 });
 
@@ -82,16 +82,16 @@ describe('createDaemonWithAdapters: DaemonConfig.progressBatch validation', () =
     'rejects invalid maxBatchBytes %s synchronously',
     async (maxBatchBytes) => {
       const config = await buildConfig({ maxBatchBytes } as never);
-      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...config }, [new StubRuntimeAdapter()])).toThrow(/maxBatchBytes/);
+      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...config }, [new StubBrainAdapter()])).toThrow(/maxBatchBytes/);
     },
   );
 
   it('rejects invalid count and timer bounds through the same config authority', async () => {
     const badCount = await buildConfig({ maxBatchSize: 0 });
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(badCount) }, [new StubRuntimeAdapter()])).toThrow(/maxBatchSize/);
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(badCount) }, [new StubBrainAdapter()])).toThrow(/maxBatchSize/);
 
     const badInterval = await buildConfig({ flushIntervalMs: 0 });
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(badInterval) }, [new StubRuntimeAdapter()])).toThrow(/flushIntervalMs/);
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(badInterval) }, [new StubBrainAdapter()])).toThrow(/flushIntervalMs/);
   });
 
   it('accepts timing and count policy with server-owned bytes', async () => {
@@ -99,10 +99,10 @@ describe('createDaemonWithAdapters: DaemonConfig.progressBatch validation', () =
       maxBatchSize: 10,
       flushIntervalMs: 250,
     });
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(configured) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(configured) }, [new StubBrainAdapter()])).not.toThrow();
 
     const unset = await buildConfig(undefined);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(unset) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(unset) }, [new StubBrainAdapter()])).not.toThrow();
   });
 });
 
@@ -130,21 +130,21 @@ describe('createDaemonWithAdapters: DaemonConfig.maxInlineEventBytes validation'
     'rejects %s synchronously with a clear message',
     async (maxInlineEventBytes) => {
       const config = await buildConfig(maxInlineEventBytes);
-      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).toThrow(/maxInlineEventBytes/);
+      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).toThrow(/maxInlineEventBytes/);
     },
   );
 
   it('accepts exactly the documented minimum (4096)', async () => {
     const config = await buildConfig(MIN_MAX_INLINE_EVENT_BYTES);
     expect(MIN_MAX_INLINE_EVENT_BYTES).toBe(4096);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()])).not.toThrow();
   });
 
   it('accepts the default value and an unset value', async () => {
     expect(DEFAULT_MAX_INLINE_EVENT_BYTES).toBe(64 * 1024);
     const explicit = await buildConfig(DEFAULT_MAX_INLINE_EVENT_BYTES);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(explicit) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(explicit) }, [new StubBrainAdapter()])).not.toThrow();
     const unset = await buildConfig(undefined);
-    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(unset) }, [new StubRuntimeAdapter()])).not.toThrow();
+    expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(unset) }, [new StubBrainAdapter()])).not.toThrow();
   });
 });

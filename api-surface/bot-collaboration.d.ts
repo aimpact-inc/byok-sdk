@@ -2143,7 +2143,7 @@ export interface Running {
 }
 export interface Setup {
     readonly provider: string;
-    readonly runtime: string;
+    readonly brain: string;
     readonly account: Account;
     readonly opening: string;
     readonly canResume: boolean;
@@ -2162,7 +2162,7 @@ export type Plan =
     readonly kind: 'resume';
     readonly session: string;
 };
-export type Reset = 'cleared' | 'retarget' | 'device_changed' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'opening_changed';
+export type Reset = 'cleared' | 'retarget' | 'device_changed' | 'reopen' | 'resume_failed' | 'brain_changed' | 'account_changed' | 'opening_changed';
 export type SessionSlot = {
     readonly kind: 'none';
     readonly reset: Reset | null;
@@ -2646,7 +2646,7 @@ export interface Place {
     readonly device: InstallationId;
     readonly deviceLimit: number;
     readonly provider: string;
-    readonly runtime: string;
+    readonly brain: string;
     readonly account: SignIn;
     readonly canResume: boolean;
     readonly target: ExecutionTarget;

@@ -102,7 +102,7 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
     resolve();
   }));
   let killed: Promise<void> | undefined;
-  let runtimePort: number;
+  let brainPort: number;
   const kill = async () => {
     killed ??= (async () => {
       endpoint.disconnect();
@@ -110,7 +110,7 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
         try { process.kill(-child.pid, 'SIGKILL'); }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
       }
-      // close waits for the child's stdio as well as exit; every runtime in its group was signalled.
+      // close waits for the child's stdio as well as exit; every brain in its group was signalled.
       await closed;
       if (options.persist === undefined) rmSync(persist, { recursive: true, force: true });
       rmSync(path.join(path.dirname(WRANGLER_CONFIG), '.wrangler'), { recursive: true, force: true });
@@ -122,7 +122,7 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
   const instance: WorkerInstance = {
     base, output: () => output, kill,
     disconnect: () => endpoint.disconnect(),
-    reconnect: () => endpoint.connect(runtimePort),
+    reconnect: () => endpoint.connect(brainPort),
     async dispose() { try { await kill(); } finally { await endpoint.dispose(); } },
     async restart(next = {}) {
       await kill();
@@ -153,7 +153,7 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
     cancel: (token, turnId) => fetch(`${base}/host/cancel`, authorized({ turnId }, token)),
   };
   try {
-    runtimePort = await new Promise<number>((resolve, reject) => {
+    brainPort = await new Promise<number>((resolve, reject) => {
       const finish = (error?: Error, port?: number) => {
         clearTimeout(timer); waiters.delete(check); child.off('exit', onExit); child.off('error', onError);
         if (error) reject(error); else resolve(port!);
@@ -168,7 +168,7 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
       child.once('exit', onExit); child.once('error', onError); waiters.add(check);
       if (child.exitCode !== null || child.signalCode !== null) onExit(); else check();
     });
-    endpoint.connect(runtimePort);
+    endpoint.connect(brainPort);
     await verifyWorkerIdentity(base, identity);
   } catch (error) {
     await instance.dispose();
@@ -181,7 +181,7 @@ export interface DeviceProcess {
   readonly deviceId: string;
   readonly root: string;
   readonly pid: number;
-  /** The task ids whose runtime session started, in order, with their Agent ids. */
+  /** The task ids whose brain session started, in order, with their Agent ids. */
   readonly started: { taskId: string; agentId: string }[];
   waitForStart(taskId: string, timeoutMs?: number): Promise<void>;
   /** Ends the session, after it sent `artifact` when there is one. */

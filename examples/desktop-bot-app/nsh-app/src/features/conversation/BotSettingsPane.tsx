@@ -149,7 +149,7 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
     mounted = false;
   });
 
-  // The agent picker, as New Bot's: grouped by agent, Pi's keys profiles under Pi; a runtime not installed is left out.
+  // The agent picker, as New Bot's: grouped by agent, Pi's keys profiles under Pi; a brain not installed is left out.
   // Check again re-reads it with a sign-in check (`checkAuth`), consumed once.
   const deviceReads = signal(0);
   let pendingCheckAuth = false;
@@ -162,8 +162,8 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
     pendingCheckAuth = true;
     deviceReads.update((n) => n + 1);
   };
-  const availability = (model: ModelChoice) => choiceAvailability(model, device()?.runtimes);
-  const agentItems = (): SelectOption[] => agentPickerItems(props.models, device()?.runtimes, draft().model, draft().model);
+  const availability = (model: ModelChoice) => choiceAvailability(model, device()?.brains);
+  const agentItems = (): SelectOption[] => agentPickerItems(props.models, device()?.brains, draft().model, draft().model);
   const selectedModel = () => props.models.find((model) => model.id === draft().model);
   const selectedNotice = () => {
     const model = selectedModel();
@@ -397,7 +397,7 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
                         testID="bot-settings-model-signin"
                         variant="link"
                         size="xs"
-                        onPress={() => openSettings(notice().model.runtime === "pi" ? "agents/pi" : "agents")}
+                        onPress={() => openSettings(notice().model.brain === "pi" ? "agents/pi" : "agents")}
                       >
                         {t("agents.signInButton")}
                       </Button>

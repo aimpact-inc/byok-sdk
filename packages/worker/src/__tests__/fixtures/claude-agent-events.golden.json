@@ -493,7 +493,7 @@
         "message": "API Error: fixture failure"
       },
       {
-        "thrown": "RuntimeExecutionFailure: claude reported terminal task failure",
+        "thrown": "BrainExecutionFailure: claude reported terminal task failure",
         "failure": {
           "class": "rate_limited"
         }
@@ -527,7 +527,7 @@
         "message": "API Error: fixture failure"
       },
       {
-        "thrown": "RuntimeExecutionFailure: claude reported terminal task failure",
+        "thrown": "BrainExecutionFailure: claude reported terminal task failure",
         "failure": {
           "class": "auth"
         }
@@ -552,9 +552,9 @@
         "isError": false
       },
       {
-        "thrown": "RuntimeExecutionFailure: claude runtime process ended before a terminal result frame",
+        "thrown": "BrainExecutionFailure: claude brain process ended before a terminal result frame",
         "failure": {
-          "class": "runtime_exited"
+          "class": "brain_exited"
         }
       }
     ]
@@ -588,7 +588,7 @@
         "message": "claude result frame had a missing/invalid is_error flag (got undefined) — treating as failure, fail-closed; diagnostic content on the frame: reply-1:say hi"
       },
       {
-        "thrown": "RuntimeExecutionFailure: claude emitted a malformed terminal result frame",
+        "thrown": "BrainExecutionFailure: claude emitted a malformed terminal result frame",
         "failure": {
           "class": "unknown"
         }

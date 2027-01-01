@@ -1,4 +1,4 @@
-// Inert JSONL worker: no Pi runtime, provider, tools, credentials, or network.
+// Inert JSONL worker: no Pi brain, provider, tools, credentials, or network.
 // A resumed generation reads the local checkpoint instead of calling the model again.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';

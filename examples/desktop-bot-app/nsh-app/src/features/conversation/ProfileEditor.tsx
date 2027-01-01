@@ -22,7 +22,7 @@ export interface ProfileEditorProps {
   initial: BotProfile;
   /** The brand's role presets a new Bot can start from. */
   roles: readonly RolePreset[];
-  /** Every model the Host offers; the picker marks each with its runtime's availability. */
+  /** Every model the Host offers; the picker marks each with its brain's availability. */
   models: readonly ModelChoice[];
   /** The new Bot's id once created; undefined when closed without creating it. */
   onDone: (saved: string | undefined) => void;
@@ -43,7 +43,7 @@ const CUSTOM = "(custom)";
  * cannot take says so. A connector switched on is sent after `bot.save`, so the Bot exists before it.
  *
  * The Agent picker reads `settings.device` when the sheet opens and on Check again (`checkAuth`). It lists the models
- * grouped by agent, Pi's keys profiles under Pi, each with its status; a runtime that is not installed is
+ * grouped by agent, Pi's keys profiles under Pi, each with its status; a brain that is not installed is
  * not listed. A new Bot takes only a selectable agent and starts on the first one.
  */
 export function ProfileEditor(props: ProfileEditorProps) {
@@ -144,7 +144,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
       const checkAuth = pendingCheckAuth;
       pendingCheckAuth = false;
       const view = await readDevice(checkAuth ? { checkAuth: true } : undefined);
-      const first = props.models.find((model) => choiceAvailability(model, view.runtimes).selectable);
+      const first = props.models.find((model) => choiceAvailability(model, view.brains).selectable);
       if (profile().model === "" && first !== undefined) {
         edit({ model: first.id });
       }
@@ -159,10 +159,10 @@ export function ProfileEditor(props: ProfileEditorProps) {
     const error = device.error();
     return error === undefined ? null : bridgeErrorText(error);
   };
-  const availability = (model: ModelChoice) => choiceAvailability(model, device()?.runtimes);
-  // One section per agent, Pi's keys profiles under Pi (#2992). A runtime that is not installed is left out, unless it is
+  const availability = (model: ModelChoice) => choiceAvailability(model, device()?.brains);
+  // One section per agent, Pi's keys profiles under Pi (#2992). A brain that is not installed is left out, unless it is
   // the Bot's own agent, which the picker always shows.
-  const agentItems = (): SelectOption[] => agentPickerItems(props.models, device()?.runtimes, profile().model);
+  const agentItems = (): SelectOption[] => agentPickerItems(props.models, device()?.brains, profile().model);
   const selected = () => props.models.find((model) => model.id === profile().model);
   const supportsToolsets = () => selected()?.mcpToolsets === true;
   const supportsSkills = () => selected()?.skills === true;
@@ -187,7 +187,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
       || (toolsetDraft() !== null && collision() !== undefined)) {
       return false;
     }
-    // An existing Bot keeps its agent whatever its runtime's state; a new or changed one needs a selectable agent.
+    // An existing Bot keeps its agent whatever its brain's state; a new or changed one needs a selectable agent.
     const model = selected();
     return model !== undefined && availability(model).selectable;
   };
@@ -364,7 +364,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                             testID="conv-profile-model-signin"
                             variant="link"
                             size="xs"
-                            onPress={() => leave(() => openSettings(notice().model.runtime === "pi" ? "agents/pi" : "agents"))}
+                            onPress={() => leave(() => openSettings(notice().model.brain === "pi" ? "agents/pi" : "agents"))}
                           >
                             {t("agents.signInButton")}
                           </Button>

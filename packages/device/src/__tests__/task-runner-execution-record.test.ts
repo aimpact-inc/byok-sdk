@@ -9,9 +9,9 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { ExecutionRecord } from '../daemon/execution-record';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -40,13 +40,13 @@ interface RunnerOptions {
   omitEvidence?: boolean;
   /** Omit `onExecutionRecord` entirely, as a runner that never publishes. */
   withoutRecords?: boolean;
-  deps?: Partial<Pick<TaskRunnerDeps, 'awaitTerminalCommit' | 'onRuntimeDisposalFailure' | 'onExecutionRecord'>>;
+  deps?: Partial<Pick<TaskRunnerDeps, 'awaitTerminalCommit' | 'onBrainDisposalFailure' | 'onExecutionRecord'>>;
 }
 
 async function makeRunner(options: RunnerOptions = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-execution-record-'));
   directories.push(directory);
-  const adapter = new StubRuntimeAdapter('pi', undefined, undefined, undefined, options.declared === true ? 'event-stream' : undefined);
+  const adapter = new StubBrainAdapter('pi', undefined, undefined, undefined, options.declared === true ? 'event-stream' : undefined);
   if (options.omitEvidence === true) adapter.decorateSession = stub => { Object.defineProperty(stub, 'evidence', { value: undefined }); };
   const sent: Envelope[] = [];
   const records: ExecutionRecord[] = [];
@@ -121,31 +121,31 @@ describe('TaskRunner execution record', () => {
   ] as const)('records %s as unknown (evidence_missing) when a declaring Session has no evidence(), with the same terminal', async (terminal, tail, type, retryable) => {
     const { session, records, terminals, finished } = await makeRunner({ declared: true, omitEvidence: true });
     emitAll(session, [use('a'), result('a'), ...tail]);
-    if (terminal === 'failed') session.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'runtime exited' }));
+    if (terminal === 'failed') session.fail(new BrainExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'brain exited' }));
     await finished();
     expect(terminals().map(envelope => envelope.type)).toEqual([type]);
     if (retryable !== undefined) expect(terminals()[0]!.payload).toMatchObject({ retryable });
     expect(records).toEqual([{ taskId: TASK_ID, terminal, status: 'unknown', source: 'event-stream', gaps: [], unknownReason: 'evidence_missing' }]);
   });
 
-  it('marks a runtime stream that failed before turn_end', async () => {
+  it('marks a brain stream that failed before turn_end', async () => {
     const { session, records, terminals, finished } = await makeRunner({ declared: true });
     session.emit(use('a'));
-    session.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'runtime exited' }));
+    session.fail(new BrainExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'brain exited' }));
     await finished();
-    expect(terminals().map(envelope => [envelope.type, envelope.payload])).toEqual([['task.fail', { agentRef: RECORD_AGENT, executor: { id: 'pi' }, reason: 'runtime exited', retryable: true, failure: { class: 'unknown' } }]]);
+    expect(terminals().map(envelope => [envelope.type, envelope.payload])).toEqual([['task.fail', { agentRef: RECORD_AGENT, executor: { id: 'pi' }, reason: 'brain exited', retryable: true, failure: { class: 'unknown' } }]]);
     expect(records).toEqual([{
       taskId: TASK_ID, terminal: 'failed', status: 'partial', source: 'event-stream',
       gaps: [{ reason: 'unpaired_tool_call', count: 1 }, { reason: 'stream_ended_early', count: 1 }],
     }]);
   });
 
-  it('stops at a cancel: events the runtime delivers while it is interrupted are not observed', async () => {
+  it('stops at a cancel: events the brain delivers while it is interrupted are not observed', async () => {
     const { runner, session, sent, records, terminals, finished } = await makeRunner({ declared: true });
     session.emit(use('a'));
     // The pump observes an event before it batches it, so a sent batch proves the call was seen.
     await vi.waitFor(() => expect(sent.some(envelope => envelope.type === 'task.progress')).toBe(true));
-    // Like Pi's cooperative abort: the runtime answers the open call and settles during the interrupt.
+    // Like Pi's cooperative abort: the brain answers the open call and settles during the interrupt.
     let interruptDelivered = false;
     session.interrupt = async () => {
       emitAll(session, [result('a'), { type: 'turn_end' }]);
@@ -164,16 +164,16 @@ describe('TaskRunner execution record', () => {
   it('publishes once after the first finalization attempt settles, even if close fails', async () => {
     const commitGate = deferred();
     const awaitTerminalCommit = vi.fn(() => commitGate.promise);
-    const onRuntimeDisposalFailure = vi.fn();
-    const { runner, session, records, terminals } = await makeRunner({ declared: true, deps: { awaitTerminalCommit, onRuntimeDisposalFailure } });
+    const onBrainDisposalFailure = vi.fn();
+    const { runner, session, records, terminals } = await makeRunner({ declared: true, deps: { awaitTerminalCommit, onBrainDisposalFailure } });
     const originalClose = session.close.bind(session);
     let closeFailures = 1;
     session.close = async () => {
-      if (closeFailures-- > 0) throw new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'receipt fixture failed' });
+      if (closeFailures-- > 0) throw new BrainDisposalFailure({ stage: 'cleanup', reason: 'receipt fixture failed' });
       await originalClose();
     };
     session.emit({ type: 'turn_end' });
-    await vi.waitFor(() => expect(onRuntimeDisposalFailure).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(onBrainDisposalFailure).toHaveBeenCalledOnce());
     expect(terminals().map(envelope => envelope.type)).toEqual(['task.complete']);
     expect(runner.activeTaskCount).toBe(1);
     expect(awaitTerminalCommit).not.toHaveBeenCalled();
@@ -205,11 +205,11 @@ describe('TaskRunner execution record', () => {
     expect(error.mock.calls.flat().join(' ')).not.toContain('listener secret');
   });
 
-  it('publishes nothing for a task whose runtime never started', async () => {
+  it('publishes nothing for a task whose brain never started', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-execution-record-start-'));
     directories.push(directory);
-    const adapter = new StubRuntimeAdapter('pi', undefined, undefined, undefined, 'event-stream');
-    adapter.startError = new RuntimeExecutionFailure({ phase: 'start', retry: 'retryable', reason: 'spawn failed' });
+    const adapter = new StubBrainAdapter('pi', undefined, undefined, undefined, 'event-stream');
+    adapter.startError = new BrainExecutionFailure({ phase: 'start', retry: 'retryable', reason: 'spawn failed' });
     const sent: Envelope[] = [];
     const onExecutionRecord = vi.fn();
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(),...testAgentHomeDeps(),  getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -248,7 +248,7 @@ describe('TaskRunner execution record invariance', () => {
     ['a completed task', session => emitAll(session, [use('a'), result('a'), { type: 'progress', text: 'answer' }, { type: 'turn_end' }])],
     ['a failed task', session => {
       emitAll(session, [use('a'), { type: 'progress', text: 'partial work' }]);
-      session.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'runtime refused' }));
+      session.fail(new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'brain refused' }));
     }],
     ['a cancelled task', async (session, runner, sent) => {
       session.emit(use('a'));
@@ -271,7 +271,7 @@ describe('TaskRunner execution record invariance', () => {
       expect(outcome.starts).toBe(1);
       expect(outcome.wire.filter(line => TERMINAL_TYPES.some(type => line.includes(`"type":"${type}"`)))).toHaveLength(1);
       // Counts and closed codes only: the record never carries tool content.
-      if (outcome.record !== undefined) expect(JSON.stringify(outcome.record)).not.toMatch(/secret-(input|output)|answer|partial work|runtime refused/);
+      if (outcome.record !== undefined) expect(JSON.stringify(outcome.record)).not.toMatch(/secret-(input|output)|answer|partial work|brain refused/);
     }
   });
 });

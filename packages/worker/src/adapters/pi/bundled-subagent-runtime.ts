@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { PI_SUBAGENTS_ASSET_DIR, PI_SUBAGENT_EXTENSIONS_ASSET_DIR, isNodeSea, writePiSubagentsHostSdk } from './subagents.js';
 import { PI_SUBAGENTS_PEERS_KEY as PEERS_KEY, piSubagentHostPeersSource } from './jiti-seed.mjs';
 
-export const BUNDLED_SUBAGENT_DIR = 'pi-subagent-runtime';
+export const BUNDLED_SUBAGENT_DIR = 'pi-subagent-brain';
 export interface TrustedBunSubagentAssets {
   readonly root: string;
   verify(): void;

@@ -178,11 +178,11 @@ function failureOf(failure: TaskFailure | undefined, reason: string | null): Fai
  * The device cannot go on with the session of the run. It has no name of its own for an agent that does not open an old
  * session: that looks like an agent that does not start at all.
  */
-function hasLostSession({ running }: Ended, { code, retryable, runtimeUnavailable }: Said<'task.decline'>): boolean {
+function hasLostSession({ running }: Ended, { code, retryable, brainUnavailable }: Said<'task.decline'>): boolean {
   if (running.session.kind !== 'resume') return false;
   switch (code) {
     case 'reader_session_unavailable': return true;
-    case 'runtime_unavailable': return runtimeUnavailable?.cause === 'probe_failed';
+    case 'brain_unavailable': return brainUnavailable?.cause === 'probe_failed';
     // It has another introduction of the Bot than the session, or no such session.
     case undefined: return retryable === false;
     default: return false;

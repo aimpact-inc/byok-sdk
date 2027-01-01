@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_MESSAGE_TOOLS, handleAgentMessageToolCall } from '../bin/agent-message-mcp-server.js';
 import { parseAgentMessagePublishParams } from '../../../device/src/daemon/control-protocol.js';
-import { AGENT_MESSAGE_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_MESSAGE_TOOL_NAME } from '@byok-sdk/brain/internal';
 
 // The offer's message contract fixes the content type. Offering the model a choice the offer refuses made
-// runtimes send a refused reply first (pi picked text/plain on a text/markdown Bot Turn).
+// brains send a refused reply first (pi picked text/plain on a text/markdown Bot Turn).
 const call = (args: Record<string, unknown>) => ({ name: AGENT_MESSAGE_TOOL_NAME, arguments: args, signal: new AbortController().signal, progress: () => {} });
 
 describe('send_agent_message takes only a body', () => {

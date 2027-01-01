@@ -249,9 +249,9 @@ export function createSystemdLifecycle(def: ServiceDefinition, deps: SystemdDeps
 export function systemdLocalUserUid(getuid: () => number | undefined = () => process.getuid?.()): number | undefined {
   const uid = getuid();
   if (uid === undefined) return undefined;
-  const runtime = `/run/user/${uid}`;
-  if (process.env.XDG_RUNTIME_DIR !== undefined && process.env.XDG_RUNTIME_DIR !== runtime) return undefined;
-  if (process.env.DBUS_SESSION_BUS_ADDRESS !== undefined && process.env.DBUS_SESSION_BUS_ADDRESS !== `unix:path=${runtime}/bus`) return undefined;
+  const brain = `/run/user/${uid}`;
+  if (process.env.XDG_RUNTIME_DIR !== undefined && process.env.XDG_RUNTIME_DIR !== brain) return undefined;
+  if (process.env.DBUS_SESSION_BUS_ADDRESS !== undefined && process.env.DBUS_SESSION_BUS_ADDRESS !== `unix:path=${brain}/bus`) return undefined;
   return uid;
 }
 

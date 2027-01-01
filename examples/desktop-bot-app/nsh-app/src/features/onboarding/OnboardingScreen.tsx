@@ -2,7 +2,7 @@ import brand, { firstRunRoleIds, rolePreset } from "../../../../brand.config.ts"
 import { appLocale, t } from "../../i18n.ts";
 import { batch, cleanup, computed, resource, signal, Text, View } from "nsh";
 import type { ModelChoice } from "../../../../src/host/conversation/catalog.ts";
-import type { RuntimeView } from "../../../../src/host/settings/types.ts";
+import type { BrainView } from "../../../../src/host/settings/types.ts";
 import type { BotProfile } from "../../../../src/host/store/types.ts";
 import { bridge } from "../../bridge.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
@@ -25,54 +25,54 @@ import {
 import { choiceAvailability } from "../conversation/availability.ts";
 import { createCommand } from "../conversation/command.ts";
 import { AccountSection } from "../settings/AccountSection.tsx";
-import { runtimeStatus, type RuntimeStatusMeta } from "../settings/runtimeStatus.ts";
+import { brainStatus, type BrainStatusMeta } from "../settings/runtimeStatus.ts";
 import type { ModelProfileOverlay, ProviderConfiguration, ProvidersView } from "../../../../src/bridge/domains/settings.ts";
 import { Badge, Button, Checkbox, Icon, Spinner, SERIF } from "../../ui/index.ts";
 
 export interface OnboardingCliEntry {
   readonly choice: ModelChoice;
-  readonly runtime: RuntimeView;
-  readonly status: RuntimeStatusMeta;
+  readonly brain: BrainView;
+  readonly status: BrainStatusMeta;
   readonly selectable: boolean;
 }
 
 /**
  * Projects detected non-Pi CLI models in `#2546` catalog order for first-run onboarding:
  * - omits Pi (offered as its own "Pi with your own key" row) and key-profile entries
- * - omits not-installed and unreported runtimes
+ * - omits not-installed and unreported brains
  * - disables signed-out, version-blocked, check-timed-out, and can't-run entries
  */
 export function buildOnboardingCliEntries(
   models: readonly ModelChoice[],
-  runtimes: readonly RuntimeView[],
+  brains: readonly BrainView[],
 ): readonly OnboardingCliEntry[] {
   const entries: OnboardingCliEntry[] = [];
   for (const choice of models) {
-    if (choice.keyProfile || choice.runtime === "pi") {
+    if (choice.keyProfile || choice.brain === "pi") {
       continue;
     }
-    const runtime = runtimes.find((view) => view.id === choice.runtime);
-    if (runtime === undefined || runtime.outcome === "not-found") {
+    const brain = brains.find((view) => view.id === choice.brain);
+    if (brain === undefined || brain.outcome === "not-found") {
       continue;
     }
-    const status = runtimeStatus(runtime);
+    const status = brainStatus(brain);
     // Signed-out models are disabled here as in the Bot sheet (#2699); availability.ts no longer selects them either.
-    const selectable = choiceAvailability(choice, runtimes).selectable && status.key !== "signed-out";
-    entries.push({ choice, runtime, status, selectable });
+    const selectable = choiceAvailability(choice, brains).selectable && status.key !== "signed-out";
+    entries.push({ choice, brain, status, selectable });
   }
   return entries;
 }
 
 /**
- * A model whose `enabled: false` overlay was written by this onboarding flow, with its runtime and pre-flow `enabled`
- * state (`true` or absent) so a retry that re-selects the runtime restores only this flow's disable.
+ * A model whose `enabled: false` overlay was written by this onboarding flow, with its brain and pre-flow `enabled`
+ * state (`true` or absent) so a retry that re-selects the brain restores only this flow's disable.
  */
 export interface OnboardingDisabledModel {
-  readonly runtime: string;
+  readonly brain: string;
   readonly priorEnabled: true | undefined;
 }
 
-/** Result of reconciling `ProvidersView` overlays against the runtimes currently left unticked in onboarding. */
+/** Result of reconciling `ProvidersView` overlays against the brains currently left unticked in onboarding. */
 export interface ReconciledOnboardingProviders {
   readonly configuration: ProviderConfiguration;
   readonly disabled: ReadonlyMap<string, OnboardingDisabledModel>;
@@ -87,9 +87,9 @@ function ownOverlay(
 }
 
 /**
- * Reconciles `view` against the runtimes left unticked (`left`) on a first-run submit or retry:
- * - disables currently enabled models of runtimes in `left`, recording their pre-flow `enabled` state
- * - reverts only models previously disabled by this flow (`previouslyDisabled`) whose runtime is no longer in `left`
+ * Reconciles `view` against the brains left unticked (`left`) on a first-run submit or retry:
+ * - disables currently enabled models of brains in `left`, recording their pre-flow `enabled` state
+ * - reverts only models previously disabled by this flow (`previouslyDisabled`) whose brain is no longer in `left`
  * - leaves pre-existing user disables and unrelated overlays untouched
  */
 export function reconcileOnboardingProviders(
@@ -102,7 +102,7 @@ export function reconcileOnboardingProviders(
   let changed = false;
 
   for (const [modelId, record] of previouslyDisabled) {
-    if (left.has(record.runtime)) continue;
+    if (left.has(record.brain)) continue;
     disabled.delete(modelId);
     const current = ownOverlay(overlays, modelId);
     if (current?.enabled !== false) continue;
@@ -117,11 +117,11 @@ export function reconcileOnboardingProviders(
   }
 
   for (const model of view.models) {
-    if (!left.has(model.runtime)) continue;
+    if (!left.has(model.brain)) continue;
     const current = ownOverlay(overlays, model.id);
     if (current?.enabled === false) continue;
     if (!disabled.has(model.id)) {
-      disabled.set(model.id, { runtime: model.runtime, priorEnabled: current?.enabled === true ? true : undefined });
+      disabled.set(model.id, { brain: model.brain, priorEnabled: current?.enabled === true ? true : undefined });
     }
     overlays[model.id] = { ...current, enabled: false };
     changed = true;
@@ -203,7 +203,7 @@ export function OnboardingScreen() {
     if (currentDevice === undefined || models === undefined) {
       return [];
     }
-    return buildOnboardingCliEntries(models, currentDevice.runtimes);
+    return buildOnboardingCliEntries(models, currentDevice.brains);
   });
 
   // The user's choice while it stays selectable; else the first selectable CLI, re-aligned after Check again.
@@ -270,7 +270,7 @@ export function OnboardingScreen() {
     // Hold first run mounted across the whole batch (and any retry on failure) so a Host hint after Bot #1 cannot unmount us.
     setOnboardingHeld(true);
     const profiles = buildProfiles(entry);
-    const left = new Set(cliEntries().filter((candidate) => candidate.selectable && !used(candidate)).map((candidate) => candidate.choice.runtime));
+    const left = new Set(cliEntries().filter((candidate) => candidate.selectable && !used(candidate)).map((candidate) => candidate.choice.brain));
     const saved = await saveCommand.run(async () => {
       if (left.size > 0 || disabledByFlow.size > 0) {
         const view = providersView() ?? (await bridge.call("settings.providers", undefined));

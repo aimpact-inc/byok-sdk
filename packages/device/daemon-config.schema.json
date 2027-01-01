@@ -20,7 +20,7 @@
     },
     "nativeAssetRoot": {
       "type": "string",
-      "description": "Absolute native asset root for SDK-created runtime adapters. Custom adapters own their option."
+      "description": "Absolute native asset root for SDK-created brain adapters. Custom adapters own their option."
     },
     "toolAuthorization": {
       "type": "object",
@@ -30,9 +30,9 @@
             "all",
             "auto"
           ],
-          "description": "Mode for every runtime without a `byRuntime` entry."
+          "description": "Mode for every brain without a `byBrain` entry."
         },
-        "byRuntime": {
+        "byBrain": {
           "type": "object",
           "additionalProperties": {
             "enum": [
@@ -40,7 +40,7 @@
               "auto"
             ]
           },
-          "description": "Per-runtime override, keyed by runtime id."
+          "description": "Per-brain override, keyed by brain id."
         },
         "onAsk": {
           "enum": [
@@ -145,7 +145,7 @@
         "default"
       ],
       "additionalProperties": false,
-      "description": "Per-task tool authorization, decided by this Host for every runtime:\n`all` (default) adds no gate of the SDK and emits a `tool-reminder` event for each\nhigh-risk call; `auto` asks the user through the task's approval path\nbefore a high-risk call runs and is declined before claim on a runtime\nwithout `toolAuthorizationAuto`. `byRuntime` overrides the mode for one\nruntime id. `rules` move single calls across the ask boundary and apply\nto every runtime. A config file and an embedded Host supply the same\nobject; it is validated, copied and frozen before claim, once per offer\n(including resume). Invalid policies decline the offer. Rules never\nchange the wire or native launch."
+      "description": "Per-task tool authorization, decided by this Host for every brain:\n`all` (default) adds no gate of the SDK and emits a `tool-reminder` event for each\nhigh-risk call; `auto` asks the user through the task's approval path\nbefore a high-risk call runs and is declined before claim on a brain\nwithout `toolAuthorizationAuto`. `byBrain` overrides the mode for one\nbrain id. `rules` move single calls across the ask boundary and apply\nto every brain. A config file and an embedded Host supply the same\nobject; it is validated, copied and frozen before claim, once per offer\n(including resume). Invalid policies decline the offer. Rules never\nchange the wire or native launch."
     },
     "runWithoutAsking": {
       "type": "boolean",
@@ -238,7 +238,7 @@
                 "durable-replica": {
                   "type": "number"
                 },
-                "exec-runtime": {
+                "exec-brain": {
                   "type": "number"
                 },
                 "exec-sdk": {
@@ -330,7 +330,7 @@
         "hostStorageRoot"
       ],
       "additionalProperties": false,
-      "description": "Strict Agent execution boundary. The host selects one absolute branded\nstorage root; the SDK alone composes `agents/<agentId>`, initializes the\ndurable home, and binds it as runtime cwd. `projection` may write opaque,\nredacted host content into the canonical home supplied by the SDK."
+      "description": "Strict Agent execution boundary. The host selects one absolute branded\nstorage root; the SDK alone composes `agents/<agentId>`, initializes the\ndurable home, and binds it as brain cwd. `projection` may write opaque,\nredacted host content into the canonical home supplied by the SDK."
     },
     "agentMemoryMcp": {
       "enum": [
@@ -375,7 +375,7 @@
     },
     "maxConcurrentTasks": {
       "type": "number",
-      "description": "How many tasks this daemon runs at once, across every Agent home, lane and\nruntime. Default import ('./task-runner.js').DEFAULT_MAX_CONCURRENT_TASKS (16).\n\nActive tasks and offers already admitted but still starting both count.\nAn offer over the cap is declined retryably (`task.decline` with\n`retryable: true` and no code) before adapter preparation, the claim, or\nany process side effect, so the Host can offer it again later or to\nanother device.\n\nValidated up front: a positive safe integer. There is no \"uncapped\"\nvalue; `0`, a negative number, `NaN` and a non-integer are construction\nerrors."
+      "description": "How many tasks this daemon runs at once, across every Agent home, lane and\nbrain. Default import ('./task-runner.js').DEFAULT_MAX_CONCURRENT_TASKS (16).\n\nActive tasks and offers already admitted but still starting both count.\nAn offer over the cap is declined retryably (`task.decline` with\n`retryable: true` and no code) before adapter preparation, the claim, or\nany process side effect, so the Host can offer it again later or to\nanother device.\n\nValidated up front: a positive safe integer. There is no \"uncapped\"\nvalue; `0`, a negative number, `NaN` and a non-integer are construction\nerrors."
     },
     "defaultMaxDurationMs": {
       "type": "number",
@@ -553,7 +553,7 @@
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "const": "runtime-allowlisted"
+                          "const": "brain-allowlisted"
                         },
                         "root": {
                           "type": "string"
@@ -611,7 +611,7 @@
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "const": "runtime-allowlisted"
+                          "const": "brain-allowlisted"
                         },
                         "root": {
                           "type": "string"
@@ -669,7 +669,7 @@
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "const": "runtime-allowlisted"
+                          "const": "brain-allowlisted"
                         },
                         "root": {
                           "type": "string"
@@ -706,7 +706,7 @@
               ],
               "additionalProperties": false
             },
-            "runtimeAllowlistedRoots": {
+            "brainAllowlistedRoots": {
               "type": "array",
               "items": {
                 "type": "string"
@@ -720,18 +720,18 @@
       "additionalProperties": false,
       "description": "Explicit Agent-local/cloud egress selection. Omission still enforces the\nSDK metadata/status projection, but does not advertise or admit the new\npolicy/reliable protocol surface."
     },
-    "runtimeAllowlist": {
+    "brainAllowlist": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Restricts which runtimes this daemon will ever use — enforced in two\nplaces that must stay consistent: `createDaemon` (this file) builds its\nbundled adapter set FROM this list (unset = `DEFAULT_RUNTIME_IDS` —\npi, claude, codex and agy; set = exactly the listed runtime ids, unknown\nids ignored — see `buildRuntimeAdapters`; the other custom harnesses,\nsuch as `grok` or `opencode`, are built only when listed), and `TaskRunner.pickAdapter`\n(`task-runner.ts`) separately fail-closed-rejects any `task.offer`\nnaming a runtime outside this list regardless of which adapters were\nconstructed. `createDaemonWithAdapters` callers supply their own\n`adapters` array directly, so for them this field is enforcement-only,\nunchanged from M1/M2."
+      "description": "Restricts which brains this daemon will ever use — enforced in two\nplaces that must stay consistent: `createDaemon` (this file) builds its\nbundled adapter set FROM this list (unset = `DEFAULT_BRAIN_IDS` —\npi, claude, codex and agy; set = exactly the listed brain ids, unknown\nids ignored — see `buildBrainAdapters`; the other custom harnesses,\nsuch as `grok` or `opencode`, are built only when listed), and `TaskRunner.pickAdapter`\n(`task-runner.ts`) separately fail-closed-rejects any `task.offer`\nnaming a brain outside this list regardless of which adapters were\nconstructed. `createDaemonWithAdapters` callers supply their own\n`adapters` array directly, so for them this field is enforcement-only,\nunchanged from M1/M2."
     },
-    "runtimeInstallRoot": {
+    "brainInstallRoot": {
       "type": "string",
-      "description": "SDK install root to read for explicitly installed, managed runtime CLIs."
+      "description": "SDK install root to read for explicitly installed, managed brain CLIs."
     },
-    "runtimes": {
+    "brains": {
       "type": "object",
       "properties": {
         "pi": {
@@ -802,7 +802,7 @@
               "additionalProperties": false,
               "description": "A complete version policy that replaces the adapter default wholesale; `block` is allowed here because it is Host configuration (#1103)."
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -844,7 +844,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "This runtime's environment policy (#1759): it replaces the top-level `runtimeEnvironment` for this runtime; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
+              "description": "This brain's environment policy (#1759): it replaces the top-level `brainEnvironment` for this brain; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
             },
             "packageDir": {
               "type": "string",
@@ -929,7 +929,7 @@
               "additionalProperties": false,
               "description": "A complete version policy that replaces the adapter default wholesale; `block` is allowed here because it is Host configuration (#1103)."
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -971,7 +971,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "This runtime's environment policy (#1759): it replaces the top-level `runtimeEnvironment` for this runtime; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
+              "description": "This brain's environment policy (#1759): it replaces the top-level `brainEnvironment` for this brain; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
             }
           },
           "additionalProperties": false
@@ -1047,7 +1047,7 @@
               "additionalProperties": false,
               "description": "A complete version policy that replaces the adapter default wholesale; `block` is allowed here because it is Host configuration (#1103)."
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1089,7 +1089,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "This runtime's environment policy (#1759): it replaces the top-level `runtimeEnvironment` for this runtime; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
+              "description": "This brain's environment policy (#1759): it replaces the top-level `brainEnvironment` for this brain; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
             }
           },
           "additionalProperties": false
@@ -1172,7 +1172,7 @@
               "additionalProperties": false,
               "description": "A complete version policy that replaces the adapter default wholesale; `block` is allowed here because it is Host configuration (#1103)."
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1214,16 +1214,16 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "This runtime's environment policy (#1759): it replaces the top-level `runtimeEnvironment` for this runtime; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
+              "description": "This brain's environment policy (#1759): it replaces the top-level `brainEnvironment` for this brain; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
             }
           },
           "additionalProperties": false,
-          "description": "Applies only when `runtimeAllowlist` lists `grok`."
+          "description": "Applies only when `brainAllowlist` lists `grok`."
         },
         "dsh": {
           "x-byok-surface": "embedded-only",
           "not": {},
-          "description": "Required when `runtimeAllowlist` lists `dsh`. DSH runs on macOS and Linux."
+          "description": "Required when `brainAllowlist` lists `dsh`. DSH runs on macOS and Linux."
         },
         "opencode": {
           "type": "object",
@@ -1291,7 +1291,7 @@
               ],
               "additionalProperties": false
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1333,7 +1333,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "This runtime's environment policy (#1759): it replaces the top-level `runtimeEnvironment` for this runtime; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
+              "description": "This brain's environment policy (#1759): it replaces the top-level `brainEnvironment` for this brain; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
             }
           },
           "additionalProperties": false,
@@ -1409,7 +1409,7 @@
               "additionalProperties": false,
               "description": "A complete version policy that replaces the adapter default wholesale; `block` is allowed here because it is Host configuration (#1103)."
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1451,7 +1451,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "This runtime's environment policy (#1759): it replaces the top-level `runtimeEnvironment` for this runtime; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
+              "description": "This brain's environment policy (#1759): it replaces the top-level `brainEnvironment` for this brain; it is not merged with the top-level `pass`. The default `login-shell` base gives children the daemon's live `HOME`, not the snapshot's (#2084); `pass` and `allowlist` are unchanged."
             }
           },
           "additionalProperties": false,
@@ -1459,9 +1459,9 @@
         }
       },
       "additionalProperties": false,
-      "description": "Isolation options of the runtime adapters `createDaemon` builds (#1094),\npassed to each adapter's constructor; an unset option keeps the\nadapter's default, under which a runtime keeps the user's own context,\nsessions and MCP servers. Which runtimes are built stays\n`runtimeAllowlist`, and the Codex sandbox stays `codexSandbox`.\n`createDaemonWithAdapters` rejects this key, even when undefined:\nconfigure each injected adapter directly."
+      "description": "Isolation options of the brain adapters `createDaemon` builds (#1094),\npassed to each adapter's constructor; an unset option keeps the\nadapter's default, under which a brain keeps the user's own context,\nsessions and MCP servers. Which brains are built stays\n`brainAllowlist`, and the Codex sandbox stays `codexSandbox`.\n`createDaemonWithAdapters` rejects this key, even when undefined:\nconfigure each injected adapter directly."
     },
-    "runtimeEnvironment": {
+    "brainEnvironment": {
       "anyOf": [
         {
           "type": "object",
@@ -1503,7 +1503,7 @@
           "additionalProperties": false
         }
       ],
-      "description": "The default environment a runtime `createDaemon` builds gives its\nchildren (#1095): by default the user's login-shell snapshot, so a\nvariable the Host sets in `process.env` reaches a runtime only when `pass`\nnames it. One exception: after applying the snapshot, the default base\nsets `HOME` to the daemon's own live `HOME` (#2084); `PATH`, `XDG_*` and\nother values the rc derived from its `HOME` stay as the snapshot has them.\nA policy that passes `HOME` or uses `allowlist` is unchanged.\n`runtimes.<id>.runtimeEnvironment` overrides it for that runtime\n(#1759): it replaces this policy and is not merged with this `pass`.\n`createDaemonWithAdapters` refuses this field: each injected adapter\ntakes its own `runtimeEnvironment` option."
+      "description": "The default environment a brain `createDaemon` builds gives its\nchildren (#1095): by default the user's login-shell snapshot, so a\nvariable the Host sets in `process.env` reaches a brain only when `pass`\nnames it. One exception: after applying the snapshot, the default base\nsets `HOME` to the daemon's own live `HOME` (#2084); `PATH`, `XDG_*` and\nother values the rc derived from its `HOME` stay as the snapshot has them.\nA policy that passes `HOME` or uses `allowlist` is unchanged.\n`brains.<id>.brainEnvironment` overrides it for that runtime\n(#1759): it replaces this policy and is not merged with this `pass`.\n`createDaemonWithAdapters` refuses this field: each injected adapter\ntakes its own `brainEnvironment` option."
     },
     "piByokLauncher": {
       "type": "object",
@@ -1537,9 +1537,9 @@
         "sessionDir"
       ],
       "additionalProperties": false,
-      "description": "Separate-process Pi BYOK credential boundary. Required only for an offer\n`target` in the `byok` or `byok-profile` lane; subscription runtimes and\nPi tasks without a model lane do not invoke it."
+      "description": "Separate-process Pi BYOK credential boundary. Required only for an offer\n`target` in the `byok` or `byok-profile` lane; subscription brains and\nPi tasks without a model lane do not invoke it."
     },
-    "runtimePreference": {
+    "brainPreference": {
       "type": "array",
       "items": {
         "enum": [
@@ -1549,7 +1549,7 @@
           "pi"
         ]
       },
-      "description": "M5 batch-3 (workstream 1): explicit auto-select priority order for\n`TaskRunner.pickAdapter`'s no-explicit-runtime branch (`task-runner.ts`)\n— tried in listed order; the first candidate that is both PRESENT\n(`adapter.detect()`) and CAPABLE (declares the required MCP toolsets,\nresume, dispatch selection and prepared input capabilities) wins. Unset defaults to\n`DEFAULT_RUNTIME_PREFERENCE` (`task-runner.ts`): `['claude', 'codex',\n'agy', 'pi']` — pi LAST, deliberately.\n\nProduct decision: pi is this SDK's FALLBACK runtime, not its default.\nBefore this field existed, the auto-select path had no notion of\npriority at all — it simply walked `deps.adapters` in whatever order\n`buildRuntimeAdapters`/the embedder constructed them, which for\n`createDaemon`'s bundled set meant its construction\norder (`DEFAULT_RUNTIME_IDS`) doubled as the de-facto selection\npriority — silently making pi the default winner whenever it was\npresent, for no better reason than being listed first in an array never\nmeant to encode a priority. This field makes the real priority an\nexplicit, independently-configurable decision instead of an accident of\nconstruction order — see `DEFAULT_RUNTIME_IDS` for the\nconstruction-vs-selection-order split this introduces.\n\nOnly affects the auto-select (`task.offer.target.lane: 'auto'`) path — an offer\nnaming an explicit runtime is unaffected (unchanged semantics: that\nexact adapter is used, or the offer is declined; never a fallback\nsubstitution). Independent of `runtimeAllowlist` above (which restricts\nWHICH runtimes are eligible at all): this only orders the attempt\nsequence among whatever that allowlist, if set, already let through."
+      "description": "M5 batch-3 (workstream 1): explicit auto-select priority order for\n`TaskRunner.pickAdapter`'s no-explicit-brain branch (`task-runner.ts`)\n— tried in listed order; the first candidate that is both PRESENT\n(`adapter.detect()`) and CAPABLE (declares the required MCP toolsets,\nresume, dispatch selection and prepared input capabilities) wins. Unset defaults to\n`DEFAULT_BRAIN_PREFERENCE` (`task-runner.ts`): `['claude', 'codex',\n'agy', 'pi']` — pi LAST, deliberately.\n\nProduct decision: pi is this SDK's FALLBACK brain, not its default.\nBefore this field existed, the auto-select path had no notion of\npriority at all — it simply walked `deps.adapters` in whatever order\n`buildBrainAdapters`/the embedder constructed them, which for\n`createDaemon`'s bundled set meant its construction\norder (`DEFAULT_BRAIN_IDS`) doubled as the de-facto selection\npriority — silently making pi the default winner whenever it was\npresent, for no better reason than being listed first in an array never\nmeant to encode a priority. This field makes the real priority an\nexplicit, independently-configurable decision instead of an accident of\nconstruction order — see `DEFAULT_BRAIN_IDS` for the\nconstruction-vs-selection-order split this introduces.\n\nOnly affects the auto-select (`task.offer.target.lane: 'auto'`) path — an offer\nnaming an explicit brain is unaffected (unchanged semantics: that\nexact adapter is used, or the offer is declined; never a fallback\nsubstitution). Independent of `brainAllowlist` above (which restricts\nWHICH brains are eligible at all): this only orders the attempt\nsequence among whatever that allowlist, if set, already let through."
     },
     "storeDir": {
       "type": "string"
@@ -1625,7 +1625,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "Exact Host-approved tool names, granted only to a runtime that declares `mcpToolApprovals`; never an admission requirement. Omitted or empty grants nothing. Local configuration only."
+                  "description": "Exact Host-approved tool names, granted only to a brain that declares `mcpToolApprovals`; never an admission requirement. Omitted or empty grants nothing. Local configuration only."
                 },
                 "taskContext": {
                   "const": true,
@@ -1720,7 +1720,7 @@
     },
     "maxInlineEventBytes": {
       "type": "number",
-      "description": "Per-EVENT inline ceiling (default import ('./event-spill.js').DEFAULT_MAX_INLINE_EVENT_BYTES,\n64 KiB) for the two `AgentEvent` fields a runtime authors freely:\n`tool_use.input` and `tool_result.output`. An event whose serialization\nexceeds this leaves `TaskRunner.pump` with that field replaced by a\nUTF-8-safe head/tail preview (`{ preview: { head, tail } }`) and an\nadditive `spill` descriptor; the full JSON serialization is uploaded to\nthe blob plane under an idempotent, content-addressed key, and\n`spill.blob` is where a consumer reads it back. If the upload fails the\npreview still ships, carrying `spill.unstoredReason` instead — omission\nis always described, never silent.\n\nThis is a per-event bound, orthogonal to `maxTaskOutputBytes` (a\nwhole-task total, counted AFTER spilling) and to\nthe server-advertised activity ingress budget.\n\n**Consumer contract:** `spill`'s presence is the only signal that the\ninline field is a preview. A consumer that renders `tool_result.output`\nwithout checking `spill` renders a truncation as the whole result.\n\nMust be a positive safe integer of at least\nimport ('./event-spill.js').MIN_MAX_INLINE_EVENT_BYTES (4096) — below that a legitimate\n`spill` descriptor no longer fits inside the cap it exists to enforce.\nAnything else (0, negative, non-integer, `NaN`,\n`Number.POSITIVE_INFINITY`) is a config validation error thrown\nsynchronously from `createDaemonWithAdapters`/`createDaemon`; there is\nno opt-out, because \"unbounded event\" is exactly the state this exists\nto prevent."
+      "description": "Per-EVENT inline ceiling (default import ('./event-spill.js').DEFAULT_MAX_INLINE_EVENT_BYTES,\n64 KiB) for the two `AgentEvent` fields a brain authors freely:\n`tool_use.input` and `tool_result.output`. An event whose serialization\nexceeds this leaves `TaskRunner.pump` with that field replaced by a\nUTF-8-safe head/tail preview (`{ preview: { head, tail } }`) and an\nadditive `spill` descriptor; the full JSON serialization is uploaded to\nthe blob plane under an idempotent, content-addressed key, and\n`spill.blob` is where a consumer reads it back. If the upload fails the\npreview still ships, carrying `spill.unstoredReason` instead — omission\nis always described, never silent.\n\nThis is a per-event bound, orthogonal to `maxTaskOutputBytes` (a\nwhole-task total, counted AFTER spilling) and to\nthe server-advertised activity ingress budget.\n\n**Consumer contract:** `spill`'s presence is the only signal that the\ninline field is a preview. A consumer that renders `tool_result.output`\nwithout checking `spill` renders a truncation as the whole result.\n\nMust be a positive safe integer of at least\nimport ('./event-spill.js').MIN_MAX_INLINE_EVENT_BYTES (4096) — below that a legitimate\n`spill` descriptor no longer fits inside the cap it exists to enforce.\nAnything else (0, negative, non-integer, `NaN`,\n`Number.POSITIVE_INFINITY`) is a config validation error thrown\nsynchronously from `createDaemonWithAdapters`/`createDaemon`; there is\nno opt-out, because \"unbounded event\" is exactly the state this exists\nto prevent."
     },
     "progressBatch": {
       "type": "object",

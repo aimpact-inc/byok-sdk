@@ -8,7 +8,7 @@ import {
 import { serveAgentMessageMcpOverStdio, type AgentMessageMcpDeps } from './agent-message-mcp-server.js';
 import { serveAgentResultMcpOverStdio, type AgentResultMcpDeps } from './agent-result-mcp-server.js';
 import { type AgentMemoryMcpDeps, serveAgentMemoryMcpOverStdio } from '@byok-sdk/device/agent-memory';
-import { parsePreparedAgentMemoryMode } from '@byok-sdk/runtime/internal';
+import { parsePreparedAgentMemoryMode } from '@byok-sdk/brain/internal';
 import type { SdkReservedHelperKind } from '@byok-sdk/platform';
 import { readMcpContextFile, sdkReservedHelperArgumentCount } from '@byok-sdk/device/internal';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
@@ -102,7 +102,7 @@ async function runAgentMemoryDescribe(): Promise<void> {
 }
 
 /**
- * The Pi kinds import the Pi runtime host here. The caller must load Node's
+ * The Pi kinds import the Pi brain host here. The caller must load Node's
  * undici first (#700); `runSdkReservedHelperCommand` does.
  */
 export async function runSdkReservedHelper(kind: SdkReservedHelperKind, argv: readonly string[] = []): Promise<void> {

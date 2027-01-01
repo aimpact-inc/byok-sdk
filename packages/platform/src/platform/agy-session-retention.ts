@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
-/** Structural session retention lease shared by platform locks and the runtime contract. */
+/** Structural session retention lease shared by platform locks and the brain contract. */
 export interface SessionRetentionLease {
   readonly sessionRef: string;
   release(): Promise<void>;

@@ -8,7 +8,7 @@ import { AGENT_HOME_DIRECTORY } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -49,7 +49,7 @@ describe('Agent writer session resume across a daemon restart', () => {
       instruction: taskId, agentRef, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, ...(sessionRef === undefined ? FRESH_OFFER : { session: { mode: 'resume' as const, sessionRef } }),
     }, { taskId, seq: server.nextSeq() }));
 
-    const first = new StubRuntimeAdapter('pi');
+    const first = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters(config, [first]);
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -63,7 +63,7 @@ describe('Agent writer session resume across a daemon restart', () => {
     await daemon.stop();
 
     // A new daemon process: same storeDir and Agent home root, no re-pair.
-    const second = new StubRuntimeAdapter('pi');
+    const second = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters(config, [second]);
     await daemon.start();
     offer('writer-resumed', sessionRef);
@@ -73,7 +73,7 @@ describe('Agent writer session resume across a daemon restart', () => {
     expect(second.startCalls[0]!.task.sessionRef).toBe(sessionRef);
     expect(second.startCalls[0]!.ctx.workspaceDir).toBe(first.startCalls[0]!.ctx.workspaceDir);
     expect(second.startCalls[0]!.ctx.workspaceDir).toBe(home);
-    await expect(new AgentSessionHandoffStore().requireMatch({ agentRef, sessionRef, runtimeId: 'pi', cwd: home }))
+    await expect(new AgentSessionHandoffStore().requireMatch({ agentRef, sessionRef, brainId: 'pi', cwd: home }))
       .resolves.toMatchObject({ taskId: 'writer-resumed', sessionRef });
   });
 });

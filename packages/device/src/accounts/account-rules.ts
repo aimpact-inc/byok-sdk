@@ -142,7 +142,7 @@ function matchBracedExpansion(src: string, start: number, envVar: string, caseIn
  * Rewrites primary-directory environment references (`$CLAUDE_CONFIG_DIR` /
  * `$CODEX_HOME`, `${VAR}`, `${VAR:-...}`, and on Windows `%VAR%` / `$env:VAR`)
  * in a projected hook command to `primaryDir`, so user hook scripts keep
- * resolving from the primary config folder while the runtime's own env stays
+ * resolving from the primary config folder while the brain's own env stays
  * pointed at the secondary account directory.
  */
 export function rewriteHookCommand(
@@ -263,27 +263,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-/** Resolves the user's primary configuration folder using the runtime's own env rules. */
-export function resolveUserRuntimeConfigDir(
-  runtime: 'claude' | 'codex',
+/** Resolves the user's primary configuration folder using the brain's own env rules. */
+export function resolveUserBrainConfigDir(
+  brain: 'claude' | 'codex',
   env: Readonly<Record<string, string | undefined>>,
   options: ResolveUserConfigDirOptions = {},
 ): string {
   const platform = options.platform ?? process.platform;
   const p = platform === 'win32' ? path.win32 : path.posix;
-  const envVar = runtime === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
+  const envVar = brain === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
   const explicit = env[envVar];
   if (explicit !== undefined && explicit !== '') {
     if (!p.isAbsolute(explicit)) {
-      throw new AccountRulesSyncError('account_rules_invalid', `user ${runtime} ${envVar} must be an absolute path`);
+      throw new AccountRulesSyncError('account_rules_invalid', `user ${brain} ${envVar} must be an absolute path`);
     }
     return explicit;
   }
   const home = (platform === 'win32' ? env.USERPROFILE : env.HOME) || (options.homedir ?? os.homedir)();
   if (!home || !p.isAbsolute(home)) {
-    throw new AccountRulesSyncError('account_rules_invalid', `user ${runtime} home directory is unavailable`);
+    throw new AccountRulesSyncError('account_rules_invalid', `user ${brain} home directory is unavailable`);
   }
-  return p.join(home, runtime === 'claude' ? '.claude' : '.codex');
+  return p.join(home, brain === 'claude' ? '.claude' : '.codex');
 }
 
 /** Projects only the shared rule/sandbox/hook settings from a parsed Claude `settings.json`. */
@@ -527,14 +527,14 @@ async function syncCodexAccountRules(userConfigDir: string, accountConfigDir: st
 }
 
 /**
- * Projects the user's own rules from their primary runtime configuration folder
+ * Projects the user's own rules from their primary brain configuration folder
  * into a managed account's folder fresh before a task runs.
  *
- * `env` must be the runtime's base environment *before* `accountEnvironment()`
+ * `env` must be the brain's base environment *before* `accountEnvironment()`
  * redirects `CLAUDE_CONFIG_DIR` / `CODEX_HOME` to `accountConfigDir`.
  */
 export async function syncAccountUserRules(
-  runtime: string,
+  brain: string,
   env: Readonly<Record<string, string | undefined>>,
   accountConfigDir: string,
   options: ResolveUserConfigDirOptions = {},
@@ -544,11 +544,11 @@ export async function syncAccountUserRules(
   if (!p.isAbsolute(accountConfigDir)) {
     throw new TypeError('account configuration directory must be an absolute path');
   }
-  if (runtime !== 'claude' && runtime !== 'codex') return;
-  const userConfigDir = resolveUserRuntimeConfigDir(runtime, env, options);
+  if (brain !== 'claude' && brain !== 'codex') return;
+  const userConfigDir = resolveUserBrainConfigDir(brain, env, options);
   if (await sameDirectory(userConfigDir, accountConfigDir)) return;
   await serializeByDir(accountConfigDir, async () => {
-    if (runtime === 'claude') {
+    if (brain === 'claude') {
       await syncClaudeAccountRules(userConfigDir, accountConfigDir, platform);
     } else {
       await syncCodexAccountRules(userConfigDir, accountConfigDir, platform);

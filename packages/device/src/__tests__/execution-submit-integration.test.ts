@@ -11,7 +11,7 @@ import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { connectControlClient } from '../daemon/control-client';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { firstAttempt, submitAgentRun, waitForTerminal } from './fixtures/agent-run';
 import { OPEN_LIFECYCLE } from './fixtures/lifecycle-barrier';
 import { KEEP_MS, startRealServer } from './fixtures/real-server';
@@ -28,7 +28,7 @@ it('runs two recurring executions through real HTTP and TaskRunner with distinct
   const real = await startRealServer({ productId: 'execution-submit-integration', longPollHoldMs: 50,
     agentMessage: { consume: async ({ attempt, payload }) => { accepted.push({ taskId: attempt, payload }); return { outcome: 'accepted' }; } } });
   const sdk = real.host;
-  const adapter = new StubRuntimeAdapter('pi');
+  const adapter = new StubBrainAdapter('pi');
   const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-recurring-test' }, productName: 'recurring test', productId: 'execution-submit-integration',
     serverUrl: real.url, storeDir: path.join(root, 'store'),
@@ -84,7 +84,7 @@ it.each(['document', 'missing', 'invalid'] as const)('persists strict fresh Summ
     } } };
   const real = await startRealServer(options);
   let sdk: EmbeddedHost = real.host;
-  const adapter = new StubRuntimeAdapter('pi');
+  const adapter = new StubBrainAdapter('pi');
   const selector = { mode: 'result-document' as const, contract: 'test.internal-summary.v1', schema: {
     type: 'object' as const, additionalProperties: false as const, required: ['schemaVersion', 'text'],
     properties: { schemaVersion: { const: 'test.internal-summary.v1' }, text: { type: 'string' as const, minLength: 1 } },

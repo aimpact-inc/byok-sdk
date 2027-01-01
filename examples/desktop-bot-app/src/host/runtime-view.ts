@@ -1,6 +1,6 @@
-import type { Descriptor } from '@byok-sdk/runtime';
+import type { Descriptor } from '@byok-sdk/brain';
 
-export interface DesktopRuntimeCapabilities {
+export interface DesktopBrainCapabilities {
   readonly steer: boolean;
   readonly resume: boolean;
   readonly mcpToolsets: boolean;
@@ -13,14 +13,14 @@ export interface DesktopRuntimeCapabilities {
 
 export type DesktopCoordinatorMode = 'tools-off' | 'prompt-only' | undefined;
 
-export interface DesktopRuntimeInfo {
+export interface DesktopBrainInfo {
   readonly id: string;
   readonly coordinator: DesktopCoordinatorMode;
   readonly readerResourceFolders: boolean;
   readonly supportsEffort: boolean;
   readonly onlyWithoutAsking: boolean;
   readonly selectionModes: readonly ('device-default' | 'adapter-model' | 'subscription' | 'byok' | 'byok-profile')[];
-  readonly capabilities: DesktopRuntimeCapabilities;
+  readonly capabilities: DesktopBrainCapabilities;
 }
 
 const descriptorCoordinators = new WeakMap<Descriptor, DesktopCoordinatorMode>();
@@ -31,8 +31,8 @@ export function withDesktopCoordinator(descriptor: Descriptor, coordinator: Desk
   return projected;
 }
 
-/** Projects a public `@byok-sdk/runtime` `Descriptor` onto the metadata fields `desktop-bot-app` displays. */
-export function desktopRuntimeInfo(descriptor: Descriptor): DesktopRuntimeInfo {
+/** Projects a public `@byok-sdk/brain` `Descriptor` onto the metadata fields `desktop-bot-app` displays. */
+export function desktopBrainInfo(descriptor: Descriptor): DesktopBrainInfo {
   const selectionModes: ('device-default' | 'adapter-model' | 'subscription' | 'byok' | 'byok-profile')[] = [];
   if (descriptor.id !== 'opencode') selectionModes.push('device-default');
   if (descriptor.id === 'pi' || descriptor.id === 'opencode') selectionModes.push('adapter-model');

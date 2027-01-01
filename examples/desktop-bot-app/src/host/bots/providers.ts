@@ -9,24 +9,24 @@ import type { AttemptId } from '@byok-sdk/kernel';
 import type { Runs } from '@byok-sdk/host';
 import type { TurnView } from '@byok-sdk/bot-collaboration';
 import type { Account as SignIn, Replaced } from '@byok-sdk/bot-collaboration/rules';
-import type { Runtime, RuntimeModelCatalog, RuntimeModelEntry } from '@byok-sdk/runtime';
+import type { Brain, BrainModelCatalog, BrainModelEntry } from '@byok-sdk/brain';
 import type { TaskOfferPayload } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { CatalogModel, ModelCatalog, ModelTarget } from '../conversation/catalog.ts';
 import { type EffectiveModelProfile, mergeModelProfileBase } from '../keys/model-profiles.ts';
-import type { DaemonRuntimeAccess } from '../personal-host.ts';
-import { desktopRuntimeInfo } from '../runtime-view.ts';
+import type { DaemonBrainAccess } from '../personal-host.ts';
+import { desktopBrainInfo } from '../runtime-view.ts';
 import type { ProviderConfiguration, ProviderExhaustionView, ProviderModelView, ProviderQuotaSummary, ProvidersView } from '../settings/types.ts';
 import type { BotRow } from '../store/types.ts';
 import { type HostRows, PROVIDERS, QUOTA, type QuotaMark, SETTINGS_KEY, type Stored } from './rows.ts';
 
-/** What the daemon knows about the runtimes and logins of this computer. Every answer but {@link accountUsage} is from memory. */
-export type RuntimeAccess = Pick<DaemonRuntimeAccess,
+/** What the daemon knows about the brains and logins of this computer. Every answer but {@link accountUsage} is from memory. */
+export type BrainAccess = Pick<DaemonBrainAccess,
   'describe' | 'defaultAccountSubscription' | 'turnAdmitted' | 'turnWithheld' | 'accounts' | 'accountUsage'>;
 
-/** `null` is the login that the runtime uses by itself. */
+/** `null` is the login that the brain uses by itself. */
 type Account = string | null;
-type Usage = Awaited<ReturnType<RuntimeAccess['accountUsage']>>;
+type Usage = Awaited<ReturnType<BrainAccess['accountUsage']>>;
 type UsageWindow = Extract<Usage, { kind: 'available' }>['windows'][number];
 
 /** The last answer about an account. A try that failed does not change what was known before. */
@@ -61,9 +61,9 @@ export interface ModelFacts {
   readonly settings: ProviderConfiguration;
   readonly marks: readonly QuotaMark[];
   readonly readings: ReadonlyMap<string, Reading>;
-  readonly runtime: RuntimeAccess;
+  readonly brain: BrainAccess;
   readonly device: string;
-  /** What every turn of the Bot needs from a runtime. */
+  /** What every turn of the Bot needs from a brain. */
   readonly toolsets: readonly string[];
   readonly skills: readonly string[];
   readonly now: number;
@@ -78,14 +78,14 @@ export class BotModels {
    * owner sees what the vendor says. `isNight`: the run changes files, so it is no coordinator.
    */
   lead(isNight = false): Usable | WhyNot {
-    const { bot, catalog, runtime, device } = this.of;
+    const { bot, catalog, brain, device } = this.of;
     const id = leadOf(this.of.settings, bot);
     const model = catalog.models.get(id);
-    const rawDescriptor = model && runtime.describe(device, model.runtime);
-    const mode = rawDescriptor && desktopRuntimeInfo(rawDescriptor).coordinator;
+    const rawDescriptor = model && brain.describe(device, model.brain);
+    const mode = rawDescriptor && desktopBrainInfo(rawDescriptor).coordinator;
     if (model === undefined || mode === undefined) return 'model_unavailable';
-    // A runtime that switches its own tools off has nothing to ask for.
-    if ((isNight || mode !== 'tools-off') && runtime.turnWithheld(this.#work(model))) return 'tool_authorization_unsupported';
+    // A brain that switches its own tools off has nothing to ask for.
+    if ((isNight || mode !== 'tools-off') && brain.turnWithheld(this.#work(model))) return 'tool_authorization_unsupported';
     const profile = this.#profile(model);
     return { model, profile, accounts: this.#accounts(model, profile) };
   }
@@ -158,7 +158,7 @@ export class BotModels {
   }
 
   #isNativeDefault(model: CatalogModel): boolean {
-    return isNativeDefault(model, this.of.runtime, this.of.device);
+    return isNativeDefault(model, this.of.brain, this.of.device);
   }
 
   #work({ target }: CatalogModel) {
@@ -167,11 +167,11 @@ export class BotModels {
   }
 
   #refusal(model: CatalogModel, profile: EffectiveModelProfile): WhyNot | null {
-    const { runtime, device } = this.of;
-    if (!this.#isKnown(model, profile) || !profile.enabled || profile.unavailable || !canWork(runtime, device, model.runtime)) return 'model_unavailable';
+    const { brain, device } = this.of;
+    if (!this.#isKnown(model, profile) || !profile.enabled || profile.unavailable || !canWork(brain, device, model.brain)) return 'model_unavailable';
     const work = this.#work(model);
-    if (runtime.turnWithheld(work)) return 'tool_authorization_unsupported';
-    return runtime.turnAdmitted(work) ? null : 'model_unavailable';
+    if (brain.turnWithheld(work)) return 'tool_authorization_unsupported';
+    return brain.turnAdmitted(work) ? null : 'model_unavailable';
   }
 
   #accounts(model: CatalogModel, profile: EffectiveModelProfile): readonly Account[] {
@@ -185,15 +185,15 @@ export class BotModels {
   }
 
   #pool(model: CatalogModel, profile: EffectiveModelProfile): readonly Account[] {
-    const { runtime, device } = this.of;
-    return usesSubscription(model, profile, runtime, device) ? subscriptionAccounts(runtime, device, model.runtime) : [null];
+    const { brain, device } = this.of;
+    return usesSubscription(model, profile, brain, device) ? subscriptionAccounts(brain, device, model.brain) : [null];
   }
 
   /** The used part of the quota. A login that nobody could read comes last, and `null` is one that cannot work. */
   #load(model: CatalogModel, profile: EffectiveModelProfile, account: Account): number | null {
-    const { runtime, device, readings, now } = this.of;
-    if (!usesSubscription(model, profile, runtime, device)) return 0;
-    const reading = readings.get(readingKey(model.runtime, account));
+    const { brain, device, readings, now } = this.of;
+    if (!usesSubscription(model, profile, brain, device)) return 0;
+    const reading = readings.get(readingKey(model.brain, account));
     if (reading === undefined || reading.usage.kind === 'read_failed') return Number.MAX_VALUE;
     const { usage } = reading;
     if (usage.kind === 'reauth_required' || usage.kind === 'unavailable') return null;
@@ -205,7 +205,7 @@ export class BotModels {
   #withoutAccount(model: CatalogModel, profile: EffectiveModelProfile): WhyNot {
     const { marks, readings, now } = this.of;
     const pool = this.#pool(model, profile);
-    const usages = pool.flatMap(account => readings.get(readingKey(model.runtime, account)) ?? []);
+    const usages = pool.flatMap(account => readings.get(readingKey(model.brain, account)) ?? []);
     const isUsedUp = usages.some(({ usage, readAt }) => usage.kind === 'available' && usedUpUntil(model, usage, readAt) > now);
     if (isUsedUp || marks.some(mark => isLive(mark, now) && mark.provider === model.id && pool.includes(mark.account))) return 'quota';
     return usages.some(({ usage }) => usage.kind === 'reauth_required') ? 'auth' : 'model_unavailable';
@@ -235,34 +235,34 @@ export function accountFor(accounts: readonly Account[], before: SignIn | null):
 const isLive = (mark: QuotaMark, now: number): boolean => mark.until > now;
 
 /** Runs a thread beside the main one: it can go on with a session, and read the folders of the owner. */
-function canWork(runtime: RuntimeAccess, device: string, id: string): boolean {
-  const descriptor = runtime.describe(device, id);
-  return descriptor !== undefined && desktopRuntimeInfo(descriptor).readerResourceFolders && canResume(runtime, device, id);
+function canWork(brain: BrainAccess, device: string, id: string): boolean {
+  const descriptor = brain.describe(device, id);
+  return descriptor !== undefined && desktopBrainInfo(descriptor).readerResourceFolders && canResume(brain, device, id);
 }
 
-export function canResume(runtime: RuntimeAccess, device: string, id: string): boolean {
-  const descriptor = runtime.describe(device, id);
-  return descriptor !== undefined && desktopRuntimeInfo(descriptor).capabilities.resume;
+export function canResume(brain: BrainAccess, device: string, id: string): boolean {
+  const descriptor = brain.describe(device, id);
+  return descriptor !== undefined && desktopBrainInfo(descriptor).capabilities.resume;
 }
 
-/** The usual model of a runtime whose own login pays for each use. It works on threads although nobody described it. */
-function isNativeDefault(model: CatalogModel, runtime: RuntimeAccess, device: string): boolean {
-  return model.id === model.runtime && model.logicalModelId === undefined && runtime.defaultAccountSubscription(device, model.runtime) === false;
+/** The usual model of a brain whose own login pays for each use. It works on threads although nobody described it. */
+function isNativeDefault(model: CatalogModel, brain: BrainAccess, device: string): boolean {
+  return model.id === model.brain && model.logicalModelId === undefined && brain.defaultAccountSubscription(device, model.brain) === false;
 }
 
-function usesSubscription(model: CatalogModel, profile: EffectiveModelProfile, runtime: RuntimeAccess, device: string): boolean {
-  if (isNativeDefault(model, runtime, device)) return false;
+function usesSubscription(model: CatalogModel, profile: EffectiveModelProfile, brain: BrainAccess, device: string): boolean {
+  if (isNativeDefault(model, brain, device)) return false;
   const account = profile.status === 'classified' ? profile.quotaAccount?.value : undefined;
   return account === undefined ? model.target.selection.mode === 'subscription' : account !== 'api_key';
 }
 
-function subscriptionAccounts(runtime: RuntimeAccess, device: string, id: string): readonly Account[] {
-  const named = runtime.describe(device, id)?.accounts === undefined ? []
-    : runtime.accounts(device, id).filter(({ paused }) => !paused).map(account => account.id);
-  return runtime.defaultAccountSubscription(device, id) === false ? named : [null, ...named];
+function subscriptionAccounts(brain: BrainAccess, device: string, id: string): readonly Account[] {
+  const named = brain.describe(device, id)?.accounts === undefined ? []
+    : brain.accounts(device, id).filter(({ paused }) => !paused).map(account => account.id);
+  return brain.defaultAccountSubscription(device, id) === false ? named : [null, ...named];
 }
 
-const readingKey = (runtime: string, account: Account): string => JSON.stringify([runtime, account]);
+const readingKey = (brain: string, account: Account): string => JSON.stringify([brain, account]);
 
 /** The limits that count for this model. */
 function windowsOf({ target: { selection } }: CatalogModel, windows: readonly UsageWindow[]): readonly UsageWindow[] {
@@ -284,8 +284,8 @@ function usedUpUntil(model: CatalogModel, { windows, rateLimited }: Extract<Usag
 export interface ProvidersOptions {
   readonly rows: HostRows;
   readonly device: () => string;
-  readonly runtime: RuntimeAccess;
-  readonly adapters: readonly (Pick<Runtime, 'descriptor'> & { listModels?(options?: { signal?: AbortSignal }): Promise<RuntimeModelCatalog> })[];
+  readonly brain: BrainAccess;
+  readonly adapters: readonly (Pick<Brain, 'descriptor'> & { listModels?(options?: { signal?: AbortSignal }): Promise<BrainModelCatalog> })[];
   readonly catalog: () => ModelCatalog;
   readonly bot: (id: string) => Pick<BotRow, 'id' | 'model'> | undefined;
   /** Epoch ms. */
@@ -317,8 +317,8 @@ export class Providers {
   /** What these rows mean for a Bot now. */
   modelsOf(of: Pick<ModelFacts, 'bot' | 'catalog' | 'toolsets' | 'skills'>, { settings, quota }: ProviderRows): BotModels {
     this.#readAccounts();
-    const { runtime, device, now } = this.options;
-    return new BotModels({ ...of, settings: settings.value, marks: quota.value, readings: this.#readings, runtime, device: device(), now: now() });
+    const { brain, device, now } = this.options;
+    return new BotModels({ ...of, settings: settings.value, marks: quota.value, readings: this.#readings, brain, device: device(), now: now() });
   }
 
   /** The next time at which a model has quota again, epoch ms. Waiting turns are tried then. */
@@ -336,10 +336,10 @@ export class Providers {
 
   /** Which models the computer takes now. No row tells when it changes, so the board compares it. */
   availability(): string {
-    const { runtime, device, catalog } = this.options;
+    const { brain, device, catalog } = this.options;
     return JSON.stringify([...catalog().models.values()].map(({ id, target }) => {
       const work = { deviceId: device(), payload: { target } };
-      return [id, runtime.turnAdmitted(work), runtime.turnWithheld(work), runtime.accounts(device(), target.harnessId)];
+      return [id, brain.turnAdmitted(work), brain.turnWithheld(work), brain.accounts(device(), target.harnessId)];
     }));
   }
 
@@ -362,7 +362,7 @@ export class Providers {
 
   async view(): Promise<ProvidersView> {
     this.#readAccounts();
-    const { runtime, device, catalog, adapters, now, changed } = this.options;
+    const { brain, device, catalog, adapters, now, changed } = this.options;
     this.#lists.read(adapters, now(), changed);
     const deviceId = device();
     const { settings: { value: configuration }, quota: { value: marks } } = await this.rows();
@@ -371,25 +371,25 @@ export class Providers {
     const rows = [...choices, ...providers].flatMap((choice): ProviderModelView[] => {
       const model = models.get(choice.id);
       if (model === undefined) return [];
-      const rawDescriptor = runtime.describe(deviceId, model.runtime);
-      const descriptor = rawDescriptor && desktopRuntimeInfo(rawDescriptor);
-      const isDefault = isNativeDefault(model, runtime, deviceId);
+      const rawDescriptor = brain.describe(deviceId, model.brain);
+      const descriptor = rawDescriptor && desktopBrainInfo(rawDescriptor);
+      const isDefault = isNativeDefault(model, brain, deviceId);
       const effort = !isDefault && descriptor?.supportsEffort === true;
       const listed = this.#lists.find(model);
-      const quota = isDefault ? undefined : this.#quotaOf(model.runtime);
+      const quota = isDefault ? undefined : this.#quotaOf(model.brain);
       const used = exhausted.find(({ provider }) => provider === model.id);
       return [{
         id: model.id,
         label: model.label,
-        runtime: model.runtime,
+        brain: model.brain,
         ...(model.logicalModelId === undefined ? {} : { logicalModelId: model.logicalModelId }),
         ...(descriptor?.coordinator === undefined ? {} : { coordinator: descriptor.coordinator }),
-        executor: canWork(runtime, deviceId, model.runtime),
+        executor: canWork(brain, deviceId, model.brain),
         effort,
         ...(effort && listed?.effortLevels?.length ? { effortLevels: listed.effortLevels } : {}),
         ...(listed?.modelName === undefined ? {} : { modelName: listed.modelName }),
         ...(listed?.modelUnavailable === undefined ? {} : { modelUnavailable: listed.modelUnavailable }),
-        admitted: runtime.turnAdmitted({ deviceId, payload: { target: model.target } }),
+        admitted: brain.turnAdmitted({ deviceId, payload: { target: model.target } }),
         keyProfile: model.keyProfile,
         effective: mergeModelProfileBase(model.modelProfile, model.logicalModelId, configuration.overlays?.[model.id]),
         ...(quota === undefined ? {} : { quota }),
@@ -416,12 +416,12 @@ export class Providers {
   }
 
   #check(configuration: ProviderConfiguration): void {
-    const { catalog, runtime, device, bot } = this.options;
+    const { catalog, brain, device, bot } = this.options;
     const { models } = catalog();
     const descriptorOf = (id: string | undefined) => {
       const model = id === undefined ? undefined : models.get(id);
-      const raw = model && runtime.describe(device(), model.runtime);
-      return raw && desktopRuntimeInfo(raw);
+      const raw = model && brain.describe(device(), model.brain);
+      return raw && desktopBrainInfo(raw);
     };
     for (const { coordinator } of [configuration, ...Object.values(configuration.bots ?? {})]) {
       if (coordinator !== undefined && descriptorOf(coordinator)?.coordinator === undefined) {
@@ -433,11 +433,11 @@ export class Providers {
       const known = bot(id);
       const lead = models.get(known === undefined ? configuration.bots?.[id]?.coordinator ?? configuration.coordinator ?? '' : leadOf(configuration, known));
       const model = models.get(pick.model);
-      // The main thread and the picked model share one runtime, so a pick never changes who pays.
-      if (model === undefined || lead === undefined || model.runtime !== lead.runtime) {
+      // The main thread and the picked model share one brain, so a pick never changes who pays.
+      if (model === undefined || lead === undefined || model.brain !== lead.brain) {
         throw new BridgeError('invalid_params', `invalid_thread_model: Invalid thread model: ${pick.model}`);
       }
-      if (pick.effort !== undefined && (isNativeDefault(model, runtime, device()) || !/^[\x21-\x7e]{1,64}$/u.test(pick.effort)
+      if (pick.effort !== undefined && (isNativeDefault(model, brain, device()) || !/^[\x21-\x7e]{1,64}$/u.test(pick.effort)
         || descriptorOf(pick.model)?.supportsEffort !== true)) {
         throw new BridgeError('invalid_params', `invalid_thread_model: Invalid thread model effort: ${pick.effort}`);
       }
@@ -446,12 +446,12 @@ export class Providers {
 
   /** For each model whose logins are all used up the one that comes back first. */
   #exhausted(marks: readonly QuotaMark[]): readonly ProviderExhaustionView[] {
-    const { runtime, device, now, catalog } = this.options;
+    const { brain, device, now, catalog } = this.options;
     const live = marks.filter(mark => isLive(mark, now()));
     return [...new Set(live.map(({ provider }) => provider))].flatMap(provider => {
       const own = live.filter(mark => mark.provider === provider);
       const model = catalog().models.get(provider);
-      const pool = model !== undefined && this.#isSubscribed(model) ? subscriptionAccounts(runtime, device(), model.runtime) : [null];
+      const pool = model !== undefined && this.#isSubscribed(model) ? subscriptionAccounts(brain, device(), model.brain) : [null];
       if (!pool.every(account => own.some(mark => mark.account === account))) return [];
       const { until, turn, scope } = own.reduce((first, mark) => mark.until < first.until ? mark : first);
       const known = scope === 'account' || scope === 'model' || scope === 'unknown' ? { scope } as const : {};
@@ -469,17 +469,17 @@ export class Providers {
   /** All models that the same login pays for. */
   #sharing(failed: CatalogModel): readonly string[] {
     if (!this.#isSubscribed(failed)) return [failed.id];
-    return [...this.options.catalog().models.values()].filter(model => model.runtime === failed.runtime && this.#isSubscribed(model)).map(({ id }) => id);
+    return [...this.options.catalog().models.values()].filter(model => model.brain === failed.brain && this.#isSubscribed(model)).map(({ id }) => id);
   }
 
   #isSubscribed(model: CatalogModel): boolean {
-    const { runtime, device } = this.options;
-    return usesSubscription(model, mergeModelProfileBase(model.modelProfile, model.logicalModelId), runtime, device());
+    const { brain, device } = this.options;
+    return usesSubscription(model, mergeModelProfileBase(model.modelProfile, model.logicalModelId), brain, device());
   }
 
-  #quotaOf(runtime: string): ProviderQuotaSummary | undefined {
-    const { runtime: access, device } = this.options;
-    const reading = subscriptionAccounts(access, device(), runtime).flatMap(account => this.#readings.get(readingKey(runtime, account)) ?? [])[0];
+  #quotaOf(brain: string): ProviderQuotaSummary | undefined {
+    const { brain: access, device } = this.options;
+    const reading = subscriptionAccounts(access, device(), brain).flatMap(account => this.#readings.get(readingKey(brain, account)) ?? [])[0];
     if (reading === undefined) return undefined;
     const { usage, readAt } = reading;
     if (usage.kind !== 'available') return { kind: usage.kind, readAt };
@@ -495,10 +495,10 @@ export class Providers {
 
   /** Reads each login again that nobody has read in this hour. Nobody waits for it. */
   #readAccounts(): void {
-    const { catalog, runtime, device, now, changed, onError } = this.options;
-    const subscribed = new Set([...catalog().models.values()].filter(model => this.#isSubscribed(model)).map(model => model.runtime));
+    const { catalog, brain, device, now, changed, onError } = this.options;
+    const subscribed = new Set([...catalog().models.values()].filter(model => this.#isSubscribed(model)).map(model => model.brain));
     for (const id of subscribed) {
-      for (const account of subscriptionAccounts(runtime, device(), id)) {
+      for (const account of subscriptionAccounts(brain, device(), id)) {
         const key = readingKey(id, account);
         const before = this.#readings.get(key);
         if (this.#reading.has(key) || (before !== undefined && now() < readAgainAt(before))) continue;
@@ -512,11 +512,11 @@ export class Providers {
   }
 
   /** Whether the answer says something else than before. */
-  async #readAccount(runtime: string, account: Account, before: Reading | undefined): Promise<boolean> {
-    const { runtime: access, device, now } = this.options;
-    const key = readingKey(runtime, account);
+  async #readAccount(brain: string, account: Account, before: Reading | undefined): Promise<boolean> {
+    const { brain: access, device, now } = this.options;
+    const key = readingKey(brain, account);
     try {
-      const usage = await access.accountUsage(device(), runtime, account);
+      const usage = await access.accountUsage(device(), brain, account);
       this.#readings.set(key, { usage, readAt: now(), triedAt: now() });
       return JSON.stringify(before?.usage) !== JSON.stringify(usage);
     } catch {
@@ -541,9 +541,9 @@ function withMark(marks: readonly QuotaMark[], mark: QuotaMark): readonly QuotaM
 const LIST_MS = 5 * 60_000;
 const LIST_AGAIN_MS = 60_000;
 
-/** The models that each runtime says it has. Settings shows their names and efforts, and which one is missing. */
+/** The models that each brain says it has. Settings shows their names and efforts, and which one is missing. */
 class ModelLists {
-  readonly #lists = new Map<string, readonly RuntimeModelEntry[]>();
+  readonly #lists = new Map<string, readonly BrainModelEntry[]>();
   readonly #readAgainAt = new Map<string, number>();
 
   /** Begins to read what is too old. `changed` hears of a list that is not the same as before. */
@@ -552,7 +552,7 @@ class ModelLists {
       const { id } = adapter.descriptor();
       if (adapter.listModels === undefined || now < (this.#readAgainAt.get(id) ?? 0)) continue;
       this.#readAgainAt.set(id, now + LIST_AGAIN_MS);
-      void adapter.listModels({ signal: AbortSignal.timeout(30_000) }).then(async (listed: RuntimeModelCatalog) => {
+      void adapter.listModels({ signal: AbortSignal.timeout(30_000) }).then(async (listed: BrainModelCatalog) => {
         if (listed.kind !== 'ok') return;
         this.#readAgainAt.set(id, now + LIST_MS);
         const isSame = JSON.stringify(this.#lists.get(id)) === JSON.stringify(listed.models);
@@ -563,8 +563,8 @@ class ModelLists {
   }
 
   /** `undefined` until the list is read, and for a model that runs with a saved key. */
-  find({ runtime, target: { selection } }: CatalogModel): Pick<ProviderModelView, 'effortLevels' | 'modelName' | 'modelUnavailable'> | undefined {
-    const list = this.#lists.get(runtime);
+  find({ brain, target: { selection } }: CatalogModel): Pick<ProviderModelView, 'effortLevels' | 'modelName' | 'modelUnavailable'> | undefined {
+    const list = this.#lists.get(brain);
     if (list === undefined || (selection.mode !== 'subscription' && selection.mode !== 'device-default')) return undefined;
     const entry = selection.mode === 'subscription'
       ? list.find(({ id }) => id === selection.modelId) ?? list.find(({ resolvedId }) => resolvedId === selection.modelId)

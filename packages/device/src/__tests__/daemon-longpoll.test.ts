@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { type Daemon } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -26,10 +26,10 @@ describe('long-poll lifecycle (protocol §8)', () => {
     await server.close();
   });
 
-  it('a stalled startup does not block another runtime or remote cancellation', async () => {
+  it('a stalled startup does not block another brain or remote cancellation', async () => {
     server = await TestServer.start();
-    const slow = new StubRuntimeAdapter('codex');
-    const other = new StubRuntimeAdapter('pi');
+    const slow = new StubBrainAdapter('codex');
+    const other = new StubBrainAdapter('pi');
     const release = slow.blockStart();
     daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },  localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test', productId: 'test-product', serverUrl: server.url,
@@ -63,7 +63,7 @@ describe('long-poll lifecycle (protocol §8)', () => {
     server = await TestServer.start();
 
     const storeDir = await tmpDir('byok-client-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },

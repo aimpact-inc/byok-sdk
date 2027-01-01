@@ -7,7 +7,7 @@ import { createRemoteInputPreparationHandler } from '../input-preparation-remote
 import {
   HARNESS_SERVICE_TIER_CAPABILITY,
   INPUT_IMAGES_CAPABILITY,
-  RUNTIME_ACCOUNTS_CAPABILITY,
+  BRAIN_ACCOUNTS_CAPABILITY,
 } from '@byok-sdk/wire/internal';
 import { BlobClient } from '../blob-client.js';
 import { SealedTasks } from '../sealed-task.js';
@@ -44,7 +44,7 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
     capabilities.push(HARNESS_SERVICE_TIER_CAPABILITY);
   }
   if (run.harnesses.some(({ capabilities }) => capabilities.accounts === true)) {
-    capabilities.push(RUNTIME_ACCOUNTS_CAPABILITY);
+    capabilities.push(BRAIN_ACCOUNTS_CAPABILITY);
   }
   const agentHomeProjectionCompletion = agentHomeManager?.supportsTaskFreeProjection() === true
     ? new AgentHomeProjectionCompletionClient({
@@ -66,7 +66,7 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
    * That completion is ACCEPTED by cloud: the completion route asserts no
    * device capability (`cloud.ts`'s `completeInputPreparationFromStores`),
    * precisely so this rejection is recordable by a device that never
-   * advertised `agent-input-preparation-v9`. The flag remains the admission
+   * advertised `agent-input-preparation-v10`. The flag remains the admission
    * gate on `enqueueInputPreparation`.
    *
    * The handler takes the service directly, so a preparation runs IN-PROCESS.
@@ -89,7 +89,7 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
     // "this daemon does not do preparation" versus "its native closure did
     // not verify". Neither is ever widened into a compiled artifact.
     ...(config.inputPreparation !== undefined && daemonState.inputPreparationService === undefined
-      ? { unavailableReason: daemonState.inputPreparationLaneOff?.code ?? 'runtime_identity_unavailable' }
+      ? { unavailableReason: daemonState.inputPreparationLaneOff?.code ?? 'brain_identity_unavailable' }
       : {}),
     completion: inputPreparationCompletion,
     // openStartRun assigned it; TypeScript's narrowing ends at that call.

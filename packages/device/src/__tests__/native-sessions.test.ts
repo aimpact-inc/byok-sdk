@@ -11,7 +11,7 @@ const sessionDir = path.resolve('/sessions');
 const ledgerDir = path.join(home, '.byok/runtime-sessions');
 const fileName = (id: string) => `2026-11-07T00-00-00-000Z_${id}.jsonl`;
 const ledgerName = (id: string) => `pi-${createHash('sha256').update(id).digest('hex')}.jsonl`;
-const ledger = (id: string) => JSON.stringify({ version: 1, agentRef: { agentId: 'agent', profileRevision: '1' }, taskId: 'task', sessionRef: id, runtimeId: 'pi', cwd: home, leaseId: 'lease', updatedAt: '2026-11-07T00:00:00.000Z' }) + '\n';
+const ledger = (id: string) => JSON.stringify({ version: 1, agentRef: { agentId: 'agent', profileRevision: '1' }, taskId: 'task', sessionRef: id, brainId: 'pi', cwd: home, leaseId: 'lease', updatedAt: '2026-11-07T00:00:00.000Z' }) + '\n';
 const message = (id: string, command = 'echo useful', timestamp = 2000, name = 'bash') => JSON.stringify({ type: 'message', id, parentId: null, timestamp: new Date(timestamp).toISOString(), message: { role: 'assistant', timestamp, content: [{ type: 'toolCall', id, name, arguments: { command } }] } }) + '\n';
 const head = (id = header.id) => JSON.stringify({ ...header, id, cwd: home }) + '\n';
 const paddingRecord = JSON.stringify({ type: 'custom', data: 'x'.repeat(60 * 1024) }) + '\n';
@@ -309,7 +309,7 @@ describe('native Pi session input', () => {
     const other = 'other';
     f.files.set(path.join(ledgerDir, ledgerName(other)), Buffer.from(ledger(other)));
     f.files.set(path.join(sessionDir, fileName(other)), Buffer.from(head(other) + message('first', 'first', 1500)));
-    f.files.set(path.join(ledgerDir, ledgerName('nonpi').replace(/^pi-/, 'codex-')), Buffer.from(ledger('nonpi').replace('"runtimeId":"pi"', '"runtimeId":"codex"')));
+    f.files.set(path.join(ledgerDir, ledgerName('nonpi').replace(/^pi-/, 'codex-')), Buffer.from(ledger('nonpi').replace('"brainId":"pi"', '"brainId":"codex"')));
     const result = await f.run();
     expect(JSON.parse(result.jsonLine).calls.map((call: { arguments: { command: string } }) => call.arguments.command)).toEqual(['first', 'last']);
     expect(result.counts).toMatchObject({ ledgers: 3, files: 2, skippedFiles: 0 });

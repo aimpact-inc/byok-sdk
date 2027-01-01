@@ -27,11 +27,11 @@ beforeEach(async () => {
 describe('a cancellation', () => {
   it('ends running work with its own reason, whatever the device answers', async () => {
     const task = await runningRun(harness, device, 'work');
-    await cancel('stop runtime');
-    expect(await polled(harness, device, 1)).toMatchObject([{ type: 'task.cancel', task_id: task, payload: { reason: 'stop runtime' } }]);
+    await cancel('stop brain');
+    expect(await polled(harness, device, 1)).toMatchObject([{ type: 'task.cancel', task_id: task, payload: { reason: 'stop brain' } }]);
     const late = completeOf(task, { summary: 'late success' });
     expect(await say(harness, device, late)).toEqual(['accepted']);
-    expect(await conclusion()).toEqual({ kind: 'cancelled', reason: 'stop runtime' });
+    expect(await conclusion()).toEqual({ kind: 'cancelled', reason: 'stop brain' });
     // What the device did stays readable, and nobody has to review it.
     expect((await harness.runs.terminal(TENANT_A, task))?.envelope).toEqual(late);
     expect(await boardStatus()).toBe('in_progress');

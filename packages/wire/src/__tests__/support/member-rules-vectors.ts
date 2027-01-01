@@ -1,7 +1,7 @@
 /**
  * The checker for `golden/member-rules-v1.json` (#654 E2b; owner decisions
  * 10a, 11a, 11b). The Node leg (`member-rules-vectors.test.ts`) and the Bun
- * leg (`member-rules-bun.test.ts`) run this same function, so both runtimes
+ * leg (`member-rules-bun.test.ts`) run this same function, so both brains
  * must produce the same bytes.
  */
 import type { JsonObject } from '../../attestation';

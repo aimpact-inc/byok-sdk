@@ -1,6 +1,6 @@
 import type { AttemptId, Change, TenantId } from '@byok-sdk/kernel';
 import type { RowChange, RunStore, Versioned } from '@byok-sdk/store';
-import type { Envelope, RuntimeCapabilities } from '@byok-sdk/wire';
+import type { Envelope, BrainCapabilities } from '@byok-sdk/wire';
 import { readRow, untilWritten } from './rows.js';
 
 const AREA = 'attempt.facts';
@@ -13,7 +13,7 @@ export interface AttemptFacts {
   readonly firstOutputAt?: string;
   readonly terminalAt?: string;
   /** What the claiming adapter said about itself. The steer gate reads it. */
-  readonly capabilities?: RuntimeCapabilities;
+  readonly capabilities?: BrainCapabilities;
   /** How many steers the device refused. */
   readonly steerRefusals?: number;
 }

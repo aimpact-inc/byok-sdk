@@ -38,7 +38,7 @@ interface SqliteModule {
 export function loadSqliteModule(): SqliteModule {
   try {
     const loaded = process.getBuiltinModule('node:sqlite');
-    if (!loaded) throw new Error('node:sqlite is not available in this runtime');
+    if (!loaded) throw new Error('node:sqlite is not available in this brain');
     return loaded;
   } catch (error) {
     throw new ByokKeysError(
@@ -52,7 +52,7 @@ export function loadSqliteModule(): SqliteModule {
   }
 }
 
-/** Whether `node:sqlite` can be loaded in the current runtime. */
+/** Whether `node:sqlite` can be loaded in the current brain. */
 export function isSqliteAvailable(): boolean {
   try { loadSqliteModule(); return true; } catch { return false; }
 }

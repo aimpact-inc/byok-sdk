@@ -51,7 +51,7 @@ export interface Place {
   /** How many runs of Bots the device takes at once: at least 2, because one place is kept for main threads. */
   readonly deviceLimit: number;
   readonly provider: string;
-  readonly runtime: string;
+  readonly brain: string;
   readonly account: SignIn;
   /** See `Setup.canResume`. */
   readonly canResume: boolean;

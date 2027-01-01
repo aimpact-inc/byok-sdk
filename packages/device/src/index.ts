@@ -1,8 +1,8 @@
 export { SIGN_IN_ARGS, SIGN_IN_ORIGINS } from './accounts/account-sign-in.js';
 export type { SignInChange, SignInError, SignInPhase, SignInView } from './accounts/account-sign-in.js';
-export { ACCOUNT_LABEL_MAX, RuntimeAccountStoreError } from './accounts/account-store.js';
-export { RuntimeAccounts } from './accounts/runtime-accounts.js';
-export type { RuntimeAccountsView } from './accounts/runtime-accounts.js';
+export { ACCOUNT_LABEL_MAX, BrainAccountStoreError } from './accounts/account-store.js';
+export { BrainAccounts } from './accounts/runtime-accounts.js';
+export type { BrainAccountsView } from './accounts/runtime-accounts.js';
 export type { AgentMemoryFilesystem } from './daemon/agent-memory-filesystem.js';
 export type { PendingApproval } from './daemon/approvals.js';
 export { requestDeviceAssertion, requestTaskAssertion } from './daemon/assertion-client.js';
@@ -217,7 +217,7 @@ export type {
   DaemonTaskMcpObservations as TaskMcpObservations,
   DaemonTaskMcpServerBinding as TaskMcpServerBinding,
 } from './daemon/task-mcp-observations.js';
-export { Runtimes } from './runtimes.js';
-export type { Candidate, Chosen, Consent, Refusal, RuntimesOptions, Scan, ScanEntry } from './runtimes.js';
+export { Brains } from './runtimes.js';
+export type { Candidate, Chosen, Consent, Refusal, BrainsOptions, Scan, ScanEntry } from './runtimes.js';
 export { CAPABILITIES, SEALED_CAPABILITY, TaskOutbox, Tasks, capabilities, capabilitiesWithPrepared } from './tasks.js';
 export type { Assignment, TasksSnapshotSource } from './tasks.js';

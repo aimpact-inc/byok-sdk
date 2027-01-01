@@ -14,8 +14,8 @@ import {
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
-import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
+} from '@byok-sdk/brain';
+import type { InputPreparationCounterRequestV1 } from '../../../brain/src/input-preparation.js';
 import {
   createInputPreparationService,
   type InputPreparationService,
@@ -30,7 +30,7 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 
 /**
  * C07 G4-remote, device half (`input-preparation-remote.ts`).
@@ -139,7 +139,7 @@ function stubCompiler(): StubCompiler {
   const calls: CompilePreparedInputRequest[] = [];
   return {
     calls,
-    runtime: {
+    brain: {
       packageName: '@byok-sdk/pi-coding-agent',
       packageVersion: '0.85.1001',
       tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),
@@ -309,7 +309,7 @@ describe('remote input preparation: in-process, never the control socket', () =>
     // `requiredToolsets` and `permissionMode` through, and the tools that reach
     // the compiler are exactly what the one assembly entry answered with.
     expect(harness.toolSurface.assembleCalls).toEqual([
-      { agentMemory: 'none', requiredToolsets: ['team'], runtimeIdentity: expect.any(String) },
+      { agentMemory: 'none', requiredToolsets: ['team'], brainIdentity: expect.any(String) },
     ]);
     const compiled = harness.compiler.calls[0]!;
     expect(compiled.snapshot.tools.map((tool) => tool.name)).toEqual([
@@ -423,9 +423,9 @@ describe('remote input preparation: in-process, never the control socket', () =>
 
   it('pins the PARTIAL native tool set: a preparation compiles the MCP half only', async () => {
     // The limit, stated as a test so removing it must change one. Pi's own
-    // native tools are selected by a runtime policy a task-free preparation
+    // native tools are selected by a brain policy a task-free preparation
     // never resolves, so the assembly entry passes `nativeTools: []` and the
-    // final Main set (Q1 = policy-filtered native + MCP) stays the runtime's
+    // final Main set (Q1 = policy-filtered native + MCP) stays the brain's
     // decision. Nothing here declares an empty MCP set legal or illegal.
     const harness = await makeHarness();
     await harness.handle(payload());
@@ -500,10 +500,10 @@ describe('remote input preparation: in-process, never the control socket', () =>
   });
 
   it('distinguishes an unverifiable native closure from an absent section', async () => {
-    const harness = await makeHarness({ configured: false, unavailableReason: 'runtime_identity_unavailable' });
+    const harness = await makeHarness({ configured: false, unavailableReason: 'brain_identity_unavailable' });
     const completion = await harness.handle(payload());
     if (completion.outcome !== 'rejected') throw new Error('unreachable');
-    expect(completion.reason).toBe('runtime_identity_unavailable');
+    expect(completion.reason).toBe('brain_identity_unavailable');
   });
 
   it('refuses an already-elapsed Host deadline before compiling', async () => {

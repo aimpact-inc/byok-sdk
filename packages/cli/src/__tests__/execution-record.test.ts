@@ -15,7 +15,7 @@ import {
 } from '../../../device/src/daemon/execution-record.js';
 import { DaemonObserver, MAX_TRACKED_TASKS } from '../../../device/src/daemon/observer.js';
 import { type DaemonEvent, createDaemonRecordProjector } from '@byok-sdk/device';
-import type { SessionEvidence } from '@byok-sdk/runtime';
+import type { SessionEvidence } from '@byok-sdk/brain';
 
 const NO_LOSS: SessionEvidence = { decodeDropped: 0, unmappedFrames: 0, syntheticToolResults: 0 };
 
@@ -222,7 +222,7 @@ describe('execution record as a DaemonEvent, an audit record and a live-view lin
     const { observer, events, offer, record } = observed();
     const settled = [
       createEnvelope('task.complete', { summary: 'done', sessionRef: 'session', executor: { id: 'pi' } }, { taskId: 'completed' }),
-      createEnvelope('task.fail', { reason: 'runtime exited', retryable: true }, { taskId: 'failed' }),
+      createEnvelope('task.fail', { reason: 'brain exited', retryable: true }, { taskId: 'failed' }),
       createEnvelope('task.cancelled', { reason: 'operator' }, { taskId: 'cancelled' }),
     ];
     for (const terminal of settled) {

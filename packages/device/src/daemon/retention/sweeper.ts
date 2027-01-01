@@ -1,4 +1,4 @@
-import { RETENTION_LIMITS, registryPassInspections, runtimeReclaimedBytes } from './runtime-accounting.js';
+import { RETENTION_LIMITS, registryPassInspections, brainReclaimedBytes } from './runtime-accounting.js';
 import type { ResolvedStorageConfig } from './config.js';
 import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_IDS, type ClassUsage, type RetentionClassId, type RetentionTrigger, type SweepBudget, type SweepReport, RetentionRegistry } from './registry.js';
 import { StoragePressure } from './pressure.js';
@@ -128,8 +128,8 @@ export class RetentionSweeper {
         if (trigger === 'startup' && id === 'exec-sdk') { startupFailure = error; break; }
       }
     }
-    bytesReclaimed += runtimeReclaimedBytes.get(budget) ?? 0;
-    runtimeReclaimedBytes.delete(budget);
+    bytesReclaimed += brainReclaimedBytes.get(budget) ?? 0;
+    brainReclaimedBytes.delete(budget);
     const report: SweepReport = { trigger, at: now.toISOString(), deleted, bytesReclaimed, failures, truncated, busyHomes: busyHomes.size, durationMs: performance.now() - started };
     this.status = { measuredAt, usedBytes: classes.reduce((sum, entry) => sum + entry.bytes, 0), freeBytes, classes, lastSweep: report };
     this.options.onSweep?.(report);

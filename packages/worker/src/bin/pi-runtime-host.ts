@@ -1,4 +1,4 @@
-/** Private, independently emitted runtime artifact. Root imports it only on Pi dispatch. */
+/** Private, independently emitted brain artifact. Root imports it only on Pi dispatch. */
 export { runPiRpcHost } from './pi-rpc-host.js';
 export { runPiPreparedHost } from './pi-prepared-host.js';
 export { runPiDurableHost } from './pi-durable-host.js';

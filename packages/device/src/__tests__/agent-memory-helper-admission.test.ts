@@ -119,7 +119,7 @@ function config(directory: string) {
 describe.skipIf(!isAgentMemoryFilesystemHelperSupported())('helper platform native deployment admission', () => {
   it.each(['missing SDK package', 'missing binary', 'digest mismatch'])('refuses prepared memory before probing when the helper has %s', async message => {
     capture.helper.mockImplementation(() => { throw new Error(message); });
-    // The prepared lane binds the Pi adapter's runtime environment (#1095).
+    // The prepared lane binds the Pi adapter's brain environment (#1095).
     createTestDaemonWithAdapters(config(await root()), [new PiAdapter()]);
     expect(capture.helper).toHaveBeenCalledOnce();
     expect(await capture.surface!.resolveBinding({ requiredToolsets: [], agentMemory: 'read' })).toMatchObject({

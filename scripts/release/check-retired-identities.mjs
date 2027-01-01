@@ -20,7 +20,7 @@ const scanRoots = [
   'docs/device-setup.md',
   'docs/host-im-adapter.md',
   'docs/host-local-storage-layout.md',
-  'docs/host-runtime-isolation-matrix.md',
+  'docs/host-brain-isolation-matrix.md',
   'ARCHITECTURE-PROPOSAL-byok-platform.md',
   'package.json',
   'bun.lock',

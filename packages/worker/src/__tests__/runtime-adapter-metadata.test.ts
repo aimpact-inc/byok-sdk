@@ -3,23 +3,23 @@ import { freshTestAgentRef, testAgentHomeConfig } from '../../../device/src/__te
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { RuntimeIdSchema, createEnvelope } from '@byok-sdk/wire';
+import { BrainIdSchema, createEnvelope } from '@byok-sdk/wire';
 import { HarnessIdSchema } from '@byok-sdk/wire/internal';
-import { RUNTIME_IDS } from '@byok-sdk/wire';
+import { BRAIN_IDS } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AgyAdapter, ClaudeAdapter, CodexAdapter, DshAdapter, GrokAdapter, OpenCodeAdapter, PiAdapter,
-  isWireRuntimeId, projectRuntimeObservation, taskRuntimeTarget, validateRuntimeDetectResult,
+  isWireBrainId, projectBrainObservation, taskBrainTarget, validateBrainDetectResult,
 } from '../adapters/index';
 import type { DriverDescriptor, DriverHost } from '../adapters/runtime-session.js';
-import { fakeRuntime, type FakeRuntimeId } from '../testing/index';
+import { fakeBrain, type FakeBrainId } from '../testing/index';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device/internal';
 import type { DaemonEvent } from '@byok-sdk/device';
-import { observeAdmissionDetection, parseRuntimeObservations } from '@byok-sdk/runtime/internal';
+import { observeAdmissionDetection, parseBrainObservations } from '@byok-sdk/brain/internal';
 import {
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import type { RuntimeAdapter, RuntimeAdapterDescriptor } from '../../../runtime/src/types.js';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import type { BrainAdapter, BrainAdapterDescriptor } from '../../../brain/src/types.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 
@@ -40,7 +40,7 @@ async function tempDir(): Promise<string> {
 }
 
 /** The real built-in adapters, constructed with their defaults. */
-function builtIns(home: string): Record<FakeRuntimeId, DriverHost & { projectMcpEnvironment?: RuntimeAdapter['projectMcpEnvironment'] }> {
+function builtIns(home: string): Record<FakeBrainId, DriverHost & { projectMcpEnvironment?: BrainAdapter['projectMcpEnvironment'] }> {
   return {
     claude: new ClaudeAdapter(),
     codex: new CodexAdapter(),
@@ -85,20 +85,20 @@ describe('selection target', () => {
   });
 
   it('uses the same harness ID namespace for built-in and custom executors', () => {
-    expect(RuntimeIdSchema.options).toEqual([...RUNTIME_IDS]);
-    for (const id of RUNTIME_IDS) expect(HarnessIdSchema.parse(id)).toBe(id);
+    expect(BrainIdSchema.options).toEqual([...BRAIN_IDS]);
+    for (const id of BRAIN_IDS) expect(HarnessIdSchema.parse(id)).toBe(id);
   });
 
-  it('selects every built-in adapter exactly as RuntimeIdSchema says', async () => {
+  it('selects every built-in adapter exactly as BrainIdSchema says', async () => {
     const adapters = builtIns(await tempDir());
     for (const adapter of Object.values(adapters)) {
       const { id } = adapter.driverDescriptor;
-      const wire = RuntimeIdSchema.safeParse(id).success;
-      expect(isWireRuntimeId(id)).toBe(wire);
-      expect(taskRuntimeTarget(adapter.driverDescriptor)).toEqual({ lane: 'harness', harnessId: id, selection: { mode: 'device-default' } });
+      const wire = BrainIdSchema.safeParse(id).success;
+      expect(isWireBrainId(id)).toBe(wire);
+      expect(taskBrainTarget(adapter.driverDescriptor)).toEqual({ lane: 'harness', harnessId: id, selection: { mode: 'device-default' } });
       expect(HarnessIdSchema.parse(id)).toBe(id);
     }
-    expect(Object.values(adapters).map(adapter => taskRuntimeTarget(adapter.driverDescriptor))).toEqual([
+    expect(Object.values(adapters).map(adapter => taskBrainTarget(adapter.driverDescriptor))).toEqual([
       { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
       { lane: 'harness', harnessId: 'grok', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'dsh', selection: { mode: 'device-default' } }, { lane: 'harness', harnessId: 'agy', selection: { mode: 'device-default' } },
     ]);
@@ -121,7 +121,7 @@ describe('supported platforms', () => {
   });
 
   it('a custom descriptor without platforms keeps no restriction', () => {
-    const descriptor = freezeRuntimeAdapterDescriptor({ id: 'custom', selectionModes: ['device-default'], capabilities: { steer: false, resume: false, approvalInteractive: false } });
+    const descriptor = freezeBrainAdapterDescriptor({ id: 'custom', selectionModes: ['device-default'], capabilities: { steer: false, resume: false, approvalInteractive: false } });
     expect(descriptor).not.toHaveProperty('platforms');
   });
 
@@ -133,7 +133,7 @@ describe('supported platforms', () => {
     expect(detected).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
     expect(detect).not.toHaveBeenCalled();
     expect(resolveBin).not.toHaveBeenCalled();
-    expect(projectRuntimeObservation(adapter.driverDescriptor, detected)).toMatchObject({ id, present: false, outcome: 'refused', reason: 'platform_unsupported' });
+    expect(projectBrainObservation(adapter.driverDescriptor, detected)).toMatchObject({ id, present: false, outcome: 'refused', reason: 'platform_unsupported' });
   });
 
   it('Windows refuses dsh with platform_unsupported before any probe', async () => {
@@ -149,13 +149,13 @@ describe('supported platforms', () => {
   });
 
   it('the strict decoders accept the platform refusal', () => {
-    expect(validateRuntimeDetectResult({ kind: 'refused', reason: 'platform_unsupported' })).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
-    expect(parseRuntimeObservations([{ id: 'grok', present: false, outcome: 'refused', reason: 'platform_unsupported', steer: false, resume: true }], 'audit'))
+    expect(validateBrainDetectResult({ kind: 'refused', reason: 'platform_unsupported' })).toEqual({ kind: 'refused', reason: 'platform_unsupported' });
+    expect(parseBrainObservations([{ id: 'grok', present: false, outcome: 'refused', reason: 'platform_unsupported', steer: false, resume: true }], 'audit'))
       .toEqual([{ id: 'grok', present: false, outcome: 'refused', reason: 'platform_unsupported', steer: false, resume: true }]);
   });
 });
 
-describe('adapter-declared facts the daemon reads instead of the runtime id', () => {
+describe('adapter-declared facts the daemon reads instead of the brain id', () => {
   it('declares each built-in coordinator mode', async () => {
     const { agy, claude, codex, dsh, grok, pi } = builtIns(await tempDir());
     expect(await onPlatform('darwin', async () => agy.driverDescriptor.coordinator)).toBe('tools-off');
@@ -171,8 +171,8 @@ describe('adapter-declared facts the daemon reads instead of the runtime id', ()
   });
 
   it('rejects an unknown coordinator mode when freezing a descriptor', () => {
-    const coordinator = 'unknown' as RuntimeAdapterDescriptor['coordinator'];
-    expect(() => freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator })).toThrow(TypeError);
+    const coordinator = 'unknown' as BrainAdapterDescriptor['coordinator'];
+    expect(() => freezeBrainAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator })).toThrow(TypeError);
   });
 
   it('only Pi declares provider profile binding, also as the durable worker', async () => {
@@ -199,38 +199,38 @@ describe('adapter-declared facts the daemon reads instead of the runtime id', ()
   });
 
   it('a custom descriptor keeps its declarations through freezing', () => {
-    const descriptor = freezeRuntimeAdapterDescriptor({
+    const descriptor = freezeBrainAdapterDescriptor({
       id: 'acme', selectionModes: ['device-default', 'byok-profile'], providerProfileBinding: true,
       capabilities: { steer: false, resume: false, approvalInteractive: false },
     });
     expect(descriptor.providerProfileBinding).toBe(true);
-    expect(freezeRuntimeAdapterDescriptor({ id: 'bare', selectionModes: ['device-default'], capabilities: { steer: false, resume: false, approvalInteractive: false } }))
+    expect(freezeBrainAdapterDescriptor({ id: 'bare', selectionModes: ['device-default'], capabilities: { steer: false, resume: false, approvalInteractive: false } }))
       .not.toHaveProperty('providerProfileBinding');
   });
 });
 
 describe('daemon detection authority', () => {
   /** A real adapter descriptor narrowed to a platform this host is not. */
-  function unsupportedHere(): RuntimeAdapter & { detect: ReturnType<typeof vi.fn> } {
+  function unsupportedHere(): BrainAdapter & { detect: ReturnType<typeof vi.fn> } {
     const real = new ClaudeAdapter();
     return {
-      descriptor: freezeRuntimeAdapterDescriptor({ ...real.driverDescriptor, platforms: [process.platform === 'aix' ? 'sunos' : 'aix'] }),
+      descriptor: freezeBrainAdapterDescriptor({ ...real.driverDescriptor, platforms: [process.platform === 'aix' ? 'sunos' : 'aix'] }),
       detect: vi.fn(real.detect.bind(real)),
       prepare: real.prepare.bind(real),
-      runtimeEnvironment: real.runtimeEnvironment.bind(real),
+      brainEnvironment: real.brainEnvironment.bind(real),
     };
   }
 
-  it('declines a platform-refused runtime with the typed reason and matches the local projection', async () => {
+  it('declines a platform-refused brain with the typed reason and matches the local projection', async () => {
     const root = await tempDir();
     const server = await TestServer.start(); servers.push(server);
     const refused = unsupportedHere();
     const realCodex = new CodexAdapter();
-    const available: RuntimeAdapter = {
+    const available: BrainAdapter = {
       descriptor: realCodex.driverDescriptor,
       detect: async () => ({ kind: 'available', version: 'codex-cli 9.9.9', authPresent: true, versionVerdict: { state: 'allow', minimumVersion: '0.175.0' } }),
       prepare: realCodex.prepare.bind(realCodex),
-      runtimeEnvironment: realCodex.runtimeEnvironment.bind(realCodex),
+      brainEnvironment: realCodex.brainEnvironment.bind(realCodex),
     };
     const daemon = createDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Metadata', productId: 'metadata',
@@ -244,43 +244,43 @@ describe('daemon detection authority', () => {
 
     const hello = await server.waitFor(e => e.type === 'conn.hello');
     if (hello.type !== 'conn.hello') throw new Error('wrong envelope');
-    expect(hello.payload.harnesses.map(runtime => runtime.id)).toEqual(['codex']);
-    expect(hello.payload.runtimeUnavailable).toContainEqual({ id: 'claude', cause: 'platform_unsupported', retryable: true });
+    expect(hello.payload.harnesses.map(brain => brain.id)).toEqual(['codex']);
+    expect(hello.payload.brainUnavailable).toContainEqual({ id: 'claude', cause: 'platform_unsupported', retryable: true });
 
     // The public, transport-free projection equals the daemon's event, field for field.
-    const detected = events.find(event => event.kind === 'runtimes-detected');
-    if (detected?.kind !== 'runtimes-detected') throw new Error('no runtimes-detected event');
-    expect(detected.runtimes).toEqual(await Promise.all([refused, available].map(async adapter =>
-      projectRuntimeObservation(adapter.descriptor, await observeAdmissionDetection({ driverDescriptor: adapter.descriptor, detect: adapter.detect.bind(adapter) })))));
-    expect(detected.runtimes[0]).toMatchObject({ id: 'claude', outcome: 'refused', reason: 'platform_unsupported' });
-    expect(detected.runtimes[1]).toMatchObject({ id: 'codex', version: 'codex-cli 9.9.9', versionVerdict: { state: 'allow', minimumVersion: '0.175.0' }, authPresent: true });
+    const detected = events.find(event => event.kind === 'brains-detected');
+    if (detected?.kind !== 'brains-detected') throw new Error('no brains-detected event');
+    expect(detected.brains).toEqual(await Promise.all([refused, available].map(async adapter =>
+      projectBrainObservation(adapter.descriptor, await observeAdmissionDetection({ driverDescriptor: adapter.descriptor, detect: adapter.detect.bind(adapter) })))));
+    expect(detected.brains[0]).toMatchObject({ id: 'claude', outcome: 'refused', reason: 'platform_unsupported' });
+    expect(detected.brains[1]).toMatchObject({ id: 'codex', version: 'codex-cli 9.9.9', versionVerdict: { state: 'allow', minimumVersion: '0.175.0' }, authPresent: true });
 
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(),  instruction: 'no start', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, ...FRESH_OFFER }, { taskId: 'platform-refused', seq: server.nextSeq() }));
     const declined = await server.waitFor(e => e.type === 'task.decline');
     if (declined.type !== 'task.decline' || declined.payload.sealed !== undefined) throw new Error('wrong envelope');
-    expect(declined.payload.reason).toBe('runtime "claude" has no advertised support for the requested selection or effort');
+    expect(declined.payload.reason).toBe('brain "claude" has no advertised support for the requested selection or effort');
     expect(declined.payload.retryable).toBe(false);
     expect(refused.detect).not.toHaveBeenCalled();
   });
 });
 
-describe('fakeRuntime', () => {
+describe('fakeBrain', () => {
   it.each(['claude', 'codex', 'pi', 'grok', 'agy'] as const)('%s carries the real adapter descriptor', async (id) => {
     const real = builtIns(await tempDir())[id];
-    const fake = fakeRuntime(id);
+    const fake = fakeBrain(id);
     expect(fake.descriptor()).toEqual((real as unknown as { descriptor(): DriverDescriptor }).descriptor());
   });
 
   it('runs only the behavior the test supplies', async () => {
-    const fake = fakeRuntime('codex');
+    const fake = fakeBrain('codex');
     await expect(fake.probe({ cwd: '/ws', scratch: '/sc', state: '/state', env: {}, subscription: false, mcpServers: [], readOnly: false, withoutAsking: false, images: false, skills: [] }))
       .resolves.toEqual({ executable: '/usr/bin/codex' });
-    expect(await fake.prepare!({} as never)).toEqual({ kind: 'reject', reason: 'fake codex runtime has no prepare behavior', retryable: false });
+    expect(await fake.prepare!({} as never)).toEqual({ kind: 'reject', reason: 'fake codex brain has no prepare behavior', retryable: false });
     const prepare = vi.fn(async () => ({ kind: 'reject' as const, reason: 'custom', retryable: true }));
-    const custom = fakeRuntime('pi', { detect: async () => ({ kind: 'not-found' }), prepare });
+    const custom = fakeBrain('pi', { detect: async () => ({ kind: 'not-found' }), prepare });
     await expect(custom.probe({ cwd: '/ws', scratch: '/sc', state: '/state', env: {}, subscription: false, mcpServers: [], readOnly: false, withoutAsking: false, images: false, skills: [] }))
       .rejects.toMatchObject({ name: 'OpenError', kind: 'unavailable', unavailable: { cause: 'not_installed' } });
     expect(await custom.prepare!({} as never)).toEqual({ kind: 'reject', reason: 'custom', retryable: true });
-    expect(() => fakeRuntime('nope' as FakeRuntimeId)).toThrow('unknown runtime id: nope');
+    expect(() => fakeBrain('nope' as FakeBrainId)).toThrow('unknown brain id: nope');
   });
 });

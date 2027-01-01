@@ -15,12 +15,12 @@ const RESERVED_HELPER_KIND_SET: ReadonlySet<string> = new Set(sdkReservedHelperK
  * running bundle, as the installed `pi` CLI does, instead of resolving them on
  * disk beside the bundle, where they are absent (issue #341).
  *
- * Pi evaluates on the runtime host import below, so this must run first. A
+ * Pi evaluates on the brain host import below, so this must run first. A
  * product bundle that evaluates Pi earlier must define `PI_BUNDLED_NODE` as
  * `true` at build time. The installed thin bins have already evaluated their
  * unbundled Pi when they dispatch here, so the global does not change them.
  */
-function declareBundledPiRuntime(): void {
+function declareBundledPiBrain(): void {
   (globalThis as { PI_BUNDLED_NODE?: boolean }).PI_BUNDLED_NODE = true;
 }
 
@@ -32,7 +32,7 @@ function declareBundledPiRuntime(): void {
  * claim the dispatcher and serve every `fetch` in the process.
  *
  * Node loads its undici when a web global such as `Headers` is first read. Read
- * it before the runtime host import below, which evaluates Pi. The read must be
+ * it before the brain host import below, which evaluates Pi. The read must be
  * a call: a bundler can drop a bare `globalThis.Headers` statement as pure. Bun
  * has no lazy global, so the read does nothing there.
  */
@@ -57,11 +57,11 @@ export async function runSdkReservedHelperCommand(
     if (argv[0] !== '--import' && argv[0] !== '--permission' && argv[0] !== '--no-extensions') return false;
     return await runBundledSubagentCommand(argv);
   }
-  declareBundledPiRuntime();
+  declareBundledPiBrain();
   if (!isHelperKind(argv[1])) throw new Error('invalid SDK-reserved helper command');
   const argumentCount = sdkReservedHelperArgumentCount(argv[1]);
   if (argumentCount !== undefined && argv.length !== 2 + argumentCount) throw new Error('invalid SDK-reserved helper command');
-  // These three kinds import the runtime host in `runSdkReservedHelper`. The MCP kinds never load Pi.
+  // These three kinds import the brain host in `runSdkReservedHelper`. The MCP kinds never load Pi.
   if (argv[1] === 'pi-rpc' || argv[1] === 'pi-prepared' || argv[1] === 'pi-durable') loadNodeUndici();
   await runSdkReservedHelper(argv[1], argv.slice(2));
   return true;

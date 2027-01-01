@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
 import { asRecord, type JsonRecord } from '../../runtime/json-record.js';
 import type { spawnOwnedLineProcess } from '@byok-sdk/platform/internal';
 import { openCommandPipe } from '../npm-acp/transport.js';
-import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
+import { oarStartClassifier, brainStartFailure } from '../runtime-start-failure.js';
 import { codexApprovalRefusal, type CodexNativeReply } from './native-interactions.js';
 import type { CodexOpenOptions, RawCodexSession } from './npm-driver.js';
 import type { CodexRecord } from './projection.js';
@@ -298,7 +298,7 @@ export class CodexAppServerTransport {
         const threadId = asRecord(result.thread)?.id;
         const rawThreadId = typeof threadId === 'string' ? threadId : undefined;
         if (rawThreadId !== undefined && host.expectedSessionRef !== undefined && rawThreadId !== host.expectedSessionRef) {
-          failTransport(new RuntimeExecutionFailure({
+          failTransport(new BrainExecutionFailure({
             phase: 'start', retry: 'non-retryable', reason: 'codex resume returned a different thread id',
           }), true);
           return;
@@ -611,10 +611,10 @@ export class CodexAppServerTransport {
       readonly serviceTier?: string;
       readonly resume?: string;
     },
-  ): RuntimeExecutionFailure {
+  ): BrainExecutionFailure {
     const candidate = this.openStepError ?? (context.exitedOnItsOwn && this.childExitError !== undefined ? this.childExitError : error);
     const classify = this.npm ? oarStartClassifier(this.npm.errors) : undefined;
-    return runtimeStartFailure(candidate, {
+    return brainStartFailure(candidate, {
       classify: current => {
         const typed = classify?.(current);
         if (typed !== undefined || context.serviceTier === undefined || !(current instanceof Error)) return typed;
@@ -631,7 +631,7 @@ export class CodexAppServerTransport {
         return undefined;
       },
       exitedOnItsOwn: context.exitedOnItsOwn,
-      runtime: 'codex',
+      brain: 'codex',
     });
   }
 

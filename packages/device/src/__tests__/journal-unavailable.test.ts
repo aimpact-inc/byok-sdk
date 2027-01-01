@@ -9,7 +9,7 @@
  * journal refuses to be constructed rather than standing in for itself with
  * something that cannot fsync.
  *
- * A skipped test here would skip on precisely the runtimes the rule exists
+ * A skipped test here would skip on precisely the brains the rule exists
  * for.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -22,7 +22,7 @@ vi.mock('@byok-sdk/store/sqlite', async (importOriginal) => {
 const { SqliteLocalTaskJournal } = await import('../daemon/journal/sqlite-journal');
 const { JournalUnavailableError } = await import('../daemon/journal/journal');
 
-describe('the journal on a runtime without node:sqlite', () => {
+describe('the journal on a brain without node:sqlite', () => {
   it('refuses to construct, with a typed error, before touching the filesystem', () => {
     // A storeDir that does not exist and must not be created: the refusal is
     // the whole behaviour, and a refusal that leaves directories behind is

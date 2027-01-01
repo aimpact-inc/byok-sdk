@@ -1,9 +1,9 @@
 // Types and helpers shared by `TaskRunner` (../task-runner.ts) and the member
 // modules in this directory. Each member function accepts the explicit typed
 // `TaskRunnerContext` (`./context.ts`) instead of binding `this: TaskRunner`.
-import type { ToolAuthorizationPolicy } from '@byok-sdk/runtime';
-import { servedModelName } from '@byok-sdk/runtime/internal';
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { ToolAuthorizationPolicy } from '@byok-sdk/brain';
+import { servedModelName } from '@byok-sdk/brain/internal';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { outboundErrorMessage } from '../outbound-error.js';
 import type { ResultReplyFailure } from '../result-reply-failure.js';
 import { AgentMessageDraftPublisher } from '../agent-message-draft.js';
@@ -21,8 +21,8 @@ import {
   type HarnessSelection as WireHarnessSelection,
   type InputPreparationOfferBinding,
   type ResultContract,
-  type RuntimeId,
-  RuntimeIdSchema,
+  type BrainId,
+  BrainIdSchema,
   type TaskDeclineCode,
   type TaskDeclinePayload,
   type TerminalAgentHomeMemoryChange,
@@ -37,9 +37,9 @@ import {
   TERMINAL_INFERENCE_USAGE_MAX_STEPS,
   TERMINAL_INFERENCE_USAGE_MAX_TOKENS,
 } from '@byok-sdk/wire/internal';
-import type { ExecutionTarget, HarnessSelection } from '@byok-sdk/runtime';
-import type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeDetectResult, DriverSession as Session } from '@byok-sdk/runtime/internal';
-import type { RuntimeUnavailableAdmission } from '@byok-sdk/runtime/internal';
+import type { ExecutionTarget, HarnessSelection } from '@byok-sdk/brain';
+import type { BrainAdapter, BrainAdapterDescriptor, BrainDetectResult, DriverSession as Session } from '@byok-sdk/brain/internal';
+import type { BrainUnavailableAdmission } from '@byok-sdk/brain/internal';
 import { type AgentHomeExecutionBinding, type AgentRef, validateAgentRef } from '../../agent-home.js';
 import type { AgentHomeAccessMode, AgentHomeMemoryDigest } from '../../agent-home-readers.js';
 import type { BlobResolver } from '../blob-client.js';
@@ -64,7 +64,7 @@ export function hostDeclineSender(ctx: TaskRunnerContext, taskId: string, admiss
   return (decline, context) => {
     const timings = admission.snapshot();
     const agentRef = context.agentRef as AgentRef | undefined;
-    const runtimeUnavailable = context.runtimeUnavailable as RuntimeUnavailableAdmission | undefined;
+    const brainUnavailable = context.brainUnavailable as BrainUnavailableAdmission | undefined;
     ctx.deps.send(createEnvelope(
       'task.decline',
       {
@@ -72,7 +72,7 @@ export function hostDeclineSender(ctx: TaskRunnerContext, taskId: string, admiss
         retryable: decline.retryable,
         ...(agentRef === undefined ? {} : { agentRef }),
         ...(decline.code === undefined ? {} : { code: decline.code as TaskDeclinePayload['code'] }),
-        ...(runtimeUnavailable === undefined ? {} : { runtimeUnavailable }),
+        ...(brainUnavailable === undefined ? {} : { brainUnavailable }),
         ...(timings === undefined ? {} : { admission: timings }),
       },
       { taskId },
@@ -93,7 +93,7 @@ export function pendingCancelBeforeActive(ctx: TaskRunnerContext, taskId: string
  *
  * Seeded at admission from the durable record — the frozen artifact's request
  * digest and the context window of the model D was compiled for — and advanced
- * by every runtime `usage` event, each of which is ONE provider call's
+ * by every brain `usage` event, each of which is ONE provider call's
  * observation on the prepared lane. `initialPromptTokens` is the first call's
  * prompt, the only call whose request is D; `maxPromptTokens` is the largest
  * prompt of any call.
@@ -143,13 +143,13 @@ export function observePreparedCall(
 
 export interface ActiveTask {
   mcpObservations?: import('../task-mcp-observations.js').TaskMcpObservationIndex;
-  readonly memoryLane?: typeof import('@byok-sdk/runtime').PI_MEMORY_LANE;
+  readonly memoryLane?: typeof import('@byok-sdk/brain').PI_MEMORY_LANE;
   taskId: string;
   /** Cancels every blob transfer owned by this task before its terminal path runs. */
   blobAbort: AbortController;
   /** True for offers carrying egressPolicy, including prepared execution. */
   egressEnabled: boolean;
-  adapter: RuntimeAdapter;
+  adapter: BrainAdapter;
   /** The elected installation can refine its adapter's static steering declaration. */
   readonly steer: boolean;
   session: Session;
@@ -165,7 +165,7 @@ export interface ActiveTask {
   agentRef: AgentRef;
   agentHandoff: {
     sessionRef: string;
-    runtimeId: string;
+    brainId: string;
     /** Canonical Agent home; the handoff ledger lives under it. */
     home: string;
     cwd: string;
@@ -317,24 +317,24 @@ export interface PendingMessageTask {
 
 export interface ClaimedAgentFailureContext {
   readonly binding: AgentHomeExecutionBinding;
-  readonly runtimeId: string;
+  readonly brainId: string;
   readonly sessionRef?: string;
 }
 
 export type PickResult =
-  | { ok: true; adapter: RuntimeAdapter; descriptor: RuntimeAdapterDescriptor; detected: Extract<RuntimeDetectResult, { kind: 'available' }> }
-  | { ok: false; reason: string; retryable: boolean; code?: TaskDeclineCode; runtimeUnavailable?: RuntimeUnavailableAdmission };
+  | { ok: true; adapter: BrainAdapter; descriptor: BrainAdapterDescriptor; detected: Extract<BrainDetectResult, { kind: 'available' }> }
+  | { ok: false; reason: string; retryable: boolean; code?: TaskDeclineCode; brainUnavailable?: BrainUnavailableAdmission };
 
 /**
  * One pre-claim decline. `code` is a fixed protocol token naming device state,
- * never derived from user content (paths, file names, prompt text, runtime
+ * never derived from user content (paths, file names, prompt text, brain
  * messages); `reason` is display text only.
  */
 export interface OfferDecline {
   readonly reason: string;
   readonly retryable: boolean;
   readonly code?: TaskDeclineCode;
-  readonly runtimeUnavailable?: RuntimeUnavailableAdmission;
+  readonly brainUnavailable?: BrainUnavailableAdmission;
 }
 
 /** The closures that handleOffer builds once and gives to its phase methods. */
@@ -350,8 +350,8 @@ export interface OfferPhaseContext {
   readonly admission: OfferAdmissionTiming;
 }
 
-/** The front-phase values that `prepareOfferRuntime` reads. */
-export interface OfferRuntimeInput {
+/** The front-phase values that `prepareOfferBrain` reads. */
+export interface OfferBrainInput {
   readonly acquireScratch: () => Promise<ExecutionScratch>;
   readonly payload: AcceptedOfferPayload;
   readonly agentRef: AgentRef;
@@ -404,11 +404,11 @@ export function executionTerminalOf(envelope: Envelope | undefined): ExecutionRe
 }
 
 /** Checks whether the adapter ID can be sent in terminal inference usage. */
-export function isKnownRuntimeId(id: string): id is RuntimeId {
-  return RuntimeIdSchema.safeParse(id).success;
+export function isKnownBrainId(id: string): id is BrainId {
+  return BrainIdSchema.safeParse(id).success;
 }
 
-/** Preserve a runtime/device number only when the terminal wire contract can represent it exactly. */
+/** Preserve a brain/device number only when the terminal wire contract can represent it exactly. */
 export function terminalUsageNumber(value: number | undefined, maximum: number): number | undefined {
   return value !== undefined && Number.isSafeInteger(value) && value >= 0 && value <= maximum
     ? value
@@ -417,21 +417,21 @@ export function terminalUsageNumber(value: number | undefined, maximum: number):
 
 /**
  * Default auto-select priority order — claude, then codex, then agy, then pi
- * LAST. Product decision: pi is this SDK's FALLBACK runtime (tried only once
+ * LAST. Product decision: pi is this SDK's FALLBACK brain (tried only once
  * nothing better is available/capable), not the default it silently was before
- * this change, when the adapters' construction order (`DEFAULT_RUNTIME_IDS`)
+ * this change, when the adapters' construction order (`DEFAULT_BRAIN_IDS`)
  * doubled as the selection order. Overridable per-daemon via
- * `DaemonConfig.runtimePreference` / `TaskRunnerDeps.runtimePreference`; this
+ * `DaemonConfig.brainPreference` / `TaskRunnerDeps.brainPreference`; this
  * is only the fallback when that's left unset.
  */
-export const DEFAULT_RUNTIME_PREFERENCE: readonly RuntimeId[] = ['claude', 'codex', 'agy', 'pi'];
+export const DEFAULT_BRAIN_PREFERENCE: readonly BrainId[] = ['claude', 'codex', 'agy', 'pi'];
 
 /**
  * Reorders `candidates` by `preference` (lower index tried first), appending
  * every candidate whose id isn't named in `preference` at all — e.g. a
- * product-supplied adapter for a runtime id outside the frozen
- * `RuntimeIdSchema` enum (`RuntimeAdapter.descriptor.id` is deliberately a plain
- * `string`, wider than `RuntimeId` — see `types.ts`'s own doc comment) —
+ * product-supplied adapter for a brain id outside the frozen
+ * `BrainIdSchema` enum (`BrainAdapter.descriptor.id` is deliberately a plain
+ * `string`, wider than `BrainId` — see `types.ts`'s own doc comment) —
  * after every ranked one, in their original relative order. Safe because
  * `Array.prototype.sort` has been a stable sort since ES2019: two candidates
  * that tie on rank (both unranked, or the same explicit rank) never get
@@ -439,28 +439,28 @@ export const DEFAULT_RUNTIME_PREFERENCE: readonly RuntimeId[] = ['claude', 'code
  * present in `deps.adapters` is never silently dropped from auto-select just
  * because `preference` doesn't happen to mention its id.
  */
-export function orderByPreference(candidates: readonly RuntimeAdapter[], preference: readonly string[]): RuntimeAdapter[] {
+export function orderByPreference(candidates: readonly BrainAdapter[], preference: readonly string[]): BrainAdapter[] {
   const rank = new Map(preference.map((id, index) => [id, index]));
   return [...candidates].sort((a, b) => (rank.get(a.descriptor.id) ?? preference.length) - (rank.get(b.descriptor.id) ?? preference.length));
 }
 
-export type RuntimeRequirements = { readonly mcpToolsets: boolean; readonly skills: boolean; readonly resume: boolean; readonly preparedInput: boolean };
+export type BrainRequirements = { readonly mcpToolsets: boolean; readonly skills: boolean; readonly resume: boolean; readonly preparedInput: boolean };
 
-export const requirementPhrases: Record<keyof RuntimeRequirements, string> = {
+export const requirementPhrases: Record<keyof BrainRequirements, string> = {
   mcpToolsets: 'project required MCP toolsets',
   skills: 'project required skills',
   resume: 'resume a session',
   preparedInput: 'run a prepared input',
 };
 
-export function unmetRequirements(descriptor: RuntimeAdapterDescriptor, requirements: RuntimeRequirements): (keyof RuntimeRequirements)[] {
-  const supported: RuntimeRequirements = {
+export function unmetRequirements(descriptor: BrainAdapterDescriptor, requirements: BrainRequirements): (keyof BrainRequirements)[] {
+  const supported: BrainRequirements = {
     mcpToolsets: descriptor.capabilities.mcpToolsets === true,
     skills: descriptor.capabilities.skills === true,
     resume: descriptor.capabilities.resume === true,
     preparedInput: descriptor.capabilities.preparedLane === true,
   };
-  return (Object.keys(requirementPhrases) as (keyof RuntimeRequirements)[]).filter((key) => requirements[key] && !supported[key]);
+  return (Object.keys(requirementPhrases) as (keyof BrainRequirements)[]).filter((key) => requirements[key] && !supported[key]);
 }
 
 function mapHarnessSelection(selection: WireHarnessSelection): HarnessSelection {
@@ -508,12 +508,12 @@ function mapExecutionTarget(target: WireExecutionTarget): ExecutionTarget {
 }
 
 /**
- * The single device-layer mapping from a wire offer payload onto the runtime
- * contract's `RuntimeTaskInput`. Wire-only offer fields (egress, skills,
+ * The single device-layer mapping from a wire offer payload onto the brain
+ * contract's `BrainTaskInput`. Wire-only offer fields (egress, skills,
  * toolsets, preparation, sealing, wire image refs) never cross into the
- * runtime contract.
+ * brain contract.
  */
-export function runtimeTaskInput(payload: AcceptedOfferPayload): RuntimeTaskInput {
+export function brainTaskInput(payload: AcceptedOfferPayload): BrainTaskInput {
   const { target, limits, instruction, session } = payload;
   const { effort, serviceTier, serviceTierFallback, selection } = target.lane === 'harness' ? target : {};
   const modelId = selection?.mode === 'adapter-model' || selection?.mode === 'byok' ? selection.modelId : undefined;
@@ -530,7 +530,7 @@ export function runtimeTaskInput(payload: AcceptedOfferPayload): RuntimeTaskInpu
     ...(serviceTier === undefined ? {} : { serviceTier }),
     ...(serviceTierFallback === undefined ? {} : { serviceTierFallback }),
     ...(modelId === undefined ? {} : { modelId }),
-  } as RuntimeTaskInput;
+  } as BrainTaskInput;
 }
 
 /**
@@ -549,7 +549,7 @@ export function offeredPreparation(payload: AcceptedOfferPayload): InputPreparat
  * prepared run that resolved a separate instruction would have two answers to
  * what it is about to send.
  */
-export function offeredInstruction(payload: AcceptedOfferPayload): RuntimeTaskInput['instruction'] | undefined {
+export function offeredInstruction(payload: AcceptedOfferPayload): BrainTaskInput['instruction'] | undefined {
   return payload.instruction;
 }
 
@@ -647,7 +647,7 @@ export type OpenArtifactResult = { ok: true; handle: FileHandle } | { ok: false;
  * reopened that path via `fs.readFile(path)`. That's a classic
  * check-then-use race: between the realpath check and the later open, the
  * final path component can be swapped for a symlink pointing outside the
- * workspace (a compromised/buggy runtime, or something written by the very
+ * workspace (a compromised/buggy brain, or something written by the very
  * agent turn that reported this artifact name), and the reopen would
  * silently follow it. Confirmed pre-fix: swapping the artifact's final
  * component for a symlink to `/etc/hosts` after the containment check

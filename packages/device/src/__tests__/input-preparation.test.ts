@@ -12,19 +12,19 @@ import {
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationAccountingPolicyRefV1,
   type InputPreparationRequestV1,
   canonicalInputPreparationJson,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import {
   type InputPreparationCounterRequestV1,
   InputPreparationPolicyError,
-} from '../../../runtime/src/input-preparation.js';
-import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
+} from '../../../brain/src/input-preparation.js';
+import { inputPreparationBrainIdentityString } from '@byok-sdk/brain/internal';
 import {
   createInputPreparationService,
   InputPreparationRequestError,
@@ -35,18 +35,18 @@ import {
   type CompilePreparedInputRequest,
   type CompiledPreparedInput,
   type InputPreparationCompiler,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   InputPreparationCompileError,
-  InputPreparationRuntimeIdentityError,
+  InputPreparationBrainIdentityError,
   PREPARED_PROMPT_COMMAND_ID,
   SUPPORTED_PREPARED_COMPILER_VERSION,
   buildPreparedPromptCommand,
   preparedRequestContentIsTextOnly,
-} from '@byok-sdk/runtime/internal';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
+} from '@byok-sdk/brain/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '@byok-sdk/worker/internal';
 import { verifyCompiledPreparedInput } from '../../../worker/src/adapters/pi/input-preparation.js';
-import { RPC_MAX_FRAME_BYTES, rpcFrameByteLength } from '@byok-sdk/runtime/internal';
+import { RPC_MAX_FRAME_BYTES, rpcFrameByteLength } from '@byok-sdk/brain/internal';
 
 /**
  * B-P2 §10.5 for the orchestration layer: auth/isolation, purity of the
@@ -133,8 +133,8 @@ interface StubCompiler extends InputPreparationCompiler {
 }
 
 /** The exact identity string the service binds, so a Host ruling can name it. */
-function runtimeIdentityOf(compiler: InputPreparationCompiler): string {
-  return inputPreparationRuntimeIdentityString(compiler.runtime);
+function brainIdentityOf(compiler: InputPreparationCompiler): string {
+  return inputPreparationBrainIdentityString(compiler.brain);
 }
 
 function sha256Hex(text: string): string {
@@ -157,7 +157,7 @@ function accountingPolicyRef(
 ): InputPreparationAccountingPolicyRefV1 {
   return {
     revision: 'accounting-rev-1',
-    ruledRuntime: '@byok-sdk/pi-coding-agent@0.85.1005+d981de1229ef899957bbe968bc8dcda02a21f477.1',
+    ruledBrain: '@byok-sdk/pi-coding-agent@0.85.1005+d981de1229ef899957bbe968bc8dcda02a21f477.1',
     ruledTarget: { endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.6' },
     ruledResidualKeys: ['max_tokens'],
     ...overrides,
@@ -176,7 +176,7 @@ function stubCompiler(
   const calls: CompilePreparedInputRequest[] = [];
   return {
     calls,
-    runtime: {
+    brain: {
       packageName: '@byok-sdk/pi-coding-agent',
       packageVersion: '0.85.1001',
       tarballIntegrity: 'sha512-test', provenanceDigest: 'a'.repeat(64), closureDigest: 'b'.repeat(64),
@@ -185,7 +185,7 @@ function stubCompiler(
       requestFormat: 'pi.openai-completions.prepared',
       // The contract this build prepares against, unless a test states another
       // one on purpose — a fixture that pinned a literal would quietly make
-      // every receipt in this file carry `runtime_contract_superseded`.
+      // every receipt in this file carry `brain_contract_superseded`.
       compilerVersion: options.compilerVersion ?? SUPPORTED_PREPARED_COMPILER_VERSION,
     },
     async compile(compileRequest: CompilePreparedInputRequest): Promise<CompiledPreparedInput> {
@@ -233,19 +233,19 @@ function stubCompiler(
  * imitation of one — and no product seam had to be added to reach it.
  */
 function tamperedProjectionDigestCompiler(): InputPreparationCompiler {
-  const runtime = stubCompiler().runtime;
+  const brain = stubCompiler().brain;
   const counterProjection = '{"model":"glm-4.6","messages":[],"max_tokens":4096}';
   return {
-    runtime,
+    brain,
     async compile(): Promise<CompiledPreparedInput> {
       return verifyCompiledPreparedInput(
         {
-          format: runtime.envelopeFormat,
+          format: brain.envelopeFormat,
           version: 4,
           transcript: { systemPrompt: 'Host fixture', messages: [], tools: [] },
           providerRequest: {
-            format: runtime.requestFormat,
-            compilerVersion: runtime.compilerVersion,
+            format: brain.requestFormat,
+            compilerVersion: brain.compilerVersion,
             body: '{"model":"glm-4.6","messages":[],"max_tokens":4096}',
             counterProjection,
             // The digest of DIFFERENT bytes than the ones it travels with.
@@ -256,7 +256,7 @@ function tamperedProjectionDigestCompiler(): InputPreparationCompiler {
           toolManifest: { order: [], executors: [], digest: 'c'.repeat(64) },
           digest: 'b'.repeat(64),
         } as never,
-        runtime,
+        brain,
       );
     },
   };
@@ -435,17 +435,17 @@ describe('B-P2 service: auth and isolation', () => {
 });
 
 describe('B-P2 service: binding authority', () => {
-  it('derives runtime, policy and scope binding from trusted facts, never from caller text', async () => {
+  it('derives brain, policy and scope binding from trusted facts, never from caller text', async () => {
     const compiler = stubCompiler();
     const service = await makeService({ compiler });
     const receipt = await service.prepare(request());
 
-    expect(receipt.binding.runtime).toEqual(compiler.runtime);
+    expect(receipt.binding.brain).toEqual(compiler.brain);
     expect(receipt.binding.policyRevision).toBe(LIMITS.revision);
     expect(receipt.binding.scopeId).toBe('scope:device-1');
     expect(receipt.binding.target).toEqual({ endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.6' });
     // The identity handed to the compiler is built here, not echoed from the request.
-    expect(compiler.calls[0]?.binding.runtimeIdentity).toBe(
+    expect(compiler.calls[0]?.binding.brainIdentity).toBe(
       `@byok-sdk/pi-coding-agent@0.85.1001+${'b'.repeat(64)}.compiler-4`,
     );
     expect(compiler.calls[0]?.binding.policyIdentity).toBe(LIMITS.revision);
@@ -505,7 +505,7 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
     const compiler = stubCompiler();
     const service = await makeService({ compiler });
     const receipt = await service.prepare(
-      request({ accountingPolicyRef: accountingPolicyRef({ ruledRuntime: runtimeIdentityOf(compiler) }) }),
+      request({ accountingPolicyRef: accountingPolicyRef({ ruledBrain: brainIdentityOf(compiler) }) }),
     );
 
     expect(receipt.readinessReasons).not.toContain('projection_unknown');
@@ -518,8 +518,8 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
     expect(receipt.readinessReasons).toContain('counter_authority_not_production');
   });
 
-  it('carries runtime_contract_superseded for a record prepared under another compiler contract', async () => {
-    // The ONE path that produces it. `binding.runtime.compilerVersion` is read
+  it('carries brain_contract_superseded for a record prepared under another compiler contract', async () => {
+    // The ONE path that produces it. `binding.brain.compilerVersion` is read
     // off the verified install at preparation time and frozen onto the record,
     // and readiness compares it against the single contract this build
     // prepares and consumes against. A record that disagrees is not re-read
@@ -528,10 +528,10 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
     const compiler = stubCompiler({ compilerVersion: SUPPORTED_PREPARED_COMPILER_VERSION - 1 });
     const service = await makeService({ compiler });
     const receipt = await service.prepare(
-      request({ accountingPolicyRef: accountingPolicyRef({ ruledRuntime: runtimeIdentityOf(compiler) }) }),
+      request({ accountingPolicyRef: accountingPolicyRef({ ruledBrain: brainIdentityOf(compiler) }) }),
     );
 
-    expect(receipt.readinessReasons).toContain('runtime_contract_superseded');
+    expect(receipt.readinessReasons).toContain('brain_contract_superseded');
     expect(receipt.ready).toBe(false);
     // It is the CONTRACT that is superseded, not the evidence: nothing about
     // the artifact, the ruling or the count is re-judged because of it.
@@ -539,22 +539,22 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
     expect(receipt.readinessReasons).not.toContain('residual_not_ruled');
   });
 
-  it('carries no runtime_contract_superseded for a record prepared under this build\'s contract', async () => {
+  it('carries no brain_contract_superseded for a record prepared under this build\'s contract', async () => {
     const compiler = stubCompiler();
     const service = await makeService({ compiler });
     const receipt = await service.prepare(
-      request({ accountingPolicyRef: accountingPolicyRef({ ruledRuntime: runtimeIdentityOf(compiler) }) }),
+      request({ accountingPolicyRef: accountingPolicyRef({ ruledBrain: brainIdentityOf(compiler) }) }),
     );
 
-    expect(receipt.binding.runtime.compilerVersion).toBe(SUPPORTED_PREPARED_COMPILER_VERSION);
-    expect(receipt.readinessReasons).not.toContain('runtime_contract_superseded');
+    expect(receipt.binding.brain.compilerVersion).toBe(SUPPORTED_PREPARED_COMPILER_VERSION);
+    expect(receipt.readinessReasons).not.toContain('brain_contract_superseded');
   });
 
   it('carries projection_unknown when the native compiler claims nothing about P(D)', async () => {
     const compiler = stubCompiler({ projectionKind: 'unknown', residual: [] });
     const service = await makeService({ compiler });
     const receipt = await service.prepare(
-      request({ accountingPolicyRef: accountingPolicyRef({ ruledRuntime: runtimeIdentityOf(compiler) }) }),
+      request({ accountingPolicyRef: accountingPolicyRef({ ruledBrain: brainIdentityOf(compiler) }) }),
     );
 
     expect(receipt.artifact?.projection.kind).toBe('unknown');
@@ -567,7 +567,7 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
     const receipt = await service.prepare(
       request({
         accountingPolicyRef: accountingPolicyRef({
-          ruledRuntime: runtimeIdentityOf(compiler),
+          ruledBrain: brainIdentityOf(compiler),
           ruledResidualKeys: ['temperature'],
         }),
       }),
@@ -580,27 +580,27 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
   // Each row differs from an applicable ruling (see the residual-keys test above) in exactly one
   // field, so every comparison in the applicability check is exercised on its own.
   it.each([
-    ['a runtime the ruling was not made for', () => accountingPolicyRef({ ruledRuntime: 'some-other-runtime@1+abc.1' })],
+    ['a brain the ruling was not made for', () => accountingPolicyRef({ ruledBrain: 'some-other-brain@1+abc.1' })],
     [
       'an endpoint the ruling was not made for',
-      (runtime: string) => accountingPolicyRef({
-        ruledRuntime: runtime, ruledTarget: { endpoint: 'https://elsewhere.example', modelId: 'glm-4.6' },
+      (brain: string) => accountingPolicyRef({
+        ruledBrain: brain, ruledTarget: { endpoint: 'https://elsewhere.example', modelId: 'glm-4.6' },
       }),
     ],
     [
       'a model the ruling was not made for at the same endpoint',
-      (runtime: string) => accountingPolicyRef({
-        ruledRuntime: runtime, ruledTarget: { endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.5' },
+      (brain: string) => accountingPolicyRef({
+        ruledBrain: brain, ruledTarget: { endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.5' },
       }),
     ],
   ])('carries accounting_policy_inapplicable for %s', async (_label, build) => {
     const compiler = stubCompiler();
     const service = await makeService({ compiler });
-    const receipt = await service.prepare(request({ accountingPolicyRef: build(runtimeIdentityOf(compiler)) }));
+    const receipt = await service.prepare(request({ accountingPolicyRef: build(brainIdentityOf(compiler)) }));
 
     expect(receipt.readinessReasons).toContain('accounting_policy_inapplicable');
     // Applicability is decided before the key subset: a ruling about another
-    // runtime says nothing about these keys, so claiming they are unruled
+    // brain says nothing about these keys, so claiming they are unruled
     // would be a second, invented verdict.
     expect(receipt.readinessReasons).not.toContain('residual_not_ruled');
   });
@@ -672,7 +672,7 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
       },
     } });
     const pending = service.prepare(request({
-      accountingPolicyRef: accountingPolicyRef({ ruledRuntime: runtimeIdentityOf(compiler) }),
+      accountingPolicyRef: accountingPolicyRef({ ruledBrain: brainIdentityOf(compiler) }),
     }));
     try {
       await entered.promise;
@@ -693,7 +693,7 @@ describe('B-P2 service: readiness never reaches ready offline', () => {
     const compiler = stubCompiler();
     const service = await makeService({ compiler, counter: 'none', now: () => clock });
     const prepared = await service.prepare(request({
-      accountingPolicyRef: accountingPolicyRef({ ruledRuntime: runtimeIdentityOf(compiler) }),
+      accountingPolicyRef: accountingPolicyRef({ ruledBrain: brainIdentityOf(compiler) }),
     }));
     expect(prepared.ready).toBe(true);
     const record = service.store.list()[0]!;
@@ -751,7 +751,7 @@ describe('bounded admission: the counter is optional and byte evidence is the bo
     });
     const prepare = (requestId: string) => service.prepare(request({
       requestId,
-      accountingPolicyRef: accountingPolicyRef({ ruledRuntime: runtimeIdentityOf(compiler) }),
+      accountingPolicyRef: accountingPolicyRef({ ruledBrain: brainIdentityOf(compiler) }),
     }));
     return { service, prepare };
   }
@@ -1167,13 +1167,13 @@ describe('B-P2 service: byte, call and in-flight policy', () => {
  *
  * The padding is derived through the product builder itself, never from a
  * hardcoded overhead: the frame under test is the frame the service builds,
- * and `RPC_MAX_FRAME_BYTES` is read off the runtime rather than restated here,
+ * and `RPC_MAX_FRAME_BYTES` is read off the brain rather than restated here,
  * so a fork that moves the cap moves this test with it.
  */
 function frameSizedCompiler(targetFrameBytes: number): InputPreparationCompiler {
   const base = stubCompiler();
   return {
-    runtime: base.runtime,
+    brain: base.brain,
     async compile(compileRequest: CompilePreparedInputRequest): Promise<CompiledPreparedInput> {
       const compiled = await base.compile(compileRequest);
       const expected = {
@@ -1192,10 +1192,10 @@ function frameSizedCompiler(targetFrameBytes: number): InputPreparationCompiler 
   };
 }
 
-describe('B-P2 service: the runtime frame bound is decided before the operator byte policy', () => {
-  it('admits an envelope whose prepared frame measures exactly the runtime cap', async () => {
+describe('B-P2 service: the brain frame bound is decided before the operator byte policy', () => {
+  it('admits an envelope whose prepared frame measures exactly the brain cap', async () => {
     // Everything the OPERATOR bounds is opened wide on purpose: what is under
-    // test is the RUNTIME's bound, and a retention refusal here would answer a
+    // test is the BRAIN's bound, and a retention refusal here would answer a
     // different question.
     const limits = validateInputPreparationLimits({
       ...LIMITS,
@@ -1248,8 +1248,8 @@ describe('B-P2 service: the runtime frame bound is decided before the operator b
     );
   });
 
-  it('decides the runtime bound BEFORE the per-artifact retention bound', async () => {
-    // Both bounds are violated by this preparation. The runtime's is the one
+  it('decides the brain bound BEFORE the per-artifact retention bound', async () => {
+    // Both bounds are violated by this preparation. The brain's is the one
     // that must answer: an artifact that can never be delivered is not an
     // artifact the operator's retention policy has an opinion about yet.
     const limits = validateInputPreparationLimits({
@@ -1507,17 +1507,17 @@ describe('PR187 review regressions', () => {
     }
   });
 
-  it('maps typed runtime failure and keeps the reserved request spent', async () => {
+  it('maps typed brain failure and keeps the reserved request spent', async () => {
     const counter = fixtureCounter();
     let calls = 0;
     const service = await makeService({ counter, compiler: { ...stubCompiler(), async compile() {
       calls += 1;
-      throw new InputPreparationRuntimeIdentityError('installed closure changed');
+      throw new InputPreparationBrainIdentityError('installed closure changed');
     } } });
-    expect(await codeOf(service.prepare(request()))).toBe('runtime_identity_unavailable');
+    expect(await codeOf(service.prepare(request()))).toBe('brain_identity_unavailable');
     const receipt = await service.prepare(request());
     expect(receipt.state).toBe('failed');
-    expect(receipt.detail).toBe('runtime_identity_unavailable');
+    expect(receipt.detail).toBe('brain_identity_unavailable');
     expect(calls).toBe(1);
     expect(counter.calls).toEqual([]);
   });
@@ -1626,11 +1626,11 @@ describe('PR187 shutdown admission race', () => {
 // K7: the production assembler/compiler must bind the model-visible schema,
 // not a test-side reconstruction of its manifest digest.
 it('K7 binds a single submit_result schema in the real compiled request and durable preparation', async () => {
-  const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+  const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
   const service = createInputPreparationService({
     storeDir: await tmpStoreDir(), limits: LIMITS, authorityResolver: ALWAYS_AUTHORIZED,
     compiler, toolSurface: createPreparedToolSurfaceAssembler({
-      toolsetRegistry: new McpToolsetRegistry({}), runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }),
+      toolsetRegistry: new McpToolsetRegistry({}), brainEnv: async () => ({ PATH: process.env.PATH ?? '' }),
     }),
   });
   await service.open(); cleanups.push(() => service.stop());

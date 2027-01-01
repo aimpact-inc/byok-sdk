@@ -5,7 +5,7 @@ import type { AcpRecord, AcpPermissionRequest, AcpPermissionResponse, RawAcpSess
 import type { spawnOwnedLineProcess } from '@byok-sdk/platform/internal';
 import type { SpawnAcpTerminal } from '../../runtime/acp-terminal-host.js';
 import { createJsonlLineDecoder } from '@byok-sdk/platform/internal';
-import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
+import { oarStartClassifier, brainStartFailure } from '../runtime-start-failure.js';
 import { objectRecord as record } from '../shared-rules.js';
 
 type Profile = 'grok' | 'antigravity';
@@ -49,7 +49,7 @@ export async function openCommandPipe(
         if (receive) return receive(line);
         const frame = record(JSON.parse(line));
         if (frame?.nonce !== nonce || !Array.isArray(frame.args) || !frame.args.every(arg => typeof arg === 'string')) {
-          throw new Error('Invalid runtime transport handshake');
+          throw new Error('Invalid brain transport handshake');
         }
         receive = accept(socket, frame.args);
         if (!receive) decoder.stop();
@@ -81,29 +81,29 @@ export class NpmAcpTransport {
     halted?: Error;
   }) {
     const npm = this.npm = await npmAcp();
-    const runtime = npm[this.profile];
+    const brain = npm[this.profile];
     this.endpoint = await openCommandPipe((socket, args) => {
       const child = host.spawnAgent(args);
       const fail = (error: unknown) => { socket.destroy(); if (!this.closed) host.failed(error); };
       this.attach(npm.acpClientRequests, child, socket, host, fail);
       return line => this.send(child, line, host, fail);
     }, error => { if (!this.closed) host.failed(error); });
-    const raw = await runtime.openSession({
+    const raw = await brain.openSession({
       pipe: this.endpoint.pipe, nonce: this.endpoint.nonce,
       geminiHome: this.profile === 'antigravity' ? host.env.GEMINI_HOME : undefined,
     }, { cwd: host.cwd, ...options });
     session.bind(raw);
     session.ready(raw.id);
-    runtime.observe(raw, record => session.record(record), () => session.exited(this.profile + ' ACP transport exited'));
+    brain.observe(raw, record => session.record(record), () => session.exited(this.profile + ' ACP transport exited'));
     if (session.halted) throw session.halted;
   }
 
   startFailure(error: unknown, exitedOnItsOwn: boolean) {
-    return runtimeStartFailure(error, {
+    return brainStartFailure(error, {
       classify: this.refusedEffort
         ? () => ({ retry: 'non-retryable', failure: { class: 'invalid_request' } })
         : this.npm && oarStartClassifier(this.npm.errors),
-      exitedOnItsOwn, runtime: this.profile === 'grok' ? 'grok' : 'agy',
+      exitedOnItsOwn, brain: this.profile === 'grok' ? 'grok' : 'agy',
     });
   }
 

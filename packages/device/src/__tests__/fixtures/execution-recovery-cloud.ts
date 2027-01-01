@@ -82,8 +82,8 @@ const httpServer = serve({
     if (faultCandidate !== undefined) {
       const messages = (faultCandidate as { messages?: Array<{ type: string; payload: unknown }> }).messages ?? [];
       const publishAt = messages.findIndex((message) => message.type === 'agent.message.publish');
-      // The runtime starts only after the claim's answer (#2294), so task.started
-      // can leave before the runtime publishes. Refusing a request that carries
+      // The brain starts only after the claim's answer (#2294), so task.started
+      // can leave before the brain publishes. Refusing a request that carries
       // task.started without the publish keeps both queued until they leave together.
       if (publishAt < 0 && messages.some((message) => message.type === 'task.started') && existsSync(`${config.dbPath}.started-gate`)) {
         return new Response('message admission unavailable', { status: 503 });

@@ -29,9 +29,9 @@ const descendants: number[] = [];
 let sequence = 0;
 beforeAll(() => {
   const driver = join(root, 'build.ts');
-  const source = `import {existsSync,writeFileSync} from 'node:fs'; import {runPiSessionRuntime} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-session-runtime.ts'))};
+  const source = `import {existsSync,writeFileSync} from 'node:fs'; import {runPiSessionBrain} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-session-runtime.ts'))};
     const config=JSON.parse(process.argv[2]);
-    runPiSessionRuntime({...config,initialModel:'on-prompt',label:'retention-test',noTools:'all',
+    runPiSessionBrain({...config,initialModel:'on-prompt',label:'retention-test',noTools:'all',
       resourceLoaderOptions:{noExtensions:true,noSkills:true,noContextFiles:true,noPromptTemplates:true,noThemes:true,
         extensionFactories:config.testMarker||config.testTarget?[{name:'retention-test',factory:pi=>{pi.registerCommand('retention-rewrite',{
           handler:async(_args,ctx)=>{
@@ -181,17 +181,17 @@ function start(config: { cwd: string; sessionDir: string; session?: string; test
 }
 
 it('holds the actual fresh session file before RPC input and releases old writers on new/switch', async () => {
-  const f = fixture(), runtime = start(f);
-  const first = await runtime.send('get_state');
+  const f = fixture(), brain = start(f);
+  const first = await brain.send('get_state');
   expect(first.success).toBe(true);
   const file = first.data.sessionFile as string;
   await expectWriterBusy(file);
   const discovery = await acquirePiSessionDiscovery(f.sessionDir); await discovery.release();
-  const secondRuntime = start(f), parallel = await secondRuntime.send('get_state');
+  const secondBrain = start(f), parallel = await secondBrain.send('get_state');
   expect(parallel.data.sessionFile).not.toBe(file);
   await expectWriterBusy(parallel.data.sessionFile);
-  expect((await runtime.send('new_session')).success).toBe(true);
-  const next = await runtime.send('get_state');
+  expect((await brain.send('new_session')).success).toBe(true);
+  const next = await brain.send('get_state');
   expect(next.data.sessionId).not.toBe(first.data.sessionId);
   const retired = await acquirePiSessionWriter(file); await retired.release();
   await expectWriterBusy(next.data.sessionFile);
@@ -199,42 +199,42 @@ it('holds the actual fresh session file before RPC input and releases old writer
   // an empty file. Its writer still owns the actual file that sweep would unlink.
   const mismatch = join(f.sessionDir, '2026-09-01T00-00-00-000Z_filename-id.jsonl');
   writeFileSync(mismatch, `${JSON.stringify({type:'session',version:3,id:'header-id',timestamp:'2026-09-01T00:00:00.000Z',cwd:f.cwd})}\n`);
-  expect((await runtime.send('switch_session', { sessionPath: mismatch })).success).toBe(true);
-  expect((await runtime.send('get_state')).data.sessionId).toBe('header-id');
+  expect((await brain.send('switch_session', { sessionPath: mismatch })).success).toBe(true);
+  expect((await brain.send('get_state')).data.sessionId).toBe('header-id');
   await expectWriterBusy(mismatch);
   const previous = await acquirePiSessionWriter(next.data.sessionFile); await previous.release();
   for (const sessionPath of [relative(f.cwd, mismatch), pathToFileURL(mismatch).href, `${f.sessionDir}/../sessions/${mismatch.split('/').pop()}`]) {
-    expect((await runtime.send('switch_session', {sessionPath})).success).toBe(true);
-    expect((await runtime.send('get_state')).data.sessionId).toBe('header-id');
+    expect((await brain.send('switch_session', {sessionPath})).success).toBe(true);
+    expect((await brain.send('get_state')).data.sessionId).toBe('header-id');
   }
   const home = join(f.cwd, 'home'); mkdirSync(home, {recursive:true});
   const tilde = join(home, 'tilde-session.jsonl');
   writeFileSync(tilde, `${JSON.stringify({type:'session',version:3,id:'tilde',timestamp:'2026-09-01T00:00:00.000Z',cwd:f.cwd})}\n`);
-  expect((await runtime.send('switch_session', {sessionPath:'~/tilde-session.jsonl'})).success).toBe(true);
+  expect((await brain.send('switch_session', {sessionPath:'~/tilde-session.jsonl'})).success).toBe(true);
   await expectWriterBusy(tilde);
   const empty = join(f.sessionDir, '2026-09-01T00-00-00-000Z_empty.jsonl');
   writeFileSync(empty, '');
-  expect((await runtime.send('switch_session', {sessionPath:empty})).success).toBe(true);
-  const emptyState = await runtime.send('get_state');
+  expect((await brain.send('switch_session', {sessionPath:empty})).success).toBe(true);
+  const emptyState = await brain.send('get_state');
   expect(emptyState.data.sessionId).not.toBe('empty');
   expect(emptyState.data.sessionFile).toBe(empty);
   await expectWriterBusy(empty);
   const retiredMismatch = await acquirePiSessionWriter(mismatch); await retiredMismatch.release();
-  const exited = once(runtime.child, 'exit'); runtime.child.stdin!.end(); await exited;
+  const exited = once(brain.child, 'exit'); brain.child.stdin!.end(); await exited;
   const closed = await acquirePiSessionWriter(empty); await closed.release();
 });
 
 it.skipIf(process.platform === 'win32')('keeps the actual writer gate after its launcher is SIGKILLed', async () => {
-  const f = fixture(), runtime = start(f, true);
-  const state = await runtime.send('get_state');
+  const f = fixture(), brain = start(f, true);
+  const state = await brain.send('get_state');
   expect(state.success).toBe(true);
-  const pid = Number(readFileSync(runtime.pidFile, 'utf8')); descendants.push(pid);
+  const pid = Number(readFileSync(brain.pidFile, 'utf8')); descendants.push(pid);
   const file = state.data.sessionFile as string;
   writeFileSync(file, `${JSON.stringify({type:'session',version:3,id:state.data.sessionId,timestamp:'2020-01-01T00:00:00.000Z',cwd:f.cwd})}\n`);
   utimesSync(file, new Date('2020-01-01'), new Date('2020-01-01'));
   const sweeper = await sweeperFor(f.sessionDir);
-  const exited = once(runtime.child, 'exit'); runtime.child.kill('SIGKILL'); await exited;
-  expect((await runtime.send('get_state')).data.sessionId).toBe(state.data.sessionId);
+  const exited = once(brain.child, 'exit'); brain.child.kill('SIGKILL'); await exited;
+  expect((await brain.send('get_state')).data.sessionId).toBe(state.data.sessionId);
   await expectWriterBusy(state.data.sessionFile);
   await sweeper.runPass('periodic'); expect(existsSync(file)).toBe(true);
   process.kill(pid, 'SIGKILL');
@@ -258,12 +258,12 @@ it('a busy writer refuses startup and releases the discovery barrier', async () 
   writeFileSync(file, `${JSON.stringify({type:'session',version:3,id:'busy',timestamp:'2026-09-01T00:00:00.000Z',cwd:f.cwd})}\n`);
   const lease = await acquirePiSessionWriter(file);
   try {
-    const runtime = start({...f, session:'busy'});
-    await expect(runtime.send('get_state')).rejects.toThrow('mutation gate is already held');
+    const brain = start({...f, session:'busy'});
+    await expect(brain.send('get_state')).rejects.toThrow('mutation gate is already held');
     const discovery = await acquirePiSessionDiscovery(f.sessionDir); await discovery.release();
   } finally { await lease.release(); }
-  const runtime = start({...f, session:'busy'});
-  expect((await runtime.send('get_state')).data.sessionId).toBe('busy');
+  const brain = start({...f, session:'busy'});
+  expect((await brain.send('get_state')).data.sessionId).toBe('busy');
 });
 
 async function sweeperFor(piSessionDir: string): Promise<RetentionSweeper> {
@@ -280,21 +280,21 @@ async function sweeperFor(piSessionDir: string): Promise<RetentionSweeper> {
 it('native resume discovers a header after blank and malformed prefix lines', async () => {
   const f = fixture(), file = join(f.sessionDir, '2026-09-01T00-00-00-000Z_filename-id.jsonl');
   writeFileSync(file, `\nmalformed\n${JSON.stringify({type:'session',version:3,id:'header-id',timestamp:'2026-09-01T00:00:00.000Z',cwd:f.cwd})}\n`);
-  const runtime = start({...f,session:'header-id'});
-  expect((await runtime.send('get_state')).data.sessionId).toBe('header-id');
+  const brain = start({...f,session:'header-id'});
+  expect((await brain.send('get_state')).data.sessionId).toBe('header-id');
   await expectWriterBusy(file);
 });
 
 it('protects mutable setup and allows reentrant withSession replacement', async () => {
   const f = fixture(), marker = join(f.directory,'setup');
-  const runtime = start({...f,testMarker:marker});
-  const original = await runtime.send('get_state');
-  const command = runtime.send('prompt', {message:'/retention-rewrite'});
+  const brain = start({...f,testMarker:marker});
+  const original = await brain.send('get_state');
+  const command = brain.send('prompt', {message:'/retention-rewrite'});
   await vi.waitFor(()=>expect(existsSync(marker)).toBe(true));
   await expectGateBusy(()=>acquirePiSessionRebinding());
   writeFileSync(marker+'.continue','');
   expect((await command).success).toBe(true);
-  const state = await runtime.send('get_state');
+  const state = await brain.send('get_state');
   expect(state.data.sessionFile).toBe(readFileSync(marker+'.nested','utf8'));
   await expectWriterBusy(state.data.sessionFile);
   const initial = await acquirePiSessionWriter(original.data.sessionFile); await initial.release();
@@ -305,9 +305,9 @@ it('protects mutable setup and allows reentrant withSession replacement', async 
 it('retains the actual file when mutable setup changes it and then throws', async () => {
   const f = fixture(), target = join(f.sessionDir,'2020-01-01T00-00-00-000Z_setup-target.jsonl');
   writeFileSync(target, `${JSON.stringify({type:'session',version:3,id:'setup-target',timestamp:'2020-01-01T00:00:00.000Z',cwd:f.cwd})}\n`);
-  const runtime = start({...f,testTarget:target});
-  expect((await runtime.send('get_state')).success).toBe(true);
-  expect((await runtime.send('prompt',{message:'/retention-target throw'})).success).toBe(true);
+  const brain = start({...f,testTarget:target});
+  expect((await brain.send('get_state')).success).toBe(true);
+  expect((await brain.send('prompt',{message:'/retention-target throw'})).success).toBe(true);
   await expectWriterBusy(target);
 });
 
@@ -316,9 +316,9 @@ it('protects a cross-directory setup mutation while it awaits and after it finis
   const target = join(foreign.sessionDir,'2020-01-01T00-00-00-000Z_cross-directory.jsonl');
   writeFileSync(target, `${JSON.stringify({type:'session',version:3,id:'cross-directory',timestamp:'2020-01-01T00:00:00.000Z',cwd:f.cwd})}\n`);
   utimesSync(target,new Date('2020-01-01'),new Date('2020-01-01'));
-  const runtime = start({...f,testMarker:marker,testTarget:target});
-  expect((await runtime.send('get_state')).success).toBe(true);
-  const command = runtime.send('prompt',{message:'/retention-target pause'});
+  const brain = start({...f,testMarker:marker,testTarget:target});
+  expect((await brain.send('get_state')).success).toBe(true);
+  const command = brain.send('prompt',{message:'/retention-target pause'});
   await vi.waitFor(()=>expect(existsSync(marker)).toBe(true));
   const sweeper = await sweeperFor(foreign.sessionDir);
   try {
@@ -329,32 +329,32 @@ it('protects a cross-directory setup mutation while it awaits and after it finis
     expect((await other.send('get_state')).success).toBe(true);
     writeFileSync(marker+'.continue','');
     expect((await command).success).toBe(true);
-    expect((await runtime.send('get_state')).data.sessionFile).toBe(target);
+    expect((await brain.send('get_state')).data.sessionFile).toBe(target);
     await expectWriterBusy(target);
     const barrier = await acquirePiSessionRebinding(); await barrier.release();
     await sweeper.runPass('periodic'); expect(existsSync(target)).toBe(true);
-    const exited = once(runtime.child,'exit'); runtime.child.stdin!.end(); await exited;
+    const exited = once(brain.child,'exit'); brain.child.stdin!.end(); await exited;
     await sweeper.runPass('periodic'); expect(existsSync(target)).toBe(false);
   } finally { await sweeper.stop(); }
 });
 
 it('preserves native stale-context rejection during setup and releases rebinding', async () => {
   const f = fixture(), marker = join(f.directory,'nested-setup');
-  const runtime = start({...f,testMarker:marker});
-  expect((await runtime.send('get_state')).success).toBe(true);
-  expect((await runtime.send('prompt',{message:'/retention-nested-setup'})).success).toBe(true);
-  expect(runtime.frames.filter(frame=>frame.type==='extension_error')).toMatchObject([
+  const brain = start({...f,testMarker:marker});
+  expect((await brain.send('get_state')).success).toBe(true);
+  expect((await brain.send('prompt',{message:'/retention-nested-setup'})).success).toBe(true);
+  expect(brain.frames.filter(frame=>frame.type==='extension_error')).toMatchObject([
     {error:expect.stringContaining('This extension ctx is stale after session replacement')},
   ]);
   expect(existsSync(marker)).toBe(false);
   const barrier = await acquirePiSessionRebinding(); await barrier.release();
-  expect((await runtime.send('new_session')).success).toBe(true);
-  const state = await runtime.send('get_state');
+  expect((await brain.send('new_session')).success).toBe(true);
+  const state = await brain.send('get_state');
   await expectWriterBusy(state.data.sessionFile);
 });
 
 it.skipIf(process.platform === 'win32')('releases the writer gate when an ordinary fixture is torn down', async () => {
-  const runtime = start(fixture()), state = await runtime.send('get_state');
+  const brain = start(fixture()), state = await brain.send('get_state');
   const file = state.data.sessionFile as string;
   await expectWriterBusy(file);
   await cleanupFixtures();

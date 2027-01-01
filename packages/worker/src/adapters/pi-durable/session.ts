@@ -1,16 +1,16 @@
 import { assertDurableShellOwner, disposeDurableShellGroups } from './process-groups.js';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent } from '@byok-sdk/runtime';
-import type { RuntimeOperationInstructionStartInput } from '@byok-sdk/runtime';
+import type { AgentEvent } from '@byok-sdk/brain';
+import type { BrainOperationInstructionStartInput } from '@byok-sdk/brain';
 import type { DriverSession } from '../runtime-session.js';
-import { piLaunchCommand, type PiRuntimeLaunchResources } from '../pi/runtime-launch.js';
+import { piLaunchCommand, type PiBrainLaunchResources } from '../pi/runtime-launch.js';
 import type { PiByokLauncherConfig } from '../pi/pi-adapter.js';
 import { serializePiHostConfig } from '../pi/runtime-host-binding.js';
 import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
 import { PiRpcClient, type SpawnFn } from '../pi/rpc-client.js';
 import { untilStartAborted } from '../pi/start-signal.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { admitReplica, resetReplica } from './replica.js';
 import { DurableRecovery } from './recovery.js';
@@ -18,8 +18,8 @@ import { PI_MODEL_UNAVAILABLE_REASON } from '../pi/events.js';
 
 export interface DurableStart {
   nativeAssetRoot?: string;
-  input: RuntimeOperationInstructionStartInput;
-  runtimeLaunch: PiRuntimeLaunchResources;
+  input: BrainOperationInstructionStartInput;
+  brainLaunch: PiBrainLaunchResources;
   replicaRoot: string;
   launcher: PiByokLauncherConfig;
   launcherArgs: readonly string[];
@@ -27,17 +27,17 @@ export interface DurableStart {
 }
 /**
  * Every start failure is typed. Reasons are fixed SDK text: a worker error can
- * carry runtime output. A worker that ended on its own before its start
- * receipt is `runtime_exited` (#869); any other start failure is `unknown`.
+ * carry brain output. A worker that ended on its own before its start
+ * receipt is `brain_exited` (#869); any other start failure is `unknown`.
  */
-const startFailure = (reason = 'durable runtime start failed', exited = false, cause?: unknown) =>
-  new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason,
-    failure: { class: exited ? 'runtime_exited' : 'unknown' } }, { cause });
+const startFailure = (reason = 'durable brain start failed', exited = false, cause?: unknown) =>
+  new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason,
+    failure: { class: exited ? 'brain_exited' : 'unknown' } }, { cause });
 export async function startDurablePi(options: DurableStart): Promise<DriverSession> {
-  const { input, runtimeLaunch, launcher } = options;
+  const { input, brainLaunch, launcher } = options;
   const context = input.durableContext;
   const manifest = input.manifest;
-  if (!context || !manifest.agentRef || !manifest.lease || runtimeLaunch.credentialSource !== 'keys-profile' || runtimeLaunch.kind !== 'pi-durable'
+  if (!context || !manifest.agentRef || !manifest.lease || brainLaunch.credentialSource !== 'keys-profile' || brainLaunch.kind !== 'pi-durable'
     || manifest.cwd !== manifest.lease.canonicalHome || input.signal?.aborted) throw startFailure('durable requires current Agent lease and credential custody');
   const selection = manifest.selection;
   if (selection?.mode !== 'byok-profile') throw startFailure('durable requires an exact provider profile');
@@ -62,7 +62,7 @@ export async function startDurablePi(options: DurableStart): Promise<DriverSessi
     file = await admitReplica(options.replicaRoot, binding);
   } catch (error) {
     await gate?.close();
-    if (error instanceof RuntimeExecutionFailure) throw error;
+    if (error instanceof BrainExecutionFailure) throw error;
     throw startFailure(undefined, false, error);
   }
   const shellGroups = new Set<number>();
@@ -71,7 +71,7 @@ export async function startDurablePi(options: DurableStart): Promise<DriverSessi
   const recovery = new DurableRecovery(context.lifecycle);
   let rpc: PiRpcClient | undefined;
   let closing = false, completed = false;
-  let failure: RuntimeExecutionFailure | undefined;
+  let failure: BrainExecutionFailure | undefined;
   let projectionDigest: string | undefined;
   const seenUsage = new Set<string>();
   let disposal: Promise<void> | undefined;
@@ -82,10 +82,10 @@ export async function startDurablePi(options: DurableStart): Promise<DriverSessi
   const spawn = async (resume: boolean, signal?: AbortSignal) => {
     exitedBeforeReceipt = false;
     if (closing || !context.lifecycle.ownsLease()) throw new Error('durable lease ended before spawn');
-    const launch = piLaunchCommand(runtimeLaunch, 'pi-durable', serialized.digest, ['--config', configPath],
+    const launch = piLaunchCommand(brainLaunch, 'pi-durable', serialized.digest, ['--config', configPath],
       { command: launcher.command, args: launcher.args ?? [], profileArgs: options.launcherArgs });
     const child = new PiRpcClient({ command: launch.command, args: launch.args,
-      cwd: runtimeLaunch.cwd, env: { ...runtimeLaunch.env }, spawnFn: options.spawnFn, nativeAssetRoot: options.nativeAssetRoot });
+      cwd: brainLaunch.cwd, env: { ...brainLaunch.env }, spawnFn: options.spawnFn, nativeAssetRoot: options.nativeAssetRoot });
     rpc = child;
     let receipt: Awaited<ReturnType<PiRpcClient['send']>>;
     // Read before any disposal: the SDK's own kill also closes the client.
@@ -107,7 +107,7 @@ export async function startDurablePi(options: DurableStart): Promise<DriverSessi
         await resetReplica(file);
       } finally { await gate?.close(); } // a failed teardown never leaves the loopback gate listening
       await input.scratch.release();
-      await runtimeLaunch.release(); queue.end();
+      await brainLaunch.release(); queue.end();
     })();
     disposal = attempt.catch(error => { disposal = undefined; throw error; });
     return disposal;
@@ -183,11 +183,11 @@ export async function startDurablePi(options: DurableStart): Promise<DriverSessi
       } catch (error) {
         if (!closing) {
           recovery.stop();
-          failure = new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable',
+          failure = new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable',
             reason: modelUnavailable ? PI_MODEL_UNAVAILABLE_REASON
-              : interrupted ? 'durable runtime was interrupted during a model request' : 'durable runtime failed or recovery was refused',
+              : interrupted ? 'durable brain was interrupted during a model request' : 'durable brain failed or recovery was refused',
             failure: { class: modelUnavailable ? 'model_unavailable'
-              : interrupted || crashed || exitedBeforeReceipt ? 'runtime_exited' : 'unknown' } }, { cause: error });
+              : interrupted || crashed || exitedBeforeReceipt ? 'brain_exited' : 'unknown' } }, { cause: error });
           queue.push({ type: 'error', message: failure.message }); queue.end();
         }
       }

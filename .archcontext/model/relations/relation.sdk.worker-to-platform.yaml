@@ -5,5 +5,5 @@
   "source": "module.sdk.worker",
   "target": "module.sdk.platform",
   "synchrony": "synchronous",
-  "intent": "Use OS process-group, filesystem, and shell environment primitives in runtime adapters."
+  "intent": "Use OS process-group, filesystem, and shell environment primitives in Brain adapters."
 }

@@ -12,24 +12,24 @@ import {
   buildPiProviderProjection,
   piProjectionProviderId,
 } from '../pi-provider-projection';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import type { ModelProviderProfileInput } from '../../../runtime/src/provider-profile.js';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
+import type { ModelProviderProfileInput } from '../../../brain/src/provider-profile.js';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 
 /**
- * The keys projection loaded by the pinned Pi model runtime from `models.json`,
+ * The keys projection loaded by the pinned Pi model brain from `models.json`,
  * as the launcher writes it, with one real request to a loopback provider.
  * This proves what Pi itself sends for the projected URL and key; the keys
  * suite proves only the projection bytes.
  *
  * The rpc entry's key never enters the environment (#385): the rpc host hands
  * the launcher-delivered key to Pi's in-memory overlay with
- * `setRuntimeApiKey`, exactly as `runPiSessionRuntime` does. The environment
+ * `setRuntimeApiKey`, exactly as `runPiSessionBrain` does. The environment
  * variable is stubbed with a different value so a request that read it would
  * be caught.
  */
 
-const SECRET = 'sk-projection-runtime-0001';
+const SECRET = 'sk-projection-brain-0001';
 const ENV_DECOY = 'sk-projection-env-decoy-0002';
 const dirs: string[] = [];
 const servers: Server[] = [];
@@ -100,29 +100,29 @@ async function provider(reply: (res: ServerResponse) => void): Promise<{ port: n
 }
 
 /** Write the projection where the launcher writes it, then send one prompt through Pi. */
-async function completeThroughPi(input: Partial<ModelProviderProfileInput>, runtimeKey?: string, cacheRetention?: 'long') {
+async function completeThroughPi(input: Partial<ModelProviderProfileInput>, brainKey?: string, cacheRetention?: 'long') {
   const profile = parseModelProviderProfile({
     created_at: '2026-10-09T00:00:00.000Z', updated_at: '2026-10-09T00:00:00.000Z',
     pi_model: { ...PI_MODEL_FIXTURE, reasoning: false, thinkingLevel: 'off' },
     capabilities: [], display_name: 'Probe', enabled: true, kind: 'model', profile_ref: 'probe',
     provider_kind: 'custom', ...input,
   } as ModelProviderProfileInput);
-  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-projection-runtime-')));
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-projection-brain-')));
   dirs.push(dir);
   const modelsPath = path.join(dir, 'models.json');
   await fs.writeFile(modelsPath, `${JSON.stringify(buildPiProviderProjection(profile, 'pi-rpc'))}\n`, { mode: 0o600 });
-  const runtime = await ModelRuntime.create({
+  const brain = await ModelRuntime.create({
     authPath: path.join(dir, 'auth.json'), modelsPath, allowModelNetwork: false, refreshOnCreate: false,
   });
   const providerId = piProjectionProviderId(profile);
-  if (runtimeKey !== undefined) {
-    await runtime.setRuntimeApiKey(providerId, runtimeKey);
-    expect(runtime.getProviderAuthStatus(providerId).source).toBe('runtime');
+  if (brainKey !== undefined) {
+    await brain.setRuntimeApiKey(providerId, brainKey);
+    expect(brain.getProviderAuthStatus(providerId).source).toBe('runtime');
   }
-  expect(runtime.getError()).toBeUndefined();
-  const model = runtime.getModel(providerId, profile.model);
+  expect(brain.getError()).toBeUndefined();
+  const model = brain.getModel(providerId, profile.model);
   if (model === undefined) throw new Error('projected model was not loaded by Pi');
-  return { runtime, model, reply: await runtime.complete(model, { messages: [{ role: 'user', content: 'ping', timestamp: 0 }] }, cacheRetention && { cacheRetention }) };
+  return { brain, model, reply: await brain.complete(model, { messages: [{ role: 'user', content: 'ping', timestamp: 0 }] }, cacheRetention && { cacheRetention }) };
 }
 
 /** Method and path only: Pi's Anthropic client adds a `beta=true` query. */
@@ -131,7 +131,7 @@ const requests = (seen: Seen[]) => seen.map(({ method, url }) => `${method} ${ne
 const text = (message: { content: Array<{ type: string; text?: string }> }) =>
   message.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
 
-describe('keys Pi projection through the pinned Pi model runtime', () => {
+describe('keys Pi projection through the pinned Pi model brain', () => {
   it('sends an Anthropic-dialect profile to the single /v1/messages endpoint the keys client uses', async () => {
     const server = await provider(anthropicReply);
     vi.stubEnv(PI_PROJECTED_KEY_ENV, ENV_DECOY);
@@ -177,13 +177,13 @@ describe('keys Pi projection through the pinned Pi model runtime', () => {
 
   it('replays OpenCode Go reasoning as reasoning_content through the declared provider id', async () => {
     const server = await provider(res => openAiReply(res, true));
-    const { runtime, model, reply } = await completeThroughPi({
+    const { brain, model, reply } = await completeThroughPi({
       adapter: 'openai_compatible', auth_mode: 'bearer', base_url: `http://127.0.0.1:${server.port}/v1`, model: 'local-model',
       pi_model: { ...PI_MODEL_FIXTURE, api: 'openai-completions', providerId: 'opencode-go',
         compat: { requiresReasoningContentOnAssistantMessages: true } },
     }, SECRET);
     expect(reply.stopReason, reply.errorMessage).toBe('stop');
-    const next = await runtime.complete(model, { messages: [
+    const next = await brain.complete(model, { messages: [
       { role: 'user', content: 'ping', timestamp: 0 }, reply, { role: 'user', content: 'again', timestamp: 1 },
     ] }, { sessionId: 'opencode-replay-session' });
     expect(next.stopReason, next.errorMessage).toBe('stop');

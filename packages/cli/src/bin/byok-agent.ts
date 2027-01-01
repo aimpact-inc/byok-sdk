@@ -10,7 +10,7 @@ import { runApproveCommand, runRejectCommand } from './commands/approve-reject.j
 import { readPairInput, runPairCommand } from './commands/pair.js';
 import { runDoctorCommand } from './commands/doctor.js';
 import { runConfigCheckCommand } from './commands/config-check.js';
-import { runRuntimesCommand } from './commands/runtimes.js';
+import { runBrainsCommand } from './commands/runtimes.js';
 import {
   cliServiceDefinition,
   cliServiceInstallation,
@@ -43,7 +43,7 @@ import { runVersionCommand } from './version.js';
  * ## The read model — persisted state, a live probe, and (M4 Phase 2) a live control socket
  *
  * `start` is a long-lived foreground process (or an installed background
- * service running the same command). `status`/`runtimes`/`tasks`/
+ * service running the same command). `status`/`brains`/`tasks`/
  * `toolsets reload`/`tasks --follow`/`unpair`/`approve`/`reject` are all
  * separate, short-lived
  * invocations. As of M4 Phase 2 there IS a local IPC channel between them —
@@ -67,9 +67,9 @@ import { runVersionCommand } from './version.js';
  *   clearly-marked `live-*` section (pid/uptime/transport/active tasks) is
  *   appended; if not, one line says so and the persisted view above stands
  *   on its own, never faked as "live".
- * - `runtimes` is an explicit fresh local probe. `status` reads the daemon's
+ * - `brains` is an explicit fresh local probe. `status` reads the daemon's
  *   cached startup observations over control when online and timestamped audit
- *   observations when offline. It never executes a local runtime probe.
+ *   observations when offline. It never executes a local brain probe.
  *   Online doctor/support bundles also use daemon observations; offline
  *   diagnostics label their explicit probes `local-shell`. Older daemons with
  *   missing observation fields are reported as unknown.
@@ -101,7 +101,7 @@ function usage(exitCode = 1): never {
       '  byok-agent doctor --repair restore-enrollment-metadata --expected-device-id <id> --expected-tenant-id <id> --yes [--json] [--config <path>]',
       '  byok-agent doctor --repair reset-cursor --yes [--json] [--config <path>]   (after a cursor_unreadable halt: replay from 0)',
       '  byok-agent support-bundle --output <path> [--config <path>]',
-      '  byok-agent runtimes [--config <path>]',
+      '  byok-agent brains [--config <path>]',
       '  byok-agent tasks [--follow] [--config <path>]',
       '  byok-agent toolsets reload --config <path>',
       '  byok-agent unpair [--yes] [--force] [--config <path>]',
@@ -235,9 +235,9 @@ async function main(): Promise<void> {
     return runSupportBundleCommand(config, { outputPath });
   }
 
-  if (command === 'runtimes') {
+  if (command === 'brains') {
     const config = loadConfig(configPathFrom(rest));
-    return runRuntimesCommand(config);
+    return runBrainsCommand(config);
   }
 
   if (command === 'tasks') {

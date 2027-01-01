@@ -1,7 +1,7 @@
 /**
  * The custody child's one-shot protocol: the shell (byok-shell) writes one request
  * to its stdin and reads one receipt line from its stdout. Types only, no SDK
- * runtime code.
+ * brain code.
  */
 import type {
   ModelProviderAdapter,
@@ -10,7 +10,7 @@ import type {
   ProviderAuthMode,
   ProviderModelCapability,
   ProviderProfileRef,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type { ImportSource, ImportSources } from '../keys/import-sources.ts';
 
 /** App-local custody IPC configuration payload projected onto `@byok-sdk/device`'s `Providers`. */

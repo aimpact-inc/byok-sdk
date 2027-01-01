@@ -6,7 +6,7 @@ import { MESSAGE_PAYLOAD_SCHEMAS } from '../messages';
 import { AgentInputPreparationPayloadSchema } from '../messages-agent';
 import {
   CONFIGURED_SKILLS_MAX_ITEMS,
-  RuntimeCapabilitiesSchema,
+  BrainCapabilitiesSchema,
   SkillIdSchema,
 } from '../messages-common';
 import {
@@ -182,10 +182,10 @@ describe('requiredSkills on an Agent offer', () => {
     ]);
   });
 
-  it('accepts optional boolean RuntimeCapabilitiesSchema.skills', () => {
-    expect(RuntimeCapabilitiesSchema.parse({})).toEqual({});
-    expect(RuntimeCapabilitiesSchema.parse({ skills: true })).toEqual({ skills: true });
-    expect(RuntimeCapabilitiesSchema.parse({ skills: false })).toEqual({ skills: false });
-    expect(RuntimeCapabilitiesSchema.safeParse({ skills: 'yes' }).success).toBe(false);
+  it('accepts optional boolean BrainCapabilitiesSchema.skills', () => {
+    expect(BrainCapabilitiesSchema.parse({})).toEqual({});
+    expect(BrainCapabilitiesSchema.parse({ skills: true })).toEqual({ skills: true });
+    expect(BrainCapabilitiesSchema.parse({ skills: false })).toEqual({ skills: false });
+    expect(BrainCapabilitiesSchema.safeParse({ skills: 'yes' }).success).toBe(false);
   });
 });

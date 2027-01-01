@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 const VERSION = '2.3.0';
 const SESSION_ID = '01234567-89ab-cdef-0123-456789abcdef';
 export const FAKE_CLI_MODEL = 'fixture/model';
-export const FAKE_CLI_REPLY = 'compiled host runtime reply';
+export const FAKE_CLI_REPLY = 'compiled host brain reply';
 
 /** Resolves `false` for arguments that no CLI gets. */
 export async function runFakeAcpCli(args: readonly string[]): Promise<boolean> {

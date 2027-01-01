@@ -75,7 +75,7 @@ describe('boundFailureReason (#1124)', () => {
       'hf_hub_download raised 404', 'xoxo-love',
       '1362bad39036ae286acbbcf31118ccadbc872a1b', TASK_ID,
       'daemon_interrupted',
-      'runtime adapter contract violation during start',
+      'brain adapter contract violation during start',
       'https://api.example.com/v1/messages returned 503',
     ]) expect(boundFailureReason(text)).toBe(text);
   });

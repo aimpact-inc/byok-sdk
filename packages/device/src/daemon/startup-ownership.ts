@@ -1,11 +1,11 @@
 import type { AbortedStart } from './runtime-start.js';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { isBrainDisposalFailure } from '@byok-sdk/platform/internal';
 
 /** One startup ownership entry retained after a failed disposal attempt (T36). */
 export interface StuckStartupRecord {
   readonly taskId: string;
-  readonly runtimeId: string;
+  readonly brainId: string;
   readonly stage: string;
   readonly reason: string;
   readonly retainedSince: string;
@@ -14,7 +14,7 @@ export interface StuckStartupRecord {
 
 /** Resources owned by startup until synchronous transfer to an active task. */
 export interface StartupOwner {
-  runtimeId: string;
+  brainId: string;
   dispose: () => Promise<void>;
   settle?: () => Promise<void>;
   /** Runs only after `!abortedStart?.running()` and `dispose()` confirm worker stop, before `awaitTerminalCommit`. */
@@ -29,7 +29,7 @@ interface StartupOwnershipDeps {
   awaitTerminalCommit(taskId: string): Promise<void> | undefined;
   onRegistered(taskId: string): void;
   onDisposed(taskId: string): void | Promise<void>;
-  onDisposalFailure(taskId: string, runtimeId: string, failure: RuntimeDisposalFailure): void;
+  onDisposalFailure(taskId: string, brainId: string, failure: BrainDisposalFailure): void;
 }
 
 /** One owner map, one disposal attempt per task, and one retry timer. */
@@ -77,8 +77,8 @@ export class StartupOwnership {
   async disposeAll(): Promise<void> {
     for (const [taskId, owner] of this.owners) {
       await owner.abortedStart?.settled;
-      if (!await this.dispose(taskId)) throw new RuntimeDisposalFailure({
-        stage: 'quiescence', reason: 'startup runtime ownership remains quarantined',
+      if (!await this.dispose(taskId)) throw new BrainDisposalFailure({
+        stage: 'quiescence', reason: 'startup brain ownership remains quarantined',
       });
     }
   }
@@ -99,21 +99,21 @@ export class StartupOwnership {
         disposed = true;
       }
     } catch (caught) {
-      const failure = isRuntimeDisposalFailure(caught) ? caught : new RuntimeDisposalFailure({
-        stage: 'quiescence', reason: 'startup runtime disposal has not been confirmed',
+      const failure = isBrainDisposalFailure(caught) ? caught : new BrainDisposalFailure({
+        stage: 'quiescence', reason: 'startup brain disposal has not been confirmed',
       }, { cause: caught });
       const prior = this.stuck.get(taskId);
       this.stuck.set(taskId, Object.freeze({
         taskId,
-        runtimeId: owner.runtimeId,
+        brainId: owner.brainId,
         stage: failure.stage,
         reason: failure.message,
         retainedSince: prior?.retainedSince ?? new Date().toISOString(),
         retries: (prior?.retries ?? 0) + 1,
       }));
-      this.deps.onDisposalFailure(taskId, owner.runtimeId, failure);
+      this.deps.onDisposalFailure(taskId, owner.brainId, failure);
       console.error(
-        `[byok/client] startup ownership retained for ${taskId}: runtime=${owner.runtimeId} stage=${failure.stage} reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`,
+        `[byok/client] startup ownership retained for ${taskId}: brain=${owner.brainId} stage=${failure.stage} reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`,
       );
     }
     if (!disposed) {

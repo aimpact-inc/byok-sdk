@@ -6,7 +6,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 
 import { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
 import { observeProviderCredentials } from '../../device/src/fixtures/observe-provider-credentials';
-import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../brain/src/fixtures/pi-model-config';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { modelProviderSecretName } from '@byok-sdk/device';
@@ -23,7 +23,7 @@ import {
 } from './pi-provider-launcher-core';
 import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
-import { type ModelProviderProfile, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { type ModelProviderProfile, parseModelProviderProfile } from '@byok-sdk/brain';
 
 async function profilesWith(provider: ModelProviderProfile): Promise<InMemoryProviderProfileStore> {
   const profiles = new InMemoryProviderProfileStore();
@@ -333,7 +333,7 @@ describe('committed Pi spawn boundary', () => {
     expect(() => parsePiProviderLauncherOptions([...base, ...launchFlags(), '--launch-binding', '{}', '--', '--mode', 'rpc'])).toThrow(/unknown launcher argument/);
   });
 
-  it('accepts only the single-file re-entry prefix for the parsed runtime entry in --pi-fixed-args', () => {
+  it('accepts only the single-file re-entry prefix for the parsed brain entry in --pi-fixed-args', () => {
     const base = (entry: string) => ['--pi-bin', '/product/agent', '--runtime-entry', entry, '--profile-db', '/db', '--session-dir', '/sessions', '--provider', 'custom', '--model', 'local-model', ...launchFlags()];
     expect(parsePiProviderLauncherOptions([...base('pi-rpc'), '--', '--mode', 'rpc']).piFixedArgs).toEqual([]);
     expect(parsePiProviderLauncherOptions([...base('pi-rpc'), '--pi-fixed-args', '["__byok_sdk_helper","pi-rpc"]', '--', '--mode', 'rpc']).piFixedArgs)
@@ -434,7 +434,7 @@ describe('committed Pi spawn boundary', () => {
       const child = new ChildProcess(); const send = vi.fn((_frame: unknown) => true); const kill = vi.spyOn(child,'kill').mockReturnValue(true);
       Object.assign(child, { connected: true, send });
       const spawn = vi.fn((..._args: Parameters<NonNullable<PiProviderLaunchDependencies['spawn']>>) => child);
-      const launched = await startPiProvider(profile, { ...f.options, runtimeEntry:'pi-durable', piArgs:['--config',path.join(f.root,'config.json')] },
+      const launched = await startPiProvider(profile, { ...f.options, brainEntry:'pi-durable', piArgs:['--config',path.join(f.root,'config.json')] },
         { ambient:{PI_PROVIDER_API_KEY:'ambient-key',OPENAI_API_KEY:'ambient-key'}, createSecretStore:() => f.store, profiles:f.profiles, spawn });
       const options = spawn.mock.calls[0]![2] as {env:Record<string,string>;stdio:unknown};
       expect(options.env.PI_PROVIDER_API_KEY).toBeUndefined(); expect(JSON.stringify(options.env)).not.toContain(CANARY);
@@ -658,22 +658,22 @@ describe('Windows projection ACL verification', () => {
   }));
 });
 
-describe('the required runtime entry', () => {
+describe('the required brain entry', () => {
   const base = ['--pi-bin', '/opt/pi', '--profile-db', '/db', '--session-dir', '/sessions',
     '--provider', 'custom', '--model', 'local-model', '--validate-only', 'true'];
 
-  it('refuses a client that states no runtime entry', () => {
+  it('refuses a client that states no brain entry', () => {
     expect(() => parsePiProviderLauncherOptions([...base])).toThrow(/--runtime-entry requires a value/);
   });
 
   it.each(['pi-subagent-runner', 'pi-subagent-print', 'rpc', 'prepared', 'PI-RPC', ''])(
-    'refuses the unknown runtime entry %j', (entry) => {
+    'refuses the unknown brain entry %j', (entry) => {
       expect(() => parsePiProviderLauncherOptions([...base, '--runtime-entry', entry])).toThrow();
     },
   );
 
   it.each(['pi-rpc', 'pi-prepared', 'pi-durable'] as const)('carries the declared entry %s', (entry) => {
-    expect(parsePiProviderLauncherOptions([...base, '--runtime-entry', entry]).runtimeEntry).toBe(entry);
+    expect(parsePiProviderLauncherOptions([...base, '--runtime-entry', entry]).brainEntry).toBe(entry);
   });
 
   it('refuses a prepared entry for a profile the prepared lane cannot serve', () => {
@@ -699,7 +699,7 @@ describe('the required runtime entry', () => {
   });
 });
 
-describe('the prepared runtime entry spawn', () => {
+describe('the prepared brain entry spawn', () => {
   it('writes the projection, injects exactly one secret and appends nothing to --config', async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'keys-pi-prepared-')));
     try {

@@ -102,9 +102,9 @@ describe('a thread', () => {
     const thread = await stage.thread('work');
     const failed = await stage.say(thread, 'Write');
     await stage.running(thread);
-    await stage.fail(thread, { class: 'process_failed' }, 'the runtime ended');
+    await stage.fail(thread, { class: 'process_failed' }, 'the brain ended');
     expect(await shown(thread)).toMatchObject({
-      status: 'needs_you', reason: { kind: 'failed', turnId: failed, conclusion: 'failed', failureClass: 'process_failed', reason: 'the runtime ended' },
+      status: 'needs_you', reason: { kind: 'failed', turnId: failed, conclusion: 'failed', failureClass: 'process_failed', reason: 'the brain ended' },
     });
     const declined = await stage.say(thread, 'Again');
     await stage.decline(thread);

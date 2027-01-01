@@ -43,7 +43,7 @@ describe('Agent memory external filesystem helper', () => {
       deviceId: 'helper-device',
       agentRef: binding.resolution.agentRef,
       sessionRef: 'helper-session',
-      runtimeId: 'codex',
+      brainId: 'codex',
       canonicalHome: binding.resolution.canonicalHome,
       leaseId: binding.lease.leaseId,
       homeIdentity: binding.lease.homeIdentity,
@@ -115,7 +115,7 @@ describe('Agent memory external filesystem helper', () => {
     const filesystem = await openAgentMemoryFilesystemHelper({ helperBin: helperBin!, canonicalHome: binding.resolution.canonicalHome, ancestorRoot: binding.resolution.hostStorageRoot, homeIdentity: binding.lease.homeIdentity });
     try {
       await expectAgentMemoryNameRules({
-        taskId: 'names-task', tenantId: 'names-tenant', deviceId: 'names-device', agentRef: binding.resolution.agentRef, sessionRef: 'names-session', runtimeId: 'codex',
+        taskId: 'names-task', tenantId: 'names-tenant', deviceId: 'names-device', agentRef: binding.resolution.agentRef, sessionRef: 'names-session', brainId: 'codex',
         canonicalHome: binding.resolution.canonicalHome, leaseId: binding.lease.leaseId, homeIdentity: binding.lease.homeIdentity, filesystem,
       }, outside, { caseAlias: 'unsafe_path', hardLink: 'unsafe_path' });
     } finally {
@@ -134,7 +134,7 @@ describe('Agent memory external filesystem helper', () => {
     const filesystem = await openAgentMemoryFilesystemHelper({ helperBin: helperBin!, canonicalHome: binding.resolution.canonicalHome, ancestorRoot: binding.resolution.hostStorageRoot, homeIdentity: binding.lease.homeIdentity });
     try {
       await expectation({
-        taskId: 'raw-task', tenantId: 'raw-tenant', deviceId: 'raw-device', agentRef: binding.resolution.agentRef, sessionRef: 'raw-session', runtimeId: 'codex',
+        taskId: 'raw-task', tenantId: 'raw-tenant', deviceId: 'raw-device', agentRef: binding.resolution.agentRef, sessionRef: 'raw-session', brainId: 'codex',
         canonicalHome: binding.resolution.canonicalHome, leaseId: binding.lease.leaseId, homeIdentity: binding.lease.homeIdentity, filesystem,
       }, outside);
     } finally {

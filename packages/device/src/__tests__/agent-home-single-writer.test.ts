@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type Envelope, type RuntimeId, createEnvelope } from '@byok-sdk/wire';
+import { type Envelope, type BrainId, createEnvelope } from '@byok-sdk/wire';
 import {
   AGENT_HOME_DIRECTORY,
   AGENT_HOME_INTERNAL_DIRECTORY,
@@ -12,13 +12,13 @@ import {
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import type { BrainAdapterPrepareInput, BrainAdapterPrepareResult } from '@byok-sdk/brain';
 import { connectControlClient } from '../daemon/control-client';
 import { currentAgentHomeLeaseWriter } from '../agent-home-writer';
 import { type ControlStatusResult } from '../daemon/control-protocol';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -39,10 +39,10 @@ async function temp(prefix: string): Promise<string> {
 }
 
 /** Records `prepare()` so a test can prove the busy gate ran before adapter admission. */
-class LaneAdapter extends StubRuntimeAdapter {
+class LaneAdapter extends StubBrainAdapter {
   prepareCalls = 0;
 
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     this.prepareCalls += 1;
     return super.prepare(input);
   }
@@ -105,10 +105,10 @@ describe('canonical Agent home single writer (WP0)', () => {
   function offer(
     taskId: string,
     agentId: string,
-    runtime?: RuntimeId,
+    brain?: BrainId,
   ): Envelope {
     return createEnvelope('task.offer', {
-      target: runtime === undefined ? { lane: 'auto' } : { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } },
+      target: brain === undefined ? { lane: 'auto' } : { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } },
       instruction: `work for ${agentId}`,
       agentRef: { agentId, profileRevision: 'r1' },
       ...FRESH_OFFER,
@@ -208,7 +208,7 @@ describe('canonical Agent home single writer (WP0)', () => {
     let closeAttempted = false;
     session.close = async (): Promise<void> => {
       closeAttempted = true;
-      throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'stub refuses to quiesce' });
+      throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'stub refuses to quiesce' });
     };
     session.emit({ type: 'turn_end' });
     await waitUntil(() => closeAttempted, 'the failing Session.close() attempt');
@@ -226,7 +226,7 @@ describe('canonical Agent home single writer (WP0)', () => {
     expect(declined.payload).toMatchObject({ code: 'agent_home_writer_busy' });
     expect(harness.claude.prepareCalls).toBe(0);
 
-    // Let the shutdown in `afterEach` reach a quiescent runtime again; the
+    // Let the shutdown in `afterEach` reach a quiescent brain again; the
     // held slot above is the assertion, not a permanently wedged fixture.
     session.close = async (): Promise<void> => {};
   });
@@ -238,7 +238,7 @@ describe('canonical Agent home single writer (WP0)', () => {
     await server.waitFor((entry) => entry.type === 'task.started' && entry.task_id === 'cancel-first');
     const session = harness.pi.sessions[0]!;
     // Observe the count from INSIDE `Session.close()`: the slot must still be
-    // held while the runtime is being torn down, and only then surrendered.
+    // held while the brain is being torn down, and only then surrendered.
     // (Observed in-band rather than by blocking close from a second offer:
     // `ConnectionManager` runs every envelope through one serial chain, so a
     // blocked close would stall the very offer meant to probe it.)

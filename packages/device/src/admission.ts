@@ -1,12 +1,12 @@
-import type { ToolGate } from '@byok-sdk/runtime';
+import type { ToolGate } from '@byok-sdk/brain';
 import type { Download } from './blobs.js';
-import type { Runtimes } from './runtimes.js';
+import type { Brains } from './runtimes.js';
 import type { Skills } from './skills.js';
 import type { TaskOutbox } from './tasks.js';
 import type { Toolsets } from './toolsets.js';
 
 export interface TaskAdmissionOptions {
-  readonly runtimes: Runtimes;
+  readonly brains: Brains;
   readonly env: Readonly<Record<string, string>>;
   readonly hostApproves: boolean;
   readonly blobs: Download;
@@ -16,15 +16,15 @@ export interface TaskAdmissionOptions {
   readonly searchGate?: ToolGate;
 }
 
-const liveRuntimes = new WeakMap<TaskAdmission, () => Runtimes>();
+const liveBrains = new WeakMap<TaskAdmission, () => Brains>();
 
-/** Binds a dynamic runtime view (for live engine consent) without changing the public constructor. */
-export function bindTaskAdmissionRuntimes(admission: TaskAdmission, getRuntimes: () => Runtimes): void {
-  liveRuntimes.set(admission, getRuntimes);
+/** Binds a dynamic brain view (for live engine consent) without changing the public constructor. */
+export function bindTaskAdmissionBrains(admission: TaskAdmission, getBrains: () => Brains): void {
+  liveBrains.set(admission, getBrains);
 }
 
 /**
- * Rust-aligned `TaskAdmission` builder joining offers with configured runtimes,
+ * Rust-aligned `TaskAdmission` builder joining offers with configured brains,
  * toolsets, skills, environment, and search gate. Permissions stay unchanged
  * per #3610.
  */
@@ -35,8 +35,8 @@ export class TaskAdmission {
     this.#options = { ...options, env: { ...options.env } };
   }
 
-  get runtimes(): Runtimes {
-    return liveRuntimes.get(this)?.() ?? this.#options.runtimes;
+  get brains(): Brains {
+    return liveBrains.get(this)?.() ?? this.#options.brains;
   }
 
   get env(): Readonly<Record<string, string>> {
@@ -81,8 +81,8 @@ export class TaskAdmission {
 
   #derive(options: TaskAdmissionOptions): TaskAdmission {
     const next = new TaskAdmission(options);
-    const getter = liveRuntimes.get(this);
-    if (getter !== undefined) liveRuntimes.set(next, getter);
+    const getter = liveBrains.get(this);
+    if (getter !== undefined) liveBrains.set(next, getter);
     return next;
   }
 }

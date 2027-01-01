@@ -10,15 +10,15 @@ import {
   PREPARED_PROJECTION_EXCLUDED_MODEL_FIELDS,
   preparedProviderRegistrationRefusal,
 } from '../bin/pi-prepared-host';
-import type { InputPreparationModelV1 } from '@byok-sdk/runtime';
+import type { InputPreparationModelV1 } from '@byok-sdk/brain';
 // Relative and test-only, for the same reason the model-parity test states:
 // the release graph keeps `@byok-sdk/keys` and the dispatch packages disjoint
 // as SHIPPED dependencies, and a test is the one place both authorities can be
 // looked at together.
 import { PI_PROJECTED_KEY_ENV, buildPiProviderProjection } from '../pi-provider-projection';
 import { PI_PROJECTED_KEY_ENV as CLIENT_PI_PROJECTED_KEY_ENV } from '../adapters/provider-credential-environment';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 
 const PROBE_SECRET = 'sk-synthetic-consent-probe-0001';
 const PROFILE_REF = 'consent-probe';
@@ -109,7 +109,7 @@ describe('the consent gate’s compared-field list', () => {
 });
 
 describe('provider resolution in the installed fork', () => {
-  async function runtime(): Promise<ModelRuntime> {
+  async function brain(): Promise<ModelRuntime> {
     const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-consent-probe-')));
     dirs.push(dir);
     return ModelRuntime.create({
@@ -123,7 +123,7 @@ describe('provider resolution in the installed fork', () => {
   it('resolves no credential for an unregistered projected provider, and one after registration', async () => {
     vi.stubEnv(PI_PROJECTED_KEY_ENV, PROBE_SECRET);
     const model = countedModel();
-    const rt = await runtime();
+    const rt = await brain();
     // The fact the whole K-3 gate exists for: `Models.getAuth` answers
     // `undefined` for a provider id it does not hold, BEFORE it reads any
     // credential store — so mirroring a key into pi's `auth.json` could never
@@ -144,7 +144,7 @@ describe('provider resolution in the installed fork', () => {
 
   it('refuses a registration failure with a fixed literal that no fork exception can reach', async () => {
     vi.stubEnv(PI_PROJECTED_KEY_ENV, PROBE_SECRET);
-    const rt = await runtime();
+    const rt = await brain();
     // A REAL exception from the REAL fork call the host makes, composed by the
     // fork from the values it was handed — which is exactly why the host may
     // not repeat it: `registerProvider` and `getAuth` are the two calls on this

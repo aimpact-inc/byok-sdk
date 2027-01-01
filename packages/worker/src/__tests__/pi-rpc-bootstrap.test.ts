@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolvePiBin } from '../adapters/pi/resolve-bin';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { isSteerNotDeliveredError } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { isSteerNotDeliveredError } from '@byok-sdk/brain/internal';
 
 import { baseEnv, createSandbox } from './runtime-contract/contract';
 import { startLoopbackProvider, type LoopbackProvider } from './runtime-contract/loopback';
@@ -231,7 +231,7 @@ ${PROMPT_WATCH}export default function(pi) {
       await expect.poll(() => existsSync(path.join(box.home, 'refused')), { timeout: 15_000 }).toBe(true);
       deadline.abort();
       const error = await refused.then(() => undefined, (failure: unknown) => failure);
-      expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(error).toBeInstanceOf(BrainExecutionFailure);
       expect(error).toMatchObject({ phase: 'start', retry: 'retryable' });
       expect((error as Error).message).toContain('the start was aborted before pi answered');
       expect(child!.exitCode !== null || child!.signalCode !== null).toBe(true);

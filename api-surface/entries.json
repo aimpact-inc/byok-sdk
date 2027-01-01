@@ -200,6 +200,278 @@
       "codegen": []
     }
   },
+  "@byok-sdk/brain": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Brain adapter contract, capability descriptors, MCP client bridge, and conformance types",
+      "budgetBytes": 179562,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/brain/dist/index.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/brain/dist/index.d.ts"
+      ],
+      "bareImports": [
+        "node:crypto",
+        "node:path",
+        "node:util",
+        "zod"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:crypto",
+          "node:path",
+          "node:util"
+        ],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/brain/internal": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Names that only the other SDK packages use",
+      "budgetBytes": 164833,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/brain/dist/internal.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/brain/dist/internal.d.ts"
+      ],
+      "bareImports": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/client/validators/cf-worker",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:os",
+        "node:path",
+        "node:util",
+        "zod"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "pkce-challenge",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:os",
+          "node:path",
+          "node:util"
+        ],
+        "thirdParty": [
+          "node:crypto"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
+          "line": 2594,
+          "rule": "Function constructor"
+        },
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/brain/package.json": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Package metadata",
+      "budgetBytes": 2271,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/brain/package.json",
+      "conditions": [],
+      "types": [],
+      "bareImports": [],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/brain/provider-profile": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Workers- and QuickJS-portable provider profile schemas, Pi model config, URL normalization, and secret rules",
+      "budgetBytes": 13720,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": [
+        "zod"
+      ],
+      "portableQuickJS": true
+    },
+    "facts": {
+      "target": "packages/brain/dist/provider-profile-entry.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/brain/dist/provider-profile-entry.d.ts"
+      ],
+      "bareImports": [
+        "zod"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/brain/testing": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Stub brain descriptor helper for tests",
+      "budgetBytes": 422,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/brain/dist/testing/stub-runtime-descriptor.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/brain/dist/testing/stub-runtime-descriptor.d.ts"
+      ],
+      "bareImports": [],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/cli": {
     "kind": "exports",
     "policy": {
@@ -235,6 +507,8 @@
         "#byok-device-cli-control",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/device",
         "@byok-sdk/device/agent-memory",
         "@byok-sdk/device/internal",
@@ -247,8 +521,6 @@
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/store/sqlite",
@@ -462,11 +734,11 @@
         "packages/cli/dist/adapters/packaging.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@byok-sdk/worker",
         "@byok-sdk/worker/internal",
         "@modelcontextprotocol/client",
@@ -600,12 +872,12 @@
         "#byok-device-cli-control",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@byok-sdk/store/sqlite",
         "@byok-sdk/wire",
         "@byok-sdk/wire/agent-memory",
@@ -725,11 +997,11 @@
         "packages/device/dist/agent-memory/index.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@byok-sdk/wire",
         "@byok-sdk/wire/agent-memory",
         "@byok-sdk/wire/internal",
@@ -838,9 +1110,9 @@
         "packages/device/dist/assertion-client/index.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime/internal",
         "@byok-sdk/wire",
         "@cfworker/json-schema",
         "@modelcontextprotocol/client",
@@ -1013,12 +1285,12 @@
         "#byok-device-cli-control",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@byok-sdk/store/sqlite",
         "@byok-sdk/wire",
         "@byok-sdk/wire/agent-memory",
@@ -1137,10 +1409,10 @@
         "packages/device/dist/internal/cli-control.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1243,8 +1515,8 @@
         "packages/device/dist/mcp-server/index.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1332,8 +1604,8 @@
         "packages/device/dist/mcp-server/http.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1452,10 +1724,10 @@
         "packages/device/dist/internal/cli-control.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1558,8 +1830,8 @@
         "packages/device/dist/mcp-server/index.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -1647,8 +1919,8 @@
         "packages/device/dist/mcp-server/http.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -2427,278 +2699,6 @@
       ],
       "types": [
         "packages/platform/dist/testing/device-credentials.d.ts"
-      ],
-      "bareImports": [],
-      "lazyImports": [],
-      "thirdParty": [],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": []
-    }
-  },
-  "@byok-sdk/runtime": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "Runtime adapter contract, capability descriptors, MCP client bridge, and conformance types",
-      "budgetBytes": 179562,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/runtime/dist/index.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/runtime/dist/index.d.ts"
-      ],
-      "bareImports": [
-        "node:crypto",
-        "node:path",
-        "node:util",
-        "zod"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "node:crypto",
-          "node:path",
-          "node:util"
-        ],
-        "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/runtime/internal": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 164833,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/runtime/dist/internal.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/runtime/dist/internal.d.ts"
-      ],
-      "bareImports": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "node:child_process",
-        "node:crypto",
-        "node:fs",
-        "node:os",
-        "node:path",
-        "node:util",
-        "zod"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "node:child_process",
-          "node:crypto",
-          "node:fs",
-          "node:os",
-          "node:path",
-          "node:util"
-        ],
-        "thirdParty": [
-          "node:crypto"
-        ]
-      },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/runtime/package.json": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "Package metadata",
-      "budgetBytes": 2271,
-      "zod": false,
-      "codegen": false,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": []
-    },
-    "facts": {
-      "target": "packages/runtime/package.json",
-      "conditions": [],
-      "types": [],
-      "bareImports": [],
-      "lazyImports": [],
-      "thirdParty": [],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": []
-    }
-  },
-  "@byok-sdk/runtime/provider-profile": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "Workers- and QuickJS-portable provider profile schemas, Pi model config, URL normalization, and secret rules",
-      "budgetBytes": 13720,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": [
-        "zod"
-      ],
-      "portableQuickJS": true
-    },
-    "facts": {
-      "target": "packages/runtime/dist/provider-profile-entry.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/runtime/dist/provider-profile-entry.d.ts"
-      ],
-      "bareImports": [
-        "zod"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/runtime/testing": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "Stub runtime descriptor helper for tests",
-      "budgetBytes": 422,
-      "zod": false,
-      "codegen": false,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": []
-    },
-    "facts": {
-      "target": "packages/runtime/dist/testing/stub-runtime-descriptor.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/runtime/dist/testing/stub-runtime-descriptor.d.ts"
       ],
       "bareImports": [],
       "lazyImports": [],
@@ -3601,7 +3601,7 @@
   "@byok-sdk/worker": {
     "kind": "exports",
     "policy": {
-      "purpose": "Coding-agent worker adapters composition, runtime environment builder, and native asset helpers",
+      "purpose": "Coding-agent worker adapters composition, brain environment builder, and native asset helpers",
       "budgetBytes": 1180328,
       "zod": true,
       "codegen": true,
@@ -3627,11 +3627,11 @@
         "packages/worker/dist/index.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3728,7 +3728,7 @@
   "@byok-sdk/worker/agy": {
     "kind": "exports",
     "policy": {
-      "purpose": "Antigravity runtime adapter subpath",
+      "purpose": "Antigravity brain adapter subpath",
       "budgetBytes": 519070,
       "zod": true,
       "codegen": true,
@@ -3754,10 +3754,10 @@
         "packages/worker/dist/adapters/antigravity/agy-adapter.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3841,7 +3841,7 @@
   "@byok-sdk/worker/claude": {
     "kind": "exports",
     "policy": {
-      "purpose": "Claude Code runtime adapter subpath",
+      "purpose": "Claude Code brain adapter subpath",
       "budgetBytes": 582309,
       "zod": true,
       "codegen": true,
@@ -3867,10 +3867,10 @@
         "packages/worker/dist/adapters/claude/claude-adapter.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -3950,7 +3950,7 @@
   "@byok-sdk/worker/codex": {
     "kind": "exports",
     "policy": {
-      "purpose": "Codex runtime adapter subpath",
+      "purpose": "Codex brain adapter subpath",
       "budgetBytes": 566723,
       "zod": true,
       "codegen": true,
@@ -3976,10 +3976,10 @@
         "packages/worker/dist/adapters/codex/codex-adapter.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4057,7 +4057,7 @@
   "@byok-sdk/worker/dsh": {
     "kind": "exports",
     "policy": {
-      "purpose": "DSH runtime adapter subpath",
+      "purpose": "DSH brain adapter subpath",
       "budgetBytes": 525753,
       "zod": true,
       "codegen": true,
@@ -4083,10 +4083,10 @@
         "packages/worker/dist/adapters/dsh/dsh-adapter.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4166,7 +4166,7 @@
   "@byok-sdk/worker/grok": {
     "kind": "exports",
     "policy": {
-      "purpose": "Grok runtime adapter subpath",
+      "purpose": "Grok brain adapter subpath",
       "budgetBytes": 513933,
       "zod": true,
       "codegen": true,
@@ -4192,10 +4192,10 @@
         "packages/worker/dist/adapters/grok/grok-adapter.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4299,11 +4299,11 @@
         "packages/worker/dist/internal.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4405,7 +4405,7 @@
   "@byok-sdk/worker/opencode": {
     "kind": "exports",
     "policy": {
-      "purpose": "OpenCode runtime adapter subpath",
+      "purpose": "OpenCode brain adapter subpath",
       "budgetBytes": 480843,
       "zod": true,
       "codegen": true,
@@ -4431,10 +4431,10 @@
         "packages/worker/dist/adapters/opencode/opencode-adapter.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4541,7 +4541,7 @@
   "@byok-sdk/worker/pi": {
     "kind": "exports",
     "policy": {
-      "purpose": "Pi runtime adapter subpath",
+      "purpose": "Pi brain adapter subpath",
       "budgetBytes": 687808,
       "zod": true,
       "codegen": true,
@@ -4567,11 +4567,11 @@
         "packages/worker/dist/adapters/pi/pi-adapter.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -4655,7 +4655,7 @@
   "@byok-sdk/worker/pi-runtime-host": {
     "kind": "exports",
     "policy": {
-      "purpose": "Isolated Pi RPC/prepared/durable runtime host entry (carries @earendil-works/* closure)",
+      "purpose": "Isolated Pi RPC/prepared/durable brain host entry (carries @earendil-works/* closure)",
       "budgetBytes": 768755,
       "zod": true,
       "codegen": true,
@@ -4724,10 +4724,10 @@
         "packages/worker/dist/bin/pi-runtime-host.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/models",
@@ -4997,7 +4997,7 @@
   "@byok-sdk/worker/testing": {
     "kind": "exports",
     "policy": {
-      "purpose": "Worker testing helpers and fake runtime utilities",
+      "purpose": "Worker testing helpers and fake brain utilities",
       "budgetBytes": 1023832,
       "zod": true,
       "codegen": true,
@@ -5023,13 +5023,13 @@
         "packages/worker/dist/testing/index.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
+        "@byok-sdk/brain/testing",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/platform/testing",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
-        "@byok-sdk/runtime/testing",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -5563,9 +5563,9 @@
         "@agentclientprotocol/sdk",
         "@botiverse/oar/browser",
         "@botiverse/oar/runtimes/opencode",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime/internal",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
@@ -5663,7 +5663,7 @@
   "@byok-sdk/worker#byok-pi-runtime-host": {
     "kind": "imports",
     "policy": {
-      "purpose": "Private single-identity alias for Pi runtime host",
+      "purpose": "Private single-identity alias for Pi brain host",
       "budgetBytes": 768755,
       "zod": true,
       "codegen": true,
@@ -5732,10 +5732,10 @@
         "packages/worker/dist/bin/pi-runtime-host.d.ts"
       ],
       "bareImports": [
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/models",
@@ -6005,7 +6005,7 @@
   "@byok-sdk/worker#byok-pi-todo-runtime": {
     "kind": "imports",
     "policy": {
-      "purpose": "Private single-identity alias for bundled Pi todo runtime",
+      "purpose": "Private single-identity alias for bundled Pi todo brain",
       "budgetBytes": 409847,
       "zod": false,
       "codegen": false,
@@ -6074,6 +6074,8 @@
         "#byok-device-cli-control",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
+        "@byok-sdk/brain",
+        "@byok-sdk/brain/internal",
         "@byok-sdk/device",
         "@byok-sdk/device/internal",
         "@byok-sdk/device/internal/cli-control",
@@ -6081,8 +6083,6 @@
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/runtime/internal",
         "@byok-sdk/store/sqlite",
         "@byok-sdk/wire",
         "@byok-sdk/wire/agent-memory",
@@ -6321,7 +6321,7 @@
   "bin:byok-pi-durable": {
     "kind": "bin",
     "policy": {
-      "purpose": "Reserved helper binary for Pi durable-lane runtime",
+      "purpose": "Reserved helper binary for Pi durable-lane brain",
       "budgetBytes": 600,
       "zod": false,
       "codegen": false,
@@ -6354,7 +6354,7 @@
   "bin:byok-pi-prepared": {
     "kind": "bin",
     "policy": {
-      "purpose": "Reserved helper binary for Pi prepared-lane runtime",
+      "purpose": "Reserved helper binary for Pi prepared-lane brain",
       "budgetBytes": 578,
       "zod": false,
       "codegen": false,
@@ -6450,7 +6450,7 @@
   "bin:byok-pi-rpc": {
     "kind": "bin",
     "policy": {
-      "purpose": "Reserved helper binary for Pi RPC runtime",
+      "purpose": "Reserved helper binary for Pi RPC brain",
       "budgetBytes": 556,
       "zod": false,
       "codegen": false,

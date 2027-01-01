@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  assertInstalledPiRuntime, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER, readLockedPiClosure,
+  assertInstalledPiBrain, parsePiBrainIdentity, PI_DEPENDENCY_SPECIFIER, readLockedPiClosure,
 } from './pi-runtime-identity.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -18,7 +18,7 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const exactReleaseVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const npmSafeDistTag = /^(?=.{1,214}$)[a-z][a-z0-9._-]*$/;
 const expectedVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/kernel/package.json'), 'utf8')).version;
-const piRuntime = parsePiRuntimeIdentity(
+const piRuntime = parsePiBrainIdentity(
   JSON.parse(readFileSync(path.join(repoRoot, 'packages/worker/package.json'), 'utf8')),
   'packages/worker/package.json',
 );
@@ -29,7 +29,7 @@ const packages = [
   '@byok-sdk/kernel',
   '@byok-sdk/wire',
   '@byok-sdk/platform',
-  '@byok-sdk/runtime',
+  '@byok-sdk/brain',
   '@byok-sdk/store',
   '@byok-sdk/worker',
   '@byok-sdk/device',
@@ -150,7 +150,7 @@ try {
       `await import('@byok-sdk/worker/pi');\n` +
       `await import('@byok-sdk/store/postgres');\n` +
       `await import('@byok-sdk/host/node');\n` +
-      `await import('@byok-sdk/runtime/provider-profile');\n` +
+      `await import('@byok-sdk/brain/provider-profile');\n` +
       `for (const name of ${JSON.stringify(packages)}) await import(name);\n` +
       `console.log('[registry-readback] exact registry imports OK');\n`,
   );
@@ -174,7 +174,7 @@ try {
     );
   }
   const lockedPiClosure = readLockedPiClosure(readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8'), piRuntime);
-  assertInstalledPiRuntime(smokeDir, piRuntime, lockedPiClosure, 'registry-readback', npmInvocation);
+  assertInstalledPiBrain(smokeDir, piRuntime, lockedPiClosure, 'registry-readback', npmInvocation);
 } finally {
   rmSync(smokeDir, { recursive: true, force: true });
 }

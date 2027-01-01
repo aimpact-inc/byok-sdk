@@ -3,7 +3,7 @@ import { fetchWithProviderGuards, PROVIDER_TIMEOUT_MS, readModelProviderResponse
 import { OpenAiCompatibleChatClient } from './openai-client';
 import { AnthropicMessagesClient } from './anthropic-client';
 import { checkProviderKey } from './provider-key-check';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 
 const url = 'https://provider.example/v1';
 const profile = (anthropic = false) => parseModelProviderProfile({

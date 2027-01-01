@@ -3,8 +3,8 @@ import { homedir } from 'node:os';
 import nodePath from 'node:path';
 import { FileScopeGuardError, resolveFileScopeGrant, resolveFileScopeTarget, type FileScopeGrant } from '../../file-scope-guard.js';
 import { isWithinPath } from '@byok-sdk/platform/internal';
-import type { ToolAuthorizationGate, ToolAuthorizationVerdict } from '@byok-sdk/runtime';
-import type { ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
+import type { ToolAuthorizationGate, ToolAuthorizationVerdict } from '@byok-sdk/brain';
+import type { ToolAuthorizationCall } from '@byok-sdk/brain/internal';
 import { normalizeDurableToolPath } from '../pi-durable/guard.js';
 
 const COMMAND_REFUSED = 'The user of this device does not let agents run commands without asking. To see what is in a folder, read the folder.';
@@ -31,7 +31,7 @@ const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu;
 export async function createPiUnattendedGate(input: {
   readonly cwd: string;
   readonly sharedFolders: readonly string[];
-  /** The child runtime environment, so `~` expands identically to Pi's own `os.homedir()`. */
+  /** The child brain environment, so `~` expands identically to Pi's own `os.homedir()`. */
   readonly env?: Readonly<Record<string, string | undefined>>;
 }): Promise<ToolAuthorizationGate> {
   const { dev, ino } = await fs.lstat(input.cwd, { bigint: true });

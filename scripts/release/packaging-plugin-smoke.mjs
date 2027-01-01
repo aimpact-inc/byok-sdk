@@ -83,7 +83,7 @@ writeFileSync(entry, [
   "  const device = await openDevice({",
   "    rootPath: storeDir,",
   "    settings: { productId: 'packaging-plugin', deviceName: 'Packaging', serverUrl: 'http://127.0.0.1:0' },",
-  "    runtimes: [],",
+  "    brains: [],",
   "    providerSecrets: new InMemoryKeyStore(),",
   "    credentials: new InMemoryDeviceCredentialBackend(),",
   "    engine: { localAgentRelease: { version: '0.0.0-packaging' }, productName: 'Packaging', productId: 'packaging-plugin',",
@@ -114,7 +114,7 @@ try {
       return `${site.package}/${site.file}`;
     }));
     if (format === 'esm') assert.deepEqual([...sites], []);
-    // Runtime Unix sockets live under the scratch root, so it stays short.
+    // Brain Unix sockets live under the scratch root, so it stays short.
     const scratch = realpathSync(mkdtempSync(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'byok-pp-')));
     const run = spawnSync(process.execPath, [outfile, scratch], { cwd: work, encoding: 'utf8', env: { ...process.env, NODE_PATH: '' } });
     assert.equal(run.status, 0, `${format}: ${run.stdout}${run.stderr}`);

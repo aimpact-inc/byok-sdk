@@ -5,9 +5,9 @@ import {
   type NativeInteractionHostOptions,
   type NativeInteractionIdentity,
   type NativeQuestion,
-} from '@byok-sdk/runtime';
-import { NativeInteractionController } from '@byok-sdk/runtime/internal';
-import { snapshotPlainData } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { NativeInteractionController } from '@byok-sdk/brain/internal';
+import { snapshotPlainData } from '@byok-sdk/brain/internal';
 
 export interface CodexNativeReply {
   respond(value: Record<string, unknown>, freeTextAnswers?: ReadonlyMap<string, string>): Promise<void>;

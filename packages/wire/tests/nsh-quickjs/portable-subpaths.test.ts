@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'nsh/test';
 
 // Exercise the same built targets the export maps point to. This isolated
-// NSH project has no runtime dependencies on the other SDK packages.
+// NSH project has no brain dependencies on the other SDK packages.
 // core-constraints.test.ts requires this list to equal the portable entries.
 import * as kernel from '../../../kernel/dist/index.js';
 import * as approval from '../../../kernel/dist/approval.js';
 import * as attempt from '../../../kernel/dist/attempt.js';
 import * as internal from '../../../kernel/dist/internal.js';
 import * as run from '../../../kernel/dist/run.js';
-import * as providerProfile from '../../../runtime/dist/provider-profile-entry.js';
+import * as providerProfile from '../../../brain/dist/provider-profile-entry.js';
 import * as watchWorker from '../../../watch-worker/dist/index.js';
 import * as watchContract from '../../../watch-worker/dist/contract.js';
 import * as watchCustody from '../../../watch-worker/dist/custody.js';
@@ -27,7 +27,7 @@ describe('Portable SDK entries under hardened QuickJS', () => {
     expect(Object.isFrozen(Array.prototype)).toBe(true);
   });
 
-  test('loads the public runtime exports', () => {
+  test('loads the public brain exports', () => {
     for (const entry of [
       kernel, approval, attempt, internal, run, providerProfile, watchWorker, watchContract, watchCustody, watchInbox,
       memory, constants, cryptoEntry, directChannel, sealed,
@@ -39,7 +39,7 @@ describe('Portable SDK entries under hardened QuickJS', () => {
   test('canonicalizes and hashes JSON deterministically under Policy::harden', () => {
     const canonical = kernel.canonical({ b: 2, a: 1 });
     expect(canonical).toBe('{"a":1,"b":2}');
-    expect(constants.VERSION).toBe(9);
+    expect(constants.VERSION).toBe(10);
     expect(typeof memory.validateAgentMemoryPath).toBe('function');
   });
 });

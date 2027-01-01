@@ -2,11 +2,11 @@
   "schemaVersion": "archcontext.node/v2",
   "id": "component.sdk.client-execution",
   "kind": "component",
-  "name": "Execution and runtime adapters",
+  "name": "Execution and Brain adapters",
   "status": "active",
   "parent": "module.sdk.device",
   "layer": "device",
-  "summary": "Offer admission, Agent home reservation, claim and started, runtime startup ownership, the event pump and terminal settlement, one adapter per agent runtime and process-group ownership.",
+  "summary": "Offer admission, Agent home reservation, claim and started, Brain startup ownership, the event pump and terminal settlement, one adapter per agent Brain and process-group ownership.",
   "source": {
     "include": [
       "packages/device/src/daemon/task-runner.ts",
@@ -15,7 +15,7 @@
       "packages/device/src/daemon/startup-ownership.ts",
       "packages/device/src/daemon/owned-process-ledger.ts",
       "packages/worker/src/adapters/**",
-      "packages/runtime/src/runtime/**"
+      "packages/brain/src/runtime/**"
     ],
     "entrypoints": [
       {

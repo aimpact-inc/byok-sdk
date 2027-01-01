@@ -1,4 +1,4 @@
-/** The official Pi release the prepared lane's runtime identity names. */
+/** The official Pi release the prepared lane's brain identity names. */
 export interface OfficialPiProvenance {
   readonly packageName: string;
   readonly packageVersion: string;

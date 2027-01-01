@@ -5,6 +5,10 @@
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/platform
 //   BYOK_SDK_HELPER_SUBCOMMAND -> dist/platform/sdk-reserved-helper-host.d.ts
+//   BrainDisposalFailure -> dist/platform/disposal-failure.d.ts
+//   BrainDisposalFailureInput -> dist/platform/disposal-failure.d.ts
+//   BrainDisposalStage -> dist/platform/disposal-failure.d.ts
+//   BrainEnvironmentUnavailableError -> dist/login-shell-environment.d.ts
 //   ByokKeysError -> dist/errors.d.ts
 //   ConfiguredPathLinkError -> dist/util/fold-name-aliases.d.ts
 //   CopyAgentMemoryHelperAssetsOptions -> dist/util/agent-memory-helper-release.d.ts
@@ -46,10 +50,6 @@
 //   PrivateSocketModeError -> dist/util/private-unix-socket.d.ts
 //   PrivateSocketPathError -> dist/util/private-unix-socket.d.ts
 //   ResolvedSdkReservedHelperBin -> dist/platform/sdk-reserved-helper-host.d.ts
-//   RuntimeDisposalFailure -> dist/platform/disposal-failure.d.ts
-//   RuntimeDisposalFailureInput -> dist/platform/disposal-failure.d.ts
-//   RuntimeDisposalStage -> dist/platform/disposal-failure.d.ts
-//   RuntimeEnvironmentUnavailableError -> dist/login-shell-environment.d.ts
 //   ScratchRootPathError -> dist/platform/scratch.d.ts
 //   SdkHelperHostConfig -> dist/platform/sdk-reserved-helper-host.d.ts
 //   SdkReservedHelperKind -> dist/platform/sdk-reserved-helper-host.d.ts
@@ -117,10 +117,10 @@ export type { Service, ServiceDefinition, ServiceInstallOptions, ServiceProgram,
 export { ServiceUnitError } from './lifecycle/service-unit.js';
 export type { SystemdDeps } from './lifecycle/systemd.js';
 export type { WinswDeps } from './lifecycle/winsw.js';
-export { RuntimeEnvironmentUnavailableError, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, } from './login-shell-environment.js';
+export { BrainEnvironmentUnavailableError, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, } from './login-shell-environment.js';
 export type { LoginShellSnapshot, ServiceEnvironmentRecord, ServiceEnvironmentStatus } from './login-shell-environment.js';
-export { RuntimeDisposalFailure } from './platform/disposal-failure.js';
-export type { RuntimeDisposalFailureInput, RuntimeDisposalStage } from './platform/disposal-failure.js';
+export { BrainDisposalFailure } from './platform/disposal-failure.js';
+export type { BrainDisposalFailureInput, BrainDisposalStage } from './platform/disposal-failure.js';
 export { DeviceCredentialCommandAbortedError, DeviceCredentialInteractionRequiredError, DeviceCredentialStoreError, DeviceCredentialStoreUnavailableError, DeviceCredentialUnknownEntryError, } from './platform/os-credential-entry.js';
 export type { DeviceCredentialBackend, DeviceCredentialConfig, DeviceCredentials, DeviceMetadata, DeviceRecord, OsCredentialEntryOptions, PairingAttempt, } from './platform/os-credential-entry.js';
 export { createOwnedLineProcessSpawn } from './platform/owned-line-process.js';
@@ -347,20 +347,20 @@ export interface ServiceEnvironmentRecord {
 }
 export declare function setLoginShellSnapshotSource(source: (() => Promise<LoginShellSnapshot>) | undefined): void;
 export declare function setWindowsLogonRegistrySource(source: (() => Promise<WindowsLogonRegistry>) | undefined): void;
-export declare class RuntimeEnvironmentUnavailableError extends Error {
+export declare class BrainEnvironmentUnavailableError extends Error {
     readonly reason: LoginShellUnavailableCode;
-    readonly code: 'runtime_environment_unavailable';
+    readonly code: 'brain_environment_unavailable';
     constructor(reason: LoginShellUnavailableCode);
 }
 // ==== @byok-sdk/platform dist/platform/disposal-failure.d.ts ====
-export type RuntimeDisposalStage = 'signal' | 'quiescence' | 'cleanup';
-export interface RuntimeDisposalFailureInput {
-    stage: RuntimeDisposalStage;
+export type BrainDisposalStage = 'signal' | 'quiescence' | 'cleanup';
+export interface BrainDisposalFailureInput {
+    stage: BrainDisposalStage;
     reason: string;
 }
-export declare class RuntimeDisposalFailure extends Error {
-    readonly stage: RuntimeDisposalStage;
-    constructor(input: RuntimeDisposalFailureInput, options?: ErrorOptions);
+export declare class BrainDisposalFailure extends Error {
+    readonly stage: BrainDisposalStage;
+    constructor(input: BrainDisposalFailureInput, options?: ErrorOptions);
 }
 // ==== @byok-sdk/platform dist/platform/os-credential-entry.d.ts ====
 import { type DeviceCommandRunner } from '../util/system-command.js';
@@ -517,7 +517,7 @@ export declare class ScratchRootPathError extends Error {
 export interface ExecutionScratch {
     readonly token: string;
     readonly sdkDir: string;
-    readonly runtimeDir: string;
+    readonly brainDir: string;
     readonly env: Readonly<{
         TMPDIR: string;
         TEMP: string;

@@ -38,7 +38,7 @@ import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js'
 import { repairDeviceEnrollmentMetadata } from '../diagnostics/device-doctor';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { createTestEngineWithAdapters } from './fixtures/test-device';
 
@@ -82,7 +82,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
   }
 
   function daemonFor(config: DaemonConfig): Daemon {
-    const daemon = createTestEngineWithAdapters(config, [new StubRuntimeAdapter()]);
+    const daemon = createTestEngineWithAdapters(config, [new StubBrainAdapter()]);
     daemons.push(daemon);
     return daemon;
   }
@@ -743,7 +743,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
     it('Daemon.unpair reports a credential that cannot be deleted as clear_failed and stays paired', async () => {
       const config = await storeConfig();
       const credentials = new InMemoryDeviceCredentialBackend();
-      const daemon = createTestEngineWithAdapters(config, [new StubRuntimeAdapter()], { deviceCredentials: credentials });
+      const daemon = createTestEngineWithAdapters(config, [new StubBrainAdapter()], { deviceCredentials: credentials });
       daemons.push(daemon);
       const { deviceId } = await daemon.pair('pairing-code');
       const providerError = new Error('provider refused');

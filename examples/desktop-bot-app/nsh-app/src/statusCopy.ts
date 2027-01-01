@@ -72,7 +72,7 @@ const FAILURE_KEYS: Readonly<Record<string, string>> = {
   invalid_request: "failure.invalid_request",
   overloaded: "failure.overloaded",
   provider: "failure.provider",
-  runtime_exited: "failure.runtime_exited",
+  brain_exited: "failure.brain_exited",
   limit_reached: "failure.limit_reached",
   output_schema: "failure.output_schema",
   tool_authorization_unsupported: "failure.tool_authorization_unsupported",

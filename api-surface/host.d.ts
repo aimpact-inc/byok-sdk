@@ -467,7 +467,7 @@ export type OperationProtocol = (typeof binding.protocol)[number];
 export type OperationCustody = (typeof binding.custody)[number];
 export type OperationEffect = (typeof binding.effect)[number];
 // support
-declare const dependencies: readonly ['cli', 'renderer', 'filesystem', 'runtime'];
+declare const dependencies: readonly ['cli', 'renderer', 'filesystem', 'brain'];
 // support
 declare const recoveries: readonly ['retry', 'read-back', 'confirm'];
 // support
@@ -921,13 +921,13 @@ export interface EgressRecord {
     readonly recordedAt: string;
 }
 // ==== @byok-sdk/host dist/runs/facts.d.ts ====
-import type { RuntimeCapabilities } from '@byok-sdk/wire';
+import type { BrainCapabilities } from '@byok-sdk/wire';
 export interface AttemptFacts {
     readonly offeredAt: string;
     readonly claimedAt?: string;
     readonly firstOutputAt?: string;
     readonly terminalAt?: string;
-    readonly capabilities?: RuntimeCapabilities;
+    readonly capabilities?: BrainCapabilities;
     readonly steerRefusals?: number;
 }
 // ==== @byok-sdk/host dist/runs/homes.d.ts ====
@@ -1077,7 +1077,7 @@ export interface SteerRefusal {
     readonly recordedAt: string;
     readonly revision: number;
 }
-export type SteerRejection = 'task_terminal' | 'task_not_running' | 'steer_unsupported_runtime';
+export type SteerRejection = 'task_terminal' | 'task_not_running' | 'steer_unsupported_brain';
 export declare class SteerNotTakenError extends Error {
     readonly attempt: AttemptId;
     readonly code: SteerRejection;

@@ -4,8 +4,8 @@ import { isAbsolute } from 'node:path';
 import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
-} from '@byok-sdk/runtime';
-import { formatToolAuthorizationDenial, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { formatToolAuthorizationDenial, type ToolAuthorizationCall } from '@byok-sdk/brain/internal';
 import type { ClaudeStreamMessage } from './projection.js';
 
 function text(value: unknown): value is string { return typeof value === 'string' && value.length > 0; }

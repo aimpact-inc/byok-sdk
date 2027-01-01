@@ -74,7 +74,7 @@ export interface AgentMemoryTaskContext {
   readonly deviceId: string;
   readonly agentRef: AgentRef;
   readonly sessionRef: string;
-  readonly runtimeId: string;
+  readonly brainId: string;
   readonly canonicalHome: string;
   readonly leaseId: string;
   readonly homeIdentity: AgentHomeLease['homeIdentity'];
@@ -88,7 +88,7 @@ function revision(value: unknown): value is string { return typeof value === 'st
 function safeSegment(value: string): boolean { return SAFE_SEGMENT.test(value) && !WINDOWS_ALIAS.test(value); }
 const asciiLower = (value: string): string => value.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
 function taskContext(value: AgentMemoryTaskContext): AgentMemoryTaskContext {
-  if (!value || !nonEmpty(value.taskId) || !nonEmpty(value.tenantId) || !nonEmpty(value.deviceId) || !nonEmpty(value.sessionRef) || !nonEmpty(value.runtimeId) || !nonEmpty(value.leaseId) || !value.agentRef || !nonEmpty(value.agentRef.agentId) || !nonEmpty(value.agentRef.profileRevision) || !path.isAbsolute(value.canonicalHome) || typeof value.homeIdentity?.dev !== 'bigint' || typeof value.homeIdentity.ino !== 'bigint') {
+  if (!value || !nonEmpty(value.taskId) || !nonEmpty(value.tenantId) || !nonEmpty(value.deviceId) || !nonEmpty(value.sessionRef) || !nonEmpty(value.brainId) || !nonEmpty(value.leaseId) || !value.agentRef || !nonEmpty(value.agentRef.agentId) || !nonEmpty(value.agentRef.profileRevision) || !path.isAbsolute(value.canonicalHome) || typeof value.homeIdentity?.dev !== 'bigint' || typeof value.homeIdentity.ino !== 'bigint') {
     throw new AgentMemoryValidationError('Agent memory requires an exact active Agent task context');
   }
   return Object.freeze({ ...value, agentRef: Object.freeze({ ...value.agentRef }), homeIdentity: Object.freeze({ ...value.homeIdentity }), canonicalHome: path.resolve(value.canonicalHome) });
@@ -353,7 +353,7 @@ function boundedAuditTail(previous: string, entry: string): string {
 }
 
 async function audit(context: AgentMemoryTaskContext, kind: 'recall' | 'save' | 'snapshot', values: Record<string, unknown>): Promise<void> {
-  const entry = `${JSON.stringify({ version: 1, kind, taskId: context.taskId, tenantId: context.tenantId, deviceId: context.deviceId, agentRef: context.agentRef, sessionRef: context.sessionRef, runtimeId: context.runtimeId, ...values, recordedAt: new Date().toISOString() })}\n`;
+  const entry = `${JSON.stringify({ version: 1, kind, taskId: context.taskId, tenantId: context.tenantId, deviceId: context.deviceId, agentRef: context.agentRef, sessionRef: context.sessionRef, brainId: context.brainId, ...values, recordedAt: new Date().toISOString() })}\n`;
   const current = await readInternalFile(context, AGENT_MEMORY_AUDIT_FILENAME);
   await replaceInternalFile(context, AGENT_MEMORY_AUDIT_FILENAME, current.revision, boundedAuditTail(current.content, entry));
 }
@@ -405,7 +405,7 @@ async function exclusiveAgentMemoryHome<T>(home: string, fn: () => Promise<T>): 
 // ---------------------------------------------------------------------------
 // Task-free home-binding entry
 //
-// The caller has no task, session or runtime and holds an exclusive Agent-home
+// The caller has no task, session or brain and holds an exclusive Agent-home
 // lease. These entry
 // points take only the leased home binding and reuse the exact pinned
 // primitives the task path uses. `AgentMemoryTaskContext` is not loosened: the
@@ -692,7 +692,7 @@ async function cleanupNative(context: AgentMemoryHomeBinding, record: RestoreRec
 
 /**
  * The cleanup step of a restore after a failed commit-on-success Attempt
- * (#1440). The caller holds the writer lease and the runtime has stopped.
+ * (#1440). The caller holds the writer lease and the brain has stopped.
  *
  * It compares paths and types with the start record, and knows no memory-path
  * rule. Below `notes` it walks the directories the start walk entered and
@@ -760,7 +760,7 @@ export async function appendAgentMemoryHomeAudit(binding: AgentMemoryHomeBinding
 }
 
 /**
- * Runtime evidence that the filesystem holding `directory` honors directory
+ * Brain evidence that the filesystem holding `directory` honors directory
  * fsync. `false` for any refusal (including `EINVAL`/`EPERM`), so a caller can
  * decline to promise a durable barrier the filesystem cannot give.
  */

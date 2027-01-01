@@ -23,7 +23,7 @@ const running: Running = {
   since: NOW,
   claimedAt: NOW,
   device: installationId('device'),
-  setup: { provider: 'provider', runtime: 'runtime', account: { kind: 'default' }, opening: '1', canResume: true },
+  setup: { provider: 'provider', brain: 'brain', account: { kind: 'default' }, opening: '1', canResume: true },
   session: { kind: 'fresh', reset: null },
   cancelling: false,
 };

@@ -74,7 +74,7 @@ export function composeStartTerminals(daemonScope: DaemonScope, run: Pick<StartR
         const plainFailure = createEnvelope('task.fail', {
           reason: 'terminal_result_too_large', retryable: false,
           failure: DAEMON_TASK_FAILURE,
-          ...terminalIdentity(task.claimedRuntime, offerPayload.agentRef),
+          ...terminalIdentity(task.claimedBrain, offerPayload.agentRef),
         }, { taskId });
         // Only the owner run's tenant, device and member seal this failure.
         const sameIdentity = ownerIdentity !== undefined && ownerIdentity === daemonState.latestSealIdentity?.();

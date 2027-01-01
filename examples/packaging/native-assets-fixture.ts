@@ -27,9 +27,9 @@ async function main() {
   if (await runSdkReservedHelperCommand(process.argv.slice(2))) return;
   const mode = process.argv[2];
   if (mode === '--descendant') { setInterval(() => {}, 1000); return; }
-  if (mode === '--runtime') {
+  if (mode === '--brain') {
     const descendant = spawn(process.execPath, ['--descendant'], { stdio: 'ignore' });
-    process.stdout.write(`${JSON.stringify({ runtime: process.pid, descendant: descendant.pid })}\n`);
+    process.stdout.write(`${JSON.stringify({ brain: process.pid, descendant: descendant.pid })}\n`);
     setInterval(() => {}, 1000); return;
   }
   const nativeAssetRoot = process.argv[3]!;
@@ -37,14 +37,14 @@ async function main() {
   let child: ChildProcess | undefined;
   const owned = createOwnedLineProcessSpawn({ nativeAssetRoot,
     spawnFn: (command, args, options) => { child = spawn(command, args, options); return child; },
-  })(process.execPath, ['--runtime'], { env: { ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, cwd: nativeAssetRoot });
+  })(process.execPath, ['--brain'], { env: { ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, cwd: nativeAssetRoot });
   try {
     await owned.spawned;
     owned.onLine(line => process.stdout.write(`${line}\n`));
     setInterval(() => {}, 1000);
   } catch (error) {
     await owned.dispose();
-    // Do not publish a runtime handle; require disposal before reporting refusal.
+    // Do not publish a brain handle; require disposal before reporting refusal.
     let alive = false;
     if (child?.pid) { try { process.kill(child.pid, 0); alive = true; } catch {} }
     process.stdout.write(`${JSON.stringify({ failed: String(error), alive })}\n`);

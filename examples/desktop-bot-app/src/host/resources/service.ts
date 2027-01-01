@@ -147,7 +147,7 @@ export class BotResources {
     const folderAccess = access(value.access, method);
     const resources = this.#store.resources(botId);
     if (resources.some(resource => resource.id === id)) return null;
-    if (!this.#supports(botId)) return refuse('resource_model_unsupported', 'This Bot\'s model cannot use linked folders. Pick a model whose runtime supports resource folders first.');
+    if (!this.#supports(botId)) return refuse('resource_model_unsupported', 'This Bot\'s model cannot use linked folders. Pick a model whose brain supports resource folders first.');
     if (resources.filter(resource => resource.kind === 'folder').length >= BOT_FOLDERS_MAX) {
       return refuse('resource_limit', `A Bot can have at most ${BOT_FOLDERS_MAX} linked folders`);
     }
@@ -172,7 +172,7 @@ export class BotResources {
     const picked = pickedPath(value.path, method);
     const resources = this.#store.resources(botId);
     if (resources.some(resource => resource.id === id)) return null;
-    if (!this.#supports(botId)) return refuse('resource_model_unsupported', 'This Bot\'s model cannot use files. Pick a model whose runtime supports resource folders first.');
+    if (!this.#supports(botId)) return refuse('resource_model_unsupported', 'This Bot\'s model cannot use files. Pick a model whose brain supports resource folders first.');
     if (resources.filter(resource => resource.kind === 'file').length >= BOT_FILES_MAX) {
       return refuse('resource_limit', `A Bot can have at most ${BOT_FILES_MAX} files`);
     }

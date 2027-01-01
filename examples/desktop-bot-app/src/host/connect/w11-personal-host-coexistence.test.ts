@@ -8,8 +8,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { attemptId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { botId } from '@byok-sdk/bot-collaboration';
-import { type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import { type BrainOperationStartInput, freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import * as brainAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { type HostEvidence, inspectOperation } from '@byok-sdk/host';
 import starterExtension, { renewals as starterRenewalsTrait } from '../../../extensions/starter.ts';
@@ -157,7 +157,7 @@ function createSimulatedAiphaBeeAccount(initialState?: ProductAccountState) {
 }
 
 async function callMountedMcpTool(
-  start: RuntimeOperationStartInput,
+  start: BrainOperationStartInput,
   serverName: string,
   toolName: string,
   args: Record<string, unknown>,
@@ -227,7 +227,7 @@ async function callMountedMcpTool(
   }
 }
 
-async function createReportInTurn(start: RuntimeOperationStartInput, title = 'Renewals Report', label = 'Renewals') {
+async function createReportInTurn(start: BrainOperationStartInput, title = 'Renewals Report', label = 'Renewals') {
   const launch = await widgetTestLaunch(start);
   const wRes = await launch.request<{ result?: { structuredContent?: { id: string } } }>('tools/call', {
     name: 'render_widget',
@@ -341,17 +341,17 @@ function baseOptions(
   };
 }
 
-async function waitForTask(host: ComposedHost, runtime: DesktopResultRuntime, taskIndex: number) {
+async function waitForTask(host: ComposedHost, brain: DesktopResultRuntime, taskIndex: number) {
   return await vi.waitFor(() => {
-    const start = runtime.starts[taskIndex];
+    const start = brain.starts[taskIndex];
     const taskId = start?.manifest.taskId;
     const tasks = host.daemon.tasks.list() as readonly { taskId: string; state: string }[];
     if (!start || !taskId || !tasks.some(t => t.taskId === taskId && t.state === 'Running')) {
       throw new Error(
-        `Task #${taskIndex} has not reached Running (starts=${runtime.starts.length}, daemon=${JSON.stringify(tasks.map(t => ({ id: t.taskId, state: t.state })))})`,
+        `Task #${taskIndex} has not reached Running (starts=${brain.starts.length}, daemon=${JSON.stringify(tasks.map(t => ({ id: t.taskId, state: t.state })))})`,
       );
     }
-    const session = runtime.sessions.get(taskId);
+    const session = brain.sessions.get(taskId);
     if (!session) throw new Error(`Session for ${taskId} not found`);
     return { start, taskId, session };
   }, { timeout: 20_000 });
@@ -376,8 +376,8 @@ async function waitForReply(
 describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance', () => {
   it('Case 1: verifies shared starter.ts renewals declaration, mounts selectable stdio MCP toolset, allows connected Web relay RPCs, and forbids privileged desktop methods', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('pi');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime('pi');
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
 
     // 1. Evaluate the shared starter.ts renewals declaration via inspectOperation for person / bot / routine grants.
@@ -391,7 +391,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       source: 'product',
       available: true,
       enabled: true,
-      environment: ['runtime'],
+      environment: ['brain'],
       grants: { person: true, bot: false, routine: false },
     };
     expect(inspectOperation(starterRenewalsTrait, baseEvidence)).toEqual({
@@ -416,7 +416,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       routine: { visible: true, ready: true },
     });
     expect(inspectOperation(starterRenewalsTrait, { ...baseEvidence, environment: [], grants: { person: true, bot: true, routine: true } })).toMatchObject({
-      blockers: [{ reason: 'missing-runtime', resolver: 'owner' }],
+      blockers: [{ reason: 'missing-brain', resolver: 'owner' }],
       entries: {
         person: { visible: true, ready: false },
         bot: { visible: true, ready: false },
@@ -510,7 +510,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       expect(sent.ok).toBe(true);
       if (!sent.ok) throw new Error(sent.message);
 
-      const task = await waitForTask(host, runtime, 0);
+      const task = await waitForTask(host, brain, 0);
       expect(task.start.mcpServers?.['example-renewals']).toBeDefined();
       const mcpOutcome = await callMountedMcpTool(task.start, 'example-renewals', 'renewals_due', { days: 30 });
       expect(mcpOutcome).toEqual({
@@ -555,8 +555,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
   it('Case 2: keeps local Personal Host running through relay offline loss, then reads back authoritative state & idempotent replay on reconnect', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('pi');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime('pi');
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
 
     const aiphaBee = createSimulatedAiphaBeeAccount();
@@ -628,7 +628,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         threadId,
         text: 'Create local report offline',
       });
-      const task = await waitForTask(host, runtime, 0);
+      const task = await waitForTask(host, brain, 0);
       const { reportId } = await createReportInTurn(task.start, 'Offline Renewals');
       await task.session.finish({}, true, 'Offline report complete.');
 
@@ -641,7 +641,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         ]));
         expect(recordedTurnUsage).toHaveLength(1);
       }, { timeout: 10_000 });
-      const startsAfterLocal = runtime.starts.length;
+      const startsAfterLocal = brain.starts.length;
       expect(startsAfterLocal).toBe(1);
 
       // 3. Reconnect relay: Web reads back authoritative state & replays idempotently without re-dispatch.
@@ -675,7 +675,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         text: 'Create local report offline',
       });
       expect(replaySame).toEqual({ ok: true, result: { turnId: localSend.turnId } });
-      expect(runtime.starts).toHaveLength(startsAfterLocal);
+      expect(brain.starts).toHaveLength(startsAfterLocal);
 
       // Conflicting args for same actionId fail closed.
       const replayConflict = await aiphaBee.host.call('thread.send', {
@@ -689,7 +689,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         code: 'invalid_params',
         message: expect.stringMatching(/^request_reused: /),
       });
-      expect(runtime.starts).toHaveLength(startsAfterLocal);
+      expect(brain.starts).toHaveLength(startsAfterLocal);
     } finally {
       await host.close();
     }
@@ -697,14 +697,14 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
   it('Case 3: fails closed on adapterHost after unpair and reauth_required, revokes inbound MCP keys, and keeps personal Host tasks healthy', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('pi');
-    Object.defineProperty(runtime, 'driverDescriptor', {
-      value: freezeRuntimeAdapterDescriptor({
-        ...runtime.driverDescriptor,
-        capabilities: { ...runtime.driverDescriptor.capabilities, messageDraft: true },
+    const brain = new DesktopResultRuntime('pi');
+    Object.defineProperty(brain, 'driverDescriptor', {
+      value: freezeBrainAdapterDescriptor({
+        ...brain.driverDescriptor,
+        capabilities: { ...brain.driverDescriptor.capabilities, messageDraft: true },
       }),
     });
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
 
     const aiphaBee = createSimulatedAiphaBeeAccount();
@@ -745,7 +745,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       expect(remoteEvents[0]).toMatchObject({ kind: 'state', state: { state: 'running' } });
 
       await handlers['thread.send']({ actionId: 'case3-seed', botId: 'writer', threadId, text: 'Seed report' });
-      const seedTask = await waitForTask(host, runtime, 0);
+      const seedTask = await waitForTask(host, brain, 0);
       const { reportId } = await createReportInTurn(seedTask.start, 'Personal Report');
       await seedTask.session.finish({}, true, 'Seeded personal report.');
       await waitForReply(handlers, 'writer', threadId, 'Seeded personal report.');
@@ -791,7 +791,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       expect(handlers['thread.report']({ botId: 'writer', itemKey: reportId })).toMatchObject({ rev: 1 });
 
       await handlers['thread.send']({ actionId: 'case3-local-after-unpair', botId: 'writer', threadId, text: 'Local after unpair' });
-      const afterUnpairTask = await waitForTask(host, runtime, 1);
+      const afterUnpairTask = await waitForTask(host, brain, 1);
       // Follow the running Turn on desktop so DraftFollowers actually emits live `draft` + `changed` events on the Host bridge.
       await handlers['board.view']({ botId: 'writer', threadId });
       afterUnpairTask.session.emit({ type: 'progress', text: 'Private local draft while unpaired. ' });
@@ -843,7 +843,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
       // Desktop local task runs while Web is in reauth_required without pushing state/changed/draft events to adapterHost.
       await handlers['thread.send']({ actionId: 'case3-local-during-reauth', botId: 'writer', threadId, text: 'Local during reauth' });
-      const reauthTask = await waitForTask(host, runtime, 2);
+      const reauthTask = await waitForTask(host, brain, 2);
       await handlers['board.view']({ botId: 'writer', threadId });
       reauthTask.session.emit({ type: 'progress', text: 'Private local draft during reauth. ' });
       await vi.waitFor(() => {
@@ -912,7 +912,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
       // Local Personal Host tasks still run cleanly after inbound MCP key revocation.
       await handlers['thread.send']({ actionId: 'case3-local-after-mcp-revoke', botId: 'writer', threadId, text: 'After MCP revoke' });
-      const finalTask = await waitForTask(host, runtime, 3);
+      const finalTask = await waitForTask(host, brain, 3);
       await finalTask.session.finish({}, true, 'Healthy after MCP revoke.');
       await waitForReply(handlers, 'writer', threadId, 'Healthy after MCP revoke.');
     } finally {
@@ -922,8 +922,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
   it('Case 4: enforces single-execution approval consistency across Web and Desktop (sequential & concurrent race) plus Web cancellation', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const runtime = new DesktopResultRuntime('pi');
-    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime]);
+    const brain = new DesktopResultRuntime('pi');
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
 
     const aiphaBee = createSimulatedAiphaBeeAccount();
@@ -951,14 +951,14 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
           if (!working || working.kind !== 'working' || !working.taskId) {
             throw new Error(`Thread ${threadId} has no working taskId yet`);
           }
-          const start = runtime.starts.find(s => s.manifest.taskId === working.taskId);
+          const start = brain.starts.find(s => s.manifest.taskId === working.taskId);
           const tasks = host.daemon.tasks.list() as readonly { taskId: string; state: string }[];
           if (!start || !tasks.some(t => t.taskId === working.taskId && t.state === 'Running')) {
             throw new Error(
-              `Task ${working.taskId} has not reached Running (starts=${runtime.starts.length}, daemon=${JSON.stringify(tasks.map(t => ({ id: t.taskId, state: t.state })))})`,
+              `Task ${working.taskId} has not reached Running (starts=${brain.starts.length}, daemon=${JSON.stringify(tasks.map(t => ({ id: t.taskId, state: t.state })))})`,
             );
           }
-          const session = runtime.sessions.get(working.taskId);
+          const session = brain.sessions.get(working.taskId);
           if (!session) throw new Error(`Session for ${working.taskId} not found`);
           return { start, taskId: working.taskId, turnId: working.turnId, session };
         }, { timeout: 20_000 });
@@ -1204,8 +1204,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         text: 'Long task to cancel',
       });
       await waitForThreadTask('writer', mainId, cancelTurnId);
-      const startsBeforeCancel = runtime.starts.length;
-      const writerStartsBeforeCancel = runtime.starts
+      const startsBeforeCancel = brain.starts.length;
+      const writerStartsBeforeCancel = brain.starts
         .filter(s => s.manifest.agentRef?.agentId === 'writer')
         .map(s => s.manifest.taskId);
       expect(writerStartsBeforeCancel).toHaveLength(4);
@@ -1229,13 +1229,13 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
           expect.objectContaining({ kind: 'ended', end: expect.objectContaining({ turnId: cancelTurnId, conclusion: 'cancelled' }) }),
         ]));
       }, { timeout: 10_000 });
-      // Writer must have zero re-dispatches after cancellation; any additional runtime start
+      // Writer must have zero re-dispatches after cancellation; any additional brain start
       // during Section C can only be builder's debounced executor-to-main thread_report from Section B.
-      const writerStartsAfterCancel = runtime.starts
+      const writerStartsAfterCancel = brain.starts
         .filter(s => s.manifest.agentRef?.agentId === 'writer')
         .map(s => s.manifest.taskId);
       expect(writerStartsAfterCancel).toEqual(writerStartsBeforeCancel);
-      for (const extra of runtime.starts.slice(startsBeforeCancel)) {
+      for (const extra of brain.starts.slice(startsBeforeCancel)) {
         expect(extra.manifest.agentRef?.agentId).toBe('builder');
         expect(extra.manifest.homeAccess).toBeUndefined();
         expect(extra.kind).toBe('instruction');
@@ -1252,8 +1252,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
   it.skipIf(process.platform === 'win32')('Case 5: persists CLI save receipts across restarts, handles lost receipt before SQLite commit, and isolates Account B with same-title docs', { timeout: 90_000 }, async () => {
     await makeRoot();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
-    const runtime1 = new DesktopResultRuntime('pi');
-    let adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime1]);
+    const brain1 = new DesktopResultRuntime('pi');
+    let adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain1]);
     onTestFinished(() => adapters.mockRestore());
 
     // Install fake lark-cli binary in hostStorageRoot for real CliConnectorService inside composeHost.
@@ -1309,13 +1309,13 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       });
 
       turn1Id = (await handlers['thread.send']({ actionId: 'case5-t1', botId: 'writer', threadId, text: 'Build r1' })).turnId;
-      const t1 = await waitForTask(host1, runtime1, 0);
+      const t1 = await waitForTask(host1, brain1, 0);
       r1Key = (await createReportInTurn(t1.start, 'Quarterly Backfill')).reportId;
       await t1.session.finish({}, true, 'Report r1 ready.');
       await waitForReply(handlers, 'writer', threadId, 'Report r1 ready.');
 
       turn2Id = (await handlers['thread.send']({ actionId: 'case5-t2', botId: 'writer', threadId, text: 'Build r2' })).turnId;
-      const t2 = await waitForTask(host1, runtime1, 1);
+      const t2 = await waitForTask(host1, brain1, 1);
       r2Key = (await createReportInTurn(t2.start, 'Shared Title Report')).reportId;
       await t2.session.finish({}, true, 'Report r2 ready.');
       await waitForReply(handlers, 'writer', threadId, 'Report r2 ready.');
@@ -1334,8 +1334,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
     // 2. Host 2 restart: verify committed receipt survived & updates doc-1 in place, then simulate lost receipt on r2.
     adapters.mockRestore();
-    const runtime2 = new DesktopResultRuntime('pi');
-    adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime2]);
+    const brain2 = new DesktopResultRuntime('pi');
+    adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain2]);
 
     const host2 = await composeHost(hostOptions());
     try {
@@ -1389,8 +1389,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
     // 3. Host 3 restart recovery: single-Host ownership, zero duplicate Turns/re-dispatch, Account B isolation.
     adapters.mockRestore();
-    const runtime3 = new DesktopResultRuntime('pi');
-    adapters = vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([runtime3]);
+    const brain3 = new DesktopResultRuntime('pi');
+    adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain3]);
 
     const host3 = await composeHost(hostOptions());
     try {
@@ -1398,14 +1398,14 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       const { handlers } = host3.domains;
 
       // Zero duplicate Turns or cross-Host re-dispatch on restart.
-      expect(runtime3.starts).toHaveLength(0);
+      expect(brain3.starts).toHaveLength(0);
       await expect(handlers['thread.send']({
         actionId: 'case5-t1', botId: 'writer', threadId, text: 'Build r1',
       })).resolves.toEqual({ turnId: turn1Id });
       await expect(handlers['thread.send']({
         actionId: 'case5-t2', botId: 'writer', threadId, text: 'Build r2',
       })).resolves.toEqual({ turnId: turn2Id });
-      expect(runtime3.starts).toHaveLength(0);
+      expect(brain3.starts).toHaveLength(0);
 
       // Recovers all Bots, conversation history, and reports across both Desktop & Web.
       const [webBoard, deskBoard] = await Promise.all([

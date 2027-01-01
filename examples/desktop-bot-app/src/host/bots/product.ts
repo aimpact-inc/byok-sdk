@@ -11,7 +11,7 @@ import type { HostStore } from '../store/store.ts';
 import type { BotRow } from '../store/types.ts';
 import type { Offer } from './action-registry.ts';
 import { OWNER, type TopicSpend, purposeOf, topicThread } from './contract.ts';
-import { type BotModels, type Providers, type RuntimeAccess, type Usable, type WhyNot, accountFor, canResume, signInOf } from './providers.ts';
+import { type BotModels, type Providers, type BrainAccess, type Usable, type WhyNot, accountFor, canResume, signInOf } from './providers.ts';
 import { type HostRows, STAMP, again } from './rows.ts';
 
 /** The device has this long to take the introduction of a Bot, and then a run. */
@@ -41,7 +41,7 @@ export interface DesktopProductOptions {
   readonly store: Pick<HostStore, 'bot' | 'topic' | 'topicBots' | 'loggedRoots' | 'firstUnlogged'>;
   readonly providers: Providers;
   readonly catalog: () => ModelCatalog;
-  readonly runtime: RuntimeAccess;
+  readonly brain: BrainAccess;
   readonly device: () => string;
   /** How many runs the computer takes at once. */
   readonly deviceLimit: number;
@@ -143,7 +143,7 @@ export class DesktopProduct implements Product {
 
   async #at(thread: Thread, found: Ready, usable: Usable | WhyNot): Promise<Placed> {
     if (typeof usable === 'string') return { kind: 'nowhere', reason: usable, basis: found.basis };
-    const { runtime, device, deviceLimit, offer } = this.options;
+    const { brain, device, deviceLimit, offer } = this.options;
     const { model, accounts } = usable;
     const account = accountFor(accounts, thread.account);
     const offered = offer(thread.bot);
@@ -152,9 +152,9 @@ export class DesktopProduct implements Product {
       device: installationId(device()),
       deviceLimit,
       provider: model.id,
-      runtime: model.runtime,
+      brain: model.brain,
       account: signInOf(account),
-      canResume: canResume(runtime, device(), model.runtime),
+      canResume: canResume(brain, device(), model.brain),
       target: found.models.target(usable, account, !isMain(thread)),
       toolsets: found.toolsets,
       skills: found.skills,

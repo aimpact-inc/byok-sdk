@@ -14,7 +14,7 @@ import {
   MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX,
 } from '@byok-sdk/kernel/internal';
 import { estimateEventBytes } from '../daemon/task-runner/support';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 
 /**
@@ -47,7 +47,7 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
   overrides: Partial<Pick<TaskRunnerDeps, 'shutdownInterruptTimeoutMs' | 'maxTaskOutputBytes' | 'batcherOptions' | 'getIngressBudget'>> = {},
 ): Promise<TaskRunner> {
@@ -82,7 +82,7 @@ describe('TaskRunner: maxDurationMs wall-clock enforcement (M5 batch-3, workstre
   });
 
   it('interrupts the session and reports task.fail (retryable:false, stable reason prefix) once maxDurationMs elapses', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -111,7 +111,7 @@ describe('TaskRunner: maxDurationMs wall-clock enforcement (M5 batch-3, workstre
   it('honors a maxDurationMs beyond one timer range: no early failure, fails once the real limit elapses', async () => {
     const MAX_TIMER_DELAY_MS = 2_147_483_647;
     const limitMs = 30 * 24 * 60 * 60 * 1000; // 30 days, above what a single setTimeout can hold
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -140,7 +140,7 @@ describe('TaskRunner: maxDurationMs wall-clock enforcement (M5 batch-3, workstre
   });
 
   it('escalates to a hard kill (session.close()) when interrupt() itself hangs past the grace window', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     // Short override so this test doesn't depend on the real 5s default —
     // proves the escalation is bounded, not any particular duration.
@@ -175,7 +175,7 @@ describe('TaskRunner: maxDurationMs wall-clock enforcement (M5 batch-3, workstre
   });
 
   it('is cleared on normal completion — no stray task.fail arrives once maxDurationMs would otherwise have elapsed', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -205,7 +205,7 @@ describe('TaskRunner: maxDurationMs wall-clock enforcement (M5 batch-3, workstre
   });
 
   it('an offer with no limits.maxDurationMs never arms a timer at all (no fail after a long real wait)', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -223,7 +223,7 @@ describe('TaskRunner: maxDurationMs wall-clock enforcement (M5 batch-3, workstre
 
 describe('TaskRunner: maxTaskOutputBytes enforcement (M5 batch-3, workstream 2)', () => {
   it('tears the task down (retryable:false, stable reason prefix) once accumulated output exceeds the configured cap', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, { maxTaskOutputBytes: 200 });
 
@@ -249,7 +249,7 @@ describe('TaskRunner: maxTaskOutputBytes enforcement (M5 batch-3, workstream 2)'
   });
 
   it('fails the task when an event cannot be serialized for the byte count', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, { maxTaskOutputBytes: 1_000_000 });
     const unserializable = { type: 'progress', text: 'x', extra: 1n } as never;
@@ -270,7 +270,7 @@ describe('TaskRunner: maxTaskOutputBytes enforcement (M5 batch-3, workstream 2)'
   });
 
   it('leaves an under-cap task unaffected — no fail, task completes normally', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, { maxTaskOutputBytes: 1_000_000 });
 
@@ -289,7 +289,7 @@ describe('TaskRunner: maxTaskOutputBytes enforcement (M5 batch-3, workstream 2)'
   });
 
   it('defaults to DEFAULT_MAX_TASK_OUTPUT_BYTES (64 MiB) when unset — an ordinary task stays far under it', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent); // no override — exercises the real default
 
@@ -311,7 +311,7 @@ describe('TaskRunner: maxTaskOutputBytes enforcement (M5 batch-3, workstream 2)'
 
 describe('TaskRunner: server activity ingress enforcement', () => {
   it('splits 100 KiB text and preserves the completed summary', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     await runner.handleEnvelope(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(),  instruction: 'x', ...FRESH_OFFER }, { taskId: 'text-split', seq: 1 }));
@@ -328,7 +328,7 @@ describe('TaskRunner: server activity ingress enforcement', () => {
   });
 
   it('flushes prior valid activity, rejects the oversized event locally, and tears down once', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const validEvent = { type: 'progress' as const, text: 'valid-prefix' };
     const maxBatchBytes = new TextEncoder().encode(JSON.stringify([validEvent])).length;
@@ -379,14 +379,14 @@ describe('TaskRunner: server activity ingress enforcement', () => {
 /**
  * Acceptance gap: `pump()`'s OWN fallback (task-runner.ts:~1374-1375) for a
  * invalid custom-adapter termination — a Session `events` iterable ending
- * with neither explicit `turn_end` nor a typed RuntimeExecutionFailure and no
+ * with neither explicit `turn_end` nor a typed BrainExecutionFailure and no
  * teardown in flight. Bundled adapters translate a genuine process crash to
  * typed infrastructure/retryable before ending; TaskRunner cannot infer that
  * meaning from a custom iterable's clean end.
  */
 describe('TaskRunner: clean custom Session termination', () => {
-  it('reports exactly one non-retryable contract violation when the runtime session ends without terminal authority', async () => {
-    const adapter = new StubRuntimeAdapter();
+  it('reports exactly one non-retryable contract violation when the brain session ends without terminal authority', async () => {
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -408,7 +408,7 @@ describe('TaskRunner: clean custom Session termination', () => {
     expect(fails).toHaveLength(1);
     expect(fails[0]?.payload).toMatchObject({
       retryable: false,
-      reason: 'runtime adapter contract violation during run',
+      reason: 'brain adapter contract violation during run',
     });
     expect(sent.some((e) => e.type === 'task.decline' && e.task_id === 'task-crash')).toBe(false);
     await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));

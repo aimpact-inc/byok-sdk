@@ -10,8 +10,8 @@ import { type InputImageBlobRef, createEnvelope } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { type Daemon } from '../daemon/create-daemon';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -36,7 +36,7 @@ describe('blob client (protocol §7)', () => {
     await server.close();
   });
 
-  async function setupDaemon(...adapters: RuntimeAdapter[]): Promise<Daemon> {
+  async function setupDaemon(...adapters: BrainAdapter[]): Promise<Daemon> {
     const storeDir = await tmpDir('byok-client-store-');
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
@@ -52,7 +52,7 @@ describe('blob client (protocol §7)', () => {
     size: imageBytes.length, contentHash: 'sha256:' + createHash('sha256').update(imageBytes).digest('hex') } };
 
   it.each(['complete', 'cancel'] as const)('delivers verified task and steer images and removes their files on %s', async terminal => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     adapter.decorateSession = session => { session.capabilities = { images: true }; };
     server.seedBlob(inputImage.blob.blobId, imageBytes, inputImage.mediaType);
     await setupDaemon(toDriverAdapter(adapter));
@@ -80,8 +80,8 @@ describe('blob client (protocol §7)', () => {
     expect(JSON.stringify(server.received)).not.toContain(imageBytes.toString('base64'));
   });
 
-  it('rejects a task whose image does not match its SHA-256 before invoking the runtime', async () => {
-    const adapter = new StubRuntimeAdapter();
+  it('rejects a task whose image does not match its SHA-256 before invoking the brain', async () => {
+    const adapter = new StubBrainAdapter();
     server.seedBlob(inputImage.blob.blobId, Buffer.alloc(imageBytes.length, 42), inputImage.mediaType);
     await setupDaemon(toDriverAdapter(adapter));
     const taskId = 'image-integrity';
@@ -95,8 +95,8 @@ describe('blob client (protocol §7)', () => {
   it.each([
     { size: MOST_IMAGE_BYTES + 1, fetches: false },
     { size: imageBytes.length - 1, fetches: true },
-  ])('rejects image size $size without invoking the runtime', async ({ size, fetches }) => {
-    const adapter = new StubRuntimeAdapter();
+  ])('rejects image size $size without invoking the brain', async ({ size, fetches }) => {
+    const adapter = new StubBrainAdapter();
     server.seedBlob(inputImage.blob.blobId, imageBytes, inputImage.mediaType);
     await setupDaemon(toDriverAdapter(adapter));
     const taskId = 'image-size';
@@ -110,9 +110,9 @@ describe('blob client (protocol §7)', () => {
   });
 
   it('declines before claim when the selected installation declares no image support', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available', sessionCapabilities: { images: false } });
-    await setupDaemon(adapter, new StubRuntimeAdapter('codex', { kind: 'available', sessionCapabilities: { images: true } }));
-    const taskId = 'image-runtime-unsupported';
+    const adapter = new StubBrainAdapter('pi', { kind: 'available', sessionCapabilities: { images: false } });
+    await setupDaemon(adapter, new StubBrainAdapter('codex', { kind: 'available', sessionCapabilities: { images: true } }));
+    const taskId = 'image-brain-unsupported';
     server.send(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
       instruction: 'see this', images: [inputImage] }, { taskId, seq: server.nextSeq() }));
     const declined = await server.waitFor(e => e.type === 'task.decline' && e.task_id === taskId);
@@ -123,7 +123,7 @@ describe('blob client (protocol §7)', () => {
   });
 
   it('refuses image steers with no session image support before downloading a blob', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     adapter.decorateSession = session => { session.capabilities = { images: false }; };
     await setupDaemon(toDriverAdapter(adapter));
     const taskId = 'image-steer-unsupported';
@@ -142,7 +142,7 @@ describe('blob client (protocol §7)', () => {
     server.seedBlob('instr-blob-1', bigInstruction, 'text/plain');
     const instructionHash = `sha256:${createHash('sha256').update(bigInstruction).digest('hex')}`;
 
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
@@ -197,7 +197,7 @@ describe('blob client (protocol §7)', () => {
     await server.waitFor((event) => event.type === 'task.claim' && event.task_id === taskId);
     expect(server.received.some((event) => event.type === 'task.decline' && event.task_id === taskId)).toBe(false);
     await server.waitFor((event) => event.type === 'task.started' && event.task_id === taskId);
-    // The fake runtime echoes its instruction. The Agent egress lane of a fresh offer may coalesce that
+    // The fake brain echoes its instruction. The Agent egress lane of a fresh offer may coalesce that
     // progress batch away, so the terminal summary, which records the whole run's text, carries the echo.
     const completed = await server.waitFor((event) => event.type === 'task.complete' && event.task_id === taskId);
     if (completed.type !== 'task.complete' || completed.payload.sealed !== undefined) throw new Error('expected a plaintext task.complete');
@@ -206,7 +206,7 @@ describe('blob client (protocol §7)', () => {
   });
 
   it('fails the task (not a pre-claim decline) if the referenced blob cannot be resolved', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
@@ -226,7 +226,7 @@ describe('blob client (protocol §7)', () => {
       ),
     );
 
-    // The runtime/policy checks already passed (this is a legitimate,
+    // The brain/policy checks already passed (this is a legitimate,
     // available device) — claiming happens before the blob is even fetched,
     // so a resolution failure is a post-claim task.fail, not a decline.
     await server.waitFor((e) => e.type === 'task.claim' && e.task_id === 'task-blob-missing');
@@ -237,7 +237,7 @@ describe('blob client (protocol §7)', () => {
 
   it('fails closed when downloaded bytes do not match the BlobRef digest', async () => {
     server.seedBlob('instr-blob-tampered', 'tampered bytes', 'text/plain');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
@@ -265,7 +265,7 @@ describe('blob client (protocol §7)', () => {
   });
 
   it('sends a small artifact inline (base64), without ever calling POST /byok/blobs', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
@@ -289,7 +289,7 @@ describe('blob client (protocol §7)', () => {
   });
 
   it('uploads an artifact >64KB via POST /byok/blobs + PUT, and reports task.artifact with a sha-256 blobRef', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     await setupDaemon(toDriverAdapter(adapter));
 
     server.send(
@@ -334,7 +334,7 @@ describe('blob client (protocol §7)', () => {
   /** Finding F7/N5: artifact path traversal, TOCTOU symlink race, + swallowed failures. */
   describe('artifact path safety and failure visibility (finding F7/N5)', () => {
     it('rejects a "../../etc"-style traversal name — never reads or sends the escaped file, and surfaces a loud error event', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       await setupDaemon(toDriverAdapter(adapter));
 
       server.send(
@@ -375,7 +375,7 @@ describe('blob client (protocol §7)', () => {
     });
 
     it('rejects an absolute artifact name — path.resolve would otherwise let it override the workspace base entirely', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       await setupDaemon(toDriverAdapter(adapter));
 
       server.send(
@@ -414,7 +414,7 @@ describe('blob client (protocol §7)', () => {
     });
 
     it('surfaces a failed artifact upload as a loud error event instead of swallowing it — the task still completes', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       await setupDaemon(toDriverAdapter(adapter));
       server.setFailBlobUploads(true);
 
@@ -457,7 +457,7 @@ describe('blob client (protocol §7)', () => {
     });
 
     it('still uploads a normal in-workspace regular-file artifact correctly (blobRef + sha-256 contentHash) — the open-then-verify fix does not regress the happy path', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       await setupDaemon(toDriverAdapter(adapter));
 
       server.send(
@@ -502,7 +502,7 @@ describe('blob client (protocol §7)', () => {
       // rather than per-describe so any non-symlink test added under this
       // describe keeps running on every platform.
       it.skipIf(process.platform === 'win32')('rejects an artifact name that is already a symlink pointing outside the workspace', async () => {
-        const adapter = new StubRuntimeAdapter();
+        const adapter = new StubBrainAdapter();
         await setupDaemon(toDriverAdapter(adapter));
 
         server.send(
@@ -541,7 +541,7 @@ describe('blob client (protocol §7)', () => {
       });
 
       it.skipIf(process.platform === 'win32')('rejects an artifact name whose INTERMEDIATE directory component is a symlink pointing outside the workspace (finding P4/Codex) — a lexical containment check alone would wrongly pass this', async () => {
-        const adapter = new StubRuntimeAdapter();
+        const adapter = new StubBrainAdapter();
         await setupDaemon(toDriverAdapter(adapter));
 
         server.send(
@@ -556,7 +556,7 @@ describe('blob client (protocol §7)', () => {
         const session = adapter.sessions[0]!;
         const workspaceDir = adapter.startCalls[0]!.ctx.workspaceDir;
 
-        // A real, readable secret file in a directory the runtime should
+        // A real, readable secret file in a directory the brain should
         // never be able to reach.
         const outsideDir = await tmpDir('byok-outside-secret-');
         const secretPath = path.join(outsideDir, 'secret.txt');
@@ -564,7 +564,7 @@ describe('blob client (protocol §7)', () => {
 
         // The INTERMEDIATE path component ("sublink") is a symlink to that
         // outside directory, created inside the workspace — exactly what a
-        // runtime could do on its own. The FINAL component ("secret.txt"),
+        // brain could do on its own. The FINAL component ("secret.txt"),
         // once the symlink is followed, is a perfectly ordinary regular
         // file — `O_NOFOLLOW` (which POSIX only applies to the final path
         // component) has nothing to reject here. Only a containment check
@@ -600,7 +600,7 @@ describe('blob client (protocol §7)', () => {
       });
 
       it.skipIf(process.platform === 'win32')('rejects an artifact swapped from a regular file to an outside-pointing symlink inside openArtifact\'s own internal gap — the narrowest TOCTOU window the fix leaves, still closed by O_NOFOLLOW', async () => {
-        const adapter = new StubRuntimeAdapter();
+        const adapter = new StubBrainAdapter();
         await setupDaemon(toDriverAdapter(adapter));
 
         server.send(
@@ -618,7 +618,7 @@ describe('blob client (protocol §7)', () => {
         const swapName = 'swap-target.txt';
         const swapPath = path.join(workspaceDir, swapName);
         // The artifact starts life as a perfectly benign regular file —
-        // exactly what a legitimately-behaving runtime would have written.
+        // exactly what a legitimately-behaving brain would have written.
         await fs.writeFile(swapPath, 'benign content, at least at first', 'utf8');
 
         // `openArtifact` now calls `fs.realpath` TWICE (finding P4/Codex):

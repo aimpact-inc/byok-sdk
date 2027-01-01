@@ -10,7 +10,7 @@ import { BYOK_KEYS_ERROR_CODES, type ByokKeysErrorCode } from '@byok-sdk/platfor
 import type { ProviderFetch } from './http.js';
 import { OpenAiCompatibleChatClient } from './openai-client.js';
 import { type ProviderProfileStore, providerNotConfigured } from './profile-store.js';
-import type { PiModelConfig } from '@byok-sdk/runtime';
+import type { PiModelConfig } from '@byok-sdk/brain';
 import {
   type ModelProviderAdapter,
   type ModelProviderKind,
@@ -19,13 +19,13 @@ import {
   type ProviderModelCapability,
   type ProviderProfileRef,
   parseModelProviderProfile,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   bindProviderCredentialStore,
   modelProviderSecretName,
   type ModelProviderSecretName,
 } from './provider-credential-store.js';
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
 import type { KeyStore } from '@byok-sdk/platform';
 import { secretStoreCall } from '@byok-sdk/platform/internal';
 import { MAX_SECRET_BYTES } from '@byok-sdk/platform';

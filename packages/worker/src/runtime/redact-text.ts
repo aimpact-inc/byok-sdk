@@ -52,7 +52,7 @@ function sanitize(value: unknown, redact: Redact, matches: Matches, jsonField: J
   return sanitized;
 }
 
-/** Opaque application data, never an outbound runtime message. */
+/** Opaque application data, never an outbound brain message. */
 export function redactText<T>(value: T, redact: Redact, jsonField?: JsonField, structure?: RedactionStructure, matches: Matches = text => redact(text) !== text): T {
   return sanitize(value, redact, matches, jsonField, structure, [], new WeakMap()) as T;
 }

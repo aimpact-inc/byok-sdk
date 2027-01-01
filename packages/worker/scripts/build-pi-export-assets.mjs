@@ -10,9 +10,9 @@ const layout = JSON.parse(layoutBytes), source = JSON.parse(sourceBytes);
 const clientManifest = JSON.parse(await readFile(new URL('package.json', root)));
 const nativeManifest = JSON.parse(await readFile(new URL('package.json', native)));
 // The pin is the exact official semver; `check-adapters-entry.mjs` proves it
-// projects the coding-agent dependency. Runtime identity (integrity and
+// projects the coding-agent dependency. Brain identity (integrity and
 // provenance) is the identity gate's, not this inventory's.
-assert.equal(clientManifest.byok.piRuntimePin, source.packageVersion);
+assert.equal(clientManifest.byok.piBrainPin, source.packageVersion);
 assert.equal(nativeManifest.name, source.packageName);
 assert.equal(nativeManifest.version, source.packageVersion);
 assert.deepEqual(source.files.map(row => row.path), layout.files);

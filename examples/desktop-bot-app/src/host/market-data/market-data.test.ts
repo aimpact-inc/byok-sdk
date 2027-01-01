@@ -135,7 +135,7 @@ test('composes the opt-in starter and Market data independently through the exis
   expect(reads.mcpToolset).toHaveLength(9);
   for (const { extensionId, id, location, protocol, custody, effect } of reads.mcpToolset) {
     const facts = { extensionId, id, location, protocol, custody, effect,
-      source: 'product', enabled: true, available: true, environment: ['runtime'], grants: { bot: true } } as const;
+      source: 'product', enabled: true, available: true, environment: ['brain'], grants: { bot: true } } as const;
     expect(inspectOperation(renewals, facts).entries.bot).toEqual({ visible: false, ready: false });
   }
   expect(productToolsetPolicy(productToolsets, []).defaults).toEqual([]);

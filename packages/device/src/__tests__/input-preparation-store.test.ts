@@ -16,14 +16,14 @@ import {
   type InputPreparationRecordKey,
   type ReserveInput,
 } from '../daemon/input-preparation-store';
-import { type InputPreparationModelV1 } from '@byok-sdk/runtime';
+import { type InputPreparationModelV1 } from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECORD_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationArtifactSummaryV1,
   type InputPreparationBindingV1,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 /**
  * B-P2 §10.5 "Artifact equality/drift" and the durability half of
@@ -61,7 +61,7 @@ function binding(overrides: Partial<InputPreparationBindingV1> = {}): InputPrepa
     target: { endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.6' },
     policyRevision: 'policy-1',
     agentMemory: 'none',
-    runtime: {
+    brain: {
       packageName: '@byok-sdk/pi-coding-agent',
       packageVersion: '0.85.1001',
       tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),
@@ -221,7 +221,7 @@ describe('B-P2 store: restart roundtrip', () => {
     expect(record?.state).toBe('counting');
     expect(record?.counterCalls).toBe(1);
     expect(record?.artifactBytes).toBe(bytes);
-    expect(record?.binding.runtime.upstreamCommit).toBe('d981de1229ef899957bbe968bc8dcda02a21f477');
+    expect(record?.binding.brain.upstreamCommit).toBe('d981de1229ef899957bbe968bc8dcda02a21f477');
 
     const readBack = JSON.parse(await fs.readFile(restarted.artifactPathOf(record!), 'utf8')) as InputPreparationArtifact;
     expect(readBack?.requestBody).toBe(REQUEST_BODY);
@@ -375,7 +375,7 @@ describe('B-P2 store: restart roundtrip', () => {
     expect(created.record.version).toBe(INPUT_PREPARATION_RECORD_VERSION);
     expect(INPUT_PREPARATION_RECORD_VERSION).toBe(11);
     // The wire version is a different agreement, moved by a different reason.
-    expect(INPUT_PREPARATION_VERSION).toBe(9);
+    expect(INPUT_PREPARATION_VERSION).toBe(10);
     expect((await openStore(storeDir)).get(created.record.recordId)?.version).toBe(INPUT_PREPARATION_RECORD_VERSION);
   });
 });

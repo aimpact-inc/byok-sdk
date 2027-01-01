@@ -7,7 +7,7 @@ import { TENANT, newDirectory, openStore, workFor } from './store.test-support';
 
 const cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close(); });
-const grant: KeySpec = { label: 'Bot A', scopes: ['tasks.dispatch', 'tasks.read'], deviceIds: ['dev-a'], runtimes: ['pi'],
+const grant: KeySpec = { label: 'Bot A', scopes: ['tasks.dispatch', 'tasks.read'], deviceIds: ['dev-a'], brains: ['pi'],
   agentRef: { agentId: 'main', profileRevision: '1' } };
 function json(value: unknown): Record<string, unknown> { return { content: [{ type: 'text', text: JSON.stringify(value) }] }; }
 
@@ -70,9 +70,9 @@ it('uses the authenticated key, filters scope and isolates sessions and task own
   const a = await connect(server, aKey.token); const b = await connect(server, bKey.token);
   expect((await call(b.client, 'byok_identity_probe', { keyId: aKey.key.keyId, tenant: 'forged' })).value).toEqual({ keyId: bKey.key.keyId, tenant: TENANT, label: 'Bot B' });
   expect((await b.client.listTools()).tools.map(tool => tool.name)).not.toContain('byok_admission_probe');
-  const denied = await call(b.client, 'byok_admission_probe', { runtime: 'pi', instruction: 'denied' });
+  const denied = await call(b.client, 'byok_admission_probe', { brain: 'pi', instruction: 'denied' });
   expect(denied.result.isError).toBe(true); expect(denied.value.code).toBe('forbidden');
-  const input = { runtime: 'pi', instruction: 'admit real ledger work', clientRequestId: 'wire-1' };
+  const input = { brain: 'pi', instruction: 'admit real ledger work', clientRequestId: 'wire-1' };
   const first = await call(a.client, 'byok_admission_probe', input);
   const retry = await call(a.client, 'byok_admission_probe', input);
   expect(first.value.deduplicated).toBe(false);
@@ -88,8 +88,8 @@ it('uses the authenticated key, filters scope and isolates sessions and task own
 it('returns quota/rate refusals through the actual MCP client without repeating admission', async () => {
   const server = await host(); const key = await server.ledger.issueKey({ ...grant, quota: { runningTasks: 1, statusPerMinute: 1 } });
   const peer = await connect(server, key.token);
-  const first = await call(peer.client, 'byok_admission_probe', { runtime: 'pi', instruction: 'first', clientRequestId: 'first' });
-  const refusal = await call(peer.client, 'byok_admission_probe', { runtime: 'pi', instruction: 'second', clientRequestId: 'second' });
+  const first = await call(peer.client, 'byok_admission_probe', { brain: 'pi', instruction: 'first', clientRequestId: 'first' });
+  const refusal = await call(peer.client, 'byok_admission_probe', { brain: 'pi', instruction: 'second', clientRequestId: 'second' });
   expect(refusal.result.isError).toBe(true); expect(refusal.value).toMatchObject({ code: 'quota_exceeded', retryAfterSeconds: 1 });
   expect((await call(peer.client, 'byok_status_probe', { taskId: first.value.task.taskId })).value).toEqual({ accepted: true });
   const rate = await call(peer.client, 'byok_status_probe', { taskId: first.value.task.taskId });

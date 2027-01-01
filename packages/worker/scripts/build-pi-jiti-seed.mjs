@@ -8,7 +8,7 @@
 //     Release gate for an isolated install of the packed tarballs: the
 //     installed client carries exactly the seed regenerated from the installed
 //     pi-subagents and jiti, bound to bun.lock and the official Pi
-//     closureDigest; copyPiRuntimeAssets copies it unchanged; and a fresh
+//     closureDigest; copyPiBrainAssets copies it unchanged; and a fresh
 //     execution in which the installed dist's own materializer seeds it
 //     leaves jiti zero transforms.
 //   node build-pi-jiti-seed.mjs --gate <piAssetRoot> [<materializerModule>]
@@ -86,7 +86,7 @@ export function diskGraph(pkg, entry, peers, createJiti) {
       if (edge.id.startsWith('node:') || builtinModules.includes(edge.id) || peers.has(edge.id)) continue;
       // jiti 2.7.0 always loads its own loader and TypeScript natively.
       if (/^(?:jiti|typescript)(?:\/|$)/u.test(edge.id)) continue;
-      // These public APIs call jitiResolve with the edge's runtime async mode.
+      // These public APIs call jitiResolve with the edge's brain async mode.
       const parentURL = pathToFileURL(item.file).href;
       const resolved = edge.async ? fileURLToPath(resolver.esmResolve(edge.id, { parentURL })) : resolver.resolve(edge.id, { parentURL });
       let relative;
@@ -199,12 +199,12 @@ async function verifyInstalled(installRoot) {
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'byok-pi-seed-gate-'));
   try {
     // The asset root a product builds from this install, run as one fresh execution.
-    const { copyPiRuntimeAssets } = await import(pathToFileURL(path.join(clientPkg.dir, 'dist/index.js')).href);
+    const { copyPiBrainAssets } = await import(pathToFileURL(path.join(clientPkg.dir, 'dist/index.js')).href);
     const assetRoot = path.join(scratch, 'pi');
-    await copyPiRuntimeAssets({ outDir: assetRoot, form: 'compiled-executable' });
+    await copyPiBrainAssets({ outDir: assetRoot, form: 'compiled-executable' });
     // The materializer the packed client ships: its Bun runner seam, where the tarball's bundle put it.
     const result = zeroTransformRun(assetRoot, path.join(scratch, 'execution'), path.join(clientPkg.dir, 'dist/bin/pi-runtime-host.js'));
-    assert.deepEqual(readSeed(assetRoot), shipped, 'copyPiRuntimeAssets changed the seed');
+    assert.deepEqual(readSeed(assetRoot), shipped, 'copyPiBrainAssets changed the seed');
     // The seed is the one these installed inputs derive, under their locked integrities.
     const subagents = installed(clientPkg.dir, 'pi-subagents');
     const jiti = installed(subagents.dir, 'jiti');
@@ -229,7 +229,7 @@ async function verifyInstalled(installRoot) {
 
 /** One fresh execution: its own TMPDIR and cwd, no inherited jiti options. */
 function zeroTransformRun(assetRoot, executionDir, materializer) {
-  const tmp = path.join(executionDir, 'runtime'), cwd = path.join(executionDir, 'workspace');
+  const tmp = path.join(executionDir, 'brain'), cwd = path.join(executionDir, 'workspace');
   for (const dir of [tmp, cwd]) mkdirSync(dir, { recursive: true });
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('JITI_')));
   const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--zero-transform', assetRoot, materializer],

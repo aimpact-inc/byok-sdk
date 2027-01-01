@@ -4,7 +4,7 @@ import { PI_MODEL_CATALOG } from './pi-model-catalog.generated.ts';
 import { assertPiPreparedProviderProfile } from '@byok-sdk/cli';
 import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { MODEL_PROVIDER_VENDORS } from './provider-catalog.ts';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 
 // pi-ai 1.6.0 `providers/data/zai.json` glm-5.3, as `getBuiltinModels('zai')` returns it.
 const GLM_5_3 = {

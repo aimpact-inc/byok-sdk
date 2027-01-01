@@ -3,7 +3,7 @@ import brand, { rolePreset } from "../../../../brand.config.ts";
 import type { SkillsLibraryView, ToolsetView } from "../../../../src/bridge/domains/settings.ts";
 import type { BoardView, BotMemory } from "../../../../src/host/conversation/types.ts";
 import type { BotView, ConversationItem } from "../../../../src/host/conversation/view.ts";
-import type { DeviceView, RuntimeView } from "../../../../src/host/settings/types.ts";
+import type { DeviceView, BrainView } from "../../../../src/host/settings/types.ts";
 import { CHOICE, CLEAR_ALERTS, CONNECTION, MUTE_ALERTS, progress, READY, REMOVE, TEXT, widgetRow as fixtureRow } from "./genui/fixtures.ts";
 import { bridge, createBridge } from "../../bridge.ts";
 import { actOnItem } from "../../store.ts";
@@ -20,21 +20,21 @@ const FIRST_PRESET = rolePreset(FIRST_ROLE.id, "en");
 const STARTER_ROLE = brand.roles.find((role) => rolePreset(role.id, "en").starters.length > 3) ?? FIRST_ROLE;
 const STARTER_PRESET = rolePreset(STARTER_ROLE.id, "en");
 const ROLES = [FIRST_ROLE];
-const MODELS = [{ id: "zai-chat", label: "ZAI Chat", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
+const MODELS = [{ id: "zai-chat", label: "ZAI Chat", brain: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
 
-function device(runtimes: readonly RuntimeView[]): DeviceView {
+function device(brains: readonly BrainView[]): DeviceView {
   return {
     paired: true,
     deviceId: "dev-1",
     lifecycle: { phase: "running", connection: "open" },
     activeTaskCount: 0,
     pendingTerminalCommits: 0,
-    runtimes,
+    brains,
     clockSkew: { status: "unknown", reason: "not-observed" },
     doctor: { generatedAt: "2026-11-28T00:00:00.000Z", worst: "pass", checks: [] },
   };
 }
-const PI_READY: RuntimeView = { id: "pi", present: true, outcome: "available", version: "1.3.0", verdict: "allow" };
+const PI_READY: BrainView = { id: "pi", present: true, outcome: "available", version: "1.3.0", verdict: "allow" };
 
 type LibrarySkill = SkillsLibraryView["skills"][number];
 const SKILLS: SkillsLibraryView = {
@@ -2092,10 +2092,10 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
 
   describe("Bot picker availability (#2546)", () => {
     const PICKER_MODELS = [
-      { id: "codex", label: "Codex", runtime: "codex", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
-      { id: "claude", label: "Claude Code", runtime: "claude", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
-      { id: "grok", label: "grok", runtime: "grok", mcpToolsets: false, skills: false, keyProfile: false, resources: false },
-      { id: "pi", label: "Pi", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true },
+      { id: "codex", label: "Codex", brain: "codex", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
+      { id: "claude", label: "Claude Code", brain: "claude", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
+      { id: "grok", label: "grok", brain: "grok", mcpToolsets: false, skills: false, keyProfile: false, resources: false },
+      { id: "pi", label: "Pi", brain: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true },
     ];
     const pickerSnapshot = (bots: readonly BotView[]) => ({ ...snapshot(bots), models: PICKER_MODELS });
     const item = (app: Awaited<ReturnType<typeof openConversation>>, title: string) => app.accessibility(`label:${title}`);
@@ -2108,7 +2108,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       await app.type("id:conv-profile-name", FIRST_PRESET.label);
     };
 
-    test("a new Bot starts on the first selectable agent: a sign-out and a blocked version are greyed out, a missing runtime is not listed", async () => {
+    test("a new Bot starts on the first selectable agent: a sign-out and a blocked version are greyed out, a missing brain is not listed", async () => {
       const calls: Call[] = [];
       const app = await openConversation(
         conversationShell(calls, () => pickerSnapshot([]), () => null, () => MEMORY, () =>
@@ -2179,7 +2179,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(app.accessibility("id:settings-nav-agents")?.selected).toBe(true);
     });
 
-    test("a saved Bot whose runtime check timed out keeps its model; Check again recovers it without a save", async () => {
+    test("a saved Bot whose brain check timed out keeps its model; Check again recovers it without a save", async () => {
       const calls: Call[] = [];
       let timedOut = true;
       const app = await openConversation(
@@ -2277,8 +2277,8 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(names()).toEqual(["Bot b", "Bot a"]);
     });
 
-    const WORK_KEY = { id: "pi:work", label: "Work key", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: true, resources: true };
-    const profileShell = (calls: Call[], pi: RuntimeView) =>
+    const WORK_KEY = { id: "pi:work", label: "Work key", brain: "pi", mcpToolsets: true, skills: true, keyProfile: true, resources: true };
+    const profileShell = (calls: Call[], pi: BrainView) =>
       conversationShell(calls, () => ({ ...snapshot([]), models: [...PICKER_MODELS, WORK_KEY] }), () => null, () => MEMORY, () => device([pi]));
 
     test("a keys-profile choice ignores the standalone Pi login: no sign-out status and no sign-in guidance", async () => {
@@ -2300,7 +2300,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(calls.find((call) => call.method === "bot.save")?.params).toMatchObject({ model: "pi:work" });
     });
 
-    test("a keys-profile choice shows its runtime's version status and is not selectable while the version is blocked", async () => {
+    test("a keys-profile choice shows its brain's version status and is not selectable while the version is blocked", async () => {
       const calls: Call[] = [];
       const app = await openConversation(profileShell(calls, { ...PI_READY, verdict: "block", authPresent: true }));
       await startNewBot(app);

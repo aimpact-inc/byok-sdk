@@ -8,7 +8,7 @@ import path from 'node:path';
 import {
   HARNESS_SERVICE_TIER_CAPABILITY,
   INPUT_IMAGES_CAPABILITY,
-  RUNTIME_ACCOUNTS_CAPABILITY,
+  BRAIN_ACCOUNTS_CAPABILITY,
 } from '@byok-sdk/wire/internal';
 import { TaskRunner } from '../task-runner.js';
 import { hasTaskCancellation } from '../task-settlement.js';
@@ -20,7 +20,7 @@ import { composeStartRunnerDeps } from './start-runner.js';
 import { composeStartEnvelopes } from './start-envelopes.js';
 import { createStartConnection } from './start-connection.js';
 import { composeHeldOffers } from './held-offers.js';
-import { detectRuntimes, presentRunWithoutAsking, projectHarnessInventory } from './support.js';
+import { detectBrains, presentRunWithoutAsking, projectHarnessInventory } from './support.js';
 import { abortableSleep } from '@byok-sdk/platform/internal';
 
 const HARNESS_SCAN_INTERVAL_MS = 60_000;
@@ -30,16 +30,16 @@ function applyHarnessInventory(scope: DaemonScope, runWithoutAsking: boolean): b
   const { daemonState } = scope;
   const connection = daemonState.connection;
   if (connection === undefined) return false;
-  const { harnesses, runtimeUnavailable } = projectHarnessInventory(
-    daemonState.detectedRuntimeScan,
+  const { harnesses, brainUnavailable } = projectHarnessInventory(
+    daemonState.detectedBrainScan,
     runWithoutAsking,
   );
   daemonState.detectedHarnessFacts = harnesses;
-  daemonState.detectedRuntimeUnavailable = runtimeUnavailable;
+  daemonState.detectedBrainUnavailable = brainUnavailable;
   const imagesChanged = scope.setHelloCapability(INPUT_IMAGES_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.images !== false));
   const tierChanged = scope.setHelloCapability(HARNESS_SERVICE_TIER_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.serviceTier === true));
-  const accountsChanged = scope.setHelloCapability(RUNTIME_ACCOUNTS_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.accounts === true));
-  const inventoryChanged = connection.updateHarnessInventory(harnesses, runtimeUnavailable);
+  const accountsChanged = scope.setHelloCapability(BRAIN_ACCOUNTS_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.accounts === true));
+  const inventoryChanged = connection.updateHarnessInventory(harnesses, brainUnavailable);
   if ((imagesChanged || tierChanged || accountsChanged) && !inventoryChanged) connection.refreshHello();
   return true;
 }
@@ -50,7 +50,7 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
     await abortableSleep(HARNESS_SCAN_INTERVAL_MS, signal);
     if (signal.aborted) return;
     try {
-      const scan = await detectRuntimes(adapters, config.runtimeAllowlist, signal);
+      const scan = await detectBrains(adapters, config.brainAllowlist, signal);
       if (signal.aborted) return;
       const environment = serviceEnvironmentStatus();
       if (environment.source !== daemonState.resolvedEnvironment.source) {
@@ -58,13 +58,13 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
         daemonState.environmentResolvedAt = new Date().toISOString();
         scope.observer.noteEnvironmentResolved({ ...environment }, daemonState.environmentResolvedAt);
       }
-      const previous = new Map(daemonState.runtimeObservations.map(observation => [observation.id, observation]));
-      daemonState.runtimeObservations = scan.observations.map(observation => {
+      const previous = new Map(daemonState.brainObservations.map(observation => [observation.id, observation]));
+      daemonState.brainObservations = scan.observations.map(observation => {
         const prior = previous.get(observation.id);
         const versionChange = prior?.version === observation.version ? prior?.versionChange : undefined;
         return Object.freeze({ ...observation, ...(versionChange === undefined ? {} : { versionChange }) });
       });
-      daemonState.detectedRuntimeScan = scan.scanned;
+      daemonState.detectedBrainScan = scan.scanned;
       applyHarnessInventory(scope, presentRunWithoutAsking(config.runWithoutAsking));
     } catch {
       if (!signal.aborted) console.warn('[byok/client] executor inventory scan failed');
@@ -73,7 +73,7 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
 }
 
 /**
- * Re-project the last runtime scan soon after a dynamic `runWithoutAsking`
+ * Re-project the last brain scan soon after a dynamic `runWithoutAsking`
  * callback flips, without waiting for the 60 s executable scan.
  */
 async function watchRunWithoutAsking(scope: DaemonScope, initial: boolean, signal: AbortSignal): Promise<void> {
@@ -112,13 +112,13 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   // An installation mid-restore owns the stores even after its installer died (#2011).
   if (await installationHoldsStart(storeDir)) throw new DaemonHaltError('store_owned');
   // Offers resolve `target.account` against the stored accounts, so they are read before any offer arrives.
-  await daemonScope.runtimeAccounts.load();
+  await daemonScope.brainAccounts.load();
   const run = await openStartRun(daemonScope, requestEpoch);
   if (run === undefined) return;
   const {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
     sealedRun, recoveredHeldOffers, recoveredSealedEndings, recordRecoveryFailure, recordPersistedEndingTerminal,
-    harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
+    harnesses, brainUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
   } = run;
   const {
     capabilities, agentHomeProjectionCompletion, handleRemoteInputPreparation, opened,
@@ -158,7 +158,7 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
 
   const heldOffers = composeHeldOffers(daemonScope, { activeJournal, journalIdentity, sealedRun });
   daemonState.connection = createStartConnection(daemonScope, heldOffers, {
-    record, capabilities, harnesses, runtimeUnavailable, handleAgentHomeProjectionEnvelope,
+    record, capabilities, harnesses, brainUnavailable, handleAgentHomeProjectionEnvelope,
     handleAgentInputPreparationEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
     handleAgentContentReadEnvelope, activePressureEngine, journalIdentity, activeJournal,

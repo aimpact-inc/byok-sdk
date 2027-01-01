@@ -23,7 +23,7 @@ export interface AgentEgressStatus {
 
 /**
  * Policy used when the host configures no Agent egress. Activity goes to the
- * Host as the runtime produced it; the limits only bound transport.
+ * Host as the brain produced it; the limits only bound transport.
  */
 export const DEFAULT_AGENT_EGRESS_POLICY: Readonly<AgentEgressPolicy> = Object.freeze({
   policyRevision: 'default-v1',

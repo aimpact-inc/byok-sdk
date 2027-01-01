@@ -1,8 +1,8 @@
-import { parseTerminalProjectionSelection } from '@byok-sdk/runtime/internal';
-import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/runtime';
+import { parseTerminalProjectionSelection } from '@byok-sdk/brain/internal';
+import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/brain';
 // The level set is Pi's own; this reader restates only the value checks.
 import { MODEL_THINKING_LEVELS as THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
-import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
 import { PI_PROJECTED_KEY_ENV } from '../adapters/provider-credential-environment.js';
 import { extractPiConfigDigest, readPiHostConfig } from '../adapters/pi/runtime-host-binding.js';
 import { applyPiHostNetworkDefaults } from './pi-host-network-defaults.js';
@@ -16,9 +16,9 @@ import {
   runRpcMode,
   type AgentSessionServices,
 } from '@earendil-works/pi-coding-agent';
-import { type InputPreparationModelV1 } from '@byok-sdk/runtime';
-import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
-import { resolvePinnedPiRuntimeIdentity, verifyPreparedPiInput, type PreparedPiInputV1 } from '../adapters/pi/input-preparation.js';
+import { type InputPreparationModelV1 } from '@byok-sdk/brain';
+import { inputPreparationBrainIdentityString } from '@byok-sdk/brain/internal';
+import { resolvePinnedPiBrainIdentity, verifyPreparedPiInput, type PreparedPiInputV1 } from '../adapters/pi/input-preparation.js';
 import {
   canonicalPreparedValue,
   PreparedSessionError,
@@ -38,7 +38,7 @@ import {
   type PreparedPromptResponseV1,
   type PreparedRunRefusalFrame,
 } from '../adapters/pi/prepared-prompt-frame.js';
-import { RPC_MAX_FRAME_BYTES } from '@byok-sdk/runtime/internal';
+import { RPC_MAX_FRAME_BYTES } from '@byok-sdk/brain/internal';
 import {
   McpServerPool,
   parseMcpServerSpec,
@@ -49,27 +49,27 @@ import {
   assemblePreparedPiToolSurface,
   type PreparedPiServerBinding,
 } from '../adapters/pi/prepared-tools.js';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
-import { type McpStdioServerSpec } from '@byok-sdk/runtime';
-import { MCP_OBSERVATION_MAX_STDOUT_BYTES } from '@byok-sdk/runtime/internal';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
+import { type McpStdioServerSpec } from '@byok-sdk/brain';
+import { MCP_OBSERVATION_MAX_STDOUT_BYTES } from '@byok-sdk/brain/internal';
 import { parseToolAuthorizationIpcConfig, type ToolAuthorizationIpcConfig } from '../tool-authorization-ipc.js';
 import {
   canonicalPreparedAgentMemoryJson,
   parsePreparedAgentMemoryMode,
   validatePreparedAgentMemoryObservation,
-} from '@byok-sdk/runtime/internal';
-import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { parsePreparedMemoryState } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { type PreparedAgentMemoryState } from '@byok-sdk/brain';
+import { parsePreparedMemoryState } from '@byok-sdk/brain/internal';
 
 /**
- * The SDK-owned prepared launch entry for the pi runtime, on official Pi.
+ * The SDK-owned prepared launch entry for the pi brain, on official Pi.
  *
  * Official `runRpcMode` has no `prompt_prepared` command, so this process
  * answers it itself and then hands the transport to the SAME official RPC
  * loop the CLI runs, so the adapter above it speaks one RPC protocol:
  *
  * 1. Everything that can fail before input arrives fails first, closed, with a
- *    stable reason on stderr: configuration, runtime identity, tool surface,
+ *    stable reason on stderr: configuration, brain identity, tool surface,
  *    provider projection and credential presence. The counted model's provider
  *    is registered with the byte gate as its `streamSimple`.
  * 2. The first stdin frame must be `prompt_prepared`. Its envelope is verified
@@ -94,7 +94,7 @@ const CONFIG_VERSION = 8;
 /**
  * Where this process's provider credential comes from, and the ONE switch the
  * rest of this file branches on. Written by the adapter from
- * `adapters/pi/runtime-launch.ts`'s own decision; never inferred here from the
+ * `adapters/pi/brain-launch.ts`'s own decision; never inferred here from the
  * presence of an environment variable or a file, because "a key happens to be
  * set" is not a statement about which authority the launch was admitted under.
  */
@@ -317,13 +317,13 @@ const PREPARED_PROJECTION_COMPARED_ENTRY_FIELDS: readonly string[] = Object.free
  * The two provider-registration failure sites, each a FIXED literal.
  *
  * `registerProvider` and `getAuth` are the two calls on this path that touch
- * the resolved device credential, and the runtime composes its own error strings
+ * the resolved device credential, and the brain composes its own error strings
  * from caller-supplied provider and model values — so a foreign exception
  * message is the one value here that could carry, or be derived from, the
  * secret. Nothing about the caught error reaches the refusal: the site is named
  * by a token this file chose, exactly as every other refusal in this file is a
  * fixed literal. `../__tests__/prepared-provider-consent.test.ts` forces a real
- * runtime exception whose message carries a synthetic secret and pins that neither
+ * brain exception whose message carries a synthetic secret and pins that neither
  * the secret nor the message appears in what this process would write.
  */
 const PREPARED_PROVIDER_REGISTRATION_DETAIL = Object.freeze({
@@ -466,7 +466,7 @@ function admitPreparedProviderProjection(
     config: Object.freeze({
       baseUrl: entry.baseUrl as string,
       api: 'openai-completions' as const,
-      // The REFERENCE, never the value. The runtime resolves `$NAME` from this
+      // The REFERENCE, never the value. The brain resolves `$NAME` from this
       // process's environment at request time, and a literal here would put
       // the device secret into an object the session can serialize.
       apiKey: PREPARED_PROVIDER_KEY_REFERENCE,
@@ -694,13 +694,13 @@ export async function runPiPreparedHost(argv: readonly string[]): Promise<void> 
   const owned = extractPiConfigDigest(argv, fail);
   const config = loadConfig(parseArgs(owned.args), owned.digest);
 
-  // Derived from the SDK's Pi pin, never from the configuration: a runtime
+  // Derived from the SDK's Pi pin, never from the configuration: a brain
   // identity a caller could state is a fingerprint input a caller could choose.
-  let runtimeIdentity: string;
+  let brainIdentity: string;
   try {
-    runtimeIdentity = inputPreparationRuntimeIdentityString(resolvePinnedPiRuntimeIdentity());
+    brainIdentity = inputPreparationBrainIdentityString(resolvePinnedPiBrainIdentity());
   } catch (cause) {
-    fail(`the pinned pi runtime identity could not be resolved: ${cause instanceof Error ? cause.message : String(cause)}`);
+    fail(`the pinned pi brain identity could not be resolved: ${cause instanceof Error ? cause.message : String(cause)}`);
   }
 
   const pool = new McpServerPool(config.mcp, fail);
@@ -724,7 +724,7 @@ export async function runPiPreparedHost(argv: readonly string[]): Promise<void> 
     observation: config.mcp.observation,
     toolsetDefinitionRevisions: config.toolsetDefinitionRevisions,
     servers: projectedServerBindings(config.mcp),
-    runtimeIdentity,
+    brainIdentity,
     expectedToolBindingDigest: config.toolBindingDigest,
     expectedObservationDigest: config.observationDigest,
     host: pool,
@@ -742,7 +742,7 @@ export async function runPiPreparedHost(argv: readonly string[]): Promise<void> 
   // The BYOK branch, and the ONLY branch: under `keys-profile` this process's
   // agent directory IS the fresh per-launch projection directory the client
   // minted and the launcher wrote into, so the device's own Pi auth store is
-  // structurally out of reach. Under `pi-auth-store` the runtime's own auth
+  // structurally out of reach. Under `pi-auth-store` the brain's own auth
   // store for the counted provider is the credential.
   let credential: PreparedProviderCredential = {};
   if (config.credentialSource === 'keys-profile') {
@@ -752,7 +752,7 @@ export async function runPiPreparedHost(argv: readonly string[]): Promise<void> 
       ...(projection.config.authHeader === true ? { authHeader: true as const } : {}),
     };
     // Presence only. The value is never read into a message, a log line, a
-    // configuration file or an argument — the runtime resolves the `$`
+    // configuration file or an argument — the brain resolves the `$`
     // reference from this environment when it builds the request.
     const delivered = process.env[PI_PROJECTED_KEY_ENV];
     if (typeof delivered !== 'string' || delivered.length === 0) {
@@ -776,7 +776,7 @@ export async function runPiPreparedHost(argv: readonly string[]): Promise<void> 
   const writeRaw = process.stdout.write.bind(process.stdout);
   const gate = createPreparedGate({ onRefusal: (refusal) => {
     // Request 1 has its correlated command response. Later refusals are
-    // terminal runtime authority, never a second response to that command.
+    // terminal brain authority, never a second response to that command.
     if (refusal.sequence < 2) return;
     const frame: PreparedRunRefusalFrame = {
       type: 'prepared_run_refused', code: refusal.code, sequence: refusal.sequence,
@@ -915,11 +915,11 @@ export async function runPiPreparedHost(argv: readonly string[]): Promise<void> 
     resourceLoader: handle.resourceLoader,
     diagnostics: [],
   };
-  // The runtime host `runRpcMode` drives. Its session-replacement factory
+  // The brain host `runRpcMode` drives. Its session-replacement factory
   // refuses: a prepared session must never be replaced, because the
   // replacement would carry no byte gate and would silently become an
   // ordinary session on the same transport.
-  const runtime = new AgentSessionRuntime(
+  const brain = new AgentSessionRuntime(
     session,
     services,
     async () => {
@@ -927,7 +927,7 @@ export async function runPiPreparedHost(argv: readonly string[]): Promise<void> 
     },
   );
 
-  await runRpcMode(runtime);
+  await runRpcMode(brain);
   } finally {
     // The process normally owns this tree for its lifetime, but every
     // pre-model refusal and any unexpected runRpcMode return/rejection must

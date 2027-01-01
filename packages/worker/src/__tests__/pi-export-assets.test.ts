@@ -26,7 +26,7 @@ describe('required native export data assets',()=>{
     for(const file of ['pi-export-asset-layout.json','pi-export-assets.source.json'])cpSync(path.resolve(import.meta.dirname,'../adapters/pi',file),path.join(sourceDir,file));
     const script=path.join(scriptDir,'build-pi-export-assets.mjs');
     cpSync(path.resolve(import.meta.dirname,'../../scripts/build-pi-export-assets.mjs'),script);
-    writeFileSync(path.join(root,'package.json'),JSON.stringify({byok:{piRuntimePin:source.packageVersion}}));
+    writeFileSync(path.join(root,'package.json'),JSON.stringify({byok:{piBrainPin:source.packageVersion}}));
     const pinRoot=path.join(root,'node_modules/@earendil-works/pi-coding-agent');
     // Copy only what the script reads: the whole 25 MB package made this test I/O-bound under load.
     for(const file of ['package.json',...source.files.map(row=>`${source.sourceBasePath}/${row.path}`)]){const target=path.join(pinRoot,file);mkdirSync(path.dirname(target),{recursive:true});cpSync(path.join(nativeRoot,file),target);}

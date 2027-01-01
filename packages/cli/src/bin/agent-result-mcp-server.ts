@@ -1,4 +1,4 @@
-import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
 import {
   type McpServerToolCall,
   type McpServerToolDefinition,

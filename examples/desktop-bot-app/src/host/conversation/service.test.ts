@@ -46,7 +46,7 @@ function open(more: Partial<ConstructorParameters<typeof ConversationService>[0]
   service = new ConversationService({
     host, store, roster, product, board: stage.board(), groups: actions.groups, genui: DEFAULT_GENUI_RUNTIME, isWatchHit: () => false, onDraft: () => {}, changed: () => {},
     brand: { roles: [] }, providers: () => [], agentHomes: homes, checkToolsets: () => undefined, newBotDefaults: () => ({ toolsets: [], skills: [] }),
-    models: () => [{ id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
+    models: () => [{ id: 'claude', label: 'Claude Code', brain: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
     hasResources: () => false, archived: async () => {}, deviceName: 'mac', topicNeedsYou: async () => [], ...more,
   });
 }
@@ -92,8 +92,8 @@ describe('a chat', () => {
 
   it('shows how a turn ended that has no answer', async () => {
     const { turnId } = await send('Write');
-    await stage.fail(MAIN, { class: 'process_failed' }, 'the runtime ended');
-    expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { turnId, conclusion: 'failed', reason: 'the runtime ended' } });
+    await stage.fail(MAIN, { class: 'process_failed' }, 'the brain ended');
+    expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { turnId, conclusion: 'failed', reason: 'the brain ended' } });
     const other = await send('Again');
     expect(await service.cancel({ turnId: other.turnId })).toEqual({ turnId: other.turnId, result: 'cancelled' });
     expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { conclusion: 'cancelled' } });
@@ -317,7 +317,7 @@ describe('a new Bot', () => {
   });
 
   it('gets only a model that can use its tools, its skills and its folders', async () => {
-    const plain = { id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: false, skills: false, resources: false };
+    const plain = { id: 'claude', label: 'Claude Code', brain: 'claude', keyProfile: false, mcpToolsets: false, skills: false, resources: false };
     service.close();
     open({ models: () => [plain], hasResources: () => true });
     expect(await save({ toolsets: ['docs'], toolsetsRevision: '1' })).toMatchObject({ ok: false, code: 'mcp_toolset_model_unsupported' });

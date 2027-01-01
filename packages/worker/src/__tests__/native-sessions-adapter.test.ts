@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolveFileScopeGrant } from '../file-scope-guard';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { BrainOperationStartInput } from '@byok-sdk/brain';
 import * as trees from '../../../platform/src/platform/process-tree';
 import {
   AgentSessionHandoffStore,
@@ -51,7 +51,7 @@ async function fixture(memory = false, readyFrames: unknown[] = [{ type: 'byok_h
     driverDescriptor: adapter.driverDescriptor, detect: () => adapter.detect(),
     prepare: async input => {
       const prepared = await adapter.prepare(input); if (prepared.kind !== 'prepared') return prepared;
-      return { ...prepared, operation: { ...prepared.operation, start: (input: RuntimeOperationStartInput) => prepared.operation.start({ ...input,
+      return { ...prepared, operation: { ...prepared.operation, start: (input: BrainOperationStartInput) => prepared.operation.start({ ...input,
         ...(grant === undefined ? {} : { memoryLane: grant }),
       }) } };
     },
@@ -65,7 +65,7 @@ it('renders recorded sessions with the same summary rules without launch confirm
   const sessionDir = join(cwd, 'sessions'); await fs.mkdir(sessionDir);
   const store = new AgentSessionHandoffStore();
   for (const id of ['native-session', 'session-B']) {
-    await store.record({ agentRef: { agentId: 'agent', profileRevision: '1' }, taskId: 'task', sessionRef: id, runtimeId: 'pi', cwd, leaseId: 'lease' });
+    await store.record({ agentRef: { agentId: 'agent', profileRevision: '1' }, taskId: 'task', sessionRef: id, brainId: 'pi', cwd, leaseId: 'lease' });
     await fs.writeFile(join(sessionDir, `2026-11-07T00-00-00-000Z_${id}.jsonl`), [
       { type: 'session', version: 3, id, cwd },
       { type: 'message', message: { role: 'assistant', timestamp: id === 'native-session' ? 2000 : 2500, content: [

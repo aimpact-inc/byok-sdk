@@ -13,7 +13,7 @@ const HEADER = {
 };
 
 const usage = {
-  runtime: 'codex',
+  brain: 'codex',
   provider: 'openai',
   model: 'gpt-5',
   promptTokens: 120,
@@ -32,7 +32,7 @@ function terminal(type: 'task.complete' | 'task.fail' | 'task.cancelled', termin
   const payload = type === 'task.complete'
     ? { executor: { id: 'codex' }, summary: 'done', sessionRef: 'session-1', usage: terminalUsage }
     : type === 'task.fail'
-      ? { reason: 'runtime failed', retryable: false, usage: terminalUsage }
+      ? { reason: 'brain failed', retryable: false, usage: terminalUsage }
       : { reason: 'operator cancelled', usage: terminalUsage };
   return { ...HEADER, type, payload };
 }
@@ -80,25 +80,25 @@ describe('TerminalInferenceUsage terminal payload contract', () => {
 });
 
 describe('tokensOfTerminalUsage', () => {
-  it('counts all tokens with the counter of each runtime', () => {
+  it('counts all tokens with the counter of each brain', () => {
     const reportedAt = usage.reportedAt;
     // Claude: inputTokens is uncached input; cache read & write are additive.
     expect(tokensOfTerminalUsage({
-      runtime: 'claude', clientVersion: '1.0.0', reportedAt,
+      brain: 'claude', clientVersion: '1.0.0', reportedAt,
       promptTokens: 2, cachedInputTokens: 7, completionTokens: 24, stepGranularity: 'turn_aggregate',
       steps: [{ scope: 'root', inputTokens: 2, cachedInputTokens: 7, cacheWriteInputTokens: 35649, outputTokens: 24 }],
     })).toBe(35682);
 
     // Codex: inputTokens already includes cachedInputTokens; outputTokens includes reasoningTokens.
     expect(tokensOfTerminalUsage({
-      runtime: 'codex', clientVersion: '1.0.0', reportedAt,
+      brain: 'codex', clientVersion: '1.0.0', reportedAt,
       promptTokens: 100, cachedInputTokens: 60, completionTokens: 20, reasoningTokens: 5, stepGranularity: 'turn_aggregate',
       steps: [{ scope: 'root', inputTokens: 100, cachedInputTokens: 60, outputTokens: 20, reasoningTokens: 5 }],
     })).toBe(120);
 
     // Pi: per-call steps (inputTokens already includes cacheRead + cacheWrite).
     expect(tokensOfTerminalUsage({
-      runtime: 'pi', clientVersion: '1.0.0', reportedAt, durationMs: 500,
+      brain: 'pi', clientVersion: '1.0.0', reportedAt, durationMs: 500,
       promptTokens: 200, completionTokens: 25, stepGranularity: 'step',
       steps: [
         { scope: 'root', inputTokens: 120, cachedInputTokens: 30, cacheWriteInputTokens: 0, outputTokens: 12, totalTokens: 132 },
@@ -108,11 +108,11 @@ describe('tokensOfTerminalUsage', () => {
 
     // Fallback to top-level promptTokens + completionTokens when steps are absent.
     expect(tokensOfTerminalUsage({
-      runtime: 'agy', clientVersion: '1.0.0', reportedAt,
+      brain: 'agy', clientVersion: '1.0.0', reportedAt,
       promptTokens: 80, completionTokens: 20,
     })).toBe(100);
 
     // No number at all.
-    expect(tokensOfTerminalUsage({ runtime: 'pi', clientVersion: '1.0.0', reportedAt, steps: [{ scope: 'root' }] })).toBeUndefined();
+    expect(tokensOfTerminalUsage({ brain: 'pi', clientVersion: '1.0.0', reportedAt, steps: [{ scope: 'root' }] })).toBeUndefined();
   });
 });

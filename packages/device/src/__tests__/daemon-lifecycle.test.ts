@@ -11,7 +11,7 @@ import { DaemonHaltError, type DaemonLifecycle } from '../daemon/daemon-lifecycl
 import { OPERATIONAL_HEALTH_FILENAME } from '../daemon/operational-health';
 import { TaskRunner } from '../daemon/task-runner';
 import { CursorStore } from '../daemon/cursor-store';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -60,7 +60,7 @@ async function startDaemon(config: Record<string, unknown> = {}): Promise<{ life
       storeDir,
       ...config,
     },
-    [new StubRuntimeAdapter('pi')],
+    [new StubBrainAdapter('pi')],
     { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },
   );
   const lifecycles: DaemonLifecycle[] = [];
@@ -125,7 +125,7 @@ describe('daemon lifecycle (#391)', () => {
     const storeDir = await tmpDir('byok-lifecycle-store-');
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-lifecycle-test' }, productName: 'Lifecycle test', productId: 'lifecycle-test', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
     );
     await daemon.pair('lifecycle-pair-code');
     // A local fault no halt reason names. (An unreadable cursor file is the
@@ -156,7 +156,7 @@ describe('daemon lifecycle (#391)', () => {
       const storeDir = await tmpDir('byok-lifecycle-store-');
       daemon = createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(), localAgentRelease: { version: '0.0.0-lifecycle-test' }, productName: 'Lifecycle test', productId: 'lifecycle-test', serverUrl: server.url, storeDir },
-        [new StubRuntimeAdapter('pi')],
+        [new StubBrainAdapter('pi')],
         { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },
       );
       const lifecycles: DaemonLifecycle[] = [];

@@ -40,7 +40,7 @@ export type ThreadReason =
   | ({ readonly kind: 'action' } & CardActivity)
   /** The next turn cannot start until somebody acts: the budget is used up, or no model can take it. */
   | { readonly kind: 'blocked'; readonly code: string }
-  /** The last turn failed. Only `failed` has the class and the words of the runtime. */
+  /** The last turn failed. Only `failed` has the class and the words of the brain. */
   | {
     readonly kind: 'failed';
     readonly turnId: string;
@@ -91,7 +91,7 @@ export interface ThreadProviderFallback {
 export interface ThreadSessionReset {
   readonly turnId?: string;
   readonly reason:
-    | 'cleared' | 'retarget' | 'device_changed' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'opening_changed';
+    | 'cleared' | 'retarget' | 'device_changed' | 'reopen' | 'resume_failed' | 'brain_changed' | 'account_changed' | 'opening_changed';
 }
 
 /** Files in the memory of the Bot that a turn changed although it may only read them. */

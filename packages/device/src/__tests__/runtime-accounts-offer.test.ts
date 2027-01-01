@@ -18,10 +18,10 @@ import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
-import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import type { BlobResolver } from '../daemon/blob-client';
-import type { PreparedRuntimeOperation } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { PreparedBrainOperation } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 
 const ACCOUNT = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 const unusedBlobClient: BlobResolver = {
@@ -29,22 +29,22 @@ const unusedBlobClient: BlobResolver = {
   uploadArtifact: async () => { throw new Error('not used in this test'); },
 };
 
-function setup(options: { runtime?: 'claude' | 'codex'; accounts: boolean; configDir?: string; baseEnv?: Record<string, string> }) {
-  const runtime = options.runtime ?? 'codex';
+function setup(options: { brain?: 'claude' | 'codex'; accounts: boolean; configDir?: string; baseEnv?: Record<string, string> }) {
+  const brain = options.brain ?? 'codex';
   const sent: Envelope[] = [];
-  const stub = new StubRuntimeAdapter(runtime);
-  const start = vi.fn<PreparedRuntimeOperation['start']>(async () => {
+  const stub = new StubBrainAdapter(brain);
+  const start = vi.fn<PreparedBrainOperation['start']>(async () => {
     const session = new StubSession('stub-session-account');
     session.emit({ type: 'turn_end' });
     return session;
   });
-  const configDirEnv = runtime === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
-  const adapter: RuntimeAdapter = {
+  const configDirEnv = brain === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
+  const adapter: BrainAdapter = {
     descriptor: options.accounts ? { ...stub.descriptor, accounts: { configDirEnv } } : stub.descriptor,
     detect: () => stub.detect(),
-    runtimeEnvironment: async () => ({
-      ...(await stub.runtimeEnvironment()),
-      env: { ...(await stub.runtimeEnvironment()).env, ...(options.baseEnv ?? { CODEX_HOME: '/home/person/.codex' }) },
+    brainEnvironment: async () => ({
+      ...(await stub.brainEnvironment()),
+      env: { ...(await stub.brainEnvironment()).env, ...(options.baseEnv ?? { CODEX_HOME: '/home/person/.codex' }) },
     }),
     prepare: async () => ({ kind: 'prepared', operation: { start } }),
   };
@@ -113,7 +113,7 @@ describe('offer target.account (ADR-066)', () => {
     forgetHost(runner);
   });
 
-  it('refuses an account on a runtime that runs one account only', async () => {
+  it('refuses an account on a brain that runs one account only', async () => {
     const { sent, start, runner, offer, accountConfigDir } = setup({ accounts: false, configDir: '/unused' });
     await offer({ lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' }, account: ACCOUNT });
     expect(start).not.toHaveBeenCalled();
@@ -156,7 +156,7 @@ describe('offer target.account (ADR-066)', () => {
       disableAllHooks: false,
     }));
 
-    const { start, runner, offer } = setup({ runtime: 'claude', accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
+    const { start, runner, offer } = setup({ brain: 'claude', accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
     const target: ExecutionTarget = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' }, account: ACCOUNT };
     await offer(target);
     expect(start).toHaveBeenCalledTimes(1);
@@ -261,7 +261,7 @@ describe('offer target.account (ADR-066)', () => {
       'command = "node"',
     ].join('\n'));
 
-    const { start, runner, offer } = setup({ runtime: 'codex', accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
+    const { start, runner, offer } = setup({ brain: 'codex', accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
     const target: ExecutionTarget = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' }, account: ACCOUNT };
     await offer(target);
     expect(start).toHaveBeenCalledTimes(1);
@@ -305,15 +305,15 @@ describe('offer target.account (ADR-066)', () => {
   it.each([
     ['claude', 'settings.json', '{ malformed json'],
     ['codex', 'config.toml', 'sandbox_mode = "unterminated'],
-  ] as const)('declines before claim when user %s %s is malformed (#3561)', async (runtime, file, broken) => {
-    const root = await makeTempDir(`byok-offer-bad-${runtime}-`);
-    const primary = path.join(root, runtime === 'claude' ? '.claude' : '.codex');
-    const secondary = path.join(root, 'accounts', runtime, ACCOUNT, 'home');
+  ] as const)('declines before claim when user %s %s is malformed (#3561)', async (brain, file, broken) => {
+    const root = await makeTempDir(`byok-offer-bad-${brain}-`);
+    const primary = path.join(root, brain === 'claude' ? '.claude' : '.codex');
+    const secondary = path.join(root, 'accounts', brain, ACCOUNT, 'home');
     await Promise.all([fs.mkdir(primary, { recursive: true }), fs.mkdir(secondary, { recursive: true })]);
     await fs.writeFile(path.join(primary, file), broken);
 
-    const { sent, start, runner, offer } = setup({ runtime, accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
-    await offer({ lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' }, account: ACCOUNT });
+    const { sent, start, runner, offer } = setup({ brain, accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
+    await offer({ lane: 'harness', harnessId: brain, selection: { mode: 'device-default' }, account: ACCOUNT });
     expect(start).not.toHaveBeenCalled();
     const declined = sent.find(envelope => envelope.type === 'task.decline')?.payload as { reason?: string; retryable?: boolean } | undefined;
     expect(declined).toMatchObject({ reason: expect.stringContaining('account_rules_unavailable'), retryable: false });

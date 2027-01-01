@@ -60,7 +60,7 @@ describe('malformed payload rejection', () => {
     ['json', { ...approve, seq: null }],
     ['json', without('id')],
     ['json', { ...approve, ts: 7 }],
-    ['json', { ...approve, v: 9.5 }],
+    ['json', { ...approve, v: 10.5 }],
     ['json', { ...approve, v: -1 }],
     ['json', without('type')],
     ['json', { ...approve, type: { 'task.approve': null } }],
@@ -76,7 +76,7 @@ describe('malformed payload rejection', () => {
     ['seq_range', { ...approve, seq: 2 ** 53 }],
     ['seq_range', { ...approve, seq: -(2 ** 53) }],
     // The version comes first, then the type, then the frame, and the payload is last.
-    ['version', { ...approve, v: 10, type: 'task.teleport', id: 'not-a-uuid' }],
+    ['version', { ...approve, v: 9, type: 'task.teleport', id: 'not-a-uuid' }],
     ['type', { ...approve, type: 'task.teleport', id: 'not-a-uuid' }],
     ['id', { ...approve, id: 'not-a-uuid', payload: {} }],
     // The shape of the whole frame comes before the rules of its members.

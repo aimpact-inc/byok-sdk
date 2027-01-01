@@ -4,7 +4,7 @@ import type { ConnectView } from "../../../../src/bridge/domains/connect.ts";
 import type { ModelChoice, RolePreset } from "../../../../src/host/conversation/catalog.ts";
 import type { BoardView } from "../../../../src/host/conversation/types.ts";
 import type { BotView } from "../../../../src/host/conversation/view.ts";
-import type { DeviceView, RuntimeView } from "../../../../src/host/settings/types.ts";
+import type { DeviceView, BrainView } from "../../../../src/host/settings/types.ts";
 import type { ProviderModelView, ProvidersView } from "../../../../src/bridge/domains/settings.ts";
 import { BUSY_REREAD_MS } from "../../store.ts";
 import { mainThread } from "../threads/testkit.ts";
@@ -16,21 +16,21 @@ const DEFAULT_FIRST_RUN_PRESETS = firstRunRoleIds(ROLES, brand.firstRun).map((id
 const ALL_ROLE_PRESETS = ROLES.map((role) => ({ id: role.id, ...rolePreset(role.id, "en") }));
 
 const CATALOG_MODELS: readonly ModelChoice[] = [
-  { id: "pi", label: "Pi", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true },
-  { id: "claude", label: "Claude Code", runtime: "claude", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
-  { id: "codex", label: "Codex", runtime: "codex", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
-  { id: "opencode", label: "OpenCode", runtime: "opencode", mcpToolsets: false, skills: false, keyProfile: false, resources: false },
-  { id: "grok", label: "Grok", runtime: "grok", mcpToolsets: false, skills: false, keyProfile: false, resources: false },
+  { id: "pi", label: "Pi", brain: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true },
+  { id: "claude", label: "Claude Code", brain: "claude", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
+  { id: "codex", label: "Codex", brain: "codex", mcpToolsets: true, skills: false, keyProfile: false, resources: false },
+  { id: "opencode", label: "OpenCode", brain: "opencode", mcpToolsets: false, skills: false, keyProfile: false, resources: false },
+  { id: "grok", label: "Grok", brain: "grok", mcpToolsets: false, skills: false, keyProfile: false, resources: false },
 ];
 
-function makeDevice(runtimes: readonly RuntimeView[]): DeviceView {
+function makeDevice(brains: readonly BrainView[]): DeviceView {
   return {
     paired: true,
     deviceId: "dev-1",
     lifecycle: { phase: "running", connection: "open" },
     activeTaskCount: 0,
     pendingTerminalCommits: 0,
-    runtimes,
+    brains,
     clockSkew: { status: "unknown", reason: "not-observed" },
     doctor: { generatedAt: "2026-11-28T00:00:00.000Z", worst: "pass", checks: [] },
   };
@@ -40,7 +40,7 @@ function makeProviderModel(id: string, label: string, enabled = true): ProviderM
   return {
     id,
     label,
-    runtime: id.split(":")[0]!,
+    brain: id.split(":")[0]!,
     executor: true,
     effort: false,
     keyProfile: false,
@@ -252,7 +252,7 @@ describe("OnboardingScreen (#2547)", () => {
     expect(count(calls, "bot.save")).toBe(DEFAULT_FIRST_RUN_PRESETS.length);
   });
 
-  test("hides not-installed and unreported runtimes, disables blocked/timed-out entries, and omits Pi from CLI rows", async () => {
+  test("hides not-installed and unreported brains, disables blocked/timed-out entries, and omits Pi from CLI rows", async () => {
     const calls: Call[] = [];
 
     const app = await open("../../../App.tsx", {
@@ -654,7 +654,7 @@ describe("OnboardingScreen (#2547)", () => {
           roles: ROLES,
           models: [
             ...CATALOG_MODELS,
-            { id: "pi:work", label: "Work key", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: true, resources: true },
+            { id: "pi:work", label: "Work key", brain: "pi", mcpToolsets: true, skills: true, keyProfile: true, resources: true },
           ],
           groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
         }),

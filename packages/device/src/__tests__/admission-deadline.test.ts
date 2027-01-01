@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
@@ -26,7 +26,7 @@ for (const phase of ['detect', 'prepare'] as const) {
       const server = await TestServer.start(); cleanup.push(() => server.close());
       const root = await mkdtemp(path.join(os.tmpdir(), 'byok-admission-'));
       cleanup.push(() => rm(root, { recursive: true, force: true }));
-      const adapter = new StubRuntimeAdapter('acme-harness');
+      const adapter = new StubBrainAdapter('acme-harness');
       const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
         productId: `admission-${path.basename(root)}`, productName: 'Admission', localAgentRelease: { version: '0.0.0-test' },
         serverUrl: server.url, storeDir: path.join(root, 'store'),
@@ -73,7 +73,7 @@ for (const phase of ['detect', 'prepare'] as const) {
           // The blocked offer is withdrawn by the startup timer armed at
           // `task-runner.ts:1970-1972`; `admissionWithdrawn` declines it with
           // exactly this pair (`task-runner.ts:1976-1977`):
-          //   decline(cancelled ? 'cancelled before claim' : this.stoppingOffers ? 'daemon is shutting down' : 'runtime startup deadline exceeded', !cancelled)
+          //   decline(cancelled ? 'cancelled before claim' : this.stoppingOffers ? 'daemon is shutting down' : 'brain startup deadline exceeded', !cancelled)
           // On this row nothing cancelled the offer and the daemon is not
           // stopping, so `cancelled === false` selects the deadline reason and
           // `!cancelled` makes it retryable. Pinned by exact equality, not by
@@ -81,7 +81,7 @@ for (const phase of ['detect', 'prepare'] as const) {
           // cancel/shutdown rows own.
           const blocked = server.received.flatMap(e => (e.type === 'task.decline' && e.payload.sealed === undefined && e.task_id === 'blocked'
             ? [{ reason: e.payload.reason, retryable: e.payload.retryable }] : []))[0]!;
-          expect(blocked.reason).toBe('runtime startup deadline exceeded');
+          expect(blocked.reason).toBe('brain startup deadline exceeded');
           expect(blocked.retryable).toBe(true);
         }
       }
@@ -124,7 +124,7 @@ for (const phase of ['detect', 'prepare'] as const) {
             expect(entry.payload).not.toHaveProperty('code');
           }
           // (b) exactly one of the two accepted terminal observations.
-          if (outcome!.kind === 'declined') expect(outcome!.reason).toBe('runtime startup deadline exceeded');
+          if (outcome!.kind === 'declined') expect(outcome!.reason).toBe('brain startup deadline exceeded');
           else {
             expect(adapter.startCalls).toHaveLength(1);
             expect(server.received.some(e => e.type === 'task.claim' && e.task_id === 'blocked')).toBe(false);

@@ -9,8 +9,8 @@ import { agyAdapterWithEndpoint } from '../../adapters/antigravity/agy-endpoint'
 import { MINIMUM_AGY_VERSION } from '../../adapters/antigravity/agy-version';
 import { AGY_ABSENT_ISOLATION_SOURCES } from '../../adapters/antigravity/agy-capabilities';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
-import { createDaemonWithAdapters, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { createDaemonWithAdapters, driverAdapterFromBrain } from '@byok-sdk/device/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 import { testExecutionScratch, testScratchRoot } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
@@ -18,7 +18,7 @@ import { conclusionOf, submitAgentRun, waitForTerminal } from '../../../../devic
 import { findMachine, startRealServer } from '../../../../device/src/__tests__/fixtures/real-server';
 import { testAgentHomeConfig } from '../../../../device/src/__tests__/fixtures/test-agent';
 import {
-  absent, baseEnv, check, contractTarget, createSandbox, credentialFiles, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth, expectDetectedVersion,
+  absent, baseEnv, check, contractTarget, createSandbox, credentialFiles, defineBrainCases, defineBrainContract, detectWith, draftText, egressCheck, expectAuth, expectDetectedVersion,
   fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer, type ContractCheck, type ContractSkip,
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderRequest, type ProviderScript, type ProviderStep } from './loopback';
@@ -37,10 +37,10 @@ const resolveKey = async () => REAL_KEY;
 /** One SDK-owned home for the file, as a Host keeps one across executions. */
 const ownedBox = once(() => createSandbox('agy-owned'));
 const ownedHome = async () => path.join((await ownedBox()).root, 'agy');
-const detectAdapter = () => new AgyAdapter({ resolveBin, runtimeEnvironment: { base: 'allowlist' } });
+const detectAdapter = () => new AgyAdapter({ resolveBin, brainEnvironment: { base: 'allowlist' } });
 
 const directSubmitTool = mcpTool('host', 'submit_result');
-const submitArgs = { summary: 'runtime contract' };
+const submitArgs = { summary: 'brain contract' };
 const directSubmitArgs = { ...submitArgs, toolSummary: 'Submit the result' };
 
 function submitResult(request: ProviderRequest): ProviderStep {
@@ -84,9 +84,9 @@ async function turn(where: 'user' | 'owned', script: ProviderScript = submitResu
     const host = await writeSubmitResultServer(box.root, receipt);
     await writeUserContext(where === 'owned' ? home : box.home, await writeSubmitResultServer(box.root, userReceipt, 'user_tool'));
     await fs.writeFile(path.join(box.workspace, 'AGENTS.md'), `# Project\n\n${PROJECT_MARKER}\n`);
-    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey }), provider.origin);
+    const brain = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey }), provider.origin);
     const env = { ...baseEnv(box.home), ...recorder.env };
-    const events = await runTurn(runtime, 'Call the submit_result tool, then finish.', { workspaceDir: box.workspace, env, mcpServers: { host } }, AGY_TARGET);
+    const events = await runTurn(brain, 'Call the submit_result tool, then finish.', { workspaceDir: box.workspace, env, mcpServers: { host } }, AGY_TARGET);
     return { events, provider, box, calls: await readReceipt(receipt), userSpawned: spawned(userReceipt), mcpEnv: await fs.readFile(`${receipt}.env`, 'utf8') };
   } finally {
     await provider.close();
@@ -108,8 +108,8 @@ async function shellEnvironment() {
   const provider = await startLoopbackProvider('gemini', script);
   try {
     const recorder = await fileEgress();
-    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
-    const events = await runTurn(runtime, 'Run the command.', { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env } }, AGY_TARGET);
+    const brain = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
+    const events = await runTurn(brain, 'Run the command.', { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env } }, AGY_TARGET);
     return { text: await fs.readFile(file, 'utf8'), events, command, provider };
   } finally {
     await provider.close();
@@ -135,8 +135,8 @@ async function daemonIdentity(): Promise<ProcessIdentity> {
   });
   try {
     const recorder = await fileEgress();
-    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
-    await runTurn(runtime, 'Start the daemon.', { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env } }, AGY_TARGET);
+    const brain = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
+    await runTurn(brain, 'Start the daemon.', { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env } }, AGY_TARGET);
     if (identity === undefined) throw new Error('The provider did not receive the daemon tool result');
     return identity;
   } finally {
@@ -150,13 +150,13 @@ async function resumed() {
   const recorder = await fileEgress();
   const provider = await startLoopbackProvider('gemini', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
   try {
-    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
+    const brain = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
     const resources = { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env } };
-    const opened: DriverSession = await startPreparedOperation(runtime, { target: AGY_TARGET, instruction: 'First.' }, resources);
+    const opened: DriverSession = await startPreparedOperation(brain, { target: AGY_TARGET, instruction: 'First.' }, resources);
     for await (const event of opened.events) if (event.type === 'turn_end') break;
     const sessionRef = opened.sessionRef;
     await opened.close();
-    const again = await startPreparedOperation(runtime, { target: AGY_TARGET, instruction: 'Second.', sessionRef }, resources);
+    const again = await startPreparedOperation(brain, { target: AGY_TARGET, instruction: 'Second.', sessionRef }, resources);
     const events: AgentEvent[] = [];
     for await (const event of again.events) {
       events.push(event as AgentEvent);
@@ -177,7 +177,7 @@ const daemon = once(daemonIdentity);
 const resume = once(resumed);
 const descriptor = new AgyAdapter({ home: path.resolve('/agy-descriptor-only'), resolveKey }).driverDescriptor;
 
-defineRuntimeContract(`agy runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
+defineBrainContract(`agy brain contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {
     const box = await createSandbox('agy-version');
     expectDetectedVersion(await detectWith(detectAdapter(), baseEnv(box.home)), target, (version, expected) => version.trim() === expected);
@@ -189,7 +189,7 @@ defineRuntimeContract(`agy runtime contract (${target.mode} ${target.expectedVer
   'detect.auth.apiKey': check(async () => {
     const box = await createSandbox('agy-auth-key');
     const refusedResolver = async () => { throw new Error('detection must not resolve a key'); };
-    const adapter = new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey: refusedResolver, runtimeEnvironment: { base: 'allowlist' } });
+    const adapter = new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey: refusedResolver, brainEnvironment: { base: 'allowlist' } });
     expectAuth(await detectWith(adapter, { ...baseEnv(box.home), GEMINI_API_KEY: REAL_KEY }), false);
   }),
   'detect.auth.login': skip('agy models verifies a live Google sign-in remotely and cannot be synthesized offline'),
@@ -204,8 +204,8 @@ defineRuntimeContract(`agy runtime contract (${target.mode} ${target.expectedVer
     const provider = await startLoopbackProvider('gemini', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
     try {
       const env = { ...baseEnv(box.home), ...recorder.env };
-      const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
-      await runTurn(runtime, 'Tell me which skill is available.', {
+      const brain = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
+      await runTurn(brain, 'Tell me which skill is available.', {
         workspaceDir: box.workspace, env, scratch, skills: [{ id: 'selected', name: 'selected', description: marker, dir }],
       }, AGY_TARGET);
       expect(provider.saw(marker)).toBe(true);
@@ -250,8 +250,8 @@ defineRuntimeContract(`agy runtime contract (${target.mode} ${target.expectedVer
   'isolation.sessionPersistence': skip('agy always keeps conversations below its home, which resume needs; it has no switch'),
   drafts: check(async () => {
     const { events } = await userTurn();
-    expect(events.filter(event => event.type === 'message_draft_delta').map(event => event.text).join('')).toContain('runtime contract reply');
-    expect(draftText(events, descriptor)).toContain('runtime contract reply');
+    expect(events.filter(event => event.type === 'message_draft_delta').map(event => event.text).join('')).toContain('brain contract reply');
+    expect(draftText(events, descriptor)).toContain('brain contract reply');
   }),
   'gate.auto': notAdvertised(descriptor, 'toolAuthorizationAuto'),
   'egress.declaredHostsOnly': egressCheck(async () => {
@@ -264,7 +264,7 @@ defineRuntimeContract(`agy runtime contract (${target.mode} ${target.expectedVer
   ]),
 }, AGY_ABSENT_ISOLATION_SOURCES);
 
-defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.expectedVersion})`, {
+defineBrainCases(`agy brain contract: agy cases (${target.mode} ${target.expectedVersion})`, {
   'agy.keyIsolation': ['the real key reaches the provider through the proxy, never the model\'s shell or a stdio MCP server', check(async () => {
     const { text, events, command, provider } = await shellEnv();
     expect(text).toMatch(/GEMINI_API_KEY=\S/);
@@ -286,8 +286,8 @@ defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.exp
       // This case tests an independently configured proxy, so its traffic cannot use the egress recorder.
       const dead = 'http://127.0.0.1:9';
       const env = { ...baseEnv(box.home), HTTP_PROXY: dead, HTTPS_PROXY: dead, NO_PROXY: new URL(provider.origin).host };
-      const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
-      const events = await runTurn(runtime, 'Reply.', { workspaceDir: box.workspace, env }, AGY_TARGET);
+      const brain = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey }), provider.origin);
+      const events = await runTurn(brain, 'Reply.', { workspaceDir: box.workspace, env }, AGY_TARGET);
       expect(events.at(-1)?.type).toBe('turn_end');
       expect(provider.requests.some(request => request.model && request.apiKey === REAL_KEY)).toBe(true);
     } finally {
@@ -304,9 +304,9 @@ defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.exp
     expect(events.at(-1)?.type).toBe('turn_end');
   })],
   // #3252, #3282: OAR 0.154.0 types agy's -32603 worker-exit wording on session/new, session/list (resume cwd check),
-  // and session/resume as RuntimeFailureError('runtime_exited'). Both 1.5.25 (minimum) and 1.5.32+ (latest) emit these
+  // and session/resume as RuntimeFailureError('brain_exited'). Both 1.5.25 (minimum) and 1.5.32+ (latest) emit these
   // exact messages when the per-session `antigravity acp --worker` child exits while the front process stays alive.
-  'agy.workerExitStart': ['a session worker that exits during session/new, session/list or session/resume fails start as retryable runtime_exited and reaps the process tree',
+  'agy.workerExitStart': ['a session worker that exits during session/new, session/list or session/resume fails start as retryable brain_exited and reaps the process tree',
     process.platform !== 'linux'
       ? skip('worker discovery reads Linux /proc/<pid>/task/*/children')
       : check(async () => {
@@ -315,17 +315,17 @@ defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.exp
           const result = await observeWorkerExitStart(method);
           evidence.push({ method, attempts: result.attempts, shortWordingObserved: result.shortWordingObserved, killed: result.killed, error: describeStartError(result.error) });
           expect(result.killed.length, `${method}: no --worker child was observed under antigravity acp`).toBeGreaterThan(0);
-          expect(result.error).toBeInstanceOf(RuntimeExecutionFailure);
-          const failure = result.error as RuntimeExecutionFailure;
+          expect(result.error).toBeInstanceOf(BrainExecutionFailure);
+          const failure = result.error as BrainExecutionFailure;
           expect({ phase: failure.phase, retry: failure.retry, failure: failure.failure })
-            .toEqual({ phase: 'start', retry: 'retryable', failure: { class: 'runtime_exited' } });
+            .toEqual({ phase: 'start', retry: 'retryable', failure: { class: 'brain_exited' } });
           // agy's own wording proves the typed OAR antigravityOpenFailure path, not an untyped front-process exit.
           expect(failure.message).toMatch(OAR_MATCHED_WORKER_EXIT);
           for (const processIdentity of result.observedProcesses) expectProcessNotLive(processIdentity);
         }
         console.log(`agy.workerExitStart evidence (${target.mode} ${target.expectedVersion}): ${JSON.stringify(evidence)}`);
       })],
-  'agy.workerExitHost': ['a real agy worker-exit start failure reaches the Host through the Daemon as retryable runtime_exited',
+  'agy.workerExitHost': ['a real agy worker-exit start failure reaches the Host through the Daemon as retryable brain_exited',
     process.platform !== 'linux'
       ? skip('worker discovery reads Linux /proc/<pid>/task/*/children')
       : check(async () => {
@@ -339,7 +339,7 @@ defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.exp
         expect(result.terminal).toMatchObject({
           executor: { id: 'agy' },
           retryable: true,
-          failure: { class: 'runtime_exited' },
+          failure: { class: 'brain_exited' },
           reason: expect.stringMatching(OAR_MATCHED_WORKER_EXIT),
         });
         for (const processIdentity of result.observedProcesses) expectProcessNotLive(processIdentity);
@@ -499,8 +499,8 @@ function createWorkerKillSpawn(targetMethod: WorkerExitMethod): WorkerKillTracke
   };
 }
 
-function isShortUnmatchedWorkerExit(error: unknown): error is RuntimeExecutionFailure {
-  return error instanceof RuntimeExecutionFailure
+function isShortUnmatchedWorkerExit(error: unknown): error is BrainExecutionFailure {
+  return error instanceof BrainExecutionFailure
     && error.phase === 'start'
     && error.retry === 'retryable'
     && error.failure.class === 'unknown'
@@ -514,8 +514,8 @@ async function observeWorkerExitStart(method: WorkerExitMethod) {
   try {
     let sessionRef: string | undefined;
     if (method !== 'session/new') {
-      const seedRuntime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey }), provider.origin);
-      const seeded: DriverSession = await startPreparedOperation(seedRuntime, { target: AGY_TARGET, instruction: 'Seed conversation.' }, { workspaceDir: box.workspace, env: baseEnv(box.home) });
+      const seedBrain = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey }), provider.origin);
+      const seeded: DriverSession = await startPreparedOperation(seedBrain, { target: AGY_TARGET, instruction: 'Seed conversation.' }, { workspaceDir: box.workspace, env: baseEnv(box.home) });
       for await (const event of seeded.events) if (event.type === 'turn_end') break;
       sessionRef = seeded.sessionRef;
       await seeded.close();
@@ -525,9 +525,9 @@ async function observeWorkerExitStart(method: WorkerExitMethod) {
     for (let attempt = 1; attempt <= MAX_WORKER_EXIT_ATTEMPTS; attempt += 1) {
       const tracker = createWorkerKillSpawn(method);
       try {
-        const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: tracker.spawnFn }), provider.origin);
+        const brain = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: tracker.spawnFn }), provider.origin);
         const error = await startPreparedOperation(
-          runtime,
+          brain,
           { target: AGY_TARGET, instruction: 'Reply.', ...(sessionRef === undefined ? {} : { sessionRef }) },
           { workspaceDir: box.workspace, env: baseEnv(box.home) },
         ).then(async session => { await session.close(); return undefined; }, (thrown: unknown) => thrown);
@@ -557,8 +557,8 @@ async function observeWorkerExitAtHost() {
       const tracker = createWorkerKillSpawn('session/new');
       const productId = `agy-worker-exit-host-${attempt}`;
       const server = await startRealServer({ productId, longPollHoldMs: 50 });
-      const runtime = agyAdapterWithEndpoint(
-        new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: tracker.spawnFn, runtimeEnvironment: { base: 'allowlist' } }),
+      const brain = agyAdapterWithEndpoint(
+        new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: tracker.spawnFn, brainEnvironment: { base: 'allowlist' } }),
         provider.origin,
       );
       const daemonInstance = createDaemonWithAdapters({
@@ -570,7 +570,7 @@ async function observeWorkerExitAtHost() {
         storeDir: path.join(box.root, `store-${attempt}`),
         agentHome: testAgentHomeConfig(),
         agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, runWithoutAsking: true,
-      }, [driverAdapterFromRuntime(runtime)!], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
+      }, [driverAdapterFromBrain(brain)!], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
       try {
         const record = await daemonInstance.pair((await server.createPairingCode()).code);
         await daemonInstance.start();
@@ -610,7 +610,7 @@ async function observeWorkerExitAtHost() {
 
 function describeStartError(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
-  const failure = error as Partial<RuntimeExecutionFailure>;
+  const failure = error as Partial<BrainExecutionFailure>;
   return { name: error.name, message: error.message, phase: failure.phase, retry: failure.retry, failure: failure.failure };
 }
 
@@ -746,7 +746,7 @@ function folderSpawn(addDirs: readonly string[], argv: string[][], permissions: 
   }) as unknown as typeof nodeSpawn;
 }
 
-/** One agy turn on the layout; returns redacted evidence, never throws for a runtime refusal. */
+/** One agy turn on the layout; returns redacted evidence, never throws for a brain refusal. */
 async function folderTurn(spec: FolderTurnSpec) {
   const { layout } = spec;
   const pwdFile = path.join(layout.box.root, `pwd-${spec.label}.txt`);
@@ -781,7 +781,7 @@ async function folderTurn(spec: FolderTurnSpec) {
   const redact = (value: string) => value.split(layout.box.root).join('<root>').split(home).join('<agy-home>');
   try {
     const recorder = await fileEgress();
-    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: folderSpawn(spec.addDirs ?? [], argv, permissions) }), provider.origin);
+    const brain = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: folderSpawn(spec.addDirs ?? [], argv, permissions) }), provider.origin);
     const resources = {
       workspaceDir: spec.reader?.run ?? layout.box.workspace,
       ...(spec.reader === undefined ? {} : { reader: { canonicalHome: spec.reader.home } }),
@@ -794,7 +794,7 @@ async function folderTurn(spec: FolderTurnSpec) {
     let startError: unknown;
     let runError: unknown;
     try {
-      session = await startPreparedOperation(runtime, {
+      session = await startPreparedOperation(brain, {
         target: AGY_TARGET, instruction: 'Run the probe steps.', ...(spec.sessionRef === undefined ? {} : { sessionRef: spec.sessionRef }),
       }, resources).catch((thrown: unknown) => { startError = thrown; return undefined; });
       if (session !== undefined) {
@@ -828,9 +828,9 @@ async function folderTurn(spec: FolderTurnSpec) {
       errors: events.flatMap(event => event.type === 'error' ? [redact(JSON.stringify(event))] : []),
       tools: events.flatMap(event => event.type === 'tool_use' || event.type === 'tool_result' ? [redact(JSON.stringify(event)).slice(0, 600)] : []),
       sessionOpened: session !== undefined,
-      startFailure: startError instanceof RuntimeExecutionFailure ? { phase: startError.phase, retry: startError.retry } : undefined,
+      startFailure: startError instanceof BrainExecutionFailure ? { phase: startError.phase, retry: startError.retry } : undefined,
       /** Unredacted: what `task.fail` would carry to the Host. */
-      startReason: startError instanceof RuntimeExecutionFailure ? { class: startError.failure.class, message: startError.message } : undefined,
+      startReason: startError instanceof BrainExecutionFailure ? { class: startError.failure.class, message: startError.message } : undefined,
       startError: startError === undefined ? undefined : redact(JSON.stringify(describeStartError(startError))),
       runError: runError === undefined ? undefined : redact(JSON.stringify(describeStartError(runError))),
     };
@@ -853,7 +853,7 @@ function logFolderEvidence(id: string, rows: readonly unknown[]): void {
 const posixFolderCase = (description: string, entry: ContractCheck): readonly [string, ContractCheck | ContractSkip] =>
   [description, process.platform === 'win32' ? skip('the probe records the directory with a POSIX shell; the agy-real-windows leg keeps its own cases') : entry];
 
-defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode} ${target.expectedVersion})`, {
+defineBrainCases(`agy brain contract: resource folders, #3328 (${target.mode} ${target.expectedVersion})`, {
   'agy.folders.product': posixFolderCase('the product path starts agy in the first run worktree and adds the other write folders', check(async () => {
     const layout = await folderLayout();
     // A non-Git write folder listed first is still never the cwd.
@@ -915,7 +915,7 @@ defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode
     expect(revoked.runError).toBeUndefined();
     expect(revoked.startFailure).toEqual({ phase: 'start', retry: 'non-retryable' });
     // The reason reaches the Host, so it names no local directory.
-    expect(revoked.startReason).toEqual({ class: 'invalid_request', message: 'the session was saved in a different directory and this runtime resumes it only there' });
+    expect(revoked.startReason).toEqual({ class: 'invalid_request', message: 'the session was saved in a different directory and this brain resumes it only there' });
     expect(revoked.pwd).toBeUndefined();
   }, 600_000)),
   'agy.folders.readerHomeWrite': posixFolderCase('an added folder gives a memory reader no write below its home that it lacked without one', check(async () => {

@@ -1,17 +1,17 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { ToolFileAccess } from '@byok-sdk/runtime';
+import type { ToolFileAccess } from '@byok-sdk/brain';
 import type {
   FileScopeGrant,
   FileScopeIdentity,
   FileScopeRootGrant,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type {
   FileScopeAttempt,
   FileScopeAudit,
   FileScopeGuardCode,
   FileScopeGuardReason,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { FileScopeGuardError } from '@byok-sdk/platform';
 import {
   type FileScopeIo,
@@ -30,7 +30,7 @@ export {
   type FileScopeGrant,
   type FileScopeIdentity,
   type FileScopeRootGrant,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 export {
   FILE_SCOPE_GUARD_CODES,
   FILE_SCOPE_GUARD_REASONS,
@@ -38,7 +38,7 @@ export {
   type FileScopeAudit,
   type FileScopeGuardCode,
   type FileScopeGuardReason,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 export { FileScopeGuardError } from '@byok-sdk/platform';
 export {
   type FileScopeIo,
@@ -94,10 +94,10 @@ export interface FileScopeTargetGrant {
 
 export interface ResolveFileScopeTargetInput {
   readonly grant: FileScopeGrant;
-  /** The model/runtime-supplied path; the caller must never trust it. */
+  /** The model/brain-supplied path; the caller must never trust it. */
   readonly path: string;
   readonly access: ToolFileAccess;
-  /** The runtime's current working directory; a relative path resolves against it. */
+  /** The brain's current working directory; a relative path resolves against it. */
   readonly cwd: string;
   /** Default `file`; `directory`/`entry` are for discovery tools only. */
   readonly kind?: FileScopeTargetKind;

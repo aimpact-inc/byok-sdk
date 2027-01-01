@@ -13,8 +13,8 @@ export interface SdkHostingOptions {
 export interface SdkHosting {
   /** Spread into `DaemonConfig`; `nativeAssetRoot` is also the `readDeviceEnrollmentStatus` option. */
   readonly daemon: { readonly sdkHelperHost: SdkHelperHostConfig; readonly nativeAssetRoot?: string; readonly agentMemoryHelperAssetRoot?: string };
-  /** Spread into `RuntimeAdaptersConfig`; merge `runtimes.pi` into the Host's own `runtimes`. */
-  readonly adapters: { readonly sdkHelperHost: SdkHelperHostConfig; readonly nativeAssetRoot?: string; readonly runtimes: { readonly pi: { readonly packageDir: string } } };
+  /** Spread into `BrainAdaptersConfig`; merge `brains.pi` into the Host's own `brains`. */
+  readonly adapters: { readonly sdkHelperHost: SdkHelperHostConfig; readonly nativeAssetRoot?: string; readonly brains: { readonly pi: { readonly packageDir: string } } };
 }
 
 /** The asset root lacks files that `copySdkPackagingAssets` always writes for the running platform and architecture. */
@@ -30,7 +30,7 @@ export class SdkHostingAssetsMissingError extends Error {
 }
 
 /**
- * The runtime counterpart of `copySdkPackagingAssets`: resolves every SDK hosting value from the shipped asset root, for
+ * The brain counterpart of `copySdkPackagingAssets`: resolves every SDK hosting value from the shipped asset root, for
  * `process.platform` and `process.arch`, the target the asset consumers load for. Checks that each file the build always
  * writes for that target exists (digests stay with the consumers) and throws `SdkHostingAssetsMissingError` with every
  * missing path, so a Host fails at startup rather than at the first native or Pi use.
@@ -50,6 +50,6 @@ export function resolveSdkHosting(options: SdkHostingOptions): SdkHosting {
   const native = nativeAssetRoot === undefined ? {} : { nativeAssetRoot };
   return Object.freeze({
     daemon: Object.freeze({ sdkHelperHost, ...native, ...(agentMemoryHelperAssetRoot === undefined ? {} : { agentMemoryHelperAssetRoot }) }),
-    adapters: Object.freeze({ sdkHelperHost, ...native, runtimes: Object.freeze({ pi: Object.freeze({ packageDir: path.join(assetRoot, target.piPackageDir) }) }) }),
+    adapters: Object.freeze({ sdkHelperHost, ...native, brains: Object.freeze({ pi: Object.freeze({ packageDir: path.join(assetRoot, target.piPackageDir) }) }) }),
   });
 }

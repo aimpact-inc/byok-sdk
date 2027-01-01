@@ -1,4 +1,4 @@
-/** Schema-free protocol values. Import this entry when runtime schemas are unnecessary. */
+/** Schema-free protocol values. Import this entry when brain schemas are unnecessary. */
 export {
   AGENT_EGRESS_FRESH_SESSION_CAPABILITY,
   AGENT_EGRESS_POLICY_CAPABILITY,
@@ -13,4 +13,4 @@ export {
   SKILL_SELECTION_CAPABILITY,
   VERSION,
 } from './protocol-values.js';
-export type { AgentMemoryStartRefusal, CapabilityFlag, RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
+export type { AgentMemoryStartRefusal, CapabilityFlag, BrainUnavailableCause, UnrecognizedToken } from './protocol-values.js';

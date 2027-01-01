@@ -19,11 +19,11 @@ import { CursorStore } from '../daemon/cursor-store';
 import { JournalRecordTooLargeError, journalHash, type JournalIdentity } from '../daemon/journal/journal';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, DEFAULT_MAX_RECORD_BYTES, JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
-const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; task_id: string; payload: Record<string, unknown> })
@@ -115,7 +115,7 @@ describe('a sealed envelope at the inline maximum, on a daemon with the default 
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Sealed journal test', productId: 'sealed-journal-test',
       serverUrl: server.url, storeDir,
-    }, [new StubRuntimeAdapter('pi')]);
+    }, [new StubBrainAdapter('pi')]);
     const device = await daemon.pair('pair-code');
     await daemon.start();
     return { storeDir, device, server };

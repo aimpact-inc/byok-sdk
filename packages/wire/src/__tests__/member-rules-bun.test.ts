@@ -1,6 +1,6 @@
 /**
  * Runs the member rule vectors under Bun (#654 E2b). The device daemon is a
- * Bun-compiled binary, so Node-only evidence would not cover the runtime that
+ * Bun-compiled binary, so Node-only evidence would not cover the brain that
  * computes member fingerprints, pairing MACs and chain checks.
  *
  * The interpreter lookup is a copy of `hpke-bun.test.ts`: no candidate → a
@@ -49,9 +49,9 @@ describe('member rule vectors under Bun', () => {
     const result = spawnSync(bun!, [probe], { encoding: 'utf8', timeout: 60_000 });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    const report = JSON.parse(result.stdout.trim()) as { ok: boolean; runtime: string; counts: MemberRulesCheckCounts };
+    const report = JSON.parse(result.stdout.trim()) as { ok: boolean; brain: string; counts: MemberRulesCheckCounts };
     expect(report.ok).toBe(true);
-    expect(report.runtime).toMatch(/^bun \d+\.\d+\.\d+/u);
+    expect(report.brain).toMatch(/^bun \d+\.\d+\.\d+/u);
     expect(report.counts).toEqual(await checkMemberRulesVectors(golden));
   });
 });
