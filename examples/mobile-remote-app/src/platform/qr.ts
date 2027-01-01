@@ -4,7 +4,7 @@ const PAIRING_URI_PREFIX = "byok-remote://v1/pair?";
 
 /** Platform boundary for QR pairing payloads (OS camera deep link or injected scanner). */
 export interface MobileQrScanner {
-  /** Whether an interactive in-app camera scanner is available on this brain. */
+  /** Whether an interactive in-app camera scanner is available on this runtime. */
   readonly interactiveAvailable: boolean;
   /** Opens the platform QR scanner if available, resolving to raw QR text or `null` on cancel. */
   scan(): Promise<string | null>;

@@ -101,7 +101,7 @@ describe("mobile transport boundaries, origin gate, direct-channel, and revocati
       "method_forbidden",
     );
 
-    // Brain NSH capability gate also refuses cleartext fetch("http://...").
+    // Runtime NSH capability gate also refuses cleartext fetch("http://...").
     await expect(fetch("http://mock-host.invalid/remote/v1/pair")).rejects.toMatchObject({
       code: "ERR_ACCESS_DENIED",
     });

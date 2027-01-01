@@ -59,7 +59,7 @@ export const DECLARED_CAPABILITIES = {
   notifications: true,
   clipboard: true,
   speech: true,
-  webview: { hosts: [], brainOrigin: true },
+  webview: { hosts: [], runtimeOrigin: true },
 };
 
 /** The desktop release runners `nsh build` generates: each must start its platform's `nsh-<os>-app` runner. */
@@ -325,7 +325,7 @@ export function verifyCapabilitiesAgainstGolden(actual, expected) {
   // ADR-0073 D2 (narrowing ADR-052 D2): no web host at all; one origin known only while the app runs, the Host's
   // loopback viewer page. No `input` (trusted input), no `media`.
   assert.deepStrictEqual(actual.webview?.hosts, [], 'ADR-0073 D2 allows the webview no host');
-  assert.equal(actual.webview?.brainOrigin, true, 'ADR-0073 D2 allows the webview the brain viewer origin only');
+  assert.equal(actual.webview?.runtimeOrigin, true, 'ADR-0073 D2 allows the webview the runtime viewer origin only');
   assert.equal(Boolean(actual.webview?.input), false, 'ADR-0073 D2 forbids webview.input');
   assert.equal(Boolean(actual.webview?.media), false, 'ADR-0073 D2 forbids webview.media');
   assert.equal(actual.host, undefined, 'ADR-052 D2 forbids host capability');

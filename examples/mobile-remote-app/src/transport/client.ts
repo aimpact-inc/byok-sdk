@@ -47,7 +47,8 @@ export interface DirectSocket {
 }
 
 export type DirectSocketFactory = (url: string) => DirectSocket;
-export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+type TransportResponse = Pick<Response, "status" | "ok" | "json">;
+export type FetchLike = (input: string, init?: RequestInit) => Promise<TransportResponse>;
 
 export type TransportEvent =
   | { readonly kind: "bridge"; readonly event: RemoteBridgeEvent }
@@ -73,7 +74,7 @@ export interface MobileTransport {
   call<M extends PhoneRemoteMethod>(method: M, params?: PhoneMethodParams<M>): Promise<PhoneCallResult<M>>;
   subscribe(listener: (event: TransportEvent) => void): () => void;
   /** Low-level gated request helper exposed for negative origin/scheme verification tests. */
-  gatedFetch(url: string, init?: RequestInit): Promise<Response>;
+  gatedFetch(url: string, init?: RequestInit): Promise<TransportResponse>;
   /** Low-level gated socket helper exposed for negative origin/scheme verification tests. */
   gatedOpenSocket(url: string): DirectSocket;
 }
@@ -231,7 +232,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
     rejectConnect?.(lost);
   }
 
-  async function doGatedFetch(url: string, allowedOrigin: string, init?: RequestInit): Promise<Response> {
+  async function doGatedFetch(url: string, allowedOrigin: string, init?: RequestInit): Promise<TransportResponse> {
     assertPairedOrigin(url, allowedOrigin, "https:");
     return fetchFn(url, { ...init, redirect: init?.redirect ?? "error" });
   }
@@ -294,7 +295,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       return activeSocket !== null && activeSession !== null && activeSession.isActive;
     },
 
-    gatedFetch(url: string, init?: RequestInit): Promise<Response> {
+    gatedFetch(url: string, init?: RequestInit): Promise<TransportResponse> {
       if (pairedOrigin === null) {
         return Promise.reject(new TransportError("not_paired", "No paired Host configured"));
       }
@@ -326,7 +327,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       }
       const { request, pending } = started;
 
-      let response: Response;
+      let response: TransportResponse;
       try {
         response = await doGatedFetch(parsedHost.pairUrl, parsedHost.origin, {
           method: "POST",

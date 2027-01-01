@@ -17,7 +17,7 @@
     "speech": true,
     "webview": {
       "hosts": [],
-      "brainOrigin": true
+      "runtimeOrigin": true
     }
   },
   "tailwind": {

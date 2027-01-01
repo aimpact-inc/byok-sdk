@@ -516,7 +516,7 @@ test('verifyCapabilitiesAgainstGolden validates the ADR-055 D1 / ADR-0073 D2 gol
     network: { hosts: [], http: [] },
     process: { execute: [], exit: false, env: [] },
     fs: { read: [], write: [] },
-    webview: { hosts: [], brainOrigin: true },
+    webview: { hosts: [], runtimeOrigin: true },
     statusBar: false,
     clipboard: true,
     picker: false,
@@ -528,10 +528,10 @@ test('verifyCapabilitiesAgainstGolden validates the ADR-055 D1 / ADR-0073 D2 gol
   verifyCapabilitiesAgainstGolden(structuredClone(golden), golden);
 
   // ADR-0073 D2: the WebView shows the Host's loopback viewer page only, never a web host, without trusted input or media.
-  const webHost = { ...structuredClone(golden), webview: { hosts: ['*'], brainOrigin: true } };
+  const webHost = { ...structuredClone(golden), webview: { hosts: ['*'], runtimeOrigin: true } };
   assert.throws(() => verifyCapabilitiesAgainstGolden(webHost, webHost), /webview no host/);
   for (const key of ['input', 'media']) {
-    const widened = { ...structuredClone(golden), webview: { hosts: [], brainOrigin: true, [key]: true } };
+    const widened = { ...structuredClone(golden), webview: { hosts: [], runtimeOrigin: true, [key]: true } };
     assert.throws(() => verifyCapabilitiesAgainstGolden(widened, widened), new RegExp(`forbids webview.${key}`));
   }
   const noViewer = { ...structuredClone(golden), webview: undefined };

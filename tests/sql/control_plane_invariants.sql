@@ -719,8 +719,8 @@ DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
       AND table_name = 'device' AND column_name = 'harnesses' AND data_type = 'jsonb')
-    OR (SELECT epoch FROM byok_wire_epoch WHERE singleton) IS DISTINCT FROM 9 THEN
-    RAISE EXCEPTION 'the store is not for wire v9';
+    OR (SELECT epoch FROM byok_wire_epoch WHERE singleton) IS DISTINCT FROM 10 THEN
+    RAISE EXCEPTION 'the store is not for wire v10';
   END IF;
 END $$;
 
