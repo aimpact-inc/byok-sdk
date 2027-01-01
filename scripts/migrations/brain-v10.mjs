@@ -34,7 +34,16 @@ export function convert(kind, text) {
       rename(row, {runtimeAllowlist: 'brainAllowlist', runtimePreference: 'brainPreference',
         runtimeInstallRoot: 'brainInstallRoot', runtimeEnvironment: 'brainEnvironment', runtimes: 'brains'});
       if (row.toolAuthorization) rename(row.toolAuthorization, {byRuntime: 'byBrain'});
-      if (row.agentEgress?.contentRead) rename(row.agentEgress.contentRead, {runtimeAllowlistedRoots: 'brainAllowlistedRoots'});
+      const ttlMs = row.storage?.retention?.ttlMs;
+      if (ttlMs) rename(ttlMs, {'exec-runtime': 'exec-brain'});
+      const content = row.agentEgress?.contentRead;
+      if (content) {
+        rename(content, {runtimeAllowlistedRoots: 'brainAllowlistedRoots'});
+        for (const surface of ['workspace', 'transcript', 'artifact']) {
+          const root = content[surface]?.root;
+          if (root?.kind === 'runtime-allowlisted') root.kind = 'brain-allowlisted';
+        }
+      }
       if (row.brains) for (const options of Object.values(row.brains)) {
         if (typeof options === 'object' && options !== null) rename(options, {runtimeEnvironment: 'brainEnvironment'});
       }
