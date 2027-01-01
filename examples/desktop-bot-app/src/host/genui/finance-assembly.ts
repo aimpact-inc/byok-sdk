@@ -18,7 +18,7 @@ import { pointerOf, refuseWidget } from '../../widgets/validate.ts';
 import { dataTableSourceRegistry, hostStoreOutlet, widgetIdOf } from '../reports/defaults.ts';
 import type { ReportDomainAdapter, ReportExtensions, ReportGenUiConfig, ReportSourceRegistry } from '../reports/extensions.ts';
 import type { HostStore } from '../store/store.ts';
-import { createGenUiBrain, type GenUiBrain } from './config.ts';
+import { createGenUiRuntime, type GenUiRuntime } from './config.ts';
 import { createSeriesPeriodExemption } from './series-period-exemption.ts';
 
 /**
@@ -242,8 +242,8 @@ export function createFinanceGenUiConfig(): ReportGenUiConfig {
   };
 }
 
-/** Finance-enabled Host gen-ui brain (`standard` + `data` + `finance` catalogs). */
-export const FINANCE_GENUI_BRAIN: GenUiBrain = createGenUiBrain(createFinanceGenUiConfig());
+/** Finance-enabled Host gen-ui runtime (`standard` + `data` + `finance` catalogs). */
+export const FINANCE_GENUI_RUNTIME: GenUiRuntime = createGenUiRuntime(createFinanceGenUiConfig());
 
 /**
  * Finance-enabled source registry: resolves both core `data_table` widgets and the 13 `fin-ui` finance widgets

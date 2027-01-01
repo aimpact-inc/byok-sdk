@@ -10,8 +10,8 @@ import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
 import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { type CardFace, mainThread } from '../bots/contract.ts';
 import { runWithBridgeCallerOrigin } from '../connect/caller-origin.ts';
-import { DEFAULT_GENUI_BRAIN } from '../genui/config.ts';
-import { FINANCE_GENUI_BRAIN } from '../genui/finance-assembly.ts';
+import { DEFAULT_GENUI_RUNTIME } from '../genui/config.ts';
+import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
 import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
 import { writeRenderedWidget } from '../widgets/service.ts';
 import { ConversationService } from './service.ts';
@@ -44,7 +44,7 @@ afterEach(async () => {
 function open(more: Partial<ConstructorParameters<typeof ConversationService>[0]> = {}): void {
   const { host, store, bots: { roster, product, actions } } = stage;
   service = new ConversationService({
-    host, store, roster, product, board: stage.board(), groups: actions.groups, genui: DEFAULT_GENUI_BRAIN, isWatchHit: () => false, onDraft: () => {}, changed: () => {},
+    host, store, roster, product, board: stage.board(), groups: actions.groups, genui: DEFAULT_GENUI_RUNTIME, isWatchHit: () => false, onDraft: () => {}, changed: () => {},
     brand: { roles: [] }, providers: () => [], agentHomes: homes, checkToolsets: () => undefined, newBotDefaults: () => ({ toolsets: [], skills: [] }),
     models: () => [{ id: 'claude', label: 'Claude Code', brain: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
     hasResources: () => false, archived: async () => {}, deviceName: 'mac', topicNeedsYou: async () => [], ...more,
@@ -178,7 +178,7 @@ describe('a thread', () => {
 
   it('goes on with its turn after a clear, and the turn reaches nothing from before it', async () => {
     service.close();
-    open({ genui: FINANCE_GENUI_BRAIN });
+    open({ genui: FINANCE_GENUI_RUNTIME });
     await send('Draw');
     const { attempt, offer: { agentRef } } = await stage.running(MAIN);
     const caller = async () => (await stage.callers.running(attempt, agentRef))!;

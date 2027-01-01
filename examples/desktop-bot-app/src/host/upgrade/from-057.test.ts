@@ -18,7 +18,7 @@ import { mainThread } from '../bots/contract.ts';
 import { watchPort } from '../bots/watch-port.ts';
 import { ConversationService } from '../conversation/service.ts';
 import { effectsSettingsFile, effectsSettingsStore } from '../effects/settings.ts';
-import { FINANCE_GENUI_BRAIN } from '../genui/finance-assembly.ts';
+import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
 import { readPermissions, permissionsFile } from '../permissions/domain.ts';
 import { withKeysConfigurationIdle } from '../recovery.ts';
 import { settingsFile, settingsStore } from '../settings/store.ts';
@@ -243,7 +243,7 @@ describe('the Bots of 0.57', () => {
     await stage.bots.roster.repair();
     const { host, store, bots: { roster, product, actions } } = stage;
     service = new ConversationService({
-      host, store, roster, product, board: stage.board(), groups: actions.groups, genui: FINANCE_GENUI_BRAIN, isWatchHit: () => false,
+      host, store, roster, product, board: stage.board(), groups: actions.groups, genui: FINANCE_GENUI_RUNTIME, isWatchHit: () => false,
       onDraft: () => {}, changed: () => {}, brand: { roles: [] }, providers: () => [], agentHomes: root, checkToolsets: () => undefined,
       newBotDefaults: () => ({ toolsets: [], skills: [] }), models: () => [], hasResources: () => false, archived: async () => {}, deviceName: 'mac', topicNeedsYou: async () => [],
     });

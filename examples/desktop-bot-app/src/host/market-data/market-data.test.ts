@@ -12,7 +12,7 @@ import { productToolsetPolicy } from '../permissions/product-toolsets.ts';
 import { reservedToolsetConflict } from '../settings/domain.ts';
 import { MCP_TOOLSETS_SCHEMA_VERSION } from '../settings/mcp-store.ts';
 import { HostStore, USER_BOT_TOOLSETS_MAX } from '../store/store.ts';
-import { FINANCE_GENUI_BRAIN, FINANCE_WIDGET_ASSEMBLY } from '../genui/finance-assembly.ts';
+import { FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY } from '../genui/finance-assembly.ts';
 import { WidgetService } from '../widgets/service.ts';
 import { resolveSnapshot } from '../widgets/snapshot.ts';
 import { widgetView } from '../genui/project.ts';
@@ -36,7 +36,7 @@ test('commits each validated market snapshot through render_widget using its ori
   const observations: Extract<DaemonTaskMcpObservations, { status: 'active' }>['entries'][number][] = [];
   const service = new WidgetService({
     snapshotSources: marketSnapshotSources,
-    genui: FINANCE_GENUI_BRAIN,
+    genui: FINANCE_GENUI_RUNTIME,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
     callers,
     daemon: {
@@ -88,7 +88,7 @@ test('commits each validated market snapshot through render_widget using its ori
       { component: 'relative_trend', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
     ]);
     // A quote's strip is one verified figure: its last price and change, read from the snapshot only.
-    const figures = store.widgets(bot.id).map(widget => widgetView(widget, code => { throw new Error(code); }, FINANCE_GENUI_BRAIN).figure);
+    const figures = store.widgets(bot.id).map(widget => widgetView(widget, code => { throw new Error(code); }, FINANCE_GENUI_RUNTIME).figure);
     expect(figures.map(figure => figure !== undefined)).toEqual([false, true, false, false]);
     expect(figures[1]).toMatchObject({ subject: { code: '600519.SH' }, kind: 'per_share', asOf: '2026-12-11', change: { kind: 'percent' } });
   } finally {
@@ -254,7 +254,7 @@ test('refuses widget snapshot evidence across tasks, omitted products, or user M
   // Omitting market snapshotSources or observing from a user MCP server is refused end-to-end by WidgetService.
   const makeService = (snapshotSources: typeof marketSnapshotSources, server: string, toolsetId: string) => new WidgetService({
     snapshotSources,
-    genui: FINANCE_GENUI_BRAIN,
+    genui: FINANCE_GENUI_RUNTIME,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
     callers,
     daemon: {

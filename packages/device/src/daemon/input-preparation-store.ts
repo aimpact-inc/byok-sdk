@@ -22,7 +22,7 @@ import {
 
 /**
  * Durable request / receipt / artifact persistence for the B-P2 local
- * primitive (`docs/researches/brain-input-preparation-contract.md` §10.3.5,
+ * primitive (`docs/researches/runtime-input-preparation-contract.md` §10.3.5,
  * §10.3.6, §10.3.8).
  *
  * One durable namespace, `(authenticated scope, Agent, preparation requestId)`,

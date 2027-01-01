@@ -1,7 +1,7 @@
 import type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
 /**
  * B-P2 local primitive — public types for the task-free brain input
- * preparation surface (`docs/researches/brain-input-preparation-contract.md`
+ * preparation surface (`docs/researches/runtime-input-preparation-contract.md`
  * §10.3).
  *
  * This module is the ONE authority for the wire/receipt shapes the daemon's

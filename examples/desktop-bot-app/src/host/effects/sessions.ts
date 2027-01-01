@@ -4,7 +4,7 @@ import { ensurePrivateDir } from '../../effects/private-dir.ts';
 import {
   PERSON_IN_CONTROL, SESSION_IDLE_MS, type BrowserClickTarget, type EffectErrorCode, type HostToRunner, type RunnerToHost, type SessionConfig, type ToolCallReport,
 } from '../../effects/protocol.ts';
-import { browserBrainExists, cleanupBrowserSession } from './browser-cleanup.ts';
+import { browserRuntimeExists, cleanupBrowserSession } from './browser-cleanup.ts';
 import { toolCallReportProblem } from './report.ts';
 import { RunnerProcess, type RunnerCommand, type RunnerProcessOptions } from './runner-process.ts';
 import type { EffectsSessionView } from './types.ts';
@@ -91,7 +91,7 @@ class Session {
   state: 'opening' | 'ready' | 'closing' | 'ended' = 'opening';
   process: RunnerProcess | undefined;
   config: SessionConfig | undefined;
-  brainReady = false;
+  runtimeReady = false;
   openingCleanup: Promise<unknown> | undefined;
   queue: QueuedCall[] = [];
   current: QueuedCall | undefined;
@@ -268,7 +268,7 @@ export class EffectSessions {
         if (platform !== 'win32') {
           const cleanup = cleanupBrowserSession({
             session: config.session,
-            brainDir: config.brainDir,
+            runtimeDir: config.runtimeDir,
             executable: config.executable,
             stateDir: config.stateDir,
             platform,
@@ -278,14 +278,14 @@ export class EffectSessions {
           session.openingCleanup = cleanup;
           try {
             const { removed } = await cleanup;
-            if (!removed && browserBrainExists(config.brainDir)) throw new Error('The previous browser runtime is still present');
+            if (!removed && browserRuntimeExists(config.runtimeDir)) throw new Error('The previous browser runtime is still present');
           } finally {
             if (session.openingCleanup === cleanup) session.openingCleanup = undefined;
           }
           if (session.state !== 'opening') return false;
         }
-        ensurePrivateDir(config.brainDir, { parentToo: true, platform });
-        session.brainReady = true;
+        ensurePrivateDir(config.runtimeDir, { parentToo: true, platform });
+        session.runtimeReady = true;
       }
       session.config = config;
     } catch (error) {
@@ -457,14 +457,14 @@ export class EffectSessions {
     try {
       await session.openingCleanup?.catch(() => undefined);
       await session.process?.kill();
-      if (session.brainReady && session.config?.backend === 'agent-browser') {
-        session.brainReady = false;
+      if (session.runtimeReady && session.config?.backend === 'agent-browser') {
+        session.runtimeReady = false;
         const platform = this.#options.platform ?? process.platform;
         if (platform !== 'win32') {
           const browser = session.config;
           await cleanupBrowserSession({
             session: browser.session,
-            brainDir: browser.brainDir,
+            runtimeDir: browser.runtimeDir,
             executable: browser.executable,
             stateDir: browser.stateDir,
             platform,

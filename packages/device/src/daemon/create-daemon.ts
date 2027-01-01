@@ -520,7 +520,7 @@ export interface DaemonConfig {
   deviceAssertion?: DeviceAssertionConfig;
   /**
    * B-P2 local primitive: the task-free `input_preparation.*` control surface
-   * (`docs/researches/brain-input-preparation-contract.md` §10.3).
+   * (`docs/researches/runtime-input-preparation-contract.md` §10.3).
    *
    * OFF by default. An absent section keeps the whole feature disabled and
    * makes all three methods answer `input_preparation_unconfigured` — there is

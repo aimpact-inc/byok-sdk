@@ -9,7 +9,7 @@ import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import { botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { REPORT_LIMITS, type ReportLayoutSpec } from '../../src/reports/layout/report-layout.ts';
 import {
-  createFinanceGenUiConfig, FINANCE_GENUI_BRAIN, FINANCE_WIDGET_ASSEMBLY, financeWidgetSourceRegistry,
+  createFinanceGenUiConfig, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeWidgetSourceRegistry,
   FULL_WIDGET_CATALOG,
 } from '../../src/host/genui/finance-assembly.ts';
 import { reportRead } from '../../src/host/genui/project.ts';
@@ -82,7 +82,7 @@ export class ProbeBot {
     const snapshot = validateSnapshot(args.value, result.structuredContent, [FINANCE_WIDGET_ASSEMBLY]);
     if (!snapshot.ok) throw new Error(`${call.tool}: ${JSON.stringify(snapshot.failure)}`);
     const id = `w${++this.#widgetSeq}` as const;
-    const admitted = admitWidget(args.value, snapshot.value, { brain: FINANCE_GENUI_BRAIN, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, undefined);
+    const admitted = admitWidget(args.value, snapshot.value, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, undefined);
     if (!admitted.ok) throw new Error(`${call.tool}: ${JSON.stringify(admitted.failure)}`);
     const { actions: _, ...source } = admitted.value;
     this.widgets.set(id, { ...source, turnId: this.#turn, folded: false, component: tool.component });
@@ -97,11 +97,11 @@ export class ProbeBot {
 export function threadReportRead(report: ReportRecord) {
   const { record } = report;
   const restored = HostSurfaceItem.restore(
-    FINANCE_GENUI_BRAIN.itemConfig(record.itemId, 'report', () => ({ ok: false, reason: 'source_ref_binding' })),
+    FINANCE_GENUI_RUNTIME.itemConfig(record.itemId, 'report', () => ({ ok: false, reason: 'source_ref_binding' })),
     record,
   );
   if (!restored.ok) throw new Error(`Report ${record.itemId} does not restore: ${restored.errors[0]?.code}`);
-  return reportRead(report, restored.item, FINANCE_GENUI_BRAIN);
+  return reportRead(report, restored.item, FINANCE_GENUI_RUNTIME);
 }
 
 /** UTF-8 bytes of one bridge answer as the bridge writes it: one compact JSON value. */
@@ -171,9 +171,9 @@ function measure(name: string, title: string, calls: readonly FixtureCall[], lay
   if (!composed.ok) throw new Error(`${name}: ${JSON.stringify(composed.failure)}`);
   const report = bot.reports.get(composed.value.id)!;
   const cards = [...bot.widgets.values()].map(({ record: card }) => {
-    const restored = HostSurfaceItem.restore(FINANCE_GENUI_BRAIN.itemConfig(card.itemId, 'card', () => ({ ok: false, reason: 'unresolved' })), card);
+    const restored = HostSurfaceItem.restore(FINANCE_GENUI_RUNTIME.itemConfig(card.itemId, 'card', () => ({ ok: false, reason: 'unresolved' })), card);
     if (!restored.ok) throw new Error(`Card ${card.itemId} does not restore`);
-    return bridgeBytes(restored.item.readForRenderer(FINANCE_GENUI_BRAIN.rendererCatalogIds));
+    return bridgeBytes(restored.item.readForRenderer(FINANCE_GENUI_RUNTIME.rendererCatalogIds));
   });
   return { name, blocks: calls.length, threadReportBytes: bridgeBytes(threadReportRead(report)), largestCardBytes: Math.max(...cards) };
 }

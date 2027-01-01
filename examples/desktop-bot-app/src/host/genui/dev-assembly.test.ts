@@ -11,9 +11,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import hostExtension from '../../../extensions/host.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import { defaultReportExtensions } from '../reports/defaults.ts';
-import { genUiBrainOf } from '../reports/service.ts';
+import { genUiRuntimeOf } from '../reports/service.ts';
 import { HostStore } from '../store/store.ts';
-import { createGenUiBrain } from './config.ts';
+import { createGenUiRuntime } from './config.ts';
 import { DEV_CATALOG_ID, DEV_GENUI_CATALOG, withDevAssembly } from './dev-assembly.ts';
 import pin from './dev-ui.catalog.pin.json' with { type: 'json' };
 import { FINANCE_CATALOG_ID, financeReportExtensions } from './finance-assembly.ts';
@@ -42,33 +42,33 @@ describe('dev-ui catalog pin (#3405)', () => {
 });
 
 describe('dev-ui card admission (#3405)', () => {
-  const brain = createGenUiBrain({ catalogs: [DEV_GENUI_CATALOG] });
+  const runtime = createGenUiRuntime({ catalogs: [DEV_GENUI_CATALOG] });
 
   it('admits valid dev-ui cards with no snapshot binding or headline, and round-trips through restore', () => {
-    expect(brain.rendererCatalogIds.has(DEV_CATALOG_ID)).toBe(true);
+    expect(runtime.rendererCatalogIds.has(DEV_CATALOG_ID)).toBe(true);
     const cards: readonly [string, Readonly<Record<string, unknown>>][] = [
       ['CodeSample', { sourceCode: 'echo ready', codeLanguage: 'sh' }],
       ['MetricCards', { stats: [{ id: 'builds', label: 'Builds', value: '12', values: [9, 12] }] }],
       ['StructuredDetails', { title: 'Renewal', sections: [{ id: 's1', label: 'Terms', rows: [{ id: 'r1', label: 'Term', value: '12m' }] }] }],
     ];
     for (const [component, props] of cards) {
-      const created = HostSurfaceItem.create(brain.itemConfig('w1', 'card', unresolved), devCard(component, props), { uiInitial: {} });
+      const created = HostSurfaceItem.create(runtime.itemConfig('w1', 'card', unresolved), devCard(component, props), { uiInitial: {} });
       expect(created.ok).toBe(true);
       if (!created.ok) continue;
       expect(created.item.record().bindings).toEqual({});
-      expect(brain.headline(DEV_CATALOG_ID, component, props)).toBeUndefined();
-      expect(JSON.stringify(created.item.readForRenderer(brain.rendererCatalogIds))).toContain(`"component":"${component}"`);
-      expect(HostSurfaceItem.restore(brain.itemConfig('w1', 'card', unresolved), created.item.record()).ok).toBe(true);
+      expect(runtime.headline(DEV_CATALOG_ID, component, props)).toBeUndefined();
+      expect(JSON.stringify(created.item.readForRenderer(runtime.rendererCatalogIds))).toContain(`"component":"${component}"`);
+      expect(HostSurfaceItem.restore(runtime.itemConfig('w1', 'card', unresolved), created.item.record()).ok).toBe(true);
     }
   });
 
   it('refuses verified: true, CodeSample over WIDGET_LIMITS.itemBytes, and dev-ui leaves in reports', () => {
     const metrics = { stats: [{ id: 'revenue', label: 'Revenue', value: '$1.2M' }] };
-    expect(HostSurfaceItem.create(brain.itemConfig('w1', 'card', unresolved), devCard('MetricCards', { ...metrics, verified: true }), { uiInitial: {} }).ok).toBe(false);
+    expect(HostSurfaceItem.create(runtime.itemConfig('w1', 'card', unresolved), devCard('MetricCards', { ...metrics, verified: true }), { uiInitial: {} }).ok).toBe(false);
 
     // Card budget WIDGET_LIMITS.itemBytes (65,536 bytes) refuses an over-cap CodeSample at create (#3425).
     const overBudget = HostSurfaceItem.create(
-      brain.itemConfig('w2', 'card', unresolved),
+      runtime.itemConfig('w2', 'card', unresolved),
       devCard('CodeSample', { sourceCode: 'x'.repeat(WIDGET_LIMITS.itemBytes + 1) }),
       { uiInitial: {} },
     );
@@ -76,13 +76,13 @@ describe('dev-ui card admission (#3405)', () => {
     if (!overBudget.ok) expect(overBudget.errors.map(error => error.code)).toContain('limit_exceeded');
 
     expect(HostSurfaceItem.create(
-      brain.itemConfig('r1', 'report', unresolved, { requireReadyBlock: false }), devCard('MetricCards', metrics), { uiInitial: {} },
+      runtime.itemConfig('r1', 'report', unresolved, { requireReadyBlock: false }), devCard('MetricCards', metrics), { uiInitial: {} },
     ).ok).toBe(false);
   });
 });
 
 describe('dev-ui registration and isolation (#3405)', () => {
-  it('composes dev-ui beside finance in one brain and keeps widgetAssembly', async () => {
+  it('composes dev-ui beside finance in one runtime and keeps widgetAssembly', async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), 'byok-dev-assembly-'));
     cleanups.push(() => rm(tmp, { recursive: true, force: true }));
     const store = HostStore.open(path.join(tmp, 'store.sqlite'));
@@ -91,7 +91,7 @@ describe('dev-ui registration and isolation (#3405)', () => {
     const factory = withDevAssembly(financeReportExtensions);
     expect(factory.widgetAssembly).toBe(financeReportExtensions.widgetAssembly);
     expect(withDevAssembly(defaultReportExtensions).widgetAssembly).toBeUndefined();
-    expect([...genUiBrainOf(factory(store)).rendererCatalogIds]).toEqual(expect.arrayContaining([FINANCE_CATALOG_ID, DEV_CATALOG_ID]));
+    expect([...genUiRuntimeOf(factory(store)).rendererCatalogIds]).toEqual(expect.arrayContaining([FINANCE_CATALOG_ID, DEV_CATALOG_ID]));
 
     const productId = 'byok-desktop-test';
     const productName = 'BYOK Desktop Test';
@@ -101,7 +101,7 @@ describe('dev-ui registration and isolation (#3405)', () => {
       helperHost: { mode: 'self-executable', executable: process.execPath },
       assetRoot: tmp, nativeAssetRoot: undefined,
     });
-    expect([...genUiBrainOf(composed!.reportExtensions!(store)).rendererCatalogIds]).toEqual(expect.arrayContaining([FINANCE_CATALOG_ID, DEV_CATALOG_ID]));
+    expect([...genUiRuntimeOf(composed!.reportExtensions!(store)).rendererCatalogIds]).toEqual(expect.arrayContaining([FINANCE_CATALOG_ID, DEV_CATALOG_ID]));
   });
 
   it('keeps dev-ui imports isolated to the optional assemblies and loads none without it', async () => {
@@ -145,9 +145,9 @@ describe('dev-ui registration and isolation (#3405)', () => {
         },
       });
       const loaded = await Promise.all(${JSON.stringify(modules)}.map(url => import(url)));
-      const [{ HostStore }, , { defaultReportExtensions }, { genUiBrainOf }, , , { financeReportExtensions }] = loaded;
+      const [{ HostStore }, , { defaultReportExtensions }, { genUiRuntimeOf }, , , { financeReportExtensions }] = loaded;
       const store = HostStore.open(${JSON.stringify(path.join(tmp, 'store.sqlite'))});
-      const ids = [defaultReportExtensions, financeReportExtensions].flatMap(f => [...genUiBrainOf(f(store)).rendererCatalogIds]);
+      const ids = [defaultReportExtensions, financeReportExtensions].flatMap(f => [...genUiRuntimeOf(f(store)).rendererCatalogIds]);
       store.close();
       console.log(JSON.stringify({ loaded: loaded.length, dev: ids.includes(${JSON.stringify(DEV_CATALOG_ID)}) }));
     `;

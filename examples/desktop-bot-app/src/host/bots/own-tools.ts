@@ -6,7 +6,7 @@ import { OutlookService } from '../outlook/service.ts';
 import { PAGE_CREATE_ROUTE, PAGE_READ_ROUTE, PAGE_UPDATE_ROUTE } from '../pages/protocol.ts';
 import { PageService } from '../pages/service.ts';
 import { createPluginCheckService } from '../plugins/creator.ts';
-import { composeReport, genUiBrainOf, patchReport, readReport } from '../reports/service.ts';
+import { composeReport, genUiRuntimeOf, patchReport, readReport } from '../reports/service.ts';
 import { REPORT_PATCH_ROUTE, REPORT_READ_ROUTE, REPORT_ROUTE, WIDGET_ROUTE } from '../widgets/protocol.ts';
 import { WidgetService } from '../widgets/service.ts';
 import type { TaskCallers } from './contract.ts';
@@ -28,7 +28,7 @@ export function serveOwnTools(context: BotsContext, callers: TaskCallers): OwnTo
   const widgets = new WidgetService({
     callers, daemon, store, changed, shutdownSignal,
     snapshotSources: context.snapshotSources,
-    genui: genUiBrainOf(reportExtensions),
+    genui: genUiRuntimeOf(reportExtensions),
     widgetAssemblies: reportExtensions.widgetAssembly === undefined ? [] : [reportExtensions.widgetAssembly],
     composeReport: (args, caller) => saved(composeReport(args, caller, reportExtensions)),
     patchReport: (args, caller) => saved(patchReport(args, caller, reportExtensions)),

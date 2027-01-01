@@ -61,7 +61,7 @@ import {
 
 /**
  * B-P2 local primitive — binding, authority resolution and orchestration
- * (`docs/researches/brain-input-preparation-contract.md` §10.3).
+ * (`docs/researches/runtime-input-preparation-contract.md` §10.3).
  *
  * The one thing this file is FOR: turning an authenticated local control call
  * into an immutable prepared-input artifact plus a durable receipt, with no

@@ -16,7 +16,7 @@ export interface RunnerCommand {
 
 /**
  * The only variables a runner inherits. The runner holds no key (ADR-058 D5, D7), so this is an allowlist, not the Host's
- * `FOREIGN_BRAIN_VARIABLES` denylist: a provider key or token in the Host environment never reaches it. What is left
+ * `FOREIGN_RUNTIME_VARIABLES` denylist: a provider key or token in the Host environment never reaches it. What is left
  * is what a process needs to find system libraries, a display and a temp dir; the runner points the backend's own HOME
  * and TMPDIR at the session's `stateDir`.
  */

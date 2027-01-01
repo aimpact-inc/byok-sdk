@@ -20,7 +20,7 @@ if (registered.catalogId !== DEV_CATALOG_ID) {
 }
 
 /**
- * Registration data for the desktop gen-ui brain: cards admit every dev-ui leaf; reports refuse them because
+ * Registration data for the desktop gen-ui runtime: cards admit every dev-ui leaf; reports refuse them because
  * reports take no passive leaf. No adapters: dev-ui leaves bind no snapshot.
  */
 export const DEV_GENUI_CATALOG: ReportDomainCatalog = {

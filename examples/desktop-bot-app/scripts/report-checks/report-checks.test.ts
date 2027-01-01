@@ -8,7 +8,7 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import type { BrainOperationStartInput } from '@byok-sdk/brain';
 import { composeHost } from '../../src/host/compose.ts';
 import {
-  FINANCE_GENUI_BRAIN, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
+  FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
 } from '../../src/host/genui/finance-assembly.ts';
 import type { HostStore } from '../../src/host/store/store.ts';
 import { connectTestMcp } from '../../src/test/mcp-gateway.test-support.ts';
@@ -143,7 +143,7 @@ describe('the fixture data', () => {
     const snapshot = validateSnapshot(args, result?.structuredContent, [FINANCE_WIDGET_ASSEMBLY]);
     if (!snapshot.ok) throw new Error(JSON.stringify(snapshot.failure));
     expect(snapshot.value).toMatchObject({ points: { length: 60 } });
-    const financeOpts = { brain: FINANCE_GENUI_BRAIN, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] };
+    const financeOpts = { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] };
     const show = (title: string) => admitWidget({ ...args, props: { title } }, snapshot.value, financeOpts)('w1', undefined);
     for (const title of [
       'Share Price — Last 60 Sessions',
@@ -202,7 +202,7 @@ describe('the fixture data', () => {
         if (!args.ok) throw new Error(`${tool.name}: ${JSON.stringify(args.failure)}`);
         if (!('snapshotRef' in args.value)) throw new Error(`${tool.name} renders no finance widget`);
         const snapshot = validateSnapshot(args.value, result.structuredContent, [FINANCE_WIDGET_ASSEMBLY]);
-        const admitted = snapshot.ok ? admitWidget(args.value, snapshot.value, { brain: FINANCE_GENUI_BRAIN, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })('w1', undefined) : snapshot;
+        const admitted = snapshot.ok ? admitWidget(args.value, snapshot.value, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })('w1', undefined) : snapshot;
         expect(admitted.ok, `${tool.name} ${JSON.stringify(input)}: ${admitted.ok ? '' : JSON.stringify(admitted.failure)}`).toBe(true);
       }
     }

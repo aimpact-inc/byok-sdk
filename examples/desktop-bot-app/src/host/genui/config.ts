@@ -16,7 +16,7 @@ import { CORE_RENDERER_CATALOG_IDS } from './wire.ts';
  * The core gen-ui item configuration of the desktop Host (ADR-068 D2-D6, #3216): standard + built-in Host-bound
  * generic `DataTable` catalog (`aimpact-inc/byok/data/v1`), exact Host-typed identifier exemption, generic number
  * comparator, and the app's `checkText`. Zero `fin-ui` / `@aimpact-inc/fin-ui-spec` imports — optional domain catalogs
- * (such as `finance-assembly.ts`) compose through `createGenUiBrain(config)`.
+ * (such as `finance-assembly.ts`) compose through `createGenUiRuntime(config)`.
  */
 
 const IDENT_CHAR = /[A-Za-z0-9_-]/;
@@ -112,7 +112,7 @@ function reportPolicy(requireReadyBlock: boolean): PresentationPolicy {
 const REPORT_POLICY_REQUIRED = reportPolicy(true);
 const REPORT_POLICY_OPTIONAL = reportPolicy(false);
 
-/** Per-Turn quotas stay with the store, which persists them; these are the per-item limits for the core brain. */
+/** Per-Turn quotas stay with the store, which persists them; these are the per-item limits for the core runtime. */
 export const POLICIES: Readonly<Record<Presentation, PresentationPolicy>> = {
   card: cardPolicy(new Set(CORE_CARD_COMPONENTS)),
   report: REPORT_POLICY_REQUIRED,
@@ -126,7 +126,7 @@ export interface ItemConfigOptions {
   readonly requireReadyBlock?: boolean;
 }
 
-export interface GenUiBrain {
+export interface GenUiRuntime {
   readonly comparator: NumberComparator;
   readonly rendererCatalogIds: ReadonlySet<string>;
   subjectCodes(catalogId: string, component: string, snapshot: unknown): readonly string[];
@@ -137,10 +137,10 @@ export interface GenUiBrain {
 }
 
 /**
- * Builds one resolved gen-ui brain by combining the core desktop catalogs (`standard` + `aimpact-inc/byok/data/v1`)
+ * Builds one resolved gen-ui runtime by combining the core desktop catalogs (`standard` + `aimpact-inc/byok/data/v1`)
  * with any optional domain catalogs, adapters, and number comparator configuration supplied by `ReportExtensions.genui`.
  */
-export function createGenUiBrain(config?: ReportGenUiConfig): GenUiBrain {
+export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
   const catalogs = new Map<string, RegisteredCatalog>(CORE_DESKTOP_CATALOGS);
   const adapters = new Map<string, DomainComponentAdapter>(CORE_ADAPTERS);
   const subjectExtractors = new Map<string, (snapshot: unknown) => readonly string[]>();
@@ -260,9 +260,9 @@ export function createGenUiBrain(config?: ReportGenUiConfig): GenUiBrain {
   };
 }
 
-/** Default no-finance desktop gen-ui brain (zero `fin-ui` loaded). */
-export const DEFAULT_GENUI_BRAIN: GenUiBrain = createGenUiBrain();
+/** Default no-finance desktop gen-ui runtime (zero `fin-ui` loaded). */
+export const DEFAULT_GENUI_RUNTIME: GenUiRuntime = createGenUiRuntime();
 
 export function itemConfig(itemId: string, presentation: Presentation, resolver: BindingResolver, options?: ItemConfigOptions): HostItemConfig {
-  return DEFAULT_GENUI_BRAIN.itemConfig(itemId, presentation, resolver, options);
+  return DEFAULT_GENUI_RUNTIME.itemConfig(itemId, presentation, resolver, options);
 }

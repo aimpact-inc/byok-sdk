@@ -4,7 +4,7 @@ import { isMain } from '@byok-sdk/bot-collaboration/rules';
 import type { AttemptId } from '@byok-sdk/kernel';
 import type { FullPicture, SeenThread } from '../bots/board.ts';
 import { type ActionGroup, type BotsHost, OWNER } from '../bots/contract.ts';
-import type { GenUiBrain } from '../genui/config.ts';
+import type { GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
 import { widgetIdOf } from '../reports/defaults.ts';
 import type { HostStore } from '../store/store.ts';
@@ -24,7 +24,7 @@ export interface ChatReaderOptions {
   readonly host: Pick<BotsHost, 'tenant' | 'app' | 'turns' | 'views'>;
   readonly store: Pick<HostStore, 'widgets' | 'reports' | 'pages'>;
   readonly groups: readonly ActionGroup[];
-  readonly genui: GenUiBrain;
+  readonly genui: GenUiRuntime;
   /** A watch started this turn. */
   readonly isWatchHit: (turn: string) => boolean;
   readonly onDraft: (draft: DraftUpdate) => void;

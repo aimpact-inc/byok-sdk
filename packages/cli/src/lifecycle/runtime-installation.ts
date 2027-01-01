@@ -50,8 +50,8 @@ function nativePlatform(): NativePlatform {
   let musl = false;
   let avx2 = false;
   if (platform === 'linux') {
-    const header = (process.report?.getReport() as { header?: { glibcVersionBrain?: string } } | undefined)?.header;
-    musl = existsSync('/etc/alpine-release') || (header !== undefined && !header.glibcVersionBrain);
+    const header = (process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined)?.header;
+    musl = existsSync('/etc/alpine-release') || (header !== undefined && !header.glibcVersionRuntime);
     if (arch === 'x64') {
       try { avx2 = /\bavx2\b/i.test(readFileSync('/proc/cpuinfo', 'utf8')); } catch { /* Choose the baseline binary. */ }
     }

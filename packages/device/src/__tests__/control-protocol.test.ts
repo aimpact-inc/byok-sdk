@@ -235,7 +235,7 @@ describe('control-protocol: NdjsonLineReader', () => {
 
 /**
  * B-P2 local primitive: the three `input_preparation.*` param gates
- * (`docs/researches/brain-input-preparation-contract.md` §10.3.1).
+ * (`docs/researches/runtime-input-preparation-contract.md` §10.3.1).
  *
  * These parsers are the definition of what the daemon accepts, and they are
  * exported for a host building its own caller — so an accidental relaxation

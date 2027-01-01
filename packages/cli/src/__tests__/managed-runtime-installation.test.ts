@@ -48,7 +48,7 @@ describe('managed native executables', () => {
     const root = await tempRoot();
     const bin = path.join(root, 'fixture-bin');
     await mkdir(bin);
-    const suffix = process.platform === 'linux' && !(process.report?.getReport() as { header?: { glibcVersionBrain?: string } })?.header?.glibcVersionBrain ? '-musl' : '';
+    const suffix = process.platform === 'linux' && !(process.report?.getReport() as { header?: { glibcVersionRuntime?: string } })?.header?.glibcVersionRuntime ? '-musl' : '';
     const native = `node_modules/@anthropic-ai/claude-code-${process.platform}-${process.arch}${suffix}/claude`;
     const npm = path.join(bin, 'npm');
     const installScript = `#!/bin/sh

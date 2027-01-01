@@ -31,9 +31,9 @@ import { DATA_TABLE_WIDGET_COMPONENT, type ModelArgs } from '../../widgets/spec.
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import { validateSnapshot } from '../../widgets/validate.ts';
 import { reportMarkdown } from '../../widgets/report-markdown.ts';
-import { DEFAULT_GENUI_BRAIN, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import { DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
 import {
-  createFinanceGenUiConfig, FINANCE_CATALOG_ID, FINANCE_GENUI_BRAIN, FINANCE_WIDGET_ASSEMBLY,
+  createFinanceGenUiConfig, FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY,
   financeReportExtensions, type FinanceModelArgs,
 } from '../genui/finance-assembly.ts';
 import { reportView } from '../genui/project.ts';
@@ -43,7 +43,7 @@ import { HostStore, StoreFormatError } from '../store/store.ts';
 import { admitWidget, WidgetService, writeRenderedWidget } from '../widgets/service.ts';
 import { defaultReportExtensions, hostStoreOutlet } from './defaults.ts';
 import { SOURCE_REF_RULES, type ReportExtensions, type ResolvedReportSource, type SourceRefRule } from './extensions.ts';
-import { composeReport, fieldPointer, genUiBrainOf, patchReport, readReport, ReportService, SHARE_HTML_MAX_BYTES } from './service.ts';
+import { composeReport, fieldPointer, genUiRuntimeOf, patchReport, readReport, ReportService, SHARE_HTML_MAX_BYTES } from './service.ts';
 import { boundSourceOf, withUpgradeMounts } from './upgrade.ts';
 
 const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
@@ -100,7 +100,7 @@ const WIDGET_OWN = new Set(['id', 'component', '@catalogId', 'snapshot']);
 function drawn(args: FinanceModelArgs, payload: unknown): Omit<ResolvedReportSource, 'source'> {
   const selected = validateSnapshot(args, payload, [FINANCE_WIDGET_ASSEMBLY]);
   if (!selected.ok) throw new Error(`The fixture snapshot is refused: ${JSON.stringify(selected.failure)}`);
-  const admitted = admitWidget(args, selected.value, { brain: FINANCE_GENUI_BRAIN, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })('w1', undefined);
+  const admitted = admitWidget(args, selected.value, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })('w1', undefined);
   if (!admitted.ok) throw new Error(`The fixture is refused: ${JSON.stringify(admitted.failure)}`);
   const { record } = admitted.value;
   const [componentId, bound] = Object.entries(record.hostBoundByComponentId)[0]!;
@@ -558,7 +558,7 @@ describe('single-block retry', () => {
 
 function render(store: HostStore, caller: Caller, args: ModelArgs, payload?: unknown): `w${number}` {
   const outcome = writeRenderedWidget(store, caller, args, payload, {
-    brain: FINANCE_GENUI_BRAIN,
+    runtime: FINANCE_GENUI_RUNTIME,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
   });
   if (!outcome.ok) throw new Error(`The fixture did not render: ${JSON.stringify(outcome.failure)}`);
@@ -904,7 +904,7 @@ describe('report patches', () => {
     const { components, bindings } = withUpgradeMounts(translated.value, new Map([
       [mounted.id as string, { missingCatalogId: FINANCE_CATALOG_ID, missingComponent: mounted.component as string }],
     ]));
-    const created = HostSurfaceItem.create(FINANCE_GENUI_BRAIN.itemConfig('r1', 'report', (_entry, name) => (
+    const created = HostSurfaceItem.create(FINANCE_GENUI_RUNTIME.itemConfig('r1', 'report', (_entry, name) => (
       { ok: true, snapshotRoot: drawOf(name).snapshot, sourceId: TASK_OBSERVATION_SOURCE })), { components, bindings });
     if (!created.ok) throw new Error(JSON.stringify(created.errors));
     const db = new DatabaseSync(file);
@@ -1266,7 +1266,7 @@ describe('non-finance custom report catalog and Markdown export', () => {
     const stored = store.report(WRITER.id, 'r1')!;
     expect(stored.record.hostBoundByComponentId['tbl']?.catalogId).toBe(CRM_CATALOG_ID);
 
-    const brain = genUiBrainOf(extensions);
+    const brain = genUiRuntimeOf(extensions);
     const onRefused = vi.fn();
     expect(reportView(stored, onRefused, brain)).toMatchObject({
       kind: 'report', key: 'r1', rev: 2, title: 'Weekly CRM Renewals', subjects: ['CTR-1001', 'CTR-2026-01'],
@@ -1313,7 +1313,7 @@ describe('non-finance custom report catalog and Markdown export', () => {
         }],
       },
     };
-    expect(() => genUiBrainOf(bad)).toThrow(/collides with an already registered catalog/);
+    expect(() => genUiRuntimeOf(bad)).toThrow(/collides with an already registered catalog/);
   });
 
   it('exports KpiStrip blocks as GFM tables and omits non-tabular chart snapshots when finance assembly is enabled', async () => {
@@ -1433,7 +1433,7 @@ describe('non-finance custom report catalog and Markdown export', () => {
     const stored = reopened.report(WRITER.id, 'r1')!;
 
     const onRefused = vi.fn();
-    expect(reportView(stored, onRefused, DEFAULT_GENUI_BRAIN)).toMatchObject({
+    expect(reportView(stored, onRefused, DEFAULT_GENUI_RUNTIME)).toMatchObject({
       kind: 'report', key: 'r1', rev: 1, title: 'Weekly CRM Renewals', envelope: null,
     });
     expect(onRefused).toHaveBeenCalledWith('catalog_not_installed');
@@ -1589,7 +1589,7 @@ describe('dynamic_report.v2 built-in DataTable, pure narrative, and zero-fin-ui 
     expect(composeReport(PURE_NARRATIVE_SPEC, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
     const stored = store.report(WRITER.id, 'r1')!;
     expect(reportMarkdown(stored).markdown).toContain('请核对到期合同');
-    expect(reportView(stored, () => {}, DEFAULT_GENUI_BRAIN)).toMatchObject({
+    expect(reportView(stored, () => {}, DEFAULT_GENUI_RUNTIME)).toMatchObject({
       kind: 'report', key: 'r1', rev: 1, envelope: { blockCount: 0, readyBlockCount: 0, degradedBlockCount: 0 },
     });
 

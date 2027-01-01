@@ -4,7 +4,7 @@ import { AgentEgressContentHashSchema } from './agent-egress.js';
 
 /**
  * Remote authenticated brain input preparation — the wire half of
- * `docs/researches/brain-input-preparation-contract.md` §19 (channel shape)
+ * `docs/researches/runtime-input-preparation-contract.md` §19 (channel shape)
  * and the C07 G4 design decision §17 B.
  *
  * This module owns ONLY the leaf shapes. The server -> device payload lives in

@@ -19,7 +19,7 @@ import {
   BROWSER_BOOTSTRAP, PERSON_IN_CONTROL, browserClickTargetSchema,
   type BrowserSessionConfig, type EffectToolSpec, type ToolCallReport,
 } from '../protocol.ts';
-import { browserBrainPaths, ensurePrivateDir } from '../private-dir.ts';
+import { browserRuntimePaths, ensurePrivateDir } from '../private-dir.ts';
 import { backendEnvironment, stateDirectories } from './environment.ts';
 import { McpAbortedError, McpBackendGoneError, McpTimeoutError, type McpStdioClient, type McpToolResult } from './mcp-client.ts';
 import { findBrowserSnapshotTarget, truncateUtf8 } from './observations.ts';
@@ -104,10 +104,10 @@ export async function startBrowserSession(
   callTimeoutMs?: number,
 ): Promise<EffectSession | StartRefusal> {
   if (!SESSION_NAME.test(config.session)) return { code: 'backend_failed', message: 'the session name is not one agent-browser accepts' };
-  try { ensurePrivateDir(config.brainDir, { platform }); } catch {
+  try { ensurePrivateDir(config.runtimeDir, { platform }); } catch {
     return { code: 'backend_failed', message: 'the managed browser runtime directory is unusable' };
   }
-  const { socketDir, tmpDir, socketPath } = browserBrainPaths(config.brainDir, config.session);
+  const { socketDir, tmpDir, socketPath } = browserRuntimePaths(config.runtimeDir, config.session);
   if (platform !== 'win32' && Buffer.byteLength(socketPath) > SOCKET_PATH_MAX_BYTES) {
     return { code: 'backend_failed', message: `the browser socket path would be ${Buffer.byteLength(socketPath)} bytes, over the ${SOCKET_PATH_MAX_BYTES}-byte limit` };
   }

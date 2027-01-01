@@ -56,7 +56,7 @@ export function fakeBackend(scenario: Record<string, unknown>): FakeBackend {
 }
 
 export function browserConfig(backend: FakeBackend, session = 'bot-b1'): BrowserSessionConfig {
-  const brainDir = process.platform === 'win32'
+  const runtimeDir = process.platform === 'win32'
     ? path.join(backend.root, `rt-${session}`)
     : (() => {
         const shortRoot = mkdtempSync(path.join('/tmp', 'byok-fx-rt-'));
@@ -70,7 +70,7 @@ export function browserConfig(backend: FakeBackend, session = 'bot-b1'): Browser
     session,
     profileDir: path.join(backend.root, session, 'profile'),
     stateDir: path.join(backend.root, session, 'run'),
-    brainDir,
+    runtimeDir,
   };
 }
 

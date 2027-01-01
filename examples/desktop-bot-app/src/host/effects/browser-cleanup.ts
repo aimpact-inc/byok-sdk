@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
-import { SHARED_BROWSER_SESSION, browserBrainPaths } from '../../effects/private-dir.ts';
+import { SHARED_BROWSER_SESSION, browserRuntimePaths } from '../../effects/private-dir.ts';
 import { backendEnvironment } from '../../effects/runner/environment.ts';
 
 /** Default bounded wait for `agent-browser close` and socket removal before leaving the daemon running. */
@@ -16,10 +16,10 @@ const POLL_MS = 25;
 
 export interface CleanupBrowserSessionOptions {
   readonly session: string;
-  readonly brainDir: string;
+  readonly runtimeDir: string;
   /** Absolute path of the registered `agent-browser` executable. When omitted, live sockets are left alone. */
   readonly executable?: string;
-  /** The shared browser's `stateDir`, when known; defaults to `brainDir` so `HOME` never points at the user's home. */
+  /** The shared browser's `stateDir`, when known; defaults to `runtimeDir` so `HOME` never points at the user's home. */
   readonly stateDir?: string;
   readonly platform?: NodeJS.Platform;
   readonly env?: NodeJS.ProcessEnv;
@@ -78,15 +78,15 @@ function socketState(file: string, uid: number): 'missing' | 'ok' | 'unsafe' {
 function invokeAgentBrowserClose(options: {
   readonly executable: string;
   readonly session: string;
-  readonly brainDir: string;
+  readonly runtimeDir: string;
   readonly stateDir?: string;
   readonly platform: NodeJS.Platform;
   readonly env?: NodeJS.ProcessEnv;
   readonly timeoutMs: number;
 }): Promise<'exited' | 'timeout' | 'spawn_error'> {
-  const { socketDir, tmpDir } = browserBrainPaths(options.brainDir, options.session);
+  const { socketDir, tmpDir } = browserRuntimePaths(options.runtimeDir, options.session);
   const env = backendEnvironment({
-    stateDir: options.stateDir ?? options.brainDir,
+    stateDir: options.stateDir ?? options.runtimeDir,
     platform: options.platform,
     ...(options.env === undefined ? {} : { source: options.env }),
     set: {
@@ -107,7 +107,7 @@ function invokeAgentBrowserClose(options: {
     };
     try {
       child = spawn(options.executable, ['--session', options.session, '--namespace', options.session, 'close'], {
-        cwd: options.brainDir,
+        cwd: options.runtimeDir,
         env,
         stdio: 'ignore',
         windowsHide: true,
@@ -127,14 +127,14 @@ function invokeAgentBrowserClose(options: {
 }
 
 /** Removes `dir` only when it is a verified private directory owned by this user and already empty. */
-export async function removeEmptyPrivateBrainRoot(brainRoot: string | undefined, platform: NodeJS.Platform = process.platform): Promise<void> {
-  if (platform === 'win32' || brainRoot === undefined) return;
+export async function removeEmptyPrivateRuntimeRoot(runtimeRoot: string | undefined, platform: NodeJS.Platform = process.platform): Promise<void> {
+  if (platform === 'win32' || runtimeRoot === undefined) return;
   const uid = process.getuid?.();
-  if (uid === undefined || privateDirState(brainRoot, uid) !== 'ok') return;
-  await rmdir(brainRoot).catch(() => undefined);
+  if (uid === undefined || privateDirState(runtimeRoot, uid) !== 'ok') return;
+  await rmdir(runtimeRoot).catch(() => undefined);
 }
 
-export function browserBrainExists(dir: string): boolean {
+export function browserRuntimeExists(dir: string): boolean {
   try { lstatSync(dir); return true; }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
@@ -143,9 +143,9 @@ export function browserBrainExists(dir: string): boolean {
 }
 
 /**
- * Asks `agent-browser` to close one owned POSIX session under this Host's verified `0700` `brainRoot`, waits briefly
- * for its socket to disappear, and removes `brainDir` only once the socket is gone. Leaves unsafe/foreign directories
- * untouched, including the brain of a daemon that does not answer.
+ * Asks `agent-browser` to close one owned POSIX session under this Host's verified `0700` `runtimeRoot`, waits briefly
+ * for its socket to disappear, and removes `runtimeDir` only once the socket is gone. Leaves unsafe/foreign directories
+ * untouched, including the runtime of a daemon that does not answer.
  */
 export async function cleanupBrowserSession(options: CleanupBrowserSessionOptions): Promise<BrowserSessionCleanupResult> {
   const platform = options.platform ?? process.platform;
@@ -154,13 +154,13 @@ export async function cleanupBrowserSession(options: CleanupBrowserSessionOption
   const uid = process.getuid?.();
   if (uid === undefined) return { closeSent: false, removed: false };
 
-  const parentDir = path.dirname(options.brainDir);
-  if (privateDirState(parentDir, uid) !== 'ok' || privateDirState(options.brainDir, uid) !== 'ok') {
+  const parentDir = path.dirname(options.runtimeDir);
+  if (privateDirState(parentDir, uid) !== 'ok' || privateDirState(options.runtimeDir, uid) !== 'ok') {
     return { closeSent: false, removed: false };
   }
 
-  const paths = browserBrainPaths(options.brainDir, options.session);
-  const runState = subpathChainState(options.brainDir, ['s', 'namespaces', options.session, 'run'], uid);
+  const paths = browserRuntimePaths(options.runtimeDir, options.session);
+  const runState = subpathChainState(options.runtimeDir, ['s', 'namespaces', options.session, 'run'], uid);
   if (runState === 'unsafe') return { closeSent: false, removed: false };
 
   let closeSent = false;
@@ -174,7 +174,7 @@ export async function cleanupBrowserSession(options: CleanupBrowserSessionOption
       const outcome = await invokeAgentBrowserClose({
         executable: options.executable,
         session: options.session,
-        brainDir: options.brainDir,
+        runtimeDir: options.runtimeDir,
         ...(options.stateDir === undefined ? {} : { stateDir: options.stateDir }),
         platform,
         ...(options.env === undefined ? {} : { env: options.env }),
@@ -191,8 +191,8 @@ export async function cleanupBrowserSession(options: CleanupBrowserSessionOption
     }
   }
 
-  if (privateDirState(parentDir, uid) === 'ok' && privateDirState(options.brainDir, uid) === 'ok') {
-    await rm(options.brainDir, { recursive: true, force: true });
+  if (privateDirState(parentDir, uid) === 'ok' && privateDirState(options.runtimeDir, uid) === 'ok') {
+    await rm(options.runtimeDir, { recursive: true, force: true });
     return { closeSent, removed: true };
   }
   return { closeSent, removed: false };

@@ -38,7 +38,7 @@ import { approvalToolTarget } from '../permissions/tool-rules.ts';
 import { installPluginActions } from '../plugins/creator.ts';
 import { PLUGIN_CHECK_TOOLSET_ID } from '../plugins/creator-protocol.ts';
 import type { PrepareConversationInput, PrepareConversationResult } from '../product/types.ts';
-import { genUiBrainOf, ReportService } from '../reports/service.ts';
+import { genUiRuntimeOf, ReportService } from '../reports/service.ts';
 import { BotResources } from '../resources/service.ts';
 import { RoutineGrants, routineHandlers } from '../routines/grants.ts';
 import { headlessRoutineHost } from '../routines/headless-registry.ts';
@@ -186,7 +186,7 @@ export async function createBotsDomain(context: BotsContext): Promise<BotsDomain
   });
   const service = new ConversationService({
     host, store, board, roster, product, groups, brand, agentHomes, changed,
-    genui: genUiBrainOf(context.reportExtensions),
+    genui: genUiRuntimeOf(context.reportExtensions),
     models: () => catalog.choices, providers: () => catalog.providers,
     checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),
     newBotDefaults: botDefaults,

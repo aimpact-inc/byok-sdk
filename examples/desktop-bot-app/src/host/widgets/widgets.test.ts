@@ -29,7 +29,7 @@ import { composeHost, type ComposedHost, type HostCompositionOptions } from '../
 import { type Caller, type TaskCallers, mainThread } from '../bots/contract.ts';
 import { TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
 import {
-  FINANCE_CATALOG_ID, FINANCE_GENUI_BRAIN, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
+  FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
   type FinanceModelArgs,
 } from '../genui/finance-assembly.ts';
 import { widgetView } from '../genui/project.ts';
@@ -723,7 +723,7 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
   const shutdown = new AbortController();
   const service = new WidgetService({
     snapshotSources,
-    genui: FINANCE_GENUI_BRAIN,
+    genui: FINANCE_GENUI_RUNTIME,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
     callers: { running, verify: async () => ({ taskId, agent, caller }) },
     daemon: { readTaskMcpObservations: read, waitForTaskMcpObservations: wait },
@@ -997,7 +997,7 @@ describe('the widget store', () => {
     const t1 = turn('t1');
     const compare = GOLDEN.find(({ name }) => name === 'w01')!;
     const replace = (title: string) => ({ ...compare.args, props: { ...compare.args.props, title }, replaces: 'w1' }) as ModelArgs;
-    const financeOptions = { brain: FINANCE_GENUI_BRAIN, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] };
+    const financeOptions = { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] };
     expect(writeRenderedWidget(store, t1, compare.args, compare.payload, financeOptions)).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
     const before = store.widgets(WRITER.id);
     // w01 shows no 99,999.

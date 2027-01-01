@@ -97,7 +97,7 @@ describe('BrowserSession', () => {
       session: 'b0123456789abcdef',
       profileDir: path.join(root, 'profile'),
       stateDir,
-      brainDir: path.join(stateDir, 'rt'),
+      runtimeDir: path.join(stateDir, 'rt'),
     };
     const started = await startBrowserSession(config, 'win32');
     if ('code' in started) throw new Error(`startBrowserSession refused: ${started.code}: ${started.message}`);
