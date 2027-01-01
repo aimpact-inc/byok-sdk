@@ -133,4 +133,6 @@ assertion about what your application does with a paired device.
 
 ## License
 
-Apache-2.0
+AGPL-3.0-only
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)

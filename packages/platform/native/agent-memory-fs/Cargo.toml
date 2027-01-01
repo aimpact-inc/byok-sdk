@@ -1,4 +1,5 @@
 [package]
+license = "AGPL-3.0-only"
 name = "byok-agent-memory-fs"
 version = "5.0.0"
 edition = "2024"

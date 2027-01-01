@@ -1,9 +1,9 @@
 {
   "name": "@byok-sdk/platform",
   "version": "0.57.1",
-  "description": "BYOK SDK platform OS boundary: process trees, directory handles, native memory helper, login shell, and key stores",
+  "description": "BYOK OS APIs: process trees, directory handles, native memory helper, login shell, and key stores",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aimpact-inc/byok-sdk.git",
@@ -38,7 +38,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "publishConfig": {
     "access": "public"

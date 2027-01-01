@@ -340,7 +340,7 @@ function k8Fixture(t) {
     f.write(`packages/${id}/package.json`, manifest); f.lock.workspaces[`packages/${id}`] = manifest;
   }
   const dir = 'packages/bot-collaboration', path = `${dir}/package.json`;
-  const manifest = { name: '@byok-sdk/bot-collaboration', version: '0.28.0', type: 'module', description: 'K8', license: 'Apache-2.0',
+  const manifest = { name: '@byok-sdk/bot-collaboration', version: '0.28.0', type: 'module', description: 'K8', license: 'AGPL-3.0-only',
     repository: { type: 'git', url: 'git+https://github.com/aimpact-inc/byok-sdk.git', directory: dir },
     bugs: { url: 'https://github.com/aimpact-inc/byok-sdk/issues' }, homepage: 'https://github.com/aimpact-inc/byok-sdk#readme',
     engines: { node: '>=24.22.3' }, sideEffects: false, main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
@@ -533,7 +533,7 @@ test('an SDK package may add exactly one ./internal entry, and no other manifest
 
 function watchWorkerManifest() {
   const dir = 'packages/watch-worker';
-  return { name: '@byok-sdk/watch-worker', version: '0.48.0', description: 'watch Worker template', type: 'module', license: 'Apache-2.0',
+  return { name: '@byok-sdk/watch-worker', version: '0.48.0', description: 'watch Worker template', type: 'module', license: 'AGPL-3.0-only',
     repository: { type: 'git', url: 'git+https://github.com/aimpact-inc/byok-sdk.git', directory: dir },
     bugs: { url: 'https://github.com/aimpact-inc/byok-sdk/issues' }, homepage: 'https://github.com/aimpact-inc/byok-sdk#readme',
     engines: { node: '>=24.22.3' }, sideEffects: false, main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',

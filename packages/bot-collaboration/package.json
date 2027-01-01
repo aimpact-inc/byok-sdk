@@ -3,7 +3,7 @@
   "version": "0.57.1",
   "description": "BYOK SDK bot collaboration: Workers-portable turns, threads, rules, cards, dreams, routines, and views",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aimpact-inc/byok-sdk.git",

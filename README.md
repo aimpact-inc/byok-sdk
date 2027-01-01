@@ -4,7 +4,9 @@ Connect your app to coding agents already authenticated on your users' devices.
 
 English | [简体中文](README.zh-CN.md)
 
-`v0.57.1` · `Wire v9` · `Node.js >= 24.22.3` · [Apache License 2.0](LICENSE)
+`v0.57.1` · `Wire v9` · `Node.js >= 24.22.3`
+
+This branch uses [AGPL-3.0-only](LICENSE). See [commercial licensing](COMMERCIAL.md) and [contributing](CONTRIBUTING.md). Earlier releases retain their own terms.
 
 ## Overview
 

@@ -47,6 +47,8 @@ timer of its own for `Runs.advance`, `Runs.clean`, `App.finishRevocations` and `
 - [Security](../../docs/security.md#hosted-surface-threat-model): who can read what
 - [Upgrade from 0.57](https://github.com/aimpact-inc/byok-sdk/issues/3611)
 
-Apache-2.0 licensed. Node.js 24.22.3 or newer.
+AGPL-3.0-only licensed. Node.js 24.22.3 or newer.
 
 Brain dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)

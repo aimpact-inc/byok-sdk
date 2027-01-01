@@ -1,5 +1,7 @@
 # `@byok-sdk/core/direct-channel` Wire Specification (v1)
 
+Specification text © aimpact-inc, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implementation code and executable examples use AGPL-3.0-only.
+
 Status: Normative v1 specification for ADR-0079 mobile remote control (`#3090`).
 
 ## 1. Scope & Portability Boundaries

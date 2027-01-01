@@ -4,7 +4,7 @@
   "private": true,
   "description": "BYOK SDK end-to-end example: a hono server embedding @byok-sdk/host plus a plain-HTML demo UI, driven by a byok-agent daemon running the pi runtime",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24.22.3"
   },
