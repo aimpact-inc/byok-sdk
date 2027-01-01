@@ -452,7 +452,7 @@ export function run(argv, out = console) {
   }
 
   // --package checks one public-surface golden. The full gate also owns
-  // cross-package brain inventory, policies, the generated Host table,
+  // cross-package runtime inventory, policies, the generated Host table,
   // and the public name mapping to byok-rust (#3510).
   if (options.package === null) {
     failures.push(...internalImportFailures(options.root));

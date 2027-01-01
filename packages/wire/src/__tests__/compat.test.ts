@@ -581,7 +581,7 @@ const v10Registry = JSON.parse(readGolden('v10.releases.json')) as { readonly re
 describe('compat v10 registry', () => {
   it('preserves the initial v10 envelope and HTTP baseline', () => {
     expect(prefixHash(v10Lines, 772)).toEqual({
-      lines: 772, sha256: '10e1232029095df3734176a44219fd491344a7d21ee3d4fbbd6af808d9028e55',
+      lines: 772, sha256: 'f51a86d75d3ae6081cad98481b89064aeb71a21958999fb88c4fc7417b7b6b04',
     });
     expect(prefixHash(v10HttpLines, 119)).toEqual({
       lines: 119, sha256: '59dc28dce93910e30ca16bc2716200d21c2d7240f14653a159da825bb15e79f1',

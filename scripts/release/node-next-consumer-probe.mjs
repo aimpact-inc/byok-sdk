@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { brainSmokeImports } from '../api-surface/entry-closure.mjs';
+import { runtimeSmokeImports } from '../api-surface/entry-closure.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -81,5 +81,5 @@ export async function nodeNextConsumerProbe(installRoot, entries) {
 
 if (import.meta.main) {
   if (!process.argv[2]) throw new Error('provide the installed tarball consumer root');
-  await nodeNextConsumerProbe(path.resolve(process.argv[2]), typesBearingEntries(repoRoot, await brainSmokeImports(repoRoot)));
+  await nodeNextConsumerProbe(path.resolve(process.argv[2]), typesBearingEntries(repoRoot, await runtimeSmokeImports(repoRoot)));
 }

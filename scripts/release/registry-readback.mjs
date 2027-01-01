@@ -14,11 +14,11 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 // Version authority: the manifests, never a constant here. The expected
 // registry train is whatever packages/kernel ships, and every public package
 // carries it. The pi pin comes from packages/worker, parsed by the one shared
-// Pi brain identity reader.
+// Pi runtime identity reader.
 const exactReleaseVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const npmSafeDistTag = /^(?=.{1,214}$)[a-z][a-z0-9._-]*$/;
 const expectedVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/kernel/package.json'), 'utf8')).version;
-const piBrain = parsePiBrainIdentity(
+const piRuntime = parsePiBrainIdentity(
   JSON.parse(readFileSync(path.join(repoRoot, 'packages/worker/package.json'), 'utf8')),
   'packages/worker/package.json',
 );
@@ -158,8 +158,8 @@ try {
   assertSingleVersionSet(smokeDir, expectedPackageVersions, 'registry-readback');
   assertNpmKernelClosure(JSON.parse(run(npmInvocation.command, [...npmInvocation.prefix, 'ls', '@byok-sdk/kernel', '--all', '--json'], smokeDir)), expectedVersion, 'registry-readback');
   const workerManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@byok-sdk', 'worker', 'package.json'), 'utf8'));
-  if (workerManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piBrain.spec) {
-    throw new Error(`registry worker manifest must require pi ${piBrain.spec}`);
+  if (workerManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piRuntime.spec) {
+    throw new Error(`registry worker manifest must require pi ${piRuntime.spec}`);
   }
   if (workerManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
     throw new Error('registry worker manifest must not make pi optional');
@@ -168,13 +168,13 @@ try {
   // holds exactly the direct Pi pins with the locked integrities. The indirect
   // Pi packages are read and reported, not gated.
   const piManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json'), 'utf8'));
-  if (piManifest.name !== piBrain.packageName || piManifest.version !== piBrain.version) {
+  if (piManifest.name !== piRuntime.packageName || piManifest.version !== piRuntime.version) {
     throw new Error(
-      `registry install resolved pi ${piManifest.name}@${piManifest.version}, expected ${piBrain.packageName}@${piBrain.version}`,
+      `registry install resolved pi ${piManifest.name}@${piManifest.version}, expected ${piRuntime.packageName}@${piRuntime.version}`,
     );
   }
-  const lockedPiClosure = readLockedPiClosure(readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8'), piBrain);
-  assertInstalledPiBrain(smokeDir, piBrain, lockedPiClosure, 'registry-readback', npmInvocation);
+  const lockedPiClosure = readLockedPiClosure(readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8'), piRuntime);
+  assertInstalledPiBrain(smokeDir, piRuntime, lockedPiClosure, 'registry-readback', npmInvocation);
 } finally {
   rmSync(smokeDir, { recursive: true, force: true });
 }

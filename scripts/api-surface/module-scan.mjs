@@ -35,7 +35,7 @@ export function normalizedModuleBytes(source, program) {
 }
 
 // Tokens decode escapes and omit comments. Declarations need tokenization;
-// brain modules additionally use the AST to distinguish calls from data.
+// runtime modules additionally use the AST to distinguish calls from data.
 export function scanModule(source, { declaration = false, sourceType = 'module' } = {}) {
   const tokens = [...tokenizer(source, { ecmaVersion: 'latest', sourceType: sourceType === 'auto' ? 'module' : sourceType, locations: true })];
   const imports = [], lazyImports = [], codegen = [];

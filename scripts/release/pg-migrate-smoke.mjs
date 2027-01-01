@@ -9,7 +9,7 @@
  * from the release manifest and exercises them against a real Postgres:
  *
  * 1. Fresh empty-DB install applies `0001_schema.sql`, is idempotent on replay,
- *    passes `verifyMigrations`, establishes wire epoch 9, includes co-frozen
+ *    passes `verifyMigrations`, establishes wire epoch 10, includes co-frozen
  *    Step 4 tables (`runs`, `requests`, `queues`, `extension_rows`,
  *    `extension_places`, `actions`), and executes concurrent replay consumes.
  * 2. Legacy pre-cutover DB (seeded from tag `v0.4.2`) fails closed on both
@@ -176,7 +176,7 @@ try {
       `  const verified = await verifyMigrations(emptyPool, directory);\n` +
       `  assert.deepEqual(verified.map((row) => row.version), expected, 'verifyMigrations must accept the migrated schema');\n` +
       `  const epoch = await emptyPool.query('SELECT epoch, generation FROM byok_wire_epoch WHERE singleton');\n` +
-      `  assert.deepEqual(epoch.rows, [{ epoch: 9, generation: 1 }], 'empty installs must start on wire v9 with this schema');\n` +
+      `  assert.deepEqual(epoch.rows, [{ epoch: 10, generation: 1 }], 'empty installs must start on wire v9 with this schema');\n` +
       `  const runTables = await emptyPool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('runs', 'requests', 'queues', 'mailbox', 'streams', 'extension_rows', 'extension_places') ORDER BY table_name");\n` +
       `  assert.deepEqual(runTables.rows.map((r) => r.table_name), ['extension_places', 'extension_rows', 'mailbox', 'queues', 'requests', 'runs', 'streams'], 'the tables of the runs and of the extensions must exist');\n` +
       `  const replay = new PostgresDeviceAssertionReplayAuthority(emptyPool);\n` +

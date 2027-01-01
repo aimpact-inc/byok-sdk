@@ -97,7 +97,7 @@ describe('store wire-epoch fence (substrate-free)', () => {
 });
 
 describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_REASON}`, () => {
-  it('opens epoch 9 on a new empty database', async () => {
+  it('opens epoch 10 on a new empty database', async () => {
     const scope = await createDataplaneScope();
     try {
       await migrate(scope.pool, DEPLOY_SQL);

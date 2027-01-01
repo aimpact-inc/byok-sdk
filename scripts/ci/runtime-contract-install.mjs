@@ -54,8 +54,8 @@ export async function minimumVersions(repoRoot = root) {
   } catch (error) {
     throw new Error(`packages/worker/package.json is unreadable: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const pin = manifest?.byok?.piRuntimePin;
-  if (typeof pin !== 'string') throw new Error('packages/worker/package.json has no byok.piRuntimePin');
+  const pin = manifest?.byok?.piBrainPin;
+  if (typeof pin !== 'string') throw new Error('packages/worker/package.json has no byok.piBrainPin');
   return {
     pi: pin,
     claude: load('claude/claude-version.ts', 'MINIMUM_CLAUDE_VERSION'),
@@ -178,7 +178,7 @@ async function fetchBytes(url) {
 export async function install(runtime, mode, { dir, githubEnv = process.env.GITHUB_ENV, download = fetchBytes } = {}) {
   if (!RUNTIMES.includes(runtime)) throw new Error(`unknown runtime ${JSON.stringify(runtime)}; one of ${RUNTIMES.join(', ')}`);
   if (mode !== 'minimum' && mode !== 'latest') throw new Error('mode must be minimum or latest');
-  // Pi is bundled at byok.piRuntimePin: nothing to install, and the suite skips a latest run.
+  // Pi is bundled at byok.piBrainPin: nothing to install, and the suite skips a latest run.
   if (runtime === 'pi') return [];
   const version = (await minimumVersions())[runtime];
   const target = dir ?? join(process.env.RUNNER_TEMP ?? root, 'runtime-contract', runtime);

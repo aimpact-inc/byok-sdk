@@ -5,5 +5,5 @@
   "source": "component.desktop.host",
   "target": "module.sdk.runtime",
   "synchrony": "synchronous",
-  "intent": "Validate provider profiles and runtime adapter contracts."
+  "intent": "Validate provider profiles and Brain adapter contracts."
 }

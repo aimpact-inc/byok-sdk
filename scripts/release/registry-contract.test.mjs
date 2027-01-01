@@ -8,7 +8,7 @@ import {
   npmDistTags,
   npmPackageExists,
   npmView,
-  brainDependencyMetadata,
+  runtimeDependencyMetadata,
   readRegistryMetadata,
   validateRegistryExpectations,
 } from './registry-contract.mjs';
@@ -66,7 +66,7 @@ function fixture({ stable = false } = {}) {
   const packageVersions = Object.fromEntries(names.map((name) => [name, expectedVersion]));
   const frozenPackages = new Map(names.map((name) =>
     [name, { version: packageVersions[name], sha512Integrity: `sha512-${createHash('sha512').update(name).digest('base64')}`,
-      brainDependencies: brainDependencyMetadata({ dependencies: name === old ? {} : { [old]: expectedVersion } }, name) }]));
+      runtimeDependencies: runtimeDependencyMetadata({ dependencies: name === old ? {} : { [old]: expectedVersion } }, name) }]));
   const responses = new Map();
   for (const name of names) {
     responses.set(name + '@' + packageVersions[name], good({
@@ -97,7 +97,7 @@ test('the reviewed plan enumerates all twelve packages with explicit prior publi
   assert.equal(names.length, 12);
   assert.equal(validateRegistryExpectations(reviewed, names), reviewed);
   for (const retired of [
-    '@byok-sdk/implementation-identity', '@byok-sdk/cloud-do', '@byok-sdk/ui-brain',
+    '@byok-sdk/implementation-identity', '@byok-sdk/cloud-do', '@byok-sdk/ui-runtime',
     '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/keys', '@byok-sdk/client',
     '@byok-sdk/cloud', '@byok-sdk/cloud-dataplane', '@byok-sdk/server',
   ]) {
@@ -150,7 +150,7 @@ test('frozen artifacts must bind the complete reviewed baseline, package set and
   const changed = structuredClone(manifest);
   changed.registryExpectations.packages[old].previousLatest = null;
   assert.throws(() => check(changed), /differs from the reviewed plan/);
-  for (const field of ['sha512Integrity', 'brainDependencies']) {
+  for (const field of ['sha512Integrity', 'runtimeDependencies']) {
     const altered = structuredClone(manifest); delete altered.packages[0][field];
     assert.throws(() => check(altered), /frozen artifact/);
   }
@@ -331,7 +331,7 @@ test('maintainer identity accepts exact npm object and string representations, n
   }
 });
 
-test('brain dependency maps are mandatory in frozen metadata and exact in registry readback', () => {
+test('runtime dependency maps are mandatory in frozen metadata and exact in registry readback', () => {
   for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
     for (const invalid of [null, [], 'bad', 3, { bad: null }, { bad: [] }, { bad: '' }]) {
       const f = fixture();
@@ -339,8 +339,8 @@ test('brain dependency maps are mandatory in frozen metadata and exact in regist
       assert.throws(f.read, /must be an object of dependency ranges/);
     }
     const missing = fixture();
-    delete missing.options.frozenPackages.get(fresh).brainDependencies[field];
-    assert.throws(missing.read, /no complete brain dependency metadata/);
+    delete missing.options.frozenPackages.get(fresh).runtimeDependencies[field];
+    assert.throws(missing.read, /no complete runtime dependency metadata/);
     const drift = fixture();
     mutateResponse(drift, fresh + '@' + rc, (v) => { v[field] = { 'unexpected-external-package': '1.0.0' }; });
     assert.throws(drift.read, /differs from frozen artifact metadata/);
@@ -349,8 +349,8 @@ test('brain dependency maps are mandatory in frozen metadata and exact in regist
   mutateResponse(omitted, fresh + '@' + rc, (v) => { delete v.dependencies; });
   assert.throws(omitted.read, /differs from frozen artifact metadata/);
   const noFrozenMetadata = fixture();
-  delete noFrozenMetadata.options.frozenPackages.get(fresh).brainDependencies;
-  assert.throws(noFrozenMetadata.read, /no complete brain dependency metadata/);
+  delete noFrozenMetadata.options.frozenPackages.get(fresh).runtimeDependencies;
+  assert.throws(noFrozenMetadata.read, /no complete runtime dependency metadata/);
 });
 
 test('the last prerelease gate refreshes exact version absence and the complete baseline before any write', () => {

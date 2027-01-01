@@ -13,7 +13,7 @@
     ]
   },
   "notes": [
-    "Depends on kernel, platform, runtime, store, and wire. Aligned 1:1 with Rust crate byok-device.",
+    "Depends on kernel, platform, brain, store, and wire. Aligned 1:1 with Rust crate byok-device.",
     "Paths that a child component claims belong to that component."
   ]
 }

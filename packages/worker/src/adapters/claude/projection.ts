@@ -108,7 +108,7 @@ export class ClaudeRawProjection {
   /** Observe one OAR kernel record and return the projected `ClaudeFrame` when it carries a visible stream frame. */
   observe(record: ClaudeRecord, textTail?: { readonly text: string; readonly continues: boolean }): ClaudeFrame | undefined {
     const body = object(record.body);
-    if (record.kind === 'request' && record.direction === 'toBrain' && body?.kind === 'abort' && typeof record.id === 'string') {
+    if (record.kind === 'request' && record.direction === 'toRuntime' && body?.kind === 'abort' && typeof record.id === 'string') {
       this.#abortRequests.add(record.id);
       return undefined;
     }

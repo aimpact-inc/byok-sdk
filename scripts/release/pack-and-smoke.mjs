@@ -1,8 +1,8 @@
 import { assertNpmKernelClosure, assertSingleVersionSet, smokeInstallDependencies } from './install-graph.mjs';
-import { readRegistryExpectations, brainDependencyMetadata } from './registry-contract.mjs';
+import { readRegistryExpectations, runtimeDependencyMetadata } from './registry-contract.mjs';
 import { nodeNextConsumerProbe, typesBearingEntries } from './node-next-consumer-probe.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
-import { brainSmokeImports } from '../api-surface/entry-closure.mjs';
+import { runtimeSmokeImports } from '../api-surface/entry-closure.mjs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -444,7 +444,7 @@ try {
   else run(bunBin, ['run', 'build:release']);
   run(nodeBin, ['scripts/release/check-package-graph.mjs']);
   run(nodeBin, ['scripts/api-surface/check-api-surface.mjs']);
-  const smokeImports = await brainSmokeImports(repoRoot);
+  const smokeImports = await runtimeSmokeImports(repoRoot);
 
   const tarballs = [];
   let migrationFiles;
@@ -467,7 +467,7 @@ try {
       file,
       sha256: sha256(tarballPath),
       sha512Integrity: sha512Integrity(tarballPath),
-      brainDependencies: brainDependencyMetadata(
+      runtimeDependencies: runtimeDependencyMetadata(
         JSON.parse(readTarballEntry(tarballPath, 'package/package.json').toString('utf8')),
         `${packageName} packed manifest`,
       ),
@@ -613,7 +613,7 @@ try {
     if (workerManifest.dependencies['@juicesharp/rpiv-todo'] !== undefined) throw new Error('packed worker retained a second npm todo authority');
     for (const bundledTodoInput of ['@juicesharp/rpiv-i18n', '@juicesharp/rpiv-config']) {
       if (workerManifest.dependencies[bundledTodoInput] !== undefined) {
-        throw new Error(`packed worker retained bundled todo build input ${bundledTodoInput} in brain dependencies`);
+        throw new Error(`packed worker retained bundled todo build input ${bundledTodoInput} in runtime dependencies`);
       }
     }
     console.log('[release-pack] worker dependencies=' + Object.keys(workerManifest.dependencies).length +

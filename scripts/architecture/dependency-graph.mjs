@@ -127,8 +127,8 @@ export function parseSources(root, files) {
  */
 export const rustArchitecture = {
   file: 'scripts/architecture/byok-rust-architecture.toml',
-  commit: '6359764729e6a04e3ac933ac3ca09e7027d13fa5',
-  sha256: 'e5a50923d1aae0524ed9a55b5d775f4e381ad46aab927c6a1ca61716917e7c61',
+  commit: '1d892cad2f16b8e36710205860a1d4fdc9b806e2',
+  sha256: 'fc114c3a9d2cbe4f59ba76b78dd130be2e35e11cd6404b265fc8bb6e7c1c22dd',
 };
 
 /** What TypeScript allows on top of `byok-rust-architecture.toml`. */

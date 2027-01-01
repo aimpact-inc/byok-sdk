@@ -302,7 +302,7 @@ test('a package with several exports entries walks every entry exactly once', (t
     },
     dist: {
       'index.d.ts': "export * from './shared.js';\nexport declare const index: number;\n",
-      'runtime.d.ts': "export * from './shared.js';\nexport declare const brain: number;\n",
+      'runtime.d.ts': "export * from './shared.js';\nexport declare const runtime: number;\n",
       'shared.d.ts': 'export declare const shared: number;\n',
     },
   });
@@ -312,7 +312,7 @@ test('a package with several exports entries walks every entry exactly once', (t
   const headers = golden.split('\n').filter((line) => line.startsWith('// ===='));
   assert.deepEqual(headers, [
     '// ==== @byok-sdk/store dist/index.d.ts ====',
-    '// ==== @byok-sdk/store dist/brain.d.ts ====',
+    '// ==== @byok-sdk/store dist/runtime.d.ts ====',
     '// ==== @byok-sdk/store dist/shared.d.ts ====',
   ]);
   assert.equal(golden.split('dist/shared.d.ts ====').length - 1, 1);

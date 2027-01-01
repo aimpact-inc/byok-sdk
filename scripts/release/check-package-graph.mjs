@@ -41,7 +41,7 @@ const retiredPublicNames = [
   'byok-sdk',
   '@byok-sdk/implementation-identity',
   '@byok-sdk/cloud-do',
-  '@byok-sdk/ui-brain',
+  '@byok-sdk/ui-runtime',
   '@byok-sdk/core',
   '@byok-sdk/protocol',
   '@byok-sdk/keys',
@@ -431,7 +431,7 @@ function brainEdges(manifest) {
 }
 
 // Clean CLI / core-layer isolation invariant: no other public package may reach
-// @byok-sdk/bot-collaboration through brain dependencies.
+// @byok-sdk/bot-collaboration through runtime dependencies.
 for (const [, packageName] of publicPackages) {
   if (packageName === '@byok-sdk/bot-collaboration') continue;
   const seen = new Set();
@@ -441,7 +441,7 @@ for (const [, packageName] of publicPackages) {
     if (seen.has(current)) continue;
     seen.add(current);
     if (current === '@byok-sdk/bot-collaboration') {
-      errors.push(`${packageName}: brain dependency graph reaches @byok-sdk/bot-collaboration`);
+      errors.push(`${packageName}: runtime dependency graph reaches @byok-sdk/bot-collaboration`);
     }
     const manifest = manifests.get(current);
     if (!manifest) continue;

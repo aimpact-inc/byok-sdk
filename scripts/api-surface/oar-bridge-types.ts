@@ -28,7 +28,7 @@ import type {
   opencodeRuntime,
   PublishedSuggestions,
   RawEvent,
-  Brain,
+  Runtime,
   RuntimeFailureError,
   Session,
   SessionCapabilityDeclaration,
@@ -99,7 +99,7 @@ export type CheckAcpHookRecord = Assert<Assignable<RawEvent, AcpTypes.AcpRecord>
 export type CheckAcpEnv = Assert<Equal<Readonly<Awaited<ReturnType<typeof buildBrainEnvironment>>['env']>, AcpArgs[1]['env']>>;
 
 // The SDK normalizes OAR's failure classes at the wire boundary.
-export type CheckBrainFailureClass = Assert<Equal<BrainFailureClass, Exclude<FailureClass, 'model_refused'>>>;
+export type CheckBrainFailureClass = Assert<Equal<BrainFailureClass, Exclude<FailureClass, 'model_refused' | 'runtime_exited'> | 'brain_exited'>>;
 export type CheckAcpUnavailable = Assert<Equal<OarStartErrors.OarSessionUnavailableError, SessionUnavailableError>>;
 export type CheckAcpModelConfirmation = Assert<Equal<OarStartErrors.OarModelConfirmationError, ModelConfirmationError>>;
 
@@ -110,8 +110,8 @@ export type CheckClaudeExecutionOptions = Assert<Equal<
   Mutable<Pick<Parameters<typeof claudeRuntime.session>[1], ClaudeExecutionOptions>>
 >>;
 
-export type CheckBrainMinVersionOmitted = Assert<Equal<Brain['minVersion'], string | undefined>>;
-export type CheckBrainSessionCapabilitiesOmitted = Assert<Equal<Brain['sessionCapabilities'], ((installation: AvailableInstallation) => SessionCapabilityDeclaration) | undefined>>;
+export type CheckBrainMinVersionOmitted = Assert<Equal<Runtime['minVersion'], string | undefined>>;
+export type CheckBrainSessionCapabilitiesOmitted = Assert<Equal<Runtime['sessionCapabilities'], ((installation: AvailableInstallation) => SessionCapabilityDeclaration) | undefined>>;
 
 // Published npm OAR readers and brain sessions.
 export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, BrainModelCatalog>>;

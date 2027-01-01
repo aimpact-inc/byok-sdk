@@ -9,7 +9,7 @@
 import type { Pool } from 'pg';
 
 /** Matches `deploy/sql/0001_schema.sql` and is pinned to `PROTOCOL_VERSION` in `store-epoch.test.ts`. */
-const STORE_WIRE_EPOCH = 9;
+const STORE_WIRE_EPOCH = 10;
 /** Goes up, together with `deploy/sql/0001_schema.sql`, when a schema of the same epoch needs a new database. */
 const STORE_SCHEMA_GENERATION = 1;
 

@@ -46,8 +46,8 @@ describe('Agent memory filesystem helper CI P1 regression', () => {
     const helperJob = ciJob(workflow, 'agent-memory-helper');
     expect(helperJob).toContain('agent-memory-commit.test.ts');
     expect(helperJob).toContain('daemon-conn-hello-capabilities.test.ts');
-    expect(helperJob).toContain('node packages/platform/scripts/agent-memory-brain-smoke.mjs');
-    expect(helperJob).toContain('bun packages/platform/scripts/agent-memory-brain-smoke.mjs');
+    expect(helperJob).toContain('node packages/platform/scripts/agent-memory-runtime-smoke.mjs');
+    expect(helperJob).toContain('bun packages/platform/scripts/agent-memory-runtime-smoke.mjs');
     expect(helperJob).toContain('bun run check:release-pack');
     expect(helperJob).toContain(
       'bun run --filter @byok-sdk/device test -- src/__tests__/agent-memory-fs-helper.test.ts',

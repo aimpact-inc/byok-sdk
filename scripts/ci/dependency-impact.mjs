@@ -31,11 +31,11 @@ function workspaces(cwd) {
  */
 export function normalizeDependencyVersions(before, after, path, cwd) {
   let changed = false;
-  if (path === 'packages/worker/package.json' && before.byok?.piRuntimePin !== after.byok?.piRuntimePin) {
+  if (path === 'packages/worker/package.json' && before.byok?.piBrainPin !== after.byok?.piBrainPin) {
     const name = '@earendil-works/pi-coding-agent';
-    if (before.byok?.piRuntimePin !== before.dependencies?.[name]
-      || after.byok?.piRuntimePin !== after.dependencies?.[name]) fail('Pi runtime metadata must match its dependency pin');
-    after.byok.piRuntimePin = before.byok.piRuntimePin;
+    if (before.byok?.piBrainPin !== before.dependencies?.[name]
+      || after.byok?.piBrainPin !== after.dependencies?.[name]) fail('Pi runtime metadata must match its dependency pin');
+    after.byok.piBrainPin = before.byok.piBrainPin;
   }
   for (const field of [...fields, ...(path === 'package.json' ? ['overrides'] : [])]) {
     for (const [name, previous] of Object.entries(before[field] ?? {})) {

@@ -124,7 +124,7 @@ test('graph and readback use the same prerelease gate and readback checks a requ
   assert.match(graphSource, /exactReleaseVersion\.test\(releaseVersion\)/);
   assert.match(graphSource, /parsePiBrainIdentity\(readJson\('packages\/worker\/package\.json'\), 'packages\/worker\/package\.json'\)/);
   assert.match(graphSource, /const privatePackages = \[\n(?:  \[[^\n]*\],\n)*  \['packages\/testkit', '@byok-sdk\/testkit'\],\n/);
-  for (const retired of ['byok-sdk', '@byok-sdk/implementation-identity', '@byok-sdk/cloud-do', '@byok-sdk/ui-brain',
+  for (const retired of ['byok-sdk', '@byok-sdk/implementation-identity', '@byok-sdk/cloud-do', '@byok-sdk/ui-runtime',
     '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/keys', '@byok-sdk/client', '@byok-sdk/cloud', '@byok-sdk/cloud-dataplane', '@byok-sdk/server']) {
     assert.ok(graphSource.includes(`'${retired}'`), `retiredPublicNames must include ${retired}`);
   }

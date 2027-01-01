@@ -53,24 +53,24 @@ test('installed package graph rejects unexpected, nested, and missing versions',
 
 test('a packed peer is installed from the matching local artifact and external peers must agree', () => {
   const device = { package: '@byok-sdk/device', version: '1.0.0', file: 'device.tgz',
-    brainDependencies: { peerDependencies: { external: '^2.0.0' } } };
+    runtimeDependencies: { peerDependencies: { external: '^2.0.0' } } };
   const bot = { package: '@byok-sdk/bot-collaboration', version: '1.0.0', file: 'bot.tgz',
-    brainDependencies: { peerDependencies: { '@byok-sdk/device': '1.0.0', external: '^2.0.0' } } };
+    runtimeDependencies: { peerDependencies: { '@byok-sdk/device': '1.0.0', external: '^2.0.0' } } };
   assert.deepEqual(smokeInstallDependencies([bot, device]), {
     '@byok-sdk/device': 'file:./artifacts/device.tgz', '@byok-sdk/bot-collaboration': 'file:./artifacts/bot.tgz', external: '^2.0.0',
   });
   assert.throws(() => smokeInstallDependencies([bot]), /missing packed peer/);
   assert.throws(() => smokeInstallDependencies([bot, { ...device, version: '1.1.0' }]), /does not match/);
-  assert.throws(() => smokeInstallDependencies([bot, { ...device, brainDependencies: {
+  assert.throws(() => smokeInstallDependencies([bot, { ...device, runtimeDependencies: {
     peerDependencies: { external: '^3.0.0' },
   } }]), /different peer specs/);
 });
 
 test('a clean example install names only packed versions and accepts only the packed tarballs', () => {
   const packed = { releaseVersion: '1.0.0', packages: [
-    { package: '@byok-sdk/server', file: 'server.tgz', sha512Integrity: 'sha512-server', brainDependencies: { dependencies: { '@byok-sdk/core': '1.0.0', hono: '4' } } },
-    { package: '@byok-sdk/core', file: 'core.tgz', sha512Integrity: 'sha512-core', brainDependencies: {} },
-    { package: '@byok-sdk/keys', file: 'keys.tgz', sha512Integrity: 'sha512-keys', brainDependencies: {} },
+    { package: '@byok-sdk/server', file: 'server.tgz', sha512Integrity: 'sha512-server', runtimeDependencies: { dependencies: { '@byok-sdk/core': '1.0.0', hono: '4' } } },
+    { package: '@byok-sdk/core', file: 'core.tgz', sha512Integrity: 'sha512-core', runtimeDependencies: {} },
+    { package: '@byok-sdk/keys', file: 'keys.tgz', sha512Integrity: 'sha512-keys', runtimeDependencies: {} },
   ] };
   const manifests = {
     'examples/a': { name: '@byok-sdk/example-a', version: '0.0.1', dependencies: { '@byok-sdk/example-b': 'workspace:*', hono: '^4' } },

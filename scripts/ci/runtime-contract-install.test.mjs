@@ -13,7 +13,7 @@ test('minimum versions come from each adapter authority and the client Pi pin', 
   const versions = await minimumVersions();
   assert.deepEqual(Object.keys(versions).sort(), [...RUNTIMES].sort());
   const manifest = JSON.parse(readFileSync(new URL('packages/worker/package.json', root), 'utf8'));
-  assert.equal(versions.pi, manifest.byok.piRuntimePin);
+  assert.equal(versions.pi, manifest.byok.piBrainPin);
   for (const [runtime, file, name] of [['claude', 'claude/claude-version.ts', 'MINIMUM_CLAUDE_VERSION'], ['codex', 'codex/codex-version.ts', 'MINIMUM_CODEX_VERSION'],
     ['grok', 'grok/grok-version.ts', 'MINIMUM_GROK_VERSION'],
     ['dsh', 'dsh/dsh-version.ts', 'MINIMUM_DSH_VERSION'], ['agy', 'antigravity/agy-version.ts', 'MINIMUM_AGY_VERSION'],

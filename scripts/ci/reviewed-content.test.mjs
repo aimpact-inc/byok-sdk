@@ -73,7 +73,7 @@ test('root admits only rh script changes', t => {
   f.write('package.json', base);
   execFileSync('git', ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit', '-qam', 'harness scripts'], { cwd: f.cwd });
   f.base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: f.cwd, encoding: 'utf8' }).trim();
-  const admitted = { 'build:x': 'tsc', 'check:new': 'rh brain check', 'check:old': 'rh run changed' };
+  const admitted = { 'build:x': 'tsc', 'check:new': 'rh runtime check', 'check:old': 'rh run changed' };
   f.write('package.json', { ...f.rootManifest, scripts: { 'test:scripts': old, ...admitted } });
   assert.deepEqual(selectImpact(['package.json'], f), { dirs: [], files: ['package.json'], families: [], reason: 'root-ci-scripts' });
   f.write('package.json', { ...f.rootManifest, scripts: { 'test:scripts': old + ' scripts/ci/new.test.mjs', 'build:x': 'tsc' } });
@@ -785,7 +785,7 @@ test('new graph-registered private workspaces and matching lock rows are admitte
   // #2554: the desktop example's zod spec needs the one that core declares in the base.
   const { zod } = JSON.parse(readFileSync(new URL('../../packages/wire/package.json', import.meta.url), 'utf8')).dependencies;
   // #2715: the desktop example's watch-worker edge needs watch-worker declared in the base.
-  for (const id of ['wire', 'kernel', 'cli', 'runtime', 'platform', 'store', 'worker', 'market-data', 'host', 'watch-worker']) {
+  for (const id of ['wire', 'kernel', 'cli', 'brain', 'platform', 'store', 'worker', 'market-data', 'host', 'watch-worker']) {
     const manifest = { name: `@byok-sdk/${id}`, version: '0.28.0', ...(id === 'wire' ? { dependencies: { zod } } : {}) };
     f.write(`packages/${id}/package.json`, manifest); f.lock.workspaces[`packages/${id}`] = manifest;
   }

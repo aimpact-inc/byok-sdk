@@ -35,7 +35,7 @@ CREATE TABLE byok_wire_epoch (
   CONSTRAINT byok_wire_epoch_singleton_check CHECK (singleton)
 );
 
-INSERT INTO byok_wire_epoch (singleton, epoch, generation) VALUES (true, 9, 1);
+INSERT INTO byok_wire_epoch (singleton, epoch, generation) VALUES (true, 10, 1);
 
 CREATE TABLE tenant_erasure_operation (
   tenant_id text NOT NULL,

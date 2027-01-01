@@ -933,7 +933,7 @@ export class ClaudeStreamSession {
     const body = object(record.body);
 
     // Track OAR abort requests synchronously on record append so an immediate root `result` is held behind the barrier.
-    if (record.kind === 'request' && record.direction === 'toBrain' && body?.kind === 'abort' && typeof record.id === 'string') {
+    if (record.kind === 'request' && record.direction === 'toRuntime' && body?.kind === 'abort' && typeof record.id === 'string') {
       if (!this.#interrupts.has(record.id)) {
         this.#interrupts.set(record.id, { state: 'pending', written: false });
       }
