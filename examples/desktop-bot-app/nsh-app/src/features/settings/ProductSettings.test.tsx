@@ -2,6 +2,7 @@ import { describe, expect, open, test } from "nsh/test";
 import type { ConnectView, InboundMcpView } from "../../../../src/bridge/domains/connect.ts";
 import type { UsageView } from "../../../../src/bridge/domains/usage.ts";
 import type { PermissionRulesView, RunWithoutAsking } from "../../../../src/bridge/domains/permissions.ts";
+import { indexedSettings } from "./settingsIndex.ts";
 
 type Call = { method: string; params: any };
 
@@ -141,6 +142,19 @@ const sent = (calls: Call[], prefix: string) =>
   );
 
 describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)", () => {
+  test("every setting the settings search lists is a row or a section on its page", async () => {
+    const answers: Record<string, unknown> = {
+      "settings.get": { dreaming: { models: [] }, nextPrompt: { enabled: true } },
+      "settings.providers": { deviceId: "device-1", configuration: {}, models: [], exhausted: [] },
+      "permissions.runWithoutAsking": "off" satisfies RunWithoutAsking,
+    };
+    const app = await openSettingsPage(shell([], { connect: () => PUBLIC_CONNECT, answer: (method) => answers[method] }));
+    for (const { page, label } of indexedSettings()) {
+      await app.press(`id:settings-nav-${page}`);
+      await app.waitFor(`id:settings-section >> text:${label}`);
+    }
+  });
+
   test("a build with no product account and no inbound MCP shows no Connect apps section and no built-in tools", async () => {
     const calls: Call[] = [];
     const app = await openSettingsPage(

@@ -13,6 +13,8 @@ export type PhoneChannel = (typeof PHONE_CHANNELS)[number];
  */
 export interface NotifyPrefs {
   readonly enabled: boolean;
+  /** Also one notification for each thread that finishes; off to start. */
+  readonly done: boolean;
   readonly sound: boolean;
   readonly insist: boolean;
   readonly quiet: { readonly from: number; readonly to: number } | null;
@@ -29,7 +31,7 @@ export interface PhonePush {
 const STORAGE_KEY = "notify-prefs";
 export const DEFAULT_QUIET = { from: 22, to: 8 } as const;
 const prefsSignal = signal<NotifyPrefs>({
-  enabled: true, sound: true, insist: false, quiet: null, phone: { on: false, channel: null, done: false },
+  enabled: true, done: false, sound: true, insist: false, quiet: null, phone: { on: false, channel: null, done: false },
 });
 
 export const notifyPrefs = (): NotifyPrefs => prefsSignal();
@@ -47,12 +49,13 @@ export async function loadNotifyPrefs(): Promise<void> {
   if (saved === null) return;
   try {
     const parsed = JSON.parse(saved) as {
-      enabled?: unknown; sound?: unknown; insist?: unknown; quiet?: { from?: unknown; to?: unknown } | null;
+      enabled?: unknown; done?: unknown; sound?: unknown; insist?: unknown; quiet?: { from?: unknown; to?: unknown } | null;
       phone?: { on?: unknown; channel?: unknown; done?: unknown };
     };
     const channel = parsed.phone?.channel;
     prefsSignal.set({
       enabled: parsed.enabled !== false,
+      done: parsed.done === true,
       sound: parsed.sound !== false,
       insist: parsed.insist === true,
       quiet: parsed.quiet && hour(parsed.quiet.from) && hour(parsed.quiet.to) ? { from: parsed.quiet.from, to: parsed.quiet.to } : null,

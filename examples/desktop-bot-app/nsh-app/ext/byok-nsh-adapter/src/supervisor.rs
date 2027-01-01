@@ -477,7 +477,9 @@ pub(crate) fn ensure_started(
     if let Some(gate) = gate {
         command = command.with_process_gate(gate);
     }
-    let shell = build_runtime_shell(command, app_version, true)?;
+    let shell = build_runtime_shell(command, app_version, false)?;
+    shell.supervisor.set_keep_awake(crate::preference::KEEP_AWAKE.read(data_dir));
+    shell.supervisor.start();
     let current = shell
         .supervisor
         .last_state()
@@ -506,6 +508,17 @@ pub(crate) async fn restart_supervisor(data_dir: Option<&Path>) -> Result<(), Js
     blocking(move || restart_shell_sync(&shell))
         .await
         .map_err(|err| JsError::Error(err.to_string()).with_code("method_failed"))?
+}
+
+/// Saves the choice, then has the running supervisor follow it. The OS can block, so it is asked off the engine thread.
+pub(crate) async fn set_keep_awake(enabled: bool, data_dir: Option<&Path>) -> Result<bool, JsError> {
+    let saved = crate::preference::KEEP_AWAKE.save(data_dir, enabled)?;
+    if let Some(shell) = active_shell() {
+        blocking(move || shell.supervisor.set_keep_awake(saved))
+            .await
+            .map_err(|err| JsError::Error(err.to_string()).with_code("method_failed"))?;
+    }
+    Ok(saved)
 }
 
 pub(crate) fn current_state() -> Option<JsonValue> {

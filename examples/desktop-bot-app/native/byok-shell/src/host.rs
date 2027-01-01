@@ -411,6 +411,12 @@ impl HostSupervisor {
             .clone()
     }
 
+    /// Whether the computer stays awake while the Host works; on from the start, and a change takes effect at once. Turning
+    /// it on while the Host works asks the OS, which can block.
+    pub fn set_keep_awake(&self, enabled: bool) {
+        self.inner.power.set_enabled(enabled);
+    }
+
     /// Returns the most recent OS sleep-inhibition acquire failure recorded while active, if any.
     pub fn last_power_error(&self) -> Option<PowerError> {
         self.inner.power.last_error()

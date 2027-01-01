@@ -27,12 +27,13 @@ import { BotComponentsSection } from "./BotComponentsSection.tsx";
 import { DevicePanel } from "./DevicePanel.tsx";
 import { DreamingForm } from "./DreamingForm.tsx";
 import { AbilitiesPage } from "./AbilitiesPage.tsx";
+import { KeepAwakeSetting } from "./KeepAwakeSetting.tsx";
 import { LanguageSetting } from "./LanguageSetting.tsx";
 import { McpPanel } from "./McpPanel.tsx";
 import { NextPromptSetting } from "./NextPromptSetting.tsx";
 import { NotificationSetting } from "./NotificationSetting.tsx";
 import { PriceConventionSetting } from "./PriceConventionSetting.tsx";
-import { ProvidersSection } from "./ProvidersSection.tsx";
+import { createProvidersEditor, ProvidersSection } from "./ProvidersSection.tsx";
 import { PageIntro, Row, Section } from "./SettingsLayout.tsx";
 import { loadSkillsTranslations } from "./skillsLabels.ts";
 import { SkillsSettings } from "./SkillsSettings.tsx";
@@ -99,6 +100,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
   const deviceFailure = () => failureText(device.error());
   const settingsFailure = () => failureText(settings.error());
   const modelsFailure = () => failureText(boardView.error());
+  const providersEditor = createProvidersEditor();
   const loadedSettings = () => (settingsFailure() === null ? settings() : undefined);
   const loadedDevice = () => (deviceFailure() === null ? device() : undefined);
   const deviceLoading = () => ready() && device() === undefined && deviceFailure() === null;
@@ -161,6 +163,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
 
           <Section title={t("settings.startup")}>
             <LoginItemControl />
+            <KeepAwakeSetting />
           </Section>
 
           <Section testID="settings-dreaming" title={t("settings.dreaming")}>
@@ -264,6 +267,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
             {(message) => <Alert testID="settings-agents-error" text={t("settings.agentsError", { error: message() })} />}
           </If>
           <AgentsPanel
+            editor={providersEditor}
             brains={loadedDevice()?.brains}
             onCheckAgain={checkAgain}
             checking={checkingAuth()}
@@ -273,7 +277,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
             <Spinner label={t("settings.agentsLoading")} />
           </If>
           <PlanSection />
-          <ProvidersSection />
+          <ProvidersSection editor={providersEditor} />
         </View>
       </If>
 

@@ -29,10 +29,11 @@ export function askNotices(threads: readonly ThreadSummary[], now: number = Date
     }));
 }
 
-/** Each thread as a phone line names it when it finishes (#3062): Bot · thread, and whether it is ready for review or resolved. */
+/** Each thread as a notification or a phone line names it when it finishes (#3062): Bot · thread, and whether it is ready for review or resolved. */
 export function threadMarks(threads: readonly ThreadSummary[]): ThreadMark[] {
   return threads.map((thread) => ({
     id: thread.id,
+    botId: thread.botId,
     title: `${threadBotName(thread.botId)} · ${threadName(thread)}`,
     finished: thread.status === "ready_for_review" || thread.status === "resolved",
     seq: thread.reviewSeq ?? thread.at,

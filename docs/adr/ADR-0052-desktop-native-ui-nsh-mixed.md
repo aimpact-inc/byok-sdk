@@ -224,7 +224,7 @@ appliesTo:
 
 - **自动检查与下载**：「自动更新」开关默认开启。开启时 TSX（`store.ts` `runAutoUpdate`）在启动 30 秒后、开关打开时立即，以及此后每 4 小时，依次调用 `ByokShell.checkUpdate` 与 `stageUpdate`，在 Host 继续运行时下载、验签并暂存整包更新；只能手动下载的更新（`canInstall: false`）不下载，只给 `brand.releasePageUrl`。取代 #2694 D7 与 DESIGN.md §13 中「每次更新调用都跟随一次按下」的写法：检查与暂存不停止 Host、不做快照、不替换安装，可在无人操作时运行。
 - **安装仍须按下**：D5「Quit 路径规则」不变。交棒只由「重启并更新」的按下触发（侧栏的就绪提示或 Settings › Updates），不在 quit、`on_app_quit` 或计时器中执行。保护的不变量是 Host 10 s 优雅停机、S1 快照与替换失败时的交互式恢复都需要一个活着的、等得起的进程；下游要更早装上新版本，就让提示更显眼，而不是在退出时交棒。
-- **开关由 Shell 保存**：选择写在应用数据目录的 `update-preference.json`（`byok-nsh-adapter` `auto_update.rs`，临时文件 + rename），文件缺失或不可读即为开启。不进 Host 的设置存储，因为 Host 无法启动时自动更新也要照常判断。`ByokShell.autoUpdate` / `setAutoUpdate` 是 `#[module]` 导出，不是 Bridge 方法，`BRIDGE_VERSION` 不变。
+- **开关由 Shell 保存**：选择写在应用数据目录的 `update-preference.json`（`byok-nsh-adapter` `preference.rs`，临时文件 + rename），文件缺失或不可读即为开启。不进 Host 的设置存储，因为 Host 无法启动时自动更新也要照常判断。`ByokShell.autoUpdate` / `setAutoUpdate` 是 `#[module]` 导出，不是 Bridge 方法，`BRIDGE_VERSION` 不变。
 - **app id 单一来源**：`updater.rs` 不再手写 `APP_ID`，由 `build.rs` 在编译期读取 `nsh-app/nsh.json` 的 `id`。下游改 `nsh.json` `id`、`BYOK_UPDATE_FEED_URL` 与 `BYOK_UPDATE_PUBLIC_KEY` 即得到自己的自动更新，无需改 Rust。byok-sdk 自身仍不发布更新源（#2879 已撤销）。
 
 ## 修订（2026-12-09，NSH 生产 rev 升至正式版 v0.9.0）

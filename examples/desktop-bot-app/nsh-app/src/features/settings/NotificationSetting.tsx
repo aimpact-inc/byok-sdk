@@ -28,7 +28,7 @@ const hours = () => Array.from({ length: 24 }, (_, hour) => ({
 
 /**
  * Settings › General › Notifications (DESIGN.md §32, §36): one switch for system notifications when something needs the
- * owner, its sound, one that keeps the Dock icon (taskbar button) asking until the owner comes back, and quiet hours
+ * owner, one that also tells when a task is done, their sound, one that keeps the Dock icon (taskbar button) asking until the owner comes back, and quiet hours
  * that hold them all. A notification names the Bot, the thread and what kind of thing it needs,
  * never what the Bot wrote (ADR-0069). Phone push (#3062, #3223, §41, ADR-0069 D7) sends the same line to the owner's
  * own chat in 飞书, 钉钉, 企业微信 or WeChat: a switch, one row per service (its mark and name; `Connect` while it cannot
@@ -120,6 +120,15 @@ export function NotificationSetting() {
           accessibilityLabel={t("notify.label")}
           checked={prefs().enabled}
           onChange={(enabled) => saveNotifyPrefs({ ...prefs(), enabled })}
+        />
+      </Row>
+      <Row label={t("notify.done")}>
+        <Switch
+          testID="settings-notify-done"
+          accessibilityLabel={t("notify.done")}
+          checked={prefs().done}
+          disabled={!prefs().enabled}
+          onChange={(done) => saveNotifyPrefs({ ...prefs(), done })}
         />
       </Row>
       <Row label={t("notify.sound")}>

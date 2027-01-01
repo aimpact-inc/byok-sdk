@@ -116,6 +116,41 @@ const threadRead = (calls: Call[]) => calls.filter((call) => call.method === "bo
 const TAB_INPUT = "id:inspector-thread >> id:conv-composer-input";
 
 describe("Threads (#2711, DESIGN.md §23)", () => {
+  for (const done of [true, false]) {
+    test(`a thread that finishes while the app is behind ${done ? "sends one notification that names it" : "stays quiet unless the owner asked to hear it"}`, async () => {
+      const modules = shell([]);
+      const invoke = modules["byok-nsh-adapter"]["ByokShell.call"];
+      const shown: { title?: string; body?: string }[] = [];
+      let finished = false;
+      let finishedReads = 0;
+      const app = await open("../../../App.tsx", {
+        platform: "macos", width: 1280, height: 900,
+        storage: { "notify-prefs": JSON.stringify({ enabled: true, done, quiet: null }) },
+        modules: {
+          "byok-nsh-adapter": {
+            ...modules["byok-nsh-adapter"],
+            "ByokShell.call": (method: string, params: any) => {
+              if (method !== "board.view") return invoke(method, params);
+              const threads = THREADS.r!.map((thread) => (finished && thread.id === RUNNING.id ? { ...thread, status: "ready_for_review" as const, approvals: [] } : thread));
+              if (finished) finishedReads += 1;
+              return { ...view(params), groups: groups(threads), nextReviewAt: Date.now() + 50 };
+            },
+          },
+          nsh: {
+            "Notifications.requestPermission": async () => "granted",
+            "Notifications.show": async (options: { title?: string; body?: string }) => void shown.push(options),
+          },
+        },
+      });
+      await app.waitFor("id:board-section");
+      await app.window("main").pressClose();
+      finished = true;
+      await app.waitUntil(() => finishedReads > 2);
+      // Later reads of the same finished thread, and the one that was resolved before, add nothing.
+      expect(shown.map(({ title, body }) => ({ title, body }))).toEqual(done ? [{ title: "Researcher · Find sources", body: "Done" }] : []);
+    });
+  }
+
   test("a quiet overview wakes for the first reminder and again after Later without a state hint (#3144)", async () => {
     const start = Date.UTC(2026, 0, 1), day = 86_400_000;
     const calls: Call[] = [];

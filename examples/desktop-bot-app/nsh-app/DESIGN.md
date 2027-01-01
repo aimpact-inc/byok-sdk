@@ -352,7 +352,8 @@ Written before the P1 shell (`App.tsx`, `src/features/shell/`, `src/store.ts`, `
   a document tab of the inspector (§12, #2702 D11, §23), and a report's Open report its full view the same way (§22);
   `inspector()` then reads `document`. The All entry, threads, the activity pill and thread cards are §23.
 - **Settings mode** (plain-app redesign, owner 2026-12-07, after the Claude app's settings): the sidebar becomes the
-  settings navigation: Back to Bots, a search field that filters the pages by name, then icon rows in groups split by
+  settings navigation: Back to Bots, a search field that filters the pages by name and lists the single settings whose name matches under
+  their page (`settingsIndex.ts`; choosing one opens its page and scrolls to its row), then icon rows in groups split by
   a hairline (`SETTINGS_NAV`): General · AI accounts | Skills · Connections · What Bots can do |
   Updates | **Advanced**: Device and diagnostics · Custom tools · Use from other apps (only when the
   build serves an MCP server to other apps), and the Host status. Connections holds the connectors and the product
@@ -638,8 +639,8 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   that wait on the user take a tint (`warning`: signed out, untested version; `danger`: version blocked, can't run,
   rejected); the others use the `quiet` `Badge` (no fill, secondary text). Grok's "Sign-in held" is not shown until the
   Host projects it (#2694 D5).
-- **General**: Appearance (Language `Select`, Theme `Tabs`, market colors `Select`, #2694 D14) · Startup (open at
-  login `Switch`) · Tidy memory overnight (which AI, for all Bots, saved as it changes; the switch and the time are in each Bot's settings, §14a). No section carries help text
+- **General**: Appearance (Language `Select`, Theme `Tabs`, market colors `Select`, #2694 D14) · Startup and sleep (open at
+  login `Switch`; keep the computer awake while Bots work, a `Switch`, on by default) · Tidy memory overnight (which AI, for all Bots, saved as it changes; the switch and the time are in each Bot's settings, §14a). No section carries help text
   or a Refresh.
 - **Device**: two columns that wrap to one under the minimum width: Needs attention (first, only when an agent's status
   waits on the user or a health check fails; each item links to Settings › Agents with that agent selected) · This
@@ -647,16 +648,20 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   ("N of M checks passed", then each check that did not pass) · Diagnostics (export). Start over lives on the startup
   screen only. Check again re-reads the device.
 - **AI accounts** (settings review 2026-12-10): one row per AI: avatar, name with its plan `Badge` ("Max"), the line
-  of what the person can do now, its quota (one compact line per window: its name in the app's language, an `sm`
+  of what the person can do now and, of several models, how many are on, its quota (one compact line per window: its name in the app's language, an `sm`
   `Progress` in the warning tone from 80%, when it resets; "5-hour limit", "Weekly limit" from `durationMs`, else the
   known Claude Code ids, the AI's own label only when the length is unknown; nothing for an AI whose quota was not read),
-  then one button only where it is needed (Sign in, or Check again for an AI the app cannot run) and otherwise a ⋯ menu
-  with Switch account and Check again (`checkAuth` read plus `usage.refresh`). A status `Badge` shows only when it is not
-  signed in. Then Add other models with an API key (opens `agents/pi`), the plan section when the
-  build has a meter (below), and Who does the work: How work is handed out (`Tabs`: Automatic drops every rank, so K8
-  keeps its own order and the Bot picks by task and quota, ADR-064 D4; I'll order them ranks the AIs 1..n as they show,
-  with ↑ ↓ per row), the AI you talk with (`Select`), and the AIs that do the work, each with a ⋯ menu (best for hard or
-  quick tasks, Write a note…) and its on/off `Switch`.
+  then one button only where it is needed (Sign in, or Check again for an AI the app cannot run), a ⋯ menu and, for an
+  AI that can work, its on/off `Switch`. The ⋯ menu makes an AI the default that every Bot without a pick of its own talks with; it then
+  shows a "Default" `Badge`. With none, each Bot talks with its own AI, and turning the default off goes back to that. The ⋯ menu also has Switch account, Check again (`checkAuth` read
+  plus `usage.refresh`) and, for an AI of one model, best for hard or quick tasks and Write a note…; an AI of several
+  models opens (chevron) to one row per model with its own switch and menu. Turning an AI on again brings back the models
+  that were on. A status `Badge` shows only when it is not signed in. AIs that are not on this computer fold under one
+  last row, "n not installed", each with Install, which opens the maker's install page (`agentInstall.ts`); there is no
+  field for a command or a path (owner 2027-01-01, after Zoes' Agents page). Then Add other models with an API key (opens
+  `agents/pi`), the plan section when the build has a meter (below), and How work is handed out (`Tabs`: Automatic drops
+  every rank, so K8 keeps its own order and the Bot picks by task and quota, ADR-064 D4; I'll order them ranks the AIs
+  that are on 1..n, with ↑ ↓ per row). Each AI shows in one list only.
 - **Copy** (`CopyButton`, the app's only clipboard write; it never reads the clipboard): an `outline` `sm` `Button`
   labelled "Copy", whose accessible label names what it copies ("Copy sign-in command"). The command stays selectable
   next to it. NSH reports a write as `written`, `failed` or `requested` (the platform does not say: Linux) and never
@@ -739,6 +744,8 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
 | Page entry and page switch | Instant mount at the top of the page scroll (§16); sections and rows have no enter animation | Identical |
+| A setting chosen in the settings search | Its page mounts as above, then `reveal({ vertical: "center" })` scrolls the page to its row, also when the row shows only after a read | Jumps there without scrolling |
+| Model rows of an AI, "n not installed" | Open and close at once under their row | Identical |
 | Reads and Check again / Refresh / Reload | `Button loading` on the pressed action; content swaps in at once when the read lands; failures are `role="alert"` text in flow | Spinner stops under `motion-reduce:`; content and errors appear at once |
 | Master/detail selection (Agents, MCP, Pi API keys) | `Item` `motion.color` (`duration-100 ease-out`) on the selected `bg-sidebar-accent` row; the detail pane swaps at once; the selection lives in `store.ts` | `motion-reduce:transition-none`; selection stays explicit via `accessibilityState={{ selected }}` |
 | Status changes (agents, health checks, skills, toolsets) | `Badge` swap: glyph + label, tint only for `warning` / `danger` | Instant swap; symbol and label always shown |
@@ -1450,10 +1457,11 @@ Mocks (light/dark): working, taking over for a sign-in, first import — project
   shows the first 8 other sites, then "n more sites ›". `nsh.json` grants `webview: { hosts: [], runtimeOrigin: true }`
   and nothing else of `webview`; `verifyCapabilitiesAgainstGolden` refuses a host, `input` or `media`.
 
-## 36. Notification sound and keep reminding (owner 2026-12-11, after Mira)
+## 36. Notification when a task is done, sound and keep reminding (owner 2026-12-11, after Mira)
 
-Settings › General › Notifications, under "Notify me when something needs me": two switch rows, both disabled while notifications are off.
+Settings › General › Notifications, under "Notify me when something needs me": three switch rows, all disabled while notifications are off.
 
+- **Also notify me when a task is done** (off, 2027-01-01): each thread that becomes ready for review or resolved while none of the app's windows is in front shows one notification, "Bot · thread" and "Done"; pressing it opens the thread. Quiet hours hold it. The phone's "also when a task is done" is a separate choice (§41).
 - **Play a sound** (on): the system's notification sound; off sends the notification silently. The app ships no sound of its own.
 - **Keep reminding me until I'm back** (off): a new ask also asks for the window's attention until the owner opens the app. Its line names what happens on this computer: "The Dock icon keeps bouncing…" on macOS, "The taskbar button keeps flashing…" elsewhere. Quiet hours and the window being in front hold it like a notification (ADR-0069 D5).
 

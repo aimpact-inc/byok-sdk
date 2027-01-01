@@ -1,8 +1,8 @@
 //! NSH Mixed adapter crate connecting TSX UI to the UI-agnostic `byok-shell` Host supervisor.
 
-mod auto_update;
 mod bridge;
 mod computer_access;
+mod preference;
 mod quit;
 mod supervisor;
 mod updater;
@@ -67,12 +67,22 @@ impl ByokShell {
 
     /// Returns whether the app checks for and downloads updates by itself; on unless the user turned it off.
     pub fn auto_update(sys: System) -> bool {
-        auto_update::automatic(sys.data_dir.as_deref())
+        preference::AUTO_UPDATE.read(sys.data_dir.as_deref())
     }
 
     /// Stores whether the app checks for and downloads updates by itself, and returns the stored choice.
     pub fn set_auto_update(enabled: bool, sys: System) -> Result<bool, JsError> {
-        auto_update::set_automatic(sys.data_dir.as_deref(), enabled)
+        preference::AUTO_UPDATE.save(sys.data_dir.as_deref(), enabled)
+    }
+
+    /// Returns whether the computer stays awake while Bots work; on unless the user turned it off.
+    pub fn keep_awake(sys: System) -> bool {
+        preference::KEEP_AWAKE.read(sys.data_dir.as_deref())
+    }
+
+    /// Stores whether the computer stays awake while Bots work, applies it at once, and returns the stored choice.
+    pub async fn set_keep_awake(enabled: bool, sys: System) -> Result<bool, JsError> {
+        supervisor::set_keep_awake(enabled, sys.data_dir.as_deref()).await
     }
 
     /// Returns whether the process-wide `HostSupervisor` singleton has been started.

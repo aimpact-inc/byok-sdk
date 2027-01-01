@@ -45,9 +45,9 @@ test("starter tasks show three at a time and wrap round", () => {
 
 test("quiet hours hold notifications, across midnight too (ADR-0069 D1)", () => {
   const at = (hour: number) => new Date(2026, 11, 11, hour, 30);
-  const night = { enabled: true, sound: true, insist: false, quiet: { from: 22, to: 8 } };
+  const night = { enabled: true, done: false, sound: true, insist: false, quiet: { from: 22, to: 8 } };
   expect([21, 22, 3, 7, 8].map((hour) => inQuietHours(night, at(hour)))).toEqual([false, true, true, true, false]);
-  const lunch = { enabled: true, sound: true, insist: false, quiet: { from: 12, to: 14 } };
+  const lunch = { enabled: true, done: false, sound: true, insist: false, quiet: { from: 12, to: 14 } };
   expect([11, 12, 13, 14].map((hour) => inQuietHours(lunch, at(hour)))).toEqual([false, true, true, false]);
   expect(inQuietHours({ quiet: null }, at(3))).toBe(false);
 });
@@ -94,7 +94,7 @@ test("a question that cannot be undone is marked and stays out of the batch, lik
 });
 
 test("a notification plays the system's sound unless the owner turned it off, and still carries no Bot text", () => {
-  const prefs: NotifyPrefs = { enabled: true, sound: true, insist: false, quiet: null, phone: { on: false, channel: null, done: false } };
+  const prefs: NotifyPrefs = { enabled: true, done: false, sound: true, insist: false, quiet: null, phone: { on: false, channel: null, done: false } };
   const notice = { key: "q:1", botId: "b", threadId: "t", title: "Writer · Launch post", body: "Has a question for you" };
   expect(noticeOptions(notice, prefs)).toEqual({ id: "q:1", title: "Writer · Launch post", body: "Has a question for you", silent: false });
   expect(noticeOptions(notice, { ...prefs, sound: false }).silent).toBe(true);
