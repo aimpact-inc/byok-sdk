@@ -15,10 +15,10 @@ export interface SkillOption {
   readonly description: string;
 }
 
-/** The efforts the composer names in plain words; another token shows as the runtime spells it. */
+/** The efforts the composer names in plain words; another token shows as the brain spells it. */
 const EFFORT_WORDS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
-/** 思考深度 in plain words (快 / 标准 / 深入 / 最深 …) for a runtime's effort token. */
+/** 思考深度 in plain words (快 / 标准 / 深入 / 最深 …) for a brain's effort token. */
 export function effortLabel(level: string): string {
   return (EFFORT_WORDS as readonly string[]).includes(level) ? t(`composer.effort.${level}`) : level;
 }
@@ -40,7 +40,7 @@ export function composerChoices(botId: string, botModel: string): { main: Provid
   const main = view.models.find((model) => model.id === coordinator);
   if (main === undefined) return { main, models: [] };
   const models = view.models.filter((model) => {
-    if (model.runtime !== main.runtime || !model.executor || !model.admitted || model.modelUnavailable !== undefined) return false;
+    if (model.brain !== main.brain || !model.executor || !model.admitted || model.modelUnavailable !== undefined) return false;
     // As the Host does it: the Bot's overlay over the App's, field by field.
     const overlay = { ...configuration.overlays?.[model.id], ...bot?.overlays?.[model.id] };
     return (model.effective.status === "classified" || overlay.classification !== undefined)
@@ -125,7 +125,7 @@ export function ComposerModelPicker(props: { botId: string; botModel: string; di
       open={open()}
       onOpenChange={(next) => {
         open.set(next);
-        // The efforts come from the runtime's model list, which the Host reads in the background: look again on open.
+        // The efforts come from the brain's model list, which the Host reads in the background: look again on open.
         if (next) providersView.refetch();
       }}
       trigger={

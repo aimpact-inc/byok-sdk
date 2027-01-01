@@ -4,12 +4,12 @@ import {
   type TerminalProjectionSelection,
 } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '@byok-sdk/worker/internal';
 import { createPreparedToolSurfaceAssembler, fingerprintPreparedToolSurface } from '../daemon/prepared-tool-surface';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime/internal';
+import { inputPreparationBrainIdentityString } from '@byok-sdk/brain/internal';
 import { buildPreparedTranscriptMessages } from '../../../worker/src/__tests__/fixtures/prepared-input';
-import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
 
 function selection(required: readonly string[]): TerminalProjectionSelection {
   return {
@@ -21,8 +21,8 @@ function selection(required: readonly string[]): TerminalProjectionSelection {
   } as TerminalProjectionSelection;
 }
 
-const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
-const runtimeIdentity = inputPreparationRuntimeIdentityString(compiler.runtime);
+const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
+const brainIdentity = inputPreparationBrainIdentityString(compiler.brain);
 const MODEL = {
   id: 'glm-4.6', name: 'Synthetic GLM 4.6', api: 'openai-completions' as const, provider: 'zai',
   baseUrl: 'https://api.z.ai/api/coding/paas/v4', reasoning: false, input: ['text' as const],
@@ -30,13 +30,13 @@ const MODEL = {
 };
 
 async function surfaceFor(terminalProjection: TerminalProjectionSelection | undefined) {
-  const assembled = await createPreparedToolSurfaceAssembler({ toolsetRegistry: new McpToolsetRegistry({}), runtimeEnv: async () => ({}) })
-    .assemble({ agentMemory: 'none', requiredToolsets: [], runtimeIdentity, ...(terminalProjection === undefined ? {} : { terminalProjection }) });
+  const assembled = await createPreparedToolSurfaceAssembler({ toolsetRegistry: new McpToolsetRegistry({}), brainEnv: async () => ({}) })
+    .assemble({ agentMemory: 'none', requiredToolsets: [], brainIdentity, ...(terminalProjection === undefined ? {} : { terminalProjection }) });
   if (!assembled.ok) throw new Error(`${assembled.code}: ${assembled.detail}`);
   const compiled = await compiler.compile({
     snapshot: { prompt: { systemPrompt: 'Summarise.' }, messages: [{ role: 'user', content: 'Frozen input.', timestamp: 1 }], tools: assembled.surface.tools },
     model: MODEL, options: { cacheRetention: 'none', maxTokens: 512 },
-    binding: { inputIdentity: 'in', runtimeIdentity, policyIdentity: 'pol', profileRevision: 'prof' },
+    binding: { inputIdentity: 'in', brainIdentity, policyIdentity: 'pol', profileRevision: 'prof' },
     toolExecutors: assembled.surface.toolExecutors,
   });
   return { surface: assembled.surface, compiled };
@@ -49,7 +49,7 @@ describe('a prepared SummaryJob is a one-tool submit_result record', () => {
     expect(surface.tools.map(tool => tool.name)).toEqual([AGENT_RESULT_TOOL_NAME]);
     expect(surface.tools[0]!.parameters).toEqual((selected as { schema: unknown }).schema);
     const fingerprinted = await fingerprintPreparedToolSurface({
-      agentMemory: 'none', memory: null, observation: {}, runtimeIdentity, toolsetDefinitionRevisions: {}, terminalProjection: selected,
+      agentMemory: 'none', memory: null, observation: {}, brainIdentity, toolsetDefinitionRevisions: {}, terminalProjection: selected,
     });
     if (!fingerprinted.ok) throw new Error(fingerprinted.message);
     expect(fingerprinted.fingerprint.toolNames).toEqual([AGENT_RESULT_TOOL_NAME]);

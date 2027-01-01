@@ -73,7 +73,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/brain": "workspace:*",
     "@byok-sdk/store": "workspace:*",
     "@hpke/core": "1.10.0",
     "byok-protocol-previous": "https://registry.npmjs.org/@byok-sdk/protocol/-/protocol-0.48.0.tgz"

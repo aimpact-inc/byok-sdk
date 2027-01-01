@@ -18,9 +18,9 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { DaemonCrashedError, formatStartErrorReason, runStartCommand } from '../bin/commands/start';
 import { daemonExitCode } from '../lifecycle/exit-codes';
 import { createSupportBundle } from '../diagnostics/support-bundle';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { readyGate } from './fixtures/start-ready';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
@@ -66,7 +66,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
   });
 
   it('writes every record to the audit log and the identical JSON line to stdout, then stops cleanly on abort', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const storeDir = await tmpDir('byok-start-store-');
     daemon = createDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
@@ -122,7 +122,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
 
     const auditEvents = await readAuditRecords(storeDir);
     expect(auditEvents.some((e) => e.kind === 'lifecycle')).toBe(true);
-    expect(auditEvents.some((e) => e.kind === 'runtimes-detected')).toBe(true);
+    expect(auditEvents.some((e) => e.kind === 'brains-detected')).toBe(true);
     expect(auditEvents.some((e) => e.kind === 'claimed' && e.taskId === 'task-1')).toBe(true);
 
     expect(lines.map((l) => JSON.parse(l) as DaemonRecord)).toContainEqual(expect.objectContaining({ kind: 'completed', taskId: 'task-1' }));
@@ -135,7 +135,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
   });
 
   it('an audit-log write failure is reported via error() but does not stop the daemon from starting', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const parent = await tmpDir('byok-start-store-badlog-parent-');
     // storeDir itself is a FILE, not a directory — every audit append's own
     // `fs.mkdir(storeDir, {recursive:true})` will reject.
@@ -179,7 +179,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
 
   it('#395 sentinel: no task content reaches stdout, stderr, audit.jsonl or the support bundle', async () => {
     const SENTINEL = 'SENTINEL-395';
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available', version: SENTINEL });
+    const adapter = new StubBrainAdapter('pi', { kind: 'available', version: SENTINEL });
     const storeDir = await tmpDir('byok-start-store-sentinel-');
     const config = {
       storage: { scratchRoot: testScratchRoot() },
@@ -209,7 +209,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
       if (!connection.ok) throw new Error('expected the authenticated live control socket');
       try {
         const live = await connection.client.request<ControlStatusResult>('status');
-        expect(live.runtimes?.find(runtime => runtime.id === 'pi')?.version).toBe(SENTINEL);
+        expect(live.brains?.find(brain => brain.id === 'pi')?.version).toBe(SENTINEL);
       } finally {
         connection.client.close();
       }
@@ -245,7 +245,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
       expect(adapter.sessions).toHaveLength(3);
       void adapter.sessions[2]!.requestApproval(SENTINEL);
       await vi.waitFor(async () => expect((await readAuditRecords(storeDir)).some((r) => r.kind === 'awaiting-approval')).toBe(true));
-      adapter.sessions[2]!.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: SENTINEL }));
+      adapter.sessions[2]!.fail(new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: SENTINEL }));
       await server.waitFor((e) => e.type === 'task.fail' && e.task_id === 'task-3');
       await vi.waitFor(async () => expect((await readAuditRecords(storeDir)).filter((r) => r.kind === 'failed')).toHaveLength(2));
 
@@ -258,7 +258,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const audit = await fs.readFile(auditLogPath(storeDir), 'utf8');
     const kinds = new Set((await readAuditRecords(storeDir)).map((record) => record.kind));
     for (const kind of ['turn', 'artifact', 'awaiting-approval', 'completed', 'failed'] as const) expect(kinds).toContain(kind);
-    const bundle = await createSupportBundle(config, storeDir, { runtimes: [], connectControl: async () => ({ ok: false, reason: 'offline' }) });
+    const bundle = await createSupportBundle(config, storeDir, { brains: [], connectControl: async () => ({ ok: false, reason: 'offline' }) });
     for (const [sink, text] of [['stdout', stdout.join('\n')], ['stderr', stderr.join('\n')], ['audit.jsonl', audit], ['support bundle', JSON.stringify(bundle)]] as const) {
       expect(text.includes(SENTINEL), `${sink} must not carry task content`).toBe(false);
     }
@@ -267,7 +267,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
   });
 
   it('#395: disposal failure stderr contains only its stage and byte count while the original error propagates', async () => {
-    const failure = new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'SENTINEL-395-清理' });
+    const failure = new BrainDisposalFailure({ stage: 'cleanup', reason: 'SENTINEL-395-清理' });
     const listeners = new Set<DaemonEventListener>();
     const close = vi.fn().mockRejectedValue(failure);
     const fakeDevice = {
@@ -283,9 +283,9 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
       { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-disposal', serverUrl: 'http://example.invalid', storeDir },
       { device: fakeDevice, log: () => {}, error: (line) => stderr.push(line), signal: controller.signal },
     )).rejects.toBe(failure);
-    expect(stderr).toEqual([`cleanup failed during shutdown: RuntimeDisposalFailure stage=cleanup reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`]);
+    expect(stderr).toEqual([`cleanup failed during shutdown: BrainDisposalFailure stage=cleanup reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`]);
     expect(stderr.join('\n')).not.toContain('SENTINEL-395');
-    expect(formatStartErrorReason(failure)).toBe(`RuntimeDisposalFailure stage=cleanup reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`);
+    expect(formatStartErrorReason(failure)).toBe(`BrainDisposalFailure stage=cleanup reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`);
     expect(close).toHaveBeenCalledTimes(2);
     expect(listeners.size).toBe(0);
   });
@@ -326,7 +326,7 @@ describe('bin/commands/start: runStartCommand (real daemon + TestServer)', () =>
     const storeDir = await tmpDir('byok-start-store-revoked-');
     daemon = createDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-start-revoked', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
       { deviceCredentials: new InMemoryDeviceCredentialBackend() },
     );
     const record = await daemon.pair('pairing-code');

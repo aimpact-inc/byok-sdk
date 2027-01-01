@@ -33,7 +33,7 @@ function fabricateArtifacts(entries, mutate = (manifest) => manifest) {
     const bytes = gzipSync(Buffer.concat([header, manifestBytes,
       Buffer.alloc((512 - manifestBytes.length % 512) % 512), Buffer.alloc(1024)]));
     if (!omitFile) writeFileSync(path.join(directory, file), bytes);
-    return { package: name, version, file, runtimeDependencies: { dependencies: {}, optionalDependencies: {}, peerDependencies: {} }, sha512Integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`, sha256: createHash('sha256').update(bytes).digest('hex') };
+    return { package: name, version, file, brainDependencies: { dependencies: {}, optionalDependencies: {}, peerDependencies: {} }, sha512Integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`, sha256: createHash('sha256').update(bytes).digest('hex') };
   });
   const manifest = mutate({ schemaVersion: 3, releaseVersion: TRAIN, sourceGitSha: HEAD, packages });
   writeFileSync(path.join(directory, 'release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -179,11 +179,11 @@ test('frozen artifacts are refused when the manifest stops describing the bytes 
       message: /declares schemaVersion 2.*both read schemaVersion 3/,
     },
     {
-      label: 'missing frozen runtime dependency maps',
+      label: 'missing frozen brain dependency maps',
       entries: [{ name: '@byok-sdk/core', version: TRAIN }],
-      mutate: (manifest) => ({ ...manifest, packages: manifest.packages.map(({ runtimeDependencies, ...entry }) => entry) }),
+      mutate: (manifest) => ({ ...manifest, packages: manifest.packages.map(({ brainDependencies, ...entry }) => entry) }),
       publishSet: [publishEntry('@byok-sdk/core')],
-      message: /no complete runtime dependency metadata/,
+      message: /no complete brain dependency metadata/,
     },
     {
       label: 'sha256 mismatch',

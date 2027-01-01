@@ -5,10 +5,10 @@ import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
-  RuntimeStartupDisposalFailure,
-  isRuntimeStartupDisposalFailure,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+  BrainStartupDisposalFailure,
+  isBrainStartupDisposalFailure,
+  sealBrainOperationManifest,
+} from '@byok-sdk/brain';
 import { type ExecutionScratch, createExecutionScratch } from '@byok-sdk/platform';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { type CodexInteractionSession, TerminalInteractionHost } from './terminal-host';
@@ -49,7 +49,7 @@ export async function startFixtureHost(options: FixtureHostOptions): Promise<{
     const command = fileURLToPath(new URL('../fixtures/fake-codex.mjs', import.meta.url));
     // The fixture is a node script: its version probe needs the Host's PATH, declared through the public policy.
     const adapter = new CodexAdapter({ resolveBin: () => ({ command, source: 'path' }),
-      runtimeEnvironment: { pass: ['PATH'] }, nativeInteractions: host.nativeInteractions });
+      brainEnvironment: { pass: ['PATH'] }, nativeInteractions: host.nativeInteractions });
     workspace = await mkdtemp(path.join(tmpdir(), 'byok-codex-reference-'));
     // macOS tmpdir() resolves past the 61-byte scratch root limit; /tmp resolves to /private/tmp.
     scratchRoot = await mkdtemp(path.join(await realpath(process.platform === 'win32' ? tmpdir() : '/tmp'), 's-'));
@@ -59,7 +59,7 @@ export async function startFixtureHost(options: FixtureHostOptions): Promise<{
     if (prepared.kind === 'reject') throw new Error('fixture adapter refused');
     host.assertOutputAvailable();
     options.signal?.throwIfAborted();
-    const manifest = sealRuntimeOperationManifest({ taskId: host.taskId, runtimeId: 'codex',
+    const manifest = sealBrainOperationManifest({ taskId: host.taskId, brainId: 'codex',
       descriptor: adapter.driverDescriptor, requiredToolsetIds: [], requiredSkillIds: [],
       workspace: { workspaceDir: workspace }, forwardedEnvironmentNames: Object.keys(env).sort() });
     started = await prepared.operation.start({ scratch, kind: 'instruction', manifest, instruction, env, signal: options.signal });
@@ -106,13 +106,13 @@ export async function startFixtureHost(options: FixtureHostOptions): Promise<{
     const cleanup = async () => { await removeWorkspace(); host.releaseOutput(); };
     // Startup/output/setup failure may still own a process. Keep the recovery
     // handle, listeners and workspace until disposal has a confirmed receipt.
-    if (isRuntimeStartupDisposalFailure(error)) {
-      throw new RuntimeStartupDisposalFailure(async () => { await error.retryDisposal(); await cleanup(); }, { cause: error });
+    if (isBrainStartupDisposalFailure(error)) {
+      throw new BrainStartupDisposalFailure(async () => { await error.retryDisposal(); await cleanup(); }, { cause: error });
     }
     if (started) {
       const owned = started;
       try { await owned.close(); } catch (cause) {
-        throw new RuntimeStartupDisposalFailure(async () => { await owned.close(); await cleanup(); }, { cause });
+        throw new BrainStartupDisposalFailure(async () => { await owned.close(); await cleanup(); }, { cause });
       }
     }
     await cleanup(); throw error;

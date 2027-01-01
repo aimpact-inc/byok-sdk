@@ -8,7 +8,7 @@ import { beforeEach, expect, it } from 'vitest';
 import type { InputPreparationSelection } from '../../../../wire/src/input-preparation.js';
 import { type AppHarness, type PairedDevice, TENANT_A, createAppHarness, grant, nowOf, polled } from './support/harness';
 
-const golden = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.http.ndjson', import.meta.url), 'utf8').trimEnd().split('\n')
+const golden = readFileSync(new URL('../../../../wire/src/__tests__/golden/v10.http.ndjson', import.meta.url), 'utf8').trimEnd().split('\n')
   .map((line) => JSON.parse(line) as { surface: string; value: unknown })
   .find(({ surface }) => surface === 'InputPreparationCompletionRequest')?.value;
 const PREPARED = InputPreparationCompletionRequestSchema.parse(golden);

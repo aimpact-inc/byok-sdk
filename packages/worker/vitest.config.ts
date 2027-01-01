@@ -11,8 +11,8 @@ export default defineConfig({
     alias: [
       { find: /^@byok-sdk\/platform$/, replacement: fileURLToPath(new URL("../platform/src/index.ts", import.meta.url)) },
       { find: /^@byok-sdk\/platform\/internal$/, replacement: fileURLToPath(new URL("../platform/src/internal.ts", import.meta.url)) },
-      { find: /^@byok-sdk\/runtime$/, replacement: fileURLToPath(new URL("../runtime/src/index.ts", import.meta.url)) },
-      { find: /^@byok-sdk\/runtime\/internal$/, replacement: fileURLToPath(new URL("../runtime/src/internal.ts", import.meta.url)) },
+      { find: /^@byok-sdk\/brain$/, replacement: fileURLToPath(new URL("../brain/src/index.ts", import.meta.url)) },
+      { find: /^@byok-sdk\/brain\/internal$/, replacement: fileURLToPath(new URL("../brain/src/internal.ts", import.meta.url)) },
       { find: /^@byok-sdk\/device$/, replacement: fileURLToPath(new URL("../device/src/index.ts", import.meta.url)) },
       { find: /^@byok-sdk\/device\/internal$/, replacement: fileURLToPath(new URL("../device/src/internal.ts", import.meta.url)) },
       { find: /^@byok-sdk\/device\/internal\/cli-control$/, replacement: fileURLToPath(new URL("../device/src/internal/cli-control.ts", import.meta.url)) },

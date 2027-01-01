@@ -40,7 +40,7 @@ it('ships only the Pi asset root for Linux, where memory needs no helper', async
 
   const helperHost = bundledSdkHelperHost();
   expect(hostingOn('linux', 'arm64', outDir)).toEqual({ daemon: { sdkHelperHost: helperHost },
-    adapters: { sdkHelperHost: helperHost, runtimes: { pi: { packageDir: path.join(outDir, 'pi') } } } });
+    adapters: { sdkHelperHost: helperHost, brains: { pi: { packageDir: path.join(outDir, 'pi') } } } });
   // Every native file the build writes is required: Windows x64 without native/, macOS without the memory helper.
   expect(missingOn('win32', 'x64', outDir)).toEqual(['native/KOFFI-LICENSE.txt', 'native/agent-memory-fs/manifest.json',
     'native/agent-memory-fs/win32-x64.exe', 'native/manifest.json', 'native/win32-x64/koffi.node']);

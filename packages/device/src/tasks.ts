@@ -40,7 +40,7 @@ export function capabilitiesWithPrepared(): readonly string[] {
 export interface Assignment {
   readonly agentId?: string;
   readonly profileRevision?: string;
-  readonly runtimeId?: string;
+  readonly brainId?: string;
   readonly requiredToolsets?: readonly string[];
   readonly requiredSkills?: readonly string[];
   readonly homeAccess?: 'memory-writer' | 'memory-reader';

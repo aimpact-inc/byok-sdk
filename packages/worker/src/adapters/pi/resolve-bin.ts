@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readClientPiRuntimePin } from './client-manifest.js';
+import { readClientPiBrainPin } from './client-manifest.js';
 
 /**
  * The module specifier every Pi import and resolution in this package uses.
@@ -16,14 +16,14 @@ import { readClientPiRuntimePin } from './client-manifest.js';
  *
  * This constant is both the resolution specifier and the installed identity's
  * name: `packages/client/package.json` pins it to one exact official version
- * (`byok.piRuntimePin` projects that dependency), and the manifest on disk must
+ * (`byok.piBrainPin` projects that dependency), and the manifest on disk must
  * be the official package at exactly that version.
  */
 export const PI_PACKAGE_NAME = '@earendil-works/pi-coding-agent';
 
 /**
  * One exact `x.y.z` version. Ranges, dist-tags and npm aliases are all
- * rejected: a runtime whose identity is not exactly known cannot be checked
+ * rejected: a brain whose identity is not exactly known cannot be checked
  * against what was actually installed.
  */
 const PI_EXACT_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
@@ -34,10 +34,10 @@ export interface ResolvedBin {
 }
 
 /** The exact package `PI_PACKAGE_NAME` must resolve to on disk. */
-export interface PiRuntimeIdentity {
-  /** Manifest `name` of the installed runtime: always {@link PI_PACKAGE_NAME}. */
+export interface PiBrainIdentity {
+  /** Manifest `name` of the installed brain: always {@link PI_PACKAGE_NAME}. */
   readonly name: string;
-  /** Manifest `version` of the installed runtime. */
+  /** Manifest `version` of the installed brain. */
   readonly version: string;
 }
 
@@ -58,12 +58,12 @@ function readPackageJson(dir: string): MinimalPackageJson | undefined {
 }
 
 /**
- * Read the exact Pi runtime identity this build of `@byok-sdk/worker` pins,
+ * Read the exact Pi brain identity this build of `@byok-sdk/worker` pins,
  * from the one place that declares it: the client's own manifest dependency on
  * `PI_PACKAGE_NAME`.
  */
-export function resolvePiRuntimeIdentity(): PiRuntimeIdentity {
-  const spec = readClientPiRuntimePin();
+export function resolvePiBrainIdentity(): PiBrainIdentity {
+  const spec = readClientPiBrainPin();
   if (spec === undefined) {
     throw new Error(
       `@byok-sdk/worker does not declare a ${PI_PACKAGE_NAME} dependency; ${PI_BIN_REMEDY}`,
@@ -71,7 +71,7 @@ export function resolvePiRuntimeIdentity(): PiRuntimeIdentity {
   }
   if (!PI_EXACT_VERSION.test(spec)) {
     throw new Error(
-      `@byok-sdk/worker pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi runtime identity must be exact`,
+      `@byok-sdk/worker pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi brain identity must be exact`,
     );
   }
   return { name: PI_PACKAGE_NAME, version: spec };
@@ -95,7 +95,7 @@ function locateInstalledPackageDir(name: string): string | undefined {
 /**
  * The installed root of the pinned official Pi package. Its manifest name and
  * version must both equal the client pin; a mismatch fails closed instead of
- * returning an unverified runtime. `remedy` ends every refusal.
+ * returning an unverified brain. `remedy` ends every refusal.
  *
  * Deliberately does NOT use `createRequire(...).resolve()`: this package is
  * pure ESM with no `require` export condition (`exports["."]` only offers
@@ -106,10 +106,10 @@ function locateInstalledPackageDir(name: string): string | undefined {
  */
 export function resolvePinnedPiPackage(remedy: string): {
   readonly dir: string;
-  readonly identity: PiRuntimeIdentity;
+  readonly identity: PiBrainIdentity;
   readonly bin: string | Record<string, string> | undefined;
 } {
-  const expected = resolvePiRuntimeIdentity();
+  const expected = resolvePiBrainIdentity();
   const dir = locateInstalledPackageDir(PI_PACKAGE_NAME);
   const manifest = dir === undefined ? undefined : readPackageJson(dir);
   if (dir === undefined || manifest === undefined) {
@@ -129,7 +129,7 @@ export function resolveInstalledPiLoaderUrl(): string {
   return pathToFileURL(realpathSync(path.join(dir, 'dist/core/extensions/loader.js'))).href;
 }
 
-const PI_BIN_REMEDY = 'reinstall @byok-sdk/worker dependencies, or ship pi through sdkHelperHost and copyPiRuntimeAssets';
+const PI_BIN_REMEDY = 'reinstall @byok-sdk/worker dependencies, or ship pi through sdkHelperHost and copyPiBrainAssets';
 
 /**
  * Resolve the pi CLI executable from the required package installed alongside

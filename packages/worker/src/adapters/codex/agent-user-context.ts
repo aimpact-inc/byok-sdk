@@ -1,9 +1,9 @@
 import path from 'node:path';
-import { createOwnedRuntimeHome } from '../owned-runtime-home.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { createOwnedBrainHome } from '../owned-runtime-home.js';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 const PREFIX = 'codex Agent user context exclusion refused';
-const refuse = (reason: string) => new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: `${PREFIX}: ${reason}` });
+const refuse = (reason: string) => new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: `${PREFIX}: ${reason}` });
 
 /**
  * The user `CODEX_HOME` entries an SDK-owned home links (#1565): the login and
@@ -25,7 +25,7 @@ const AGENT_STORE = Object.freeze(['sessions', 'archived_sessions']);
 function userCodexHome(env: Readonly<Record<string, string | undefined>>, platform: NodeJS.Platform): string {
   if (env.CODEX_HOME !== undefined && env.CODEX_HOME !== '') return env.CODEX_HOME;
   const home = platform === 'win32' ? env.USERPROFILE : env.HOME;
-  if (home === undefined || home === '') throw refuse(`the runtime environment names no ${platform === 'win32' ? 'USERPROFILE' : 'HOME'} for the user CODEX_HOME`);
+  if (home === undefined || home === '') throw refuse(`the brain environment names no ${platform === 'win32' ? 'USERPROFILE' : 'HOME'} for the user CODEX_HOME`);
   return path.join(home, '.codex');
 }
 
@@ -41,7 +41,7 @@ function userCodexHome(env: Readonly<Record<string, string | undefined>>, platfo
  * the privilege changed since.
  */
 export function createCodexAgentHome(env: Readonly<Record<string, string | undefined>>, dir: string, agentHome: string | undefined, platform: NodeJS.Platform = process.platform): Promise<string> {
-  return createOwnedRuntimeHome({
+  return createOwnedBrainHome({
     refusalPrefix: PREFIX,
     name: 'codex-home',
     userHome: () => userCodexHome(env, platform),

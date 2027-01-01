@@ -8,7 +8,7 @@ import type { AuthManager } from '../daemon/auth-manager';
 import { DeviceRevokedError } from '../daemon/auth-manager';
 import { type Daemon } from '../daemon/create-daemon';
 import { PresencePublisher } from '../daemon/presence-publisher';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { agentWork, now, submitAgentRun, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { TestServer } from './fixtures/test-server';
@@ -16,7 +16,7 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -359,9 +359,9 @@ describe('daemon presence wiring against a real Host', () => {
 
   async function startDaemon(
     handle: RealCloudHandle,
-  ): Promise<{ daemon: Daemon; adapter: StubRuntimeAdapter; deviceId: string }> {
+  ): Promise<{ daemon: Daemon; adapter: StubBrainAdapter; deviceId: string }> {
     const storeDir = await tmpDir('byok-presence-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const started = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' }, productName: 'Test',
@@ -479,15 +479,15 @@ describe('daemon presence wiring against a real Host', () => {
       presenceTtlMs: 90_000,
       presenceMinimumIntervalMs: 20,
     });
-    const withDescriptor = (id: string, descriptor: ReturnType<typeof freezeRuntimeAdapterDescriptor>) => {
-      const stub = new StubRuntimeAdapter(id);
+    const withDescriptor = (id: string, descriptor: ReturnType<typeof freezeBrainAdapterDescriptor>) => {
+      const stub = new StubBrainAdapter(id);
       Object.defineProperty(stub, 'descriptor', { value: descriptor });
       return stub;
     };
-    const pi = new StubRuntimeAdapter('pi');
-    const agy = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'tools-off' }));
-    const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }));
-    const opencode = withDescriptor('opencode', freezeRuntimeAdapterDescriptor({
+    const pi = new StubBrainAdapter('pi');
+    const agy = withDescriptor('agy', freezeBrainAdapterDescriptor({ ...new AgyAdapter().driverDescriptor, coordinator: 'tools-off' }));
+    const grok = withDescriptor('grok', freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }));
+    const opencode = withDescriptor('opencode', freezeBrainAdapterDescriptor({
       ...new OpenCodeAdapter({ models: ['fixture/model'] }).driverDescriptor, platforms: [process.platform],
     }));
 
@@ -519,7 +519,7 @@ describe('daemon presence wiring against a real Host', () => {
       const hints = await handle.listPresence();
       expect(hints).toHaveLength(1);
       expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['pi', 'agy']);
-      expect(hints[0]?.runtimeUnavailable).toEqual([
+      expect(hints[0]?.brainUnavailable).toEqual([
         { id: 'agy', cause: 'needs_user_consent', retryable: false },
         { id: 'grok', cause: 'needs_user_consent', retryable: false },
         { id: 'opencode', cause: 'needs_user_consent', retryable: false },
@@ -544,7 +544,7 @@ describe('daemon presence wiring against a real Host', () => {
       const hints = await handle.listPresence();
       expect(hints).toHaveLength(1);
       expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['pi', 'agy', 'grok', 'opencode']);
-      expect(hints[0]?.runtimeUnavailable).toEqual([]);
+      expect(hints[0]?.brainUnavailable).toEqual([]);
     }, { timeout: 5_000 });
 
     const grokRun = await submitAgentRun(handle, { deviceId: record.deviceId, instruction: 'grok after consent', harness: 'grok' });
@@ -558,7 +558,7 @@ describe('daemon presence wiring against a real Host', () => {
       const hints = await handle.listPresence();
       expect(hints).toHaveLength(1);
       expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['pi', 'agy']);
-      expect(hints[0]?.runtimeUnavailable).toEqual([
+      expect(hints[0]?.brainUnavailable).toEqual([
         { id: 'agy', cause: 'needs_user_consent', retryable: false },
         { id: 'grok', cause: 'needs_user_consent', retryable: false },
         { id: 'opencode', cause: 'needs_user_consent', retryable: false },
@@ -574,9 +574,9 @@ describe('daemon presence wiring against a real Host', () => {
       presenceTtlMs: 90_000,
       presenceMinimumIntervalMs: 20,
     });
-    const grok = new StubRuntimeAdapter('grok');
+    const grok = new StubBrainAdapter('grok');
     Object.defineProperty(grok, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
+      value: freezeBrainAdapterDescriptor({ ...new GrokAdapter().driverDescriptor, platforms: [process.platform] }),
     });
 
     // Armed after startup presence settles: `true -> throw -> true`.
@@ -617,7 +617,7 @@ describe('daemon presence wiring against a real Host', () => {
       const hints = await handle.listPresence();
       expect(hints).toHaveLength(1);
       expect(hints[0]?.harnesses).toEqual([]);
-      expect(hints[0]?.runtimeUnavailable).toEqual([
+      expect(hints[0]?.brainUnavailable).toEqual([
         { id: 'grok', cause: 'needs_user_consent', retryable: false },
       ]);
     }, { timeout: 5_000 });
@@ -628,7 +628,7 @@ describe('daemon presence wiring against a real Host', () => {
       const hints = await handle.listPresence();
       expect(hints).toHaveLength(1);
       expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['grok']);
-      expect(hints[0]?.runtimeUnavailable).toEqual([]);
+      expect(hints[0]?.brainUnavailable).toEqual([]);
     }, { timeout: 5_000 });
   }, 20000);
 });
@@ -704,7 +704,7 @@ describe('presence re-discovery on reconnect', () => {
         storeDir,
         presence: { intervalMs: 50, minimumIntervalMs: 10, ttlMs: 2_000 },
       },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       {} ,
     );
     await started.pair('code');

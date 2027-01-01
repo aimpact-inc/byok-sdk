@@ -10,4 +10,4 @@ import { checkSealedPayloadVectors, type SealedContentVectors, type SealedPayloa
 
 const bunVersion = (globalThis as { Bun?: { version: string } }).Bun?.version;
 const counts = await checkSealedPayloadVectors(golden as unknown as SealedPayloadVectors, contents as unknown as SealedContentVectors);
-process.stdout.write(`${JSON.stringify({ ok: true, runtime: bunVersion === undefined ? 'not-bun' : `bun ${bunVersion}`, counts })}\n`);
+process.stdout.write(`${JSON.stringify({ ok: true, brain: bunVersion === undefined ? 'not-bun' : `bun ${bunVersion}`, counts })}\n`);

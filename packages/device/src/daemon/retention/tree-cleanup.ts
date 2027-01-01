@@ -20,15 +20,15 @@ export class TreeCleanup {
     }
   }
   private async validate(root: string, eligible: () => Promise<boolean>): Promise<void> {
-    if (!this.current.startsWith(`${this.target}${path.sep}`) && this.current !== this.target) throw new Error('retention_runtime_path_invalid');
-    if (!this.target.startsWith(`${root}${path.sep}`) || !await existingDirectory(root)) throw new Error('retention_runtime_root_invalid');
+    if (!this.current.startsWith(`${this.target}${path.sep}`) && this.current !== this.target) throw new Error('retention_brain_path_invalid');
+    if (!this.target.startsWith(`${root}${path.sep}`) || !await existingDirectory(root)) throw new Error('retention_brain_root_invalid');
     const stat = await fs.lstat(this.target);
-    if (stat.dev !== this.dev || stat.ino !== this.ino || !await eligible()) throw new Error('retention_runtime_identity_changed');
+    if (stat.dev !== this.dev || stat.ino !== this.ino || !await eligible()) throw new Error('retention_brain_identity_changed');
     let directory = root;
-    if (!await existingDirectory(directory)) throw new Error('retention_runtime_missing');
+    if (!await existingDirectory(directory)) throw new Error('retention_brain_missing');
     for (const component of path.relative(root, this.current).split(path.sep).filter(Boolean)) {
       directory = path.join(directory, component);
-      if (!await existingDirectory(directory)) throw new Error('retention_runtime_missing');
+      if (!await existingDirectory(directory)) throw new Error('retention_brain_missing');
     }
   }
   /** Each descend, unlink, rmdir or final removal costs one `available` inspection; bytes accrue to `budget`. */
@@ -64,7 +64,7 @@ export class TreeCleanup {
       // on disk so a new registry can continue an interrupted collection.
       const stat = await fs.lstat(this.target).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
       if (stat !== undefined && stat.dev === this.dev && stat.ino === this.ino && await eligible()) {
-        if (!await existingDirectory(root) || !await existingDirectory(this.target)) throw new Error('retention_runtime_missing');
+        if (!await existingDirectory(root) || !await existingDirectory(this.target)) throw new Error('retention_brain_missing');
         await fs.utimes(this.target, this.atime, this.mtime);
       }
     }

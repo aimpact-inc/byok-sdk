@@ -59,7 +59,7 @@ it('copies from archivePath without fetching, and a changed byte fails integrity
   expect(fetch).not.toHaveBeenCalled(); vi.doUnmock('../../../platform/src/sdk-native-assets-pin'); vi.doUnmock('../../../platform/src/util/agent-memory-helper-release');
 });
 it('publishes the actual reserved helper routing keys including describe', () => {
-  expect(sdkDistributionManifest.reservedHelperKinds).toContain('agent-memory-describe'); expect(sdkDistributionManifest.piRuntimePin).toBeTruthy();
+  expect(sdkDistributionManifest.reservedHelperKinds).toContain('agent-memory-describe'); expect(sdkDistributionManifest.piBrainPin).toBeTruthy();
   for (const kind of sdkDistributionManifest.reservedHelperKinds) {
     const route = resolveSdkReservedHelperBin(kind, { mode: 'self-executable', executable: process.execPath });
     expect(route.args).toEqual(['__byok_sdk_helper', kind]);

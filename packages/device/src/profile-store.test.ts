@@ -8,13 +8,13 @@ import type {
   ModelProviderKind,
   ModelProviderProfile,
   ProviderProfileRef,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 
 // node:sqlite requires Node 22.5+, and shipped behind --experimental-sqlite
 // until later in the 22.x line — so "Node >= 22.5" alone doesn't mean the
 // module actually loads. Gate on ACTUAL availability (attempts the real
 // require — see sqlite-support.ts's isSqliteAvailable), not a version-number
-// heuristic, so this correctly skips on any runtime where node:sqlite isn't
+// heuristic, so this correctly skips on any brain where node:sqlite isn't
 // really usable (the CI Node 20 leg, or an intermediate flagged 22.x) and
 // still runs on one where it is. Only the Sqlite pass is gated — the InMemory
 // pass of this shared contract suite must run on every supported runtime.

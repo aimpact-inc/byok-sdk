@@ -47,8 +47,8 @@ describe('hosted Acme MCP toolset over the real cloud transport', () => {
         agentHome: testAgentHomeConfig(),
         agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
         storeDir: await tmpDir('byok-hosted-acme-mcp-store-'),
-        runtimeAllowlist: ['claude'],
-        runtimePreference: ['claude'],
+        brainAllowlist: ['claude'],
+        brainPreference: ['claude'],
         mcpToolsets: {
           'crm.connectors': {
             mcpServers: {

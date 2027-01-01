@@ -5,17 +5,17 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   createPiInputPreparationCompiler,
-  resolvePinnedPiRuntimeIdentity,
+  resolvePinnedPiBrainIdentity,
   verifyCompiledPreparedInput,
   InputPreparationCompileError,
   SUPPORTED_PREPARED_COMPILER_VERSION,
   type CompilePreparedInputRequest,
 } from '../adapters/pi/input-preparation';
-import { resolvePiRuntimeIdentity } from '../adapters/pi/resolve-bin';
+import { resolvePiBrainIdentity } from '../adapters/pi/resolve-bin';
 import {
   PREPARED_COMPILE_SYSTEM_PROMPT,
   preparedCompileRequest as compileRequest,
-} from '../../../runtime/src/__tests__/fixtures/prepared-compile-snapshot';
+} from '../../../brain/src/__tests__/fixtures/prepared-compile-snapshot';
 
 /**
  * B-P2 §10.5 "Completeness/purity" for the ONE module that composes the
@@ -141,10 +141,10 @@ function walkNativeClosure(entries: readonly string[]): { files: Set<string>; th
   return { files, thirdParty, builtins };
 }
 
-describe('B-P2 native composition: runtime identity', () => {
+describe('B-P2 native composition: brain identity', () => {
   it('derives identity from the pinned official release, not from a caller label', () => {
-    const identity = resolvePinnedPiRuntimeIdentity();
-    const pinned = resolvePiRuntimeIdentity();
+    const identity = resolvePinnedPiBrainIdentity();
+    const pinned = resolvePiBrainIdentity();
 
     // The pin in the client manifest names the official release whose
     // provenance this build records; the identity is that release.
@@ -165,7 +165,7 @@ describe('B-P2 native composition: runtime identity', () => {
 
 describe('B-P2 native composition: pure compile', () => {
   it('compiles the authorized full schemas and text into D, P(D) and the structural projection contract', async () => {
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const compiled = await compiler.compile(compileRequest());
 
     const body = JSON.parse(compiled.requestBody) as {
@@ -216,7 +216,7 @@ describe('B-P2 native composition: pure compile', () => {
   });
 
   it('is deterministic: the same authorized input always yields the same D and digest', async () => {
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const first = await compiler.compile(compileRequest());
     const second = await compiler.compile(compileRequest());
     expect(second.requestBody).toBe(first.requestBody);
@@ -226,7 +226,7 @@ describe('B-P2 native composition: pure compile', () => {
   });
 
   it('hands the native compile the declared thinkingLevelMap and compat, verbatim, and only when declared', async () => {
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     const thinkingLevelMap = {
       off: null, minimal: 'low', low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high',
     } as const;
@@ -269,7 +269,7 @@ describe('B-P2 native composition: pure compile', () => {
     // `pi-compile-purity.test.ts`. This stays because a compile that mutated
     // the ambient environment would be a defect this cheap check still catches
     // on the SDK's own call path.
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
 
     const envBefore = JSON.stringify(process.env);
     const compiled = await compiler.compile(compileRequest());
@@ -296,7 +296,7 @@ describe('B-P2 native composition: pure compile', () => {
 
     // The third-party edges of the pure compile path, exactly. An official
     // bump that adds one fails HERE, where the addition is still a reviewable
-    // fact, rather than at some later runtime.
+    // fact, rather than at some later brain.
     //
     // The official A1' path is NARROWER than the 0.86 fork's: no Pi prompt
     // builder is loaded (the Host owns the whole system message), so the
@@ -397,7 +397,7 @@ describe('B-P2 native composition: unsupported input rejects rather than filling
   it('rejects a tool schema without object properties', async () => {
     const request = compileRequest();
     const tools = request.snapshot.tools.map(tool => ({ ...tool, parameters: { type: 'object' } }));
-    await expect(createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()).compile({ ...request, snapshot: { ...request.snapshot, tools } })).rejects.toBeInstanceOf(InputPreparationCompileError);
+    await expect(createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()).compile({ ...request, snapshot: { ...request.snapshot, tools } })).rejects.toBeInstanceOf(InputPreparationCompileError);
   });
 
   it.each([
@@ -444,7 +444,7 @@ describe('B-P2 native composition: unsupported input rejects rather than filling
       },
     ],
   ])('rejects %s', async (_label, build) => {
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
     await expect(compiler.compile(build())).rejects.toBeInstanceOf(InputPreparationCompileError);
   });
 });
@@ -455,9 +455,9 @@ describe('B-P2 native composition: unsupported input rejects rather than filling
  * Every case here is about what this SDK refuses to read, not about what the
  * official serializer produces, so the envelope is stated literally and the
  * identity is the one this build supports. A boundary that could only be
- * reached by compiling against a particular installed runtime would be a
+ * reached by compiling against a particular installed brain would be a
  * boundary whose refusals are untestable on the day they matter most — when
- * the installed runtime is the wrong one.
+ * the installed brain is the wrong one.
  */
 describe('B-P2 native composition: the envelope contract is verified, not assumed', () => {
   const COUNTER_PROJECTION = '{"model":"glm-4.6","messages":[],"max_tokens":4096}';
@@ -518,7 +518,7 @@ describe('B-P2 native composition: the envelope contract is verified, not assume
     expect(verified.projectionBytes).toBe(Buffer.byteLength(COUNTER_PROJECTION, 'utf8'));
   });
 
-  it('refuses an envelope whose format tags are not the ones the runtime identity promises', () => {
+  it('refuses an envelope whose format tags are not the ones the brain identity promises', () => {
     // Both tags, because the identity was derived from the installed manifest
     // and only the envelope in hand proves what the code that actually ran
     // produced.
@@ -555,5 +555,5 @@ describe('B-P2 native composition: the envelope contract is verified, not assume
 });
 
 it('requires explicit compiler identity instead of performing default discovery', () => {
-  expect(() => createPiInputPreparationCompiler(undefined as never)).toThrow('explicit runtime identity required');
+  expect(() => createPiInputPreparationCompiler(undefined as never)).toThrow('explicit brain identity required');
 });

@@ -516,7 +516,7 @@ test('verifyCapabilitiesAgainstGolden validates the ADR-055 D1 / ADR-0073 D2 gol
     network: { hosts: [], http: [] },
     process: { execute: [], exit: false, env: [] },
     fs: { read: [], write: [] },
-    webview: { hosts: [], runtimeOrigin: true },
+    webview: { hosts: [], brainOrigin: true },
     statusBar: false,
     clipboard: true,
     picker: false,
@@ -528,10 +528,10 @@ test('verifyCapabilitiesAgainstGolden validates the ADR-055 D1 / ADR-0073 D2 gol
   verifyCapabilitiesAgainstGolden(structuredClone(golden), golden);
 
   // ADR-0073 D2: the WebView shows the Host's loopback viewer page only, never a web host, without trusted input or media.
-  const webHost = { ...structuredClone(golden), webview: { hosts: ['*'], runtimeOrigin: true } };
+  const webHost = { ...structuredClone(golden), webview: { hosts: ['*'], brainOrigin: true } };
   assert.throws(() => verifyCapabilitiesAgainstGolden(webHost, webHost), /webview no host/);
   for (const key of ['input', 'media']) {
-    const widened = { ...structuredClone(golden), webview: { hosts: [], runtimeOrigin: true, [key]: true } };
+    const widened = { ...structuredClone(golden), webview: { hosts: [], brainOrigin: true, [key]: true } };
     assert.throws(() => verifyCapabilitiesAgainstGolden(widened, widened), new RegExp(`forbids webview.${key}`));
   }
   const noViewer = { ...structuredClone(golden), webview: undefined };
@@ -580,9 +580,9 @@ test('verifyBundleSources rejects a source map module from a forbidden package r
   check('../../../node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/core.js');
   check('../../../packages/wire/dist/index.js');
   check('../../../packages/kernel/dist/index.js');
-  check('../../../packages/runtime/dist/provider-profile-entry.js');
-  check('../../../packages/runtime/dist/chunk-CR7GZQ3H.js');
-  check('../../../node_modules/@byok-sdk/runtime/dist/provider-profile-entry.js');
+  check('../../../packages/brain/dist/provider-profile-entry.js');
+  check('../../../packages/brain/dist/chunk-CR7GZQ3H.js');
+  check('../../../node_modules/@byok-sdk/brain/dist/provider-profile-entry.js');
   assert.throws(
     () => check('../../../node_modules/.bun/react@19.0.0/node_modules/react/index.js'),
     /under node_modules\/react\//,
@@ -592,7 +592,7 @@ test('verifyBundleSources rejects a source map module from a forbidden package r
     /under node_modules\/@byok-sdk\/device\//,
   );
   assert.throws(() => check('../../../packages/host/src/index.ts'), /under packages\/host\//);
-  assert.throws(() => check('../../../packages/runtime/dist/index.js'), /under packages\/runtime\//);
+  assert.throws(() => check('../../../packages/brain/dist/index.js'), /under packages\/brain\//);
   assert.throws(() => check('../../../packages/platform/dist/index.js'), /under packages\/platform\//);
 });
 
@@ -609,14 +609,14 @@ test('readBundleSourceMap fails closed on a missing or unparsable map and names 
 });
 
 test('verifyBundleSpecifiers parses AST import, export, dynamic import() and require() and fails closed on syntax errors', () => {
-  verifyBundleSpecifiers('import{a as b}from"nsh";import"nsh/base";export*from"byok-nsh-adapter";import("@byok-sdk/wire");import("@byok-sdk/runtime/provider-profile");');
+  verifyBundleSpecifiers('import{a as b}from"nsh";import"nsh/base";export*from"byok-nsh-adapter";import("@byok-sdk/wire");import("@byok-sdk/brain/provider-profile");');
   assert.throws(() => verifyBundleSpecifiers('   '), /empty/i);
   assert.throws(() => verifyBundleSpecifiers('import { from "broken";'), /failed to parse/i);
   for (const code of [
     'import{version as v}from"react";',
     'import x from"@byok-sdk/device";',
     'export*from"@byok-sdk/host/node";',
-    'import y from"@byok-sdk/runtime";',
+    'import y from"@byok-sdk/brain";',
     'import z from"@byok-sdk/platform";',
     'export{a}from"hono";',
     'import"node:path";',

@@ -1,48 +1,48 @@
-import { type LoginShellSnapshot, RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
+import { type LoginShellSnapshot, BrainEnvironmentUnavailableError } from '@byok-sdk/platform';
 import { loginShellSnapshot, pinLiveHome, windowsLogonRegistry } from '@byok-sdk/platform/internal';
 import { isChildEnvironmentName, isCursorAuthEnvironmentName } from '../adapters/provider-credential-environment.js';
 import { PI_PROVIDER_ENV_KEY_NAMES } from '../adapters/pi/pi-provider-env.generated.js';
 import type { WindowsLogonRegistry, WindowsRegistryString } from '@byok-sdk/platform';
 import {
-  type RuntimeEnvironment,
-  type RuntimeEnvironmentConflictRule,
-  type RuntimeEnvironmentLaneReport,
-  type RuntimeEnvironmentPolicy,
-  type RuntimeEnvironmentRemovalRule,
-  type RuntimeEnvironmentReport,
-  type RuntimeEnvironmentSource,
-} from '@byok-sdk/runtime';
-import { assertRuntimeEnvironmentPolicy } from '@byok-sdk/runtime/internal';
+  type BrainEnvironment,
+  type BrainEnvironmentConflictRule,
+  type BrainEnvironmentLaneReport,
+  type BrainEnvironmentPolicy,
+  type BrainEnvironmentRemovalRule,
+  type BrainEnvironmentReport,
+  type BrainEnvironmentSource,
+} from '@byok-sdk/brain';
+import { assertBrainEnvironmentPolicy } from '@byok-sdk/brain/internal';
 
 export {
-  type RuntimeEnvironment,
-  type RuntimeEnvironmentConflictRule,
-  type RuntimeEnvironmentLaneReport,
-  type RuntimeEnvironmentPolicy,
-  type RuntimeEnvironmentRemovalRule,
-  type RuntimeEnvironmentReport,
-  type RuntimeEnvironmentSource,
-} from '@byok-sdk/runtime';
-export { assertRuntimeEnvironmentPolicy } from '@byok-sdk/runtime/internal';
+  type BrainEnvironment,
+  type BrainEnvironmentConflictRule,
+  type BrainEnvironmentLaneReport,
+  type BrainEnvironmentPolicy,
+  type BrainEnvironmentRemovalRule,
+  type BrainEnvironmentReport,
+  type BrainEnvironmentSource,
+} from '@byok-sdk/brain';
+export { assertBrainEnvironmentPolicy } from '@byok-sdk/brain/internal';
 
 /**
- * The environment of every child process of a task: the runtime CLI and the
+ * The environment of every child process of a task: the brain CLI and the
  * MCP servers the daemon probes for it (#1095).
  *
- * {@link buildRuntimeEnvironment} builds it from a
- * {@link RuntimeEnvironmentPolicy}, which each runtime adapter owns:
+ * {@link buildBrainEnvironment} builds it from a
+ * {@link BrainEnvironmentPolicy}, which each brain adapter owns:
  *
  * - `login-shell` (default): the user's login-shell snapshot
  *   (`../login-shell-environment.ts`), never the daemon's live
  *   environment, so a variable an embedding Host puts into `process.env` does
- *   not reach the runtime. One exception: `HOME` is the daemon's own live
+ *   not reach the brain. One exception: `HOME` is the daemon's own live
  *   `HOME` (#2084), the rule the daemon applies to itself under `--service`
  *   (#2017), so an rc that exports another `HOME` cannot move tasks out of a
  *   scratch home the daemon runs under. `PATH`, `XDG_*` and other values the
  *   rc derived from its `HOME` stay as the rc set them and may point at
  *   another home than `HOME`; a Host that needs them consistent passes them
  *   too (`pass: ['HOME', 'XDG_*', ...]`) or uses `allowlist`. A failed capture fails closed with
- *   {@link RuntimeEnvironmentUnavailableError}. On win32, which has no login
+ *   {@link BrainEnvironmentUnavailableError}. On win32, which has no login
  *   shell, the base is {@link WINDOWS_SESSION_NAMES}: `PATH` and `PATHEXT`
  *   as logon builds them from the registry (see {@link WindowsLogonRegistry}),
  *   the other names from the live session environment.
@@ -66,9 +66,9 @@ export { assertRuntimeEnvironmentPolicy } from '@byok-sdk/runtime/internal';
  * (e.g. `'LC_*'` matches `LC_ALL`, `LC_CTYPE`, ...).
  *
  * The same pass that builds the environment builds its
- * {@link RuntimeEnvironmentReport}: every name with its source, and the names
+ * {@link BrainEnvironmentReport}: every name with its source, and the names
  * the hard deny or the conflict rule removed. Never a value. `byok-agent
- * doctor` reads it from the running daemon (`runtimes.environment`).
+ * doctor` reads it from the running daemon (`brains.environment`).
  */
 
 /** Inputs to {@link buildAllowlistedEnv}. */
@@ -90,7 +90,7 @@ export interface BuildAllowlistedEnvOptions {
 }
 
 /**
- * Always included regardless of runtime or platform — the bare minimum any
+ * Always included regardless of brain or platform — the bare minimum any
  * CLI needs to resolve its own binary/libraries, find a home/temp
  * directory, and behave sanely in a non-interactive shell. `XDG_*` matters
  * specifically: a user with `XDG_CONFIG_HOME` set relies on it for
@@ -148,7 +148,7 @@ const WINDOWS_BASE_ALLOWLIST: readonly string[] = [
 ];
 
 /**
- * The win32 runtime environment base under `login-shell`: the platform
+ * The win32 brain environment base under `login-shell`: the platform
  * baseline plus the names Windows itself sets for a logon session. `PATH` and
  * `PATHEXT` are the logon registry values ({@link WINDOWS_LOGON_NAMES}), so a
  * directory a shell profile adds to the session `PATH` is not in the base;
@@ -174,7 +174,7 @@ const WINDOWS_SESSION_NAMES: readonly string[] = [
   'PROCESSOR_ARCHITECTURE',
   'PROCESSOR_IDENTIFIER',
   'OS',
-  // The runtimes' own config homes a user may set on win32, kept as the
+  // The brains' own config homes a user may set on win32, kept as the
   // macOS/Linux login-shell snapshot keeps them (#1595).
   'CODEX_HOME',
   'CLAUDE_CONFIG_DIR',
@@ -253,7 +253,7 @@ export function sdkLaneReport(
   lane: 'pi-prepared',
   env: Readonly<Record<string, string>>,
   allow: readonly string[],
-): RuntimeEnvironmentLaneReport {
+): BrainEnvironmentLaneReport {
   const kept = buildAllowlistedEnv({ ambient: env, allow });
   return { lane, narrowedBy: 'sdk', removed: Object.keys(env).filter((name) => !Object.hasOwn(kept, name)).sort() };
 }
@@ -364,32 +364,32 @@ function windowsLogonBase(logon: Extract<WindowsLogonRegistry, { source: 'regist
 
 const LOOPBACK_NO_PROXY = ['127.0.0.1', 'localhost'];
 
-/** Inputs to {@link composeRuntimeEnvironment}. */
-export interface ComposeRuntimeEnvironmentInput {
-  policy: RuntimeEnvironmentPolicy;
+/** Inputs to {@link composeBrainEnvironment}. */
+export interface ComposeBrainEnvironmentInput {
+  policy: BrainEnvironmentPolicy;
   /** Required for `login-shell` off win32. */
   snapshot?: LoginShellSnapshot;
   /** Required for `login-shell` on win32: the source of `PATH` and `PATHEXT`. */
   windowsLogon?: WindowsLogonRegistry;
   /** The live environment (normally `process.env`). Never mutated. */
   live: Readonly<Record<string, string | undefined>>;
-  conflicts?: RuntimeEnvironmentConflictRule;
+  conflicts?: BrainEnvironmentConflictRule;
   platform?: NodeJS.Platform;
 }
 
 /**
- * The synchronous core of {@link buildRuntimeEnvironment}: a fresh
+ * The synchronous core of {@link buildBrainEnvironment}: a fresh
  * environment and its report from the given snapshot and live environment.
  *
  * @internal
  */
-export function composeRuntimeEnvironment(input: ComposeRuntimeEnvironmentInput): RuntimeEnvironment {
+export function composeBrainEnvironment(input: ComposeBrainEnvironmentInput): BrainEnvironment {
   const platform = input.platform ?? process.platform;
   const caseInsensitive = platform === 'win32';
   const { policy, live } = input;
   const denied = new Set<string>();
   let base: Record<string, string>;
-  let baseSource: RuntimeEnvironmentSource;
+  let baseSource: BrainEnvironmentSource;
   let pinned: readonly string[] = [];
   if (policy.base === 'allowlist') {
     const patterns = allowlistPatterns(platform, policy.allow ?? []);
@@ -397,8 +397,8 @@ export function composeRuntimeEnvironment(input: ComposeRuntimeEnvironmentInput)
     baseSource = 'allowlist';
   } else if (platform === 'win32') {
     const logon = input.windowsLogon;
-    if (logon?.source === 'unavailable') throw new RuntimeEnvironmentUnavailableError('logon-registry-unavailable');
-    if (logon?.source !== 'registry') throw new TypeError('a win32 login-shell runtime environment requires the logon registry values');
+    if (logon?.source === 'unavailable') throw new BrainEnvironmentUnavailableError('logon-registry-unavailable');
+    if (logon?.source !== 'registry') throw new TypeError('a win32 login-shell brain environment requires the logon registry values');
     base = {
       ...admitNames(live, (name) => !WINDOWS_LOGON_NAMES.has(name.toUpperCase()) && matchesAny(name, WINDOWS_SESSION_NAMES, caseInsensitive), platform, denied),
       ...windowsLogonBase(logon, live),
@@ -406,8 +406,8 @@ export function composeRuntimeEnvironment(input: ComposeRuntimeEnvironmentInput)
     baseSource = 'windows-session';
   } else {
     const status = input.snapshot?.status;
-    if (status?.source === 'unavailable') throw new RuntimeEnvironmentUnavailableError(status.code);
-    if (status?.source !== 'login-shell' || input.snapshot?.env === undefined) throw new TypeError('a login-shell runtime environment requires a captured snapshot');
+    if (status?.source === 'unavailable') throw new BrainEnvironmentUnavailableError(status.code);
+    if (status?.source !== 'login-shell' || input.snapshot?.env === undefined) throw new TypeError('a login-shell brain environment requires a captured snapshot');
     base = admitNames(input.snapshot.env, () => true, platform, denied);
     pinned = pinLiveHome(base, live);
     baseSource = 'login-shell';
@@ -426,9 +426,9 @@ export function composeRuntimeEnvironment(input: ComposeRuntimeEnvironmentInput)
   }
   Object.assign(env, passed);
   const written = withLoopbackNoProxy(env, caseInsensitive);
-  const sources = new Map<string, RuntimeEnvironmentSource>();
+  const sources = new Map<string, BrainEnvironmentSource>();
   for (const name of Object.keys(env)) sources.set(name, written.includes(name) ? 'sdk' : Object.hasOwn(passed, name) ? 'pass' : pinned.includes(name) ? 'sdk' : baseSource);
-  const removals = new Map<string, RuntimeEnvironmentRemovalRule>();
+  const removals = new Map<string, BrainEnvironmentRemovalRule>();
   for (const name of conflicted) removals.set(name, 'conflict');
   for (const name of denied) removals.set(name, 'deny');
   const byName = (a: { name: string }, b: { name: string }): number => a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
@@ -469,14 +469,14 @@ function withLoopbackNoProxy(env: Record<string, string>, caseInsensitive: boole
  * The environment every child process of a task receives under `policy`, and
  * its report, from this process's login-shell snapshot or, on win32, its
  * logon registry values (each read on first use) and the live `process.env`.
- * Throws {@link RuntimeEnvironmentUnavailableError} when `login-shell` has
+ * Throws {@link BrainEnvironmentUnavailableError} when `login-shell` has
  * nothing to build from.
  */
-export async function buildRuntimeEnvironment(policy: RuntimeEnvironmentPolicy, conflicts?: RuntimeEnvironmentConflictRule): Promise<RuntimeEnvironment> {
+export async function buildBrainEnvironment(policy: BrainEnvironmentPolicy, conflicts?: BrainEnvironmentConflictRule): Promise<BrainEnvironment> {
   const shell = policy.base !== 'allowlist';
   const snapshot = shell && process.platform !== 'win32' ? await loginShellSnapshot() : undefined;
   const windowsLogon = shell && process.platform === 'win32' ? await windowsLogonRegistry() : undefined;
-  return composeRuntimeEnvironment({
+  return composeBrainEnvironment({
     policy,
     live: process.env,
     ...(snapshot === undefined ? {} : { snapshot }),

@@ -29,7 +29,7 @@ import type {
   NativeInteractionHostOptions,
   NativeInteractionReceipt,
   NativeInteractionRequest,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { createControlledClaudeRelay, memoryClaude } from './fixtures/memory-claude';
@@ -260,8 +260,8 @@ describe('Claude native interactions through prepared process transport', () => 
     expect(frames.some(frame => frame.type === 'user')).toBe(false);
   });
 
-  it('marks an exit during the native handshake runtime_exited and a refused handshake unknown (#869)', async () => {
-    await expect(start('init-exit', { onRequest: () => {} })).rejects.toMatchObject({ phase: 'start', failure: { class: 'runtime_exited' } });
+  it('marks an exit during the native handshake brain_exited and a refused handshake unknown (#869)', async () => {
+    await expect(start('init-exit', { onRequest: () => {} })).rejects.toMatchObject({ phase: 'start', failure: { class: 'brain_exited' } });
     await expect(start('init-error', { onRequest: () => {} })).rejects.toMatchObject({ phase: 'start', failure: { class: 'unknown' } });
   });
 

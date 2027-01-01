@@ -61,9 +61,9 @@ async function readTraceFiles(directory) {
 
 async function ensureCanaries(home) {
   const canonicalPaths = canonicalCanaryPaths(home);
-  for (const [runtime, file] of Object.entries(canonicalPaths)) {
+  for (const [brain, file] of Object.entries(canonicalPaths)) {
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    await fs.writeFile(file, `synthetic-${runtime}-canary\n`, { mode: 0o600 });
+    await fs.writeFile(file, `synthetic-${brain}-canary\n`, { mode: 0o600 });
   }
   return canonicalPaths;
 }

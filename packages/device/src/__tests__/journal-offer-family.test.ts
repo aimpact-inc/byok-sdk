@@ -14,7 +14,7 @@ import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { JOURNAL_DB_FILENAME, DEFAULT_JOURNAL_BUSY_TIMEOUT_MS } from '../daemon/journal/sqlite-journal';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -51,7 +51,7 @@ interface OfferCase {
  *   `offer_capability_missing` before any adapter is picked.
  * - prepared names a preparation record on a daemon configured with no
  *   `inputPreparation` section at all. The daemon does not advertise
- *   `agent-input-preparation-v9`, so the advertised-flag check declines it
+ *   `agent-input-preparation-v10`, so the advertised-flag check declines it
  *   `offer_capability_missing` before any adapter is picked.
  * - Each sealed variant (#654) seals only the task output here, so its
  *   instruction stays plaintext; this daemon does not advertise
@@ -127,10 +127,10 @@ async function setup(offerCase: OfferCase) {
     const manager = new AgentHomeManager({ hostStorageRoot });
     const binding = await manager.prepare(agentRef);
     try {
-      await new AgentSessionHandoffStore().record({ agentRef, taskId: 'prior-task', sessionRef: 'resume-session', runtimeId: 'pi', cwd: binding.resolution.canonicalHome, leaseId: 'prior-lease' });
+      await new AgentSessionHandoffStore().record({ agentRef, taskId: 'prior-task', sessionRef: 'resume-session', brainId: 'pi', cwd: binding.resolution.canonicalHome, leaseId: 'prior-lease' });
     } finally { await binding.lease.release(); }
   }
-  const adapter = new StubRuntimeAdapter('pi');
+  const adapter = new StubBrainAdapter('pi');
   daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
   const device = await daemon.pair('pair-code');
   await daemon.start();
@@ -174,7 +174,7 @@ describe('issue #147 protocol offer family through real hosted SQLite journal', 
     expect(rows(storeDir, 'SELECT task_id, terminal_type FROM journal_terminal')).toEqual([{ task_id: 'task-147', terminal_type: 'complete' }]);
     await daemon!.stop(); daemon = undefined;
     await fs.copyFile(snapshot, path.join(storeDir, JOURNAL_DB_FILENAME));
-    const restartedAdapter = new StubRuntimeAdapter('pi');
+    const restartedAdapter = new StubBrainAdapter('pi');
     // Startup queues the recovered terminal before the connection opens, so its
     // POST can be accepted (and confirmed locally) before start() returns. Hold
     // that acceptance so the read below sees the row strictly before confirmation.

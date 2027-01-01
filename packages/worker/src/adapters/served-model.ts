@@ -1,1 +1,1 @@
-export { servedModelName } from '@byok-sdk/runtime/internal';
+export { servedModelName } from '@byok-sdk/brain/internal';

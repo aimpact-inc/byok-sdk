@@ -8,15 +8,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type BotId, type ThreadId, type TurnId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { type Block, type Mode, type Thread, nextTurn, toTitle } from '@byok-sdk/bot-collaboration/rules';
-import { createDaemonRuntimeAccess } from '@byok-sdk/cli';
+import { createDaemonBrainAccess } from '@byok-sdk/cli';
 import { App, Runs, createWebCrypto } from '@byok-sdk/host';
 import type { Action, Call } from '@byok-sdk/host/extensions';
 import type { EmbeddedHost } from '@byok-sdk/host/node';
 import { hash, installationId } from '@byok-sdk/kernel';
 import type { Clock, DeviceDirectory, RunStore } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
-import { type Descriptor, type Runtime, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
+import { type Descriptor, type Brain, freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import { stubBrainDescriptor } from '@byok-sdk/brain/testing';
 import {
   type AgentHomeProjectionPayload, type Envelope, type MessageType, type TaskDeclineCode, type TaskOfferPayload,
   type TerminalInferenceUsage, createEnvelope,
@@ -37,38 +37,38 @@ const TOKEN_SECONDS = 1_000 * 86_400;
 
 const CAPABILITIES = [
   'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'agent-home-readers', 'agent-memory-selection',
-  'agent-home-projection', 'agent-message-egress', 'input-images', 'skill-selection', 'toolset-selection', 'runtime-accounts', 'effort-target-selection',
+  'agent-home-projection', 'agent-message-egress', 'input-images', 'skill-selection', 'toolset-selection', 'brain-accounts', 'effort-target-selection',
 ];
 
-/** A runtime that has every ability of a real one. `agy` never asks, so it needs the permission to run without asking. */
-const runtime = (id: string, more: Partial<Descriptor> = {}): Pick<Runtime, 'descriptor'> => {
+/** A brain that has every ability of a real one. `agy` never asks, so it needs the permission to run without asking. */
+const brain = (id: string, more: Partial<Descriptor> = {}): Pick<Brain, 'descriptor'> => {
   const desc: Descriptor = Object.freeze({
     id,
-    steer: Boolean(stubRuntimeDescriptor.capabilities.steer),
-    resume: Boolean(stubRuntimeDescriptor.capabilities.resume),
-    mcpServers: Boolean(stubRuntimeDescriptor.capabilities.mcpToolsets),
-    toolGate: Boolean(stubRuntimeDescriptor.capabilities.approvalInteractive),
+    steer: Boolean(stubBrainDescriptor.capabilities.steer),
+    resume: Boolean(stubBrainDescriptor.capabilities.resume),
+    mcpServers: Boolean(stubBrainDescriptor.capabilities.mcpToolsets),
+    toolGate: Boolean(stubBrainDescriptor.capabilities.approvalInteractive),
     providerKey: false,
     effort: true,
     instructions: true,
-    fileScope: Boolean(stubRuntimeDescriptor.readerResourceFolders),
+    fileScope: Boolean(stubBrainDescriptor.readerResourceFolders),
     readOnly: true,
     provider: false,
     usagePerRequest: false,
     subscription: true,
-    images: Boolean(stubRuntimeDescriptor.capabilities.images),
+    images: Boolean(stubBrainDescriptor.capabilities.images),
     skills: true,
     search: false,
-    prepareInput: Boolean(stubRuntimeDescriptor.capabilities.preparedLane),
+    prepareInput: Boolean(stubBrainDescriptor.capabilities.preparedLane),
     onlyWithoutAsking: false,
     ...more,
   });
   return { descriptor: () => desc };
 };
-const RUNTIMES = [
-  runtime('claude', { accounts: { configDirEnv: 'CLAUDE_CONFIG_DIR' } }),
-  runtime('codex'),
-  runtime('agy', { onlyWithoutAsking: true, readOnly: false }),
+const BRAINS = [
+  brain('claude', { accounts: { configDirEnv: 'CLAUDE_CONFIG_DIR' } }),
+  brain('codex'),
+  brain('agy', { onlyWithoutAsking: true, readOnly: false }),
 ];
 
 /** A clock that stands still until the test moves it. */
@@ -86,17 +86,17 @@ class StageClock implements Clock {
 
 /** What the computer and its owner say now. A test changes it, and then calls `stage.bots.roster.changed('all')` like the app. */
 export interface StageSettings {
-  /** Runtimes that are not installed. */
+  /** Brains that are not installed. */
   missing: readonly string[];
   /** The accounts of Claude beside its own login. */
   accounts: readonly string[];
-  usage: (runtime: string, account: string | null) => object;
+  usage: (brain: string, account: string | null) => object;
   runsWithoutAsking: boolean;
   /** Tools and skills that the owner has switched off. */
   off: readonly string[];
   toolsVersion: string;
   nightModels: readonly string[];
-  models: readonly Pick<Runtime, 'descriptor'>[];
+  models: readonly Pick<Brain, 'descriptor'>[];
   offersNext: boolean;
 }
 
@@ -132,7 +132,7 @@ const about = <T extends MessageType>(type: T, attempt: string, payload: object)
 export class BotsStage {
   readonly clock = new StageClock();
   readonly settings: StageSettings = {
-    missing: [], accounts: [], usage: () => ({ kind: 'unsupported' }), runsWithoutAsking: false, off: [], toolsVersion: '1', nightModels: [], models: RUNTIMES,
+    missing: [], accounts: [], usage: () => ({ kind: 'unsupported' }), runsWithoutAsking: false, off: [], toolsVersion: '1', nightModels: [], models: BRAINS,
     offersNext: false,
   };
   /** What the running attempts say, by their id. */
@@ -173,11 +173,11 @@ export class BotsStage {
     return stage;
   }
 
-  /** The device tells the Host which runtimes take work. */
+  /** The device tells the Host which brains take work. */
   greets(without: readonly string[] = []): Promise<void> {
     return this.#tells(createEnvelope('conn.hello', {
-      protocolVersions: [9], capabilities: CAPABILITIES, deviceId: this.device, productId: PRODUCT,
-      harnesses: RUNTIMES.map(r => r.descriptor()).filter(({ id }) => !without.includes(id)).map(({ id, subscription, provider, accounts }) => ({
+      protocolVersions: [10], capabilities: CAPABILITIES, deviceId: this.device, productId: PRODUCT,
+      harnesses: BRAINS.map(r => r.descriptor()).filter(({ id }) => !without.includes(id)).map(({ id, subscription, provider, accounts }) => ({
         id,
         capabilities: {
           selectionModes: [
@@ -384,7 +384,7 @@ export class BotsStage {
   }
 
   #usage(tokens: number): TerminalInferenceUsage {
-    return { runtime: 'claude', promptTokens: tokens, completionTokens: 0, durationMs: 9, clientVersion: '1', reportedAt: this.clock.now().toISOString() };
+    return { brain: 'claude', promptTokens: tokens, completionTokens: 0, durationMs: 9, clientVersion: '1', reportedAt: this.clock.now().toISOString() };
   }
 
   #introduced({ offer: { agentRef } }: Offered) {
@@ -463,20 +463,20 @@ export class BotsStage {
     const status = () => ({
       deviceId: this.device,
       runWithoutAsking: settings.runsWithoutAsking,
-      runtimes: RUNTIMES.map(r => ({ id: r.descriptor().id, present: !settings.missing.includes(r.descriptor().id), outcome: settings.missing.includes(r.descriptor().id) ? 'not_found' : 'available' })),
+      brains: BRAINS.map(r => ({ id: r.descriptor().id, present: !settings.missing.includes(r.descriptor().id), outcome: settings.missing.includes(r.descriptor().id) ? 'not_found' : 'available' })),
     });
     const stage = this;
     const daemon = {
       get installation() { return stage.#device?.id; },
-      get runtimes() { return { consent: settings.runsWithoutAsking ? 'everybody' : 'nobody' }; },
+      get brains() { return { consent: settings.runsWithoutAsking ? 'everybody' : 'nobody' }; },
       status,
       accounts: {
         list: (id: string) => (id === 'claude' ? settings.accounts : []).map(account => ({ id: account, paused: false })),
         usage: async (id: string, account: string | null) => settings.usage(id, account),
       },
-    } as unknown as Parameters<typeof createDaemonRuntimeAccess>[0];
+    } as unknown as Parameters<typeof createDaemonBrainAccess>[0];
     const bots = this.bots = prepareBots({
-      tenant: TENANT, store, device: () => this.device, deviceLimit: 16, runtime: createDaemonRuntimeAccess(daemon, RUNTIMES as unknown as readonly Runtime[]),
+      tenant: TENANT, store, device: () => this.device, deviceLimit: 16, brain: createDaemonBrainAccess(daemon, BRAINS as unknown as readonly Brain[]),
       adapters: [], catalog: () => modelCatalog({ claude: { label: 'Claude' } }, settings.models, []),
       tools: {
         givenTo: () => [], isToolsetOff: id => settings.off.includes(id), isSkillOff: id => settings.off.includes(id), versionOf: () => settings.toolsVersion,

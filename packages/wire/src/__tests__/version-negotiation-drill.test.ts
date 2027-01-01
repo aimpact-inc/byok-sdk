@@ -58,7 +58,7 @@ import { ConnHelloPayloadSchema, HarnessInfoSchema } from '../messages-conn';
  *      failure, not a hang. The SCHEMA half (this file): `conn.hello`
  *      accepts a multi-entry `protocolVersions` array either way (the
  *      schema itself never referees which entries "count" — that's a
- *      semantic decision, not a shape constraint). Runtime transport
+ *      semantic decision, not a shape constraint). Brain transport
  *      admission is outside this schema-only drill; after WP3B Step 4b the
  *      daemon has no socket handshake and sends its connection snapshot over
  *      the authenticated long-poll message path.
@@ -88,7 +88,7 @@ describe('M4 Phase 4 version-negotiation drill', () => {
       expect('futureArtifactMeta' in result.data).toBe(false);
     });
 
-    it('an unknown field on a per-runtime HarnessInfo.capabilities entry (conn.hello.harnesses[], simulating a future daemon reporting to today\'s server) is silently stripped', () => {
+    it('an unknown field on a per-brain HarnessInfo.capabilities entry (conn.hello.harnesses[], simulating a future daemon reporting to today\'s server) is silently stripped', () => {
       const result = HarnessInfoSchema.safeParse({
         id: 'claude',
         version: '2.2.0',

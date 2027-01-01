@@ -1,6 +1,6 @@
 export {
-  SUGGESTED_VERSIONS_URL as SUGGESTED_RUNTIME_VERSIONS_URL,
-  suggestedVersions as suggestedRuntimeVersions,
-  parseSuggestedVersions as parseSuggestedRuntimeVersions,
+  SUGGESTED_VERSIONS_URL as SUGGESTED_BRAIN_VERSIONS_URL,
+  suggestedVersions as suggestedBrainVersions,
+  parseSuggestedVersions as parseSuggestedBrainVersions,
   checkSuggestedVersion,
 } from '@botiverse/oar/suggested-versions';

@@ -11,7 +11,7 @@ import type { Action, Call } from '@byok-sdk/host/extensions';
 import { installationId } from '@byok-sdk/kernel';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
-import { DesktopResultRuntime } from '../test/result-runtime.test-support.ts';
+import { DesktopResultBrain } from '../test/result-runtime.test-support.ts';
 import { type PersonalHost, type PersonalHostOptions, PersonalHostPairingError, openPersonalHost, personalHostPaths } from './personal-host.ts';
 
 const OWNER = personId('owner');
@@ -41,18 +41,18 @@ async function newRoot(): Promise<string> {
   return root;
 }
 
-/** One start of the Host on a root, with a runtime that starts no agent and answers what the test says. */
+/** One start of the Host on a root, with a brain that starts no agent and answers what the test says. */
 class Started {
   #messages = 0;
 
-  private constructor(readonly own: PersonalHost, readonly errors: readonly unknown[], private readonly adapter: DesktopResultRuntime) {}
+  private constructor(readonly own: PersonalHost, readonly errors: readonly unknown[], private readonly adapter: DesktopResultBrain) {}
 
   static async open(storageRoot: string, options: Partial<PersonalHostOptions> = {}): Promise<Started> {
-    const adapter = new DesktopResultRuntime();
+    const adapter = new DesktopResultBrain();
     const errors: unknown[] = [];
     const own = await openPersonalHost({
-      productId: 'personal-host-test', productName: 'Personal Host', releaseVersion: '0.0.0-test', storageRoot, runtimes: [adapter],
-      agentEgress: { policy }, daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } }, host: { longPollHoldMs: 100 },
+      productId: 'personal-host-test', productName: 'Personal Host', releaseVersion: '0.0.0-test', storageRoot, brains: [adapter],
+      agentEgress: { policy }, daemonBrain: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } }, host: { longPollHoldMs: 100 },
       owner: OWNER, keepMs: 7n * 86_400_000n, onError: error => { errors.push(error); },
       product: device => ({
         place: async () => ({ kind: 'at', place: placeOn(device().deviceId, options.actions?.length ? [SEND] : []) }),
@@ -113,7 +113,7 @@ const now = (): bigint => BigInt(Date.now());
 
 function placeOn(deviceId: string, actions: readonly string[]): Place {
   return {
-    device: installationId(deviceId), deviceLimit: 4, provider: 'stub', runtime: 'pi', account: { kind: 'default' }, canResume: true,
+    device: installationId(deviceId), deviceLimit: 4, provider: 'stub', brain: 'pi', account: { kind: 'default' }, canResume: true,
     target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, toolsets: null, skills: null, toolsVersion: '1',
     actions, egress: policy, limits: DEFAULT_LIMITS, waitMs: 60_000, basis: [],
   };

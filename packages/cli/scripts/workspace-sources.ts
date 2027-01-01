@@ -8,7 +8,7 @@ const packages = fileURLToPath(new URL('../../', import.meta.url));
 /**
  * Bundles the sources of the SDK packages, so an entry keeps only the modules that it uses. The built root of a package
  * is one file, and its schemas hold zod and the MCP client in every bundle that imports one name from it.
- * A lazy SDK import stays external: only the Pi kinds load the Pi runtime host.
+ * A lazy SDK import stays external: only the Pi kinds load the Pi brain host.
  */
 export function workspaceSources(): NonNullable<Options['esbuildPlugins']>[number] {
   return {

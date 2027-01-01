@@ -35,12 +35,12 @@ export function deriveTasksFromRecords(records: readonly DaemonRecord[]): Derive
         if (event.terminal && event.taskId !== undefined) upsert(event.taskId, event.ts, { state: event.taskState, delivery: 'rejected' });
         break;
       case 'offered':
-        upsert(event.taskId, event.ts, { state: 'Offered', runtime: event.runtime });
+        upsert(event.taskId, event.ts, { state: 'Offered', brain: event.brain });
         break;
       case 'claimed':
         upsert(event.taskId, event.ts, {
           state: 'Claimed',
-          ...(event.claimedRuntime !== undefined ? { claimedRuntime: event.claimedRuntime } : {}),
+          ...(event.claimedBrain !== undefined ? { claimedBrain: event.claimedBrain } : {}),
         });
         break;
       case 'started':

@@ -1,4 +1,4 @@
-import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import type { BrainVersionPolicy } from '@byok-sdk/brain';
 
 /**
  * Minimum Antigravity CLI version accepted by default (#2772). Any CLI >= this
@@ -7,8 +7,8 @@ import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
 export const MINIMUM_AGY_VERSION = '1.6.1';
 
 /** The adapter's default policy (#2772). */
-export const AGY_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
+export const AGY_VERSION_POLICY: BrainVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_AGY_VERSION,
 });
 
-export { agyVersionToken } from '@byok-sdk/runtime/internal';
+export { agyVersionToken } from '@byok-sdk/brain/internal';

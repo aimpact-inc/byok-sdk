@@ -23,7 +23,7 @@ import {
   piSupportedThinkingLevels,
   providerAuthModesForAdapter,
   providerProfileRouteIssues,
-} from '@byok-sdk/runtime/provider-profile';
+} from '@byok-sdk/brain/provider-profile';
 import { PI_DEFAULT_THINKING_LEVEL } from './pi-runtime-defaults.generated.ts';
 import {
   MODEL_PROVIDER_VENDOR_IDS,
@@ -754,8 +754,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export { MODEL_PROVIDER_VENDORS, MODEL_PROVIDER_VENDOR_IDS } from './provider-catalog.ts';
 export type { ModelProviderVendor, ModelProviderVendorId } from './provider-catalog.ts';
-export { PI_THINKING_LEVELS, piSupportedThinkingLevels } from '@byok-sdk/runtime/provider-profile';
-export type { PiModelApi, PiModelConfig, PiThinkingLevel } from '@byok-sdk/runtime/provider-profile';
+export { PI_THINKING_LEVELS, piSupportedThinkingLevels } from '@byok-sdk/brain/provider-profile';
+export type { PiModelApi, PiModelConfig, PiThinkingLevel } from '@byok-sdk/brain/provider-profile';
 export { PI_DEFAULT_THINKING_LEVEL };
 export type { PiCatalogModelInput, PiModelCatalogTable } from './pi-model-catalog.ts';
 export type {
@@ -763,4 +763,4 @@ export type {
   ModelProviderKind,
   ProviderAuthMode,
   ProviderModelCapability,
-} from '@byok-sdk/runtime/provider-profile';
+} from '@byok-sdk/brain/provider-profile';

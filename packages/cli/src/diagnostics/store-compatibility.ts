@@ -7,8 +7,8 @@ import { JournalCorruptError, JournalUnavailableError } from '@byok-sdk/device/i
 import { SqliteLocalTaskJournal } from '@byok-sdk/device';
 import { JOURNAL_DB_FILENAME } from '@byok-sdk/device/internal';
 import { loadSqliteModule, sqliteFileProbe } from '@byok-sdk/store/sqlite';
-import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime/internal';
-import { isReplicaWriterLock } from '@byok-sdk/runtime/internal';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/brain/internal';
+import { isReplicaWriterLock } from '@byok-sdk/brain/internal';
 import { durableReplicaFiles } from '@byok-sdk/worker/internal';
 import { checkExistingDurableReplica } from '@byok-sdk/worker/internal';
 

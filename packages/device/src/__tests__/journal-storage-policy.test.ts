@@ -1,6 +1,6 @@
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { DaemonConfigInvalidError } from '../daemon-config-invalid-error';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { describe, expect, it } from 'vitest';
 import { LocalStorageConfigError, resolveStorageConfig, resolveStorageBudget, DEFAULT_RETENTION_TTL_MS } from '../daemon/retention/config';
 import { computePressureState, StoragePressure, LocalStorageEmergencyError } from '../daemon/retention/pressure';
@@ -10,12 +10,12 @@ import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execut
 
 const BASE = { maxStoreBytes: 1_000_000, minFreeBytes: 100_000, ackCriticalReserveBytes: 10_000 };
 describe('storage configuration and protected authority', () => {
-  it('defaults to 15-minute maintenance, 24-hour runtime residue and 30-day journal receipts', () => {
+  it('defaults to 15-minute maintenance, 24-hour brain residue and 30-day journal receipts', () => {
     const resolved = resolveStorageConfig(testScratchRoot(), { scratchRoot: testScratchRoot() });
     expect(resolved.sweepIntervalMs).toBe(900_000);
     expect(resolved.ttlMs).toEqual(DEFAULT_RETENTION_TTL_MS);
     expect(resolved.ttlMs['confirmed-journal']).toBe(30 * 86_400_000);
-    expect(resolved.ttlMs['exec-runtime']).toBe(86_400_000);
+    expect(resolved.ttlMs['exec-brain']).toBe(86_400_000);
     expect(resolveStorageBudget(BASE)).toMatchObject({ softBudgetRatio: 0.8, hardBudgetRatio: 0.9, softMinFreeBytes: 200_000 });
   });
   it('rejects invalid watermarks and budgets without clamping', () => {
@@ -33,9 +33,9 @@ describe('storage configuration and protected authority', () => {
   });
   it('rejects removed configuration and old journal ports instead of silently disabling retention', () => {
     const config = { localAgentRelease: { version: '0.0.0-test' }, productName:'Retention',productId:'retention-policy',serverUrl:'http://127.0.0.1:1',storeDir:testScratchRoot(),storage:{scratchRoot:testScratchRoot()} };
-    expect(() => createTestDaemonWithAdapters({ ...config, hostedJournal: { mode:'sqlite',storagePolicy:BASE } } as never,[new StubRuntimeAdapter()])).toThrow(DaemonConfigInvalidError);
-    expect(() => createTestDaemonWithAdapters(config,[new StubRuntimeAdapter()],{hostedJournal:{pressureEngine:{}}} as never)).toThrow(new TypeError('overrides.hostedJournal is not a DaemonOverrides field'));
-    expect(() => createTestDaemonWithAdapters(config,[new StubRuntimeAdapter()],{journal:{} as never})).toThrow(/confirmed-retention ports/);
+    expect(() => createTestDaemonWithAdapters({ ...config, hostedJournal: { mode:'sqlite',storagePolicy:BASE } } as never,[new StubBrainAdapter()])).toThrow(DaemonConfigInvalidError);
+    expect(() => createTestDaemonWithAdapters(config,[new StubBrainAdapter()],{hostedJournal:{pressureEngine:{}}} as never)).toThrow(new TypeError('overrides.hostedJournal is not a DaemonOverrides field'));
+    expect(() => createTestDaemonWithAdapters(config,[new StubBrainAdapter()],{journal:{} as never})).toThrow(/confirmed-retention ports/);
   });
   it('has no type-level deletion spelling for protected classes', () => {
     const protectedId: ProtectedClassId = 'quarantine';

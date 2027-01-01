@@ -13,7 +13,7 @@ const { openEmbeddedHost } = await load('host', 'node.js');
 const { openDevice } = await load('device');
 const { clearDeviceEnrollment } = await load('device', 'internal.js');
 const { InMemoryKeyStore } = await load('platform');
-const { buildRuntimes, resolvePiByokLauncher } = await load('worker', 'internal.js');
+const { buildBrains, resolvePiByokLauncher } = await load('worker', 'internal.js');
 const codexAdapter = await load('worker', 'adapters/codex/codex-adapter.js');
 const root = realpathSync(mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-pm-')));
 const fakeCodex = path.join(root, process.platform === 'win32' ? 'codex-probe.exe' : 'codex-probe');
@@ -61,7 +61,7 @@ try {
     const config = { productId: `packed-${entry}-${randomUUID()}`, productName: 'Packed MCP', deviceName: 'ci-smoke', serverUrl, storeDir,
       ...(keychain === undefined ? {} : { deviceCredentials: { macosKeychainPath: keychain.path } }),
       agentHome: { hostStorageRoot: path.join(storeDir, 'homes') }, agentEgress: { policy },
-      runtimeAllowlist: ['codex'], serviceEnrollment: { enabled: true },
+      brainAllowlist: ['codex'], serviceEnrollment: { enabled: true },
       mcpToolsets: { probe: { mcpServers: { echo: { command: process.execPath,
         args: [fileURLToPath(new URL('../../device/src/__tests__/fixtures/toolset-echo-mcp.mjs', import.meta.url)), audit], approveTools: ['echo'] } } } } };
     host = await openEmbeddedHost({ productId: config.productId, path: path.join(root, `${entry}-host.sqlite`), keepMs: 7n * 86_400_000n });
@@ -76,16 +76,16 @@ try {
         await wait(() => { if (processChild.exitCode !== null) throw new Error(output); return output.includes('"kind":"daemon-started"'); }, 'packed CLI start');
         await runCli(['pair', pairing.code, '--server', serverUrl, '--config', configFile], env);
       } else {
-        const runtimeConfig = { ...config, localAgentRelease: { version: '0.0.0-test' } };
-        const runtimes = entry === 'root'
-          ? buildRuntimes(runtimeConfig, resolvePiByokLauncher(runtimeConfig))
+        const brainConfig = { ...config, localAgentRelease: { version: '0.0.0-test' } };
+        const brains = entry === 'root'
+          ? buildBrains(brainConfig, resolvePiByokLauncher(brainConfig))
           : [new codexAdapter.CodexAdapter()];
         daemon = await openDevice({
           rootPath: storeDir,
           settings: { serverUrl: config.serverUrl, productId: config.productId, deviceName: config.deviceName },
-          runtimes: runtimes.map((runtime) => ({ runtime })),
+          brains: brains.map((brain) => ({ brain })),
           providerSecrets: new InMemoryKeyStore(),
-          engine: runtimeConfig,
+          engine: brainConfig,
         });
         await daemon.pair(pairing.code); await daemon.start();
       }

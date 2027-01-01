@@ -20,7 +20,7 @@ import type { TaskRunnerContext } from './context.js';
 import {
   AGENT_TERMINAL_EVIDENCE_RETRY_DELAY_MS,
   errorMessage,
-  isKnownRuntimeId,
+  isKnownBrainId,
   taskMessageSendAttempted,
   terminalUsageNumber,
   type ActiveTask,
@@ -28,8 +28,8 @@ import {
 
 export function terminalInferenceUsagePayload(ctx: TaskRunnerContext, active: ActiveTask): { usage?: TerminalInferenceUsage } {
   const release = ctx.deps.localAgentRelease;
-  const runtimeId = active.adapter.descriptor.id;
-  if (!isKnownRuntimeId(runtimeId)) return {};
+  const brainId = active.adapter.descriptor.id;
+  if (!isKnownBrainId(brainId)) return {};
   const { usageSteps: steps, stepsTruncated } = active;
   if (release === undefined || steps === undefined) return {};
   const { model, inputTokens: promptTokens, outputTokens: completionTokens, cachedInputTokens, reasoningTokens } = active.lastUsage ?? {};
@@ -39,7 +39,7 @@ export function terminalInferenceUsagePayload(ctx: TaskRunnerContext, active: Ac
 
   return {
     usage: {
-      runtime: runtimeId,
+      brain: brainId,
       clientVersion: release.version,
       reportedAt: new Date(nowMs).toISOString(),
       ...(promptTokens === undefined ? {} : { promptTokens }),
@@ -107,7 +107,7 @@ export async function persistAgentTerminalEvidence(
       {
         agentRef,
         sessionRef: handoff.sessionRef,
-        runtimeId: handoff.runtimeId,
+        brainId: handoff.brainId,
         home: handoff.home,
         cwd: handoff.cwd,
         ...(handoff.homeAccess === undefined ? {} : { homeAccess: handoff.homeAccess }),
@@ -173,7 +173,7 @@ export async function retryAgentTerminalEvidence(
 export function reportAgentTerminalEvidenceFailure(ctx: TaskRunnerContext, input: {
   taskId: string;
   agentRef: AgentRef;
-  runtimeId: string;
+  brainId: string;
   cwd: string;
   cause: AgentTerminalCause;
   reason?: string;
@@ -187,7 +187,7 @@ export function reportAgentTerminalEvidenceFailure(ctx: TaskRunnerContext, input
   ctx.deps.onAgentTerminalEvidenceFailure?.({
     taskId: input.taskId,
     agentRef: input.agentRef,
-    runtimeId: input.runtimeId,
+    brainId: input.brainId,
     cwd: input.cwd,
     cause: input.cause,
     ...(input.reason === undefined ? {} : { reason: input.reason }),

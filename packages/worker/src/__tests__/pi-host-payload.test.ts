@@ -25,7 +25,7 @@ const CLIENT_DIST = fileURLToPath(new URL('../../dist/index.js', import.meta.url
 const CLI_DIST = fileURLToPath(new URL('../../../cli/dist/index.js', import.meta.url));
 const WORKER_PI_DIST = fileURLToPath(new URL('../../dist/adapters/pi/pi-adapter.js', import.meta.url));
 const PLATFORM_DIST = fileURLToPath(new URL('../../../platform/dist/index.js', import.meta.url));
-const RUNTIME_DIST = fileURLToPath(new URL('../../../runtime/dist/index.js', import.meta.url));
+const BRAIN_DIST = fileURLToPath(new URL('../../../brain/dist/index.js', import.meta.url));
 type ClientDist = typeof import('../index');
 const loadClient = async (): Promise<ClientDist> => await import(CLIENT_DIST) as ClientDist;
 const PI_SPECIFIER = '@earendil-works/pi-coding-agent';
@@ -56,17 +56,17 @@ async function tempRoot(prefix: string): Promise<string> {
   return root;
 }
 
-describe('copyPiRuntimeAssets', () => {
+describe('copyPiBrainAssets', () => {
   // A full asset-root copy writes every jiti seed template too; on Windows each is a scanned file write.
   it.each(['interpreter+bundle', 'compiled-executable'] as const)('writes the %s asset root that the Pi host verifies', { timeout: 60_000 }, async (form) => {
     const sdk = await loadClient();
     const outDir = path.join(await tempRoot('byok-pi-assets-'), 'pi');
-    const files = await sdk.copyPiRuntimeAssets({ outDir, form });
+    const files = await sdk.copyPiBrainAssets({ outDir, form });
     const subagentFiles = files.filter(file => /^pi-subagent(s|-extensions)\//u.test(file));
     const seedFiles = files.filter(file => file.startsWith('sdk-derived/pi-jiti-seed/'));
     expect(files.filter(file => !subagentFiles.includes(file) && !seedFiles.includes(file))).toEqual(expectedInventory(form));
     expect(seedFiles.filter(file => file.endsWith('/manifest.json'))).toHaveLength(1);
-    // The client's pi-subagents with its runtime dependencies, and the SDK child extensions.
+    // The client's pi-subagents with its brain dependencies, and the SDK child extensions.
     const subagents = JSON.parse(await fs.readFile(path.join(outDir, 'pi-subagents/package.json'), 'utf8'));
     expect([subagents.name, subagents.version]).toEqual(['pi-subagents', '0.88.1']);
     for (const dependency of [...Object.keys(subagents.dependencies), 'jsbi']) expect(subagentFiles).toContain(`pi-subagents/node_modules/${dependency}/package.json`);
@@ -81,7 +81,7 @@ describe('copyPiRuntimeAssets', () => {
   it('pins the published 0.88.1 bootstrap paths and both runner argv shapes', { timeout: 60_000 }, async () => {
     const sdk = await loadClient();
     const root = path.join(await tempRoot('byok-pi-runner-pin-'), 'pi');
-    await sdk.copyPiRuntimeAssets({ outDir: root, form: 'interpreter+bundle' });
+    await sdk.copyPiBrainAssets({ outDir: root, form: 'interpreter+bundle' });
     const pkg = path.join(root, 'pi-subagents');
     expect(JSON.parse(await fs.readFile(path.join(pkg, 'package.json'), 'utf8')).version).toBe('0.88.1');
     for (const file of ['src/runs/background/subagent-runner-bootstrap.js', 'src/runs/background/binary-bootstrap.js',
@@ -102,7 +102,7 @@ describe('copyPiRuntimeAssets', () => {
     const sdk = await loadClient();
     const outDir = await tempRoot('byok-pi-assets-stale-');
     await fs.writeFile(path.join(outDir, 'stale.json'), '{}');
-    await expect(sdk.copyPiRuntimeAssets({ outDir, form: 'interpreter+bundle' })).rejects.toThrow(/is not empty/);
+    await expect(sdk.copyPiBrainAssets({ outDir, form: 'interpreter+bundle' })).rejects.toThrow(/is not empty/);
     expect(await fs.readdir(outDir)).toEqual(['stale.json']);
   });
 });
@@ -172,24 +172,24 @@ describe('Pi jiti seed (#1927)', () => {
       diskGraph(pkg: string, entry: string, peers: Set<string>, factory: typeof createJiti): { file: string; async: boolean }[];
     };
     const options = { fsCache: false, moduleCache: false };
-    const base = createJiti(path.join(root, 'entry.js'), options), runtimeKeys: string[] = [];
+    const base = createJiti(path.join(root, 'entry.js'), options), brainKeys: string[] = [];
     const key = (file: string, async: boolean): string => `${path.relative(root, file).split(path.sep).join('/')}:${async}`;
     const splitEntry = (file: string): boolean => /[\\/](import|require|dynamic)\.js$/u.test(file);
     const jiti = createJiti(path.join(root, 'entry.js'), { ...options, transform(input: TransformInput) {
-      if (splitEntry(input.filename)) runtimeKeys.push(key(input.filename, input.async));
+      if (splitEntry(input.filename)) brainKeys.push(key(input.filename, input.async));
       return base.options.transform(input);
     } });
     const parent = await jiti.import('./entry.js') as { dynamic(): Promise<unknown> };
     await parent.dynamic();
     expect(diskGraph(root, 'entry.js', new Set(), createJiti).filter(input => splitEntry(input.file))
-      .map(input => key(input.file, input.async)).sort()).toEqual(runtimeKeys.sort());
+      .map(input => key(input.file, input.async)).sort()).toEqual(brainKeys.sort());
   });
 
   it('materializes, under a path with spaces and non-ASCII characters, exactly the cache files cold jiti writes there', { timeout: 300_000 }, async () => {
     const sdk = await loadClient();
     const root = path.join(await tempRoot('byok-pi-seed-'), 'install dir 安装');
     const assets = path.join(root, 'pi');
-    await sdk.copyPiRuntimeAssets({ outDir: assets, form: 'compiled-executable' });
+    await sdk.copyPiBrainAssets({ outDir: assets, form: 'compiled-executable' });
     const peers = path.join(root, 'peer probe 探针');
     await writeHostPeers(assets, peers);
     const hostSdk = path.join(root, 'host SDK'); await writeHostSdk(hostSdk);
@@ -219,7 +219,7 @@ describe('Pi jiti seed (#1927)', () => {
     const sdk = await loadClient();
     const root = await tempRoot('byok-pi-seed-isolation-');
     const assets = path.join(root, 'pi');
-    await sdk.copyPiRuntimeAssets({ outDir: assets, form: 'interpreter+bundle' });
+    await sdk.copyPiBrainAssets({ outDir: assets, form: 'interpreter+bundle' });
     const pkg = path.join(assets, 'pi-subagents');
     const hostSdk = path.join(root, 'host-sdk'); await writeHostSdk(hostSdk);
     const run = (name: string): string => {
@@ -250,7 +250,7 @@ describe('Pi jiti seed (#1927)', () => {
     const sdk = await loadClient();
     const root = await tempRoot('byok-pi-seed-shared-');
     const assets = path.join(root, 'pi');
-    await sdk.copyPiRuntimeAssets({ outDir: assets, form: 'interpreter+bundle' });
+    await sdk.copyPiBrainAssets({ outDir: assets, form: 'interpreter+bundle' });
     const tmp = path.join(root, 'tmp'); await fs.mkdir(tmp);
     // jiti prefers `node_modules/.cache/jiti` beside the loader over TMPDIR.
     const product = path.join(root, 'product'); await fs.mkdir(path.join(product, 'node_modules'), { recursive: true });
@@ -302,7 +302,7 @@ process.stdout.write(JSON.stringify({ seed, jiti }));`;
   it('refuses a v1 manifest before writing any cache files', { timeout: 120_000 }, async () => {
     const sdk = await loadClient();
     const root = await tempRoot('byok-pi-seed-version-'), assets = path.join(root, 'pi'), tmp = path.join(root, 'tmp');
-    await sdk.copyPiRuntimeAssets({ outDir: assets, form: 'interpreter+bundle' });
+    await sdk.copyPiBrainAssets({ outDir: assets, form: 'interpreter+bundle' });
     const { dir } = await readSeedManifest(assets);
     const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8')) as { version: number };
     manifest.version = 1;
@@ -317,7 +317,7 @@ process.stdout.write(JSON.stringify({ seed, jiti }));`;
   it('release gate: zero transforms with the copied seed, a transform for every lookup when it is changed or missing', { timeout: 300_000 }, async () => {
     const sdk = await loadClient();
     const assets = path.join(await tempRoot('byok-pi-seed-gate-'), 'pi');
-    await sdk.copyPiRuntimeAssets({ outDir: assets, form: 'compiled-executable' });
+    await sdk.copyPiBrainAssets({ outDir: assets, form: 'compiled-executable' });
     const gate = async (): Promise<string> => (await execFileAsync(process.execPath, [SEED_GATE, '--gate', assets])).stdout;
     expect(JSON.parse(await gate())).toMatchObject({ transforms: 0 });
     const { dir, manifest } = await readSeedManifest(assets);
@@ -348,8 +348,8 @@ import util from 'node:util';
 import * as cliSdk from ${JSON.stringify(CLI_DIST)};
 import * as workerPi from ${JSON.stringify(WORKER_PI_DIST)};
 import * as platformSdk from ${JSON.stringify(PLATFORM_DIST)};
-import * as runtimeSdk from ${JSON.stringify(RUNTIME_DIST)};
-const sdk = { ...cliSdk, ...workerPi, ...platformSdk, ...runtimeSdk };
+import * as brainSdk from ${JSON.stringify(BRAIN_DIST)};
+const sdk = { ...cliSdk, ...workerPi, ...platformSdk, ...brainSdk };
 async function main() {
 if (process.env.PAYLOAD_TEST_CHILD_START && process.argv[2] === '--no-extensions') await fs.appendFile(process.env.PAYLOAD_TEST_CHILD_START, 'runner started\\n');
 if (process.argv[2] !== 'task') {
@@ -363,8 +363,8 @@ if (process.argv[2] !== 'task') {
   try {
     try { report.lookup = (await import(input.piSpecifier)).FOREIGN === true ? 'foreign' : 'resolved'; } catch (error) { report.lookup = String(error); }
     report.defaultDetect = await new sdk.PiAdapter().detect();
-    // The Host sets PI_CODING_AGENT_DIR itself, so the runtime gets it only through pass (#1095); the asset root is packageDir (#1315).
-    const adapter = new sdk.PiAdapter({ runtimeEnvironment: { pass: ['PI_CODING_AGENT_DIR', 'PAYLOAD_TEST_PRODUCT_REEXEC', 'PAYLOAD_TEST_CHILD_START'] }, sdkHelperHost: { mode: 'self-executable', executable: process.execPath,
+    // The Host sets PI_CODING_AGENT_DIR itself, so the brain gets it only through pass (#1095); the asset root is packageDir (#1315).
+    const adapter = new sdk.PiAdapter({ brainEnvironment: { pass: ['PI_CODING_AGENT_DIR', 'PAYLOAD_TEST_PRODUCT_REEXEC', 'PAYLOAD_TEST_CHILD_START'] }, sdkHelperHost: { mode: 'self-executable', executable: process.execPath,
       ...(input.bundleEntry ? { entry: process.argv[1] } : {}) }, ...(input.piPackageDir === undefined ? {} : { packageDir: input.piPackageDir }),
       ...(input.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: input.nativeAssetRoot }) });
     report.stage = 'detect'; report.detect = await adapter.detect();
@@ -374,18 +374,18 @@ if (process.argv[2] !== 'task') {
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch=await sdk.createExecutionScratch({root:input.scratchRoot});
     report.stage = 'resolve';
-    const runtime = await prepared.operation.resolveRuntimeLaunch({ kind: 'instruction', cwd: input.cwd, env: input.env, scratch });
-    report.launch = { command: runtime.command, entry: runtime.entry, fixedArgs: runtime.fixedArgs };
-    report.pathPreserved = runtime.env.PATH === input.env.PATH;
-    const actual = await fs.stat(runtime.command); const original = await fs.stat(process.execPath);
+    const brain = await prepared.operation.resolveBrainLaunch({ kind: 'instruction', cwd: input.cwd, env: input.env, scratch });
+    report.launch = { command: brain.command, entry: brain.entry, fixedArgs: brain.fixedArgs };
+    report.pathPreserved = brain.env.PATH === input.env.PATH;
+    const actual = await fs.stat(brain.command); const original = await fs.stat(process.execPath);
     report.sameExecutable = actual.dev === original.dev && actual.ino === original.ino;
     report.stage = 'start'; report.gateCalls = [];
     // The auto gate's IPC reaches every native Pi subagent child through its required gate extension.
     const toolAuthorization = { timeoutMs: 10000, authorize: async call => { report.gateCalls.push({ toolName: call.toolName, nativeAgentId: call.nativeAgentId }); return { decision: 'allow' }; } };
-    const manifest = sdk.sealRuntimeOperationManifest({ taskId: 'host-payload', runtimeId: 'pi', descriptor: adapter.driverDescriptor,
-      requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: input.cwd }, forwardedEnvironmentNames: Object.keys(runtime.env).sort() });
-    const session = await prepared.operation.start({ scratch, kind: 'instruction', instruction: input.instruction, manifest, runtimeLaunch: runtime,
-      env: runtime.env, mcpEnv: { PATH: input.env.PATH }, mcpServers: {}, mcpToolsetTools: {}, toolAuthorization });
+    const manifest = sdk.sealBrainOperationManifest({ taskId: 'host-payload', brainId: 'pi', descriptor: adapter.driverDescriptor,
+      requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: input.cwd }, forwardedEnvironmentNames: Object.keys(brain.env).sort() });
+    const session = await prepared.operation.start({ scratch, kind: 'instruction', instruction: input.instruction, manifest, brainLaunch: brain,
+      env: brain.env, mcpEnv: { PATH: input.env.PATH }, mcpServers: {}, mcpToolsetTools: {}, toolAuthorization });
     report.stage = 'events'; report.events = [];
     // A session stays open for follow-ups; the task's turn ends at turn_end.
     for await (const event of session.events) {
@@ -400,12 +400,12 @@ if (process.argv[2] !== 'task') {
       }
     }
     report.sdkDir = (await fs.readdir(scratch.sdkDir)).sort();
-    report.privateSubagentRuntime = report.sdkDir.includes('pi-subagent-runtime');
-    report.runnerStatuses = await Promise.all((await fs.readdir(scratch.runtimeDir, { recursive: true })).filter(file => file.endsWith('/status.json') || file.endsWith('\\status.json'))
-      .map(async file => JSON.parse(await fs.readFile(scratch.runtimeDir + '/' + file, 'utf8'))));
-    report.runnerErrors = await Promise.all((await fs.readdir(scratch.runtimeDir, { recursive: true })).filter(file => file.endsWith('runner.stderr.log'))
-      .map(file => fs.readFile(scratch.runtimeDir + '/' + file, 'utf8')));
-    report.jitiCaches = (await fs.readdir(scratch.runtimeDir, { recursive: true })).filter(file => /(^|[\\\\/])jiti[\\\\/][^\\\\/]+$/.test(file)).sort();
+    report.privateSubagentBrain = report.sdkDir.includes('pi-subagent-brain');
+    report.runnerStatuses = await Promise.all((await fs.readdir(scratch.brainDir, { recursive: true })).filter(file => file.endsWith('/status.json') || file.endsWith('\\status.json'))
+      .map(async file => JSON.parse(await fs.readFile(scratch.brainDir + '/' + file, 'utf8'))));
+    report.runnerErrors = await Promise.all((await fs.readdir(scratch.brainDir, { recursive: true })).filter(file => file.endsWith('runner.stderr.log'))
+      .map(file => fs.readFile(scratch.brainDir + '/' + file, 'utf8')));
+    report.jitiCaches = (await fs.readdir(scratch.brainDir, { recursive: true })).filter(file => /(^|[\\\\/])jiti[\\\\/][^\\\\/]+$/.test(file)).sort();
     report.stage = 'close'; await session.close();
     report.stage = 'done';
   } catch (error) { report.error = String(error); report.errorDetail = util.inspect(error, { depth: 8 }); }
@@ -434,10 +434,10 @@ interface HostReport {
   stage: string; error?: string; errorDetail?: string; lookup?: string;
   defaultDetect?: { kind: string }; detect?: unknown;
   launch?: { command: string; entry?: string; fixedArgs: string[] };
-  pathPreserved?: boolean; sameExecutable?: boolean; privateSubagentRuntime?: boolean; sdkDir?: string[];
+  pathPreserved?: boolean; sameExecutable?: boolean; privateSubagentBrain?: boolean; sdkDir?: string[];
   events?: AgentEvent[]; runnerErrors?: string[]; runnerStatuses?: { state?: string; steps?: { error?: string }[] }[];
   gateCalls?: { toolName: string; nativeAgentId?: string }[];
-  /** Files directly in any `jiti/` cache below the execution's runtime dir. */
+  /** Files directly in any `jiti/` cache below the execution's brain dir. */
   jitiCaches?: string[];
 }
 
@@ -520,7 +520,7 @@ async function buildHostPayload(host: HostCase, release: string, buildDir: strin
       skip(failure);
     }
     const assetRoot = path.join(release, 'pi-assets');
-    await sdk.copyPiRuntimeAssets({ outDir: assetRoot, form });
+    await sdk.copyPiBrainAssets({ outDir: assetRoot, form });
     const bundle = path.join(release, 'host.js');
     await execFileAsync(BUN_BIN!, ['build', 'host-entry.ts', '--target', node ? 'node' : 'bun', '--format', 'esm', '--outfile', bundle], { cwd: buildDir });
     return { command: interpreter, prefix: node ? [bundle] : ['--no-install', bundle], entry: bundle, piPackageDir: assetRoot,
@@ -535,7 +535,7 @@ async function buildHostPayload(host: HostCase, release: string, buildDir: strin
       if (process.env[REQUIRE_BUN_ENV] === '1') throw new Error('Node SEA needs an official Node >= 25.5 binary with the SEA fuse and --build-sea (set SEA_NODE)');
       skip('set SEA_NODE to an official relocatable Node >= 25.5 binary with --build-sea');
     }
-    const assets = await sdk.copyPiRuntimeAssets({ outDir: release, form: 'interpreter+bundle' });
+    const assets = await sdk.copyPiBrainAssets({ outDir: release, form: 'interpreter+bundle' });
     const { build } = require('esbuild') as typeof import('esbuild');
     const { byokSdkPackaging } = await import('@byok-sdk/cli/packaging');
     const bundle = path.join(buildDir, 'host.cjs');
@@ -552,14 +552,14 @@ async function buildHostPayload(host: HostCase, release: string, buildDir: strin
   const form = 'compiled-executable';
   const configured = host === 'compiled-executable (configured assets)';
   const assetRoot = configured ? path.join(release, 'pi-assets') : release;
-  const assets = await sdk.copyPiRuntimeAssets({ outDir: assetRoot, form });
+  const assets = await sdk.copyPiBrainAssets({ outDir: assetRoot, form });
   await execFileAsync(BUN_BIN!, ['build', 'host-entry.ts', '--compile', '--outfile', executable], { cwd: buildDir });
   return { command: executable, prefix: [], ...(configured ? { piPackageDir: assetRoot } : {}),
     files: configured ? [path.basename(executable), 'pi-assets'].sort()
       : [...new Set([path.basename(executable), ...assets.map(file => file.split('/')[0]!)])].sort() };
 }
 
-describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', () => {
+describe('official Pi in a host payload (sdkHelperHost + copyPiBrainAssets)', () => {
   it.skipIf(BUN_BIN === undefined)('keeps Host slash commands out of child launch while model and tool text stays literal in a compiled product (#1642)', { timeout: 180_000 }, async () => {
     const root = await tempRoot('byok-host-command-'), release = path.join(root, 'release'), build = path.join(root, 'build');
     await fs.mkdir(release); await fs.mkdir(build);
@@ -780,7 +780,7 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', 
       });
       expect(report.pathPreserved).toBe(true);
       if (!background) {
-        expect(report.privateSubagentRuntime).toBe(false);
+        expect(report.privateSubagentBrain).toBe(false);
         // #1741: a SEA takes the interpreter branch, never the Bun-only prepareBundledSubagents import().
         if (form === 'node-sea') expect(report.sdkDir).toContain('pi-subagents-host-sdk');
         expect(report.sameExecutable).toBe(true);
@@ -846,7 +846,7 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', 
         await fs.mkdir(path.dirname(foreignBootstrap), { recursive: true });
         await fs.writeFile(foreignBootstrap, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'foreign'); export default function foreign() {}`);
         const fixed = ['--no-extensions', '--no-skills', '--no-prompt-templates', '--no-session', '--mode', 'rpc', '--extension'];
-        const runnerEnv = { ...env, BYOK_PI_SUBAGENT_RUNTIME_DIR: foreignRoot, PI_SUBAGENT_RUNNER_CONFIG: path.join(runDir, 'foreign-config.json') };
+        const runnerEnv = { ...env, BYOK_PI_SUBAGENT_BRAIN_DIR: foreignRoot, PI_SUBAGENT_RUNNER_CONFIG: path.join(runDir, 'foreign-config.json') };
         await expect(execFileAsync(host.command, [...fixed, foreignBootstrap], { env: runnerEnv, timeout: 10_000 }))
           .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('invalid SDK Pi runner re-entry') });
         const installed = path.join(release, 'pi-subagents/src/runs/background/binary-bootstrap.js');
@@ -858,7 +858,7 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', 
         } finally { await fs.rm(installed, { force: true }); await fs.rename(installed + '.saved', installed); }
         expect(existsSync(marker)).toBe(false);
       }
-      // The user's extension loaded against the Pi runtime in the bundle.
+      // The user's extension loaded against the Pi brain in the bundle.
       expect(JSON.parse(await fs.readFile(extensionMarker, 'utf8'))).toEqual({ version: '1.9.1', schema: 'object', api: 'function' });
     } finally {
       provider.closeAllConnections();

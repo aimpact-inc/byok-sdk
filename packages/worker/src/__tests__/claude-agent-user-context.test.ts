@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { claudeAgentUserContextSettings } from '../adapters/claude/agent-user-context';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 const lease = (canonicalHome: string) => ({ leaseId: 'lease-1', canonicalHome });
 const unusedHomedir = () => { throw new Error('homedir fallback must not be read'); };
@@ -134,7 +134,7 @@ describe('claudeAgentUserContextSettings', () => {
   ] as const)('refuses %s as a non-retryable authority failure that names no path', (_label, manifest, env, platform) => {
     let failure: unknown;
     try { claudeAgentUserContextSettings(manifest, env, platform, () => '/Users/u', same); } catch (error) { failure = error; }
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({ phase: 'start', retry: 'non-retryable' });
     const reason = (failure as Error).message;
     expect(reason).not.toMatch(/agents|Users|cfg|[A-Z]:\\/);

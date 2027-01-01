@@ -5,12 +5,12 @@ A hono server opens a Host of `@byok-sdk/host` in its own process, on one SQLite
 file, and serves a single plain-HTML/JS page (no frontend build step). A separate `byok-agent` daemon process (from
 `@byok-sdk/cli`) runs on "the user's machine", uses authenticated
 long-poll HTTP for both directions, and drives the local coding-agent
-runtimes it detects (`pi`, `claude`, `codex`).
+brains it detects (`pi`, `claude`, `codex`).
 
 `server.ts` runs with the SDK defaults and is meant to be copied as is: do not
 shorten `longPollHoldMs` to work around a readiness problem.
 `quickstart-smoke.test.ts` starts the unmodified file and runs this loop with a
-stub runtime on every CI run. `packed-cases.ts` runs it with a SQLite file on the
+stub brain on every CI run. `packed-cases.ts` runs it with a SQLite file on the
 packed npm packages, outside the repository; `scripts/release/packed-examples.mjs`
 installs and starts it.
 
@@ -87,9 +87,9 @@ see `server.ts`); a mismatch is rejected by authenticated HTTP admission.
    appears under **Connected machines** (polled every 2s). If the daemon ends
    with a halted `lifecycle` record or `daemon halted: ...`, follow the
    remedy it prints.
-3. Enter an instruction and click **Dispatch**. The runtime list shows the
-   runtimes the connected daemon detected and reported (the chips under
-   **Connected machines** are the same report). A runtime whose credentials
+3. Enter an instruction and click **Dispatch**. The brain list shows the
+   brains the connected daemon detected and reported (the chips under
+   **Connected machines** are the same report). A brain whose credentials
    were not found is marked "(no credentials detected)", and **Dispatch** is
    disabled while no machine is connected.
 
@@ -159,7 +159,7 @@ behavior, not a bug.
 
 `pi` (`@earendil-works/pi-coding-agent`) already ships a **built-in**
 `zai` provider — no extension, no `models.json`, no code change anywhere in
-this SDK is needed. The pinned pi release (1.9.1, `piRuntimePin` in
+this SDK is needed. The pinned pi release (1.9.1, `piBrainPin` in
 `@byok-sdk/worker`) defines it as:
 
 ```
@@ -229,7 +229,7 @@ once, rather than something byok selects per task:
    ```sh
    curl -s -X POST http://localhost:8787/api/tasks \
      -H 'content-type: application/json' \
-     -d '{"deviceId": "<id from GET /api/machines>", "instruction": "Create a file named hello.txt containing '"'"'hello from GLM'"'"'", "runtime": "pi"}'
+     -d '{"deviceId": "<id from GET /api/machines>", "instruction": "Create a file named hello.txt containing '"'"'hello from GLM'"'"'", "brain": "pi"}'
    ```
 
    or use the web UI's dispatch form with that same instruction. Verify via
@@ -257,12 +257,12 @@ all absent):
 
 The pi `authPresent` probe (`adapters/pi/auth-presence.ts`) counts the
 `ZAI_API_KEY` env-var name, and also a `zai` login stored in pi's own
-`auth.json` (when `zai` is pi's default provider or no default is set), so a configured GLM runtime is reflected in the example's runtime
+`auth.json` (when `zai` is pi's default provider or no default is set), so a configured GLM brain is reflected in the example's brain
 chip.
 
 ## Permission mode
 
-The dispatch form only asks for an instruction + runtime. The offer carries no
+The dispatch form only asks for an instruction + brain. The offer carries no
 permission policy: the user's own agent configuration applies, and what an agent
 would ask is refused ([ADR-037](../../docs/adr/ADR-0037-minimal-guardrails.md)).
 
@@ -278,7 +278,7 @@ explicit sidecar path that cannot execute, or an unsupported offer field.
 See the private [goal/btw Host reference](./goal-btw-usage.md) for bounded goals and independent side questions using [goal-btw.ts](./goal-btw.ts). It keeps its own state and uses only public SDK APIs; `server.ts` does not use it.
 
 The daemon needs Agent-home support, the matching `agentEgress.policy` and
-a durable terminal journal, which every daemon has. Offers carry the example's frozen schema; the runtime calls the SDK `submit_result` tool. On Host restart, recover pending
+a durable terminal journal, which every daemon has. Offers carry the example's frozen schema; the brain calls the SDK `submit_result` tool. On Host restart, recover pending
 records by exact taskId before reconciling their results. Drive
 `tickGoal` from your Host scheduler; no timer or per-step limit is supplied.
 `acceptGoalResult` must be idempotent and verify product evidence. This is a

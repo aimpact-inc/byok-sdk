@@ -12,7 +12,7 @@ import {
 } from './view.ts';
 
 const MINUTE_MS = 60_000;
-/** So the reason of a runtime begins that cannot work in the background. */
+/** So the reason of a brain begins that cannot work in the background. */
 const PI_BACKGROUND_UNAVAILABLE = 'pi_background_unavailable';
 
 /** A turn of any thread, with where it is. */

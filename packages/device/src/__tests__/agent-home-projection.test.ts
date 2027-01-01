@@ -16,7 +16,7 @@ import {
 import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { CursorStore } from '../daemon/cursor-store';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { now, submitAgentRun, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -207,7 +207,7 @@ describe('task-free Agent-home projection', () => {
     const storeDir = await makeRoot();
     const hostStorageRoot = await makeRoot();
     const apply = vi.fn();
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test', productId, serverUrl: real.url, storeDir,
@@ -264,7 +264,7 @@ describe('task-free Agent-home projection', () => {
 
   // Step 4 regression: a rejected completion must leave the kernel ack behind
   // so a fresh daemon can consume the same projection row.
-  it('keeps the mailbox cursor behind exact completion and redelivers after daemon restart without starting a runtime', async () => {
+  it('keeps the mailbox cursor behind exact completion and redelivers after daemon restart without starting a brain', async () => {
     const real = await startRealServer({ productId: 'agent-home-projection-test', longPollHoldMs: 200 });
     servers.push(real);
     const storeDir = await makeRoot();
@@ -273,7 +273,7 @@ describe('task-free Agent-home projection', () => {
     const projection = createAgentHomeProjectionConsumer(({ cwd }) => {
       hookCwds.push(cwd);
     });
-    const adapterA = new StubRuntimeAdapter();
+    const adapterA = new StubBrainAdapter();
     const daemonA = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test',
@@ -346,7 +346,7 @@ describe('task-free Agent-home projection', () => {
     expect(blockedPollAborted).toBe(true);
     daemons.splice(daemons.indexOf(daemonA), 1);
     vi.unstubAllGlobals();
-    const adapterB = new StubRuntimeAdapter();
+    const adapterB = new StubBrainAdapter();
     const daemonB = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test',

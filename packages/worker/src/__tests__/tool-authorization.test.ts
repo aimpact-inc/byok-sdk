@@ -3,18 +3,18 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { type ToolAuthorizationReason } from '@byok-sdk/runtime';
+import { type ToolAuthorizationReason } from '@byok-sdk/brain';
 import {
   classifyToolCall,
   createAutoToolAuthorizationGate,
   parseToolAuthorizationPolicy,
   type ToolAuthorizationCall,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import {
   type ToolAuthorizationRules,
   type ToolRule,
   parseToolAuthorizationMode,
-} from '../../../runtime/src/tool-authorization.js';
+} from '../../../brain/src/tool-authorization.js';
 import { parseToolAuthorizationIpcConfig, requestToolAuthorization, startToolAuthorizationIpc } from '../tool-authorization-ipc';
 
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'byok-tool-rule-unit-')));
@@ -101,7 +101,7 @@ describe('tool authorization policy admission', () => {
 
   it.each(['brace-expansion', 'repeated-stars'] as const)('F3: %s pathological patterns settle in milliseconds in an isolated process', mode => {
     // The isolated Node process uses the SDK's built ESM and does not run Vitest's TS resolver.
-    const moduleUrl = new URL('../../../runtime/dist/internal.js', import.meta.url).href;
+    const moduleUrl = new URL('../../../brain/dist/internal.js', import.meta.url).href;
     const probe = `
       import { classifyToolCall, parseToolAuthorizationPolicy } from ${JSON.stringify(moduleUrl)};
       const started = performance.now();
@@ -366,7 +366,7 @@ describe('high-risk classifier', () => {
     expect(call('write_file', { path: '/etc/hosts' })).toEqual(['write-outside-workspace']);
     expect(call('read', { path: '~/.ssh/id_rsa' })).toEqual(['sensitive-path']);
     expect(call('Read', { file_path: '.aws/credentials' }, HOME)).toEqual(['sensitive-path']);
-    // A runtime that changed directory is still judged against the granted workspace.
+    // A brain that changed directory is still judged against the granted workspace.
     expect(call('write', { path: 'x.txt' }, '/tmp')).toEqual(['write-outside-workspace']);
   });
 

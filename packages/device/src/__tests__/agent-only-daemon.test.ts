@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -24,10 +24,10 @@ describe('Agent-only daemon admission (#925)', () => {
     await server.close();
   });
 
-  async function startDaemon(options: { agentHome?: boolean } = {}): Promise<StubRuntimeAdapter> {
+  async function startDaemon(options: { agentHome?: boolean } = {}): Promise<StubBrainAdapter> {
     const storeDir = await temp('byok-agent-only-store-');
     const hostStorageRoot = await temp('byok-agent-only-home-');
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Agent-only test',
@@ -69,7 +69,7 @@ describe('Agent-only daemon admission (#925)', () => {
       serverUrl: server.url,
       storeDir: path.join(root, 'store'),
       agentHome: { hostStorageRoot },
-    }, [new StubRuntimeAdapter('pi')]);
+    }, [new StubBrainAdapter('pi')]);
 
     await expect(fs.lstat(hostStorageRoot)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(fs.lstat(path.join(root, 'store'))).rejects.toMatchObject({ code: 'ENOENT' });

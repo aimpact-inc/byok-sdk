@@ -1,1 +1,1 @@
-export { agyWorkspaceCwd } from '@byok-sdk/runtime/internal';
+export { agyWorkspaceCwd } from '@byok-sdk/brain/internal';

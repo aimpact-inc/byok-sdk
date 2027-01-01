@@ -38,7 +38,7 @@ import { approvalToolTarget } from '../permissions/tool-rules.ts';
 import { installPluginActions } from '../plugins/creator.ts';
 import { PLUGIN_CHECK_TOOLSET_ID } from '../plugins/creator-protocol.ts';
 import type { PrepareConversationInput, PrepareConversationResult } from '../product/types.ts';
-import { genUiRuntimeOf, ReportService } from '../reports/service.ts';
+import { genUiBrainOf, ReportService } from '../reports/service.ts';
 import { BotResources } from '../resources/service.ts';
 import { RoutineGrants, routineHandlers } from '../routines/grants.ts';
 import { headlessRoutineHost } from '../routines/headless-registry.ts';
@@ -128,7 +128,7 @@ export async function createBotsDomain(context: BotsContext): Promise<BotsDomain
   };
   let nudge = (): void => {};
   const prepared = prepareBots({
-    tenant: serverTenantId(context.daemonConfig.productId), store, device, deviceLimit: context.deviceLimit, runtime: context.runtime, adapters: context.adapters,
+    tenant: serverTenantId(context.daemonConfig.productId), store, device, deviceLimit: context.deviceLimit, brain: context.brain, adapters: context.adapters,
     catalog: () => catalog,
     tools: {
       givenTo: bot => [
@@ -186,7 +186,7 @@ export async function createBotsDomain(context: BotsContext): Promise<BotsDomain
   });
   const service = new ConversationService({
     host, store, board, roster, product, groups, brand, agentHomes, changed,
-    genui: genUiRuntimeOf(context.reportExtensions),
+    genui: genUiBrainOf(context.reportExtensions),
     models: () => catalog.choices, providers: () => catalog.providers,
     checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),
     newBotDefaults: botDefaults,

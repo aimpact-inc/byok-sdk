@@ -39,10 +39,10 @@ describe('the session of a thread', () => {
   it.each<[Partial<Setup>, 0 | 1, Reset | null]>([
     [{}, 0, null],
     [{ provider: 'other' }, 0, 'retarget'],
-    [{ runtime: 'other' }, 0, 'runtime_changed'],
+    [{ brain: 'other' }, 0, 'brain_changed'],
     [{ account: { kind: 'named', name: 'other' } }, 0, 'account_changed'],
     [{ opening: 'other' }, 0, 'opening_changed'],
-    [{ canResume: false }, 0, 'runtime_changed'],
+    [{ canResume: false }, 0, 'brain_changed'],
     [{}, 1, 'device_changed'],
     // What the owner chose says more than where it runs.
     [{ provider: 'other' }, 1, 'retarget'],

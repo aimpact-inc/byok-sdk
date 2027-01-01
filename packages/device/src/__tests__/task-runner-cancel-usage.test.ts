@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -22,11 +22,11 @@ afterEach(async () => {
 });
 
 describe('TaskRunner metering at the cancellation boundary', () => {
-  it.each((['claude', 'codex', 'pi'] as const).flatMap(runtime =>
-    (['idle', 'spill'] as const).map(stage => ({ runtime, stage }))))('$runtime retains interrupt usage at $stage without trailing output or errors', async ({ runtime, stage }) => {
+  it.each((['claude', 'codex', 'pi'] as const).flatMap(brain =>
+    (['idle', 'spill'] as const).map(stage => ({ brain, stage }))))('$brain retains interrupt usage at $stage without trailing output or errors', async ({ brain, stage }) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-cancel-usage-'));
     dirs.push(dir);
-    const adapter = new StubRuntimeAdapter(runtime);
+    const adapter = new StubBrainAdapter(brain);
     const diagnostic = vi.spyOn(console, 'error');
     const sent: Envelope[] = [];
     let enteredUpload!: () => void;
@@ -49,7 +49,7 @@ describe('TaskRunner metering at the cancellation boundary', () => {
       maxInlineEventBytes: 4096,
     });
     await runner.handleEnvelope(createEnvelope('task.offer', { agentRef: freshTestAgentRef(), ...FRESH_OFFER,
-      instruction: 'cancel while metering settles', target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } },
+      instruction: 'cancel while metering settles', target: { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } },
     }, { taskId: 'metered-task', seq: 1 }));
     const session = adapter.sessions[0]!;
     // Trace recorded inside the real interrupt boundary, before its receipt:
@@ -77,7 +77,7 @@ describe('TaskRunner metering at the cancellation boundary', () => {
       const terminal = sent.filter(event => ['task.complete', 'task.fail', 'task.cancelled'].includes(event.type));
       expect(terminal).toHaveLength(1);
       expect(terminal[0]).toMatchObject({ type: 'task.cancelled', payload: {
-        usage: { runtime, promptTokens: 123, completionTokens: 17 },
+        usage: { brain, promptTokens: 123, completionTokens: 17 },
       } });
       expect(sent.filter(event => event.type === 'task.progress')).toHaveLength(0);
       expect(trace).toEqual(['interrupt', 'close']);

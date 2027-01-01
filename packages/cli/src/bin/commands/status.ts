@@ -8,7 +8,7 @@ import {
   readAuditRecords,
   readLastEnvironmentRecord,
 } from '@byok-sdk/device/internal';
-import { parseControlStatusRuntimes } from '@byok-sdk/runtime/internal';
+import { parseControlStatusBrains } from '@byok-sdk/brain/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
 import { serviceLogDir } from '@byok-sdk/device/internal';
@@ -49,7 +49,7 @@ export async function runStatusCommand(config: Omit<DeviceEngineOptions, 'resolv
     inspectServiceLogs(serviceLogDir(storeDir)),
   ]);
   const tasks = deriveTasksFromRecords(records);
-  const lastRuntimes = records.findLast(event => event.kind === 'runtimes-detected');
+  const lastBrains = records.findLast(event => event.kind === 'brains-detected');
 
   const view: StatusView = {
     localAgentRelease: config.localAgentRelease,
@@ -59,8 +59,8 @@ export async function runStatusCommand(config: Omit<DeviceEngineOptions, 'resolv
     paired: record !== undefined,
     deviceId: record?.deviceId,
     lifecycle: lastLifecycle(records),
-    runtimes: lastRuntimes?.kind === 'runtimes-detected' ? lastRuntimes.runtimes : [],
-    ...(lastRuntimes === undefined ? {} : { runtimesDetectedAt: lastRuntimes.ts }),
+    brains: lastBrains?.kind === 'brains-detected' ? lastBrains.brains : [],
+    ...(lastBrains === undefined ? {} : { brainsDetectedAt: lastBrains.ts }),
     taskCounts: tallyTaskStates(tasks),
     auditLogPath: auditLogPath(storeDir),
     auditLogRecordCount: records.length,
@@ -78,8 +78,8 @@ export async function runStatusCommand(config: Omit<DeviceEngineOptions, 'resolv
   try {
     const live = await conn.client.request<ControlStatusResult>('status');
     const environment = parseEnvironmentRecord({ kind: 'environment-resolved', ts: live.environmentResolvedAt, ...live.environment });
-    const runtimes = parseControlStatusRuntimes(live);
-    for (const line of formatLiveStatusLines({ ...live, runtimes, environment: environment?.status })) log(line);
+    const brains = parseControlStatusBrains(live);
+    for (const line of formatLiveStatusLines({ ...live, brains, environment: environment?.status })) log(line);
   } catch (err) {
     log(`live status unavailable: ${err instanceof Error ? err.message : String(err)}`);
   } finally {

@@ -9,7 +9,7 @@ import {
   type InputPreparationRejectionReason,
 } from '@byok-sdk/wire';
 import { type InputPreparationReadinessReason, type InputPreparationReceiptSummary } from '@byok-sdk/wire/internal';
-import { type InputPreparationLimitsPolicyV1, type InputPreparationMessageV1 } from '@byok-sdk/runtime';
+import { type InputPreparationLimitsPolicyV1, type InputPreparationMessageV1 } from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
@@ -17,7 +17,7 @@ import {
   type InputPreparationReadinessReasonV1,
   type InputPreparationReceiptV1,
   type InputPreparationRequestV1,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import {
   InputPreparationRequestError,
   type InputPreparationService,
@@ -130,7 +130,7 @@ export interface RemoteInputPreparationDeps {
   readonly deviceId: string;
   /**
    * Absent when this daemon has no `inputPreparation` section at all, or when
-   * the pinned Pi runtime identity could not be resolved. Both answer a typed
+   * the pinned Pi brain identity could not be resolved. Both answer a typed
    * completion rather than throwing.
    */
   readonly service: InputPreparationService | undefined;
@@ -186,7 +186,7 @@ function toWireBinding(
       : {
         accountingPolicyRef: {
           revision: accountingPolicyRef.revision,
-          ruledRuntime: accountingPolicyRef.ruledRuntime,
+          ruledBrain: accountingPolicyRef.ruledBrain,
           ruledTarget: { ...accountingPolicyRef.ruledTarget },
           ruledResidualKeys: [...accountingPolicyRef.ruledResidualKeys],
         },
@@ -369,7 +369,7 @@ export function createRemoteInputPreparationHandler(deps: RemoteInputPreparation
       } else if (error instanceof InputPreparationRequestError) {
         completion = { ...identity, outcome: 'rejected', reason: error.code };
       } else {
-        // An untyped fault is this daemon's own storage/runtime problem, not a
+        // An untyped fault is this daemon's own storage/brain problem, not a
         // verdict about the request. Rethrowing keeps the mailbox row and its
         // cursor in place for operator repair instead of recording a terminal
         // outcome nobody computed.

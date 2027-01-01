@@ -151,7 +151,7 @@ export class Starts {
       owner: context.profile.owner,
       setup: {
         provider: place.provider,
-        runtime: place.runtime,
+        brain: place.brain,
         account: place.account,
         opening: openingDigest(frozen, envelope),
         canResume: place.canResume && !mayHaveBroken(thread),
@@ -262,5 +262,5 @@ function listOf(names: readonly string[] | null): readonly string[] | null {
  */
 function mayHaveBroken({ last }: Thread): boolean {
   if (last?.ending.kind !== 'failed' || last.ending.failure.kind !== 'run') return false;
-  return ['unknown', 'runtime_exited'].includes(last.ending.failure.class);
+  return ['unknown', 'brain_exited'].includes(last.ending.failure.class);
 }

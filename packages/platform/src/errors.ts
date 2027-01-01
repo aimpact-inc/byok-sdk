@@ -34,7 +34,7 @@ export class ByokKeysError extends Error {
  * Three codes have no source counterpart, and each guards a check the source did
  * not make: `KEYCHAIN_SECRET_DECODE_FAILED` (the source returned an undecodable
  * stored value as-is), and `SECRET_NAME_INVALID` /
- * `SECRET_VALUE_INVALID` (the runtime replacements for the closed
+ * `SECRET_VALUE_INVALID` (the brain replacements for the closed
  * `KeychainSecretName` union). `PROVIDER_STORE_SCHEMA_STALE` joins them: it
  * guards a persisted `provider_profile` DDL that differs from the one this
  * package generates. The custody codes (`PROVIDER_CONFIGURATION_BUSY`,

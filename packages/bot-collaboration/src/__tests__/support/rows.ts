@@ -114,7 +114,7 @@ function collected(batch: BatchRow): Queued {
   return { turn: id, root: id, since: batch.openedAt, lane: 'foreground', joinsUntil: batch.sealAt, block: null, tries: 0, isDream: false };
 }
 
-export const SETUP: Setup = { provider: 'provider', runtime: 'runtime', account: { kind: 'default' }, opening: '1', canResume: true };
+export const SETUP: Setup = { provider: 'provider', brain: 'brain', account: { kind: 'default' }, opening: '1', canResume: true };
 
 function sessionOf(row: ThreadRow, isRunning: boolean): SessionSlot {
   // A thread that was closed and opened again does not take back what its run has.

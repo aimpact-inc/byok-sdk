@@ -7,13 +7,13 @@ import { promisify } from 'node:util';
 import os from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import type * as RuntimeInternalEntry from '@byok-sdk/runtime/internal';
+import type * as BrainInternalEntry from '@byok-sdk/brain/internal';
 import type * as ClaudeEntry from '@byok-sdk/worker/claude';
 import type * as PlatformTestingEntry from '@byok-sdk/platform/testing';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
-import { testRuntimeEnvironment } from '../../../device/src/__tests__/fixtures/runtime-env';
+import { testBrainEnvironment } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { freshTestAgentRef, testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 
@@ -60,24 +60,24 @@ describe('dist/index.js inside a consumer single-file bundle', () => {
 
 /**
  * #2505: a Host composes the daemon from the root entry and its adapters from
- * the adapters entry. Both packaged entries must share one runtime-detection
+ * the adapters entry. Both packaged entries must share one brain-detection
  * state, or the daemon loses the delegated fast admission (#2495) and
  * `prepare()` re-resolves what admission already verified (#2469).
  */
 describe.skipIf(process.platform === 'win32')('packaged root and adapters entries (#2505)', () => {
   it('a root-entry daemon keeps an adapters-entry delegation and reuses its verified detection in prepare()', async () => {
     const deviceMod = builtEntry('device/dist/internal.js') as typeof import('@byok-sdk/device/internal');
-    const runtimeMod = builtEntry('runtime/dist/internal.js') as typeof RuntimeInternalEntry;
+    const brainMod = builtEntry('brain/dist/internal.js') as typeof BrainInternalEntry;
     const claudeMod = builtEntry('worker/dist/adapters/claude/claude-adapter.js') as typeof ClaudeEntry;
     const platformTesting = builtEntry('platform/dist/testing/device-credentials.js') as typeof PlatformTestingEntry;
     const command = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
     const resolveBin = vi.fn(() => ({ command, source: 'env' as const }));
     const claude = new claudeMod.ClaudeAdapter({ resolveBin });
-    const runtimeEnvironment = testRuntimeEnvironment();
-    vi.spyOn(claude, 'runtimeEnvironment').mockResolvedValue({ ...runtimeEnvironment, env: { ...runtimeEnvironment.env,
+    const brainEnvironment = testBrainEnvironment();
+    vi.spyOn(claude, 'brainEnvironment').mockResolvedValue({ ...brainEnvironment, env: { ...brainEnvironment.env,
       FAKE_CLAUDE_AUTH_STATUS: JSON.stringify({ loggedIn: true, authMethod: 'api_key', apiKeySource: 'apiKeyHelper' }) } });
     const originalPrepare = claude.prepare.bind(claude);
-    const seenDetected: RuntimeInternalEntry.RuntimeDetectResult[] = [];
+    const seenDetected: BrainInternalEntry.BrainDetectResult[] = [];
     vi.spyOn(claude, 'prepare').mockImplementation(async (input) => {
       if (input.detected !== undefined) seenDetected.push(input.detected);
       return originalPrepare(input);
@@ -88,8 +88,8 @@ describe.skipIf(process.platform === 'win32')('packaged root and adapters entrie
       productName: 'Test Product', productId: 'test-product-dist-detection', serverUrl: server.url,
       agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       storeDir: await fs.mkdtemp(path.join(os.tmpdir(), 'byok-dist-detection-')),
-    }, [deviceMod.driverAdapterFromRuntime(claude)], { deviceCredentials: new platformTesting.InMemoryDeviceCredentialBackend() });
-    expect(typeof runtimeMod.observeAdmissionDetection).toBe('function');
+    }, [deviceMod.driverAdapterFromBrain(claude)], { deviceCredentials: new platformTesting.InMemoryDeviceCredentialBackend() });
+    expect(typeof brainMod.observeAdmissionDetection).toBe('function');
     try {
       await daemon.pair('pairing-code');
       await daemon.start();
@@ -101,7 +101,7 @@ describe.skipIf(process.platform === 'win32')('packaged root and adapters entrie
         agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
       await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
       // Leave claude.detect untouched: shadowing ClaudeAdapter.prototype.detect breaks
-      // runtime-detection.ts's identity check and bypasses registerAdmissionDetect.
+      // brain-detection.ts's identity check and bypasses registerAdmissionDetect.
       // Full detect() always sets boolean authPresent on available results, so
       // authPresent === undefined proves admission took the fast path.
       expect(seenDetected).toHaveLength(1);

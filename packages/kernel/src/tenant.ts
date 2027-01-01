@@ -4,7 +4,7 @@
  *
  * `TenantId` is a branded string and this module is the **only** place that may
  * produce one: every other module receives a `TenantId` it cannot forge without
- * calling {@link tenantId}. The brand carries no runtime value — it exists so a
+ * calling {@link tenantId}. The brand carries no brain value — it exists so a
  * bare `string` (a path segment, a claim from an unverified proof, a
  * device-supplied query parameter) can never silently slide into a store port's
  * first parameter.

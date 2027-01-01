@@ -7,7 +7,7 @@ const isRecord = (value) => value !== null && typeof value === 'object' && !Arra
 const isExactVersionSelector = (selector) => /@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(selector);
 const dependencyFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 
-export function runtimeDependencyMetadata(manifest, label) {
+export function brainDependencyMetadata(manifest, label) {
   return Object.fromEntries(dependencyFields.map((field) => {
     if (Object.hasOwn(manifest, field) && (!isRecord(manifest[field]) ||
         Object.values(manifest[field]).some((range) => typeof range !== 'string' || range === ''))) {
@@ -17,12 +17,12 @@ export function runtimeDependencyMetadata(manifest, label) {
   }));
 }
 
-export function frozenRuntimeDependencyMetadata(artifact, label) {
-  if (!isRecord(artifact.runtimeDependencies) || Object.keys(artifact.runtimeDependencies).length !== dependencyFields.length ||
-      dependencyFields.some((field) => !Object.hasOwn(artifact.runtimeDependencies, field))) {
-    throw new Error(`${label}: frozen artifact has no complete runtime dependency metadata; repack it`);
+export function frozenBrainDependencyMetadata(artifact, label) {
+  if (!isRecord(artifact.brainDependencies) || Object.keys(artifact.brainDependencies).length !== dependencyFields.length ||
+      dependencyFields.some((field) => !Object.hasOwn(artifact.brainDependencies, field))) {
+    throw new Error(`${label}: frozen artifact has no complete brain dependency metadata; repack it`);
   }
-  return runtimeDependencyMetadata(artifact.runtimeDependencies, `${label} frozen artifact`);
+  return brainDependencyMetadata(artifact.brainDependencies, `${label} frozen artifact`);
 }
 
 /** Explicit reviewed baseline, not an inference from a failed registry read. */
@@ -68,7 +68,7 @@ export function assertFrozenRegistryExpectations(manifest, expected, packageVers
     if (typeof entry.sha512Integrity !== 'string' || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry.sha512Integrity)) {
       throw new Error(`${entry.package}: frozen artifact has no exact SHA-512 integrity`);
     }
-    frozenRuntimeDependencyMetadata(entry, entry.package);
+    frozenBrainDependencyMetadata(entry, entry.package);
   }
   for (const name of names) {
     for (const field of ['priorPublication', 'previousLatest']) {
@@ -199,8 +199,8 @@ export function readRegistryMetadata({ packageVersions, frozenPackages, expected
         value.dist?.integrity !== frozen.sha512Integrity) {
       throw new Error(`${packageName}: registry tarball integrity differs from frozen artifact`);
     }
-    const frozenDependencies = frozenRuntimeDependencyMetadata(frozen, packageName);
-    const registryDependencies = runtimeDependencyMetadata(value, `${packageName} registry`);
+    const frozenDependencies = frozenBrainDependencyMetadata(frozen, packageName);
+    const registryDependencies = brainDependencyMetadata(value, `${packageName} registry`);
     const tagsResult = view(packageName + '@' + packageVersion, ['dist-tags'], false);
     if (!tagsResult.found) throw new Error(`${packageName}: published package dist-tags are missing`);
     const distTags = tagsResult.value;

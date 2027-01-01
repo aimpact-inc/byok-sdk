@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../brain/src/fixtures/pi-model-config';
 const { thinkingLevel, ...modelSettings } = PI_MODEL_FIXTURE;
 
-import { modelApiUrl } from '@byok-sdk/runtime/internal';
+import { modelApiUrl } from '@byok-sdk/brain/internal';
 import { MODEL_PROVIDER_VENDORS } from '../../../examples/desktop-bot-app/src/keys/provider-catalog';
 import {
   PI_AUTH_NONE_API_KEY,
-  PI_LAUNCHER_RUNTIME_ENTRIES,
+  PI_LAUNCHER_BRAIN_ENTRIES,
   PI_PROJECTED_KEY_ENV,
   buildPiPreparedArgs,
   buildPiProviderArgs,
   buildPiProviderProjection,
 } from './pi-provider-projection';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 
 const timestamps = {
   created_at: '2026-08-12T00:00:00.000Z',
@@ -268,8 +268,8 @@ describe('buildPiProviderProjection', () => {
 describe('the pi-prepared and pi-durable delegated argv grammar', () => {
   const config = path.resolve('prepared-launch.json');
 
-  it('declares exactly the three runtime entries this launcher may parent', () => {
-    expect([...PI_LAUNCHER_RUNTIME_ENTRIES]).toEqual(['pi-rpc', 'pi-prepared', 'pi-durable']);
+  it('declares exactly the three brain entries this launcher may parent', () => {
+    expect([...PI_LAUNCHER_BRAIN_ENTRIES]).toEqual(['pi-rpc', 'pi-prepared', 'pi-durable']);
   });
 
   it('accepts exactly --config <absolute path> and appends nothing', () => {
@@ -293,7 +293,7 @@ describe('the pi-prepared and pi-durable delegated argv grammar', () => {
     expect(() => buildPiPreparedArgs(delegated)).toThrow();
   });
 
-  it('leaves the pi-rpc grammar byte-identical to the pre-runtime-entry output', () => {
+  it('leaves the pi-rpc grammar byte-identical to the pre-brain-entry output', () => {
     const profile = parseModelProviderProfile({
       ...timestamps, pi_model: PI_MODEL_FIXTURE, adapter: 'openai_compatible', auth_mode: 'bearer',
       base_url: 'https://api.z.ai/api/coding/paas/v4', capabilities: [], display_name: 'GLM',

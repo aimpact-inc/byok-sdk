@@ -39,7 +39,7 @@ The app adds only what shadcn/ui has no token for:
 | --- | --- | --- | --- |
 | `link` | `#b5532f` | `#d97757` | `Button variant="link"`, `LinkText`, the Back chevron in `ShellSidebar`, the `UpdateReadyNotice` icon, and the tokens that follow the accent |
 | `progress` | `#b5532f` | `#d97757` | `Progress` rail (`progress/20`) and run (`progress`), separate from `link` so a light brand accent can stay out of data |
-| `success` | `#22712f` | `#71d083` | `Badge` / `Alert` `success`, runtime and Host "running" |
+| `success` | `#22712f` | `#71d083` | `Badge` / `Alert` `success`, brain and Host "running" |
 | `warning` | `#975700` | `#ffca16` | `Badge` / `Alert` `warning`, "needs you" |
 | `status-review` | `#2a7e3b` | `var(--success)` | thread done / ready for review (`circle-dot`, `circle-check`) |
 | `status-attention` | `#ab6400` | `var(--warning)` | thread needs you (`circle-alert`) |

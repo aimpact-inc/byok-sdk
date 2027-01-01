@@ -1,8 +1,8 @@
 import { assertNpmKernelClosure, assertSingleVersionSet, smokeInstallDependencies } from './install-graph.mjs';
-import { readRegistryExpectations, runtimeDependencyMetadata } from './registry-contract.mjs';
+import { readRegistryExpectations, brainDependencyMetadata } from './registry-contract.mjs';
 import { nodeNextConsumerProbe, typesBearingEntries } from './node-next-consumer-probe.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
-import { runtimeSmokeImports } from '../api-surface/entry-closure.mjs';
+import { brainSmokeImports } from '../api-surface/entry-closure.mjs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  assertInstalledPiRuntime, iterateTarballFiles, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER, readLockedPiClosure,
+  assertInstalledPiBrain, iterateTarballFiles, parsePiBrainIdentity, PI_DEPENDENCY_SPECIFIER, readLockedPiClosure,
 } from './pi-runtime-identity.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -19,10 +19,10 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 // Version authority: the manifests, never a constant here. The release train
 // version is whatever packages/kernel ships, every packed package carries it,
 // and the pi pin comes from packages/worker, parsed by the one shared Pi
-// runtime identity reader. Every assertion below compares against these derived values.
+// brain identity reader. Every assertion below compares against these derived values.
 const exactReleaseVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const releaseVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/kernel/package.json'), 'utf8')).version;
-const piRuntime = parsePiRuntimeIdentity(
+const piBrain = parsePiBrainIdentity(
   JSON.parse(readFileSync(path.join(repoRoot, 'packages/worker/package.json'), 'utf8')),
   'packages/worker/package.json',
 );
@@ -33,7 +33,7 @@ const packages = [
   { name: '@byok-sdk/kernel', directory: 'packages/kernel' },
   { name: '@byok-sdk/wire', directory: 'packages/wire' },
   { name: '@byok-sdk/platform', directory: 'packages/platform' },
-  { name: '@byok-sdk/runtime', directory: 'packages/runtime' },
+  { name: '@byok-sdk/brain', directory: 'packages/brain' },
   { name: '@byok-sdk/store', directory: 'packages/store' },
   { name: '@byok-sdk/worker', directory: 'packages/worker' },
   { name: '@byok-sdk/device', directory: 'packages/device' },
@@ -49,7 +49,7 @@ const cliClosurePackageNames = new Set([
   '@byok-sdk/host',
   '@byok-sdk/kernel',
   '@byok-sdk/platform',
-  '@byok-sdk/runtime',
+  '@byok-sdk/brain',
   '@byok-sdk/store',
   '@byok-sdk/wire',
   '@byok-sdk/worker',
@@ -246,7 +246,7 @@ if (process.argv.includes('--self-test-stale-keys-edge')) {
  * Clean `@byok-sdk/cli` install leg: installs ONLY the `@byok-sdk/cli` tarball
  * closure (explicitly excluding `@byok-sdk/bot-collaboration`, `market-data`,
  * and `watch-worker`) and proves `byok-agent --version`, `config check`,
- * `runtimes`, and `start` work without `@byok-sdk/bot-collaboration` installed.
+ * `brains`, and `start` work without `@byok-sdk/bot-collaboration` installed.
  */
 async function runCleanCliInstallSmoke(tarballs) {
   // The default Darwin TMPDIR can exceed the socket budget before the daemon starts.
@@ -287,8 +287,8 @@ async function runCleanCliInstallSmoke(tarballs) {
         serviceEnrollment: { enabled: true },
         serverUrl: 'http://127.0.0.1:1',
         storeDir,
-        runtimeAllowlist: ['pi'],
-        runtimeEnvironment: { base: 'allowlist' },
+        brainAllowlist: ['pi'],
+        brainEnvironment: { base: 'allowlist' },
       }, null, 2)}\n`,
     );
     const baseEnv = {
@@ -326,14 +326,14 @@ async function runCleanCliInstallSmoke(tarballs) {
       throw new Error(`clean CLI byok-agent config check returned ok !== true: ${configCheckRun.stdout}`);
     }
 
-    const runtimesRun = spawnSync(nodeBin, [installedCliBin, 'runtimes', '--config', configPath], {
+    const brainsRun = spawnSync(nodeBin, [installedCliBin, 'brains', '--config', configPath], {
       cwd: cliOnlyDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       env: baseEnv,
     });
-    if (runtimesRun.status !== 0) {
-      throw new Error(`clean CLI byok-agent runtimes failed (${runtimesRun.status})\n${runtimesRun.stdout}${runtimesRun.stderr}`);
+    if (brainsRun.status !== 0) {
+      throw new Error(`clean CLI byok-agent brains failed (${brainsRun.status})\n${brainsRun.stdout}${brainsRun.stderr}`);
     }
 
     await new Promise((resolve, reject) => {
@@ -371,7 +371,7 @@ async function runCleanCliInstallSmoke(tarballs) {
         resolve();
       });
     });
-    console.log('[release-pack] clean @byok-sdk/cli install without @byok-sdk/bot-collaboration passed (--version, config check, runtimes, start)');
+    console.log('[release-pack] clean @byok-sdk/cli install without @byok-sdk/bot-collaboration passed (--version, config check, brains, start)');
   } finally {
     rmSync(cliOnlyDir, { recursive: true, force: true });
   }
@@ -444,7 +444,7 @@ try {
   else run(bunBin, ['run', 'build:release']);
   run(nodeBin, ['scripts/release/check-package-graph.mjs']);
   run(nodeBin, ['scripts/api-surface/check-api-surface.mjs']);
-  const smokeImports = await runtimeSmokeImports(repoRoot);
+  const smokeImports = await brainSmokeImports(repoRoot);
 
   const tarballs = [];
   let migrationFiles;
@@ -467,7 +467,7 @@ try {
       file,
       sha256: sha256(tarballPath),
       sha512Integrity: sha512Integrity(tarballPath),
-      runtimeDependencies: runtimeDependencyMetadata(
+      brainDependencies: brainDependencyMetadata(
         JSON.parse(readTarballEntry(tarballPath, 'package/package.json').toString('utf8')),
         `${packageName} packed manifest`,
       ),
@@ -502,9 +502,9 @@ try {
         `import path from 'node:path';\n` +
         `const require = createRequire(import.meta.url);\n` +
         `for (const name of ${JSON.stringify(smokeImports.node)}) await import(name);\n` +
-        `const { buildRuntimeEnvironment } = await import('@byok-sdk/worker');\n` +
+        `const { buildBrainEnvironment } = await import('@byok-sdk/worker');\n` +
         `Object.assign(process.env, { CLAUDECODE: '1', BYOK_TEST: 'secret', NODE_OPTIONS: '--trace-warnings' });\n` +
-        `const { env: smokeEnv } = await buildRuntimeEnvironment({ base: 'allowlist', allow: ['NODE_OPTIONS'] });\n` +
+        `const { env: smokeEnv } = await buildBrainEnvironment({ base: 'allowlist', allow: ['NODE_OPTIONS'] });\n` +
         `assert.equal(smokeEnv.NODE_OPTIONS, '--trace-warnings');\n` +
         `assert.equal('CLAUDECODE' in smokeEnv || 'BYOK_TEST' in smokeEnv, false);\n` +
         `for (const name of ['CLAUDECODE', 'BYOK_TEST', 'NODE_OPTIONS']) delete process.env[name];\n` +
@@ -555,16 +555,16 @@ try {
         `for (const needle of ['ajv','pi-coding-agent','@earendil-works','@modelcontextprotocol/client','@modelcontextprotocol/sdk','new Function']) {\n` +
         `  assert.equal(mcpServerSource.includes(needle), false, mcpServerEntry + ' carries ' + needle);\n` +
         `}\n` +
-        `const { copyPiRuntimeAssets } = await import('@byok-sdk/worker');\n` +
+        `const { copyPiBrainAssets } = await import('@byok-sdk/worker');\n` +
         `const piAssets = mkdtempSync(path.join(tmpdir(), 'byok-packed-pi-assets-'));\n` +
         `try {\n` +
-        `  const files = await copyPiRuntimeAssets({ outDir: piAssets, form: 'interpreter+bundle' });\n` +
+        `  const files = await copyPiBrainAssets({ outDir: piAssets, form: 'interpreter+bundle' });\n` +
         `  for (const file of ['package.json','photon_rs_bg.wasm','dist/core/export-html/template.html','extensions/rpiv-todo/2.15.0/manifest.json']) assert.ok(files.includes(file), file);\n` +
-        `  assert.equal(JSON.parse(readFileSync(path.join(piAssets, 'package.json'), 'utf8')).version, require('@byok-sdk/worker/package.json').byok.piRuntimePin);\n` +
+        `  assert.equal(JSON.parse(readFileSync(path.join(piAssets, 'package.json'), 'utf8')).version, require('@byok-sdk/worker/package.json').byok.piBrainPin);\n` +
         `} finally {\n` +
         `  rmSync(piAssets, { recursive: true, force: true });\n` +
         `}\n` +
-        `console.log('[release-pack] installed copyPiRuntimeAssets builds a Pi asset root');\n` +
+        `console.log('[release-pack] installed copyPiBrainAssets builds a Pi asset root');\n` +
         `for (const [name, version] of ${JSON.stringify(packages.map(({ name }) => [name, releaseVersion]))}) {\n` +
         `  const manifest = require(name + '/package.json');\n` +
         `  assert.equal(manifest.version, version, name);\n` +
@@ -593,7 +593,7 @@ try {
     const esbuildMain = createRequire(path.join(repoRoot, 'packages/cli/package.json')).resolve('esbuild');
     console.log(run(nodeBin, ['packaging-plugin-smoke.mjs', '--esbuild', esbuildMain], smokeDir));
     // Preserve the verifier's relative module graph in the isolated fixture.
-    // These are test-oracle files, not a replacement runtime or mutable install evidence.
+    // These are test-oracle files, not a replacement brain or mutable install evidence.
     for (const relative of [
       'scripts/release/pi-runtime-identity.mjs',
       'scripts/release/pi-launcher-smoke.mjs',
@@ -604,7 +604,7 @@ try {
       mkdirSync(path.dirname(target), { recursive: true });
       copyFileSync(path.join(repoRoot, relative), target);
     }
-    // This is the decisive installed-runtime proof (real RPC get_state against
+    // This is the decisive installed-brain proof (real RPC get_state against
     // the pinned Pi with extensions loaded); echo it instead of swallowing it.
     console.log(run(nodeBin, ['scripts/release/pi-launcher-smoke.mjs'], smokeDir));
     assertSingleVersionSet(smokeDir, expectedPackageVersions, 'release-pack');
@@ -613,7 +613,7 @@ try {
     if (workerManifest.dependencies['@juicesharp/rpiv-todo'] !== undefined) throw new Error('packed worker retained a second npm todo authority');
     for (const bundledTodoInput of ['@juicesharp/rpiv-i18n', '@juicesharp/rpiv-config']) {
       if (workerManifest.dependencies[bundledTodoInput] !== undefined) {
-        throw new Error(`packed worker retained bundled todo build input ${bundledTodoInput} in runtime dependencies`);
+        throw new Error(`packed worker retained bundled todo build input ${bundledTodoInput} in brain dependencies`);
       }
     }
     console.log('[release-pack] worker dependencies=' + Object.keys(workerManifest.dependencies).length +
@@ -660,8 +660,8 @@ try {
     if (readdirSync(emptyAgentHome).length !== 0) {
       throw new Error('installed byok-agent --version touched the empty HOME despite being a zero-state command');
     }
-    if (workerManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piRuntime.spec) {
-      throw new Error(`isolated worker manifest must require pi ${piRuntime.spec}`);
+    if (workerManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piBrain.spec) {
+      throw new Error(`isolated worker manifest must require pi ${piBrain.spec}`);
     }
     if (workerManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
       throw new Error('isolated worker manifest must not make pi optional');
@@ -670,13 +670,13 @@ try {
     // exactly the direct Pi pins with the locked integrities. The indirect Pi
     // packages are read and reported, not gated.
     const piManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json'), 'utf8'));
-    if (piManifest.name !== piRuntime.packageName || piManifest.version !== piRuntime.version) {
+    if (piManifest.name !== piBrain.packageName || piManifest.version !== piBrain.version) {
       throw new Error(
-        `isolated worker install resolved pi ${piManifest.name}@${piManifest.version}, expected ${piRuntime.packageName}@${piRuntime.version}`,
+        `isolated worker install resolved pi ${piManifest.name}@${piManifest.version}, expected ${piBrain.packageName}@${piBrain.version}`,
       );
     }
-    const lockedPiClosure = readLockedPiClosure(readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8'), piRuntime);
-    assertInstalledPiRuntime(smokeDir, piRuntime, lockedPiClosure, 'release-pack', npmInvocation);
+    const lockedPiClosure = readLockedPiClosure(readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8'), piBrain);
+    assertInstalledPiBrain(smokeDir, piBrain, lockedPiClosure, 'release-pack', npmInvocation);
     // #1927: the packed worker carries the jiti seed of exactly the installed
     // pi-subagents and jiti, bound to bun.lock and the official Pi closure,
     // and a fresh execution from its copied asset root transforms nothing.

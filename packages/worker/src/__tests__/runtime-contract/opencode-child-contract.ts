@@ -4,12 +4,12 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { expect, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import { AcpProjection } from '../../adapters/acp-dialect';
 import { objectRecord as object } from '../../adapters/shared-rules';
 import { OpenCodeAdapter } from '../../adapters/opencode/opencode-adapter';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
-import { egressCheck, fileEgress, skip, type RuntimeCases } from './contract';
+import { egressCheck, fileEgress, skip, type BrainCases } from './contract';
 import type { openCodeContract } from './opencode-contract';
 import { startLoopbackProvider, type ProviderRequest } from './loopback';
 
@@ -56,10 +56,10 @@ function processTree(roots: ReadonlySet<number>): ProcessRow[] {
 }
 
 /** Real 2.3 ACP transport, with deterministic model replies and no provider credentials. */
-export function openCodeChildCases(contract: ReturnType<typeof openCodeContract>): RuntimeCases {
+export function openCodeChildCases(contract: ReturnType<typeof openCodeContract>): BrainCases {
   return {
     'opencode.child': ['child_update tools retain session ids; root completion disposes a running background child',
-      process.env.BYOK_RUNTIME_CONTRACT === 'minimum' && process.env.BYOK_CONTRACT_OPENCODE2_CHILD === '1' && process.platform === 'darwin'
+      process.env.BYOK_BRAIN_CONTRACT === 'minimum' && process.env.BYOK_CONTRACT_OPENCODE2_CHILD === '1' && process.platform === 'darwin'
         ? egressCheck(async () => {
           const recorder = await fileEgress();
           const wire: Array<{ direction: 'in' | 'out'; frame: Frame }> = [];

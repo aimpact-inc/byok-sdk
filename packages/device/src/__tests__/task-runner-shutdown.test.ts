@@ -6,8 +6,8 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -34,9 +34,9 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
-  overrides: Partial<Pick<TaskRunnerDeps, 'shutdownInterruptTimeoutMs' | 'onRuntimeDisposalFailure'>> = {},
+  overrides: Partial<Pick<TaskRunnerDeps, 'shutdownInterruptTimeoutMs' | 'onBrainDisposalFailure'>> = {},
 ): Promise<TaskRunner> {
   const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), scratchRoot: testScratchOwner(),
     adapters: [adapter],
@@ -50,14 +50,14 @@ async function makeRunner(
     storeDir: 'unused-store-dir',
     productId: 'unused-product-id',
     shutdownInterruptTimeoutMs: overrides.shutdownInterruptTimeoutMs,
-    onRuntimeDisposalFailure: overrides.onRuntimeDisposalFailure,
+    onBrainDisposalFailure: overrides.onBrainDisposalFailure,
   };
   return new TaskRunner(deps);
 }
 
 describe('TaskRunner.stopAcceptingOffers', () => {
   it('declines (never claims) a task.offer arriving after it is called', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -74,7 +74,7 @@ describe('TaskRunner.stopAcceptingOffers', () => {
   });
 
   it('is idempotent — calling it twice has no additional effect', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -87,7 +87,7 @@ describe('TaskRunner.stopAcceptingOffers', () => {
   });
 
   it('does not affect an offer already claimed before it was called', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -103,7 +103,7 @@ describe('TaskRunner.stopAcceptingOffers', () => {
 
 describe('TaskRunner.shutdownActiveTasks', () => {
   it('best-effort interrupts the session and reports task.fail (not task.cancelled) with the given reason, retryable', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -126,7 +126,7 @@ describe('TaskRunner.shutdownActiveTasks', () => {
   });
 
   it('still reports task.fail even when session.interrupt() itself throws', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -144,7 +144,7 @@ describe('TaskRunner.shutdownActiveTasks', () => {
   });
 
   it('finding F5(a): still reports task.fail even when session.interrupt() hangs forever — bounded by shutdownInterruptTimeoutMs rather than blocking the send indefinitely', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     // Short override so this test doesn't wait out the real 5s default —
     // proves the BOUND applies, not any particular duration.
@@ -172,7 +172,7 @@ describe('TaskRunner.shutdownActiveTasks', () => {
   });
 
   it('remote cancel reaches close after a hung soft interrupt', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, { shutdownInterruptTimeoutMs: 10 });
     await runner.handleEnvelope(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), ...FRESH_OFFER,
@@ -188,7 +188,7 @@ describe('TaskRunner.shutdownActiveTasks', () => {
   });
 
   it('handles multiple concurrently-active tasks', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -207,12 +207,12 @@ describe('TaskRunner.shutdownActiveTasks', () => {
     expect(sent.some((e) => e.type === 'task.fail' && e.task_id === 'task-b')).toBe(true);
   });
 
-  it('retains runtime ownership after disposal failure and retries without publishing a second terminal', async () => {
-    const adapter = new StubRuntimeAdapter();
+  it('retains brain ownership after disposal failure and retries without publishing a second terminal', async () => {
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const disposalEvidence: Array<{ taskId: string; reason: string }> = [];
     const runner = await makeRunner(adapter, sent, {
-      onRuntimeDisposalFailure: (event) => disposalEvidence.push(event),
+      onBrainDisposalFailure: (event) => disposalEvidence.push(event),
     });
 
     await runner.handleEnvelope(
@@ -224,15 +224,15 @@ describe('TaskRunner.shutdownActiveTasks', () => {
     session.close = async () => {
       closeAttempts += 1;
       if (closeAttempts === 1) {
-        throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'fixture process tree remains live' });
+        throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'fixture process tree remains live' });
       }
       await close();
     };
 
-    await expect(runner.shutdownActiveTasks('operator')).rejects.toBeInstanceOf(RuntimeDisposalFailure);
+    await expect(runner.shutdownActiveTasks('operator')).rejects.toBeInstanceOf(BrainDisposalFailure);
     expect(runner.activeTaskCount).toBe(1);
     expect(sent.filter((event) => event.type === 'task.fail' && event.task_id === 'task-disposal')).toHaveLength(1);
-    expect(disposalEvidence).toEqual([{ taskId: 'task-disposal', runtimeId: 'pi', stage: 'quiescence', reason: 'fixture process tree remains live' }]);
+    expect(disposalEvidence).toEqual([{ taskId: 'task-disposal', brainId: 'pi', stage: 'quiescence', reason: 'fixture process tree remains live' }]);
 
     await expect(runner.shutdownActiveTasks('operator retry')).resolves.toBeUndefined();
     expect(closeAttempts).toBe(2);
@@ -241,7 +241,7 @@ describe('TaskRunner.shutdownActiveTasks', () => {
   });
 
   it('is a no-op when there are no active tasks', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 

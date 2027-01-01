@@ -203,7 +203,7 @@ describe('authenticateTaskAssertion', () => {
   it('is told apart from a device result by `lane` alone (§8.1)', async () => {
     // The gate finding this closes: `AuthenticatedTaskAssertion` used to be an
     // EXTENSION of the device result, so a task credential satisfied every
-    // device-lane type check and the only runtime difference was which extra
+    // device-lane type check and the only brain difference was which extra
     // fields happened to be present. A consumer that must accept exactly one
     // lane now compares one field, and one that forgets does not typecheck.
     const task = await authenticateTaskAssertion(await signedTaskEnvelope(), deps());

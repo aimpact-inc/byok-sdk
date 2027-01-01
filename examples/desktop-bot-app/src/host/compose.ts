@@ -30,13 +30,13 @@ import {
 import { type DeviceCredentialBackend, type KeyStore } from '@byok-sdk/platform';
 import {
   DaemonConfigInvalidError,
-  type Runtime,
-  type RuntimeEnvironment,
-  type RuntimeEnvironmentPolicy,
-  type RuntimeModelCatalog,
-} from '@byok-sdk/runtime';
-import { createRuntimes } from '@byok-sdk/worker';
-import { daemonRuntimeAccess, filePortStore } from './personal-host.ts';
+  type Brain,
+  type BrainEnvironment,
+  type BrainEnvironmentPolicy,
+  type BrainModelCatalog,
+} from '@byok-sdk/brain';
+import { createBrains } from '@byok-sdk/worker';
+import { daemonBrainAccess, filePortStore } from './personal-host.ts';
 import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
 import type { ConfirmableExtension, WatchPluginFactory } from './bots/contract.ts';
 import { KEEP_MS } from './bots/open.ts';
@@ -74,7 +74,7 @@ import { validateProductMethods, type ProductMethodsExtension } from './product/
 import { keysDbPath, piByokLauncher } from './keys/launcher.ts';
 import { HostStoreRefusedError, precheckHostStores } from './precheck.ts';
 import { registerHeadlessRoutineHost, unregisterHeadlessRoutineHost, type HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
-import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
+import type { ReadOperationBrainEvidence } from './routines/types.ts';
 import { defaultReportExtensions } from './reports/defaults.ts';
 import type { ReportExtensionsFactory } from './reports/extensions.ts';
 import { McpToolsetsController, reservedToolsetConflict } from './settings/domain.ts';
@@ -103,7 +103,7 @@ import {
 } from './widgets/protocol.ts';
 import { lateWidgetRoute } from './widgets/service.ts';
 import { type ConnectHttpFn, localTool, type RemoteOAuthPort, remoteSecrets, toMcpRemoteClient, ToolConnections } from './tools/connections.ts';
-import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
+import { catalogBrainPath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './channels/touched-files.ts';
 import { HostStore, hostStoreRefusal, StoreFormatError } from './store/store.ts';
 import { lateWatchRoute, WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, watchToolset, type WatchServerCommand } from './bots/watch-tool.ts';
@@ -153,8 +153,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   readonly pluginCheckServer?: PluginCheckServerCommand;
   /** How to start the MCP server with which a Bot looks at its watches. Without {@link watchPlugin} it is not used. */
   readonly watchServer?: WatchServerCommand;
-  /** Optional runtime account/source/binding evidence resolver for read-only operation dry-run and grant digests. */
-  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
+  /** Optional brain account/source/binding evidence resolver for read-only operation dry-run and grant digests. */
+  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationBrainEvidence | undefined;
   /** How to start the external-operations runner (ADR-058 D5): this Host's executable under `byok-effects-runner`. */
   readonly effectsRunner: RunnerCommand;
   /**
@@ -185,10 +185,10 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   /** Optional fork methods `product.call` serves to the fork's own sidebar pages (#3290, ADR-0091 D2). */
   readonly productMethods?: readonly ProductMethodsExtension[];
   /**
-   * Optional runtimes injected directly instead of calling `createRuntimes` (e.g. headless tests in
+   * Optional brains injected directly instead of calling `createBrains` (e.g. headless tests in
    * standalone ESM forks without `vi.spyOn`). Still wrapped with catalog tools and task file observation.
    */
-  readonly adapters?: readonly Runtime[];
+  readonly adapters?: readonly Brain[];
   /** Optional clock of the Bots, for deterministic tests without a window. */
   readonly now?: () => number;
   /** Enrollment custody; omitted, the daemon uses this product's OS credential store. */
@@ -252,37 +252,37 @@ export class HostEnrollmentRefusedError extends HostStoppedError {
 }
 
 /**
- * Desktop apps start without the user's login shell, so every runtime takes
+ * Desktop apps start without the user's login shell, so every brain takes
  * its environment from it. Pi gets the same policy and no `PI_PACKAGE_DIR`:
- * the SDK sets that from `runtimes.pi.packageDir` (the asset root's) alone.
+ * the SDK sets that from `brains.pi.packageDir` (the asset root's) alone.
  */
-const LOGIN_SHELL: RuntimeEnvironmentPolicy = { base: 'login-shell' };
+const LOGIN_SHELL: BrainEnvironmentPolicy = { base: 'login-shell' };
 
 type DriverHostLike = {
   readonly driverDescriptor?: unknown;
   readonly detect?: (signal?: AbortSignal) => Promise<unknown>;
-  readonly runtimeEnvironment?: () => Promise<RuntimeEnvironment>;
+  readonly brainEnvironment?: () => Promise<BrainEnvironment>;
   readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
-  readonly listModels?: (options?: { signal?: AbortSignal }) => Promise<RuntimeModelCatalog>;
+  readonly listModels?: (options?: { signal?: AbortSignal }) => Promise<BrainModelCatalog>;
 };
 
-function withCatalogTools(runtime: Runtime, toolsRoot: string): Runtime {
-  const host = runtime as Runtime & DriverHostLike;
-  const wrapped: Runtime & DriverHostLike = {
-    descriptor: () => runtime.descriptor(),
-    probe: async launch => runtime.probe({ ...launch, env: await catalogRuntimePath(toolsRoot, launch.env) }),
-    start: async (launch, signal) => runtime.start({ ...launch, env: await catalogRuntimePath(toolsRoot, launch.env) }, signal),
-    ...(runtime.prepare === undefined ? {} : { prepare: runtime.prepare.bind(runtime) }),
+function withCatalogTools(brain: Brain, toolsRoot: string): Brain {
+  const host = brain as Brain & DriverHostLike;
+  const wrapped: Brain & DriverHostLike = {
+    descriptor: () => brain.descriptor(),
+    probe: async launch => brain.probe({ ...launch, env: await catalogBrainPath(toolsRoot, launch.env) }),
+    start: async (launch, signal) => brain.start({ ...launch, env: await catalogBrainPath(toolsRoot, launch.env) }, signal),
+    ...(brain.prepare === undefined ? {} : { prepare: brain.prepare.bind(brain) }),
     ...(host.driverDescriptor === undefined ? {} : { driverDescriptor: host.driverDescriptor }),
-    ...(host.detect === undefined ? {} : { detect: host.detect.bind(runtime) }),
-    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(runtime) }),
-    ...(runtime.accountStatus === undefined ? {} : { accountStatus: runtime.accountStatus.bind(runtime) }),
-    ...(runtime.accountUsage === undefined ? {} : { accountUsage: runtime.accountUsage.bind(runtime) }),
-    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(runtime) }),
-    ...(host.runtimeEnvironment === undefined ? {} : {
-      async runtimeEnvironment() {
-        const environment = await host.runtimeEnvironment!();
-        return { ...environment, env: await catalogRuntimePath(toolsRoot, environment.env) };
+    ...(host.detect === undefined ? {} : { detect: host.detect.bind(brain) }),
+    ...(host.listModels === undefined ? {} : { listModels: host.listModels.bind(brain) }),
+    ...(brain.accountStatus === undefined ? {} : { accountStatus: brain.accountStatus.bind(brain) }),
+    ...(brain.accountUsage === undefined ? {} : { accountUsage: brain.accountUsage.bind(brain) }),
+    ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: host.projectMcpEnvironment.bind(brain) }),
+    ...(host.brainEnvironment === undefined ? {} : {
+      async brainEnvironment() {
+        const environment = await host.brainEnvironment!();
+        return { ...environment, env: await catalogBrainPath(toolsRoot, environment.env) };
       },
     }),
   };
@@ -432,7 +432,7 @@ function hostDaemonConfig(
     },
     agentEgress: { policy: AGENT_EGRESS_POLICY },
     maxConcurrentTasks: DEVICE_LIMIT,
-    // Per-MCP-tool authorization is enforced through `resolveOfferOptions().mcpToolRules` across all runtimes (ADR-058 D1).
+    // Per-MCP-tool authorization is enforced through `resolveOfferOptions().mcpToolRules` across all brains (ADR-058 D1).
     // The Host's own widget/pages/outlook toolsets and Pi's built-in `todo` tracker (session-only `pi.appendEntry`,
     // projected by `todoProgress`) are explicitly allowed so file-scoped turns do not stall on progress updates.
     toolAuthorization: {
@@ -613,14 +613,14 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const launcher = launcherOf(hosting, options.hostStorageRoot, options.secretServicePrefix, macosKeychainPath);
     const toolsRoot = catalogToolsRoot(options.hostStorageRoot);
     const touchedFiles = lateTaskFileSink();
-    const rawAdapters = options.adapters ?? createRuntimes({
+    const rawAdapters = options.adapters ?? createBrains({
       ...hosting?.adapters,
       ...launcher,
-      runtimes: {
-        pi: { ...hosting?.adapters.runtimes.pi, runtimeEnvironment: LOGIN_SHELL },
-        claude: { runtimeEnvironment: LOGIN_SHELL },
-        codex: { runtimeEnvironment: LOGIN_SHELL },
-        agy: { runtimeEnvironment: LOGIN_SHELL },
+      brains: {
+        pi: { ...hosting?.adapters.brains.pi, brainEnvironment: LOGIN_SHELL },
+        claude: { brainEnvironment: LOGIN_SHELL },
+        codex: { brainEnvironment: LOGIN_SHELL },
+        agy: { brainEnvironment: LOGIN_SHELL },
       },
     });
     const adapters = rawAdapters.map(adapter => observeAdapterFiles(withCatalogTools(adapter, toolsRoot), touchedFiles.record));
@@ -721,7 +721,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       daemon = await openDevice({
         rootPath: options.storeDir,
         settings: { productId: options.productId, deviceName: options.productName, serverUrl: listening.serverUrl },
-        runtimes: adapters.map(runtime => ({ runtime })),
+        brains: adapters.map(brain => ({ brain })),
         providerSecrets: platformSecretStore<ModelProviderSecretName>({
           secretServicePrefix: options.secretServicePrefix,
           ...(baseConfig.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: baseConfig.nativeAssetRoot }),
@@ -776,7 +776,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       permissions: permissionsController,
       changed,
     });
-    const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
+    const brain = daemonBrainAccess(started, adapters, shutdown.signal);
     const { google: googleConfig, microsoft: microsoftConfig } = options;
     const productHash = createHash('sha256').update(options.productId).digest('hex');
     const secrets = platformSecretStore<string>({
@@ -834,7 +834,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         await started.start();
         await started.whenOpen({ signal: shutdown.signal });
       },
-      daemon: started, daemonConfig, adapters, runtime, bindResourceFolders: folders => { resourceFolders = folders; },
+      daemon: started, daemonConfig, adapters, brain, bindResourceFolders: folders => { resourceFolders = folders; },
       touchedFiles: { bind: touchedFiles.bind },
       shutdownSignal: shutdown.signal, storeDir: options.storeDir, hostStorageRoot: options.hostStorageRoot,
       ...(options.reportsDir === undefined ? {} : { reportsDir: options.reportsDir }),

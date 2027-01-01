@@ -6,8 +6,8 @@ import { PassThrough } from 'node:stream';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter, type SpawnFn } from '../adapters/claude/claude-adapter';
-import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
@@ -109,7 +109,7 @@ describe('Claude failed-start resource ownership', () => {
     await flush(); expect(result.status).toBe('pending');
     disposal.resolve();
     await vi.waitFor(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(result.error).toBeInstanceOf(BrainExecutionFailure);
     expect(result.error).toMatchObject({ retry: 'non-retryable' });
     expect((result.error as Error).message).toMatch(/different session id/);
     expect(configRm).toHaveBeenCalledWith(configDir, { recursive: true, force: true });
@@ -123,10 +123,10 @@ describe('Claude failed-start resource ownership', () => {
     await vi.waitFor(() => expect(fixture.spawnFn).toHaveBeenCalledTimes(1));
     fixture.init();
     await vi.waitFor(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
     expect(containsCause(result.error, failure)).toBe(true);
     expect(configRm).not.toHaveBeenCalled();
-    const receipt = result.error as RuntimeStartupDisposalFailure;
+    const receipt = result.error as BrainStartupDisposalFailure;
     expect(receipt.cause).toBeInstanceOf(AggregateError);
     expect((receipt.cause as AggregateError).errors[0]).toMatchObject({ phase: 'start', message: expect.stringMatching(/different session id/) });
     const disposal = deferred();
@@ -149,9 +149,9 @@ describe('Claude failed-start resource ownership', () => {
     await vi.waitFor(() => expect(fixture.spawnFn).toHaveBeenCalledTimes(1));
     fixture.init();
     await vi.waitFor(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
     expect(containsCause(result.error, cleanupError)).toBe(true);
-    const receipt = result.error as RuntimeStartupDisposalFailure;
+    const receipt = result.error as BrainStartupDisposalFailure;
     await Promise.all([receipt.retryDisposal(), receipt.retryDisposal()]);
     await receipt.retryDisposal();
     expect(tree.dispose).toHaveBeenCalledTimes(1);
@@ -165,12 +165,12 @@ describe('Claude failed-start resource ownership', () => {
     tree.adopt.mockRejectedValue(adoptionError);
     tree.dispose.mockRejectedValue(disposalError);
     const failure = await start(fixture.spawnFn).catch(error => error);
-    expect(failure).toBeInstanceOf(RuntimeStartupDisposalFailure);
+    expect(failure).toBeInstanceOf(BrainStartupDisposalFailure);
     expect(containsCause(failure, adoptionError)).toBe(true);
     expect(containsCause(failure, disposalError)).toBe(true);
     expect(configRm).not.toHaveBeenCalled();
     tree.dispose.mockResolvedValue(undefined);
-    await (failure as RuntimeStartupDisposalFailure).retryDisposal();
+    await (failure as BrainStartupDisposalFailure).retryDisposal();
     expect(configRm).toHaveBeenCalledTimes(1);
   });
 
@@ -182,7 +182,7 @@ describe('Claude failed-start resource ownership', () => {
     const original = new Error('pre-spawn failure');
     refuse(original);
     const failure = await start(fixture.spawnFn).catch(error => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(containsCause(failure, original)).toBe(true);
     expect(fixture.spawnFn).not.toHaveBeenCalled();
     expect(configRm).toHaveBeenCalledWith(configDir, { recursive: true, force: true });
@@ -198,10 +198,10 @@ describe('Claude failed-start resource ownership', () => {
     const spawnFn = (() => { throw original; }) as SpawnFn;
     configRm.mockRejectedValueOnce(cleanupError);
     const failure = await start(spawnFn).catch(error => error);
-    expect(failure).toBeInstanceOf(RuntimeStartupDisposalFailure);
+    expect(failure).toBeInstanceOf(BrainStartupDisposalFailure);
     expect(failure.cause).toBeInstanceOf(AggregateError);
     const startupError = (failure.cause as AggregateError).errors[0];
-    expect(startupError).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(startupError).toBeInstanceOf(BrainExecutionFailure);
     expect(startupError.cause).toMatchObject({ message: `spawn failed: ${code ?? 'unknown'}`, code });
     for (const field of ['path', 'spawnargs', 'env', 'cwd', 'cause']) expect(startupError.cause).not.toHaveProperty(field);
     expect(containsCause(failure, original)).toBe(false);

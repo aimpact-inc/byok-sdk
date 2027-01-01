@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/brain/internal';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant, type FileScopeIdentity } from '../file-scope-guard';
 import type { ScopedFileDenial } from '../file-scope-tools';

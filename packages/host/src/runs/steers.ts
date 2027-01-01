@@ -30,7 +30,7 @@ interface Record {
 }
 
 /** Why an attempt takes no steer now. */
-export type SteerRejection = 'task_terminal' | 'task_not_running' | 'steer_unsupported_runtime';
+export type SteerRejection = 'task_terminal' | 'task_not_running' | 'steer_unsupported_brain';
 
 /** The attempt takes no steer now. Nothing was written. */
 export class SteerNotTakenError extends Error {
@@ -74,7 +74,7 @@ async function assertTakesSteer(store: RunStore, tenant: TenantId, { id, phase }
   if (phase.phase === 'settled') throw new SteerNotTakenError(id, 'task_terminal');
   if (phase.phase !== 'running') throw new SteerNotTakenError(id, 'task_not_running');
   if ((await loadFacts(store, tenant, id)).value.capabilities?.steer !== true) {
-    throw new SteerNotTakenError(id, 'steer_unsupported_runtime');
+    throw new SteerNotTakenError(id, 'steer_unsupported_brain');
   }
 }
 

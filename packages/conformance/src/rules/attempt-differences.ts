@@ -67,9 +67,9 @@ export const UNREACHABLE: readonly { readonly reason: string; readonly states: n
   },
 ];
 
-/** Wire v9 has no executor in `task.decline`; the schema would drop it without a word. */
+/** Wire v10 has no executor in `task.decline`; the schema would drop it without a word. */
 export const UNSENDABLE = {
-  reason: 'a decline that names an executor: wire v9 has no such field, so the command is not sent',
+  reason: 'a decline that names an executor: wire v10 has no such field, so the command is not sent',
   when: (command: Command) => command.type === 'settle' && command.report.kind === 'declined' && command.executor !== null,
 };
 

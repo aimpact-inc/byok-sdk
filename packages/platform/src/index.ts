@@ -19,13 +19,13 @@ export { ServiceUnitError } from './lifecycle/service-unit.js';
 export type { SystemdDeps } from './lifecycle/systemd.js';
 export type { WinswDeps } from './lifecycle/winsw.js';
 export {
-  RuntimeEnvironmentUnavailableError,
+  BrainEnvironmentUnavailableError,
   setLoginShellSnapshotSource,
   setWindowsLogonRegistrySource,
 } from './login-shell-environment.js';
 export type { LoginShellSnapshot, ServiceEnvironmentRecord, ServiceEnvironmentStatus } from './login-shell-environment.js';
-export { RuntimeDisposalFailure } from './platform/disposal-failure.js';
-export type { RuntimeDisposalFailureInput, RuntimeDisposalStage } from './platform/disposal-failure.js';
+export { BrainDisposalFailure } from './platform/disposal-failure.js';
+export type { BrainDisposalFailureInput, BrainDisposalStage } from './platform/disposal-failure.js';
 export {
   DeviceCredentialCommandAbortedError,
   DeviceCredentialInteractionRequiredError,

@@ -1,10 +1,10 @@
 import type { App, MachineInfo, Runs } from '@byok-sdk/host';
 import { type Run, type TenantId, attemptId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
 import { RunRefusedError, StoreNotRegisteredError, isCloudError } from '@byok-sdk/store';
-import { type BlobRef, type HostOfferPlainPayload, RequiredToolsetsSchema, type RuntimeId } from '@byok-sdk/wire';
+import { type BlobRef, type HostOfferPlainPayload, RequiredToolsetsSchema, type BrainId } from '@byok-sdk/wire';
 import type { ScopedTool } from './http';
 import type { BetaLedger, Task } from './ledger';
-import { BetaError, invalid, object, runtimeTarget, taskArguments, text, type KeyInfo, type TaskArguments } from './model';
+import { BetaError, invalid, object, brainTarget, taskArguments, text, type KeyInfo, type TaskArguments } from './model';
 
 /** The part of an `EmbeddedHost` that the tools use. */
 export interface ToolHost {
@@ -73,10 +73,10 @@ export function integer(value: unknown, min: number, max: number, fallback?: num
 }
 const taskIdProperty = { type: 'string', description: 'A taskId that byok_task_submit returned to this key.' } as const;
 
-/** Ranks granted devices: runtime advertised now, then offline (queued work), then online without it. */
-export async function selectDevice({ tenant, app }: ToolHost, key: KeyInfo, runtime: RuntimeId): Promise<string> {
+/** Ranks granted devices: brain advertised now, then offline (queued work), then online without it. */
+export async function selectDevice({ tenant, app }: ToolHost, key: KeyInfo, brain: BrainId): Promise<string> {
   const machines = new Map((await app.listMachines(tenant)).map(machine => [machine.deviceId, machine]));
-  const rank = (machine: MachineInfo) => machine.harnesses?.some(fact => fact.id === runtime) ? 0 : machine.connected ? 2 : 1;
+  const rank = (machine: MachineInfo) => machine.harnesses?.some(fact => fact.id === brain) ? 0 : machine.connected ? 2 : 1;
   const granted = key.deviceIds.flatMap(id => machines.get(id) ?? []).sort((a, b) => rank(a) - rank(b));
   if (!granted[0]) throw new BetaError('unavailable', 'No granted device is registered', 60);
   return granted[0].deviceId;
@@ -115,13 +115,13 @@ export function createTaskTools(options: TaskToolOptions): ScopedTool[] {
   return [
     {
       scope: 'authenticated',
-      definition: { name: 'byok_whoami', description: 'Describe this byok bot key: label, scopes, granted devices and runtimes, and quota use now.',
+      definition: { name: 'byok_whoami', description: 'Describe this byok bot key: label, scopes, granted devices and brains, and quota use now.',
         inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
       async call(caller, args) {
         input(args, []);
         const key = await ledger.authorize(caller);
         const machines = new Map((await app.listMachines(tenant)).map(machine => [machine.deviceId, machine]));
-        return json({ keyId: key.keyId, label: key.label, scopes: key.scopes, runtimes: key.runtimes,
+        return json({ keyId: key.keyId, label: key.label, scopes: key.scopes, brains: key.brains,
           devices: key.deviceIds.map(deviceId => {
             const machine = machines.get(deviceId);
             return machine ? { deviceId, name: machine.deviceName, registered: true, connected: machine.connected } : { deviceId, registered: false };
@@ -131,7 +131,7 @@ export function createTaskTools(options: TaskToolOptions): ScopedTool[] {
     },
     {
       scope: 'tasks.read',
-      definition: { name: 'byok_runtimes', description: 'List the coding-agent runtimes this key may use on each granted device, and whether the device reports them installed now.',
+      definition: { name: 'byok_brains', description: 'List the coding-agent brains this key may use on each granted device, and whether the device reports them installed now.',
         inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
       async call(caller, args) {
         input(args, []);
@@ -140,9 +140,9 @@ export function createTaskTools(options: TaskToolOptions): ScopedTool[] {
         return json({ devices: key.deviceIds.map(deviceId => {
           const machine = machines.get(deviceId);
           return { deviceId, registered: machine !== undefined, connected: machine?.connected ?? false,
-            runtimes: key.runtimes.map(id => {
+            brains: key.brains.map(id => {
               const fact = machine?.harnesses?.find(item => item.id === id);
-              // Runtime facts exist only while the device's presence is fresh; otherwise installation is unknown.
+              // Brain facts exist only while the device's presence is fresh; otherwise installation is unknown.
               return { id, installed: machine?.harnesses === undefined ? null : fact !== undefined,
                 ...(fact?.version === undefined ? {} : { version: fact.version }),
                 ...(fact?.authPresent === undefined ? {} : { authPresent: fact.authPresent }) };
@@ -155,8 +155,8 @@ export function createTaskTools(options: TaskToolOptions): ScopedTool[] {
       definition: { name: 'byok_task_submit',
         description: 'Start a coding task on a paired byok device. Returns at once with a taskId; poll byok_task_status for the result. '
           + 'A retry of the same call returns the same task (deduplicated: true). To run the same instruction again on purpose within 15 minutes, send a new clientRequestId, or the earlier task comes back.',
-        inputSchema: { type: 'object', additionalProperties: false, required: ['runtime', 'instruction'], properties: {
-          runtime: { type: 'string', description: 'A runtime this key may use (see byok_runtimes).' },
+        inputSchema: { type: 'object', additionalProperties: false, required: ['brain', 'instruction'], properties: {
+          brain: { type: 'string', description: 'A brain this key may use (see byok_brains).' },
           instruction: { type: 'string', description: 'The task for the coding agent. At most 32 KiB.' },
           toolsets: { type: 'array', items: { type: 'string' }, description: 'Device-configured MCP toolset ids the task needs.' },
           clientRequestId: { type: 'string', description: 'Optional retry key. The same id always returns the same task.' },
@@ -166,11 +166,11 @@ export function createTaskTools(options: TaskToolOptions): ScopedTool[] {
         const earlier = await ledger.findTask(caller, parsed);
         if (earlier) return json({ taskId: earlier.taskId, state: stateOf(await read(earlier)), deduplicated: true });
         const key = await ledger.authorize(caller, 'tasks.dispatch');
-        const deviceId = await selectDevice(host, key, parsed.runtime);
+        const deviceId = await selectDevice(host, key, parsed.brain);
         const { task, deduplicated } = await ledger.submitTask(caller, parsed, deviceId, taskId => ({
           run: runId(taskId),
           installation: installationId(deviceId),
-          offer: { target: runtimeTarget(parsed.runtime), session: { mode: 'fresh' }, instruction: parsed.instruction, agentRef: key.agentRef!,
+          offer: { target: brainTarget(parsed.brain), session: { mode: 'fresh' }, instruction: parsed.instruction, agentRef: key.agentRef!,
             egressPolicy: options.egressPolicy, terminalProjection: { mode: 'none' },
             ...(parsed.toolsets ? { requiredToolsets: [...parsed.toolsets] } : {}) },
           home: { access: 'writer' },
@@ -240,7 +240,7 @@ export function createTaskTools(options: TaskToolOptions): ScopedTool[] {
         const state = value.state === undefined ? undefined : STATES.find(item => item === value.state) ?? invalid();
         const page = await ledger.listTasks(caller, { limit: integer(value.limit, 1, MAX_LIST_LIMIT, DEFAULT_LIST_LIMIT),
           ...(value.cursor === undefined ? {} : { cursor: text(value.cursor) }) });
-        const items = await Promise.all(page.tasks.map(async task => ({ taskId: task.taskId, runtime: task.runtime,
+        const items = await Promise.all(page.tasks.map(async task => ({ taskId: task.taskId, brain: task.brain,
           createdAt: new Date(task.createdAt).toISOString(), state: stateOf(await read(task)) })));
         const tasks = items.filter(item => state === undefined || item.state === state);
         return json({ tasks, ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }) });

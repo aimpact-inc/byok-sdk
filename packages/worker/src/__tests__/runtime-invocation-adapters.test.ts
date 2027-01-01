@@ -18,15 +18,15 @@ const fixtures = {
 // What a Windows npm shim resolves to: node, with the shim's entry before the
 // adapter's own arguments. Every platform can run this form.
 vi.mock('../adapters/runtime-invocation', () => ({
-  findRuntimeCommandOnPath: vi.fn((command: string) => command),
-  resolveRuntimeInvocation: vi.fn((command: string) => {
+  findBrainCommandOnPath: vi.fn((command: string) => command),
+  resolveBrainInvocation: vi.fn((command: string) => {
     // A raw Node read error: its message names the local shim path.
     if (command === 'unreadable-shim') throw Object.assign(new Error("EACCES: permission denied, open 'C:\\Users\\someone\\npm\\claude.cmd'"), { code: 'EACCES' });
-    const runtime = /^npm-shim:(claude|codex)$/.exec(command)?.[1] as keyof typeof fixtures | undefined;
-    if (runtime === undefined) throw new Error(`unexpected command ${command}`);
-    return { command: process.execPath, args: [fixtures[runtime]], executable: fixtures[runtime] };
+    const brain = /^npm-shim:(claude|codex)$/.exec(command)?.[1] as keyof typeof fixtures | undefined;
+    if (brain === undefined) throw new Error(`unexpected command ${command}`);
+    return { command: process.execPath, args: [fixtures[brain]], executable: fixtures[brain] };
   }),
-  runtimeInvocationHost: vi.fn(() => ({})),
+  brainInvocationHost: vi.fn(() => ({})),
 }));
 
 const sessions: DriverSession[] = [];
@@ -47,7 +47,7 @@ function recordingSpawn() {
 }
 
 async function resources() {
-  const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-runtime-invocation-'));
+  const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-brain-invocation-'));
   dirs.push(workspaceDir);
   return { workspaceDir, env: { ...process.env } };
 }
@@ -79,9 +79,9 @@ describe('adapters detect and launch through one resolved invocation (#763)', ()
 
   it('rejects a resolver failure the same way in both adapters, without a local path', async () => {
     const resolveBin = () => ({ command: 'unreadable-shim', source: 'path' as const });
-    for (const [adapter, runtime] of [[new ClaudeAdapter({ resolveBin }), 'claude'], [new CodexAdapter({ resolveBin }), 'codex']] as const) {
-      expect(await adapter.prepare({ offer: { target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } }, instruction: 'x' } } as never))
-        .toEqual({ kind: 'reject', reason: `${runtime} installation refused: not-executable`, retryable: false });
+    for (const [adapter, brain] of [[new ClaudeAdapter({ resolveBin }), 'claude'], [new CodexAdapter({ resolveBin }), 'codex']] as const) {
+      expect(await adapter.prepare({ offer: { target: { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } }, instruction: 'x' } } as never))
+        .toEqual({ kind: 'reject', reason: `${brain} installation refused: not-executable`, retryable: false });
     }
   });
 });

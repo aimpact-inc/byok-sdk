@@ -15,7 +15,7 @@ import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { DurableJsonlFile } from '@byok-sdk/platform/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { AgentEgressController } from '../daemon/agent-egress-controller';
@@ -25,7 +25,7 @@ const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT
 
 /**
  * `task.decline`, `task.fail` and `task.progress` leave this device. These
- * `handleOffer` reasons forward an error that a runtime adapter, the Agent
+ * `handleOffer` reasons forward an error that a brain adapter, the Agent
  * message outbox, an MCP server probe or the artifact open produced. A Node
  * filesystem error names its absolute path (`ENOENT: ..., open '/path'`), and
  * so does a failed spawn (`spawn /path ENOENT`). Each case makes a real
@@ -80,7 +80,7 @@ function reasonOf(sent: readonly Envelope[], type: 'task.decline' | 'task.fail',
   return (envelope!.payload as { reason: string }).reason;
 }
 
-async function runner(adapter: StubRuntimeAdapter, extra: Partial<TaskRunnerDeps> = {}): Promise<{
+async function runner(adapter: StubBrainAdapter, extra: Partial<TaskRunnerDeps> = {}): Promise<{
   runner: TaskRunner; agentHome: AgentHomeManager; sent: Envelope[]; localRoots: string[];
 }> {
   const storeDir = await temporary('byok outbound offer store-');
@@ -114,40 +114,40 @@ function expectNoLocalPath(reason: string, localRoots: readonly string[], fileNa
 }
 
 describe('local paths in outbound handleOffer reasons', () => {
-  it('runtime detection failed: a filesystem error from detect() names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+  it('brain detection failed: a filesystem error from detect() names no local path', async () => {
+    const adapter = new StubBrainAdapter('pi');
     const { runner: taskRunner, sent, localRoots } = await runner(adapter);
-    const missingBinary = path.join(localRoots[2]!, 'missing runtime', 'pi runtime');
+    const missingBinary = path.join(localRoots[2]!, 'missing brain', 'pi brain');
     vi.spyOn(adapter, 'detect').mockImplementationOnce(async () => {
       await fs.access(missingBinary);
-      throw new Error('the runtime binary unexpectedly exists');
+      throw new Error('the brain binary unexpectedly exists');
     });
 
     await taskRunner.handleEnvelope(agentOffer('detect-path', 1));
 
     const reason = reasonOf(sent, 'task.decline', 'detect-path');
-    expect(reason).toBe("runtime detection failed: ENOENT: no such file or directory, access '<local path>'");
-    expectNoLocalPath(reason, localRoots, 'pi runtime');
+    expect(reason).toBe("brain detection failed: ENOENT: no such file or directory, access '<local path>'");
+    expectNoLocalPath(reason, localRoots, 'pi brain');
   });
 
-  it('runtime preparation failed: a filesystem error from prepare() names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+  it('brain preparation failed: a filesystem error from prepare() names no local path', async () => {
+    const adapter = new StubBrainAdapter('pi');
     const { runner: taskRunner, sent, localRoots } = await runner(adapter);
-    const missingConfig = path.join(localRoots[2]!, 'missing runtime', 'runtime config.json');
+    const missingConfig = path.join(localRoots[2]!, 'missing brain', 'brain config.json');
     vi.spyOn(adapter, 'prepare').mockImplementationOnce(async () => {
       await fs.writeFile(missingConfig, '{}');
-      throw new Error('the runtime config directory unexpectedly exists');
+      throw new Error('the brain config directory unexpectedly exists');
     });
 
     await taskRunner.handleEnvelope(agentOffer('prepare-path', 1));
 
     const reason = reasonOf(sent, 'task.decline', 'prepare-path');
-    expect(reason).toBe("runtime preparation failed: ENOENT: no such file or directory, open '<local path>'");
+    expect(reason).toBe("brain preparation failed: ENOENT: no such file or directory, open '<local path>'");
     expectNoLocalPath(reason, localRoots, 'config.json');
   });
 
   it('required Agent message helper preflight failed: a helper that cannot spawn names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const missingHelper = path.join(await temporary('byok outbound offer helper-'), 'missing helper', 'byok agent message mcp');
     const { runner: taskRunner, sent, localRoots } = await runner(adapter, {
       ...MESSAGE_DEPS,
@@ -164,7 +164,7 @@ describe('local paths in outbound handleOffer reasons', () => {
   });
 
   it('required MCP toolset server could not be observed: a server that cannot spawn names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const missingServer = path.join(await temporary('byok outbound offer toolset-'), 'missing server', 'team mcp server');
     const { runner: taskRunner, sent, localRoots } = await runner(adapter, {
       getMcpToolsetSnapshot: () => ({ toolsets: new Map([['team', { mcpServers: { team: { command: missingServer } } }]]), definitionRevisions: new Map() }),
@@ -183,7 +183,7 @@ describe('local paths in outbound handleOffer reasons', () => {
   });
 
   it('Agent message outbox initialization failed: a file where the outbox directory goes names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner: taskRunner, agentHome, sent, localRoots } = await runner(adapter, MESSAGE_DEPS);
     // A first Attempt creates the canonical home the outbox lives in.
     await taskRunner.handleEnvelope(agentOffer('outbox-home', 1));
@@ -201,8 +201,8 @@ describe('local paths in outbound handleOffer reasons', () => {
     expectNoLocalPath(reason, localRoots);
   });
 
-  it('runtime activation failed: an outbox append error names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+  it('brain activation failed: an outbox append error names no local path', async () => {
+    const adapter = new StubBrainAdapter('pi');
     const { runner: taskRunner, agentHome, sent, localRoots } = await runner(adapter, MESSAGE_DEPS);
     // The append a recovered draft makes at activation, against the outbox
     // directory itself, so the real writer fails with EISDIR.
@@ -216,7 +216,7 @@ describe('local paths in outbound handleOffer reasons', () => {
       await taskRunner.handleEnvelope(messageOffer('activation-path', 1));
 
       const reason = reasonOf(sent, 'task.fail', 'activation-path');
-      expect(reason).toBe("runtime activation failed: EISDIR: illegal operation on a directory, open '<local path>'");
+      expect(reason).toBe("brain activation failed: EISDIR: illegal operation on a directory, open '<local path>'");
       expectNoLocalPath(reason, localRoots);
     } finally {
       await taskRunner.shutdownActiveTasks('test cleanup');
@@ -224,7 +224,7 @@ describe('local paths in outbound handleOffer reasons', () => {
   });
 
   it('artifact could not be opened: the task.progress error names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner: taskRunner, sent, localRoots } = await runner(adapter);
     vi.spyOn(console, 'error').mockImplementation(() => {});
 

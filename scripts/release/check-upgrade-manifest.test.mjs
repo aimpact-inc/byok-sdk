@@ -28,10 +28,10 @@ test('keys store digest changes when the provider catalog gains a kind', (t) => 
   const root = mkdtempSync(path.join(tmpdir(), 'byok-keys-digest-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   cpSync(path.join(repo, 'packages/device/src'), path.join(root, 'packages/device/src'), { recursive: true });
-  cpSync(path.join(repo, 'packages/runtime/src'), path.join(root, 'packages/runtime/src'), { recursive: true });
+  cpSync(path.join(repo, 'packages/brain/src'), path.join(root, 'packages/brain/src'), { recursive: true });
   const store = STORES.find((entry) => entry.id === 'keys-profile-store');
   const before = store.format(root, store.source);
-  const profile = path.join(root, 'packages/runtime/src/provider-profile.ts');
+  const profile = path.join(root, 'packages/brain/src/provider-profile.ts');
   writeFileSync(profile, readFileSync(profile, 'utf8').replace("  'openai',\n", "  'fixture-vendor',\n  'openai',\n"));
   assert.notEqual(store.format(root, store.source), before);
 });
@@ -40,7 +40,7 @@ test('keys store digest changes when the credential metadata DDL changes', (t) =
   const root = mkdtempSync(path.join(tmpdir(), 'byok-keys-metadata-digest-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   cpSync(path.join(repo, 'packages/device/src'), path.join(root, 'packages/device/src'), { recursive: true });
-  cpSync(path.join(repo, 'packages/runtime/src'), path.join(root, 'packages/runtime/src'), { recursive: true });
+  cpSync(path.join(repo, 'packages/brain/src'), path.join(root, 'packages/brain/src'), { recursive: true });
   const store = STORES.find((entry) => entry.id === 'keys-profile-store');
   const before = store.format(root, store.source);
   const source = path.join(root, store.source);
@@ -63,7 +63,7 @@ function fixture(t) {
   for (const store of STORES) copy(store.source);
   for (const protocol of INTERPROCESS_PROTOCOLS) copy(protocol.source);
   copy('packages/device/src');
-  copy('packages/runtime/src');
+  copy('packages/brain/src');
   copy(CONFIG_SCHEMA_PATH);
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, DOC), '# Migration\n\n## Removed export\n\n## New event\n\n## Store bump\n');
@@ -157,7 +157,7 @@ test('an unchanged tree passes and the snapshot is deterministic', (t) => {
 test('behavior-only entries survive write without changing the snapshot (#2117)', (t) => {
   const f = fixture(t);
   const before = buildSnapshot(f.root);
-  const entry = { id: 'task-home-live', impact: 'breaking', summary: '@byok-sdk/device DaemonConfig.runtimeEnvironment pins task HOME to the daemon HOME; pass derived paths explicitly.', migration: `${DOC}#new-event`, items: ['behavior:task-home-live'] };
+  const entry = { id: 'task-home-live', impact: 'breaking', summary: '@byok-sdk/device DaemonConfig.brainEnvironment pins task HOME to the daemon HOME; pass derived paths explicitly.', migration: `${DOC}#new-event`, items: ['behavior:task-home-live'] };
   f.entries([entry]);
   const result = f.gate('--write');
   assert.equal(result.status, 0, result.output);
@@ -282,7 +282,7 @@ test('adding an event union member demands an entry', (t) => {
   f.entries([{
     id: 'plan-update-event',
     impact: 'additive',
-    summary: 'Runtimes may emit plan_update; an exhaustive switch must handle it.',
+    summary: 'Brains may emit plan_update; an exhaustive switch must handle it.',
     migration: `${DOC}#new-event`,
     items: ['export:@byok-sdk/wire#AgentEvent', 'union:agent-event#plan_update'],
   }]);

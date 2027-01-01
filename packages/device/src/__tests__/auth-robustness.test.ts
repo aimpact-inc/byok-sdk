@@ -18,7 +18,7 @@ import { DeviceStore } from '../daemon/store';
 import { createTestDeviceStore } from './fixtures/device-credentials';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { type RealServerHandle, startRealServer } from './fixtures/real-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -235,7 +235,7 @@ describe('#1117 renewal 401 end to end against the real Host', () => {
     const storeDir = await tmpDir('byok-real-proxy-401-');
     const makeDaemon = () => createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       { longPoll: { retryDelayMs: 100, idleDelayMs: 20 } },
     );
     daemon = makeDaemon();
@@ -260,7 +260,7 @@ describe('#1117 renewal 401 end to end against the real Host', () => {
   it('a running daemon whose device is revoked halts as device_revoked with no recheck', async () => {
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir: await tmpDir('byok-real-typed-daemon-') },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     const record = await daemon.pair((await real.createPairingCode()).code);
     await daemon.start();
@@ -333,7 +333,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
     const keyring = linuxKeyring();
     const storeDir = await tmpDir('byok-auth-after-stop-');
     const config = { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir };
-    const makeDaemon = () => createTestDaemonWithAdapters(config, [new StubRuntimeAdapter()], {
+    const makeDaemon = () => createTestDaemonWithAdapters(config, [new StubBrainAdapter()], {
       deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }),
     });
     daemon = makeDaemon();
@@ -353,7 +353,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
     const storeDir = await tmpDir('byok-auth-queued-stop-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }) },
     );
     await daemon.pair('pairing-code');
@@ -390,14 +390,14 @@ describe('#1117 keychain command deadline and cancellation', () => {
     const commandDeadlineMs = 10_000;
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: run, commandDeadlineMs }) },
     );
     await daemon.pair('pairing-code');
     // A fresh daemon of the same store, as after a process restart: its start must read the keychain.
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: run, commandDeadlineMs }) },
     );
     hangReads = true;
@@ -422,7 +422,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
     const storeDir = await tmpDir('byok-keychain-pair-stop-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }) },
     );
     keyring.state.hangWrites = true;
@@ -446,7 +446,7 @@ describe('#1117 keychain command deadline and cancellation', () => {
     const storeDir = await tmpDir('byok-keychain-daemon-stop-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       { deviceCredentials: new DeviceCredentialStore({ storeDir, productId: 'test-product', platform: 'linux', commandRunner: keyring.run }) },
     );
     await daemon.pair('pairing-code');

@@ -151,7 +151,7 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 function defaultWebSocketFactory(url: string): StreamWebSocketLike {
   if (typeof globalThis.WebSocket !== 'function') {
-    throw new Error('Global WebSocket is unavailable in this runtime');
+    throw new Error('Global WebSocket is unavailable in this brain');
   }
   return new globalThis.WebSocket(url) as unknown as StreamWebSocketLike;
 }

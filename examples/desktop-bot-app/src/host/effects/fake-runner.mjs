@@ -17,7 +17,7 @@
 //   daemon              `open` starts a long-lived child in the runner's process group
 //   setsid-daemon       `open` starts a detached (setsid) fake agent-browser daemon + fake Chrome with its Unix socket
 //   setsid-daemon-hang  like setsid-daemon, but the daemon ignores socket `close`
-//   touch-runtime       `open` writes a runtime marker file inside `config.runtimeDir/t` before sending `ready`
+//   touch-brain       `open` writes a brain marker file inside `config.brainDir/t` before sending `ready`
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -162,8 +162,8 @@ function handleCall(message) {
  * resolves once its Unix socket is listening.
  */
 function spawnSetsidDaemon(config, mode) {
-  const socketDir = path.join(config.runtimeDir, 's');
-  const tmpDir = path.join(config.runtimeDir, 't');
+  const socketDir = path.join(config.brainDir, 's');
+  const tmpDir = path.join(config.brainDir, 't');
   const runDir = path.join(socketDir, 'namespaces', config.session, 'run');
   const socketPath = path.join(runDir, `${config.session}.sock`);
   const script = `(() => {
@@ -236,8 +236,8 @@ createInterface({ input: process.stdin }).on('line', line => {
       const daemon = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
       note({ event: 'daemon', daemonPid: daemon.pid });
     }
-    if (has('touch-runtime') && message.config.runtimeDir) {
-      const tmpDir = path.join(message.config.runtimeDir, 't');
+    if (has('touch-brain') && message.config.brainDir) {
+      const tmpDir = path.join(message.config.brainDir, 't');
       mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
       writeFileSync(path.join(tmpDir, 'marker'), String(process.pid));
     }

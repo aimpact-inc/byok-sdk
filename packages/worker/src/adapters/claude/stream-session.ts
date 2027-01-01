@@ -4,8 +4,8 @@ import type { Socket } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { AsyncQueue } from '../../util/async-queue.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import type { RuntimeInputImage, RuntimeTaskInput } from '@byok-sdk/runtime';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import type { BrainInputImage, BrainTaskInput } from '@byok-sdk/brain';
 import type { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
 import { openCommandPipe } from '../npm-acp/transport.js';
@@ -28,18 +28,18 @@ export interface ClaudeControl {
 export interface RawClaudeSession {
   readonly id: string;
   readonly capabilities: { readonly images: boolean };
-  prompt(input: string, options?: { readonly inputId?: string; readonly images?: readonly RuntimeInputImage[] }): Promise<ClaudeControl>;
-  queue(input: string, options?: { readonly inputId?: string; readonly images?: readonly RuntimeInputImage[] }): Promise<ClaudeControl>;
+  prompt(input: string, options?: { readonly inputId?: string; readonly images?: readonly BrainInputImage[] }): Promise<ClaudeControl>;
+  queue(input: string, options?: { readonly inputId?: string; readonly images?: readonly BrainInputImage[] }): Promise<ClaudeControl>;
   withdraw(inputId: string): Promise<ClaudeControl>;
   abort(): Promise<ClaudeControl>;
   records(): readonly ClaudeRecord[];
   dispose(): Promise<void>;
 }
 
-/** One runtime request: the native `control_request` and the reply writer. */
+/** One brain request: the native `control_request` and the reply writer. */
 export type ClaudeAppRequest = (message: ClaudeStreamMessage, respond: (reply: Record<string, unknown>) => Promise<void>) => void;
 
-type ClaudeExecutionOptions = Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>;
+type ClaudeExecutionOptions = Pick<BrainTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>;
 
 export interface ClaudeStreamSessionOptions extends ClaudeExecutionOptions {
   readonly cwd?: string;
@@ -63,7 +63,7 @@ export interface ClaudeStreamSessionOptions extends ClaudeExecutionOptions {
   /** `initialize` with these SDK callback hooks; absent when no native control is in use. */
   readonly initialize?: { readonly hooks: Readonly<Record<string, unknown>> | null };
   readonly onAppRequest: ClaudeAppRequest;
-  /** Every recorded native frame but a runtime request, in order, before the event consumer reads it. */
+  /** Every recorded native frame but a brain request, in order, before the event consumer reads it. */
   onFrame(frame: ClaudeStreamMessage): void;
   /** The process exited: the bridges end their requests. */
   onExit(): void;
@@ -249,9 +249,9 @@ export class ClaudeStreamSession {
           ? this.#target
           : this.#target.spawn(prepareClaudeArgs(args, options.settings));
       } catch (cause) {
-        this.#finish(new RuntimeExecutionFailure({
+        this.#finish(new BrainExecutionFailure({
           phase: 'start', retry: 'retryable',
-          reason: 'claude runtime process could not be spawned',
+          reason: 'claude brain process could not be spawned',
         }, { cause }));
         return undefined;
       }
@@ -348,7 +348,7 @@ export class ClaudeStreamSession {
     if (!this.#initSent && options.initialize !== undefined) {
       const response = await this.#privateControl({ subtype: 'initialize', hooks: options.initialize.hooks }, INITIALIZE_TIMEOUT_MS);
       if (response?.subtype !== 'success') {
-        throw new RuntimeExecutionFailure({
+        throw new BrainExecutionFailure({
           phase: 'start', retry: 'retryable',
           reason: 'Claude native control initialization failed',
           failure: this.startupExit(),
@@ -366,7 +366,7 @@ export class ClaudeStreamSession {
   ): Promise<Error> {
     if (this.#fatal !== undefined) return this.#fatal;
     if (this.#resumeMismatch) {
-      return new RuntimeExecutionFailure({
+      return new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: 'claude --resume echoed a different session id than requested',
       }, { cause });
@@ -382,41 +382,41 @@ export class ClaudeStreamSession {
     }
     const message = errorMessage(cause);
     if (cause instanceof errors.SessionNotFoundError) {
-      return new RuntimeExecutionFailure({
+      return new BrainExecutionFailure({
         phase: 'start', retry: 'retryable',
         reason: this.credentials.redact(message),
         failure: this.startupExit(),
       }, { cause });
     }
     if (options.resume !== undefined && /claude opened session .+?, not .+ as requested/.test(message)) {
-      return new RuntimeExecutionFailure({
+      return new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: 'claude --resume echoed a different session id than requested',
       }, { cause });
     }
     if (options.serviceTier !== undefined && /claude cannot apply serviceTier\b/.test(message)) {
-      return new RuntimeExecutionFailure({
+      return new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: 'claude_service_tier_unsupported',
         failure: { class: 'invalid_request' },
       }, { cause });
     }
     if (options.serviceTier !== undefined && !this.#oarInitError && /fast_mode_state/.test(message)) {
-      return new RuntimeExecutionFailure({
+      return new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: this.credentials.redact(message),
         failure: { class: 'invalid_request' },
       }, { cause });
     }
     if (this.#oarInitError || (this.#initSent && /before answering initialize|initialize:/i.test(message))) {
-      return new RuntimeExecutionFailure({
+      return new BrainExecutionFailure({
         phase: 'start', retry: 'retryable',
         reason: 'Claude native control initialization failed',
         failure: this.startupExit(),
       }, { cause });
     }
     if (cause instanceof errors.UnsupportedOptionError) {
-      return new RuntimeExecutionFailure({
+      return new BrainExecutionFailure({
         phase: 'start', retry: 'non-retryable',
         reason: this.credentials.redact(message),
         failure: { class: 'invalid_request' },
@@ -441,7 +441,7 @@ export class ClaudeStreamSession {
   }
 
   /** Sends a prompt through OAR and resolves only once the owned `claude` stdin write completes. */
-  async prompt(input: string, images?: readonly RuntimeInputImage[]): Promise<ClaudeControl> {
+  async prompt(input: string, images?: readonly BrainInputImage[]): Promise<ClaudeControl> {
     if (this.#fatal !== undefined || this.#terminated) throw this.terminalError;
     const inputId = randomUUID();
     const waiter = this.#registerPromptWrite(inputId);
@@ -458,7 +458,7 @@ export class ClaudeStreamSession {
   }
 
   /** Input for after a turn Claude runs on its own, held by OAR under an input id the interrupt can withdraw. */
-  async queue(input: string, images?: readonly RuntimeInputImage[]): Promise<ClaudeControl> {
+  async queue(input: string, images?: readonly BrainInputImage[]): Promise<ClaudeControl> {
     const inputId = randomUUID();
     this.#held.add(inputId);
     const queued = await this.raw.queue(input, { inputId, images });
@@ -481,13 +481,13 @@ export class ClaudeStreamSession {
 
   #exitError(): Error {
     const error = this.#childExited
-      ? (this.#ownedChild?.exitError() ?? this.#relayExitError ?? new Error('claude runtime process exited'))
-      : (this.#relayExitError ?? this.#ownedChild?.exitError() ?? new Error('claude runtime process exited'));
+      ? (this.#ownedChild?.exitError() ?? this.#relayExitError ?? new Error('claude brain process exited'))
+      : (this.#relayExitError ?? this.#ownedChild?.exitError() ?? new Error('claude brain process exited'));
     return this.credentials.redactValue(error);
   }
 
-  /** A start step Claude's own exit ended is `runtime_exited`. */
-  startupExit() { return this.processExited ? { class: 'runtime_exited' as const } : undefined; }
+  /** A start step Claude's own exit ended is `brain_exited`. */
+  startupExit() { return this.processExited ? { class: 'brain_exited' as const } : undefined; }
 
   /** A halted start: nothing more is written, and the failure outranks the exit. The start's owner disposes the process. */
   halt(error: Error): void {
@@ -589,7 +589,7 @@ export class ClaudeStreamSession {
   async #writeControlReply(reply: Record<string, unknown>): Promise<void> {
     if (this.#fatal !== undefined) throw this.#fatal;
     const owned = this.#ownedChild;
-    if (owned === undefined || this.#childExited || this.#terminated) throw new Error('claude runtime process is not writable');
+    if (owned === undefined || this.#childExited || this.#terminated) throw new Error('claude brain process is not writable');
     await owned.spawned;
     if (this.#fatal !== undefined) throw this.#fatal;
     await owned.writeAcknowledged(`${JSON.stringify(reply)}\n`);
@@ -772,7 +772,7 @@ export class ClaudeStreamSession {
         if (reqId === this.#oarStatusId) {
           const id = statusSessionId(response);
           if (id !== undefined && (this.credentials.redact(id) !== id || this.credentials.matches(id))) {
-            this.fail(new RuntimeExecutionFailure({
+            this.fail(new BrainExecutionFailure({
               phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
               reason: 'Claude reported an unsafe session id',
             }));
@@ -817,7 +817,7 @@ export class ClaudeStreamSession {
       const id = message.session_id;
       if (typeof id === 'string' && id.length > 0) {
         if (this.credentials.redact(id) !== id || this.credentials.matches(id)) {
-          this.fail(new RuntimeExecutionFailure({
+          this.fail(new BrainExecutionFailure({
             phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
             reason: 'Claude reported an unsafe session id',
           }));
@@ -825,7 +825,7 @@ export class ClaudeStreamSession {
         }
         if (options.resume !== undefined && id !== options.resume) {
           this.#resumeMismatch = true;
-          this.#finish(new RuntimeExecutionFailure({
+          this.#finish(new BrainExecutionFailure({
             phase: 'start', retry: 'non-retryable',
             reason: 'claude --resume echoed a different session id than requested',
           }));
@@ -933,7 +933,7 @@ export class ClaudeStreamSession {
     const body = object(record.body);
 
     // Track OAR abort requests synchronously on record append so an immediate root `result` is held behind the barrier.
-    if (record.kind === 'request' && record.direction === 'toRuntime' && body?.kind === 'abort' && typeof record.id === 'string') {
+    if (record.kind === 'request' && record.direction === 'toBrain' && body?.kind === 'abort' && typeof record.id === 'string') {
       if (!this.#interrupts.has(record.id)) {
         this.#interrupts.set(record.id, { state: 'pending', written: false });
       }

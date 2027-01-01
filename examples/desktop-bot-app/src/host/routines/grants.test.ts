@@ -13,7 +13,7 @@ import { type ToolDecisionOverrides, toolDecisionStore } from '../permissions/to
 import { WIDGET_TOOLSET_ID } from '../widgets/protocol.ts';
 import { RoutineGrants, type RoutineGrantsOptions, routineHandlers } from './grants.ts';
 import { headlessRoutineHost } from './headless-registry.ts';
-import type { ReadOperationRuntimeEvidence, RoutineGrantView, SetRoutineGrantParams } from './types.ts';
+import type { ReadOperationBrainEvidence, RoutineGrantView, SetRoutineGrantParams } from './types.ts';
 
 const MONDAY = Schedule.of({ minute: 0, hour: 9, daysOfWeek: ['mon'], tz: 'UTC' });
 const TUESDAY = Schedule.of({ minute: 0, hour: 9, daysOfWeek: ['tue'], tz: 'UTC' });
@@ -22,7 +22,7 @@ const OTHER = botId('other');
 const [ROUTINE, SECOND, FOREIGN] = [threadId('monday-check'), threadId('tuesday-check'), threadId('other-check')];
 const READ = { extensionId: 'example-renewals', operationId: 'renewals_due' };
 const WRITE = { extensionId: 'example-renewals', operationId: 'save_report_local' };
-const EVIDENCE: ReadOperationRuntimeEvidence = {
+const EVIDENCE: ReadOperationBrainEvidence = {
   available: true, accountId: 'acct-alpha', source: 'crm-us', target: 'renewals-table', queryBounds: 'days<=90', toolVersion: '1.0.0',
   scopeSummary: 'CRM US renewals',
 };
@@ -31,7 +31,7 @@ const { productToolsets } = starterExtension.createExtensions({ helperHost: { ex
 let stage: BotsStage;
 let handlers: ReturnType<typeof routineHandlers>;
 let grants: RoutineGrants;
-let evidence: () => ReadOperationRuntimeEvidence;
+let evidence: () => ReadOperationBrainEvidence;
 let decisions: ReturnType<typeof toolDecisionStore>;
 
 beforeEach(async () => {

@@ -1,5 +1,5 @@
 import type { DaemonConfig } from '../create-daemon.js';
-import { validateInputPreparationLimits } from '@byok-sdk/runtime';
+import { validateInputPreparationLimits } from '@byok-sdk/brain';
 import {
   DEFAULT_PRESENCE_HEARTBEAT_INTERVAL_MS,
   DEFAULT_PRESENCE_TTL_MS,

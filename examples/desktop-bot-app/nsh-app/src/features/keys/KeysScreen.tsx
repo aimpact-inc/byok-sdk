@@ -1,7 +1,7 @@
 import { t } from "../../i18n.ts";
 import { errorText } from "../../statusCopy.ts";
 import type { ProviderStatus } from "../../../../src/custody/protocol.ts";
-import type { PiModelApi, PiThinkingLevel, ProviderModelCapability } from "@byok-sdk/runtime/provider-profile";
+import type { PiModelApi, PiThinkingLevel, ProviderModelCapability } from "@byok-sdk/brain/provider-profile";
 import {
   type ModelRouteChange,
   type ModelRouteContext,

@@ -413,7 +413,7 @@ export function syncAppBadge(pendingApprovals: number): void {
   try {
     void Notifications.setBadge(pendingApprovals).catch(() => undefined);
   } catch {
-    // A runtime without the badge: the Bot list and the tray carry the count.
+    // A brain without the badge: the Bot list and the tray carry the count.
   }
 }
 

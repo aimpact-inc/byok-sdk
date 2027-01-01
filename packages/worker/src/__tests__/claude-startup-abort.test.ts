@@ -5,10 +5,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter, type SpawnFn } from '../adapters/claude/claude-adapter';
-import { startOwnedRuntime } from '../../../device/src/daemon/runtime-start.js';
-import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { type RuntimeOperationStartInput, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { startOwnedBrain } from '../../../device/src/daemon/runtime-start.js';
+import { BrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { type BrainOperationStartInput, sealBrainOperationManifest } from '@byok-sdk/brain';
 
 const tree = vi.hoisted(() => ({
   adopt: vi.fn(async () => {}),
@@ -60,9 +60,9 @@ const __executionScratch = withMcp ? inertScratch('/inert-config') : inertScratc
   const mcp = withMcp ? { mcpServers: { byokagentmessage: { command: '/inert-mcp' } } } : {};
   const prepared = await adapter.prepare({ offer, descriptor: adapter.driverDescriptor, requiredToolsetIds: [], ...mcp });
   if (prepared.kind !== 'prepared') throw new Error('unexpected fixture admission rejection');
-  const input: RuntimeOperationStartInput = { scratch: __executionScratch,
+  const input: BrainOperationStartInput = { scratch: __executionScratch,
     kind: 'instruction', instruction: 'hello', env, ...(signal ? { signal } : {}), ...mcp,
-    manifest: sealRuntimeOperationManifest({ taskId: 'abort-fixture', runtimeId: 'claude', descriptor: adapter.driverDescriptor,
+    manifest: sealBrainOperationManifest({ taskId: 'abort-fixture', brainId: 'claude', descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: '/inert-workspace' }, forwardedEnvironmentNames: [] }),
   };
   return { start: () => prepared.operation.start(input), prepared: prepared.operation, input };
@@ -73,14 +73,14 @@ afterEach(() => { for (const child of children.splice(0)) child.emit('close', 1,
 
 describe('Claude startup exit class (#869)', () => {
   // The OAR prompt write has no receipt: an exit after it ends the start at the init wait.
-  it('marks an exit while the initial instruction write is pending runtime_exited', async () => {
+  it('marks an exit while the initial instruction write is pending brain_exited', async () => {
     const fake = fixture(true);
     const op = await operation(fake.spawnFn);
     const result = observe(op.start());
     await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
     fake.child.emit('close', 1, null);
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toMatchObject({ phase: 'start', message: expect.stringMatching(/^claude exited before yielding an authoritative session id/), failure: { class: 'runtime_exited' } });
+    expect(result.error).toMatchObject({ phase: 'start', message: expect.stringMatching(/^claude exited before yielding an authoritative session id/), failure: { class: 'brain_exited' } });
   });
 
   it('keeps a transport failure on the initial write unknown', async () => {
@@ -101,7 +101,7 @@ describe('Claude startup exit class (#869)', () => {
     await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
     controller.abort(); fake.child.emit('close', 1, null);
     await wait(() => expect(result.status).toBe('rejected'));
-    expect((result.error as RuntimeStartupDisposalFailure).cause).toMatchObject({ phase: 'start', failure: { class: 'unknown' } });
+    expect((result.error as BrainStartupDisposalFailure).cause).toMatchObject({ phase: 'start', failure: { class: 'unknown' } });
   });
 });
 
@@ -111,7 +111,7 @@ describe('Claude startup cancellation ownership', () => {
     const fake = fixture();
     const op = await operation(fake.spawnFn, controller.signal);
     const result = observe(op.start()); await flush();
-    expect(result.error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(result.error).toBeInstanceOf(BrainExecutionFailure);
     expect(result.error).toMatchObject({ phase: 'start', message: expect.stringMatching(/cancel/i) });
     expect(fake.spawnFn).not.toHaveBeenCalled();
     expect(tree.dispose).not.toHaveBeenCalled();
@@ -124,7 +124,7 @@ describe('Claude startup cancellation ownership', () => {
     const fake = fixture();
     const op = await operation(fake.spawnFn, controller.signal, false, { ANTHROPIC_API_KEY: key });
     const result = observe(op.start()); await flush();
-    expect(result.error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(result.error).toBeInstanceOf(BrainExecutionFailure);
     expect(result.error).toMatchObject({ phase: 'start', cause: { message: 'cancelled with [redacted]' } });
     expect(String((result.error as Error).cause)).not.toContain(key);
     expect(fake.spawnFn).not.toHaveBeenCalled();
@@ -150,8 +150,8 @@ describe('Claude startup cancellation ownership', () => {
     const result = observe(op.start()); await flush(); controller.abort(); await flush();
     expect(result.status).toBe('pending');
     completeAllocation(); await flush();
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
+    await (result.error as BrainStartupDisposalFailure).retryDisposal();
     expect(cleanup).toHaveBeenCalledWith('/inert-config', { recursive: true, force: true });
     expect(fake.spawnFn).not.toHaveBeenCalled();
     expect(tree.dispose).not.toHaveBeenCalled();
@@ -166,12 +166,12 @@ describe('Claude startup cancellation ownership', () => {
     await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
     controller.abort();
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
     expect(tree.dispose).toHaveBeenCalledTimes(1);
     const owned = tree.dispose.mock.calls[0]![0];
     expect(owned.isClosed()).toBe(false);
     const closed = observe(owned.waitClosed());
-    const receipt = result.error as RuntimeStartupDisposalFailure;
+    const receipt = result.error as BrainStartupDisposalFailure;
     const retry = observe(Promise.all([receipt.retryDisposal(), receipt.retryDisposal()]));
     fake.init(); await flush();
     expect(result.status).toBe('rejected');
@@ -196,8 +196,8 @@ describe('Claude startup cancellation ownership', () => {
     await wait(() => expect(tree.adopt).toHaveBeenCalledTimes(1));
     controller.abort();
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
+    await (result.error as BrainStartupDisposalFailure).retryDisposal();
     expect(fake.write).not.toHaveBeenCalled();
     adoption.resolve(); fake.init(); await flush();
     expect(fake.write).not.toHaveBeenCalled();
@@ -213,8 +213,8 @@ describe('Claude startup cancellation ownership', () => {
     await wait(() => expect(tree.adopt).toHaveBeenCalledTimes(1));
     controller.abort();
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
+    await (result.error as BrainStartupDisposalFailure).retryDisposal();
     adoption.reject(new Error('late adoption rejection')); await flush();
     expect(fake.write).not.toHaveBeenCalled();
     expect(tree.dispose).toHaveBeenCalledTimes(1);
@@ -228,8 +228,8 @@ describe('Claude startup cancellation ownership', () => {
     await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
     controller.abort();
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
+    await (result.error as BrainStartupDisposalFailure).retryDisposal();
     fake.finishWrite(); fake.init(); await flush();
     expect(result.status).toBe('rejected');
     expect(fake.write).toHaveBeenCalledTimes(1);
@@ -244,9 +244,9 @@ describe('Claude startup cancellation ownership', () => {
     await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
     controller.abort();
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
     expect(tree.dispose).toHaveBeenCalledTimes(1);
-    await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
+    await (result.error as BrainStartupDisposalFailure).retryDisposal();
     expect(tree.dispose).toHaveBeenCalledTimes(2);
   });
 
@@ -255,8 +255,8 @@ describe('Claude startup cancellation ownership', () => {
     const op = await operation(fake.spawnFn, controller.signal);
     const result = observe(op.start());
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
+    await (result.error as BrainStartupDisposalFailure).retryDisposal();
     expect(fake.write).not.toHaveBeenCalled();
     expect(tree.dispose).toHaveBeenCalledTimes(1);
   });
@@ -268,8 +268,8 @@ describe('Claude startup cancellation ownership', () => {
     await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
     fake.init(); controller.abort();
     await wait(() => expect(result.status).toBe('rejected'));
-    expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
-    await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
+    expect(result.error).toBeInstanceOf(BrainStartupDisposalFailure);
+    await (result.error as BrainStartupDisposalFailure).retryDisposal();
   });
 
   it('detaches startup cancellation after publishing a successful Session', async () => {
@@ -289,10 +289,10 @@ describe('Claude startup cancellation ownership', () => {
   it('makes the real startup deadline owner converge with an in-flight silent-init disposal', async () => {
     const fake = fixture(); const disposal = deferred(); tree.dispose.mockReturnValue(disposal.promise);
     const op = await operation(fake.spawnFn);
-    const failure = await startOwnedRuntime(input => op.prepared.start(input), op.input, op.input.manifest.descriptor, new AbortController().signal, 1_000).catch(error => error);
+    const failure = await startOwnedBrain(input => op.prepared.start(input), op.input, op.input.manifest.descriptor, new AbortController().signal, 1_000).catch(error => error);
     await flush();
     expect(fake.spawnFn).toHaveBeenCalledTimes(1);
-    expect(failure).toBeInstanceOf(RuntimeStartupDisposalFailure);
+    expect(failure).toBeInstanceOf(BrainStartupDisposalFailure);
     expect(tree.dispose).toHaveBeenCalledTimes(1);
     const retry = observe(failure.retryDisposal()); await flush();
     expect(retry.status).toBe('pending');

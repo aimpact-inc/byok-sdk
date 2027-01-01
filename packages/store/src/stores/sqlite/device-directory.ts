@@ -365,9 +365,9 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
                       ? {}
                       : { protocolVersions: hint.protocolVersions }),
                     ...(hint.harnesses === undefined ? {} : { harnesses: hint.harnesses }),
-                    ...(hint.runtimeUnavailable === undefined
+                    ...(hint.brainUnavailable === undefined
                       ? {}
-                      : { runtimeUnavailable: hint.runtimeUnavailable }),
+                      : { brainUnavailable: hint.brainUnavailable }),
                     observedAt: hint.observedAt,
                     expiresAt: hint.expiresAt,
                   },

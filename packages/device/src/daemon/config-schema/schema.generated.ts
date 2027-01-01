@@ -30,7 +30,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
             "auto"
           ]
         },
-        "byRuntime": {
+        "byBrain": {
           "type": "object",
           "additionalProperties": {
             "enum": [
@@ -223,7 +223,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
                 "durable-replica": {
                   "type": "number"
                 },
-                "exec-runtime": {
+                "exec-brain": {
                   "type": "number"
                 },
                 "exec-sdk": {
@@ -520,7 +520,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "const": "runtime-allowlisted"
+                          "const": "brain-allowlisted"
                         },
                         "root": {
                           "type": "string"
@@ -578,7 +578,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "const": "runtime-allowlisted"
+                          "const": "brain-allowlisted"
                         },
                         "root": {
                           "type": "string"
@@ -636,7 +636,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "const": "runtime-allowlisted"
+                          "const": "brain-allowlisted"
                         },
                         "root": {
                           "type": "string"
@@ -673,7 +673,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               ],
               "additionalProperties": false
             },
-            "runtimeAllowlistedRoots": {
+            "brainAllowlistedRoots": {
               "type": "array",
               "items": {
                 "type": "string"
@@ -685,16 +685,16 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       },
       "additionalProperties": false
     },
-    "runtimeAllowlist": {
+    "brainAllowlist": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "runtimeInstallRoot": {
+    "brainInstallRoot": {
       "type": "string"
     },
-    "runtimes": {
+    "brains": {
       "type": "object",
       "properties": {
         "pi": {
@@ -760,7 +760,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               ],
               "additionalProperties": false
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -879,7 +879,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               ],
               "additionalProperties": false
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -991,7 +991,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               ],
               "additionalProperties": false
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1109,7 +1109,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               ],
               "additionalProperties": false
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1222,7 +1222,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               ],
               "additionalProperties": false
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1332,7 +1332,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               ],
               "additionalProperties": false
             },
-            "runtimeEnvironment": {
+            "brainEnvironment": {
               "anyOf": [
                 {
                   "type": "object",
@@ -1381,7 +1381,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       },
       "additionalProperties": false
     },
-    "runtimeEnvironment": {
+    "brainEnvironment": {
       "anyOf": [
         {
           "type": "object",
@@ -1456,7 +1456,7 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       ],
       "additionalProperties": false
     },
-    "runtimePreference": {
+    "brainPreference": {
       "type": "array",
       "items": {
         "enum": [

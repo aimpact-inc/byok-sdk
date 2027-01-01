@@ -12,11 +12,11 @@ const PACKAGES = new URL('../../', import.meta.url);
 const LISTED = [
   'cli/src/bin/pi-provider-launcher.ts',
   'cli/src/pi-provider-launcher-core.ts',
-  'runtime/src/pi-api.ts',
-  'runtime/src/pi-model-config.ts',
-  'runtime/src/provider-profile-binding.ts',
-  'runtime/src/provider-profile.ts',
-  'runtime/src/url.ts',
+  'brain/src/pi-api.ts',
+  'brain/src/pi-model-config.ts',
+  'brain/src/provider-profile-binding.ts',
+  'brain/src/provider-profile.ts',
+  'brain/src/url.ts',
   'worker/src/pi-provider-projection.ts',
 ];
 

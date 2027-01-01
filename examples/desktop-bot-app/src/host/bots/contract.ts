@@ -186,7 +186,7 @@ export interface EndedTurn {
   readonly view: TurnView;
   /** The last attempt of its run. `null` when the turn never had one. */
   readonly attempt: AttemptId | null;
-  /** `null` when the runtime said nothing about it. */
+  /** `null` when the brain said nothing about it. */
   readonly usage: TerminalInferenceUsage | null;
 }
 

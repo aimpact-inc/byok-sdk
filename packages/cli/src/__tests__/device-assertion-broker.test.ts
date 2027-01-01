@@ -37,7 +37,7 @@ import type { DaemonEvent } from '@byok-sdk/device';
 import { DaemonObserver } from '../../../device/src/daemon/observer.js';
 import type { DaemonScope } from '../../../device/src/daemon/create-daemon/scope.js';
 import { performControlShutdown } from '../../../device/src/daemon/create-daemon/shutdown.js';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { verifiedClaims } from '../../../device/src/__tests__/fixtures/verified-claims';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
@@ -107,7 +107,7 @@ describe('device assertion broker: assertion.issue', () => {
     daemon: Daemon;
     config: DaemonConfig;
     storeDir: string;
-    adapter: StubRuntimeAdapter;
+    adapter: StubBrainAdapter;
     /**
      * codex round-2 F3/F6b: counts POST-SIGN observer invocations, via the
      * internal `AssertionIssueProbe` seam (`buildDaemonWithAdapters`, NOT any
@@ -122,7 +122,7 @@ describe('device assertion broker: assertion.issue', () => {
     productId: string,
     config: Partial<DaemonConfig> = {},
     overrides: DaemonOverrides = {},
-    adapter: StubRuntimeAdapter = new StubRuntimeAdapter('pi'),
+    adapter: StubBrainAdapter = new StubBrainAdapter('pi'),
   ): Promise<Started> {
     const storeDir = await tmpDir(`byok-assert-${productId}-store-`);
     const full: DaemonConfig = {
@@ -496,7 +496,7 @@ describe('device assertion broker: assertion.issue', () => {
   }, 20_000);
 
   it('refuses with shutting_down in the window between the shutdown ack and the socket closing', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     // Large grace so the held-open teardown ALWAYS waits for release() rather
     // than hitting a deadline under parallel-suite load — a deadline hit would
     // leave `mutationBarrierComplete` false and RETAIN the owner-lease port,
@@ -1137,7 +1137,7 @@ describe('device assertion broker: config validation is a construction error', (
       storeDir: path.join(os.tmpdir(), `byok-assert-config-store-${unique}`),
       deviceAssertion,
     } as DaemonConfig;
-    return () => createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')]);
+    return () => createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter('pi')]);
   }
 
   const negatives: readonly (readonly [string, unknown])[] = [

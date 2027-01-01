@@ -7,7 +7,7 @@ import { VERSION } from '@byok-sdk/wire';
 import { installationId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { now, submitAgentRun, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
@@ -35,7 +35,7 @@ describe('a full task lifecycle over long-poll only, against a real Host of many
     cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, rereadMs: 20 });
 
     const storeDir = await tmpDir('byok-cloud-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: cloud.url, storeDir },
@@ -88,7 +88,7 @@ describe('a full task lifecycle over long-poll only, against a real Host of many
     cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, rereadMs: 20 });
     const storeDir = await tmpDir('byok-cloud-agent-store-');
     const hostStorageRoot = await tmpDir('byok-cloud-agent-home-');
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
@@ -127,7 +127,7 @@ describe('a full task lifecycle over long-poll only, against a real Host of many
     cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, rereadMs: 20 });
 
     const storeDir = await tmpDir('byok-cloud-cancel-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },

@@ -3,7 +3,7 @@ export { connectControlClient, isControlDaemonGone } from '../daemon/control-cli
 export type { ControlClient } from '../daemon/control-client.js';
 export {
   ControlError,
-  RUNTIMES_ENVIRONMENT_METHOD,
+  BRAINS_ENVIRONMENT_METHOD,
   controlEndpointPath,
   controlTokenPath,
   isRecord,
@@ -12,8 +12,8 @@ export type {
   AgentResultDescribeResult,
   AgentResultSubmitResult,
   ApprovalsListResult,
-  ControlRuntimeEnvironment,
-  ControlRuntimesEnvironmentResult,
+  ControlBrainEnvironment,
+  ControlBrainsEnvironmentResult,
   ControlStatusResult,
 } from '../daemon/control-protocol.js';
 export { TASK_STATES } from '../daemon/task-state.js';

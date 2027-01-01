@@ -1,5 +1,5 @@
 /**
- * One thread: what waits in it, what runs, how the last turn ended and which session of the runtime it
+ * One thread: what waits in it, what runs, how the last turn ended and which session of the brain it
  * continues.
  *
  * The row holds the open work of the thread and nothing of its history, so every command and the status need
@@ -158,12 +158,12 @@ export interface Running {
 }
 
 /**
- * What a session of a runtime depends on. A session continues only while all of it is the same. Vendors charge
+ * What a session of a brain depends on. A session continues only while all of it is the same. Vendors charge
  * the cached price only for a request that starts exactly like the one before.
  */
 export interface Setup {
   readonly provider: string;
-  readonly runtime: string;
+  readonly brain: string;
   readonly account: Account;
   /**
    * Digest of everything that stands before the first message: the persona, the standing instructions, the
@@ -172,13 +172,13 @@ export interface Setup {
    */
   readonly opening: string;
   /**
-   * The runtime can continue a session in the mode that this thread needs. The main thread needs a mode that
-   * not every runtime can continue.
+   * The brain can continue a session in the mode that this thread needs. The main thread needs a mode that
+   * not every brain can continue.
    */
   readonly canResume: boolean;
 }
 
-/** Which sign-in of the runtime pays. `default` is the one that the runtime uses by itself. */
+/** Which sign-in of the brain pays. `default` is the one that the brain uses by itself. */
 export type Account = { readonly kind: 'default' } | { readonly kind: 'named'; readonly name: string };
 
 /** How a run gets its session. */
@@ -194,7 +194,7 @@ export type Reset =
   | 'device_changed'
   | 'reopen'
   | 'resume_failed'
-  | 'runtime_changed'
+  | 'brain_changed'
   | 'account_changed'
   | 'opening_changed';
 

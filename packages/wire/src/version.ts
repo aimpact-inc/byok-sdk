@@ -10,7 +10,7 @@ export const MAX_AHEAD = 4096;
  * addition, under docs/protocol.md "Freeze rule". `wire-additions.ts` owns
  * receiver gates; the compatibility suite owns published-decoder evidence.
  */
-export const VERSION = 9;
+export const VERSION = 10;
 
 /**
  * The device runs `homeAccess: 'memory-reader'` Agent offers: each reader
@@ -60,7 +60,7 @@ export const CAPABILITY_FLAGS = [
   SEALED_PAYLOAD_V2_CAPABILITY,
   INPUT_IMAGES_CAPABILITY,
   HARNESS_SERVICE_TIER_CAPABILITY,
-  RUNTIME_ACCOUNTS_CAPABILITY,
+  BRAIN_ACCOUNTS_CAPABILITY,
   SKILL_SELECTION_CAPABILITY,
 ] as const;
 
@@ -86,7 +86,7 @@ import {
   INPUT_IMAGES_CAPABILITY,
   NATIVE_SESSIONS_CAPABILITY,
   PROVIDER_PROVISIONING_CAPABILITY,
-  RUNTIME_ACCOUNTS_CAPABILITY,
+  BRAIN_ACCOUNTS_CAPABILITY,
   SEALED_CONTENT_CAPABILITY,
   SEALED_PAYLOAD_V2_CAPABILITY,
   SKILL_SELECTION_CAPABILITY,

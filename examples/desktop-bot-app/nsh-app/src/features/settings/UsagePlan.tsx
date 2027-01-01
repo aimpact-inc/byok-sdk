@@ -2,13 +2,13 @@ import { formatDate, formatNumber, t } from "../../i18n.ts";
 import { signal, Text, View } from "nsh";
 import { openAllowedExternalUrl } from "../../links.ts";
 import { openSettings, usageView } from "../../store.ts";
-import type { ProductMeterRow, ProductMeterView, RuntimeQuotaView } from "../../../../src/bridge/domains/usage.ts";
+import type { ProductMeterRow, ProductMeterView, BrainQuotaView } from "../../../../src/bridge/domains/usage.ts";
 import { Badge, Button, Icon, Progress } from "../../ui/index.ts";
 import { shortReset } from "../shell/UsageButton.tsx";
 import { Row, Section } from "./SettingsLayout.tsx";
 
-type RuntimeUsage = RuntimeQuotaView["usage"];
-type UsageWindow = Extract<RuntimeUsage, { kind: "available" }>["windows"][number];
+type BrainUsage = BrainQuotaView["usage"];
+type UsageWindow = Extract<BrainUsage, { kind: "available" }>["windows"][number];
 
 const percent = (ratio: number) => formatNumber(Math.min(1, Math.max(0, ratio)), { style: "percent", maximumFractionDigits: 0 });
 
@@ -36,15 +36,15 @@ function windowName(window: UsageWindow): string {
   return window.label;
 }
 
-/** The subscription `runtimeId` reports, when its quota could be read; null otherwise (signed out, own keys, not read). */
-function availableUsage(runtimeId: string): Extract<RuntimeUsage, { kind: "available" }> | null {
-  const usage = usageView()?.runtimes.find((runtime) => runtime.runtimeId === runtimeId)?.usage;
+/** The subscription `brainId` reports, when its quota could be read; null otherwise (signed out, own keys, not read). */
+function availableUsage(brainId: string): Extract<BrainUsage, { kind: "available" }> | null {
+  const usage = usageView()?.brains.find((brain) => brain.brainId === brainId)?.usage;
   return usage?.kind === "available" ? usage : null;
 }
 
 /** The plan name an AI's own app reports ("Max", "Pro"), for the badge beside its name on AI accounts. */
-export function planOf(runtimeId: string): string | null {
-  return availableUsage(runtimeId)?.plan ?? null;
+export function planOf(brainId: string): string | null {
+  return availableUsage(brainId)?.plan ?? null;
 }
 
 /**
@@ -53,17 +53,17 @@ export function planOf(runtimeId: string): string | null {
  * bar and when it resets, as its own app reports it, read on this computer and never sent anywhere. Nothing shows when
  * the quota was not read; a reached limit says so in words.
  */
-export function AgentUsage(props: { runtimeId: string }) {
+export function AgentUsage(props: { brainId: string }) {
   return (
-    <If when={availableUsage(props.runtimeId)}>
+    <If when={availableUsage(props.brainId)}>
       {(usage) => (
-        <View testID={`usage-runtime-${props.runtimeId}`} class="w-80 gap-1.5">
+        <View testID={`usage-brain-${props.brainId}`} class="w-80 gap-1.5">
           <If when={usage().rateLimited}>
             <Text class="text-xs text-warning">{t("usage.rateLimited")}</Text>
           </If>
           <View class="flex-row flex-wrap gap-x-4 gap-y-2">
             <Each of={usage().windows} key={(window) => window.id ?? window.label}>
-              {(window) => <WindowTile runtimeId={props.runtimeId} window={window()} />}
+              {(window) => <WindowTile brainId={props.brainId} window={window()} />}
             </Each>
           </View>
           <If when={usage().credits?.balance}>
@@ -75,7 +75,7 @@ export function AgentUsage(props: { runtimeId: string }) {
   );
 }
 
-function WindowTile(props: { runtimeId: string; window: UsageWindow }) {
+function WindowTile(props: { brainId: string; window: UsageWindow }) {
   const name = () => {
     const scope = props.window.scope;
     const window = windowName(props.window);
@@ -89,7 +89,7 @@ function WindowTile(props: { runtimeId: string; window: UsageWindow }) {
     return resets === null ? used() : t("usage.usedAndReset", { used: used(), reset: resets });
   };
   return (
-    <View testID={`usage-window-${props.runtimeId}-${props.window.id ?? props.window.label}`} class="w-36 gap-1">
+    <View testID={`usage-window-${props.brainId}-${props.window.id ?? props.window.label}`} class="w-36 gap-1">
       <View class="flex-row items-baseline gap-2">
         <Text class="flex-1 min-w-0 line-clamp-1 text-xs text-muted-foreground">{name()}</Text>
         <Text class={`text-xs font-medium tabular-nums ${ratio() >= 0.8 ? "text-warning" : "text-foreground"}`}>{percent(ratio())}</Text>

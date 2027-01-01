@@ -8,15 +8,15 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { SpawnFn } from '../adapters/pi/rpc-client';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import { resolvePinnedPiRuntimeIdentity, createPiInputPreparationCompiler } from '../adapters/pi/input-preparation';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
-import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { resolvePinnedPiBrainIdentity, createPiInputPreparationCompiler } from '../adapters/pi/input-preparation';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
+import { type BrainPreparedLaunchV1, sealBrainOperationManifest } from '@byok-sdk/brain';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 
 const execFileAsync = promisify(execFile);
 
 /**
- * The Pi RUNTIME child starts in the session cwd (the workspace or the Agent
+ * The Pi BRAIN child starts in the session cwd (the workspace or the Agent
  * home), as in OAR. The SDK no longer moves it to a separate launch
  * directory.
  *
@@ -44,7 +44,7 @@ interface ChildReport {
   readonly cwd: string;
 }
 
-/** The stand-in Pi runtime: reports its cwd, then answers the minimal RPC. */
+/** The stand-in Pi brain: reports its cwd, then answers the minimal RPC. */
 const PI_ENTRY_SOURCE = [
   "import { writeFileSync } from 'node:fs';",
   `const recordTo = process.env.${RECORD_VAR};`,
@@ -96,7 +96,7 @@ function piRelease(): Promise<{ compiledBin: string; preparedEntry: string }> {
 }
 
 /** The env shape the adapter builds for the child, plus this test's report channel. */
-function runtimeEnv(recordTo: string): NodeJS.ProcessEnv {
+function brainEnv(recordTo: string): NodeJS.ProcessEnv {
   return {
     PATH: process.env.PATH ?? '',
     HOME: process.env.HOME ?? '',
@@ -107,16 +107,16 @@ function runtimeEnv(recordTo: string): NodeJS.ProcessEnv {
 
 const PREPARED_SYSTEM_PROMPT = 'Report the process working directory.';
 
-/** Compile a real retained envelope; the marker only substitutes its runtime consumer. */
-async function prepareArtifact(home: string, artifactPath: string): Promise<RuntimePreparedLaunchV1> {
+/** Compile a real retained envelope; the marker only substitutes its brain consumer. */
+async function prepareArtifact(home: string, artifactPath: string): Promise<BrainPreparedLaunchV1> {
   const model = {
     id: 'glm-4.6', name: 'GLM 4.6', api: 'openai-completions' as const,
     provider: 'zai', baseUrl: 'http://127.0.0.1:1/v1', reasoning: false,
     input: ['text' as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 8192, maxTokens: 1024,
   };
-  const binding = { inputIdentity: 'cwd-input', runtimeIdentity: 'cwd-runtime', policyIdentity: 'cwd-policy', profileRevision: 'cwd-profile' };
-  const compiled = await createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()).compile({
+  const binding = { inputIdentity: 'cwd-input', brainIdentity: 'cwd-brain', policyIdentity: 'cwd-policy', profileRevision: 'cwd-profile' };
+  const compiled = await createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()).compile({
     snapshot: {
       prompt: { systemPrompt: PREPARED_SYSTEM_PROMPT },
       messages: [{ role: 'user', content: 'report cwd', timestamp: 1700000000000 }], tools: [],
@@ -145,14 +145,14 @@ async function prepareArtifact(home: string, artifactPath: string): Promise<Runt
   };
 }
 
-/** The actual adapter owns cwd/env; the test substitutes only the native runtime. */
+/** The actual adapter owns cwd/env; the test substitutes only the native brain. */
 async function launchThroughAdapter(lane: 'ordinary' | 'prepared', home: string): Promise<ChildReport> {
 const __executionScratch = await testExecutionScratch();
 
   const { compiledBin, preparedEntry } = await piRelease();
   const recordDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-adapter-record-'));
   const recordTo = path.join(recordDir, 'record.json');
-  const env = runtimeEnv(recordTo);
+  const env = brainEnv(recordTo);
   let spawnCount = 0;
   const adapter = new PiAdapter({
     resolveBin: () => ({ command: compiledBin, source: 'env' }),
@@ -172,19 +172,19 @@ const __executionScratch = await testExecutionScratch();
   const offer = { target: { lane: 'auto' } as const, instruction: 'report cwd' };
   const prepared = await adapter.prepare({ offer, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
-  const manifest = sealRuntimeOperationManifest({
+  const manifest = sealBrainOperationManifest({
     agentMemory: 'none',
-    taskId: 'cwd-marker-task', runtimeId: 'pi', descriptor: adapter.driverDescriptor,
+    taskId: 'cwd-marker-task', brainId: 'pi', descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: home }, forwardedEnvironmentNames: Object.keys(env).sort(),
   });
   const preparation = lane === 'prepared'
     ? await prepareArtifact(home, path.join(recordDir, 'artifact.json')) : undefined;
-  const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,
+  const brainLaunch = await prepared.operation.resolveBrainLaunch!({ scratch: __executionScratch,
     kind: preparation === undefined ? 'instruction' : 'prepared', cwd: home, env,
 
   });
-  const session = await prepared.operation.start({ scratch: (runtimeLaunch).scratch,
-    runtimeLaunch,
+  const session = await prepared.operation.start({ scratch: (brainLaunch).scratch,
+    brainLaunch,
     ...(preparation === undefined ? { kind: 'instruction' as const, instruction: offer.instruction }
       : { kind: 'prepared' as const, preparation }),
     manifest, env, mcpEnv: projectPiMcpEnvironment(env),
@@ -200,7 +200,7 @@ const __executionScratch = await testExecutionScratch();
   }
 }
 
-describe('Pi runtime child — launch cwd', () => {
+describe('Pi brain child — launch cwd', () => {
   // The marker needs a real bun-family interpreter; without one there is
   // nothing to observe, so the case is visibly skipped rather than passed.
   it.skipIf(BUN_BIN === undefined)(

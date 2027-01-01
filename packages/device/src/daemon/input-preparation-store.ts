@@ -8,7 +8,7 @@ import {
   type InputPreparationModelV1,
   type InputPreparationProjectionV1,
   type InputPreparationResidualKeyV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECORD_FORMAT,
@@ -18,11 +18,11 @@ import {
   type InputPreparationCounterEvidenceV1,
   type InputPreparationPinV1,
   type InputPreparationStateV1,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 /**
  * Durable request / receipt / artifact persistence for the B-P2 local
- * primitive (`docs/researches/runtime-input-preparation-contract.md` §10.3.5,
+ * primitive (`docs/researches/brain-input-preparation-contract.md` §10.3.5,
  * §10.3.6, §10.3.8).
  *
  * One durable namespace, `(authenticated scope, Agent, preparation requestId)`,
@@ -83,7 +83,7 @@ import {
  * which residual keys its request carried, and inventing either is precisely
  * the shadow accounting this contract forbids.
  *
- * 5 is the first version written against the 0.86 runtime contract: the
+ * 5 is the first version written against the 0.86 brain contract: the
  * retained snapshot carries `prompt.skills` and `prompt.toolGuidelines` in
  * place of `prompt.formattedSkills`, and the artifact's projection declares
  * contract v3. A version-4 record cannot be read forward either — its prompt
@@ -131,7 +131,7 @@ export interface InputPreparationRecord {
   readonly version: typeof INPUT_PREPARATION_RECORD_VERSION;
   readonly recordId: string;
   readonly key: InputPreparationRecordKey;
-  /** Digest over the whole normalized request, scope and runtime identity. */
+  /** Digest over the whole normalized request, scope and brain identity. */
   readonly requestDigest: string;
   readonly state: InputPreparationStateV1;
   readonly binding: InputPreparationBindingV1;

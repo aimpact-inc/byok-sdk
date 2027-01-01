@@ -1,31 +1,31 @@
-/** Runtimes that start no agent: the test says what the agent does. */
+/** Brains that start no agent: the test says what the agent does. */
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import {
   type Control,
   type Descriptor,
   type Event,
   type Found,
   type Launch,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeEnvironment,
-  type RuntimeOperationStartInput,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainEnvironment,
+  type BrainOperationStartInput,
   type Session,
   type UserInput,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
-import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import { stubBrainDescriptor } from '@byok-sdk/brain/testing';
+import { buildBrainEnvironment } from '@byok-sdk/worker';
 
-type DriverSession = Awaited<ReturnType<Extract<RuntimeAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
+type DriverSession = Awaited<ReturnType<Extract<BrainAdapterPrepareResult, { kind: 'prepared' }>['operation']['start']>>;
 type DriverEvent = DriverSession['events'] extends AsyncIterable<infer E> ? E : never;
 
-function toDriverDescriptor(desc: typeof stubRuntimeDescriptor) {
-  return freezeRuntimeAdapterDescriptor(desc);
+function toDriverDescriptor(desc: typeof stubBrainDescriptor) {
+  return freezeBrainAdapterDescriptor(desc);
 }
 
 function toRustDescriptor(desc: ReturnType<typeof toDriverDescriptor>): Descriptor {
@@ -55,7 +55,7 @@ function toRustDescriptor(desc: ReturnType<typeof toDriverDescriptor>): Descript
 const CLOSE_MS = 1_000;
 
 /** Calls the tool `submit_result` of the run, as an agent does. */
-async function submitResult({ mcpServers }: RuntimeOperationStartInput, result: unknown, signal: AbortSignal): Promise<void> {
+async function submitResult({ mcpServers }: BrainOperationStartInput, result: unknown, signal: AbortSignal): Promise<void> {
   const server = mcpServers?.byokagentresult;
   if (server === undefined || 'url' in server) throw new Error('The run has no local tool for its result');
   signal.throwIfAborted();
@@ -108,7 +108,7 @@ export class ResultStubSession implements Session {
   #wake = (): void => {};
   #closed: Promise<void> | null = null;
 
-  constructor(private readonly input: RuntimeOperationStartInput, sessionRef: string = randomUUID()) {
+  constructor(private readonly input: BrainOperationStartInput, sessionRef: string = randomUUID()) {
     this.sessionRef = sessionRef;
     this.control = {
       sessionRef: () => this.sessionRef,
@@ -186,7 +186,7 @@ export class ResultStubSession implements Session {
     this.#wake();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'the tool for the result did not close' })), CLOSE_MS);
+      timer = setTimeout(() => reject(new BrainDisposalFailure({ stage: 'quiescence', reason: 'the tool for the result did not close' })), CLOSE_MS);
     });
     await Promise.race([Promise.all(this.#finishing), late]).finally(() => clearTimeout(timer));
   }
@@ -213,12 +213,12 @@ export class ResultStubSession implements Session {
   }
 }
 
-/** A runtime with the smallest set of abilities. `sessions` has the run of each task. */
-export class ResultStubAdapter implements Runtime {
-  readonly driverDescriptor = toDriverDescriptor({ ...stubRuntimeDescriptor, coordinator: 'tools-off' });
+/** A brain with the smallest set of abilities. `sessions` has the run of each task. */
+export class ResultStubAdapter implements Brain {
+  readonly driverDescriptor = toDriverDescriptor({ ...stubBrainDescriptor, coordinator: 'tools-off' });
   readonly #rustDescriptor = toRustDescriptor(this.driverDescriptor);
   readonly sessions = new Map<string, ResultStubSession>();
-  readonly starts: RuntimeOperationStartInput[] = [];
+  readonly starts: BrainOperationStartInput[] = [];
   /** The next run is refused. */
   rejectNext = false;
 
@@ -232,21 +232,21 @@ export class ResultStubAdapter implements Runtime {
 
   async start(launch: Launch): Promise<Session> {
     const taskId = launch.cwd.split(/[\\/]/).at(-1) ?? launch.cwd;
-    const session = new ResultStubSession({ manifest: { taskId, sessionRef: launch.resume } } as unknown as RuntimeOperationStartInput, launch.resume);
+    const session = new ResultStubSession({ manifest: { taskId, sessionRef: launch.resume } } as unknown as BrainOperationStartInput, launch.resume);
     this.sessions.set(taskId, session);
     return session;
   }
 
   /** It reads no login shell, because nothing is started. */
-  runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return buildRuntimeEnvironment({ base: 'allowlist' });
+  brainEnvironment(): Promise<BrainEnvironment> {
+    return buildBrainEnvironment({ base: 'allowlist' });
   }
 
   async detect() {
     return { kind: 'available' as const, version: '0.0.0' };
   }
 
-  async prepare(_input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(_input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     if (this.rejectNext) {
       this.rejectNext = false;
       return { kind: 'reject', reason: 'stub declined', retryable: true };
@@ -267,15 +267,15 @@ export class ResultStubAdapter implements Runtime {
 }
 
 export const desktopStubDescriptor = toDriverDescriptor({
-  ...stubRuntimeDescriptor,
+  ...stubBrainDescriptor,
   mcpLoopbackGateway: true,
   // These tests supply tool observations themselves or never invoke the placeholder servers.
   requiresMcpToolsetToolObservation: false,
-  capabilities: { ...stubRuntimeDescriptor.capabilities, skills: true },
+  capabilities: { ...stubBrainDescriptor.capabilities, skills: true },
 });
 
-/** A runtime with the abilities that the desktop uses. */
-export class DesktopResultRuntime extends ResultStubAdapter {
+/** A brain with the abilities that the desktop uses. */
+export class DesktopResultBrain extends ResultStubAdapter {
   override readonly driverDescriptor: typeof desktopStubDescriptor;
   readonly #desktopRustDescriptor: Descriptor;
 

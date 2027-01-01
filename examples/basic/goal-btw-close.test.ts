@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Launch } from '@byok-sdk/runtime';
+import type { Launch } from '@byok-sdk/brain';
 import { BotStubSession } from './goal-btw.test-support';
 
 afterEach(() => {
@@ -120,7 +120,7 @@ it('rejects bounded disposal while retaining the pending RPC for a later settlem
   const finishing = session.finish({});
   await requested;
   const closing = session.close();
-  const rejected = expect(closing).rejects.toMatchObject({ name: 'RuntimeDisposalFailure', stage: 'quiescence' });
+  const rejected = expect(closing).rejects.toMatchObject({ name: 'BrainDisposalFailure', stage: 'quiescence' });
   await vi.advanceTimersByTimeAsync(1000);
   await rejected;
   release();

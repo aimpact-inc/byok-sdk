@@ -1,9 +1,9 @@
-import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/runtime/internal';
-import { type McpServerConfig } from '@byok-sdk/runtime';
-import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
+import type { McpEventIdentities, McpEventIdentity } from '@byok-sdk/brain/internal';
+import { type McpServerConfig } from '@byok-sdk/brain';
+import { isMcpHttpServerConfig } from '@byok-sdk/brain/internal';
 
 /**
- * Claude's own runtime name part for an MCP server or tool name. Observed in
+ * Claude's own brain name part for an MCP server or tool name. Observed in
  * the installed Claude Code 2.1.302 binary and confirmed live against it with
  * no credentials: server `market.feed` with tool `get.quote` is reported in
  * `system/init.tools` as `mcp__market_feed__get_quote`. Servers named
@@ -33,7 +33,7 @@ function isConfiguredServer(reported: unknown, configured: McpServerConfig | und
  * wrote into `--mcp-config`) receive an identity, and only when Claude reports
  * the same command and args: a same-named server from the user's own
  * configuration is not the task's server. Every other reported server still
- * counts for collisions: a runtime name two reported tools share is ambiguous
+ * counts for collisions: a brain name two reported tools share is ambiguous
  * and gets no identity. A malformed response yields no identities. Under
  * `agentUserContext: 'excluded'` an Agent task's Claude reports no user servers.
  */
@@ -59,7 +59,7 @@ export function claudeMcpEventIdentities(
 }
 
 /**
- * One runtime observation shared by the first authorization hook and event
+ * One brain observation shared by the first authorization hook and event
  * reporting. Both use the same identities for SDK-written servers, including
  * helper servers, without changing the authorization gate.
  */

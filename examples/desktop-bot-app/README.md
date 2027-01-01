@@ -78,8 +78,8 @@ bridge and composes the Host after the shell's hello (`src/host/compose.ts`):
   with the store and its reason. Nothing is repaired automatically.
 - The embedded Host with the Bots runs on SQLite (`<hostStorageRoot>/host/host.sqlite`) behind
   `listenLoopback`; its port is claimed once in `<hostStorageRoot>/host/loopback-port`.
-- The daemon comes from `createDaemonWithAdapters` with `createRuntimeAdapters`. Each
-  runtime takes `runtimes.<id>.runtimeEnvironment` from the login shell, because a
+- The daemon comes from `createDaemonWithAdapters` with `createBrainAdapters`. Each
+  brain takes `brains.<id>.brainEnvironment` from the login shell, because a
   desktop app starts without it; Pi gets no `PI_PACKAGE_DIR`.
 - The SDK hosting values (helper re-entry, Pi package, native and Agent memory helper
   assets) come from `resolveSdkHosting` on the directory of the Host executable, where
@@ -89,7 +89,7 @@ bridge and composes the Host after the shell's hello (`src/host/compose.ts`):
   against an empty Host, a paired store whose device the Host lists goes on, and any
   other state stops the Host with the refusal reason, as does a halt at start.
 - The Bots wake only after every other domain is open. Until the Host is open, its port answers 503.
-- The model catalog is one entry per runtime adapter the Host composed whose descriptor
+- The model catalog is one entry per brain adapter the Host composed whose descriptor
   takes a `device-default` selection (id = adapter id, in `brand.config.ts` `models` order,
   unlisted ones last), then one Pi entry `pi:<profile_ref>` per keys profile that has
   `pi_model`, pinned to that profile (`modelCatalog` in `src/host/conversation/catalog.ts`). The enabled profile is not read as a default. The catalog is built from
@@ -137,7 +137,7 @@ login item is the OS's own setting: the shell answers `settings.loginItem` and
 `settings.setLoginItem` from it, and Linux has none (`supported: false`). The tray icons in `nsh-app/assets/tray/` are drawn for
 this app; macOS uses the `Template` images.
 
-The Settings page (`nsh-app/src/features/`) shows the device, runtimes, clock skew
+The Settings page (`nsh-app/src/features/`) shows the device, brains, clock skew
 and the SDK doctor as the Host projects them, and runs the doctor on open and on
 Refresh only. It edits which AI tidies the memory of the Bots (each Bot's own
 settings say whether and when), the login item, and exports the diagnostics bundle to a file the Host names.
@@ -151,7 +151,7 @@ settings say whether and when), the login item, and exports the diagnostics bund
 - A link opens in the system browser only through `openUrl` with an https origin from
   `brand.config.ts` `externalOrigins`.
 - The Host child gets the app's environment without the variables that would redirect
-  its runtime (`native/byok-shell/src/env.rs`).
+  its brain (`native/byok-shell/src/env.rs`).
 
 ## White label
 

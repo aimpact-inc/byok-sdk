@@ -29,7 +29,7 @@ import { readProcessTable, type ProcessEntry } from '../runtime/process-table.js
 vi.mock('node:child_process', { spy: true });
 
 /**
- * #384 item 3 / #393: what a SIGKILLed daemon's owned runtime groups leave
+ * #384 item 3 / #393: what a SIGKILLed daemon's owned brain groups leave
  * behind on POSIX, and how the next owner of the store ends them. Every tree
  * here is a real process group.
  */
@@ -87,7 +87,7 @@ function processAlive(pid: number): boolean {
 /** The in-group tool shell runs `sleep 600; :`, so the sleep is the root's grandchild. */
 const TOOL_SHELL = `sh -c 'sleep 600; :' &`;
 
-/** A runtime tree this process owns: a detached group leader with an in-group tool shell. */
+/** A brain tree this process owns: a detached group leader with an in-group tool shell. */
 async function spawnOwnedTree(): Promise<{ child: ChildProcess; pgid: number; closed: Promise<void> }> {
   const child = spawn('/bin/sh', ['-c', `${TOOL_SHELL} echo $!; cat >/dev/null; wait`], withOwnedProcessTree({ stdio: ['pipe', 'pipe', 'ignore'] }));
   spawned.push(child);
@@ -184,7 +184,7 @@ describe('boot identity (#393)', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('owned runtime process groups after a daemon SIGKILL (#384, #393)', () => {
+describe.skipIf(process.platform === 'win32')('owned brain process groups after a daemon SIGKILL (#384, #393)', () => {
   // A live fixture's cleanup must confirm real group quiescence via /bin/ps.
   const nativeTest = it.skipIf(processGroupSnapshotDenied());
 

@@ -160,7 +160,7 @@ export function createReceiptsClient(options: {
 
 /**
  * Standing instructions of each Agent as projected by the Host, and which
- * runtime sessions began with which projection.
+ * brain sessions began with which projection.
  */
 export class Profiles {
   readonly #store: ProfileStore;
@@ -229,20 +229,20 @@ export class Profiles {
   }
 
   /**
-   * Binds an attempt to the runtime, profile revision, projection hash, and
+   * Binds an attempt to the brain, profile revision, projection hash, and
    * `withoutAsking` flag, refusing resumed sessions that began differently.
    */
   async bindSession(input: {
     readonly attemptId: string;
     readonly agentRef: AgentRef;
-    readonly runtimeId: string;
+    readonly brainId: string;
     readonly withoutAsking: boolean;
     readonly resumeSessionRef?: string;
     readonly newSessionRef?: string;
   }): Promise<void> {
     const brief = await this.brief(input.agentRef);
     const parts: (string | null)[] = [
-      input.runtimeId,
+      input.brainId,
       input.agentRef.profileRevision,
       brief.stored?.projectionHash ?? null,
     ];
@@ -255,7 +255,7 @@ export class Profiles {
       if (began !== record) {
         throw new ProjectionError(
           'record',
-          'the session did not begin on this device with this runtime, this profile of the agent and this choice of the user about questions',
+          'the session did not begin on this device with this brain, this profile of the agent and this choice of the user about questions',
         );
       }
     }

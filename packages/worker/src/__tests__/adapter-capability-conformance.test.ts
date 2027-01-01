@@ -7,18 +7,18 @@ import { expect, vi } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
-import type { DriverSession, RuntimeAdapter } from '../../../runtime/src/types.js';
+import type { DriverSession, BrainAdapter } from '../../../brain/src/types.js';
 import type { DriverHost } from '../adapters/runtime-session.js';
 import {
   runAdapterCapabilityConformance,
   type AdapterCapabilityFixture,
-} from '../../../runtime/src/__tests__/fixtures/adapter-capability-conformance';
+} from '../../../brain/src/__tests__/fixtures/adapter-capability-conformance';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
+import { taskBrainTarget } from '@byok-sdk/brain/internal';
 
-type QualifiedRuntime = 'claude' | 'codex' | 'grok';
+type QualifiedBrain = 'claude' | 'codex' | 'grok';
 
-async function createFixture(id: QualifiedRuntime): Promise<AdapterCapabilityFixture> {
+async function createFixture(id: QualifiedBrain): Promise<AdapterCapabilityFixture> {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), `byok-${id}-conformance-`));
   const home = path.join(directory, 'home');
   await fs.mkdir(home);
@@ -34,11 +34,11 @@ async function createFixture(id: QualifiedRuntime): Promise<AdapterCapabilityFix
   const driver = id === 'claude'
     ? new ClaudeAdapter({ resolveBin, spawnFn })
     : id === 'codex' ? new CodexAdapter({ resolveBin, spawnFn }) : new GrokAdapter({ resolveBin, spawnFn });
-  const adapter: RuntimeAdapter = {
+  const adapter: BrainAdapter = {
     descriptor: driver.driverDescriptor,
     detect: driver.detect.bind(driver),
     prepare: driver.prepare.bind(driver),
-    runtimeEnvironment: driver.runtimeEnvironment.bind(driver),
+    brainEnvironment: driver.brainEnvironment.bind(driver),
   };
   const host: DriverHost = driver;
   const sessionRef = { claude: 'fake-claude-session-1', codex: 'fake-thread-1', grok: 'fake-grok-session' }[id];
@@ -57,7 +57,7 @@ async function createFixture(id: QualifiedRuntime): Promise<AdapterCapabilityFix
     }),
     async start(input = {}) {
       const session = await startPreparedOperation(host, {
-        target: taskRuntimeTarget(adapter.descriptor),
+        target: taskBrainTarget(adapter.descriptor),
         instruction: 'conformance turn',
         ...(input.sessionRef === undefined ? {} : { sessionRef: input.sessionRef }),
       }, {

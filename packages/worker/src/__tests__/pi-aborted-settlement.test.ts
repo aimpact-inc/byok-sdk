@@ -2,7 +2,7 @@ import { inertScratch } from '../../../platform/src/__tests__/fixtures/inert-scr
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import type { PiRpcMessage } from '../adapters/pi/rpc-client';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 const sandbox = vi.hoisted(() => {
@@ -64,11 +64,11 @@ vi.mock('../../../platform/src/platform/sdk-reserved-helper-host', () => ({
 }));
 vi.mock('../adapters/pi/resolve-bin', () => ({
   resolvePiBin: () => sandbox.deny('Pi bin resolution'),
-  resolvePiRuntimeIdentity: () => sandbox.deny('Pi runtime identity resolution'),
+  resolvePiBrainIdentity: () => sandbox.deny('Pi brain identity resolution'),
 }));
 // Keep projection's pure validation, but do not evaluate the MCP transport SDK.
-vi.mock('../../../runtime/src/mcp/client', async () => ({
-  McpAuthorityError: (await import('@byok-sdk/runtime/internal')).McpAuthorityError,
+vi.mock('../../../brain/src/mcp/client', async () => ({
+  McpAuthorityError: (await import('@byok-sdk/brain/internal')).McpAuthorityError,
   McpStdioClient: class { constructor() { sandbox.deny('MCP client'); } },
   McpTransportError: class extends Error {},
   MCP_DEFAULT_REQUEST_TIMEOUT_MS: 10_000,
@@ -76,11 +76,11 @@ vi.mock('../../../runtime/src/mcp/client', async () => ({
 }));
 vi.mock('../adapters/pi/todo-locale-assets', () => ({ locateBundledPiAssets: () => sandbox.deny('Pi assets') }));
 vi.mock('../adapters/pi/runtime-launch', () => ({
-  resolvePiRuntimeLaunch: async (input: { kind: string; sessionCwd: string; cwd: string; env: NodeJS.ProcessEnv; scratch: import('@byok-sdk/platform').ExecutionScratch }) => {
-    if (input.kind !== 'pi-rpc') return sandbox.deny('non-RPC runtime');
+  resolvePiBrainLaunch: async (input: { kind: string; sessionCwd: string; cwd: string; env: NodeJS.ProcessEnv; scratch: import('@byok-sdk/platform').ExecutionScratch }) => {
+    if (input.kind !== 'pi-rpc') return sandbox.deny('non-RPC brain');
     return { scratch: input.scratch, kind: input.kind, sessionCwd: input.sessionCwd, cwd: input.cwd, env: input.env, release: async () => {} };
   },
-  piLaunchCommand: (_runtime: unknown, kind: string) => {
+  piLaunchCommand: (_brain: unknown, kind: string) => {
     if (kind !== 'pi-rpc') return sandbox.deny('non-RPC command');
     return { command: 'p2-synthetic-never-executable', args: [] };
   },
@@ -112,8 +112,8 @@ vi.mock('../adapters/pi/rpc-client', () => ({
 
 // These are the actual production adapter/event/failure implementations.
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { sealBrainOperationManifest } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 let session: DriverSession | undefined;
 beforeEach(() => {
@@ -137,12 +137,12 @@ const __executionScratch = inertScratch();
   const admitted = await adapter.prepare({ offer, descriptor: adapter.driverDescriptor, requiredToolsetIds: [] });
   if (admitted.kind !== 'prepared') throw new Error('synthetic ordinary operation refused');
   const cwd = `${process.env.TMPDIR}/virtual-workspace`;
-  const runtimeLaunch = await admitted.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd, env: {},  });
-  const manifest = sealRuntimeOperationManifest({
-    taskId: 'p2-synthetic', runtimeId: adapter.driverDescriptor.id, descriptor: adapter.driverDescriptor,
+  const brainLaunch = await admitted.operation.resolveBrainLaunch!({ scratch: __executionScratch,  kind: 'instruction', cwd, env: {},  });
+  const manifest = sealBrainOperationManifest({
+    taskId: 'p2-synthetic', brainId: adapter.driverDescriptor.id, descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: cwd }, forwardedEnvironmentNames: [],
   });
-  session = await admitted.operation.start({ scratch: (runtimeLaunch).scratch,  kind: 'instruction', runtimeLaunch, manifest, instruction: offer.instruction, env: {}, mcpEnv: {}, withoutAsking: true });
+  session = await admitted.operation.start({ scratch: (brainLaunch).scratch,  kind: 'instruction', brainLaunch, manifest, instruction: offer.instruction, env: {}, mcpEnv: {}, withoutAsking: true });
   return session.events[Symbol.asyncIterator]();
 }
 const abort = { phase: 'run', retry: 'non-retryable', message: 'pi run aborted before completion' };
@@ -152,7 +152,7 @@ describe('Pi aborted settlement statistics', () => {
   it('delivers valid usage then semantic abort without successful completion', async () => {
     const iterator = await events(true);
     expect(await iterator.next()).toEqual({ done: false, value: { ...unavailable, contextTokens: 11, contextWindow: 128 } });
-    await expect(iterator.next()).rejects.toBeInstanceOf(RuntimeExecutionFailure);
+    await expect(iterator.next()).rejects.toBeInstanceOf(BrainExecutionFailure);
     await expect(iterator.next()).rejects.toMatchObject(abort);
     expect(sandbox.commands.filter(type => type === 'get_session_stats')).toHaveLength(1);
   });

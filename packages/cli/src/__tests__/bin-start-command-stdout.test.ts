@@ -140,7 +140,7 @@ describe('daemon/audit-log: environment-resolved record (issue #392)', () => {
     const doctor: string[] = [];
     await runDoctorCommand(config(storeDir), { connectControl: offline, log: (l) => doctor.push(l) });
     expect(doctor).toContain('environment: login-shell shell=zsh durationMs=530 at=2026-10-13T00:00:00.000Z');
-    const bundle = await createSupportBundle(config(storeDir), storeDir, { runtimes: [], connectControl: offline });
+    const bundle = await createSupportBundle(config(storeDir), storeDir, { brains: [], connectControl: offline });
     expect(bundle.environment).toEqual({ ts: '2026-10-13T00:00:00.000Z', status: { source: 'login-shell', shell: 'zsh', durationMs: 530 } });
     expect(JSON.stringify(bundle)).not.toContain(storeDir);
   });
@@ -156,8 +156,8 @@ describe('daemon/audit-log: environment-resolved record (issue #392)', () => {
     await fs.appendFile(auditLogPath(storeDir), `${JSON.stringify({ kind: 'environment-resolved', ts: '2026-10-13T00:00:02.000Z', source: 'login-shell', shell: 'zsh', durationMs: 1, PATH: '/x' })}\n`);
     expect(await readLastEnvironmentRecord(storeDir)).toEqual({ ts: '2026-10-13T00:00:00.000Z', status: { source: 'unavailable', code: 'timeout' } });
 
-    const runtimes: DaemonEvent = { kind: 'runtimes-detected', ts: '2026-10-13T00:00:03.000Z', runtimes: [{ id: 'claude', outcome: 'not-found', present: false, steer: true, resume: true }] };
-    await appendAuditRecord(storeDir, runtimes);
+    const brains: DaemonEvent = { kind: 'brains-detected', ts: '2026-10-13T00:00:03.000Z', brains: [{ id: 'claude', outcome: 'not-found', present: false, steer: true, resume: true }] };
+    await appendAuditRecord(storeDir, brains);
     // Push the log past the cap; both startup observations must remain available offline.
     const padding = 'x'.repeat(Math.ceil(MAX_AUDIT_LOG_BYTES / (AUDIT_LOG_TRIM_TARGET_LINES * 2)));
     const filler = Array.from({ length: AUDIT_LOG_TRIM_TARGET_LINES * 3 }, (_, i) =>
@@ -167,7 +167,7 @@ describe('daemon/audit-log: environment-resolved record (issue #392)', () => {
     await appendAuditRecord(storeDir, { kind: 'lifecycle', ts: '2026-10-13T00:02:00.000Z', lifecycle: { phase: 'running', connection: 'open' } });
     const size = (await fs.stat(auditLogPath(storeDir))).size;
     expect(size).toBeLessThan(MAX_AUDIT_LOG_BYTES);
-    expect((await readAuditRecords(storeDir)).find(event => event.kind === 'runtimes-detected')).toEqual(runtimes);
+    expect((await readAuditRecords(storeDir)).find(event => event.kind === 'brains-detected')).toEqual(brains);
     expect(await readLastEnvironmentRecord(storeDir)).toEqual({ ts: '2026-10-13T00:00:00.000Z', status: { source: 'unavailable', code: 'timeout' } });
   });
 

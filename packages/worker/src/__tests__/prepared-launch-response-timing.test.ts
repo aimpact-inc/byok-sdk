@@ -9,14 +9,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import type { SpawnFn } from '../adapters/pi/rpc-client';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '../adapters/pi/input-preparation';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '../adapters/pi/input-preparation';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
 import type { AgentEvent } from '@byok-sdk/wire';
 import {
   type MessageDraftDelta,
-  type RuntimePreparedLaunchV1,
-  sealRuntimeOperationManifest,
-} from '@byok-sdk/runtime';
+  type BrainPreparedLaunchV1,
+  sealBrainOperationManifest,
+} from '@byok-sdk/brain';
 
 /**
  * The 0.86 response-timing change, at the one seam that has to tolerate it.
@@ -44,7 +44,7 @@ import {
  * code this SDK had never seen, and the adapter reports the host's code
  * VERBATIM rather than through a mapping table. Reaching the real byte gate
  * from here would mean forging an envelope whose digest is valid and whose
- * body is not while the live session serializes something else, so the runtime is
+ * body is not while the live session serializes something else, so the brain is
  * scripted at the adapter's `spawnFn` seam instead, and what is under test is
  * exactly what this package owns: how a typed refusal on that response surfaces.
  */
@@ -79,14 +79,14 @@ const MODEL = {
 
 const BINDING = {
   inputIdentity: 'timing-input',
-  runtimeIdentity: 'timing-runtime',
+  brainIdentity: 'timing-brain',
   policyIdentity: 'timing-policy',
   profileRevision: 'timing-profile',
 } as const;
 
 /** A REAL retained envelope from the SDK's A1' compile; only its consumer is scripted. */
-async function prepareArtifact(cwd: string, artifactPath: string): Promise<RuntimePreparedLaunchV1> {
-  const compiled = await createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()).compile({
+async function prepareArtifact(cwd: string, artifactPath: string): Promise<BrainPreparedLaunchV1> {
+  const compiled = await createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()).compile({
     snapshot: {
       prompt: { systemPrompt: 'You summarise repositories.' },
       messages: [{ role: 'user', content: 'summarise the repository', timestamp: 1_700_000_000_000 }],
@@ -119,7 +119,7 @@ async function prepareArtifact(cwd: string, artifactPath: string): Promise<Runti
   };
 }
 
-/** The real adapter start path, with only the prepared runtime child substituted. */
+/** The real adapter start path, with only the prepared brain child substituted. */
 async function startPrepared(refuse: boolean): Promise<{ close: () => Promise<void>; events: AsyncIterable<AgentEvent | MessageDraftDelta> }> {
 const __executionScratch = await testExecutionScratch();
 
@@ -153,24 +153,24 @@ const __executionScratch = await testExecutionScratch();
     requiredToolsetIds: [],
   });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
-  const manifest = sealRuntimeOperationManifest({
+  const manifest = sealBrainOperationManifest({
     agentMemory: 'none',
     taskId: 'prepared-timing-task',
-    runtimeId: 'pi',
+    brainId: 'pi',
     descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [],
     workspace: { workspaceDir: workspace },
     forwardedEnvironmentNames: Object.keys(env).sort(),
   });
   const preparation = await prepareArtifact(workspace, path.join(recordDir, 'artifact.json'));
-  const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,
+  const brainLaunch = await prepared.operation.resolveBrainLaunch!({ scratch: __executionScratch,
     kind: 'prepared',
     cwd: workspace,
     env,
 
   });
-  const session = await prepared.operation.start({ scratch: (runtimeLaunch).scratch,
-    runtimeLaunch,
+  const session = await prepared.operation.start({ scratch: (brainLaunch).scratch,
+    brainLaunch,
     kind: 'prepared',
     preparation,
     manifest,

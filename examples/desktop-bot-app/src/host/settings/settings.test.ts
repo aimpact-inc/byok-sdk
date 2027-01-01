@@ -10,9 +10,9 @@ import { TestSkillRegistry as SkillRegistry } from '../../test/skill-registry.te
 import type {
   McpToolsetConfig,
   McpToolsetStatus,
-  Runtime as RuntimeAdapter,
-  RuntimeObservation,
-} from '@byok-sdk/runtime';
+  Brain as BrainAdapter,
+  BrainObservation,
+} from '@byok-sdk/brain';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { SettingsMethods, SkillsLibraryView, SkillsMutationResult } from '../../bridge/domains/settings.ts';
 import { BRIDGE_VERSION, encodeMessage, type MainMethod } from '../../bridge/protocol.ts';
@@ -29,7 +29,7 @@ import type { McpToolsetsFile } from './types.ts';
 
 const status = {
   paired: true, deviceId: 'dev-1', lifecycle: { phase: 'running', connection: 'open' }, activeTaskCount: 2, pendingTerminalCommits: 0,
-  runtimes: [
+  brains: [
     {
       id: 'claude',
       present: true,
@@ -100,7 +100,7 @@ const status = {
       steer: false,
       resume: false,
     },
-  ] satisfies RuntimeObservation[],
+  ] satisfies BrainObservation[],
 } as unknown as Parameters<typeof deviceView>[0];
 const doctor = {
   generatedAt: '2026-11-11T00:00:00Z',
@@ -109,12 +109,12 @@ const doctor = {
 } as unknown as DiagnosticsSnapshot;
 
 describe('device view', () => {
-  it('projects every RuntimeObservation branch without inferring absent fields', () => {
+  it('projects every BrainObservation branch without inferring absent fields', () => {
     const view = deviceView(status, doctor);
     expect(view.doctor.worst).toBe('warn');
     expect(view.clockSkew).toEqual(doctor.clockSkew);
 
-    const byId = Object.fromEntries(view.runtimes.map(runtime => [runtime.id, runtime]));
+    const byId = Object.fromEntries(view.brains.map(brain => [brain.id, brain]));
     expect(byId.claude).toEqual({
       id: 'claude',
       present: true,
@@ -180,29 +180,29 @@ describe('device view', () => {
 
   it('re-probes configured adapters only when checkAuth is true and keeps timeout distinct', async () => {
     const storeDir = await mkdtemp(path.join(tmpdir(), 'device-check-auth-'));
-    const detectClaude = vi.fn<RuntimeAdapter['probe']>().mockResolvedValue({
+    const detectClaude = vi.fn<BrainAdapter['probe']>().mockResolvedValue({
       executable: '/opt/bin/claude',
       version: '2.1.0',
     });
-    const detectSlow = vi.fn<RuntimeAdapter['probe']>(
+    const detectSlow = vi.fn<BrainAdapter['probe']>(
       (launch) => new Promise((_resolve, reject) => {
         launch.signal?.addEventListener('abort', () => reject(new Error('aborted')));
       }),
     );
-    const adapters: RuntimeAdapter[] = [
+    const adapters: BrainAdapter[] = [
       {
         descriptor: () => ({ id: 'claude', steer: true, resume: true, onlyWithoutAsking: false }),
         probe: detectClaude,
-      } as unknown as RuntimeAdapter,
+      } as unknown as BrainAdapter,
       {
         descriptor: () => ({ id: 'codex', steer: true, resume: true, onlyWithoutAsking: false }),
         probe: detectSlow,
-      } as unknown as RuntimeAdapter,
+      } as unknown as BrainAdapter,
     ];
     const daemon = {
       status: () => ({
         ...status,
-        runtimes: [
+        brains: [
           { id: 'claude', present: true, outcome: 'available', version: '2.1.0', authPresent: false, steer: true, resume: true },
           { id: 'codex', present: true, outcome: 'available', version: '0.50.0', authPresent: false, steer: true, resume: true },
         ],
@@ -216,27 +216,27 @@ describe('device view', () => {
       storeDir,
     } as DeviceEngineOptions;
     const settings = deviceSettings(daemon, config, adapters, {
-      runtimeProbeTimeoutMs: 40,
+      brainProbeTimeoutMs: 40,
     });
 
     const initial = await settings.device();
     expect(detectClaude).not.toHaveBeenCalled();
     expect(detectSlow).not.toHaveBeenCalled();
-    expect(initial.runtimes.find(r => r.id === 'claude')?.authPresent).toBe(false);
+    expect(initial.brains.find(r => r.id === 'claude')?.authPresent).toBe(false);
 
     const noProbe = await settings.device({ checkAuth: false });
     expect(detectClaude).not.toHaveBeenCalled();
-    expect(noProbe.runtimes.find(r => r.id === 'claude')?.authPresent).toBe(false);
+    expect(noProbe.brains.find(r => r.id === 'claude')?.authPresent).toBe(false);
 
     const reprobed = await settings.device({ checkAuth: true });
     expect(detectClaude).toHaveBeenCalledOnce();
     expect(detectSlow).toHaveBeenCalledOnce();
-    expect(reprobed.runtimes.find(r => r.id === 'claude')).toMatchObject({
+    expect(reprobed.brains.find(r => r.id === 'claude')).toMatchObject({
       present: true,
       outcome: 'available',
       executablePath: '/opt/bin/claude',
     });
-    expect(reprobed.runtimes.find(r => r.id === 'codex')).toEqual({
+    expect(reprobed.brains.find(r => r.id === 'codex')).toEqual({
       id: 'codex',
       present: false,
       outcome: 'timeout',
@@ -245,28 +245,28 @@ describe('device view', () => {
 
   it('skips Pi full detection on checkAuth and keeps its existing observation', async () => {
     const storeDir = await mkdtemp(path.join(tmpdir(), 'device-skip-pi-'));
-    const detectPi = vi.fn<RuntimeAdapter['probe']>().mockResolvedValue({
+    const detectPi = vi.fn<BrainAdapter['probe']>().mockResolvedValue({
       executable: '/opt/bin/pi',
       version: '9.9.9',
     });
-    const detectClaude = vi.fn<RuntimeAdapter['probe']>().mockResolvedValue({
+    const detectClaude = vi.fn<BrainAdapter['probe']>().mockResolvedValue({
       executable: '/opt/bin/claude',
       version: '2.1.0',
     });
-    const adapters: RuntimeAdapter[] = [
+    const adapters: BrainAdapter[] = [
       {
         descriptor: () => ({ id: 'pi', steer: true, resume: true, onlyWithoutAsking: false }),
         probe: detectPi,
-      } as unknown as RuntimeAdapter,
+      } as unknown as BrainAdapter,
       {
         descriptor: () => ({ id: 'claude', steer: true, resume: true, onlyWithoutAsking: false }),
         probe: detectClaude,
-      } as unknown as RuntimeAdapter,
+      } as unknown as BrainAdapter,
     ];
     const daemon = {
       status: () => ({
         ...status,
-        runtimes: [
+        brains: [
           { id: 'pi', present: true, outcome: 'available', version: '1.3.0', authPresent: false, steer: true, resume: true },
           { id: 'claude', present: true, outcome: 'available', version: '2.1.0', authPresent: false, steer: true, resume: true },
         ],
@@ -280,15 +280,15 @@ describe('device view', () => {
       storeDir,
     } as DeviceEngineOptions;
     const settings = deviceSettings(daemon, config, adapters, {
-      runtimeProbeTimeoutMs: 500,
+      brainProbeTimeoutMs: 500,
     });
 
     const reprobed = await settings.device({ checkAuth: true });
     expect(detectPi).not.toHaveBeenCalled();
     expect(detectClaude).toHaveBeenCalledOnce();
-    expect(reprobed.runtimes).toHaveLength(2);
-    expect(reprobed.runtimes[0]).toEqual({ id: 'pi', present: true, outcome: 'available', version: '1.3.0', authPresent: false });
-    expect(reprobed.runtimes[1]).toMatchObject({ id: 'claude', present: true, outcome: 'available', version: '2.1.0' });
+    expect(reprobed.brains).toHaveLength(2);
+    expect(reprobed.brains[0]).toEqual({ id: 'pi', present: true, outcome: 'available', version: '1.3.0', authPresent: false });
+    expect(reprobed.brains[1]).toMatchObject({ id: 'claude', present: true, outcome: 'available', version: '2.1.0' });
   });
 
   it('cancels an in-flight checkAuth recheck on Host shutdown with method_failed before draining RPCs', async () => {
@@ -297,22 +297,22 @@ describe('device view', () => {
     let probeStarted!: () => void;
     const started = new Promise<void>(resolve => { probeStarted = resolve; });
     let probeAborted = false;
-    const adapters: RuntimeAdapter[] = [
+    const adapters: BrainAdapter[] = [
       {
         descriptor: () => ({ id: 'claude', steer: true, resume: true, onlyWithoutAsking: false }),
-        probe: (launch: Parameters<RuntimeAdapter['probe']>[0]) => new Promise((_resolve, reject) => {
+        probe: (launch: Parameters<BrainAdapter['probe']>[0]) => new Promise((_resolve, reject) => {
           probeStarted();
           launch.signal?.addEventListener('abort', () => {
             probeAborted = true;
             reject(new Error('aborted'));
           });
         }),
-      } as unknown as RuntimeAdapter,
+      } as unknown as BrainAdapter,
     ];
     const daemon = {
       status: () => ({
         ...status,
-        runtimes: [
+        brains: [
           { id: 'claude', present: true, outcome: 'available', version: '2.1.0', authPresent: false, steer: true, resume: true },
         ],
       }),
@@ -323,7 +323,7 @@ describe('device view', () => {
       deviceName: 'Test',
       serverUrl: 'http://127.0.0.1:1',
       storeDir,
-      runtimeAllowlist: [],
+      brainAllowlist: [],
       localAgentRelease: { version: '0.0.1' },
     };
     const shutdown = new AbortController();

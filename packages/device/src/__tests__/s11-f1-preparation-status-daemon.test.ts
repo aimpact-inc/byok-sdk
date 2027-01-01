@@ -11,7 +11,7 @@ import {
 import { CursorStore } from '../daemon/cursor-store';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 const identity = { requestId: '10000000-0000-4000-8000-000000000501', agentRef: { agentId: 'agent', profileRevision: 'rev' }, profileId: 'profile', policyRevision: 'policy' };
 const terminal: InputPreparationReadback = { ...identity, tenantId: 'tenant', deviceId: 'device', status: 'rejected', reason: 'unsupported_input', completedAt: '2026-01-01T00:00:00.000Z' };
@@ -34,7 +34,7 @@ describe('S11-F1 daemon status-read lifetime', () => {
     const server = await TestServer.start();
     cleanup.push(() => server.close());
     server.setPairingTenantId('fixture-code', 'tenant');
-    const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir: path.join(dir, 'store') }, [new StubRuntimeAdapter()]);
+    const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir: path.join(dir, 'store') }, [new StubBrainAdapter()]);
     cleanup.push(() => daemon.stop());
     const device = await daemon.pair('fixture-code');
     const originalFetch = globalThis.fetch;

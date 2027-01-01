@@ -264,7 +264,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
             {(message) => <Alert testID="settings-agents-error" text={t("settings.agentsError", { error: message() })} />}
           </If>
           <AgentsPanel
-            runtimes={loadedDevice()?.runtimes}
+            brains={loadedDevice()?.brains}
             onCheckAgain={checkAgain}
             checking={checkingAuth()}
             checkDisabled={!ready() || device.loading()}

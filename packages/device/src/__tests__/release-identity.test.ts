@@ -9,7 +9,7 @@ import {
   resolveLocalAgentReleaseIdentity,
   type LocalAgentReleaseIdentity,
 } from '../release-identity';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 describe('LocalAgentReleaseIdentity', () => {
   it.each([
@@ -60,7 +60,7 @@ describe('LocalAgentReleaseIdentity', () => {
         storeDir,
         localAgentRelease: input,
       },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
 
     input.version = '9.9.9';
@@ -69,13 +69,13 @@ describe('LocalAgentReleaseIdentity', () => {
     expect(daemon.status().localAgentRelease).toBe(daemon.status().localAgentRelease);
   });
 
-  it('rejects a missing identity at the runtime boundary for untyped JavaScript callers', async () => {
+  it('rejects a missing identity at the brain boundary for untyped JavaScript callers', async () => {
     expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       productName: 'Release Test',
       productId: 'release-test-missing',
       serverUrl: 'http://127.0.0.1:1',
       agentHome: testAgentHomeConfig(),
       localAgentRelease: undefined,
-    } as never, [new StubRuntimeAdapter()])).toThrow(/localAgentRelease/);
+    } as never, [new StubBrainAdapter()])).toThrow(/localAgentRelease/);
   });
 });

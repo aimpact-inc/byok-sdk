@@ -28,7 +28,7 @@ function snapshotId(taskId: string, toolsetId: string, use: ToolUse): string {
 }
 
 /**
- * `snapshotRef.server` names no server of the task's frozen toolsets. Some runtimes show a server id to the model in
+ * `snapshotRef.server` names no server of the task's frozen toolsets. Some brains show a server id to the model in
  * another form (Codex: `report_fixture_data` or `mcp__report_fixture_data` for `report-fixture-data`, #2722 §13.3),
  * so the refusal lists the ids the reference can name and the model copies one in its next call.
  */
@@ -71,7 +71,7 @@ function matchingUse(
   if (matches.length < 2) return uncertain ? snapshotRefUnavailable() : { ok: true, value: matches[0] };
 
   // The MCP servers are external to this Host. Advertise only completed, paired successes, in call order,
-  // without putting a runtime call id, the inputs or a result in the refusal. Never pick a winner implicitly.
+  // without putting a brain call id, the inputs or a result in the refusal. Never pick a winner implicitly.
   const choices: string[] = [];
   if (!uncertain) {
     for (const [index, use] of matches.entries()) {

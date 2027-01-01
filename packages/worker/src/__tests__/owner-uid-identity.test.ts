@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { resolvePiRuntimeLaunch } from '../adapters/pi/runtime-launch';
+import { resolvePiBrainLaunch } from '../adapters/pi/runtime-launch';
 import { foldNameAliases } from '@byok-sdk/platform/internal';
 import { isModeNot0700 } from '@byok-sdk/platform/internal';
 
@@ -27,7 +27,7 @@ it.skipIf(process.platform === 'win32' || process.geteuid?.() === 0)('owner chec
 
   expect(await isModeNot0700(storeRoot, 'store-root')).toBe(true);
   expect(foldNameAliases(path.join(root, 'alias'))).toBe(storeRoot);
-  const launch = await resolvePiRuntimeLaunch({
+  const launch = await resolvePiBrainLaunch({
     kind: 'pi-rpc', sessionCwd, scratch, keysSessionDir: path.join(root, 'native-sessions'),
     resolveInvocation: () => ({ command: process.execPath, entry: path.join(root!, 'entry.js') }),
     env: { PATH: process.env.PATH! },

@@ -1,27 +1,27 @@
 import path from 'node:path';
-import { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost } from '../adapters/runtime-invocation.js';
-import type { Runtime } from '@byok-sdk/runtime';
-import type { RuntimeEnvironment } from './environment.js';
-import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { findBrainCommandOnPath, resolveBrainInvocation, brainInvocationHost } from '../adapters/runtime-invocation.js';
+import type { Brain } from '@byok-sdk/brain';
+import type { BrainEnvironment } from './environment.js';
+import { isBrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { sessionCredentialRedactor } from './credential-redactor.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import {
-  RUNTIME_READ_TIMEOUT_MS,
+  BRAIN_READ_TIMEOUT_MS,
   accountEnvironment,
-  boundRuntimeRead,
+  boundBrainRead,
   withQueryDeadline,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import type { OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, ReaderInstallation, VersionRefusal } from './oar-reader-contract.js';
 import type {
-  RuntimeAccountUsage,
-  RuntimeAccountUsageOptions,
-  RuntimeListModelsOptions,
-  RuntimeModelCatalog,
-  RuntimeReadOptions,
-} from '@byok-sdk/runtime';
+  BrainAccountUsage,
+  BrainAccountUsageOptions,
+  BrainListModelsOptions,
+  BrainModelCatalog,
+  BrainReadOptions,
+} from '@byok-sdk/brain';
 import { modelCatalogCache, MAX_READER_BYTES } from './model-catalog.js';
 
-export { accountEnvironment, boundRuntimeRead, RUNTIME_READ_TIMEOUT_MS };
+export { accountEnvironment, boundBrainRead, BRAIN_READ_TIMEOUT_MS };
 
 type ReaderEnv = Readonly<Record<string, string>>;
 interface ReaderEnvironment {
@@ -45,22 +45,22 @@ interface ReaderConfig {
 
 type ActiveReader = OwnedReaderOptions & { readonly signal: AbortSignal };
 type AuthenticateReader = <T>(env: ReaderEnv, signal: AbortSignal, use: (authenticated: ReaderEnv) => Promise<T>) => Promise<T>;
-type UsageQuery = (installation: ReaderInstallation, reader: ActiveReader) => Promise<RuntimeAccountUsage>;
+type UsageQuery = (installation: ReaderInstallation, reader: ActiveReader) => Promise<BrainAccountUsage>;
 type AuthenticatedModelReader = (
   installation: ReaderInstallation, reader: ActiveReader,
-  withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>,
-) => Promise<RuntimeModelCatalog>;
+  withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<BrainModelCatalog>) => Promise<BrainModelCatalog>,
+) => Promise<BrainModelCatalog>;
 
-type ReaderAdapter = Pick<Runtime, 'descriptor'> & { runtimeEnvironment(): Promise<RuntimeEnvironment> };
+type ReaderAdapter = Pick<Brain, 'descriptor'> & { brainEnvironment(): Promise<BrainEnvironment> };
 
-export function createRuntimeReaders(adapter: ReaderAdapter, config: ReaderConfig) {
+export function createBrainReaders(adapter: ReaderAdapter, config: ReaderConfig) {
   const catalog = modelCatalogCache();
-  const read = <T>(options: RuntimeAccountUsageOptions, query: (
+  const read = <T>(options: BrainAccountUsageOptions, query: (
     installation: ReaderInstallation, reader: ActiveReader, key: string | undefined,
     redactValue: <Value>(value: Value) => Value, authenticate: AuthenticateReader,
-  ) => Promise<T>, unsupported: (refusal?: VersionRefusal) => T) => boundRuntimeRead(options.signal, async (signal, stopped, own) => {
-    const { env: runtimeEnv } = await adapter.runtimeEnvironment();
-    const base = accountEnvironment(adapter, runtimeEnv, options.configDir);
+  ) => Promise<T>, unsupported: (refusal?: VersionRefusal) => T) => boundBrainRead(options.signal, async (signal, stopped, own) => {
+    const { env: brainEnv } = await adapter.brainEnvironment();
+    const base = accountEnvironment(adapter, brainEnv, options.configDir);
     signal.throwIfAborted();
     const { env, credentials, close } = await (config.environment?.(base) ?? { env: base });
     const children: { readonly exited: Promise<unknown> }[] = [];
@@ -96,7 +96,7 @@ export function createRuntimeReaders(adapter: ReaderAdapter, config: ReaderConfi
     };
     const ownedSpawn: typeof spawn = (command, args, processOptions) => {
       signal.throwIfAborted();
-      const invocation = resolveRuntimeInvocation(command, runtimeInvocationHost(processOptions.env));
+      const invocation = resolveBrainInvocation(command, brainInvocationHost(processOptions.env));
       const child = spawn(invocation.command, [...invocation.args, ...args], processOptions);
       children.push(child);
       return own(child);
@@ -105,7 +105,7 @@ export function createRuntimeReaders(adapter: ReaderAdapter, config: ReaderConfi
       // A reader may pass its own signal. The read's cancellation stops its commands either way.
       const caller = commandOptions.signal === undefined || commandOptions.signal === signal
         ? signal : AbortSignal.any([signal, commandOptions.signal]);
-      return withQueryDeadline('runtime reader command', commandOptions.timeoutMs, async (_signal, ownCommand) => {
+      return withQueryDeadline('brain reader command', commandOptions.timeoutMs, async (_signal, ownCommand) => {
         const chunks = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
         let bytes = 0;
         let overflow = false;
@@ -116,16 +116,16 @@ export function createRuntimeReaders(adapter: ReaderAdapter, config: ReaderConfi
         } }));
         await child.spawned;
         const exitCode = await child.exited;
-        if (overflow) throw new Error('runtime reader output exceeded its byte limit');
-        if (!child.exitedOnItsOwn) throw new Error('runtime reader command did not complete');
+        if (overflow) throw new Error('brain reader output exceeded its byte limit');
+        if (!child.exitedOnItsOwn) throw new Error('brain reader command did not complete');
         return { ok: exitCode === 0, exitCode, stdout: Buffer.concat(chunks.stdout).toString(), stderr: Buffer.concat(chunks.stderr).toString() };
       }, undefined, caller);
     }
     try {
       const command = config.command(base);
-      const host = runtimeInvocationHost(env);
-      const executable = path.isAbsolute(command) ? command : findRuntimeCommandOnPath(command, host);
-      const reader = { env, signal, timeoutMs: RUNTIME_READ_TIMEOUT_MS, spawn: ownedSpawn, run, redact: redactor.redact };
+      const host = brainInvocationHost(env);
+      const executable = path.isAbsolute(command) ? command : findBrainCommandOnPath(command, host);
+      const reader = { env, signal, timeoutMs: BRAIN_READ_TIMEOUT_MS, spawn: ownedSpawn, run, redact: redactor.redact };
       if (executable === undefined) return unsupported();
       const probe = await run(executable, ['--version'], reader);
       if (!probe.ok) return unsupported();
@@ -137,23 +137,23 @@ export function createRuntimeReaders(adapter: ReaderAdapter, config: ReaderConfi
       // Cancellation must also unwind the resource scope if the reader has not settled.
       return await Promise.race([stopped, query(installation, reader, key, redactor.redactValue, authenticate)]);
     } catch (error) {
-      if (signal.aborted || isRuntimeExecutionFailure(error)) throw error;
-      // Native exception text/causes can also contain credentials from a runtime's own store.
-      throw new Error('runtime reader failed');
+      if (signal.aborted || isBrainExecutionFailure(error)) throw error;
+      // Native exception text/causes can also contain credentials from a brain's own store.
+      throw new Error('brain reader failed');
     }
   });
 
   return {
-    listModels(options: RuntimeListModelsOptions, reader: AuthenticatedModelReader): Promise<RuntimeModelCatalog> {
+    listModels(options: BrainListModelsOptions, reader: AuthenticatedModelReader): Promise<BrainModelCatalog> {
       return read(options, (installation, owned, key, redactValue, authenticate) => catalog(key, options.refresh, async () => {
-        const withAuthentication = (use: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) =>
+        const withAuthentication = (use: (reader: OwnedReaderOptions) => Promise<BrainModelCatalog>) =>
           authenticate(owned.env, owned.signal, env => use({ ...owned, env }));
         const result = redactValue(await reader(installation, owned, withAuthentication));
         owned.signal.throwIfAborted();
         return result;
-      }), refusal => refusal ?? { kind: 'unsupported', reason: 'runtime installation unavailable' });
+      }), refusal => refusal ?? { kind: 'unsupported', reason: 'brain installation unavailable' });
     },
-    accountUsage(options: RuntimeAccountUsageOptions, reader: UsageQuery): Promise<RuntimeAccountUsage> {
+    accountUsage(options: BrainAccountUsageOptions, reader: UsageQuery): Promise<BrainAccountUsage> {
       return read(options, async (installation, owned, _key, redactValue, authenticate) => {
         if (config.authenticate === undefined) {
           return redactValue(await reader(installation, owned));

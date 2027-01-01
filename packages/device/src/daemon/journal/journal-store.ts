@@ -276,7 +276,7 @@ export class JournalStore {
         record.admitted ? 1 : 0,
         record.reason ?? null,
         record.retryable === undefined ? null : record.retryable ? 1 : 0,
-        record.claimedRuntime ?? null,
+        record.claimedBrain ?? null,
         record.effectivePolicyHash ?? null,
         record.workspaceRef ?? null,
         record.admitted ? 'admitted' : DECLINED_STATE,
@@ -512,7 +512,7 @@ export class JournalStore {
       taskId: row.task_id as string, envelopeId: row.envelope_id as string, seq: Number(row.seq),
       identity: { tenantId: row.tenant_id as string, productId: row.product_id as string, deviceId: row.device_id as string },
       localState: row.recovery_marker !== null && !String(row.local_state).startsWith('terminal:') ? 'interrupted' : row.local_state as string,
-      ...(row.claimed_runtime == null ? {} : { claimedRuntime: row.claimed_runtime as string }),
+      ...(row.claimed_runtime == null ? {} : { claimedBrain: row.claimed_runtime as string }),
       ...(row.workspace_ref == null ? {} : { workspaceRef: row.workspace_ref as string }),
       updatedAt: row.updated_at as string,
       ...(row.device_execution == null ? {} : { deviceExecution: row.device_execution as string }),
@@ -629,7 +629,7 @@ export class JournalStore {
       )
       .all(DECLINED_STATE) as Array<Record<string, unknown>>;
     return rows.map((row): RecoverableTask => {
-      const claimedRuntime = row.claimed_runtime as string | null;
+      const claimedBrain = row.claimed_runtime as string | null;
       const workspaceRef = row.workspace_ref as string | null;
       const deviceExecution = row.device_execution as string | null;
       return {
@@ -642,7 +642,7 @@ export class JournalStore {
           deviceId: row.device_id as string,
         },
         localState: row.local_state as string,
-        ...(claimedRuntime === null ? {} : { claimedRuntime }),
+        ...(claimedBrain === null ? {} : { claimedBrain }),
         ...(workspaceRef === null ? {} : { workspaceRef }),
         updatedAt: row.updated_at as string,
         envelopeBytes: row.envelope_bytes as string,

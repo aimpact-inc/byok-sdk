@@ -68,13 +68,13 @@ export interface AgentContentReadActor {
 export interface AgentContentSessionIdentity {
   readonly agentRef: AgentRef;
   readonly sessionRef: string;
-  readonly runtimeId: string;
+  readonly brainId: string;
   readonly cwd: string;
 }
 
 export type AgentContentReadRoot =
   | { readonly kind: 'agent-home' }
-  | { readonly kind: 'runtime-allowlisted'; readonly root: string };
+  | { readonly kind: 'brain-allowlisted'; readonly root: string };
 
 /** The policy is one authority; no semantic defaults are inferred from a request. */
 export interface AgentContentReadPolicy {
@@ -188,7 +188,7 @@ export interface AgentContentReadPolicyEngineOptions {
   readonly agentHomeLayout?: AgentHomeLayout;
   readonly policies: Readonly<Record<AgentContentReadSurface, AgentContentReadPolicySelection>>;
   readonly capabilities: Iterable<string>;
-  readonly runtimeAllowlistedRoots?: readonly string[];
+  readonly brainAllowlistedRoots?: readonly string[];
   readonly auditStore: AgentContentAuditStore;
   /** Optional all-surface session gate for hosts that require a live handoff before every read. */
   readonly resolveSessionIdentity?: (
@@ -288,10 +288,10 @@ function normalizeIdentity(value: AgentContentSessionIdentity, field: string): A
     throw new AgentContentReadPolicyError(`${field}.agentRef is invalid: ${error instanceof Error ? error.message : String(error)}`);
   }
   const sessionRef = nonEmptyString(value.sessionRef, `${field}.sessionRef`);
-  const runtimeId = nonEmptyString(value.runtimeId, `${field}.runtimeId`);
+  const brainId = nonEmptyString(value.brainId, `${field}.brainId`);
   const cwd = nonEmptyString(value.cwd, `${field}.cwd`);
   if (!path.isAbsolute(cwd)) throw new AgentContentReadPolicyError(`${field}.cwd must be absolute`);
-  return Object.freeze({ agentRef, sessionRef, runtimeId, cwd: path.resolve(cwd) });
+  return Object.freeze({ agentRef, sessionRef, brainId, cwd: path.resolve(cwd) });
 }
 
 export function createAgentContentReadPolicy(input: AgentContentReadPolicy): AgentContentReadPolicy {
@@ -318,12 +318,12 @@ export function createAgentContentReadPolicy(input: AgentContentReadPolicy): Age
   }
   if (input.root.kind === 'agent-home') {
     root = Object.freeze({ kind: 'agent-home' });
-  } else if (input.root.kind === 'runtime-allowlisted') {
+  } else if (input.root.kind === 'brain-allowlisted') {
     const configuredRoot = nonEmptyString(input.root.root, 'contentRead.root.root');
     if (!path.isAbsolute(configuredRoot)) {
       throw new AgentContentReadPolicyError('contentRead.root.root must be absolute');
     }
-    root = Object.freeze({ kind: 'runtime-allowlisted', root: path.resolve(configuredRoot) });
+    root = Object.freeze({ kind: 'brain-allowlisted', root: path.resolve(configuredRoot) });
   } else {
     throw new AgentContentReadPolicyError('contentRead.root.kind is not supported');
   }
@@ -434,7 +434,7 @@ function sameSessionIdentity(left: AgentContentSessionIdentity, right: AgentCont
   return (
     sameAgentRef(left.agentRef, right.agentRef) &&
     left.sessionRef === right.sessionRef &&
-    left.runtimeId === right.runtimeId &&
+    left.brainId === right.brainId &&
     left.cwd === right.cwd
   );
 }
@@ -500,10 +500,10 @@ function normalizeRequestIdentity(value: AgentContentSessionIdentity, field: str
     throw new AgentContentReadRequestError(`${field}.agentRef is invalid: ${error instanceof Error ? error.message : String(error)}`);
   }
   const sessionRef = requestString(value.sessionRef, `${field}.sessionRef`);
-  const runtimeId = requestString(value.runtimeId, `${field}.runtimeId`);
+  const brainId = requestString(value.brainId, `${field}.brainId`);
   const cwd = requestString(value.cwd, `${field}.cwd`);
   if (!path.isAbsolute(cwd)) throw new AgentContentReadRequestError(`${field}.cwd must be absolute`);
-  return Object.freeze({ agentRef, sessionRef, runtimeId, cwd: path.resolve(cwd) });
+  return Object.freeze({ agentRef, sessionRef, brainId, cwd: path.resolve(cwd) });
 }
 
 async function inspectRegularTarget(root: string, target: string): Promise<void> {
@@ -570,13 +570,13 @@ async function readBoundedFile(target: string, maxBytes: number): Promise<Uint8A
 /**
  * Independent local content-read policy engine. It reads one explicitly
  * requested file at a time; it never walks, mirrors, indexes, or parses an
- * Agent home or runtime directory.
+ * Agent home or brain directory.
  */
 export class AgentContentReadPolicyEngine {
   private readonly policies: Readonly<Record<AgentContentReadSurface, AgentContentReadPolicySelection>>;
   private readonly capabilities: ReadonlySet<string>;
-  private readonly runtimeRoots: readonly string[];
-  private readonly runtimeRootCache = new Map<string, Promise<string>>();
+  private readonly brainRoots: readonly string[];
+  private readonly brainRootCache = new Map<string, Promise<string>>();
   private readonly resolveSessionIdentity?: AgentContentReadPolicyEngineOptions['resolveSessionIdentity'];
   private readonly resolveTranscriptIdentity?: AgentContentReadPolicyEngineOptions['resolveTranscriptIdentity'];
 
@@ -587,9 +587,9 @@ export class AgentContentReadPolicyEngine {
       artifact: normalizePolicySelection(options.policies.artifact, 'artifact'),
     });
     this.capabilities = new Set(options.capabilities);
-    this.runtimeRoots = Object.freeze((options.runtimeAllowlistedRoots ?? []).map((root, index) => {
-      const value = nonEmptyString(root, `contentRead.runtimeAllowlistedRoots[${index}]`);
-      if (!path.isAbsolute(value)) throw new AgentContentReadPolicyError('runtime allowlisted roots must be absolute');
+    this.brainRoots = Object.freeze((options.brainAllowlistedRoots ?? []).map((root, index) => {
+      const value = nonEmptyString(root, `contentRead.brainAllowlistedRoots[${index}]`);
+      if (!path.isAbsolute(value)) throw new AgentContentReadPolicyError('brain allowlisted roots must be absolute');
       return path.resolve(value);
     }));
     this.resolveSessionIdentity = options.resolveSessionIdentity;
@@ -698,10 +698,10 @@ export class AgentContentReadPolicyEngine {
         return new RootPolicyError('root-invalid');
       }
     }
-    if (!this.runtimeRoots.includes(policy.root.root)) return new RootPolicyError('root-not-allowlisted');
-    const cached = this.runtimeRootCache.get(policy.root.root);
-    const promise = cached ?? this.validateRuntimeRoot(policy.root.root);
-    if (cached === undefined) this.runtimeRootCache.set(policy.root.root, promise);
+    if (!this.brainRoots.includes(policy.root.root)) return new RootPolicyError('root-not-allowlisted');
+    const cached = this.brainRootCache.get(policy.root.root);
+    const promise = cached ?? this.validateBrainRoot(policy.root.root);
+    if (cached === undefined) this.brainRootCache.set(policy.root.root, promise);
     try {
       return await promise;
     } catch {
@@ -709,7 +709,7 @@ export class AgentContentReadPolicyEngine {
     }
   }
 
-  private async validateRuntimeRoot(root: string): Promise<string> {
+  private async validateBrainRoot(root: string): Promise<string> {
     const ancestor = await resolveExistingAncestor(root);
     if (ancestor.tail.length > 0 || ancestor.canonical !== root) throw new RootPolicyError('root-invalid');
     const stat = await fs.lstat(root);

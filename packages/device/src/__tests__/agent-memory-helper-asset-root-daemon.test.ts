@@ -15,7 +15,7 @@ import {
 import * as helperClient from '../daemon/agent-memory-fs-helper-internal';
 import { hasAgentMemoryHelperBuild } from './fixtures/agent-memory-helper-build';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
@@ -47,7 +47,7 @@ it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMem
     const entry = path.join(root, 'host.mjs');
     const sdk = import.meta.resolve('@byok-sdk/cli');
     await fs.writeFile(entry, `import { runSdkReservedHelperCommand } from ${JSON.stringify(sdk)};\nif (!await runSdkReservedHelperCommand(process.argv.slice(2))) throw new Error('not an SDK helper');\n`);
-    const adapter = new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
+    const adapter = new StubBrainAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
     const agentRef = { agentId: 'relocated', profileRevision: '1' };
     daemon = createTestDaemonWithAdapters({
       productId: 'relocated-memory', productName: 'Relocated memory', serverUrl: server.url,

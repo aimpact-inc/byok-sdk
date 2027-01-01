@@ -87,7 +87,7 @@ async function probeWin32(run: DeviceCommandRunner, signal: AbortSignal): Promis
  * first. On expiry the signal given to `start` is aborted, so a probe command
  * that is still running is killed rather than left behind: a failed read is
  * not cached and the next call probes again. The timer is `unref`'d where the
- * runtime supports it. `race` keeps a handler attached to the probe, so a
+ * brain supports it. `race` keeps a handler attached to the probe, so a
  * rejection that arrives after the timeout won is still handled.
  */
 async function withTimeout(

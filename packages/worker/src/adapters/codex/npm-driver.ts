@@ -7,12 +7,12 @@ import {
   UnsupportedOptionError,
 } from '@botiverse/oar/browser';
 import { codexRuntime } from '@botiverse/oar/runtimes/codex';
-import type { RuntimeInputOptions } from '@byok-sdk/runtime';
+import type { BrainInputOptions } from '@byok-sdk/brain';
 import { npmChild } from '../npm-child.js';
 import type { OarMcpServerInput } from '../shared-rules.js';
 import type { CodexRecord } from './projection.js';
 
-// Private lazy entry (`#byok-npm-codex`), so a Host bundle contains the runtime it starts.
+// Private lazy entry (`#byok-npm-codex`), so a Host bundle contains the brain it starts.
 export const errors = {
   ModelConfirmationError,
   RuntimeFailureError,
@@ -28,8 +28,8 @@ export interface CodexControl {
 export interface RawCodexSession {
   readonly id: string;
   readonly capabilities: { readonly images: boolean };
-  prompt(input: string, options?: RuntimeInputOptions): Promise<CodexControl>;
-  steer(input: string, options?: RuntimeInputOptions): Promise<CodexControl>;
+  prompt(input: string, options?: BrainInputOptions): Promise<CodexControl>;
+  steer(input: string, options?: BrainInputOptions): Promise<CodexControl>;
   abort(): Promise<CodexControl>;
   dispose(): Promise<void>;
 }
@@ -51,10 +51,10 @@ export interface CodexOpenOptions {
 
 type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;
 
-const runtime = codexRuntime.withPlacement('isolated');
+const brain = codexRuntime.withPlacement('isolated');
 
 export function sessionCapabilities(command: string): { readonly steer: boolean; readonly images: boolean } {
-  const { steer, images } = runtime.sessionCapabilities!({ kind: 'available', via: 'executable', command });
+  const { steer, images } = brain.sessionCapabilities!({ kind: 'available', via: 'executable', command });
   return { steer: steer === true, images: images === true };
 }
 
@@ -94,7 +94,7 @@ export function openSession(
     BYOK_ACP_NONCE: channel.nonce,
     ...relay.env,
   };
-  return runtime.session(
+  return brain.session(
     { kind: 'available', via: 'executable', command: relay.script ?? process.execPath },
     { ...options, env },
   ) as unknown as Promise<RawCodexSession>;

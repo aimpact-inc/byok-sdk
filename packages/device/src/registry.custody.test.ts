@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ByokKeysError } from '@byok-sdk/platform';
-import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../brain/src/fixtures/pi-model-config';
 import {
   assertProviderCustodyIdle,
   readProviderCustodySnapshot,

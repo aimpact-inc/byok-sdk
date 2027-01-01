@@ -122,7 +122,7 @@ describe("BYOK NSH Foundations Gallery", () => {
     expect(app.shows("text:Audit Confirmed")).toBe(true);
 
     await app.press("id:tab-tokens");
-    expect(app.shows("text:Selected tab: Tokens • Runtime: pi")).toBe(true);
+    expect(app.shows("text:Selected tab: Tokens • Brain: pi")).toBe(true);
 
     await app.press("id:open-dialog-btn");
     expect(app.shows("text:Foundations Dialog")).toBe(true);
@@ -466,7 +466,7 @@ describe("BYOK NSH Foundations Gallery", () => {
             return {
               bots: [RETURNING_BOT],
               roles: [brand.roles[0]!],
-              models: [{ id: "claude", label: "Claude", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: true }],
+              models: [{ id: "claude", label: "Claude", brain: "pi", mcpToolsets: true, skills: true, keyProfile: true }],
               groups: [], needsYou: 0, busy: false,
               ...(params?.botId ? mainThread(params.botId) : {}),
             };
@@ -478,7 +478,7 @@ describe("BYOK NSH Foundations Gallery", () => {
               lifecycle: { phase: "running", connection: "open" },
               activeTaskCount: 0,
               pendingTerminalCommits: 0,
-              runtimes: [{ id: "pi", present: true, outcome: "available", version: "1.3.0", verdict: "allow" }],
+              brains: [{ id: "pi", present: true, outcome: "available", version: "1.3.0", verdict: "allow" }],
               clockSkew: { status: "unknown", reason: "not-observed" },
               doctor: { generatedAt: "2026-11-28T00:00:00.000Z", worst: "pass", checks: [] },
             };

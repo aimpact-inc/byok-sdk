@@ -11,7 +11,7 @@
 export type ApprovalDecision = 'approve' | 'reject';
 
 /**
- * What an approval asks for. `task-terminal`: a runtime asks whether its task
+ * What an approval asks for. `task-terminal`: a brain asks whether its task
  * may continue, and a rejection ends the task. `tool-authorization`: the
  * `auto` tool gate asks whether one high-risk tool call may run, and a
  * rejection denies that call while the turn continues.
@@ -42,7 +42,7 @@ export type ApprovalOrigin = 'wire' | 'in-process' | 'control' | 'fail-closed';
 /** Whether the control socket may approve a `tool-authorization` approval. Absent means it may only reject. */
 export type LocalToolApprovalPolicy = 'allow';
 
-/** What `approvals.list` returns per pending approval — deliberately small; a runtime-specific payload (e.g. the exact tool call awaiting approval) is Phase 3's concern, not this registry's. */
+/** What `approvals.list` returns per pending approval — deliberately small; a brain-specific payload (e.g. the exact tool call awaiting approval) is Phase 3's concern, not this registry's. */
 export interface PendingApproval {
   approvalId: string;
   taskId: string;
@@ -87,7 +87,7 @@ interface RegisteredApproval {
 
 /**
  * `register()`/`resolve()` are the producer/consumer halves of one pending
- * approval: a future runtime adapter integration calls `register()` when it
+ * approval: a future brain adapter integration calls `register()` when it
  * pauses a task awaiting a decision and gets called back via `onResolve`
  * once `resolve()` is invoked (locally, or — Phase 2's actual wiring — via
  * the control socket's `approvals.resolve` RPC). `list()` is a pure read
@@ -107,7 +107,7 @@ export class ApprovalRegistry {
    * growth, for a long-lived daemon. The evicted entry's own `onResolve` is
    * called (as a reject, with a reason naming the eviction) rather than
    * simply dropped: whatever registered it (a future Phase 3 producer,
-   * e.g. a paused runtime session awaiting a decision) is very likely
+   * e.g. a paused brain session awaiting a decision) is very likely
    * still waiting on that callback firing at all — silently stranding it
    * would leave that producer hanging forever instead of unblocking it
    * with a clear, if unwelcome, outcome.

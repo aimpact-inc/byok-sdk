@@ -6,7 +6,7 @@ import type { SdkReservedHelperKind } from '@byok-sdk/platform';
  * What a task-scoped MCP server gets from its private context file, the one
  * argument the daemon appends to its argv. A reserved helper reads the file
  * itself; `requestTaskAssertion` reads it for a Host toolset server, whose
- * format stays internal. A runtime may store its MCP entries in plain text
+ * format stays internal. A brain may store its MCP entries in plain text
  * beyond the session, so the entry carries only this file's path.
  */
 export interface SdkReservedMcpContext {

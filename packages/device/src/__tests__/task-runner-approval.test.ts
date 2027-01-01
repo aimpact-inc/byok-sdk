@@ -1,4 +1,4 @@
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel/internal';
 import {
   MAX_PENDING_APPROVALS_PER_TASK,
 } from '../../../kernel/src/daemon/task-runner/constants.js';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -37,7 +37,7 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
   overrides: Partial<Pick<TaskRunnerDeps, 'approvalTimeoutMs' | 'approvalRegistry' | 'onApprovalDispatched' | 'awaitTerminalCommit'>> = {},
   home = testAgentHomeDeps(),
@@ -69,7 +69,7 @@ async function offerAndActivate(runner: TaskRunner, taskId: string): Promise<voi
 
 describe('TaskRunner.requestApproval', () => {
   it('an unknown/inactive taskId fails closed immediately — no registry entry, no task.await_approval sent', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
 
@@ -80,7 +80,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('sends task.await_approval with the summary and resolves approved:true once the registry entry is approved', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-approve-1';
@@ -106,7 +106,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('finding F4: calls onApprovalDispatched with {taskId, approvalId} BEFORE sending task.await_approval, with the exact approvalId the registry ends up holding', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const dispatched: Array<{ taskId: string; approvalId: string }> = [];
     // Asserted from INSIDE the hook (not just after `requestApproval`
@@ -138,7 +138,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('resolves approved:false with the reason once the registry entry is rejected', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-reject-1';
@@ -152,7 +152,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('force-resolves as a fail-closed rejection once approvalTimeoutMs elapses with no decision', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent, { approvalTimeoutMs: 20 });
     const taskId = 'task-timeout-1';
@@ -169,7 +169,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('a decision that arrives just before the timeout wins cleanly — the timer never force-resolves an already-settled entry', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent, { approvalTimeoutMs: 50 });
     const taskId = 'task-race-1';
@@ -186,7 +186,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('two concurrent approval requests for two different active tasks resolve independently', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     await offerAndActivate(runner, 'task-a');
@@ -220,7 +220,7 @@ describe('TaskRunner.requestApproval', () => {
    */
   describe('concurrent requestApproval calls for the SAME task (M4 Phase 4 fold-in)', () => {
     it('serializes: only the first is dispatched immediately; the second queues with its own approvalId and its own task.await_approval, dispatched once the first resolves', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const { runner, approvalRegistry } = await makeRunner(adapter, sent);
       const taskId = 'task-parallel-1';
@@ -256,7 +256,7 @@ describe('TaskRunner.requestApproval', () => {
     });
 
     it('bounds the per-task queue: overflow beyond MAX_PENDING_APPROVALS_PER_TASK is rejected fail-closed immediately, without registering or sending anything', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const { runner, approvalRegistry } = await makeRunner(adapter, sent);
       const taskId = 'task-overflow-1';
@@ -300,7 +300,7 @@ describe('TaskRunner.requestApproval', () => {
      * lingers for a finished task.
      */
     it("finish() (gatekeeper LOW advisory): a task finishing with a dispatched approval AND queued ones behind it rejects everything immediately — no await_approval for the queued ones, registry ends up empty", async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const { runner, approvalRegistry } = await makeRunner(adapter, sent);
       const taskId = 'task-finish-queue-1';
@@ -337,12 +337,12 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('hands the approval channel only to an adapter that declares approvalInteractive', async () => {
-    const interactive = new StubRuntimeAdapter();
+    const interactive = new StubBrainAdapter();
     const { runner: interactiveRunner } = await makeRunner(interactive, []);
     await offerAndActivate(interactiveRunner, 'task-channel-interactive');
     expect(interactive.startCalls[0]?.ctx.approvalChannel).toEqual({ request: expect.any(Function) });
 
-    const silent = new StubRuntimeAdapter(undefined, undefined, { steer: true, resume: true, approvalInteractive: false, mcpToolsets: true });
+    const silent = new StubBrainAdapter(undefined, undefined, { steer: true, resume: true, approvalInteractive: false, mcpToolsets: true });
     const { runner: silentRunner } = await makeRunner(silent, []);
     await offerAndActivate(silentRunner, 'task-channel-silent');
     expect(silent.startCalls).toHaveLength(1);
@@ -350,7 +350,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('an approval requested while start() is in flight waits for activation, then is presented and decided', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-early-approval';
@@ -372,7 +372,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it('an approval requested while start() is in flight is refused when the task never becomes active', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-early-approval-cancelled';
@@ -389,7 +389,7 @@ describe('TaskRunner.requestApproval', () => {
   });
 
   it.each([false, true])('refuses startup approval after cancellation when terminal commit fails = %s', async (failCommit) => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const home = testAgentHomeDeps();
     let entered!: () => void;
@@ -446,7 +446,7 @@ describe('TaskRunner.requestApproval', () => {
    */
   describe('a wire decision resolves exactly the approval it names', () => {
     it('B stays registered and unresolved after the wire approve resolving A completes; B later resolves independently with its own decision', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const { runner, approvalRegistry } = await makeRunner(adapter, sent);
       const taskId = 'task-critical-wire-race-1';
@@ -528,7 +528,7 @@ describe('TaskRunner.requestApproval', () => {
    */
   describe('the requesting session receives the decision exactly once, whatever resolved it', () => {
     it('(a) a LOCAL resolve (e.g. the control-socket CLI) reaches the session exactly once with the decision', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const { runner, approvalRegistry } = await makeRunner(adapter, sent);
       const taskId = 'task-c1-local-1';
@@ -553,7 +553,7 @@ describe('TaskRunner.requestApproval', () => {
     });
 
     it('(b) a WIRE approve of the same shape reaches the session exactly once', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const { runner, approvalRegistry } = await makeRunner(adapter, sent);
       const taskId = 'task-c1-wire-1';
@@ -579,7 +579,7 @@ describe('TaskRunner.requestApproval', () => {
     });
 
     it('(c) timeout expiry reaches the session with the deny', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const { runner, approvalRegistry } = await makeRunner(adapter, sent, { approvalTimeoutMs: 20 });
       const taskId = 'task-c1-timeout-1';
@@ -609,7 +609,7 @@ describe('TaskRunner.requestApproval', () => {
    */
   describe('a decision does not swallow a genuine onResolve failure', () => {
     it('a registry whose onResolve throws (dispatching the next queued approval) → the error reaches the handleApprove error path, not swallowed', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       let dispatchCount = 0;
       const { runner, approvalRegistry } = await makeRunner(adapter, sent, {

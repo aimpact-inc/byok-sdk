@@ -1,10 +1,10 @@
 import path from 'node:path';
-import type { RuntimeExecutableSource } from '@byok-sdk/runtime';
+import type { BrainExecutableSource } from '@byok-sdk/brain';
 
 /** The bin an adapter's resolution chose, and who chose it. */
-export interface ResolvedRuntimeCommand<B extends { readonly command: string } = { readonly command: string }> {
+export interface ResolvedBrainCommand<B extends { readonly command: string } = { readonly command: string }> {
   readonly bin: B;
-  readonly source: RuntimeExecutableSource;
+  readonly source: BrainExecutableSource;
 }
 
 /** Resolve a user-installed CLI via an explicit env override or bare PATH command. */
@@ -16,13 +16,13 @@ export function resolveEnvOrPathBin(envVar: string, command: string): { command:
 /**
  * Run the adapter's one bin resolution: the Host's `resolveBin` option when
  * set (`config`), else the built-in resolver, whose own source is `env` for a
- * `BYOK_<RUNTIME>_BIN` override or `path` for the bare command name.
+ * `BYOK_<BRAIN>_BIN` override or `path` for the bare command name.
  */
-export function resolveRuntimeCommand<B extends { readonly command: string; readonly source: 'env' | 'path' }>(
+export function resolveBrainCommand<B extends { readonly command: string; readonly source: 'env' | 'path' }>(
   configured: (() => B) | undefined,
   builtIn: () => B,
   managed?: () => { command: string; source: 'managed' } | undefined,
-): ResolvedRuntimeCommand {
+): ResolvedBrainCommand {
   const managedBin = managed?.();
   if (managedBin !== undefined) return { bin: managedBin, source: 'managed' };
   if (configured !== undefined) return { bin: configured(), source: 'config' };
@@ -36,9 +36,9 @@ export function resolveRuntimeCommand<B extends { readonly command: string; read
  * so the SDK has no resolved path to report and never searches PATH again for
  * one.
  */
-export function runtimeExecutableFields(
-  resolved: Pick<ResolvedRuntimeCommand, 'source'>,
+export function brainExecutableFields(
+  resolved: Pick<ResolvedBrainCommand, 'source'>,
   executable: string,
-): { readonly executablePath?: string; readonly executableSource: RuntimeExecutableSource } {
+): { readonly executablePath?: string; readonly executableSource: BrainExecutableSource } {
   return { executableSource: resolved.source, ...(path.isAbsolute(executable) ? { executablePath: executable } : {}) };
 }

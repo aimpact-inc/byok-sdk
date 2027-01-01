@@ -8,10 +8,10 @@ import path from 'node:path';
 
 export const SHARED_BROWSER_SESSION = 'shared';
 
-/** The socket and temp paths inside one browser session's `runtimeDir` (agent-browser v0.45.0 layout). */
-export function browserRuntimePaths(runtimeDir: string, session: string) {
-  const socketDir = path.join(runtimeDir, 's');
-  const tmpDir = path.join(runtimeDir, 't');
+/** The socket and temp paths inside one browser session's `brainDir` (agent-browser v0.45.0 layout). */
+export function browserBrainPaths(brainDir: string, session: string) {
+  const socketDir = path.join(brainDir, 's');
+  const tmpDir = path.join(brainDir, 't');
   const runDir = path.join(socketDir, 'namespaces', session, 'run');
   return {
     socketDir,
@@ -22,10 +22,10 @@ export function browserRuntimePaths(runtimeDir: string, session: string) {
 }
 
 /**
- * The short runtime root of one Host: `<base>/byok-<uid>-<8 hex>` on POSIX, `base` being `/tmp` (macOS's per-user
+ * The short brain root of one Host: `<base>/byok-<uid>-<8 hex>` on POSIX, `base` being `/tmp` (macOS's per-user
  * temp dir is already about 50 bytes long); Windows has no socket path limit and keeps run state in the storage root.
  */
-export function runtimeRoot(hostStorageRoot: string, platform: NodeJS.Platform = process.platform, base = '/tmp'): string | undefined {
+export function brainRoot(hostStorageRoot: string, platform: NodeJS.Platform = process.platform, base = '/tmp'): string | undefined {
   if (platform === 'win32') return undefined;
   const uid = process.getuid?.() ?? 0;
   return path.join(base, `byok-${uid}-${createHash('sha256').update(hostStorageRoot).digest('hex').slice(0, 8)}`);

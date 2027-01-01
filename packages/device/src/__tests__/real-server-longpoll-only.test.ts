@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { type Daemon } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { agentWork, now, submitAgentRun, waitForConclusion, waitForPhase, waitForTerminal } from './fixtures/agent-run';
 import { type RealServerHandle, findMachine, startRealServer, waitForConnected } from './fixtures/real-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
@@ -71,7 +71,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     // `conn.hello`, so it does not wait for a poll at all.
     real = await startRealServer({ productId: 'test-product' });
     const storeDir = await tmpDir('byok-coldstart-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const traffic = recordTraffic();
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
@@ -111,7 +111,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     const lifecycles: unknown[] = [];
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },
     );
     daemon.subscribe((event) => {
@@ -154,7 +154,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
         agentHome: { hostStorageRoot },
         agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
     );
     const record = await daemon.pair((await real.createPairingCode()).code);
 
@@ -173,7 +173,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
   it('aborts the active held GET when the daemon stops', async () => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 5_000 });
     const storeDir = await tmpDir('byok-stop-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const nativeFetch = globalThis.fetch;
     let activePollSignal: AbortSignal | null | undefined;
@@ -210,7 +210,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
@@ -256,7 +256,7 @@ describe('a full task lifecycle over long-poll (finding F6, real Host)', () => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
     const storeDir = await tmpDir('byok-agent-longpoll-store-');
     const hostStorageRoot = await tmpDir('byok-agent-longpoll-home-');
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },

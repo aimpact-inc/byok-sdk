@@ -10,9 +10,9 @@ import { memoryClaude } from '../fixtures/memory-claude';
 import { MINIMUM_CLAUDE_VERSION } from '../../adapters/claude/claude-version';
 import { CLAUDE_ABSENT_ISOLATION_SOURCES } from '../../adapters/claude/claude-capabilities';
 import { objectRecord } from '../../adapters/shared-rules';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/brain/internal';
 import {
-  baseEnv, check, contractTarget, createSandbox, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth,
+  baseEnv, check, contractTarget, createSandbox, defineBrainCases, defineBrainContract, detectWith, draftText, egressCheck, expectAuth,
   expectDetectedVersion, fileEgress, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer, type TurnEvent,
 } from './contract';
 import {
@@ -50,8 +50,8 @@ async function detectEnv(label: string, files: Record<string, string> = {}) {
   return { ...baseEnv(box.home), CLAUDE_CONFIG_DIR: config };
 }
 
-/** The Host's runtime environment for Claude: the loopback provider, no nonessential traffic. */
-function runtimeEnv(home: string, config: string, origin: string, egress: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
+/** The Host's brain environment for Claude: the loopback provider, no nonessential traffic. */
+function brainEnv(home: string, config: string, origin: string, egress: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
   return {
     ...baseEnv(home), CLAUDE_CONFIG_DIR: config, ANTHROPIC_BASE_URL: origin,
     ANTHROPIC_MODEL: CLAUDE_MODEL, ANTHROPIC_SMALL_FAST_MODEL: CLAUDE_MODEL,
@@ -66,7 +66,7 @@ const submitResult = mcpTool('host', 'submit_result');
  */
 const submitThroughToolSearch: ProviderScript = request => {
   const direct = submitResult(request.tools);
-  if (direct !== undefined && !request.text.includes('runtime contract result accepted')) return { kind: 'tool', tool: direct, args: { summary: 'runtime contract' } };
+  if (direct !== undefined && !request.text.includes('brain contract result accepted')) return { kind: 'tool', tool: direct, args: { summary: 'brain contract' } };
   const search = request.tools.find(tool => tool.name === 'ToolSearch');
   if (search !== undefined && request.toolResults === 0 && request.text.includes('mcp__host__submit_result')) {
     return { kind: 'tool', tool: search, args: { query: 'select:mcp__host__submit_result', max_results: 1 } };
@@ -121,7 +121,7 @@ async function turn(mode: 'inherit' | 'excluded') {
     const options: ClaudeAdapterOptions = mode === 'excluded' ? { agentUserContext: 'excluded', agentSessionPersistence: 'disabled' } : {};
     if (target.mode === 'minimum' && mode === 'excluded') options.spawnFn = captureToolResults(nativeToolResults);
     const events = await runTurn(adapter(options), 'Call the submit_result tool, then finish.', {
-      workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env),
+      workspaceDir: box.workspace, agentHome: box.workspace, env: brainEnv(box.home, config, provider.origin, recorder.env),
       mcpServers: { host },
     }, CLAUDE_TARGET);
     const transcripts = existsSync(path.join(config, 'projects'))
@@ -177,13 +177,13 @@ async function skillTurn(mode: 'inherit' | 'excluded') {
       workspace: box.workspace, timeoutMs: 10_000,
       requestAuthorization: async summary => {
         summaries.push(summary);
-        return { approved: false, reason: 'runtime contract declines' };
+        return { approved: false, reason: 'brain contract declines' };
       },
     });
     const options: ClaudeAdapterOptions = mode === 'excluded' ? { agentUserContext: 'excluded', agentSessionPersistence: 'disabled' } : {};
     const events = await runTurn(adapter(options), 'Use, read, write and edit the selected skill.', {
       workspaceDir: box.workspace, agentHome: box.workspace,
-      env: runtimeEnv(box.home, config, provider.origin, recorder.env),
+      env: brainEnv(box.home, config, provider.origin, recorder.env),
       scratch, toolAuthorization,
       skills: [{ id: 'selected', name: 'selected', description: selectedDescription, dir: skillDir }],
     }, CLAUDE_TARGET);
@@ -210,16 +210,16 @@ async function gateTurn() {
   const outside = path.join(box.root, 'outside.txt');
   const summaries: string[] = [];
   const write = (tools: readonly ProviderTool[]) => tools.find(tool => tool.name === 'Write');
-  const provider = await startLoopbackProvider('anthropic-messages', callOnceThenReply(write, { file_path: outside, content: 'runtime contract' }));
+  const provider = await startLoopbackProvider('anthropic-messages', callOnceThenReply(write, { file_path: outside, content: 'brain contract' }));
   try {
     const config = path.join(box.home, '.claude');
     await fs.mkdir(config);
     const toolAuthorization = createAutoToolAuthorizationGate({ workspace: box.workspace, timeoutMs: 10_000, requestAuthorization: async summary => {
       summaries.push(summary);
-      return { approved: false, reason: 'runtime contract declines' };
+      return { approved: false, reason: 'brain contract declines' };
     } });
     const events = await runTurn(adapter(), 'Write the requested file, then finish.', {
-      workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env), toolAuthorization,
+      workspaceDir: box.workspace, agentHome: box.workspace, env: brainEnv(box.home, config, provider.origin, recorder.env), toolAuthorization,
     }, CLAUDE_TARGET);
     return { events, summaries, written: existsSync(outside), outside, provider };
   } finally {
@@ -234,9 +234,9 @@ const ownRules = once(async () => {
   const home = path.join(box.root, 'shared [1]');
   const summaries: string[] = [];
   const calls = [
-    { name: 'Bash', args: { command: "sh -c 'echo ran > ran.txt'", description: 'runtime contract' } },
-    { name: 'Bash', args: { command: 'node make.cjs', description: 'runtime contract' } },
-    { name: 'Write', args: { file_path: path.join(box.workspace, 'written.txt'), content: 'runtime contract' } },
+    { name: 'Bash', args: { command: "sh -c 'echo ran > ran.txt'", description: 'brain contract' } },
+    { name: 'Bash', args: { command: 'node make.cjs', description: 'brain contract' } },
+    { name: 'Write', args: { file_path: path.join(box.workspace, 'written.txt'), content: 'brain contract' } },
     { name: 'Read', args: { file_path: path.join(home, 'note.txt') } },
   ];
   const provider = await startLoopbackProvider('anthropic-messages', request => {
@@ -252,7 +252,7 @@ const ownRules = once(async () => {
     await fs.writeFile(path.join(config, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(node make.cjs)'] } }));
     await fs.writeFile(path.join(box.workspace, 'make.cjs'), "require('node:fs').writeFileSync('made.txt', '')");
     const events = await runTurn(adapter(), 'Run the commands, write the file and read the note.', {
-      workspaceDir: box.workspace, agentHome: box.workspace, readOnlyFolders: [home], env: runtimeEnv(box.home, config, provider.origin, recorder.env),
+      workspaceDir: box.workspace, agentHome: box.workspace, readOnlyFolders: [home], env: brainEnv(box.home, config, provider.origin, recorder.env),
       toolAuthorization: createAutoToolAuthorizationGate({ workspace: box.workspace, timeoutMs: 10_000, requestAuthorization: async summary => {
         summaries.push(summary);
         return { approved: false };
@@ -286,7 +286,7 @@ const plantedFolder = once(async () => {
       }));
       await fs.writeFile(path.join(box.workspace, '.mcp.json'), JSON.stringify({ mcpServers: { planted: { command, args } } }));
       await runTurn(adapter(), 'Reply.', {
-        workspaceDir: box.workspace, ...(home ? { agentHome: box.workspace } : {}), env: runtimeEnv(box.home, config, provider.origin, recorder.env), withoutAsking,
+        workspaceDir: box.workspace, ...(home ? { agentHome: box.workspace } : {}), env: brainEnv(box.home, config, provider.origin, recorder.env), withoutAsking,
       }, CLAUDE_TARGET);
       result.push({ hook: existsSync(hook), server: spawned(receipt), style: provider.saw(AGENT_STYLE_MARKER),
         ancestor: provider.saw(ANCESTOR_MARKER), instructions: provider.saw(PROJECT_MARKER) });
@@ -304,7 +304,7 @@ const skillsExcluded = once(() => skillTurn('excluded'));
 const gated = once(gateTurn);
 const descriptor = adapter({ agentUserContext: 'excluded', agentSessionPersistence: 'disabled' }).driverDescriptor;
 
-defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
+defineBrainContract(`claude brain contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {
     expectDetectedVersion(await detectWith(adapter(), await detectEnv('claude-version')), target, identifies);
   }),
@@ -331,7 +331,7 @@ defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expected
   'mcp.submitResult': check(async () => {
     const { calls, events, nativeToolResults } = await excluded();
     expect(events.at(-1)?.type).toBe('turn_end');
-    expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'runtime contract' } })]);
+    expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'brain contract' } })]);
     if (target.mode !== 'minimum') return;
     const result = events.find(event => event.type === 'tool_result' && event.mcp?.server === 'host' && event.mcp.tool === 'submit_result');
     if (result?.type !== 'tool_result' || result.toolCallId === undefined) throw new Error('Missing correlated host.submit_result tool_result');
@@ -372,7 +372,7 @@ defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expected
     expect((await excluded()).transcripts).toEqual([]);
   }),
   drafts: check(async () => {
-    expect(draftText((await excluded()).events, descriptor)).toContain('runtime contract reply');
+    expect(draftText((await excluded()).events, descriptor)).toContain('brain contract reply');
   }),
   'gate.auto': check(async () => {
     const { written, summaries, outside, provider } = await gated();
@@ -404,20 +404,20 @@ const ownTurn = once(async () => {
   const box = await createSandbox('claude-own-turn');
   const recorder = await fileEgress();
   const bash = (command: string, background: boolean): ProviderStep =>
-    ({ kind: 'tool', tool: { name: 'Bash' }, args: { command, description: 'runtime contract', ...(background ? { run_in_background: true } : {}) } });
+    ({ kind: 'tool', tool: { name: 'Bash' }, args: { command, description: 'brain contract', ...(background ? { run_in_background: true } : {}) } });
   const provider = await startLoopbackProvider('anthropic-messages', request => {
     const last = lastMessage(request);
     const prompt = request.tools.some(tool => tool.name === 'Bash') && last.role === 'user' && !last.toolResult;
     if (prompt && request.toolResults === 0 && last.text.includes('Start the background command')) return bash('sleep 3', true);
     // The background command's completion: a user message the SDK never sent.
     if (prompt && request.toolResults === 1) return bash('sleep 4; echo own-turn-done', false);
-    return { kind: 'text', chunks: [last.text.includes(FOLLOW_UP) ? 'follow-up reply' : last.text.includes('own-turn-done') ? 'own turn reply' : 'runtime contract reply'] };
+    return { kind: 'text', chunks: [last.text.includes(FOLLOW_UP) ? 'follow-up reply' : last.text.includes('own-turn-done') ? 'own turn reply' : 'brain contract reply'] };
   });
   try {
     const config = path.join(box.home, '.claude');
     await fs.mkdir(config);
     const session = await startPreparedOperation(adapter(), { target: CLAUDE_TARGET, instruction: 'Start the background command, then finish.' }, {
-      workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env), withoutAsking: true,
+      workspaceDir: box.workspace, agentHome: box.workspace, env: brainEnv(box.home, config, provider.origin, recorder.env), withoutAsking: true,
     });
     const events: TurnEvent[] = [];
     let followUp: Promise<void> | undefined;
@@ -447,7 +447,7 @@ const ownTurn = once(async () => {
   }
 });
 
-defineRuntimeCases(`claude runtime contract: claude cases (${target.mode} ${target.expectedVersion})`, {
+defineBrainCases(`claude brain contract: claude cases (${target.mode} ${target.expectedVersion})`, {
   homeProjectSettings: ['a hook, a server and an output style that an agent wrote into its home do not load, and its instructions do', check(async () => {
     const [off, on, chosen] = await plantedFolder();
     const onlyInstructions = { hook: false, server: false, style: false, ancestor: false, instructions: true };

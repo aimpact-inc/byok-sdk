@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import { buildBrainEnvironment } from '@byok-sdk/worker';
 import brand from '../../brand.config.ts';
 import { programResolver } from '../host/tools/scan.ts';
 
@@ -52,7 +52,7 @@ async function packageDigest(root: string): Promise<string> {
 /** Resolve independently in Settings, custody and the launcher. Never run a shim or program supplied by a scan. */
 export async function braveBinding(): Promise<ToolBinding | undefined> {
   try {
-    const { env } = await buildRuntimeEnvironment({ base: 'login-shell' });
+    const { env } = await buildBrainEnvironment({ base: 'login-shell' });
     const resolve = programResolver(env);
     const bin = process.platform === 'win32'
       ? (env.PATH ?? env.Path ?? '').split(';').filter(dir => path.isAbsolute(dir))
@@ -63,9 +63,9 @@ export async function braveBinding(): Promise<ToolBinding | undefined> {
     const root = path.dirname(path.dirname(command));
     if (command !== path.join(root, 'dist', 'index.js') || await packageDigest(root) !== BRAVE_PACKAGE_SHA256) return undefined;
     const sea = process.versions.bun === undefined && process.getBuiltinModule('node:sea').isSea();
-    const runtime = sea ? resolve('node') : process.execPath;
-    if (!runtime) return undefined;
-    const node = await realpath(runtime);
+    const brain = sea ? resolve('node') : process.execPath;
+    if (!brain) return undefined;
+    const node = await realpath(brain);
     const binding = { toolsetId: 'brave-search-mcp', serverName: 'brave-search-mcp', command, args: [], keyName: 'BRAVE_API_KEY', node };
     const revision = createHash('sha256').update(JSON.stringify([
       brand.productId, binding, BRAVE_PACKAGE_SHA256, sea ? await digest(node) : process.version,

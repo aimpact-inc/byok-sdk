@@ -9,7 +9,7 @@ export { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
  * descriptor (`field` + byte counts + a `BlobRef` whose `blobId` is chosen by
  * the server, plus the event's own `type`/`tool`/`toolCallId`) stops fitting
  * inside the cap it is supposed to keep the event under, which would turn a
- * host's configuration mistake into a per-event runtime invariant failure.
+ * host's configuration mistake into a per-event brain invariant failure.
  * Enforced up front at `DaemonConfig` validation, never here.
  */
 export const MIN_MAX_INLINE_EVENT_BYTES = 4096;
@@ -17,7 +17,7 @@ export const MIN_MAX_INLINE_EVENT_BYTES = 4096;
 /**
  * Hard ceiling on `AgentEventSpill.unstoredReason`, mirroring the protocol
  * schema's own bound. Charged against the reason's JSON-ENCODED width (minus
- * its two quotes), not its raw UTF-8 width: a runtime error message can carry
+ * its two quotes), not its raw UTF-8 width: a brain error message can carry
  * control characters that `JSON.stringify` expands to six bytes each, so a
  * raw-byte bound would let a 512-byte reason cost 3072 bytes on the wire and
  * invalidate the descriptor arithmetic below.
@@ -84,7 +84,7 @@ function byteLength(value: string): number {
  * `AgentSession` can put a BigInt, a cycle, or a throwing `toJSON` in there,
  * and `JSON.stringify` answers each of those with a `TypeError`. This module
  * runs inside `TaskRunner.pump`, where an escaping throw is caught at the
- * runtime boundary and fails the whole task, misattributing a telemetry
+ * brain boundary and fails the whole task, misattributing a telemetry
  * problem to the adapter. `undefined` covers both the throw and the values
  * `JSON.stringify` legitimately declines to encode (`undefined`, a function,
  * a symbol); every caller treats them the same way, because in both cases
@@ -199,7 +199,7 @@ function boundedUnstoredReason(error: unknown): string {
  * exactly one `JSON.stringify` and nothing else, and no downstream identity
  * comparison changes meaning.
  *
- * An oversized `tool_use` / `tool_result` has its runtime-authored field
+ * An oversized `tool_use` / `tool_result` has its brain-authored field
  * (`input` / `output`) uploaded to the blob plane in full and REPLACED inline
  * by `{ preview: { head, tail } }`, with an additive `spill` descriptor
  * carrying either the resulting `BlobRef` or a bounded `unstoredReason`. The
@@ -211,7 +211,7 @@ function boundedUnstoredReason(error: unknown): string {
  *
  * Storage failure is never silent and never fatal: the preview still ships,
  * `unstoredReason` says why the omitted bytes are unreadable, and `log` is
- * called. The runtime's own transcript still holds the content, so failing
+ * called. The brain's own transcript still holds the content, so failing
  * the task over a telemetry upload would trade a real result for an
  * observability problem.
  */
@@ -361,7 +361,7 @@ export async function spillOversizedEvent(event: AgentEvent, deps: EventSpillDep
   // `BlobRefSchema.blobId` is a server-chosen string with no length bound, so
   // a SUCCESSFUL upload can still hand back a locator that does not fit the
   // cap this function exists to hold — and throwing here would escape
-  // `TaskRunner.pump` into the runtime-boundary catch and fail the task over
+  // `TaskRunner.pump` into the brain-boundary catch and fail the task over
   // a telemetry detail. The blob stays uploaded; only the inline locator is
   // dropped, and the reason says why without repeating the oversized id.
   if (bounded.resultBytes > deps.maxInlineBytes && storedBlobId !== undefined) {

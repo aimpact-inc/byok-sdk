@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 // Test-only imports. The shipped client does not depend on keys.
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';

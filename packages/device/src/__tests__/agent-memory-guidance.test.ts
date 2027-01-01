@@ -30,7 +30,7 @@ import {
 import { serveAgentMemoryMcpOverStdio, serveGrantedAgentMemoryMcpOverStdio } from '../agent-memory/mcp-server';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { reservedMcpContext, reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -53,7 +53,7 @@ const sha256Revision = (content: string): string => `sha256:${createHash('sha256
 const expectedCopyLimits = `Keep all Agent memory files, including \`MEMORY.md\` and \`notes/index.md\`, within the copy limits: ${AGENT_MEMORY_MAX_SNAPSHOT_FILES} files, ${AGENT_MEMORY_MAX_SNAPSHOT_BYTES} bytes in total, and ${AGENT_MEMORY_MAX_FILE_BYTES} bytes per note; all must be UTF-8, with no symlinks in \`notes/\`. Target at most ${Math.floor(AGENT_MEMORY_MAX_SNAPSHOT_FILES * 3 / 4)} files and ${Math.floor(AGENT_MEMORY_MAX_SNAPSHOT_BYTES * 3 / 4)} total bytes to leave headroom; merge notes as you near the limits.`;
 
 describe('Agent memory guidance', () => {
-  it('prepends the exact runtime-neutral guidance block', () => {
+  it('prepends the exact brain-neutral guidance block', () => {
     const expected = [
       'At the start of this Agent task, first read `MEMORY.md` in the provided `cwd`.',
       'If it is empty, start it from durable, non-secret task knowledge.',
@@ -70,11 +70,11 @@ describe('Agent memory guidance', () => {
     expect(prependAgentMemoryGuidance(instruction)).toBe(`${expected}\n\n${instruction}`);
   });
 
-  it('injects guidance and the reserved MCP into Agent tasks across the shared runtime seam', async () => {
+  it('injects guidance and the reserved MCP into Agent tasks across the shared brain seam', async () => {
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const runtimes = ['pi', 'claude', 'codex'] as const;
-    const adapters = runtimes.map((runtime) => new StubRuntimeAdapter(runtime, undefined, {
+    const brains = ['pi', 'claude', 'codex'] as const;
+    const adapters = brains.map((brain) => new StubBrainAdapter(brain, undefined, {
       steer: true,
       resume: true,
       approvalInteractive: true,
@@ -104,27 +104,27 @@ describe('Agent memory guidance', () => {
     });
 
     let seq = 1;
-    for (const runtime of runtimes) {
+    for (const brain of brains) {
       await runner.handleEnvelope(
         createEnvelope(
           'task.offer',
           {
-            instruction: `agent instruction for ${runtime}`,
-            target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } },
-            agentRef: { agentId: `agent-${runtime}`, profileRevision: 'profile-1' },
+            instruction: `agent instruction for ${brain}`,
+            target: { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } },
+            agentRef: { agentId: `agent-${brain}`, profileRevision: 'profile-1' },
             ...FRESH_OFFER,
           },
-          { taskId: `agent-task-${runtime}`, seq: seq++ },
+          { taskId: `agent-task-${brain}`, seq: seq++ },
         ),
       );
     }
 
-    for (const [index, runtime] of runtimes.entries()) {
+    for (const [index, brain] of brains.entries()) {
       const adapter = adapters[index]!;
       expect(adapter.startCalls[0]?.task.instruction).toBe(
         isAgentMemorySecureFilesystemAvailable()
-          ? freshMemoryInstruction(`agent instruction for ${runtime}`)
-          : prependAgentMemoryGuidance(`agent instruction for ${runtime}`),
+          ? freshMemoryInstruction(`agent instruction for ${brain}`)
+          : prependAgentMemoryGuidance(`agent instruction for ${brain}`),
       );
       const strictMcp = adapter.startCalls[0]?.ctx.mcpServers?.byokagentmemory;
       if (isAgentMemorySecureFilesystemAvailable()) {
@@ -167,7 +167,7 @@ describe('Agent memory guidance', () => {
       serverUrl: 'http://localhost:1',
       agentHome: { hostStorageRoot },
       agentMemoryExport: true,
-    }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryExport requires a secure Linux, macOS or Windows x64 memory backend');
+    }, [new StubBrainAdapter('pi')])).toThrow('DaemonConfig.agentMemoryExport requires a secure Linux, macOS or Windows x64 memory backend');
     expect(resolveAgentMemoryMcpBin()).toBeUndefined();
   });
 
@@ -185,10 +185,10 @@ describe('Agent memory guidance', () => {
     } as const;
 
     if (process.platform === 'darwin') {
-      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
+      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
       expect(resolveAgentMemoryMcpBin(true)).toBeDefined();
     } else {
-      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
+      expect(() => createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
       expect(resolveAgentMemoryMcpBin(true)).toBeUndefined();
     }
   });
@@ -199,7 +199,7 @@ describe('Agent memory guidance', () => {
 async function createMemoryRunner(agentMemoryMcp: 'auto' | 'off' | undefined, mcpToolsets = true, withHelperBin = true, sealedTasks?: TaskRunnerDeps['sealedTasks'], copy: () => Promise<void> = async () => {}) {
   const hostStorageRoot = await makeRoot();
   const storeDir = await makeRoot();
-  const adapter = new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets });
+  const adapter = new StubBrainAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets });
   const sent: Envelope[] = [];
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [adapter],
@@ -305,7 +305,7 @@ describe('Agent memory at task start', () => {
       await fs.writeFile(file, 'small');
       await fs.link(file, `${path.dirname(file)}-outside.md`);
     }, 'agent_memory_resident_unreadable: multiple links', 'agent_memory_resident_multiple_links'],
-  ])('fails a fresh task on %s before the runtime starts, without retry', async (_label, plant, reason, failureClass) => {
+  ])('fails a fresh task on %s before the brain starts, without retry', async (_label, plant, reason, failureClass) => {
     const { adapter, offer, failureOf, prepareHome } = await createMemoryRunner('auto');
     const home = await prepareHome('agent-refused');
     await plant(path.join(home, 'MEMORY.md'));
@@ -418,7 +418,7 @@ describe('per-task Agent memory selection', () => {
   const emptyMemoryBlock = `Agent memory (data): ${JSON.stringify({ path: 'MEMORY.md', revision: sha256Revision(''), byteCount: 0, content: '' })}`;
 
   it('exports the reserved name of the memory server in the task MCP servers', async () => {
-    const { AGENT_MEMORY_MCP_SERVER_NAME } = await import('@byok-sdk/runtime/internal');
+    const { AGENT_MEMORY_MCP_SERVER_NAME } = await import('@byok-sdk/brain/internal');
     expect(AGENT_MEMORY_MCP_SERVER_NAME).toBe('byokagentmemory');
   });
 

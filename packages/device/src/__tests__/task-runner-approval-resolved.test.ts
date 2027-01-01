@@ -1,4 +1,4 @@
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { describe, expect, it, vi } from 'vitest';
@@ -7,8 +7,8 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -41,7 +41,7 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: RuntimeAdapter,
+  adapter: BrainAdapter,
   sent: Envelope[],
   overrides: Partial<Pick<TaskRunnerDeps, 'approvalTimeoutMs' | 'approvalRegistry'>> = {},
 ): Promise<{ runner: TaskRunner; approvalRegistry: ApprovalRegistry }> {
@@ -76,7 +76,7 @@ function findApprovalResolved(sent: Envelope[]) {
 
 describe('TaskRunner: task.approval_resolved send decision', () => {
   it('local approve (approvalRegistry.resolve directly, simulating the control-socket approvals.resolve RPC) sends task.approval_resolved with the right payload', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-local-approve-1';
@@ -104,7 +104,7 @@ describe('TaskRunner: task.approval_resolved send decision', () => {
   });
 
   it('local reject sends task.approval_resolved with decision: reject', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-local-reject-1';
@@ -121,7 +121,7 @@ describe('TaskRunner: task.approval_resolved send decision', () => {
   });
 
   it('wire-resolved (server-sent task.approve, resolved in the registry as wire) does NOT send task.approval_resolved', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-wire-1';
@@ -140,7 +140,7 @@ describe('TaskRunner: task.approval_resolved send decision', () => {
   });
 
   it('wire-resolved reject also does NOT send task.approval_resolved', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-wire-2';
@@ -155,7 +155,7 @@ describe('TaskRunner: task.approval_resolved send decision', () => {
   });
 
   it('an unanswered approval that force-resolves via timeout is itself a local resolution: sends task.approval_resolved with decision: reject', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner } = await makeRunner(adapter, sent, {
       approvalTimeoutMs: 20,
@@ -173,7 +173,7 @@ describe('TaskRunner: task.approval_resolved send decision', () => {
   });
 
   it('a local resolution sends task.approval_resolved: it is wire v4 baseline', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-any-server-1';
@@ -188,7 +188,7 @@ describe('TaskRunner: task.approval_resolved send decision', () => {
   });
 
   it('ordering: task.approval_resolved is queued before any progress the resumed session goes on to produce', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = await makeRunner(adapter, sent);
     const taskId = 'task-ordering-1';
@@ -200,7 +200,7 @@ describe('TaskRunner: task.approval_resolved send decision', () => {
     await outcomePromise;
 
     // The resumed session immediately produces more progress and completes —
-    // simulating the runtime turn continuing right after being unblocked.
+    // simulating the brain turn continuing right after being unblocked.
     adapter.sessions[0]!.emit({ type: 'progress', text: 'resuming after local approval' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(sent.some((e) => e.type === 'task.complete')).toBe(true));

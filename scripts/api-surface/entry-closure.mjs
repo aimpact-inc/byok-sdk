@@ -13,7 +13,7 @@ const sorted = values => [...new Set(values)].sort();
 const inside = (directory, file) => file === directory || file.startsWith(directory + path.sep);
 const packageName = specifier => specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0];
 const exactPackageName = /^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/;
-const runtimeFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
+const brainFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 const START = '<!-- BEGIN generated: api-surface/entries.json -->';
 const END = '<!-- END generated: api-surface/entries.json -->';
 
@@ -30,18 +30,18 @@ export function manifestEntries(root) {
   for (const pkg of publicPackages(root)) {
     const add = (kind, specifier, value) => {
       const targets = leaves(value), types = targets.filter(item => item.conditions.includes('types'));
-      const runtime = targets.filter(item => !item.conditions.includes('types'));
-      for (const item of runtime) {
+      const brain = targets.filter(item => !item.conditions.includes('types'));
+      for (const item of brain) {
         if (!item.target.startsWith('./')) throw new Error(`${pkg.manifest.name} ${specifier}: target must be package-relative`);
         const base = kind === 'bin' ? `bin:${specifier}` : kind === 'imports' ? `${pkg.manifest.name}${specifier}`
           : pkg.manifest.name + (specifier === '.' ? '' : specifier.slice(1));
-        const id = runtime.length === 1 ? base : `${base}[${item.conditions.join('.')}]`;
+        const id = brain.length === 1 ? base : `${base}[${item.conditions.join('.')}]`;
         const target = path.resolve(pkg.directory, item.target);
         if (!inside(pkg.directory, target)) throw new Error(`${id}: target leaves package`);
         entries.push({ id, kind, specifier, pkg, target, conditions: item.conditions,
           types: sorted(types.map(item => posix(path.relative(root, path.resolve(pkg.directory, item.target))))) });
       }
-      if (!runtime.length) throw new Error(`${pkg.manifest.name} ${specifier}: no runtime target`);
+      if (!brain.length) throw new Error(`${pkg.manifest.name} ${specifier}: no brain target`);
     };
     const exports = pkg.manifest.exports;
     if (typeof exports === 'string' || (exports && Object.keys(exports).every(key => !key.startsWith('.')))) add('exports', '.', exports);
@@ -55,20 +55,20 @@ export function manifestEntries(root) {
 
 // Project validated facts into the Node release-smoke consumer.
 // A platform-specific entry needs a reviewed smoke before it can be released.
-export async function runtimeSmokeImports(root) {
+export async function brainSmokeImports(root) {
   root = realpathSync(root);
   const contract = readJson(path.join(root, 'api-surface', 'entries.json'));
   const imports = new Set(), entries = manifestEntries(root), exports = [];
   for (const entry of entries) {
     if (entry.kind === 'bin') continue;
     if (entry.conditions.some(condition => !['node', 'import', 'require', 'default'].includes(condition))) {
-      throw new Error(`${entry.id}: non-Node ${entry.kind === 'exports' ? 'export' : 'imports'} conditions require a reviewed runtime smoke`);
+      throw new Error(`${entry.id}: non-Node ${entry.kind === 'exports' ? 'export' : 'imports'} conditions require a reviewed brain smoke`);
     }
     if (entry.kind !== 'exports' || path.extname(entry.target) === '.json') continue;
     const facts = contract[entry.id]?.facts;
     if (facts?.target !== posix(path.relative(root, entry.target))
       || ['bareImports', 'lazyImports'].some(field => !Array.isArray(facts[field])
-        || facts[field].some(specifier => typeof specifier !== 'string'))) throw new Error(`${entry.id}: validated entry facts are required for runtime smoke`);
+        || facts[field].some(specifier => typeof specifier !== 'string'))) throw new Error(`${entry.id}: validated entry facts are required for brain smoke`);
     exports.push(entry);
     imports.add(entry.pkg.manifest.name + (entry.specifier === '.' ? '' : entry.specifier.slice(1)));
   }
@@ -149,7 +149,7 @@ export async function runtimeSmokeImports(root) {
           const owned = workspaces.some(workspace => inside(workspace, location)
             && !path.relative(workspace, location).split(path.sep).includes('node_modules'));
           const via = [...trail, file, edge.path];
-          if (owned) throw new Error(`${entry.id}: Cloudflare entry requires a reviewed runtime smoke; ${via.join(' -> ')}`);
+          if (owned) throw new Error(`${entry.id}: Cloudflare entry requires a reviewed brain smoke; ${via.join(' -> ')}`);
           thirdPartyCloudflare.set(boundaryKey(file, edge.path), { importer: file, specifier: edge.path, via });
         }
         if (!edge.external) visit(edge.path, [...trail, file]);
@@ -158,9 +158,9 @@ export async function runtimeSmokeImports(root) {
     visit(posix(path.relative(root, realpathSync(entry.target))));
   }
   const workerdBoundaries = [...boundaries.values()].sort((a, b) => a.importer.localeCompare(b.importer) || a.specifier.localeCompare(b.specifier));
-  for (const boundary of workerdBoundaries) console.log(`[runtime-smoke] ${boundary.kind}${boundary.conditions ? ` (declared conditions: ${boundary.conditions.join(', ')})` : ''}: ${boundary.importer} -> ${boundary.specifier}`);
+  for (const boundary of workerdBoundaries) console.log(`[brain-smoke] ${boundary.kind}${boundary.conditions ? ` (declared conditions: ${boundary.conditions.join(', ')})` : ''}: ${boundary.importer} -> ${boundary.specifier}`);
   const thirdPartyCloudflareImports = [...thirdPartyCloudflare.values()];
-  for (const reference of thirdPartyCloudflareImports) console.log(`[runtime-smoke] third-party Cloudflare reference: ${reference.via.join(' -> ')}`);
+  for (const reference of thirdPartyCloudflareImports) console.log(`[brain-smoke] third-party Cloudflare reference: ${reference.via.join(' -> ')}`);
   return { node: sorted(imports), workerdBoundaries, thirdPartyCloudflareImports };
 }
 
@@ -237,8 +237,8 @@ export function createWalker(root, { portableQuickJS } = {}) {
         : resolve(fromFile, from, { ...edge, specifier: target });
     }
     const name = packageName(specifier);
-    if (from.workspace && name !== from.manifest.name && !runtimeFields.some(field => Object.hasOwn(from.manifest[field] ?? {}, name))) {
-      throw new Error(`${from.manifest.name}: undeclared runtime dependency ${specifier}`);
+    if (from.workspace && name !== from.manifest.name && !brainFields.some(field => Object.hasOwn(from.manifest[field] ?? {}, name))) {
+      throw new Error(`${from.manifest.name}: undeclared brain dependency ${specifier}`);
     }
     const pkg = workspace.get(name) ?? installedPackage(from, name);
     // Optional absence is an explicit fact, never evidence of safety. Strict

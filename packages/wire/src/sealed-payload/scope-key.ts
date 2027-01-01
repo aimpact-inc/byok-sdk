@@ -187,7 +187,7 @@ export async function deriveSealedContentKey(scopeKey: ScopeKey, salt: Uint8Arra
 /**
  * The content-MAC key of one scope epoch. The design's salt is empty; HMAC
  * pads its key with zeros, so 32 zero bytes give the same output, and no
- * runtime has to accept a zero-length HKDF salt.
+ * brain has to accept a zero-length HKDF salt.
  */
 export async function deriveSealedMacKey(scopeKey: ScopeKey): Promise<Bytes> {
   return withBytes(scopeKey, (secret) => hkdfSha256(secret, new Uint8Array(32), MAC_KEY_INFO, 32));

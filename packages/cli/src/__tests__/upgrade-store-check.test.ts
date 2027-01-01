@@ -12,7 +12,7 @@ import { runUpgradeFromCheckCommand, runUpgradeStoreCheckCommand, UPGRADE_CHECK_
 import { checkUpgradeFrom, type UpgradeFromReport } from '../lifecycle/upgrade-from';
 import { isSqliteAvailable, sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { SqliteLocalTaskJournal } from '@byok-sdk/device';
-import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime/internal';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/brain/internal';
 import {
   acquireReplicaLock,
   admitReplica,
@@ -380,7 +380,7 @@ describeSqlite('byok-agent upgrade check --store', () => {
 });
 
 describe('upgrade check --from (#1316)', () => {
-  const TRAIN = ['cli', 'bot-collaboration', 'device', 'host', 'kernel', 'market-data', 'platform', 'runtime', 'store', 'watch-worker', 'wire', 'worker'];
+  const TRAIN = ['cli', 'bot-collaboration', 'device', 'host', 'kernel', 'market-data', 'platform', 'brain', 'store', 'watch-worker', 'wire', 'worker'];
 
   /** A Host directory with an installed 0.34.0 train: the archived manifests and an in-development 0.34.0 one. */
   function host(options: { readonly versions?: Record<string, string>; readonly history?: boolean } = {}): string {

@@ -1,32 +1,32 @@
 import {
   OpenError,
-  freezeRuntimeAdapterDescriptor,
+  freezeBrainAdapterDescriptor,
   type Event,
   type Launch,
   type McpServer,
-  type Runtime,
-} from '@byok-sdk/runtime';
+  type Brain,
+} from '@byok-sdk/brain';
 import {
-  RuntimeExecutionFailure,
+  BrainExecutionFailure,
   brandInputPreparationCompiler,
   inputPreparationCompilerOf,
-  runtimeUnavailableRetryable,
+  brainUnavailableRetryable,
   type DriverSession,
-  type RuntimeAdapter,
-  type RuntimeAdapterDescriptor,
-  type RuntimeDetectResult,
-} from '@byok-sdk/runtime/internal';
+  type BrainAdapter,
+  type BrainAdapterDescriptor,
+  type BrainDetectResult,
+} from '@byok-sdk/brain/internal';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { startMcpLoopbackGateway, type McpLoopbackGateway, type McpLoopbackGatewayUpstream } from '../mcp/loopback-gateway.js';
 
 interface DriverHost {
-  readonly driverDescriptor: RuntimeAdapterDescriptor;
-  detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
-  prepare: RuntimeAdapter['prepare'];
-  runtimeEnvironment?: RuntimeAdapter['runtimeEnvironment'];
-  projectMcpEnvironment?: RuntimeAdapter['projectMcpEnvironment'];
-  listModels?: RuntimeAdapter['listModels'];
-  accountUsage?: RuntimeAdapter['accountUsage'];
+  readonly driverDescriptor: BrainAdapterDescriptor;
+  detect(signal?: AbortSignal): Promise<BrainDetectResult>;
+  prepare: BrainAdapter['prepare'];
+  brainEnvironment?: BrainAdapter['brainEnvironment'];
+  projectMcpEnvironment?: BrainAdapter['projectMcpEnvironment'];
+  listModels?: BrainAdapter['listModels'];
+  accountUsage?: BrainAdapter['accountUsage'];
 }
 
 const driverHosts = new WeakMap<object, object>();
@@ -36,18 +36,18 @@ export function driverHostOf(adapter: object): object {
   return driverHosts.get(adapter) ?? adapter;
 }
 
-export function isDriverHost(runtime: Runtime): runtime is Runtime & DriverHost {
-  const candidate = runtime as Partial<DriverHost>;
+export function isDriverHost(brain: Brain): brain is Brain & DriverHost {
+  const candidate = brain as Partial<DriverHost>;
   return candidate.driverDescriptor !== undefined
     && typeof candidate.detect === 'function'
     && typeof candidate.prepare === 'function';
 }
 
-function emptyEnvironment(): ReturnType<RuntimeAdapter['runtimeEnvironment']> {
+function emptyEnvironment(): ReturnType<BrainAdapter['brainEnvironment']> {
   return Promise.resolve({ env: {}, report: { names: [], removed: [] } });
 }
 
-function mapUnavailableToDetect(error: OpenError): RuntimeDetectResult {
+function mapUnavailableToDetect(error: OpenError): BrainDetectResult {
   const cause = error.unavailable?.cause;
   if (cause === 'not_installed') return { kind: 'not-found' };
   if (cause === 'not_executable') return { kind: 'not-executable' };
@@ -56,7 +56,7 @@ function mapUnavailableToDetect(error: OpenError): RuntimeDetectResult {
   return { kind: 'probe-failed' };
 }
 
-function projectRuntimeEvent(event: Event, toolNames: Map<string, string>): AgentEvent | undefined {
+function projectBrainEvent(event: Event, toolNames: Map<string, string>): AgentEvent | undefined {
   switch (event.kind) {
     case 'text':
       return { type: 'progress', text: event.delta };
@@ -86,9 +86,9 @@ function projectRuntimeEvent(event: Event, toolNames: Map<string, string>): Agen
   }
 }
 
-function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
-  const flat = runtime.descriptor();
-  const descriptor = freezeRuntimeAdapterDescriptor({
+function adaptPublicBrain(brain: Brain): BrainAdapter {
+  const flat = brain.descriptor();
+  const descriptor = freezeBrainAdapterDescriptor({
     id: flat.id,
     capabilities: {
       steer: flat.steer,
@@ -109,11 +109,11 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
     ...(flat.onlyWithoutAsking ? { onlyWithoutAsking: true } : {}),
   });
 
-  const view: RuntimeAdapter = {
+  const view: BrainAdapter = {
     descriptor,
-    async detect(signal): Promise<RuntimeDetectResult> {
+    async detect(signal): Promise<BrainDetectResult> {
       try {
-        const found = await runtime.probe({
+        const found = await brain.probe({
           cwd: process.cwd(),
           scratch: process.cwd(),
           state: process.cwd(),
@@ -163,10 +163,10 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
                 mcpServers.push({ name, url: cfg.url });
               }
             }
-            const cwd = startInput.manifest.cwd ?? startInput.scratch.runtimeDir;
+            const cwd = startInput.manifest.cwd ?? startInput.scratch.brainDir;
             const launch: Launch = {
               cwd,
-              scratch: startInput.scratch.runtimeDir,
+              scratch: startInput.scratch.brainDir,
               state: cwd,
               env,
               ...(startInput.kind === 'instruction' ? { instructions: startInput.instruction } : {}),
@@ -210,7 +210,7 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
             };
             let session;
             try {
-              session = await runtime.start(launch, startInput.signal);
+              session = await brain.start(launch, startInput.signal);
             } catch (error) {
               await gateway?.close().catch(() => {});
               if (error instanceof OpenError && error.kind === 'unavailable') {
@@ -218,8 +218,8 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
                   : error.unavailable?.cause === 'too_old' ? 'version_blocked'
                   : error.unavailable?.cause === 'unrecognized' ? 'probe_failed'
                   : error.unavailable?.cause ?? 'probe_failed';
-                const retry = runtimeUnavailableRetryable(wireCause) ? 'retryable' : 'non-retryable';
-                throw new RuntimeExecutionFailure({ phase: 'start', retry, reason: error.message }, { cause: error });
+                const retry = brainUnavailableRetryable(wireCause) ? 'retryable' : 'non-retryable';
+                throw new BrainExecutionFailure({ phase: 'start', retry, reason: error.message }, { cause: error });
               }
               throw error;
             }
@@ -228,7 +228,7 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
               sessionRef: session.control.sessionRef(),
               events: (async function* () {
                 for await (const event of session.events) {
-                  const mapped = projectRuntimeEvent(event, toolNames);
+                  const mapped = projectBrainEvent(event, toolNames);
                   if (mapped !== undefined) yield mapped;
                 }
               })(),
@@ -250,28 +250,28 @@ function adaptPublicRuntime(runtime: Runtime): RuntimeAdapter {
         },
       };
     },
-    runtimeEnvironment: emptyEnvironment,
+    brainEnvironment: emptyEnvironment,
   };
   return view;
 }
 
 /**
- * Projects any SDK `Runtime` onto the engine's internal `RuntimeAdapter` contract.
+ * Projects any SDK `Brain` onto the engine's internal `BrainAdapter` contract.
  * Worker driver hosts preserve WeakMap identity for detection caches and Pi input
- * preparation; pure public `Runtime` implementations are adapted directly.
+ * preparation; pure public `Brain` implementations are adapted directly.
  */
-export function driverAdapterFromRuntime(runtime: Runtime): RuntimeAdapter {
-  if (!isDriverHost(runtime)) return adaptPublicRuntime(runtime);
-  const host = runtime;
-  const view: RuntimeAdapter = {
-    get descriptor(): RuntimeAdapterDescriptor {
+export function driverAdapterFromBrain(brain: Brain): BrainAdapter {
+  if (!isDriverHost(brain)) return adaptPublicBrain(brain);
+  const host = brain;
+  const view: BrainAdapter = {
+    get descriptor(): BrainAdapterDescriptor {
       return host.driverDescriptor;
     },
     detect: (signal) => host.detect(signal),
     prepare: (input) => host.prepare(input),
-    runtimeEnvironment: host.runtimeEnvironment === undefined
+    brainEnvironment: host.brainEnvironment === undefined
       ? emptyEnvironment
-      : () => host.runtimeEnvironment!(),
+      : () => host.brainEnvironment!(),
     ...(host.projectMcpEnvironment === undefined ? {} : { projectMcpEnvironment: (env) => host.projectMcpEnvironment!(env) }),
     ...(host.listModels === undefined ? {} : { listModels: (opts) => host.listModels!(opts) }),
     ...(host.accountUsage === undefined ? {} : { accountUsage: (opts) => host.accountUsage!(opts) }),

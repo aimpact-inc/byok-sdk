@@ -4,9 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { McpAuthorityError, probeMcpServerTools } from '../daemon/mcp-tools-probe';
-import { MCP_OBSERVATION_MAX_STDOUT_BYTES } from '@byok-sdk/runtime/internal';
-import { testRuntimeEnv } from './fixtures/runtime-env';
-import type { McpStdioServerConfig } from '@byok-sdk/runtime';
+import { MCP_OBSERVATION_MAX_STDOUT_BYTES } from '@byok-sdk/brain/internal';
+import { testBrainEnv } from './fixtures/runtime-env';
+import type { McpStdioServerConfig } from '@byok-sdk/brain';
 
 /**
  * The daemon-facing half of the MCP observation: what the spawned child is
@@ -42,9 +42,9 @@ function fixtureServer(config: FixtureConfig): McpStdioServerConfig {
   return { command: process.execPath, args: [PROBE_FIXTURE, JSON.stringify(config)] };
 }
 
-/** The environment the real runtime child of a task would receive. */
-function runtimeEnv(): Record<string, string> {
-  return testRuntimeEnv();
+/** The environment the real brain child of a task would receive. */
+function brainEnv(): Record<string, string> {
+  return testBrainEnv();
 }
 
 async function probe(
@@ -54,7 +54,7 @@ async function probe(
   return probeMcpServerTools('probed_server', server, {
     label: 'probed server',
     timeoutMs: overrides.timeoutMs ?? 5_000,
-    env: overrides.env ?? runtimeEnv(),
+    env: overrides.env ?? brainEnv(),
   });
 }
 
@@ -151,11 +151,11 @@ describe('probeMcpServerTools — spawned child', () => {
     const childEnv = JSON.parse(await fs.readFile(dumpEnvTo, 'utf8')) as Record<string, string>;
     expect(childEnv).not.toHaveProperty('BYOK_SECRET');
     expect(JSON.stringify(childEnv)).not.toContain('control-plane-secret');
-    // The rest of the runtime environment still arrives.
+    // The rest of the brain environment still arrives.
     expect(childEnv.PATH).toBe(process.env.PATH);
   });
 
-  it('layers an SDK-reserved server\'s own env over the runtime base', async () => {
+  it('layers an SDK-reserved server\'s own env over the brain base', async () => {
     const root = await tmpRoot();
     const dumpEnvTo = path.join(root, 'env.json');
     const server = fixtureServer({ tools: [{ name: 'echo' }], dumpEnvTo });
@@ -163,7 +163,7 @@ describe('probeMcpServerTools — spawned child', () => {
     const childEnv = JSON.parse(await fs.readFile(dumpEnvTo, 'utf8')) as Record<string, string>;
     // The hard deny governs what leaks in from the AMBIENT environment; a
     // task-scoped value the SDK deliberately hands one of its own reserved
-    // helpers is layered on top, exactly as the runtime path layers it.
+    // helpers is layered on top, exactly as the brain path layers it.
     expect(childEnv.BYOK_AGENT_MESSAGE_CONTEXT).toBe('context-token');
   });
 

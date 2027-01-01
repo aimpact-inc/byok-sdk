@@ -18,7 +18,7 @@
     "@byok-sdk/device": "workspace:*",
     "@byok-sdk/host": "workspace:*",
     "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/brain": "workspace:*",
     "@byok-sdk/worker": "workspace:*"
   },
   "devDependencies": {

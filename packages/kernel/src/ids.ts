@@ -3,7 +3,7 @@
  * checked, so one cannot stand in for another. A caller checks a string once,
  * where it arrives, and passes the ID on.
  *
- * An ID that wire v9 limits has the same limit here, so that no code that got
+ * An ID that wire v10 limits has the same limit here, so that no code that got
  * one refuses it later.
  */
 import { ByokCoreError } from './errors.js';
@@ -26,7 +26,7 @@ export function runId(value: string): RunId {
   return checked('RunId', value, 480) as RunId;
 }
 
-/** One dispatch of work to one installation. Wire v9 calls it `taskId` and does not limit it. */
+/** One dispatch of work to one installation. Wire v10 calls it `taskId` and does not limit it. */
 export type AttemptId = string & { readonly __byokAttemptId: unique symbol };
 
 /** @throws {ByokCoreError} code `id_invalid`. */
@@ -34,7 +34,7 @@ export function attemptId(value: string): AttemptId {
   return checked('AttemptId', value) as AttemptId;
 }
 
-/** One enrollment of a product on one machine. Wire v9 calls it `deviceId`. */
+/** One enrollment of a product on one machine. Wire v10 calls it `deviceId`. */
 export type InstallationId = string & { readonly __byokInstallationId: unique symbol };
 
 /** @throws {ByokCoreError} code `id_invalid`. */
@@ -50,7 +50,7 @@ export function agentId(value: string): AgentId {
   return checked('AgentId', value, 160) as AgentId;
 }
 
-/** The runtime that claimed an attempt, for example `codex`. */
+/** The brain that claimed an attempt, for example `codex`. */
 export type Executor = string & { readonly __byokExecutor: unique symbol };
 
 /** @throws {ByokCoreError} code `id_invalid`. */

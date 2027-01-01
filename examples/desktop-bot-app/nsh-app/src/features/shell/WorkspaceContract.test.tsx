@@ -86,7 +86,7 @@ function boardView(params: { botId: string | null; threadId: string | null }): B
   const base: BoardView = {
     bots: [BOT_A, BOT_B],
     roles: [],
-    models: [{ id: "zai-chat", label: "ZAI Chat", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }],
+    models: [{ id: "zai-chat", label: "ZAI Chat", brain: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }],
     groups: [],
     needsYou: 0,
     topicNeedsYou: [], providerLabels: [],

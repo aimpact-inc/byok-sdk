@@ -1,4 +1,4 @@
-import type { PiModelApi } from '@byok-sdk/runtime';
+import type { PiModelApi } from '@byok-sdk/brain';
 
 /**
  * Worker-owned image input capability table for pinned Pi model overrides.

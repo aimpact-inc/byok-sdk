@@ -37,12 +37,12 @@ const KEEP_MS = 30n * DAY_MS;
 /** A task that no device took by then expires. A task that a device took has no limit here. */
 const WAIT_MS = DAY_MS;
 
-// The runtimes that a caller may request, as a local list so that this example
-// does not import a schema for it. It only checks the request. Which runtimes a
+// The brains that a caller may request, as a local list so that this example
+// does not import a schema for it. It only checks the request. Which brains a
 // machine can run is what the machine reports in `GET /api/machines`, and the
-// page builds its runtime list from that report.
-const KNOWN_RUNTIMES = new Set(['pi', 'claude', 'codex']);
-type Runtime = Extract<HostOfferPlainPayload['target'], { lane: 'harness' }>['harnessId'];
+// page builds its brain list from that report.
+const KNOWN_BRAINS = new Set(['pi', 'claude', 'codex']);
+type Brain = Extract<HostOfferPlainPayload['target'], { lane: 'harness' }>['harnessId'];
 
 // Every task runs as one Agent in the Agent home of the daemon. This demo has one
 // Agent, so a device runs one of its tasks at a time, and the next one is queued.
@@ -70,7 +70,7 @@ const { tenant, app: sdk, runs } = host;
 // commit as the run, so there is never one without the other.
 const TASKS = 'example-tasks';
 const NEWEST = { index: 'newest', group: '' };
-interface TaskRow { readonly instruction: string; readonly runtime?: Runtime }
+interface TaskRow { readonly instruction: string; readonly brain?: Brain }
 
 /** The device works on an attempt of a run. A run without a retry has exactly this one. */
 const onlyAttempt = (run: RunId) => attemptId(`${run}.1`);
@@ -131,7 +131,7 @@ app.get('/api/tasks/:taskId', async (c) => {
 });
 
 app.post('/api/tasks', async (c) => {
-  let body: { deviceId?: unknown; instruction?: unknown; runtime?: unknown; sessionRef?: unknown };
+  let body: { deviceId?: unknown; instruction?: unknown; brain?: unknown; sessionRef?: unknown };
   try {
     body = await c.req.json();
   } catch {
@@ -143,17 +143,17 @@ app.post('/api/tasks', async (c) => {
   if (typeof body.deviceId !== 'string' || body.deviceId.length === 0) {
     return c.json({ error: 'deviceId is required' }, 400);
   }
-  if (body.runtime !== undefined && !KNOWN_RUNTIMES.has(body.runtime as string)) {
-    return c.json({ error: `unknown runtime "${String(body.runtime)}"` }, 400);
+  if (body.brain !== undefined && !KNOWN_BRAINS.has(body.brain as string)) {
+    return c.json({ error: `unknown brain "${String(body.brain)}"` }, 400);
   }
   if (body.sessionRef !== undefined && typeof body.sessionRef !== 'string') {
     return c.json({ error: 'sessionRef must be a string' }, 400);
   }
   const { instruction, deviceId, sessionRef } = body as { instruction: string; deviceId: string; sessionRef?: string };
-  const runtime = body.runtime as Runtime | undefined;
+  const brain = body.brain as Brain | undefined;
   const id = runId(randomUUID());
   const at = now();
-  const row: TaskRow = { instruction, ...(runtime === undefined ? {} : { runtime }) };
+  const row: TaskRow = { instruction, ...(brain === undefined ? {} : { brain }) };
 
   return act(c, async () => {
     await runs.apply(tenant, {
@@ -163,7 +163,7 @@ app.post('/api/tasks', async (c) => {
         installation: installationId(deviceId),
         offer: {
           instruction,
-          target: runtime === undefined ? { lane: 'auto' } : { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } },
+          target: brain === undefined ? { lane: 'auto' } : { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } },
           // A follow-up continues the session that an earlier task reported in its result.
           session: sessionRef === undefined ? { mode: 'fresh' } : { mode: 'resume', sessionRef },
           agentRef: EXAMPLE_AGENT,

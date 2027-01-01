@@ -33,11 +33,11 @@ try {
     await until(() => output.includes('\n') || host.exitCode !== null);
     assert.equal(host.exitCode, null, errors);
     const receipt = JSON.parse(output.trim().split('\n')[0]);
-    assert.ok(Number.isInteger(receipt.runtime) && Number.isInteger(receipt.descendant), output);
-    assert.ok(alive(receipt.runtime) && alive(receipt.descendant));
+    assert.ok(Number.isInteger(receipt.brain) && Number.isInteger(receipt.descendant), output);
+    assert.ok(alive(receipt.brain) && alive(receipt.descendant));
     // Terminate only the host, not a tree sweep. Kernel job close must kill both children.
     host.kill('SIGKILL');
-    await until(() => !alive(receipt.runtime) && !alive(receipt.descendant));
+    await until(() => !alive(receipt.brain) && !alive(receipt.descendant));
     await rename(assets, `${assets}-missing`);
     // Keep cwd valid; absent files inside the configured root must fail closed.
     await import('node:fs/promises').then(fs => fs.mkdir(assets));

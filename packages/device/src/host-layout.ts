@@ -1,4 +1,4 @@
-/** Pure Host directory layout without loading the client daemon or runtimes. */
+/** Pure Host directory layout without loading the client daemon or brains. */
 export {
   HostLayoutInputError,
   resolveHostLayout,

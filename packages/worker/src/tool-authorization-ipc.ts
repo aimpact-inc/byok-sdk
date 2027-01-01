@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
-import type { ToolAuthorizationVerdict } from '@byok-sdk/runtime';
-import type { CancellableToolAuthorizationGate, ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
-import type { FileScopeGrant } from '@byok-sdk/runtime';
-import type { ScopedFileDenial } from '@byok-sdk/runtime/internal';
-import { fileScopeGateBinding } from '@byok-sdk/runtime/internal';
+import type { ToolAuthorizationVerdict } from '@byok-sdk/brain';
+import type { CancellableToolAuthorizationGate, ToolAuthorizationCall } from '@byok-sdk/brain/internal';
+import type { FileScopeGrant } from '@byok-sdk/brain';
+import type { ScopedFileDenial } from '@byok-sdk/brain/internal';
+import { fileScopeGateBinding } from '@byok-sdk/brain/internal';
 import {
   TOOL_AUTHORIZATION_GATE_ENV,
   type ToolAuthorizationIpcConfig,
@@ -14,13 +14,13 @@ import {
   parseToolAuthorizationIpcConfig,
   parseToolAuthorizationVerdict,
   toolAuthorizationUnavailableVerdict,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 export {
   TOOL_AUTHORIZATION_GATE_ENV,
   type ToolAuthorizationIpcConfig,
   parseToolAuthorizationIpcConfig,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 export function setToolAuthorizationGateEnv(config: ToolAuthorizationIpcConfig | null, filePath: string): void {
   if (config === null) delete process.env[TOOL_AUTHORIZATION_GATE_ENV];
@@ -47,7 +47,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-/** One loopback endpoint per runtime process, closed with the runtime. */
+/** One loopback endpoint per brain process, closed with the brain. */
 export async function startToolAuthorizationIpc(
   gate: CancellableToolAuthorizationGate,
 ): Promise<{ readonly config: ToolAuthorizationIpcConfig; readonly fileScope?: FileScopeGrant; close(): Promise<void> }> {
@@ -118,7 +118,7 @@ export async function startToolAuthorizationIpc(
 
 /**
  * Report one scoped-tool denial to the daemon's local audit. The deny has
- * already been enforced in the runtime when this runs; a transport failure
+ * already been enforced in the brain when this runs; a transport failure
  * returns false and is never turned into an allow.
  */
 export async function reportFileScopeDenial(config: ToolAuthorizationIpcConfig, denial: ScopedFileDenial): Promise<boolean> {

@@ -31,7 +31,7 @@ export const QUOTA: Area<readonly QuotaMark[]> = { name: 'desktop.quota', none: 
 /** One model of one account that has no quota left. */
 export interface QuotaMark {
   readonly provider: string;
-  /** `null` for the login that the runtime uses by itself. */
+  /** `null` for the login that the brain uses by itself. */
   readonly account: string | null;
   readonly since: number;
   /** When it can be tried again, epoch ms, as {@link since}. */

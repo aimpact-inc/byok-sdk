@@ -6,11 +6,11 @@ import {
   type DoctorDiagnostics,
   type OperationalHealthFixResult,
 } from '../../diagnostics/diagnostics.js';
-import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
+import { buildBrains, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import { resolveStoreDir } from '../config.js';
 import { serviceLogDir } from '@byok-sdk/device/internal';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
-import { formatAgentHomeLeaseLines, formatRuntimeEnvironmentLines, formatRuntimeExecutable, formatRunWithoutAsking, formatRuntimeUpgrade, formatUnsupportedRuntimeVersion, formatServiceEnvironment } from '../../diagnostics/format.js';
+import { formatAgentHomeLeaseLines, formatBrainEnvironmentLines, formatBrainExecutable, formatRunWithoutAsking, formatBrainUpgrade, formatUnsupportedBrainVersion, formatServiceEnvironment } from '../../diagnostics/format.js';
 import { repairDeviceEnrollmentMetadata, DeviceMetadataRepairError, resetDeviceCursor, DeviceCursorResetError } from '../../diagnostics/device-doctor.js';
 
 export interface DoctorOptions extends CollectDiagnosticsOptions {
@@ -44,38 +44,38 @@ function formatDoctorLines(diagnostics: DoctorDiagnostics, logDir: string, envir
     `system: node=${snapshot.system.node} platform=${snapshot.system.platform} arch=${snapshot.system.arch} sqlite=${snapshot.system.sqliteAvailable ? 'available' : 'unavailable'}`,
     // Issue #392: the environment the last `start` resolved (closed values only).
     environment ? `environment: ${formatServiceEnvironment(environment.status)} at=${environment.ts}` : 'environment: unknown',
-    // #1095: the running daemon's runtime environment names and sources, never values.
-    ...formatRuntimeEnvironmentLines(diagnostics.runtimeEnvironment),
-    // #1103, #2772: the effective version policy's verdict per runtime. A block
+    // #1095: the running daemon's brain environment names and sources, never values.
+    ...formatBrainEnvironmentLines(diagnostics.brainEnvironment),
+    // #1103, #2772: the effective version policy's verdict per brain. A block
     // is the verdict an operator must act on, so the line names its local
     // cause; allow stays one compact line. Older daemons and custom adapters
     // without a policy simply omit the line.
-    ...snapshot.runtimes.flatMap((runtime) => {
-      const verdict = runtime.versionVerdict;
+    ...snapshot.brains.flatMap((brain) => {
+      const verdict = brain.versionVerdict;
       if (verdict === undefined) return [];
       const details = [
-        `runtime-version: ${runtime.idHash}`,
+        `brain-version: ${brain.idHash}`,
         `state=${verdict.state}`,
         `minimumVersion=${verdict.minimumVersion}`,
         ...(verdict.state === 'block' ? [`matched=${verdict.matched}`, 'blocked by the device version policy'] : []),
       ];
       return [details.join(' ')];
     }),
-    ...snapshot.runtimes.flatMap(runtime => {
-      const version = formatUnsupportedRuntimeVersion(runtime);
-      return version === undefined ? [] : [`runtime-version: ${runtime.idHash} state=version_unsupported ${version}`];
+    ...snapshot.brains.flatMap(brain => {
+      const version = formatUnsupportedBrainVersion(brain);
+      return version === undefined ? [] : [`brain-version: ${brain.idHash} state=version_unsupported ${version}`];
     }),
-    ...snapshot.runtimes.flatMap(runtime => {
-      const upgrade = formatRuntimeUpgrade(runtime);
-      return upgrade === undefined ? [] : [`runtime-upgrade: ${runtime.idHash} ${upgrade}`];
+    ...snapshot.brains.flatMap(brain => {
+      const upgrade = formatBrainUpgrade(brain);
+      return upgrade === undefined ? [] : [`brain-upgrade: ${brain.idHash} ${upgrade}`];
     }),
     // #1103 §2.6: a restart comparison is local-only evidence. Both upgrade
     // and downgrade are reported; a downgrade says why it matters.
-    ...snapshot.runtimes.flatMap((runtime) => {
-      const change = runtime.versionChange;
+    ...snapshot.brains.flatMap((brain) => {
+      const change = brain.versionChange;
       if (change === undefined) return [];
       const details = [
-        `runtime-version-change: ${runtime.idHash}`,
+        `brain-version-change: ${brain.idHash}`,
         `direction=${change.direction}`,
         `from=${change.fromVersion}`,
         `to=${change.toVersion}`,
@@ -85,9 +85,9 @@ function formatDoctorLines(diagnostics: DoctorDiagnostics, logDir: string, envir
       return [details.join(' ')];
     }),
     // #1103 O10: the executable detection ran. Local-only; the support bundle drops it.
-    ...snapshot.runtimes.flatMap((runtime) => {
-      const executable = formatRuntimeExecutable(runtime);
-      return executable === undefined ? [] : [`runtime-executable: ${runtime.idHash} ${executable}`];
+    ...snapshot.brains.flatMap((brain) => {
+      const executable = formatBrainExecutable(brain);
+      return executable === undefined ? [] : [`brain-executable: ${brain.idHash} ${executable}`];
     }),
   ];
   for (const check of snapshot.checks) lines.push(`check ${check.id}: ${check.status} (${check.summary})`);
@@ -165,10 +165,10 @@ export async function runDoctorCommand(config: Omit<DeviceEngineOptions, 'resolv
   const logDir = serviceLogDir(storeDir);
   const environment = snapshot.environment.status === 'unknown' ? undefined : snapshot.environment;
   if (options.json) {
-    log(JSON.stringify({ diagnostics: snapshot, logDir, environment: environment ?? { status: 'unknown' }, runtimeEnvironment: diagnostics.runtimeEnvironment, runWithoutAsking: config.runWithoutAsking === true, ...(fixResult ? { fix: fixResult } : {}) }, null, 2));
+    log(JSON.stringify({ diagnostics: snapshot, logDir, environment: environment ?? { status: 'unknown' }, brainEnvironment: diagnostics.brainEnvironment, runWithoutAsking: config.runWithoutAsking === true, ...(fixResult ? { fix: fixResult } : {}) }, null, 2));
     return;
   }
   for (const line of formatDoctorLines(diagnostics, logDir, environment, fixResult)) log(line);
-  const runtimes = options.runtimes ?? buildRuntimes(config, resolvePiByokLauncher(config));
-  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, runtimes.map(runtime => runtime.descriptor()))) log(line);
+  const brains = options.brains ?? buildBrains(config, resolvePiByokLauncher(config));
+  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, brains.map(brain => brain.descriptor()))) log(line);
 }

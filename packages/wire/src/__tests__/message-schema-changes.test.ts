@@ -65,9 +65,9 @@ describe('conn.hello executor inventory', () => {
 /**
  * S0/D-4 (additive-minor): `task.claim.capabilities` — the claiming adapter's
  * own capability self-report, carried on the same message that establishes the
- * task↔runtime binding a server-side control gate keys off (see `messages.ts`'s
+ * task↔brain binding a server-side control gate keys off (see `messages.ts`'s
  * doc comment on `TaskClaimPayloadSchema`). Additive-only: one new optional
- * field reusing `RuntimeCapabilitiesSchema`, no `PROTOCOL_VERSION` bump
+ * field reusing `BrainCapabilitiesSchema`, no `PROTOCOL_VERSION` bump
  * (docs/protocol.md §2.4 / "Freeze rule").
  */
 describe('task.claim.capabilities (additive-minor optional field)', () => {
@@ -113,7 +113,7 @@ describe('task.claim.capabilities (additive-minor optional field)', () => {
     expect(result.data.capabilities).toBeUndefined();
   });
 
-  it('is the same shape as runtimes[].capabilities — an unknown flag inside it is stripped, not passed through', () => {
+  it('is the same shape as brains[].capabilities — an unknown flag inside it is stripped, not passed through', () => {
     const result = TaskClaimPayloadSchema.safeParse({
       deviceId: 'device-1',
       executor: PI_EXECUTOR,
@@ -328,7 +328,7 @@ describe('task.approval_resolved (additive-minor message)', () => {
 });
 
 
-describe('runtime messageDraft capability', () => {
+describe('brain messageDraft capability', () => {
   it('is optional discovery data in hello and claim', () => {
     const capabilities = { messageDraft: true };
     const hello = MESSAGE_PAYLOAD_SCHEMAS['conn.hello'].parse({

@@ -1,6 +1,6 @@
 import type { McpAuthorizationEvent, McpRemoteConnectionState, NotionArtifactRef, NotionLocale, NotionSaved, NotionView } from '../../bridge/domains/notion.ts';
 import type { McpRemoteAuthRequirement } from '@byok-sdk/device';
-import type { McpRemoteClient } from '@byok-sdk/runtime';
+import type { McpRemoteClient } from '@byok-sdk/brain';
 
 export interface McpRemoteOAuthLike {
   authorize(options: { readonly serverUrl: string; readonly openUrl: (url: string) => void | Promise<void>; readonly onProgress?: (event: McpAuthorizationEvent) => void; readonly signal?: AbortSignal }): Promise<McpAuthorizationEvent>;

@@ -7,7 +7,7 @@ import { artifactsOf, mainId, mainSummary } from "./testkit.ts";
 
 type Call = { readonly method: string; readonly params: any };
 
-const MODELS = [{ id: "zai-chat", label: "ZAI Chat", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
+const MODELS = [{ id: "zai-chat", label: "ZAI Chat", brain: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
 const BOT: BotView = {
   id: "a", name: "Analyst", role: "Reads results", persona: "Short.", model: "zai-chat", archived: false, state: "idle",
   pendingApprovals: 0, mainThreadId: mainId("a"),

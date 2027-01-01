@@ -4,8 +4,8 @@
   "serverUrl": "https://acme.example",
   "storeDir": "/Users/x/.acme/computer",
   "agentHome": { "hostStorageRoot": "/Users/x/Library/Application Support/Acme" },
-  "runtimeAllowlist": ["pi", "claude"],
-  "runtimes": {
+  "brainAllowlist": ["pi", "claude"],
+  "brains": {
     "pi": { "agentUserContext": "excluded" },
     "claude": { "agentUserContext": "excluded", "agentSessionPersistence": "disabled" }
   },

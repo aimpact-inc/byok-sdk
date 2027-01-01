@@ -52,7 +52,7 @@ export type Step =
   | { readonly kind: 'withdraw' | 'trigger' | 'dream' | 'claimed' | 'block' | 'fail' | 'stopped' | 'clear' | 'close' | 'close_idle' | 'reopen' };
 
 export function setup(opening: string): Setup {
-  return { provider: 'provider', runtime: 'runtime', account: { kind: 'default' }, opening, canResume: opening !== 'no session' };
+  return { provider: 'provider', brain: 'brain', account: { kind: 'default' }, opening, canResume: opening !== 'no session' };
 }
 
 export function message(id: string): Message {

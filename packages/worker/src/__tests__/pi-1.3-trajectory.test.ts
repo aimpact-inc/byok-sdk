@@ -10,7 +10,7 @@ import type { AgentEvent } from '@byok-sdk/wire';
 import { mapPiMessageToAgentEvent } from '../adapters/pi/events';
 import { OFFICIAL_PI_PROVENANCE } from '../adapters/pi/official-pi-installation.mjs';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 const clients: PiRpcClient[] = [];
 afterEach(async () => {
@@ -198,7 +198,7 @@ describe('Octop T0: synthetic RPC records through the real SDK parser and mapper
     ]);
     expect(mapped.filter(event => event.type === 'turn_end')).toHaveLength(scenario === 'normal' || scenario === 'tool-error' ? 1 : 0);
     if (scenario === 'interrupted') {
-      expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(failure).toBeInstanceOf(BrainExecutionFailure);
       expect(failure).toMatchObject({ retry: 'non-retryable' });
     } else expect(failure).toBeUndefined();
     expect(raw.filter(frame => frame.type === 'agent_settled')).toHaveLength(scenario === 'killed' ? 0 : 1);

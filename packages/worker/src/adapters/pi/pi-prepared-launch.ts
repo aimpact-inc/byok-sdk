@@ -1,29 +1,29 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { HarnessSelection } from '@byok-sdk/runtime';
+import type { HarnessSelection } from '@byok-sdk/brain';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
-import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
+import { mcpEventIdentities } from '@byok-sdk/brain/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '@byok-sdk/brain/internal';
 import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
-import type { ToolAuthorizationGate } from '@byok-sdk/runtime';
+import type { ToolAuthorizationGate } from '@byok-sdk/brain';
 import type {
   McpServerConfig,
   McpStdioServerConfig,
   McpToolsetToolObservation,
-  RuntimeOperationManifest,
-  RuntimePreparedLaunchV1,
-} from '@byok-sdk/runtime';
+  BrainOperationManifest,
+  BrainPreparedLaunchV1,
+} from '@byok-sdk/brain';
 import type { DriverSession } from '../runtime-session.js';
-import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
+import { isMcpHttpServerConfig } from '@byok-sdk/brain/internal';
 import { resolveSdkReservedHelperBin } from '../../sdk-reserved-helper-host.js';
 import { authorityFailure, disposePiStartup, errorMessage, startupExit } from './pi-config.js';
 import { PiSession, piTransportRetry } from './pi-session.js';
 import { buildPreparedPromptCommand, PREPARED_PROMPT_COMMAND_ID } from './prepared-prompt-frame.js';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from './rpc-client.js';
 import { serializePiHostConfig } from './runtime-host-binding.js';
-import { piLaunchCommand, type PiRuntimeLaunchResources } from './runtime-launch.js';
+import { piLaunchCommand, type PiBrainLaunchResources } from './runtime-launch.js';
 import { untilStartAborted } from './start-signal.js';
 
 /**
@@ -34,9 +34,9 @@ export interface PreparedPiLaunchInput {
   nativeAssetRoot?: string;
   readonly scratch: ExecutionScratch;
   readonly mcpEnv: Readonly<Record<string, string>>;
-  readonly runtimeLaunch: PiRuntimeLaunchResources;
-  readonly preparation: RuntimePreparedLaunchV1;
-  readonly manifest: RuntimeOperationManifest;
+  readonly brainLaunch: PiBrainLaunchResources;
+  readonly preparation: BrainPreparedLaunchV1;
+  readonly manifest: BrainOperationManifest;
   readonly manifestCwd: string;
   readonly manifestSelection: HarnessSelection | undefined;
   readonly env: NodeJS.ProcessEnv;
@@ -68,7 +68,7 @@ export interface PreparedPiLaunchInput {
  * The shipped prepared launch entry.
  *
  * Used only for an explicitly unconfigured dev launch. Configured authorities
- * supply their measured SDK entry through the runtime launch description.
+ * supply their measured SDK entry through the brain launch description.
  */
 export function preparedPiLaunchBin(): string {
   return resolveSdkReservedHelperBin('pi-prepared').args[0]!;
@@ -81,8 +81,8 @@ export function preparedPiLaunchBin(): string {
  */
 function splitPreparedSdkServers(
   servers: Readonly<Record<string, McpServerConfig>> | undefined,
-  mode: RuntimePreparedLaunchV1['agentMemory'],
-  terminalProjection: RuntimePreparedLaunchV1['terminalProjection'],
+  mode: BrainPreparedLaunchV1['agentMemory'],
+  terminalProjection: BrainPreparedLaunchV1['terminalProjection'],
 ): {
   readonly hostServers: Readonly<Record<string, McpStdioServerConfig>>;
   readonly memoryCall: McpStdioServerConfig | null;
@@ -123,7 +123,7 @@ function splitPreparedSdkServers(
  * file is interpreted — the envelope crosses to the native session verbatim,
  * because the native compiler is the only authority on what those bytes mean.
  */
-async function readPreparedArtifact(preparation: RuntimePreparedLaunchV1): Promise<unknown> {
+async function readPreparedArtifact(preparation: BrainPreparedLaunchV1): Promise<unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(await fs.readFile(preparation.artifactPath, 'utf8'));
@@ -176,10 +176,10 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
   const memoryServer = splitPreparedSdkServers(input.mcpServers, preparation.agentMemory, preparation.terminalProjection);
 
   // The launch resources and the pinned selection must agree about where this
-  // operation's credential comes from. `resolvePiRuntimeLaunch` derives
+  // operation's credential comes from. `resolvePiBrainLaunch` derives
   // `keys-profile` from the keys session directory and the adapter passes that
   // directory for exactly the selections it resolved launcher flags for.
-  const credentialSource = input.runtimeLaunch.credentialSource;
+  const credentialSource = input.brainLaunch.credentialSource;
   if ((credentialSource === 'keys-profile') !== (input.launcher !== undefined)) {
     throw authorityFailure(
       credentialSource === 'keys-profile'
@@ -230,7 +230,7 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
     await fs.writeFile(configPath, serialized.bytes, { mode: 0o600 });
   } catch (cause) {
     await scratch.release();
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'retryable',
       reason: 'pi prepared launch configuration could not be created',
     }, { cause });
@@ -241,33 +241,33 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
     // Without a BYOK profile this is a direct spawn that reads the device's
     // own Pi auth store. With one, the keys launcher sits between this process
     // and the host: it is the only code that opens the device KeyStore.
-    const launch = piLaunchCommand(input.runtimeLaunch, 'pi-prepared', configDigest, ['--config', configPath], input.launcher);
+    const launch = piLaunchCommand(input.brainLaunch, 'pi-prepared', configDigest, ['--config', configPath], input.launcher);
     rpc = new PiRpcClient({
       command: launch.command,
       args: launch.args,
-      cwd: input.runtimeLaunch.cwd,
-      env: input.runtimeLaunch.env,
+      cwd: input.brainLaunch.cwd,
+      env: input.brainLaunch.env,
       nativeAssetRoot: input.nativeAssetRoot,
       ...(input.spawnFn === undefined ? {} : { spawnFn: input.spawnFn }),
     });
   } catch (cause) {
     await disposePiStartup(undefined, scratch, cause);
-    if (cause instanceof RuntimeExecutionFailure) throw cause;
-    throw new RuntimeExecutionFailure({
+    if (cause instanceof BrainExecutionFailure) throw cause;
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'retryable',
-      reason: 'pi prepared runtime process could not be spawned',
+      reason: 'pi prepared brain process could not be spawned',
     }, { cause });
   }
 
   let response: PiRpcMessage;
   try {
-    // The same builder the preparation service measured against the runtime's
+    // The same builder the preparation service measured against the brain's
     // RPC frame cap (`daemon/input-preparation-service.ts`).
     response = await untilStartAborted(rpc.send(buildPreparedPromptCommand(envelope, preparation.expected, PREPARED_PROMPT_COMMAND_ID)), input.signal);
   } catch (cause) {
     const failure = startupExit(rpc);
     await disposePiStartup(rpc, scratch);
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: piTransportRetry(rpc, 0),
       reason: `pi prepared request transport failed: ${errorMessage(cause)}`, failure,
     }, { cause });
@@ -277,7 +277,7 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
     // The native code is reported verbatim. Every one of them is terminal for
     // this artifact — nothing here retries, and nothing here may re-send a
     // different input under the same accounting.
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: 'non-retryable',
       reason: `pi refused the prepared request (${typeof response.code === 'string' ? response.code : 'prepared_failed'})`
         + `: ${typeof response.error === 'string' ? response.error : 'no reason reported'}`,
@@ -301,7 +301,7 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
   } catch (cause) {
     const failure = startupExit(rpc);
     await disposePiStartup(rpc, scratch);
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start', retry: piTransportRetry(rpc, 0),
       reason: `pi transport ended before confirming the prepared session id: ${errorMessage(cause)}`, failure,
     }, { cause });

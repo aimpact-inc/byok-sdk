@@ -1,8 +1,8 @@
-import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
-import type { RuntimeAdapterDescriptor, DriverSession as Session } from '@byok-sdk/runtime/internal';
-import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import type { BrainOperationStartInput } from '@byok-sdk/brain';
+import type { BrainAdapterDescriptor, DriverSession as Session } from '@byok-sdk/brain/internal';
+import { BrainStartupDisposalFailure, isBrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { isBrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import { bindDeclaredSessionMembers, type DeclaredSessionMembers } from './session-contract.js';
 
 /**
@@ -23,13 +23,13 @@ export interface AbortedStart {
 
 const abortedStarts = new WeakMap<object, AbortedStart>();
 
-/** The aborted start behind an abort failure from {@link startOwnedRuntime}, if it was still running. */
+/** The aborted start behind an abort failure from {@link startOwnedBrain}, if it was still running. */
 export function abortedStartOf(failure: unknown): AbortedStart | undefined {
   return typeof failure === 'object' && failure !== null ? abortedStarts.get(failure) : undefined;
 }
 
 /** A started session and the members its descriptor declares, bound once. */
-export interface OwnedRuntime {
+export interface OwnedBrain {
   readonly session: Session;
   readonly members: DeclaredSessionMembers;
 }
@@ -37,15 +37,15 @@ export interface OwnedRuntime {
 /**
  * A deadline withdraws admission; it never invents a quiescence receipt. A
  * started session that lacks a member its descriptor requires is closed, then
- * refused with `runtime_session_incomplete`.
+ * refused with `brain_session_incomplete`.
  */
-export async function startOwnedRuntime(
-  start: (input: RuntimeOperationStartInput) => Promise<Session>,
-  input: RuntimeOperationStartInput,
-  descriptor: RuntimeAdapterDescriptor,
+export async function startOwnedBrain(
+  start: (input: BrainOperationStartInput) => Promise<Session>,
+  input: BrainOperationStartInput,
+  descriptor: BrainAdapterDescriptor,
   signal: AbortSignal,
   timeoutMs: number,
-): Promise<OwnedRuntime> {
+): Promise<OwnedBrain> {
   const session = await startSession(start, input, signal, timeoutMs);
   let members: DeclaredSessionMembers;
   try {
@@ -54,7 +54,7 @@ export async function startOwnedRuntime(
     try {
       await session.close();
     } catch (cause) {
-      throw new RuntimeStartupDisposalFailure(() => session.close(), { cause });
+      throw new BrainStartupDisposalFailure(() => session.close(), { cause });
     }
     throw incomplete;
   }
@@ -62,8 +62,8 @@ export async function startOwnedRuntime(
 }
 
 async function startSession(
-  start: (input: RuntimeOperationStartInput) => Promise<Session>,
-  input: RuntimeOperationStartInput,
+  start: (input: BrainOperationStartInput) => Promise<Session>,
+  input: BrainOperationStartInput,
   signal: AbortSignal,
   timeoutMs: number,
 ): Promise<Session> {
@@ -82,15 +82,15 @@ async function startSession(
       } finally { if (timer) clearTimeout(timer); }
       return session.close();
     }
-    if (isRuntimeStartupDisposalFailure(failure)) return failure.retryDisposal();
-    if (settled && isRuntimeExecutionFailure(failure)) return;
-    throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'runtime startup has not returned a cleanup receipt' });
+    if (isBrainStartupDisposalFailure(failure)) return failure.retryDisposal();
+    if (settled && isBrainExecutionFailure(failure)) return;
+    throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'brain startup has not returned a cleanup receipt' });
   };
   let rejectAbort!: (reason: unknown) => void;
   const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
   const abort = (): void => {
     controller.abort();
-    const failure = new RuntimeStartupDisposalFailure(retryDisposal);
+    const failure = new BrainStartupDisposalFailure(retryDisposal);
     if (startup !== undefined && !settled) {
       let graceEnded = false;
       abortedStarts.set(failure, {
@@ -105,7 +105,7 @@ async function startSession(
   timer.unref?.();
   try {
     if (signal.aborted) {
-      throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'runtime startup was cancelled before invocation' });
+      throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'brain startup was cancelled before invocation' });
     }
     startup = Promise.resolve().then(() => start({ ...input, signal: controller.signal })).then(value => {
       session = value;
@@ -122,7 +122,7 @@ async function startSession(
       // This lane cannot publish a timeout while an unreturned session still writes.
       await startup.catch(() => undefined);
       try { await retryDisposal(); }
-      catch (cause) { throw new RuntimeStartupDisposalFailure(retryDisposal, { cause }); }
+      catch (cause) { throw new BrainStartupDisposalFailure(retryDisposal, { cause }); }
     }
     throw error;
   } finally {

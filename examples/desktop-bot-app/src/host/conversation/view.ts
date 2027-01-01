@@ -19,10 +19,10 @@ export type {
 } from './card-types.ts';
 
 /**
- * The first that holds in this order wins. `runtime_unavailable`: the next turn of the Bot cannot start until somebody
+ * The first that holds in this order wins. `brain_unavailable`: the next turn of the Bot cannot start until somebody
  * acts. `profile_updating`: the Bot is in the store and not in the Host yet. `waiting`: it has asked the owner something.
  */
-export type BotState = 'archived' | 'runtime_unavailable' | 'profile_updating' | 'waiting' | 'working' | 'idle';
+export type BotState = 'archived' | 'brain_unavailable' | 'profile_updating' | 'waiting' | 'working' | 'idle';
 
 /**
  * The last thing in the main chat of a Bot, for the rail. `text` has single spaces, is at most {@link PREVIEW_MAX_CHARS}
@@ -35,7 +35,7 @@ export type BotPreview =
 
 export interface BotView extends BotRow {
   readonly state: BotState;
-  /** Only with `runtime_unavailable`: the code of the block. */
+  /** Only with `brain_unavailable`: the code of the block. */
   readonly reason?: string;
   /** Absent while the chat is empty. */
   readonly last?: BotPreview;
@@ -98,9 +98,9 @@ export interface TurnEnd {
   readonly turnId: string;
   /** `no_reply`: it worked and said nothing. */
   readonly conclusion: TurnConclusion;
-  /** What the runtime says about a run that failed, or the code with which the computer declined it. */
+  /** What the brain says about a run that failed, or the code with which the computer declined it. */
   readonly reason?: string;
-  /** The runtime could not work in the background. */
+  /** The brain could not work in the background. */
   readonly backgroundUnavailable?: true;
 }
 

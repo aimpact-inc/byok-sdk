@@ -1,4 +1,4 @@
-// `TaskRunner` members for offer admission before any runtime work, and for sealed offers.
+// `TaskRunner` members for offer admission before any brain work, and for sealed offers.
 import path from 'node:path';
 import { type Envelope, type TaskDeclineCode, requiredReceiverCapabilities } from '@byok-sdk/wire';
 import { type SealedDeclineCode, offerSelectionViolation } from '@byok-sdk/wire/internal';

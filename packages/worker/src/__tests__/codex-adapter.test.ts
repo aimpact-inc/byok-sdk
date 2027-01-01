@@ -1,4 +1,4 @@
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -7,13 +7,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { CodexAdapter, codexProbeTimeouts } from '../adapters/codex/codex-adapter';
-import { observeAdmissionDetection } from '@byok-sdk/runtime/internal';
+import { observeAdmissionDetection } from '@byok-sdk/brain/internal';
 import { createCodexAgentHome } from '../adapters/codex/agent-user-context';
-import * as ownedRuntimeHome from '../adapters/owned-runtime-home';
-import { type MessageDraftDelta, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure, projectRuntimeBoundaryFailure } from '@byok-sdk/runtime/internal';
+import * as ownedBrainHome from '../adapters/owned-runtime-home';
+import { type MessageDraftDelta, sealBrainOperationManifest } from '@byok-sdk/brain';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { BrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { BrainExecutionFailure, projectBrainBoundaryFailure } from '@byok-sdk/brain/internal';
 import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { TASK_FAIL_REASON_MAX_BYTES } from '../../../wire/src/failure-reason.js';
 import {
@@ -22,7 +22,7 @@ import {
 } from './fixtures/prepared-operation';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import * as processTree from '../../../platform/src/platform/process-tree';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
 import { CodexProjection } from '../adapters/codex/projection';
 import { probeCodexAppServerAccount } from '../adapters/codex/app-server-rpc.js';
@@ -35,7 +35,7 @@ const fixture = fileURLToPath(
 );
 const sessions: DriverSession[] = [];
 const dirs: string[] = [];
-const task: RuntimeTaskInput = { target: CODEX_TARGET,
+const task: BrainTaskInput = { target: CODEX_TARGET,
   instruction: 'hello',
 };
 function adapter(options: ConstructorParameters<typeof CodexAdapter>[0] = {}) {
@@ -184,10 +184,10 @@ describe('Codex persistent app-server adapter', () => {
     ['0.48.0', ['host-tools'], 'prepared'],
   ] as const)('applies the toolset floor to Codex %s with required toolsets %j', async (version, requiredToolsetIds, kind) => {
     vi.stubEnv('FAKE_CODEX_VERSION', `codex-cli ${version}`);
-    const runtime = adapter({ versionPolicy: { minimumVersion: '0.47.0' } });
-    const result = await runtime.prepare({
+    const brain = adapter({ versionPolicy: { minimumVersion: '0.47.0' } });
+    const result = await brain.prepare({
       offer: { target: CODEX_TARGET, instruction: 'hello' },
-      descriptor: runtime.driverDescriptor,
+      descriptor: brain.driverDescriptor,
       requiredToolsetIds,
     });
     expect(result.kind).toBe(kind);
@@ -219,15 +219,15 @@ describe('Codex persistent app-server adapter', () => {
     ['codex-cli development', 'reject'],
   ])('applies the MCP allowlist floor at prepare for %s', async (version, kind) => {
     vi.stubEnv('FAKE_CODEX_VERSION', version);
-    const runtime = adapter({ versionPolicy: { minimumVersion: '0.47.0' } });
-    const prepare = { offer: task, descriptor: runtime.driverDescriptor };
-    const required = await runtime.prepare({ ...prepare, requiredToolsetIds: ['receipt'] });
+    const brain = adapter({ versionPolicy: { minimumVersion: '0.47.0' } });
+    const prepare = { offer: task, descriptor: brain.driverDescriptor };
+    const required = await brain.prepare({ ...prepare, requiredToolsetIds: ['receipt'] });
     expect(required.kind).toBe(kind);
     if (kind === 'reject') {
       expect(required).toEqual({ kind: 'reject', retryable: false,
         reason: 'codex_mcp_tool_allowlist_unsupported: task MCP tools require Codex CLI 0.48.0 or later' });
     }
-    expect(await runtime.prepare({ ...prepare, requiredToolsetIds: [] })).toMatchObject({ kind: 'prepared' });
+    expect(await brain.prepare({ ...prepare, requiredToolsetIds: [] })).toMatchObject({ kind: 'prepared' });
   });
   it.skipIf(process.platform === 'win32')('opens the executable probed during prepare even when the start PATH differs', async () => {
     const resources = await ctx();
@@ -238,21 +238,21 @@ describe('Codex persistent app-server adapter', () => {
     await fs.mkdir(startDir);
     await fs.symlink(fixture, probed);
     await fs.writeFile(path.join(startDir, 'codex'), '#!/bin/sh\nexit 86\n', { mode: 0o755 });
-    const runtimePath = process.env.PATH ?? '';
+    const brainPath = process.env.PATH ?? '';
     vi.stubEnv('BYOK_CODEX_BIN', 'codex');
-    vi.stubEnv('PATH', `${probedDir}:${runtimePath}`);
+    vi.stubEnv('PATH', `${probedDir}:${brainPath}`);
     const commands: string[] = [];
     const spawnFn = ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
       commands.push(command);
       return spawn(command, args, options);
     }) as typeof spawn;
-    const runtime = new CodexAdapter({ runtimeEnvironment: { base: 'allowlist' }, spawnFn });
-    resources.env.PATH = `${startDir}:${runtimePath}`;
+    const brain = new CodexAdapter({ brainEnvironment: { base: 'allowlist' }, spawnFn });
+    resources.env.PATH = `${startDir}:${brainPath}`;
     resources.mcpServers = { host: { command: '/fixture/server' } };
-    expect((await turn(await open(runtime, task, resources))).at(-1)).toEqual({ type: 'turn_end' });
+    expect((await turn(await open(brain, task, resources))).at(-1)).toEqual({ type: 'turn_end' });
     expect(commands).toEqual([probed]);
   });
-  const prepareInput = (runtime: CodexAdapter) => ({ offer: { target: CODEX_TARGET, instruction: 'hello' }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] });
+  const prepareInput = (brain: CodexAdapter) => ({ offer: { target: CODEX_TARGET, instruction: 'hello' }, descriptor: brain.driverDescriptor, requiredToolsetIds: [] });
   it.each([
     ['codex-cli 0.105.0', 'below the minimum'],
     ['codex-cli 0.106.0', 'below the minimum'],
@@ -261,15 +261,15 @@ describe('Codex persistent app-server adapter', () => {
     ['', 'could not be confirmed'],
   ])('refuses native interactions during prepare for version output %j', async (version, detail) => {
     vi.stubEnv('FAKE_CODEX_VERSION', version);
-    const runtime = adapter({ versionPolicy: { minimumVersion: '0.100.0' }, nativeInteractions: { onRequest: vi.fn() } });
-    const detected = await observeAdmissionDetection(runtime);
+    const brain = adapter({ versionPolicy: { minimumVersion: '0.100.0' }, nativeInteractions: { onRequest: vi.fn() } });
+    const detected = await observeAdmissionDetection(brain);
     expect(detected).toMatchObject({ kind: 'available', version });
     const refusal = {
-      kind: 'reject', code: 'runtime_unavailable', retryable: false,
+      kind: 'reject', code: 'brain_unavailable', retryable: false,
       reason: expect.stringContaining(detail),
     };
-    expect(await runtime.prepare({ ...prepareInput(runtime), detected })).toEqual(refusal);
-    expect(await runtime.prepare({ ...prepareInput(runtime), detected: { kind: 'available', version: 'codex-cli 0.175.0' } })).toEqual(refusal);
+    expect(await brain.prepare({ ...prepareInput(brain), detected })).toEqual(refusal);
+    expect(await brain.prepare({ ...prepareInput(brain), detected: { kind: 'available', version: 'codex-cli 0.175.0' } })).toEqual(refusal);
   });
   it.each([
     ['codex-cli 0.105.0', { state: 'allow', minimumVersion: '0.100.0' }],
@@ -278,20 +278,20 @@ describe('Codex persistent app-server adapter', () => {
   ] as const)(
     'starts with native interactions unset under a Host-lowered floor for %j', async (version, versionVerdict) => {
       vi.stubEnv('FAKE_CODEX_VERSION', version);
-      const runtime = adapter({ versionPolicy: { minimumVersion: '0.100.0' } });
-      const detected = await observeAdmissionDetection(runtime);
+      const brain = adapter({ versionPolicy: { minimumVersion: '0.100.0' } });
+      const detected = await observeAdmissionDetection(brain);
       expect(detected).toMatchObject({ kind: 'available', version, versionVerdict });
-      const session = await open(runtime, task, { ...await ctx(), detected });
+      const session = await open(brain, task, { ...await ctx(), detected });
       expect(session.interactions).toBeUndefined();
       expect((await turn(session)).at(-1)).toEqual({ type: 'turn_end' });
     },
   );
   it.each([false, true])('#2468: app-server help timeout is a retryable prepare refusal with native interactions set to %s', async enabled => {
     vi.stubEnv('FAKE_CODEX_APP_SERVER_HELP_HANG', '1');
-    const runtime = adapter(enabled ? { nativeInteractions: { onRequest: vi.fn() } } : {});
-    codexProbeTimeouts.override(runtime, { appServerHelp: 200 });
-    expect(await runtime.detect()).toEqual({ kind: 'timeout' });
-    expect(await runtime.prepare(prepareInput(runtime)))
+    const brain = adapter(enabled ? { nativeInteractions: { onRequest: vi.fn() } } : {});
+    codexProbeTimeouts.override(brain, { appServerHelp: 200 });
+    expect(await brain.detect()).toEqual({ kind: 'timeout' });
+    expect(await brain.prepare(prepareInput(brain)))
       .toEqual({ kind: 'reject', reason: 'codex installation refused: timeout', retryable: true });
   });
   it('#2468: aborting prepare() stops its hung installation probe with the abort reason', async () => {
@@ -299,9 +299,9 @@ describe('Codex persistent app-server adapter', () => {
     dirs.push(path.dirname(pidFile));
     vi.stubEnv('FAKE_CODEX_APP_SERVER_HELP_HANG', '1');
     vi.stubEnv('FAKE_CODEX_HANG_PID_FILE', pidFile);
-    const runtime = adapter();
+    const brain = adapter();
     const controller = new AbortController();
-    const pending = runtime.prepare({ ...prepareInput(runtime), signal: controller.signal });
+    const pending = brain.prepare({ ...prepareInput(brain), signal: controller.signal });
     const pid = await vi.waitFor(async () => {
       const value = Number(await fs.readFile(pidFile, 'utf8'));
       expect(value).toBeGreaterThan(0);
@@ -315,12 +315,12 @@ describe('Codex persistent app-server adapter', () => {
   });
   it('#2468: a `login status` past its deadline is a timeout in detect, and prepare does not run it again', async () => {
     vi.stubEnv('FAKE_CODEX_LOGIN_HANG', '1');
-    const runtime = adapter();
-    codexProbeTimeouts.override(runtime, { authStatus: 200 });
-    expect(await runtime.detect()).toEqual({ kind: 'timeout' });
+    const brain = adapter();
+    codexProbeTimeouts.override(brain, { authStatus: 200 });
+    expect(await brain.detect()).toEqual({ kind: 'timeout' });
     // A 60 s hang would exceed the per-test timeout if prepare() ran `login status`.
-    codexProbeTimeouts.override(runtime, { authStatus: 60_000 });
-    expect(await runtime.prepare(prepareInput(runtime))).toMatchObject({ kind: 'prepared' });
+    codexProbeTimeouts.override(brain, { authStatus: 60_000 });
+    expect(await brain.prepare(prepareInput(brain))).toMatchObject({ kind: 'prepared' });
   });
   it('#2469: detect(signal) rethrows a pre-aborted reason and stops a hung `login status` on abort', async () => {
     const reason = new Error('doctor cancelled');
@@ -358,34 +358,34 @@ describe('Codex persistent app-server adapter', () => {
       commands.push(command);
       return spawn(command, args, options);
     }) as typeof spawn;
-    const runtime = adapter({ spawnFn });
-    const detected = await observeAdmissionDetection(runtime);
+    const brain = adapter({ spawnFn });
+    const detected = await observeAdmissionDetection(brain);
     if (detected.kind !== 'available') throw new Error('fixture codex is unavailable');
     expect(await probes()).toEqual(['--version', 'app-server --help']);
-    expect(await runtime.prepare({ ...prepareInput(runtime), detected }))
+    expect(await brain.prepare({ ...prepareInput(brain), detected }))
       .toMatchObject({ kind: 'prepared', detected: { version: 'codex-cli 0.175.0' } });
     expect(await probes()).toEqual([]);
     // One observation serves one prepare(): the same object again probes afresh.
-    expect(await runtime.prepare({ ...prepareInput(runtime), detected })).toMatchObject({ kind: 'prepared' });
+    expect(await brain.prepare({ ...prepareInput(brain), detected })).toMatchObject({ kind: 'prepared' });
     expect(await probes()).toEqual(['--version', 'app-server --help']);
-    const admitted = await observeAdmissionDetection(runtime);
+    const admitted = await observeAdmissionDetection(brain);
     await probes();
-    expect((await turn(await open(runtime, task, { ...await ctx(), detected: admitted }))).at(-1)).toEqual({ type: 'turn_end' });
+    expect((await turn(await open(brain, task, { ...await ctx(), detected: admitted }))).at(-1)).toEqual({ type: 'turn_end' });
     expect(commands).toEqual([fixture]);
     expect(await probes()).toEqual([]);
     // A copy, a plain object, or another adapter's observation carries no verified invocation.
     for (const forged of [{ ...admitted }, { kind: 'available', executableSource: 'config' } as const, await observeAdmissionDetection(adapter())]) {
       await probes();
-      expect(await runtime.prepare({ ...prepareInput(runtime), detected: forged })).toMatchObject({ kind: 'prepared' });
+      expect(await brain.prepare({ ...prepareInput(brain), detected: forged })).toMatchObject({ kind: 'prepared' });
       expect(await probes()).toEqual(['--version', 'app-server --help']);
     }
     // A forged observation cannot skip the version floor a fresh probe applies.
     vi.stubEnv('FAKE_CODEX_VERSION', 'codex-cli 0.47.0');
-    expect(await runtime.prepare({ ...prepareInput(runtime), requiredToolsetIds: ['receipt'], detected: { kind: 'available', version: 'codex-cli 0.175.0' } }))
+    expect(await brain.prepare({ ...prepareInput(brain), requiredToolsetIds: ['receipt'], detected: { kind: 'available', version: 'codex-cli 0.175.0' } }))
       .toMatchObject({ kind: 'reject', reason: 'codex installation refused: version_unsupported' });
     vi.stubEnv('FAKE_CODEX_VERSION', 'codex-cli 0.175.0');
     await probes();
-    expect(await runtime.prepare(prepareInput(runtime))).toMatchObject({ kind: 'prepared' });
+    expect(await brain.prepare(prepareInput(brain))).toMatchObject({ kind: 'prepared' });
     expect(await probes()).toEqual(['--version', 'app-server --help']);
   });
   it('detect refuses a missing app-server subcommand', async () => {
@@ -530,7 +530,7 @@ describe('Codex persistent app-server adapter', () => {
     const resources = await ctx();
     await expect(open(adapter({ spawnFn }), { ...task, serviceTier: 'fast' }, {
       ...resources, startTierOptions: { serviceTier: 'default' },
-    })).rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', message: expect.stringContaining('different runtime selection') });
+    })).rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', message: expect.stringContaining('different brain selection') });
     expect(pids).toEqual([]);
   });
 
@@ -544,7 +544,7 @@ describe('Codex persistent app-server adapter', () => {
       () => undefined,
       (error: unknown) => error,
     );
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({
       phase: 'start',
       retry: 'non-retryable',
@@ -560,7 +560,7 @@ describe('Codex persistent app-server adapter', () => {
       () => undefined,
       (error: unknown) => error,
     );
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toMatchObject({
       phase: 'start',
       retry: 'retryable',
@@ -588,17 +588,17 @@ describe('Codex persistent app-server adapter', () => {
         task,
         await ctx({ FAKE_CODEX_CRASH_WITH_STDERR: 'crash' }),
       ),
-    ).rejects.toBeInstanceOf(RuntimeExecutionFailure);
+    ).rejects.toBeInstanceOf(BrainExecutionFailure);
   });
   it('redacts token shapes in the app-server stderr diagnostic and bounds the wire reason (#1124)', async () => {
     const key = ['sk', 'proj', 'Q1w2E3r4T5y6U7i8O9p0A1s2D3f4G5h6'].join('-');
     const stderr = `Authorization: Bearer opaqueBearerValue0123 OPENAI_API_KEY=${key} ${'e'.repeat(16 * 1024)}`;
     const failure = await open(adapter(), task, await ctx({ FAKE_CODEX_CRASH_WITH_STDERR: stderr }))
       .then(() => undefined, (error: unknown) => error);
-    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toBeInstanceOf(BrainExecutionFailure);
     expect(failure).toHaveProperty('message', expect.stringContaining('OPENAI_API_KEY=[redacted]'));
     expect(failure).not.toHaveProperty('message', expect.stringContaining(key));
-    const projection = projectRuntimeBoundaryFailure(failure, 'start');
+    const projection = projectBrainBoundaryFailure(failure, 'start');
     const wire = encodeEnvelope(createEnvelope('task.fail', { reason: projection.reason, retryable: projection.retryable },
       { taskId: '7c5b6b0e-7d0b-4d5f-9b0a-2b9f8b4f0c11' }));
     expect(wire).not.toContain(key);
@@ -630,9 +630,9 @@ describe('Codex persistent app-server adapter', () => {
     expect(text).toMatch(/DEBUG\\*":\\*"1\\*"/);
     expect(text).toMatch(/NODE_ENV\\*":\\*"production\\*"/);
   });
-  it('marks an app-server exit during the open runtime_exited, and an open it did not end unknown (#869)', async () => {
+  it('marks an app-server exit during the open brain_exited, and an open it did not end unknown (#869)', async () => {
     await expect(open(adapter(), task, await ctx({ FAKE_CODEX_CRASH_WITH_STDERR: 'crash' }))).rejects.toMatchObject({
-      phase: 'start', message: expect.stringMatching(/crash/), failure: { class: 'runtime_exited' },
+      phase: 'start', message: expect.stringMatching(/crash/), failure: { class: 'brain_exited' },
     });
     // The kernel kills the app-server itself when the open reply has no thread id.
     await expect(open(adapter(), task, await ctx({ FAKE_CODEX_NO_THREAD_STARTED: '1' }))).rejects.toMatchObject({
@@ -733,12 +733,12 @@ describe('Codex persistent app-server adapter', () => {
     resources.agentHome = resources.workspaceDir;
     resources.disableNativeWriteTools = true;
     const launches: string[][] = [];
-    const runtime = adapter({ sandbox: 'workspace-write', spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+    const brain = adapter({ sandbox: 'workspace-write', spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
       launches.push(args);
       return spawn(command, args, options);
     }) as typeof spawn });
-    expect(runtime.driverDescriptor.coordinator).toBe('tools-off');
-    await turn(await open(runtime, {
+    expect(brain.driverDescriptor.coordinator).toBe('tools-off');
+    await turn(await open(brain, {
       ...task,
       target: SUBSCRIPTION_TARGET,
       ...(mode === 'resume' ? { sessionRef: 'fake-thread-1' } : {}),
@@ -753,29 +753,29 @@ describe('Codex persistent app-server adapter', () => {
     });
   });
 
-  it('refuses a subscription start whose read-only flag changed after resolveRuntimeLaunch', async () => {
+  it('refuses a subscription start whose read-only flag changed after resolveBrainLaunch', async () => {
     const resources = await ctx({ FAKE_CODEX_ACCOUNT_TYPE: 'chatgpt' });
     resources.agentHome = resources.workspaceDir;
-    const runtime = adapter();
-    const prepared = await runtime.prepare({
-      descriptor: runtime.driverDescriptor,
+    const brain = adapter();
+    const prepared = await brain.prepare({
+      descriptor: brain.driverDescriptor,
       offer: { ...task, target: SUBSCRIPTION_TARGET },
       requiredToolsetIds: [],
     });
     expect(prepared.kind).toBe('prepared');
     if (prepared.kind !== 'prepared') return;
     const scratch = await testExecutionScratch();
-    const admitted = await prepared.operation.resolveRuntimeLaunch!({
+    const admitted = await prepared.operation.resolveBrainLaunch!({
       kind: 'instruction',
       cwd: resources.workspaceDir,
       env: resources.env,
       scratch,
       agentHome: { canonicalHome: resources.workspaceDir, access: 'writer' },
     });
-    const manifest = sealRuntimeOperationManifest({
+    const manifest = sealBrainOperationManifest({
       taskId: 'codex-readonly-mismatch',
-      runtimeId: 'codex',
-      descriptor: runtime.driverDescriptor,
+      brainId: 'codex',
+      descriptor: brain.driverDescriptor,
       selection: SUBSCRIPTION_TARGET.selection,
       requiredToolsetIds: [],
       requiredSkillIds: [],
@@ -791,7 +791,7 @@ describe('Codex persistent app-server adapter', () => {
       manifest,
       env: resources.env,
       scratch,
-      runtimeLaunch: admitted,
+      brainLaunch: admitted,
       disableNativeWriteTools: true,
     })).rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', message: 'Codex subscription start requires its exact admitted launch' });
     await admitted.release();
@@ -845,12 +845,12 @@ describe('Codex persistent app-server adapter', () => {
 
   it('detects a native API-key login and starts device-default without pinning a model or effort', async () => {
     vi.stubEnv('FAKE_CODEX_ACCOUNT_TYPE', 'apiKey');
-    const runtime = adapter();
-    await expect(runtime.detect()).resolves.toMatchObject({ kind: 'available', authPresent: true, subscriptionAuth: false });
+    const brain = adapter();
+    await expect(brain.detect()).resolves.toMatchObject({ kind: 'available', authPresent: true, subscriptionAuth: false });
     const resources = await ctx({ FAKE_CODEX_ACCOUNT_TYPE: 'apiKey' });
     const receipt = path.join(resources.workspaceDir, 'native-default.jsonl');
     resources.env.FAKE_CODEX_RPC_RECEIPT = receipt;
-    expect((await turn(await open(runtime, task, resources))).at(-1)).toEqual({ type: 'turn_end' });
+    expect((await turn(await open(brain, task, resources))).at(-1)).toEqual({ type: 'turn_end' });
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
     const start = frames.find(frame => frame.method === 'thread/start')!.params;
     expect(start).not.toHaveProperty('model');
@@ -959,9 +959,9 @@ describe('Codex persistent app-server adapter', () => {
       ...(info === undefined ? {} : { FAKE_CODEX_ERROR_INFO: info }),
     }));
     const thrown = await turn(s).then(() => undefined, (error: unknown) => error);
-    expect(thrown).toBeInstanceOf(RuntimeExecutionFailure);
-    expect((thrown as RuntimeExecutionFailure).failure).toEqual(failure);
-    expect((thrown as RuntimeExecutionFailure).message).toBe('provider said no');
+    expect(thrown).toBeInstanceOf(BrainExecutionFailure);
+    expect((thrown as BrainExecutionFailure).failure).toEqual(failure);
+    expect((thrown as BrainExecutionFailure).message).toBe('provider said no');
   });
   it.each([
     ['Anthropic limit wording', { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }, { class: 'unknown' }],
@@ -977,13 +977,13 @@ describe('Codex persistent app-server adapter', () => {
       FAKE_CODEX_ERROR_INFO: '"other"',
     }));
     const thrown = await turn(s).then(() => undefined, (error: unknown) => error);
-    expect(thrown).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(thrown).toBeInstanceOf(BrainExecutionFailure);
     expect(thrown).toMatchObject({ retry: 'non-retryable', message });
-    expect((thrown as RuntimeExecutionFailure).failure).toEqual(failure);
+    expect((thrown as BrainExecutionFailure).failure).toEqual(failure);
   });
-  it('marks an app-server exit before the terminal runtime_exited (#869)', async () => {
+  it('marks an app-server exit before the terminal brain_exited (#869)', async () => {
     const s = await open(adapter(), task, await ctx({ FAKE_CODEX_EXIT_NO_TERMINAL: '1' }));
-    await expect(turn(s)).rejects.toMatchObject({ failure: { class: 'runtime_exited' } });
+    await expect(turn(s)).rejects.toMatchObject({ failure: { class: 'brain_exited' } });
   });
   it('file changes produce real workspace-relative artifacts', async () => {
     const resources = await ctx({
@@ -1000,7 +1000,7 @@ describe('Codex persistent app-server adapter', () => {
       await fs.readFile(path.join(resources.workspaceDir, 'result.md'), 'utf8'),
     ).toBe('content');
   });
-  it('steer reaches the runtime with its exact active expectedTurnId', async () => {
+  it('steer reaches the brain with its exact active expectedTurnId', async () => {
     const resources = await ctx({ FAKE_CODEX_HANG: '1' });
     const file = path.join(resources.workspaceDir, 'rpc');
     resources.env.FAKE_CODEX_RPC_RECEIPT = file;
@@ -1075,7 +1075,7 @@ describe('Codex persistent app-server adapter', () => {
       await ctx({ FAKE_CODEX_HANG: '1', FAKE_CODEX_LATE_INTERRUPT: '1' }),
     );
     await expect(s.interrupt()).rejects.toThrow('late interrupt timed out');
-    await expect(turn(s)).rejects.toBeInstanceOf(RuntimeExecutionFailure);
+    await expect(turn(s)).rejects.toBeInstanceOf(BrainExecutionFailure);
   });
   it.each([
     'item/commandExecution/requestApproval',
@@ -1132,7 +1132,7 @@ describe('Codex persistent app-server adapter', () => {
     expect((await turn(s)).at(-1)).toMatchObject({ type: 'turn_end' });
     expect(launches[0]?.filter(arg => arg.startsWith('sandbox_mode='))).toEqual([]);
   });
-  it('a record consumer that fails on the record of an exit the app-server made on its own keeps runtime_exited (#869)', async () => {
+  it('a record consumer that fails on the record of an exit the app-server made on its own keeps brain_exited (#869)', async () => {
     const consume = CodexProjection.prototype.consume;
     vi.spyOn(CodexProjection.prototype, 'consume').mockImplementation(function (this: CodexProjection, ...args: Parameters<CodexProjection['consume']>) {
       const record = args[1] as { kind: string; body: { kind?: string } };
@@ -1141,7 +1141,7 @@ describe('Codex persistent app-server adapter', () => {
     });
     const s = await open(adapter(), task, await ctx({ FAKE_CODEX_EXIT_NO_TERMINAL: '1' }));
     await expect(turn(s)).rejects.toMatchObject({
-      message: 'projection failed on the exit record', failure: { class: 'runtime_exited' },
+      message: 'projection failed on the exit record', failure: { class: 'brain_exited' },
     });
   });
   it('rejects an invalid operation timeout', () => {
@@ -1155,7 +1155,7 @@ describe('Codex persistent app-server adapter', () => {
     const { pids, spawnFn } = tracked();
     const started = Date.now();
     const error = await open(adapter({ operationTimeoutMs, spawnFn }), task, await ctx(env)).catch((caught) => caught);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
     expect(error).toMatchObject({
       phase: 'start',
       retry: operation === 'open' ? 'retryable' : 'non-retryable',
@@ -1180,7 +1180,7 @@ describe('Codex persistent app-server adapter', () => {
       FAKE_CODEX_FAIL_IN_START: '1',
       FAKE_CODEX_ERROR_INFO: '"usageLimitExceeded"',
     })).catch((caught) => caught);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
     expect(error).toMatchObject({ phase: 'start', failure: { class: 'quota' } });
   });
   it('fails the session and kills the app-server when a steer gets no reply within the deadline', async () => {
@@ -1201,10 +1201,10 @@ describe('Codex persistent app-server adapter', () => {
     const pending = s.followUp(task).catch((error) => error);
     await new Promise((r) => setTimeout(r, 30));
     await s.close();
-    expect(await pending).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(await pending).toBeInstanceOf(BrainExecutionFailure);
   });
   it('failed startup retains a retryable owner until owned disposal is proven', async () => {
-    const disposal = new RuntimeDisposalFailure({
+    const disposal = new BrainDisposalFailure({
       stage: 'quiescence',
       reason: 'fixture disposal failure',
     });
@@ -1218,15 +1218,15 @@ describe('Codex persistent app-server adapter', () => {
       await ctx({ FAKE_CODEX_NO_THREAD_STARTED: '1' }),
     ).catch((error) => error);
     try {
-      expect(error).toBeInstanceOf(RuntimeStartupDisposalFailure);
+      expect(error).toBeInstanceOf(BrainStartupDisposalFailure);
     } finally {
       spy.mockRestore();
-      if (error instanceof RuntimeStartupDisposalFailure)
+      if (error instanceof BrainStartupDisposalFailure)
         await error.retryDisposal();
     }
   });
   it('failed startup disposal keeps scratch until owned process disposal succeeds on retry', async () => {
-    const disposal = new RuntimeDisposalFailure({
+    const disposal = new BrainDisposalFailure({
       stage: 'quiescence',
       reason: 'fixture disposal failure',
     });
@@ -1240,12 +1240,12 @@ describe('Codex persistent app-server adapter', () => {
     resources.scratch = scratch;
     const error = await open(adapter(), task, resources).catch((caught) => caught);
     try {
-      expect(error).toBeInstanceOf(RuntimeStartupDisposalFailure);
+      expect(error).toBeInstanceOf(BrainStartupDisposalFailure);
       expect(release).not.toHaveBeenCalled();
       await expect(fs.access(scratch.sdkDir)).resolves.toBeUndefined();
     } finally {
       disposeTree.mockRestore();
-      if (error instanceof RuntimeStartupDisposalFailure) {
+      if (error instanceof BrainStartupDisposalFailure) {
         await error.retryDisposal();
       } else {
         await scratch.release();
@@ -1483,17 +1483,17 @@ describe('CodexAdapter agentUserMcpServers (#935)', () => {
   it.each(['inherit', 'excluded'] as const)('refuses a task server name collision before opening the thread under %s', async (agentUserMcpServers) => {
     const { resources, rpc } = await agentCtx({ FAKE_CODEX_USER_CONFIG: JSON.stringify({ mcp_servers: { host: { command: 'user-host', tools: { echo: { approval_mode: 'approve' } } } } }) });
     const error = await startPreparedOperation(adapter({ agentUserMcpServers }), task, resources).catch(e => e);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
     expect(error).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'unknown' },
       message: 'codex_mcp_server_name_collision: user MCP servers share a name with task servers: host. Rename either server and try again.' });
     expect((await rpc()).map(frame => frame.method)).toEqual(['initialize', 'config/read']);
   });
 
   it('fails the start when the thread still runs a server outside the task', async () => {
-    const extra = [{ name: 'codex_apps', runtimeStatus: 'connected', pluginId: null }, { name: 'gdrive', runtimeStatus: 'starting', pluginId: 'drive@market' }];
+    const extra = [{ name: 'codex_apps', brainStatus: 'connected', pluginId: null }, { name: 'gdrive', brainStatus: 'starting', pluginId: 'drive@market' }];
     const { resources } = await agentCtx({ FAKE_CODEX_STATUS_EXTRA: JSON.stringify(extra) });
     const error = await startPreparedOperation(adapter({ agentUserMcpServers: 'excluded' }), task, resources).catch(e => e);
-    expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(error).toBeInstanceOf(BrainExecutionFailure);
     expect(error).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'unknown' },
       message: 'codex Agent thread still runs MCP servers outside the task: codex_apps, gdrive (plugin drive@market)' });
   });
@@ -1620,7 +1620,7 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
   });
 
   it('refuses detection when the SDK-owned home cannot be built, probing only under excluded (#2241)', async () => {
-    const probe = vi.spyOn(ownedRuntimeHome, 'ownedRuntimeHomeLinksAvailable').mockResolvedValue(false);
+    const probe = vi.spyOn(ownedBrainHome, 'ownedBrainHomeLinksAvailable').mockResolvedValue(false);
     expect(await adapter().detect()).toMatchObject({ kind: 'available' });
     expect(probe).not.toHaveBeenCalled();
     expect(await adapter({ agentUserContext: 'excluded' }).detect()).toEqual({ kind: 'refused', reason: 'agent_user_context_unavailable' });
@@ -1633,16 +1633,16 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
     dirs.push(tmp);
     vi.spyOn(os, 'tmpdir').mockReturnValue(tmp);
     const symlink = vi.spyOn(fs, 'symlink');
-    expect(await ownedRuntimeHome.ownedRuntimeHomeLinksAvailable('darwin')).toBe(true);
+    expect(await ownedBrainHome.ownedBrainHomeLinksAvailable('darwin')).toBe(true);
     expect(symlink).not.toHaveBeenCalled();
     // An unexpected error is not an answer: it rejects and is not cached.
     symlink.mockRejectedValueOnce(Object.assign(new Error('access denied'), { code: 'EACCES' }));
-    await expect(ownedRuntimeHome.ownedRuntimeHomeLinksAvailable('win32')).rejects.toMatchObject({ code: 'EACCES' });
+    await expect(ownedBrainHome.ownedBrainHomeLinksAvailable('win32')).rejects.toMatchObject({ code: 'EACCES' });
     expect(await fs.readdir(tmp)).toEqual([]);
     symlink.mockRejectedValueOnce(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }));
-    expect(await ownedRuntimeHome.ownedRuntimeHomeLinksAvailable('win32')).toBe(false);
+    expect(await ownedBrainHome.ownedBrainHomeLinksAvailable('win32')).toBe(false);
     expect(await fs.readdir(tmp)).toEqual([]);
-    expect(await ownedRuntimeHome.ownedRuntimeHomeLinksAvailable('win32')).toBe(false);
+    expect(await ownedBrainHome.ownedBrainHomeLinksAvailable('win32')).toBe(false);
     expect(symlink).toHaveBeenCalledTimes(2);
   });
 });

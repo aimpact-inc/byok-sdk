@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  RuntimeExecutionFailure,
-  isRuntimeExecutionFailure,
-  projectRuntimeBoundaryFailure,
-} from '@byok-sdk/runtime/internal';
+  BrainExecutionFailure,
+  isBrainExecutionFailure,
+  projectBrainBoundaryFailure,
+} from '@byok-sdk/brain/internal';
 import {
-  RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
-  projectRuntimeExecutionFailure,
-} from '../../../runtime/src/runtime-failure.js';
-import type { RuntimeFailurePhase } from '@byok-sdk/runtime/internal';
+  BRAIN_ADAPTER_CONTRACT_VIOLATION_REASON,
+  projectBrainExecutionFailure,
+} from '../../../brain/src/runtime-failure.js';
+import type { BrainFailurePhase } from '@byok-sdk/brain/internal';
 import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { oarStartClassifier, runtimeStartFailure } from '../adapters/runtime-start-failure';
+import { oarStartClassifier, brainStartFailure } from '../adapters/runtime-start-failure';
 import {
   ModelConfirmationError,
   RuntimeFailureError,
@@ -20,22 +20,22 @@ import {
   UnsupportedOptionError,
 } from '@botiverse/oar/browser';
 
-const teardownIsNotExecutionPhase = (): RuntimeFailurePhase => {
+const teardownIsNotExecutionPhase = (): BrainFailurePhase => {
   // @ts-expect-error teardown evidence belongs to Sprint Row 3, not the execution failure union.
   return 'teardown';
 };
 void teardownIsNotExecutionPhase;
 
-describe('RuntimeExecutionFailure', () => {
+describe('BrainExecutionFailure', () => {
   it('projects the explicit retry disposition without inferring from reason text', () => {
-    const failure = new RuntimeExecutionFailure({
+    const failure = new BrainExecutionFailure({
       phase: 'run',
       retry: 'non-retryable',
       reason: 'temporary network words are diagnostic text only',
     });
 
-    expect(isRuntimeExecutionFailure(failure)).toBe(true);
-    expect(projectRuntimeExecutionFailure(failure)).toEqual({
+    expect(isBrainExecutionFailure(failure)).toBe(true);
+    expect(projectBrainExecutionFailure(failure)).toEqual({
       reason: 'temporary network words are diagnostic text only',
       retryable: false,
       failure: { class: 'unknown' },
@@ -43,9 +43,9 @@ describe('RuntimeExecutionFailure', () => {
   });
 
   it('fails closed for a bare throw without copying or parsing its message', () => {
-    const projection = projectRuntimeBoundaryFailure(new Error('spawn ENOENT retry me'), 'start');
+    const projection = projectBrainBoundaryFailure(new Error('spawn ENOENT retry me'), 'start');
     expect(projection).toEqual({
-      reason: RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON.start,
+      reason: BRAIN_ADAPTER_CONTRACT_VIOLATION_REASON.start,
       retryable: false,
       failure: { class: 'unknown' },
       contractViolation: true,
@@ -53,13 +53,13 @@ describe('RuntimeExecutionFailure', () => {
   });
 
   it('fails closed when a typed failure crosses the wrong lifecycle phase', () => {
-    const failure = new RuntimeExecutionFailure({
+    const failure = new BrainExecutionFailure({
       phase: 'start',
       retry: 'retryable',
       reason: 'start transport unavailable',
     });
-    expect(projectRuntimeBoundaryFailure(failure, 'run')).toEqual({
-      reason: RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON.run,
+    expect(projectBrainBoundaryFailure(failure, 'run')).toEqual({
+      reason: BRAIN_ADAPTER_CONTRACT_VIOLATION_REASON.run,
       retryable: false,
       failure: { class: 'unknown' },
       contractViolation: true,
@@ -67,13 +67,13 @@ describe('RuntimeExecutionFailure', () => {
   });
 
   it('rejects invalid JavaScript construction and freezes valid failure authority', () => {
-    expect(() => new RuntimeExecutionFailure({
+    expect(() => new BrainExecutionFailure({
       phase: 'run',
       retry: 'sometimes' as never,
       reason: 'invalid retry disposition',
-    })).toThrow(/invalid RuntimeExecutionFailure input/);
+    })).toThrow(/invalid BrainExecutionFailure input/);
 
-    const failure = new RuntimeExecutionFailure({
+    const failure = new BrainExecutionFailure({
       phase: 'start',
       retry: 'non-retryable',
       reason: 'manifest mismatch',
@@ -81,13 +81,13 @@ describe('RuntimeExecutionFailure', () => {
     expect(Object.isFrozen(failure)).toBe(true);
   });
 
-  it('carries a runtime failure class verbatim and rejects one the wire would refuse (#869)', () => {
+  it('carries a brain failure class verbatim and rejects one the wire would refuse (#869)', () => {
     const base = { phase: 'run', retry: 'non-retryable', reason: 'quota' } as const;
-    const quota = new RuntimeExecutionFailure({ ...base, failure: { class: 'quota', resetsAt: '2026-10-24T05:00:00.000Z' } });
-    expect(projectRuntimeExecutionFailure(quota).failure).toEqual({ class: 'quota', resetsAt: '2026-10-24T05:00:00.000Z' });
+    const quota = new BrainExecutionFailure({ ...base, failure: { class: 'quota', resetsAt: '2026-10-24T05:00:00.000Z' } });
+    expect(projectBrainExecutionFailure(quota).failure).toEqual({ class: 'quota', resetsAt: '2026-10-24T05:00:00.000Z' });
     expect(Object.isFrozen(quota.failure)).toBe(true);
-    expect(isRuntimeExecutionFailure(quota)).toBe(true);
-    expect(projectRuntimeBoundaryFailure(new RuntimeExecutionFailure({ ...base, failure: { class: 'auth' } }), 'run').failure).toEqual({ class: 'auth' });
+    expect(isBrainExecutionFailure(quota)).toBe(true);
+    expect(projectBrainBoundaryFailure(new BrainExecutionFailure({ ...base, failure: { class: 'auth' } }), 'run').failure).toEqual({ class: 'auth' });
 
     for (const failure of [
       { class: 'logged_out' },
@@ -100,7 +100,7 @@ describe('RuntimeExecutionFailure', () => {
       { class: 'quota', scope: 'opus' },
       { class: 'unknown', status: 401 },
     ]) {
-      expect(() => new RuntimeExecutionFailure({ ...base, failure: failure as never }), JSON.stringify(failure)).toThrow(/invalid RuntimeExecutionFailure input/);
+      expect(() => new BrainExecutionFailure({ ...base, failure: failure as never }), JSON.stringify(failure)).toThrow(/invalid BrainExecutionFailure input/);
     }
   });
 
@@ -112,11 +112,11 @@ describe('RuntimeExecutionFailure', () => {
       await fs.readFile(fileURLToPath(new URL('../../../device/src/daemon/task-runner.ts', import.meta.url)), 'utf8'),
       ...(await Promise.all(modules.map((name) => fs.readFile(`${moduleDir}${name}`, 'utf8')))),
     ].join('\n');
-    expect(source).not.toContain('runtime error: ${errorMessage(err)}');
+    expect(source).not.toContain('brain error: ${errorMessage(err)}');
     expect(source).not.toContain('adapter failed to start: ${errorMessage(err)}');
-    expect(source).not.toMatch(/catch\s*\([^)]*\)\s*\{[^}]*runtime[^}]*retryable\s*:\s*true/s);
-    expect(source).toContain("projectRuntimeBoundaryFailure(err, 'start')");
-    expect(source).toContain("projectRuntimeBoundaryFailure(err, 'run')");
+    expect(source).not.toMatch(/catch\s*\([^)]*\)\s*\{[^}]*brain[^}]*retryable\s*:\s*true/s);
+    expect(source).toContain("projectBrainBoundaryFailure(err, 'start')");
+    expect(source).toContain("projectBrainBoundaryFailure(err, 'run')");
     // TaskRunner and daemon modules use explicit typed TaskRunnerContext instead of private bracket indexing.
     const daemonDir = fileURLToPath(new URL('../../../device/src/daemon/', import.meta.url));
     const walkTs = async (dir: string): Promise<string[]> => {
@@ -142,10 +142,10 @@ describe('RuntimeExecutionFailure', () => {
   });
 });
 
-describe('runtime start failures', () => {
+describe('brain start failures', () => {
   const classify = oarStartClassifier({ SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError, ModelConfirmationError, RuntimeFailureError });
   const details = { method: 'resume', native: {} };
-  const typed = new RuntimeExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'typed', failure: { class: 'quota' } });
+  const typed = new BrainExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'typed', failure: { class: 'quota' } });
   it.each([
     [typed, 'retryable', 'quota', 'typed'],
     [new SessionNotFoundError('id', 'missing', details), 'non-retryable', 'unknown', 'missing'],
@@ -156,26 +156,26 @@ describe('runtime start failures', () => {
     [new UnsupportedOptionError('serviceTier', 'tier refused'), 'non-retryable', 'invalid_request', 'tier refused'],
     [new UnsupportedOptionError('serviceTierFallback', 'fallback refused'), 'non-retryable', 'invalid_request', 'fallback refused'],
     // OAR's ResumeCwdError is this shape and is not public; dsh and OpenCode adapter tests reach the real class.
-    [Object.assign(new UnsupportedOptionError('cwd', 'session s lives in /Users/a/repo and this runtime resumes it only there; the resume names /Users/a/run'), { reason: 'other_cwd' }),
-      'non-retryable', 'invalid_request', 'the session was saved in a different directory and this runtime resumes it only there'],
+    [Object.assign(new UnsupportedOptionError('cwd', 'session s lives in /Users/a/repo and this brain resumes it only there; the resume names /Users/a/run'), { reason: 'other_cwd' }),
+      'non-retryable', 'invalid_request', 'the session was saved in a different directory and this brain resumes it only there'],
     [Object.assign(new UnsupportedOptionError('cwd', 'could not verify the saved directory of session s'), { reason: 'not_listed' }),
       'non-retryable', 'unknown', 'could not verify the saved directory of session s'],
     [new ModelConfirmationError('kept', { requested: 'a', reported: 'b' }), 'non-retryable', 'model_unavailable', 'model_rejected'],
     [new RuntimeFailureError('auth', 'login'), 'non-retryable', 'auth', 'login'],
-    [new RuntimeFailureError('runtime_exited', 'worker exited'), 'retryable', 'runtime_exited', 'worker exited'],
-    [new Error('exit'), 'retryable', 'runtime_exited', 'exit'],
+    [new RuntimeFailureError('runtime_exited', 'worker exited'), 'retryable', 'brain_exited', 'worker exited'],
+    [new Error('exit'), 'retryable', 'brain_exited', 'exit'],
   ])('classifies %s', (error, retry, failureClass, message) => {
-    const result = runtimeStartFailure(error, { classify, exitedOnItsOwn: true, runtime: 'codex' });
+    const result = brainStartFailure(error, { classify, exitedOnItsOwn: true, brain: 'codex' });
     expect(result).toMatchObject({ phase: 'start', retry, failure: { class: failureClass }, message, cause: error });
-    expect(projectRuntimeBoundaryFailure(result, 'start').retryable).toBe(retry === 'retryable');
+    expect(projectBrainBoundaryFailure(result, 'start').retryable).toBe(retry === 'retryable');
   });
-  it('uses the runtime name for non-error throws and unknown for a live process', () => {
-    expect(runtimeStartFailure(null, { classify, exitedOnItsOwn: false, runtime: 'grok' })).toMatchObject({ message: 'grok open failed', failure: { class: 'unknown' }, cause: null });
+  it('uses the brain name for non-error throws and unknown for a live process', () => {
+    expect(brainStartFailure(null, { classify, exitedOnItsOwn: false, brain: 'grok' })).toMatchObject({ message: 'grok open failed', failure: { class: 'unknown' }, cause: null });
   });
 
   it('classifies an agy ModelConfirmationError as non-retryable model_unavailable', () => {
     const refusal = new ModelConfirmationError('unknown model', { requested: 'claude-opus', reported: 'gemini-3-pro' });
-    const after = runtimeStartFailure(refusal, { classify, exitedOnItsOwn: false, runtime: 'agy' });
+    const after = brainStartFailure(refusal, { classify, exitedOnItsOwn: false, brain: 'agy' });
     expect(after).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'model_unavailable' }, message: 'model_rejected' });
   });
 });

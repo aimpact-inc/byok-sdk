@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { steer, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { findMachine, startRealServer, submitResumedAgentRun, type RealServerHandle } from './fixtures/real-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -16,7 +16,7 @@ async function tmpDir(prefix: string): Promise<string> {
 }
 
 /**
- * The Host takes a steer only when the claim of the attempt said that its runtime can take one. So the
+ * The Host takes a steer only when the claim of the attempt said that its brain can take one. So the
  * capability has to survive the whole way: the descriptor of the adapter, `task.claim.capabilities`,
  * the gate of the Host, `GET /byok/events` and the `task.steer` handler of the daemon.
  */
@@ -35,7 +35,7 @@ describe('task.steer over long-poll (real Host)', () => {
     const storeDir = await tmpDir('byok-e2e-store-');
     // Default stub capabilities include `steer: true` — an honest self-report
     // from an adapter that really does implement `Session.steer`.
-    const adapter = new StubRuntimeAdapter('acme-harness');
+    const adapter = new StubBrainAdapter('acme-harness');
     expect(adapter.descriptor.capabilities.steer).toBe(true);
 
     daemon = createTestDaemonWithAdapters(
@@ -56,7 +56,7 @@ describe('task.steer over long-poll (real Host)', () => {
 
     // The claim really did carry the adapter's self-report across the long-poll
     // round trip — and it is the adapter's own value, not a server-side guess:
-    // the claimed executor is the custom harness, never a built-in runtime.
+    // the claimed executor is the custom harness, never a built-in brain.
     expect((await real.host.runs.attempt(real.host.tenant, attempt))?.phase).toEqual({ phase: 'running', executor: 'acme-harness' });
     expect((await real.host.runs.facts(real.host.tenant, attempt))?.capabilities).toEqual({
       steer: true,
@@ -88,7 +88,7 @@ describe('task.steer over long-poll (real Host)', () => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 150 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter('acme-harness', { kind: 'available', version: '0.0.0' }, {
+    const adapter = new StubBrainAdapter('acme-harness', { kind: 'available', version: '0.0.0' }, {
       steer: false,
       resume: true,
       approvalInteractive: false,
@@ -115,7 +115,7 @@ describe('task.steer over long-poll (real Host)', () => {
     expect((await real.host.runs.facts(real.host.tenant, attempt))?.capabilities?.steer).toBe(false);
 
     const err = await steer(real.host, attempt, 'please stop').catch((e: unknown) => e);
-    expect((err as { code?: string }).code).toBe('steer_unsupported_runtime');
+    expect((err as { code?: string }).code).toBe('steer_unsupported_brain');
 
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(session.steerAttempts).toBe(0);

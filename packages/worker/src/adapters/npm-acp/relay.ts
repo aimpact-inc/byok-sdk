@@ -5,7 +5,7 @@ export async function runAcpRelay(args = process.argv.slice(2)): Promise<void> {
   const reads = process.env.BYOK_AGY_READS;
   const channel = reads ? JSON.parse(reads)[(args[0] === '-p' ? args[1] : args[0]) ?? '']
     : { pipe: process.env.BYOK_ACP_PIPE, nonce: process.env.BYOK_ACP_NONCE };
-  if (!channel?.pipe || !channel.nonce) throw new Error('No owned runtime channel');
+  if (!channel?.pipe || !channel.nonce) throw new Error('No owned brain channel');
   const socket = connect(channel.pipe);
   const closed = new Promise<void>(resolve => { socket.once('close', () => resolve()); });
   socket.on('error', () => { process.exitCode = 1; });

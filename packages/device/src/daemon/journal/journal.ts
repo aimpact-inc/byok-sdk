@@ -23,7 +23,7 @@
  *   AwaitApproval tasks, unconfirmed terminals, anything carrying a recovery
  *   marker, user workspaces, provider secrets, quarantine evidence) is
  *   enforced by {@link CleanableCategory} not having names for those things,
- *   so the cleanup path cannot ask for one. A runtime filter would put the
+ *   so the cleanup path cannot ask for one. A brain filter would put the
  *   never-delete list one bug away from deleting recovery evidence exactly
  *   once, in production.
  */
@@ -147,7 +147,7 @@ export interface AdmissionRecord {
   readonly admitted: boolean;
   readonly reason?: string;
   readonly retryable?: boolean;
-  readonly claimedRuntime?: string;
+  readonly claimedBrain?: string;
   /** Digest of the effective policy this task runs under — the policy itself is not stored (bounded records). */
   readonly effectivePolicyHash?: string;
   /** Filesystem reference to the task's workspace. A path, never its contents. */
@@ -200,7 +200,7 @@ export interface RecoverableTask {
   readonly seq: number;
   readonly identity: JournalIdentity;
   readonly localState: string;
-  readonly claimedRuntime?: string;
+  readonly claimedBrain?: string;
   readonly workspaceRef?: string;
   readonly updatedAt: string;
   readonly envelopeBytes: string;
@@ -216,7 +216,7 @@ export interface WithheldOfferTask extends Omit<RecoverableTask, 'envelopeBytes'
 
 /**
  * What recovery decided about a task. `interrupted` is the honest default for
- * a daemon restart: local runtime sessions do not survive the process, so the
+ * a daemon restart: local brain sessions do not survive the process, so the
  * task is recorded as interrupted rather than pretended back into life.
  * Nothing here deletes anything; a row that has been
  * through recovery carries a marker, and §12.7.2.1 forbids auto-deleting
@@ -383,7 +383,7 @@ export interface LocalTaskJournal {
 }
 
 /**
- * Thrown when hosted journal mode is configured on a runtime that cannot
+ * Thrown when hosted journal mode is configured on a brain that cannot
  * provide a real SQLite backend.
  *
  * This is architecture §12.7.2's no-silent-downgrade rule made executable:
@@ -396,14 +396,14 @@ export interface LocalTaskJournal {
 export class JournalUnavailableError extends Error {
   constructor(reason: string, options?: { cause?: unknown }) {
     super(
-      // The journal worker starts from inline source, which a runtime that
+      // The journal worker starts from inline source, which a brain that
       // disallows code generation from strings refuses with an EvalError. That
-      // is a runtime flag to drop, not a node:sqlite to upgrade.
+      // is a brain flag to drop, not a node:sqlite to upgrade.
       options?.cause instanceof EvalError
-        ? 'the journal worker cannot start: this runtime disallows code generation from strings (for example ' +
+        ? 'the journal worker cannot start: this brain disallows code generation from strings (for example ' +
           `Bun --disallow-code-generation-from-strings=strict); refusing to start: ${reason}. ` +
           'Run the daemon without that restriction.'
-        : `the daemon journal requires a runtime with a working node:sqlite (Node 22.5+); refusing to start: ${reason}. ` +
+        : `the daemon journal requires a brain with a working node:sqlite (Node 22.5+); refusing to start: ${reason}. ` +
           'A plain-file journal is not an acceptable substitute — it cannot honour the fsync-before-ack ordering the ' +
           'mailbox cursor depends on (architecture §12.7.2). Upgrade Node.',
     );

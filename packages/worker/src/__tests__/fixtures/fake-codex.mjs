@@ -354,7 +354,7 @@ let threadFeatures = {};
 function mcpStatus() {
   const merged = { ...userConfig.mcp_servers };
   for (const [name, server] of Object.entries(sessionMcpServers)) merged[name] = { ...merged[name], ...server };
-  const status = (name, on, pluginId = null) => ({ name, runtimeStatus: on ? 'connected' : 'disabled', pluginId, tools: {}, resources: [], resourceTemplates: [], authStatus: 'unsupported' });
+  const status = (name, on, pluginId = null) => ({ name, brainStatus: on ? 'connected' : 'disabled', pluginId, tools: {}, resources: [], resourceTemplates: [], authStatus: 'unsupported' });
   return [
     ...Object.entries(merged).map(([name, server]) => status(name, server.enabled !== false)),
     ...(userConfig.apps !== undefined && threadFeatures.apps !== false ? [status('codex_apps', true)] : []),

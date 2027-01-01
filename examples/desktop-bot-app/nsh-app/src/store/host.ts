@@ -14,7 +14,7 @@ export type ShellStart =
 /** A Host state that takes the whole window (#2701). */
 export type HostGate = "starting" | "restarting" | "stopped" | "failed";
 
-/** How soon `board.view` is read again while some Bot is busy: a runtime or profile catching up reaches no Host hint. */
+/** How soon `board.view` is read again while some Bot is busy: a brain or profile catching up reaches no Host hint. */
 export const BUSY_REREAD_MS = 1500;
 
 const liveHostStateSignal = signal<SupervisedHostState | null>(null);

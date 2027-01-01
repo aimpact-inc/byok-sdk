@@ -15,9 +15,9 @@ import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
-import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import type { BlobResolver } from '../daemon/blob-client';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used in this test'); },
@@ -29,7 +29,7 @@ function makeRunner(sent: Envelope[], overrides: Partial<TaskRunnerDeps> = {}): 
     ...freshOfferRunnerDeps(),
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement,
     scratchRoot: testScratchOwner(),
-    adapters: [new StubRuntimeAdapter()],
+    adapters: [new StubBrainAdapter()],
     ...testAgentHomeDeps(),
     deviceId: 'device-1',
     send: envelope => { sent.push(envelope); },
@@ -107,18 +107,18 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
     forgetHost(runner);
   });
 
-  it.each([true, false])('honors the runtime execution-options opt-in (%s)', async supported => {
+  it.each([true, false])('honors the brain execution-options opt-in (%s)', async supported => {
     const sent: Envelope[] = [];
-    const stub = new StubRuntimeAdapter('grok');
-    const prepare = vi.fn<RuntimeAdapter['prepare']>(async ({ offer }) => {
+    const stub = new StubBrainAdapter('grok');
+    const prepare = vi.fn<BrainAdapter['prepare']>(async ({ offer }) => {
       expect(offer).toMatchObject({ modelId: 'task-model', effort: 'high' });
       return { kind: 'prepared', operation: { start: async () => {
-        throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: 'model_rejected', failure: { class: 'model_unavailable' } });
+        throw new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: 'model_rejected', failure: { class: 'model_unavailable' } });
       } } };
     });
     const runner = makeRunner(sent, { adapters: [{
       descriptor: { ...stub.descriptor, supportsEffort: supported },
-      detect: () => stub.detect(), runtimeEnvironment: () => stub.runtimeEnvironment(), prepare,
+      detect: () => stub.detect(), brainEnvironment: () => stub.brainEnvironment(), prepare,
     }] });
     await offer(runner, 'task-options', { target: { lane: 'harness', harnessId: 'grok', selection: { mode: 'adapter-model', modelId: 'task-model' }, effort: 'high' } });
     expect(prepare).toHaveBeenCalledTimes(supported ? 1 : 0);
@@ -131,21 +131,21 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
 
   it.each([true, false])('admits the tier only on the named adapter (supports tier: %s)', async supported => {
     const sent: Envelope[] = [];
-    const stub = new StubRuntimeAdapter('codex');
-    const start = vi.fn<PreparedRuntimeOperation['start']>(async ({ manifest }) => {
+    const stub = new StubBrainAdapter('codex');
+    const start = vi.fn<PreparedBrainOperation['start']>(async ({ manifest }) => {
       expect(Object.isFrozen(manifest)).toBe(true);
       expect(manifest).toMatchObject({ serviceTier: 'fast', serviceTierFallback: 'default' });
       const session = new StubSession('stub-session-tier');
       session.emit({ type: 'turn_end' });
       return session;
     });
-    const prepare = vi.fn<RuntimeAdapter['prepare']>(async ({ offer }) => {
+    const prepare = vi.fn<BrainAdapter['prepare']>(async ({ offer }) => {
       expect(offer).toMatchObject({ serviceTier: 'fast', serviceTierFallback: 'default' });
       return { kind: 'prepared', operation: { start } };
     });
     const descriptor = supported ? { ...stub.descriptor, supportsServiceTier: true, supportsServiceTierFallback: true } : stub.descriptor;
     const runner = makeRunner(sent, { adapters: [{
-      descriptor, detect: () => stub.detect(), runtimeEnvironment: () => stub.runtimeEnvironment(), prepare,
+      descriptor, detect: () => stub.detect(), brainEnvironment: () => stub.brainEnvironment(), prepare,
     }] });
     const taskId = 'task-tier';
     await offer(runner, taskId, { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' },
@@ -177,19 +177,19 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
 
 // The device's declaration and the execution lane share the Pi descriptor contract.
 import { computeCapabilities } from '../daemon/create-daemon/support';
-import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
+import { PI_MEMORY_LANE } from '@byok-sdk/brain';
 import * as nativeRenderer from '../daemon/native-sessions/renderer';
 import { vi } from 'vitest';
 import { NATIVE_SESSIONS_GUIDANCE } from '../daemon/memory-guidance';
-import type { PreparedRuntimeOperation, RuntimeOperationStartInput } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { PreparedBrainOperation, BrainOperationStartInput } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 
-function memoryAdapter(): { adapter: RuntimeAdapter; stub: StubRuntimeAdapter; starts: RuntimeOperationStartInput[] } {
-  const stub = new StubRuntimeAdapter();
-  const starts: RuntimeOperationStartInput[] = [];
+function memoryAdapter(): { adapter: BrainAdapter; stub: StubBrainAdapter; starts: BrainOperationStartInput[] } {
+  const stub = new StubBrainAdapter();
+  const starts: BrainOperationStartInput[] = [];
   return { stub, starts, adapter: {
     descriptor: { ...stub.descriptor, memoryLane: PI_MEMORY_LANE },
-    runtimeEnvironment: () => stub.runtimeEnvironment(), detect: () => stub.detect(),
+    brainEnvironment: () => stub.brainEnvironment(), detect: () => stub.detect(),
     prepare: async input => {
       const prepared = await stub.prepare(input);
       if (prepared.kind !== 'prepared') return prepared;
@@ -237,9 +237,9 @@ describe('native session dream wiring', () => {
     expect(sent.some(e => e.type === 'task.claim')).toBe(false);
   });
 
-  it('refuses an explicitly selected non-Pi runtime with the selection rule', async () => {
+  it('refuses an explicitly selected non-Pi brain with the selection rule', async () => {
     const sent: Envelope[] = [];
-    const runner = makeRunner(sent, { adapters: [new StubRuntimeAdapter('codex')], nativeSessions: { sessionDir: '/sessions' } });
+    const runner = makeRunner(sent, { adapters: [new StubBrainAdapter('codex')], nativeSessions: { sessionDir: '/sessions' } });
     await offer(runner, 'native-non-pi', { ...nativeOffer, target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } });
     expect(sent.find(e => e.type === 'task.decline')?.payload).toMatchObject({ code: 'native_sessions_selection_invalid', retryable: false });
     expect(sent.some(e => e.type === 'task.claim')).toBe(false);

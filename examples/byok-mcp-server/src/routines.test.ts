@@ -15,7 +15,7 @@ async function openRoutineHost() {
   const adapter = new BotStubAdapter();
   const opened = await withDaemon(adapter);
   const spec = (rest: Partial<KeySpec> = {}): KeySpec => ({ label: 'Bot A', scopes: ['routines.read', 'routines.write'],
-    deviceIds: [opened.deviceId], runtimes: ['pi'], agentRef: AGENT, ...rest });
+    deviceIds: [opened.deviceId], brains: ['pi'], agentRef: AGENT, ...rest });
   return { ...opened, adapter, spec };
 }
 async function refused(client: Client, name: string, args: Record<string, unknown>): Promise<string> {
@@ -33,7 +33,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   const clock = Date.now; const now = clock(); vi.setSystemTime(now);
   const due = async (time: number) => { vi.setSystemTime(time); expect(await routines.advance(BigInt(time))).toEqual([]); };
   const firstAt = Number(Schedule.of(schedule).next(BigInt(now - 1))!);
-  const args = { localId: 'daily-report', schedule, task: { runtime: 'pi', instruction: 'Write the daily report.', resultSchema } };
+  const args = { localId: 'daily-report', schedule, task: { brain: 'pi', instruction: 'Write the daily report.', resultSchema } };
 
   const created = await call(client, 'byok_routine_create', args);
   expect(created).toEqual({ isError: false, value: { routineId: expect.stringMatching(/^[a-f0-9]{64}$/), lifecycle: 'active',
@@ -47,7 +47,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   const { createdAt } = listed.routines[0];
   expect(Date.parse(createdAt)).toBeGreaterThanOrEqual(now); expect(Date.parse(createdAt)).toBeLessThanOrEqual(clock());
   expect(listed).toEqual({ routines: [{ routineId, lifecycle: 'active', nextAt: new Date(firstAt).toISOString(),
-    localId: 'daily-report', createdAt, schedule, runtime: 'pi' }] });
+    localId: 'daily-report', createdAt, schedule, brain: 'pi' }] });
 
   await due(firstAt + 1);
   const taskId = `${routineId}-${firstAt}`;
@@ -61,7 +61,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   const secondAt = Number(Schedule.of(schedule).next(BigInt(firstAt + 1))!);
   await vi.waitFor(async () => {
     expect((await call(client, 'byok_routine_list')).value.routines[0]).toEqual({ routineId, lifecycle: 'active',
-      nextAt: new Date(secondAt).toISOString(), localId: 'daily-report', createdAt, schedule, runtime: 'pi',
+      nextAt: new Date(secondAt).toISOString(), localId: 'daily-report', createdAt, schedule, brain: 'pi',
       lastOccurrence: { plannedAt: new Date(firstAt).toISOString(), trigger: 'scheduled', taskId, attempts: 1,
         conclusion: 'completed', document: { text: 'Report sent.' } } });
   }, { timeout: 5000 });
@@ -93,7 +93,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
 it('refuses bad or ungranted routines, enforces the routine cap and hides foreign routines', async () => {
   const { ledger, routines, spec, url } = await openRoutineHost();
   const client = await connect({ url }, (await ledger.issueKey(spec({ quota: { routines: 1 } }))).token);
-  const task = { runtime: 'pi', instruction: 'Check the build.' };
+  const task = { brain: 'pi', instruction: 'Check the build.' };
   const create = (localId: string, rest: Record<string, unknown> = {}) => call(client, 'byok_routine_create', { localId, schedule, task, ...rest });
   for (const bad of [{ schedule: { ...schedule, hour: 24 } }, { schedule: { ...schedule, tz: 'Mars/Olympus' } },
     { schedule: { ...schedule, month: 2, dayOfMonth: 29 } }, { task: { ...task, clientRequestId: 'run-1' } },
@@ -102,7 +102,7 @@ it('refuses bad or ungranted routines, enforces the routine cap and hides foreig
     expect((await create('bad', bad)).value.code).toBe('invalid_input');
   }
   expect((await create('bad id with spaces')).value.code).toBe('invalid_input');
-  expect((await create('codex', { task: { ...task, runtime: 'codex' } })).value.code).toBe('forbidden');
+  expect((await create('codex', { task: { ...task, brain: 'codex' } })).value.code).toBe('forbidden');
   expect(await routinesNow(client)).toBe(0);
   expect((await call(client, 'byok_routine_list')).value).toEqual({ routines: [] });
 
@@ -115,8 +115,8 @@ it('refuses bad or ungranted routines, enforces the routine cap and hides foreig
   expect(await call(other, 'byok_routine_cancel', { routineId: 'f'.repeat(64) })).toEqual(foreign);
   expect((await call(other, 'byok_routine_list')).value).toEqual({ routines: [] });
   expect(await routines.nextWake()).not.toBeNull();
-  const tasksOnly = await connect({ url }, (await ledger.issueKey({ label: 'Bot C', scopes: ['tasks.read'], deviceIds: ['dev'], runtimes: ['pi'] })).token);
-  expect((await tasksOnly.listTools()).tools.map(tool => tool.name).sort()).toEqual(['byok_runtimes', 'byok_task_list', 'byok_task_status', 'byok_whoami']);
+  const tasksOnly = await connect({ url }, (await ledger.issueKey({ label: 'Bot C', scopes: ['tasks.read'], deviceIds: ['dev'], brains: ['pi'] })).token);
+  expect((await tasksOnly.listTools()).tools.map(tool => tool.name).sort()).toEqual(['byok_brains', 'byok_task_list', 'byok_task_status', 'byok_whoami']);
 
   // Cancel frees the slot for a new routine.
   await call(client, 'byok_routine_cancel', { routineId });

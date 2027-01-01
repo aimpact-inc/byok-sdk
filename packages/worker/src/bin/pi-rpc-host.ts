@@ -9,7 +9,7 @@ import { getAgentDir, ModelRuntime, type ExtensionFactory, type InlineExtension 
 import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
 import { PI_RPC_IPC_KEY_MARKER, receiveLauncherCredential } from '../adapters/pi/launcher-credential.js';
 import { PROVIDER_CREDENTIAL_ENV_DENY_NAMES } from '../adapters/provider-credential-environment.js';
-import { runPiSessionRuntime } from './pi-session-runtime.js';
+import { runPiSessionBrain } from './pi-session-runtime.js';
 import { webExtension } from './pi-extension-factories.js';
 import { loadPiSubagentsAsset, loadPiSubagentsExtensions, writePiSubagentsHostSdk, refusePiSubagentHostCommands, PI_SUBAGENT_HOST_EXTENSION } from '../adapters/pi/subagents.js';
 import { bundledAssetRoot, verifyTodoLocaleAssets } from '../adapters/pi/todo-locale-assets.js';
@@ -89,7 +89,7 @@ export interface PiRpcHostConfig {
   readonly mcp: TaskScopedMcpConfig;
 }
 
-type ThinkingLevel = import('@byok-sdk/runtime').PiThinkingLevel;
+type ThinkingLevel = import('@byok-sdk/brain').PiThinkingLevel;
 interface PiRpcHostArgs {
   configPath: string;
   configDigest: string;
@@ -250,8 +250,8 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
   if (argv.length === 1 && argv[0] === '--list-models-json') {
     try {
       const signal = AbortSignal.timeout(12_000);
-      const runtime = await ModelRuntime.create({ signal, allowModelNetwork: false });
-      const models = await runtime.getAvailable(undefined, { signal });
+      const brain = await ModelRuntime.create({ signal, allowModelNetwork: false });
+      const models = await brain.getAvailable(undefined, { signal });
       process.stdout.write(JSON.stringify(models.map(({ provider, id, name }) => ({ provider, id, name }))));
     } catch {
       fail('model catalog unavailable');
@@ -304,7 +304,7 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
     const memoryLane = createPiMemoryLane({ grant: fileScope });
     const resourceAgentDir = join(dirname(args.configPath), 'pi-agent-resources');
     mkdirSync(resourceAgentDir, { mode: 0o700 });
-    await runPiSessionRuntime({
+    await runPiSessionBrain({
       cwd: config.cwd, credentialSource: config.credentialSource, provider: args.provider, model: args.model, exactModel: args.exactModel, thinking: args.thinking,
       resourceAgentDir, memoryLane, ...memoryLane.toolOptions,
       resourceLoaderOptions: memoryLane.resourceLoaderOptions,
@@ -326,7 +326,7 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
   ];
   // pi-subagents reads its own package files at run time: the installed host
   // imports the installed dependency, and a bundled product hands the copy in
-  // its Pi asset root to Pi's extension loader. Under keys-profile a child session opens its own model runtime
+  // its Pi asset root to Pi's extension loader. Under keys-profile a child session opens its own model brain
   // and would read the key marker from the projection, not the in-memory key.
   //
   // A file-scoped parent does offer native subagents, but only through the
@@ -400,7 +400,7 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
     // A fresh directory owned by this launch; never copy user resources into it.
     mkdirSync(resourceAgentDir, { mode: 0o700 });
   }
-  await runPiSessionRuntime({
+  await runPiSessionBrain({
     cwd: config.cwd, credentialSource: config.credentialSource, session: args.session, sessionDir,
     onSessionReady: ready,
     ...(ownedSubagentsPath === undefined ? {} : { ownedSubagentsPath }),

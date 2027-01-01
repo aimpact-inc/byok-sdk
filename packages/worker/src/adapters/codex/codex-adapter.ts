@@ -1,40 +1,41 @@
+import { oarFailureClass } from '../runtime-start-failure.js';
 import { workspaceTaskSkills } from '../workspace-task-skills.js';
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
-import { readNpmRuntime } from '../npm-reader.js';
-import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
+import { readNpmBrain } from '../npm-reader.js';
+import { createBrainReaders } from '../../runtime/runtime-readers.js';
 import type {
   AccountProbeConfig,
   AccountUsage,
   Descriptor,
   Found,
   Launch,
-  RuntimeListModelsOptions,
-  RuntimeModelCatalog,
-} from '@byok-sdk/runtime';
+  BrainListModelsOptions,
+  BrainModelCatalog,
+} from '@byok-sdk/brain';
 import { CODEX_MCP_TOOL_ALLOWLIST_REFUSAL, supportsCodexMcpToolAllowlist, withCodexMcpToolGrants } from './reserved-mcp-tool-grants.js';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import { requireImageInput } from '../input-images.js';
-import type { RuntimeInputImage, RuntimeInputOptions } from '@byok-sdk/runtime';
-import { type RuntimeTaskInput } from '@byok-sdk/runtime';
-import { offerSelection } from '@byok-sdk/runtime/internal';
-import { type NativeInteractionChannel, type NativeInteractionHostOptions } from '@byok-sdk/runtime';
-import { snapshotNativeInteractionHostOptions } from '@byok-sdk/runtime/internal';
+import type { BrainInputImage, BrainInputOptions } from '@byok-sdk/brain';
+import { type BrainTaskInput } from '@byok-sdk/brain';
+import { offerSelection } from '@byok-sdk/brain/internal';
+import { type NativeInteractionChannel, type NativeInteractionHostOptions } from '@byok-sdk/brain';
+import { snapshotNativeInteractionHostOptions } from '@byok-sdk/brain/internal';
 import { CodexNativeInteractions } from './native-interactions.js';
 import { type spawn as nodeSpawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/runtime';
+import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/brain';
 import {
   type MessageDraftDelta,
-  type PreparedRuntimeOperation,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeOperationStartInput,
-  type RuntimeVersionPolicy,
+  type PreparedBrainOperation,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainOperationStartInput,
+  type BrainVersionPolicy,
   type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
 import {
   accountProbeConfigDir,
   accountUsageFromDriver,
@@ -45,20 +46,19 @@ import {
   type DriverDetectResult,
   type DriverSession,
 } from '../runtime-session.js';
-import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
-import { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import { PolicyUnsupportedError } from '@byok-sdk/brain/internal';
+import { BrainStartupDisposalFailure } from '@byok-sdk/brain';
 import {
-  RuntimeExecutionFailure,
-  isRuntimeExecutionFailure,
-  runtimeFailureClassOf,
-} from '@byok-sdk/runtime/internal';
-import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
+  BrainExecutionFailure,
+  isBrainExecutionFailure,
+} from '@byok-sdk/brain/internal';
+import { assertBrainEnvironmentPolicy, buildBrainEnvironment, type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
+import { classifyDetectError, probeBrainVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
 import {
   bindVerifiedDetection,
   registerAdmissionDetect,
   takeVerifiedDetection,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
@@ -70,20 +70,20 @@ import { probeCodexAppServerAccount } from './app-server-rpc.js';
 import type { RawCodexSession } from './npm-driver.js';
 import { CodexAppServerTransport, codexSessionCapabilities } from './transport.js';
 import { resolveCodexBin, type ResolvedBin } from './resolve-bin.js';
-import { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost, type RuntimeInvocation } from '../runtime-invocation.js';
-import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
-import { resolveManagedRuntime } from '../managed-runtime-path.js';
-import { CODEX_RUNTIME_CAPABILITIES } from './codex-capabilities.js';
+import { findBrainCommandOnPath, resolveBrainInvocation, brainInvocationHost, type BrainInvocation } from '../runtime-invocation.js';
+import { resolveBrainCommand, brainExecutableFields } from '../runtime-executable.js';
+import { resolveManagedBrain } from '../managed-runtime-path.js';
+import { CODEX_BRAIN_CAPABILITIES } from './codex-capabilities.js';
 import { CODEX_VERSION_POLICY, codexVersionToken } from './codex-version.js';
-import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
+import { compareBrainSemver } from '@byok-sdk/brain/internal';
 import {
-  resolveRuntimeVersionPolicy,
-  runtimeVersionDetectionFields,
-  runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime/internal';
+  resolveBrainVersionPolicy,
+  brainVersionDetectionFields,
+  brainVersionFloorRefusal,
+} from '@byok-sdk/brain/internal';
 import { codexUserMcpServerNames, verifyCodexUserMcpServersExcluded, withCodexUserMcpServersExcluded } from './agent-user-mcp-servers.js';
 import { assertCodexFileCredentials, createCodexAgentHome } from './agent-user-context.js';
-import { ownedRuntimeHomeLinksAvailable } from '../owned-runtime-home.js';
+import { ownedBrainHomeLinksAvailable } from '../owned-runtime-home.js';
 import { agentPersona } from '../agent-persona.js';
 import { untrustedHomeArgs } from './home-project-layer.js';
 import { windowsSandboxConfig } from './windows-sandbox.js';
@@ -97,27 +97,27 @@ export const codexProbeTimeouts = probeTimeouts({
   version: DETECT_VERSION_TIMEOUT_MS, appServerHelp: APP_SERVER_HELP_TIMEOUT_MS, authStatus: AUTH_STATUS_TIMEOUT_MS,
 });
 const DEFAULT_OPERATION_MS = 30_000;
-type VerifiedCodexInstallation = { readonly invocation: RuntimeInvocation; readonly version: string };
+type VerifiedCodexInstallation = { readonly invocation: BrainInvocation; readonly version: string };
 type CodexInstallation =
   | { readonly detected: Exclude<DriverDetectResult, { kind: 'available' }> }
   | (VerifiedCodexInstallation & { readonly detected: Extract<DriverDetectResult, { kind: 'available' }> });
 const SUBSCRIPTION_REQUIRED = 'Codex subscription selection requires a ChatGPT login';
-type CodexLaunchInput = Parameters<NonNullable<PreparedRuntimeOperation['resolveRuntimeLaunch']>>[0];
+type CodexLaunchInput = Parameters<NonNullable<PreparedBrainOperation['resolveBrainLaunch']>>[0];
 /** A Codex `sandbox_mode`, or `inherit` to pass no override so the user's `config.toml` applies. */
-import { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/runtime';
-import { CODEX_SANDBOX_WITHOUT_ASKING } from '@byok-sdk/runtime/internal';
+import { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/brain';
+import { CODEX_SANDBOX_WITHOUT_ASKING } from '@byok-sdk/brain/internal';
 
-export { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/runtime';
+export { type CodexSandboxSetting, assertCodexSandboxSetting } from '@byok-sdk/brain';
 
 type CodexSandbox = CodexSandboxSetting | typeof CODEX_SANDBOX_WITHOUT_ASKING;
 
 export interface CodexAdapterOptions {
-  /** SDK install root in which to find a managed runtime. */
-  runtimeInstallRoot?: string;
+  /** SDK install root in which to find a managed brain. */
+  brainInstallRoot?: string;
   /** Absolute product native asset directory; scoped to this adapter. */
   nativeAssetRoot?: string;
   /** The environment Codex and its MCP servers get (#1095). Default: the login-shell snapshot. */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  brainEnvironment?: BrainEnvironmentPolicy;
   /**
    * Codex sandbox for every session, over the user's own `config.toml`.
    * Without it the user's sandbox applies, or `workspace-write` on the working
@@ -170,7 +170,7 @@ export interface CodexAdapterOptions {
    */
   agentUserContext?: 'inherit' | 'excluded';
   /** A complete Host version policy that replaces the descriptor default wholesale (#1103). */
-  versionPolicy?: RuntimeVersionPolicy;
+  versionPolicy?: BrainVersionPolicy;
 }
 
 /**
@@ -196,21 +196,21 @@ const ENABLE_UPDATE_PLAN_ARGS = ['-c', 'tools.update_plan.enabled=true'] as cons
 const INCLUDE_SKILL_DESCRIPTIONS_ARGS = ['-c', 'features.omit_skill_descriptions=false'] as const;
 
 /** Codex app-server is experimental and has no exec compatibility path. Version policy: `codex-version.ts`. */
-export class CodexAdapter implements Runtime {
-  #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
+export class CodexAdapter implements Brain {
+  #brainReaders?: ReturnType<typeof createBrainReaders>;
 
   private get readers() {
-    return this.#runtimeReaders ??= createRuntimeReaders(this, {
+    return this.#brainReaders ??= createBrainReaders(this, {
       nativeAssetRoot: this.options.nativeAssetRoot,
       spawnFn: this.options.spawnFn,
-      command: (_env) => resolveRuntimeCommand(this.options.resolveBin, resolveCodexBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'codex')).bin.command,
+      command: (_env) => resolveBrainCommand(this.options.resolveBin, resolveCodexBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'codex')).bin.command,
       version: codexVersionToken,
       environment: env => ({ env: withoutProviderCredentials(env) }),
     });
   }
 
-  listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, (installation, reader) => readNpmRuntime('codex.models', installation, reader, this.options.spawnFn));
+  listModels(options: BrainListModelsOptions = {}): Promise<BrainModelCatalog> {
+    return this.readers.listModels(options, (installation, reader) => readNpmBrain('codex.models', installation, reader, this.options.spawnFn));
   }
 
   async accountUsage(config?: AccountProbeConfig): Promise<AccountUsage> {
@@ -218,10 +218,10 @@ export class CodexAdapter implements Runtime {
     return accountUsageFromDriver(await this.readers.accountUsage({
       ...(configDir === undefined ? {} : { configDir }),
       ...(config?.signal === undefined ? {} : { signal: config.signal }),
-    }, (installation, reader) => readNpmRuntime('codex.usage', installation, reader, this.options.spawnFn)));
+    }, (installation, reader) => readNpmBrain('codex.usage', installation, reader, this.options.spawnFn)));
   }
 
-  get driverDescriptor(): DriverDescriptor { return freezeRuntimeAdapterDescriptor({
+  get driverDescriptor(): DriverDescriptor { return freezeBrainAdapterDescriptor({
     id: 'codex',
     selectionModes: ['device-default', 'subscription'],
     supportsEffort: true,
@@ -237,9 +237,9 @@ export class CodexAdapter implements Runtime {
     resourceFoldersIncludeCwdWhenReadOnly: true,
     requiresWithoutAskingHandoffForResume: true,
     capabilities: {
-      ...CODEX_RUNTIME_CAPABILITIES,
+      ...CODEX_BRAIN_CAPABILITIES,
       isolation: {
-        ...CODEX_RUNTIME_CAPABILITIES.isolation!,
+        ...CODEX_BRAIN_CAPABILITIES.isolation!,
         ...(this.options.agentUserContext === 'excluded' ? {} : {
           userInstructions: false, userMemory: false,
         }),
@@ -250,14 +250,14 @@ export class CodexAdapter implements Runtime {
     },
     ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),
   }); }
-  private readonly environmentPolicy: RuntimeEnvironmentPolicy;
-  private readonly effectiveVersionPolicy: RuntimeVersionPolicy | undefined;
+  private readonly environmentPolicy: BrainEnvironmentPolicy;
+  private readonly effectiveVersionPolicy: BrainVersionPolicy | undefined;
   private readonly interruptTimeoutMs: number;
   private readonly maxRetainedBytes: number;
   constructor(private readonly options: CodexAdapterOptions = {}) {
     registerAdmissionDetect(this, CodexAdapter.prototype.detect, async signal => (await this.detectInstallation({ checkAuth: false, signal })).detected);
     if (options.sandbox !== undefined) assertCodexSandboxSetting(options.sandbox, 'CodexAdapterOptions.sandbox');
-    this.environmentPolicy = assertRuntimeEnvironmentPolicy(options.runtimeEnvironment, 'CodexAdapterOptions.runtimeEnvironment');
+    this.environmentPolicy = assertBrainEnvironmentPolicy(options.brainEnvironment, 'CodexAdapterOptions.brainEnvironment');
     if (options.agentUserMcpServers !== undefined && options.agentUserMcpServers !== 'inherit' && options.agentUserMcpServers !== 'excluded')
       throw new TypeError('CodexAdapterOptions.agentUserMcpServers must be inherit or excluded');
     if (options.agentUserContext !== undefined && options.agentUserContext !== 'inherit' && options.agentUserContext !== 'excluded')
@@ -271,7 +271,7 @@ export class CodexAdapter implements Runtime {
       (options.operationTimeoutMs ?? DEFAULT_OPERATION_MS) > 2_147_483_647
     )
       throw new TypeError('invalid Codex operation timeout');
-    this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(CODEX_VERSION_POLICY, options.versionPolicy);
+    this.effectiveVersionPolicy = resolveBrainVersionPolicy(CODEX_VERSION_POLICY, options.versionPolicy);
   }
   descriptor(): Descriptor {
     return descriptorFromDriver(this.driverDescriptor, {
@@ -300,8 +300,8 @@ export class CodexAdapter implements Runtime {
     return startDriverSession(this, launch, signal);
   }
 
-  runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return buildRuntimeEnvironment(this.environmentPolicy);
+  brainEnvironment(): Promise<BrainEnvironment> {
+    return buildBrainEnvironment(this.environmentPolicy);
   }
   async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     return (await this.detectInstallation({ checkAuth: true, signal })).detected;
@@ -319,22 +319,22 @@ export class CodexAdapter implements Runtime {
     const { checkAuth, signal } = options;
     signal?.throwIfAborted();
     try {
-      const env = withoutProviderCredentials((await this.runtimeEnvironment()).env);
-      const resolved = resolveRuntimeCommand(this.options.resolveBin, resolveCodexBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'codex'));
-      const host = runtimeInvocationHost(env);
+      const env = withoutProviderCredentials((await this.brainEnvironment()).env);
+      const resolved = resolveBrainCommand(this.options.resolveBin, resolveCodexBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'codex'));
+      const host = brainInvocationHost(env);
       const named = resolved.bin.command;
       const explicitlyPathed = named.includes('/') || (host.platform === 'win32' && named.includes('\\'));
-      const executableCommand = explicitlyPathed || path.isAbsolute(named) ? path.resolve(named) : findRuntimeCommandOnPath(named, host);
+      const executableCommand = explicitlyPathed || path.isAbsolute(named) ? path.resolve(named) : findBrainCommandOnPath(named, host);
       if (executableCommand === undefined) return { detected: { kind: 'not-found' } };
-      const resolvedInvocation = resolveRuntimeInvocation(executableCommand, host);
+      const resolvedInvocation = resolveBrainInvocation(executableCommand, host);
       const invocation = { ...resolvedInvocation, command: path.resolve(resolvedInvocation.command) };
       const { command, args, executable } = invocation;
       const timeouts = codexProbeTimeouts.of(this);
-      const version = await probeRuntimeVersion(command, timeouts.version, env, args, signal);
+      const version = await probeBrainVersion(command, timeouts.version, env, args, signal);
       if (version.kind !== 'available') return { detected: version };
       const text = version.stdout.trim() || version.stderr.trim();
       const token = codexVersionToken(text);
-      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+      const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return { detected: floorRefusal };
       const appServer = await runDetectCommand(command, [...args, 'app-server', '--help'], { timeoutMs: timeouts.appServerHelp, env, signal });
       if (appServer.kind === 'aborted') throw appServer.reason;
@@ -343,11 +343,11 @@ export class CodexAdapter implements Runtime {
       if (this.options.agentUserContext === 'excluded') {
         let linksAvailable: boolean;
         try {
-          linksAvailable = await ownedRuntimeHomeLinksAvailable();
+          linksAvailable = await ownedBrainHomeLinksAvailable();
         } catch {
           return { detected: { kind: 'probe-failed' } };
         }
-        // Refuses the whole runtime: the option is per adapter, and detection precedes every offer.
+        // Refuses the whole brain: the option is per adapter, and detection precedes every offer.
         if (!linksAvailable) return { detected: { kind: 'refused', reason: 'agent_user_context_unavailable' } };
       }
       let authPresent: boolean | undefined;
@@ -375,8 +375,8 @@ export class CodexAdapter implements Runtime {
         version: text,
         ...(authPresent === undefined ? {} : { authPresent }),
         ...(subscriptionAuth === undefined ? {} : { subscriptionAuth }),
-        ...runtimeExecutableFields(resolved, host.platform === 'win32' ? executable : named),
-        ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
+        ...brainExecutableFields(resolved, host.platform === 'win32' ? executable : named),
+        ...brainVersionDetectionFields(this.effectiveVersionPolicy, token),
       }, verified) };
     } catch (error) {
       signal?.throwIfAborted();
@@ -384,8 +384,8 @@ export class CodexAdapter implements Runtime {
     }
   }
   async prepare(
-    input: RuntimeAdapterPrepareInput,
-  ): Promise<RuntimeAdapterPrepareResult> {
+    input: BrainAdapterPrepareInput,
+  ): Promise<BrainAdapterPrepareResult> {
     const { effort, serviceTier, serviceTierFallback } = input.offer;
     let model: string | undefined;
     try {
@@ -415,12 +415,12 @@ export class CodexAdapter implements Runtime {
       };
     const { invocation, version, detected: { executableSource, versionVerdict } } = installation;
     if (this.options.nativeInteractions !== undefined) {
-      const order = compareRuntimeSemver(codexVersionToken(version), NATIVE_INTERACTIONS_MINIMUM_VERSION);
+      const order = compareBrainSemver(codexVersionToken(version), NATIVE_INTERACTIONS_MINIMUM_VERSION);
       if (order === null || order < 0) {
         const detail = order === null ? 'the installed version could not be confirmed' : 'the installed version is below the minimum';
         return {
           kind: 'reject',
-          code: 'runtime_unavailable',
+          code: 'brain_unavailable',
           reason: `Codex nativeInteractions requires Codex ${NATIVE_INTERACTIONS_MINIMUM_VERSION} or later (${detail})`,
           retryable: false,
         };
@@ -435,7 +435,7 @@ export class CodexAdapter implements Runtime {
       kind: 'prepared',
       detected: { version, executableSource, versionVerdict },
       operation: {
-        ...(model === undefined ? {} : { resolveRuntimeLaunch: async (resources: CodexLaunchInput) => {
+        ...(model === undefined ? {} : { resolveBrainLaunch: async (resources: CodexLaunchInput) => {
           if (admittedLaunch !== undefined) throw authority('Codex subscription launch was already resolved');
           const signal = resources.signal ?? input.signal;
           signal?.throwIfAborted();
@@ -486,7 +486,7 @@ export class CodexAdapter implements Runtime {
       disableNativeWriteTools: coordinator, release: () => scratch.release() });
   }
 
-  async #readSubscription(invocation: RuntimeInvocation, env: Readonly<Record<string, string>>, cwd: string | undefined,
+  async #readSubscription(invocation: BrainInvocation, env: Readonly<Record<string, string>>, cwd: string | undefined,
     launchArgs: readonly string[], signal?: AbortSignal): Promise<boolean | undefined> {
     const account = await probeCodexAppServerAccount({
       invocation,
@@ -503,10 +503,10 @@ export class CodexAdapter implements Runtime {
   }
 
   private async startDriver(
-    input: RuntimeOperationStartInput,
-    invocation: RuntimeInvocation,
+    input: BrainOperationStartInput,
+    invocation: BrainInvocation,
     model: string | undefined,
-    executionOptions: Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
+    executionOptions: Pick<BrainTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
     mcpAllowlistSupported: boolean,
     admittedLaunch: CodexAppServerLaunch | undefined,
   ): Promise<DriverSession> {
@@ -516,14 +516,14 @@ export class CodexAdapter implements Runtime {
     if (subscriptionModel(input.manifest.selection) !== model || input.manifest.effort !== effort
       || input.manifest.serviceTier !== serviceTier || input.manifest.serviceTierFallback !== serviceTierFallback)
       throw authority(
-        'prepared codex operation received a manifest with different runtime selection',
+        'prepared codex operation received a manifest with different brain selection',
       );
     const cwd = input.manifest.cwd;
     if (!cwd) throw authority('codex manifest has no sealed cwd');
     const agentHome = input.manifest.agentRef === undefined ? undefined : {
       canonicalHome: input.manifest.lease?.canonicalHome ?? '', access: input.manifest.homeAccess ?? 'writer' as const,
     };
-    if (model !== undefined && (admittedLaunch === undefined || admittedLaunch !== input.runtimeLaunch
+    if (model !== undefined && (admittedLaunch === undefined || admittedLaunch !== input.brainLaunch
       || admittedLaunch.cwd !== cwd || admittedLaunch.scratch !== input.scratch
       || admittedLaunch.disableNativeWriteTools !== (input.disableNativeWriteTools === true)
       || admittedLaunch.agentHome?.canonicalHome !== agentHome?.canonicalHome || admittedLaunch.agentHome?.access !== agentHome?.access)) {
@@ -639,7 +639,7 @@ export class CodexAdapter implements Runtime {
       try {
         await session.close();
       } catch (disposal) {
-        throw new RuntimeStartupDisposalFailure(() => session.close(), {
+        throw new BrainStartupDisposalFailure(() => session.close(), {
           cause: disposal,
         });
       }
@@ -701,8 +701,8 @@ function sandboxArgs(sandbox: CodexSandbox | undefined): string[] {
   return sandbox === undefined || sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(sandbox)}`];
 }
 
-function codexSubscriptionRequired(): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: SUBSCRIPTION_REQUIRED,
+function codexSubscriptionRequired(): BrainExecutionFailure {
+  return new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: SUBSCRIPTION_REQUIRED,
     failure: { class: 'invalid_request' } });
 }
 
@@ -713,13 +713,13 @@ function subscriptionAuthOf(result: Readonly<Record<string, unknown>>): boolean 
 }
 
 const authority = (reason: string) =>
-  new RuntimeExecutionFailure({
+  new BrainExecutionFailure({
     phase: 'start',
     retry: 'non-retryable',
     reason,
   });
 const infrastructure = (reason: string, failure?: TaskFailure) =>
-  new RuntimeExecutionFailure({
+  new BrainExecutionFailure({
     phase: 'run',
     retry: 'non-retryable',
     reason,
@@ -727,7 +727,7 @@ const infrastructure = (reason: string, failure?: TaskFailure) =>
   });
 /** An open that timed out may succeed on a fresh app-server, as before the deadline moved here. */
 const retryable = (reason: string) =>
-  new RuntimeExecutionFailure({
+  new BrainExecutionFailure({
     phase: 'start',
     retry: 'retryable',
     reason,
@@ -741,20 +741,20 @@ class CodexSession implements DriverSession {
   private projection?: CodexProjection;
   private readonly stream = {};
   private readonly queue = new AsyncQueue<AgentEvent | MessageDraftDelta>();
-  private failure?: RuntimeExecutionFailure;
+  private failure?: BrainExecutionFailure;
   private active = false;
   private readonly turnWaiters = new SettleWaiters();
   private stopping = false;
   private readonly closeOnce = new RetryableOnce();
   /** Set when the record consumer failed: no later line reaches the client, so the kernel retains no more of them. */
-  halted?: RuntimeExecutionFailure;
+  halted?: BrainExecutionFailure;
   private readonly native?: CodexNativeInteractions;
   declare readonly interactions?: NativeInteractionChannel;
   constructor(
     private readonly scratch: ExecutionScratch,
     private readonly workspace: string,
     private readonly model: string | undefined,
-    private readonly executionOptions: Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
+    private readonly executionOptions: Pick<BrainTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
     private readonly interruptMs: number,
     private readonly operationMs: number,
     private readonly fresh: boolean,
@@ -781,7 +781,7 @@ class CodexSession implements DriverSession {
   /** Fails the session and kills the app-server when `work` outlives the operation deadline. */
   async within<T>(
     operation: string,
-    failure: (reason: string) => RuntimeExecutionFailure,
+    failure: (reason: string) => BrainExecutionFailure,
     work: Promise<T>,
   ): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -814,7 +814,7 @@ class CodexSession implements DriverSession {
       const params = recordOf(body?.native);
       const sessionId = typeof params?.threadId === 'string' ? params.threadId : record.sessionId;
       const rootRecord = record.agentPath.length === 0 && sessionId === this.sessionRef;
-      let terminalFailure: RuntimeExecutionFailure | undefined;
+      let terminalFailure: BrainExecutionFailure | undefined;
       if (record.kind === 'frame' && rootRecord && body?.type === 'turn/completed' && Array.isArray(body.events)) {
         const ended = body.events.map(recordOf).find(event => event?.kind === 'turn_ended');
         const outcome = recordOf(ended?.outcome);
@@ -828,8 +828,8 @@ class CodexSession implements DriverSession {
             : typeof outcome.reason === 'string' ? outcome.reason : 'codex turn failed';
           const failure = isTextDerivedCodexFailure(nativeError, outcome.failure)
             ? 'unknown'
-            : runtimeFailureClassOf(outcome.failure);
-          terminalFailure = new RuntimeExecutionFailure({
+            : oarFailureClass(outcome.failure);
+          terminalFailure = new BrainExecutionFailure({
             phase: 'run',
             retry: 'non-retryable',
             reason,
@@ -848,7 +848,7 @@ class CodexSession implements DriverSession {
       // After an exit the app-server made on its own, a failing record is one that exit produced
       // (its exit record, or a control it settled as exited): the exit stays the class.
       this.fail(this.exitedOnItsOwn
-        ? infrastructure(error instanceof Error ? error.message : 'codex runtime failed', { class: 'runtime_exited' })
+        ? infrastructure(error instanceof Error ? error.message : 'codex brain failed', { class: 'brain_exited' })
         : error);
       this.halted = this.failure;
       throw error;
@@ -857,10 +857,10 @@ class CodexSession implements DriverSession {
   fail(error: unknown): void {
     if (this.stopping) return;
     this.native?.close("process-exited");
-    this.failure ??= isRuntimeExecutionFailure(error)
+    this.failure ??= isBrainExecutionFailure(error)
       ? error
       : infrastructure(
-          error instanceof Error ? error.message : 'codex runtime failed',
+          error instanceof Error ? error.message : 'codex brain failed',
         );
     this.flushPendingUsage();
     this.queue.end();
@@ -868,7 +868,7 @@ class CodexSession implements DriverSession {
   }
   exited(): void {
     if (!this.stopping) {
-      this.fail(infrastructure('codex app-server exited', { class: this.exitedOnItsOwn ? 'runtime_exited' : 'unknown' }));
+      this.fail(infrastructure('codex app-server exited', { class: this.exitedOnItsOwn ? 'brain_exited' : 'unknown' }));
     }
   }
   get events(): AsyncIterable<AgentEvent | MessageDraftDelta> {
@@ -885,7 +885,7 @@ class CodexSession implements DriverSession {
   }
   get capabilities() { return { images: this.raw?.capabilities.images === true }; }
 
-  async prompt(input: string, images?: readonly RuntimeInputImage[]): Promise<void> {
+  async prompt(input: string, images?: readonly BrainInputImage[]): Promise<void> {
     if (!this.raw) throw infrastructure('codex session is not open');
     requireImageInput(images, this.capabilities.images);
     if (this.active) throw infrastructure('codex turn is already active');
@@ -900,7 +900,7 @@ class CodexSession implements DriverSession {
       throw error;
     }
   }
-  async followUp(task: RuntimeTaskInput): Promise<void> {
+  async followUp(task: BrainTaskInput): Promise<void> {
     if (typeof task.instruction !== 'string')
       throw new PolicyUnsupportedError('codex requires a string instruction');
     if (task.effort !== undefined && task.effort !== this.executionOptions.effort) {
@@ -917,7 +917,7 @@ class CodexSession implements DriverSession {
       );
     await this.prompt(task.instruction, task.images);
   }
-  async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
+  async steer(text: string, options?: BrainInputOptions): Promise<void> {
     if (!this.raw) throw infrastructure('codex session is not open');
     const result = await this.within('steer', infrastructure, this.raw.steer(text, options));
     if (result.response.body.kind !== 'accepted')
@@ -1010,7 +1010,7 @@ function subscriptionModel(
   if (selection === undefined || selection.mode === 'device-default') return undefined;
   if (selection.mode !== 'subscription')
     throw new PolicyUnsupportedError(
-      'codex cannot execute this runtime selection',
+      'codex cannot execute this brain selection',
     );
   return selection.modelId;
 }

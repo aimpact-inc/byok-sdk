@@ -42,7 +42,7 @@ export interface StorageBudget {
   readonly softBudgetRatio: number; readonly hardBudgetRatio: number; readonly ackCriticalReserveBytes: number;
 }
 export const DEFAULT_RETENTION_TTL_MS: Readonly<Record<ExpiringClassId, number>> = Object.freeze({
-  'exec-sdk': 0, 'exec-runtime': 86_400_000, 'daemon-temp': 3_600_000, 'durable-replica': 0,
+  'exec-sdk': 0, 'exec-brain': 86_400_000, 'daemon-temp': 3_600_000, 'durable-replica': 0,
   'input-preparation': 0, 'confirmed-journal': 30 * 86_400_000, 'reader-run': 7 * 86_400_000,
   'home-temp': 3_600_000,
   'session-ledger': 30 * 86_400_000, 'terminal-evidence': 30 * 86_400_000, 'pi-session-dir': 31 * 86_400_000,

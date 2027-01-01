@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkEntryClosure, createWalker, manifestEntries, runtimeSmokeImports } from './entry-closure.mjs';
+import { checkEntryClosure, createWalker, manifestEntries, brainSmokeImports } from './entry-closure.mjs';
 import { normalizedModuleBytes, scanModule } from './module-scan.mjs';
 import { transformSync } from 'esbuild';
 import { typesBearingEntries } from '../release/node-next-consumer-probe.mjs';
@@ -110,7 +110,7 @@ test('non-suffix growth retains every UTF-8 byte including whitespace and escape
   assert.throws(() => normalized('const broken = ;'), SyntaxError);
 });
 
-test('runtime smoke includes Node exports and refuses eager and lazy Cloudflare imports', async t => {
+test('brain smoke includes Node exports and refuses eager and lazy Cloudflare imports', async t => {
   const f = fixture(t);
   f.policies();
   f.write('packages/client/dist/real.js', '');
@@ -121,28 +121,28 @@ test('runtime smoke includes Node exports and refuses eager and lazy Cloudflare 
     f.write(`packages/client/dist/${target}`, "export const data = 'cloudflare:workers'; export const load = () => import('./lazy.js');\n");
     f.write('packages/client/dist/lazy.js', 'export const value = 1;');
     assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-    assert.deepEqual((await runtimeSmokeImports(f.root)).node, ['@byok-sdk/client', '@byok-sdk/core', '@byok-sdk/protocol']);
+    assert.deepEqual((await brainSmokeImports(f.root)).node, ['@byok-sdk/client', '@byok-sdk/core', '@byok-sdk/protocol']);
     for (const source of ["import 'cloudflare:workers';", "export const load = () => import('cloudflare:workers');", "const worker = require('cloudflare:workers');"]) {
       f.write(`packages/client/dist/${target}`, source);
       assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-      await assert.rejects(() => runtimeSmokeImports(f.root), /@byok-sdk\/client: Cloudflare entry requires a reviewed runtime smoke/);
+      await assert.rejects(() => brainSmokeImports(f.root), /@byok-sdk\/client: Cloudflare entry requires a reviewed brain smoke/);
     }
   }
 });
 
-test('runtime smoke refuses non-Node export conditions even without Cloudflare imports', async t => {
+test('brain smoke refuses non-Node export conditions even without Cloudflare imports', async t => {
   const f = fixture(t);
   for (const condition of ['node', 'import', 'require', 'default', 'workerd', 'worker', 'edge-light', 'browser', 'custom']) {
     f.json('packages/client/package.json', { name: '@byok-sdk/client', type: 'module',
       exports: { '.': { types: './dist/index.d.ts', [condition]: './dist/index.js' } } });
     f.policies();
     assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-    if (['node', 'import', 'require', 'default'].includes(condition)) assert.ok((await runtimeSmokeImports(f.root)).node.includes('@byok-sdk/client'));
-    else await assert.rejects(() => runtimeSmokeImports(f.root), /non-Node export conditions require a reviewed runtime smoke/, condition);
+    if (['node', 'import', 'require', 'default'].includes(condition)) assert.ok((await brainSmokeImports(f.root)).node.includes('@byok-sdk/client'));
+    else await assert.rejects(() => brainSmokeImports(f.root), /non-Node export conditions require a reviewed brain smoke/, condition);
   }
 });
 
-test('runtime smoke follows lazy relative graphs before accepting a Node entry', async t => {
+test('brain smoke follows lazy relative graphs before accepting a Node entry', async t => {
   const f = fixture(t);
   f.write('packages/client/dist/index.js', "export const load = () => import('./lazy.js');");
   f.write('packages/client/dist/lazy.js', "export { worker } from './nested.js';");
@@ -150,8 +150,8 @@ test('runtime smoke follows lazy relative graphs before accepting a Node entry',
     f.write('packages/client/dist/nested.js', source);
     f.policies();
     assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-    if (source.startsWith('export')) assert.ok((await runtimeSmokeImports(f.root)).node.includes('@byok-sdk/client'));
-    else await assert.rejects(() => runtimeSmokeImports(f.root), /Cloudflare entry requires a reviewed runtime smoke/);
+    if (source.startsWith('export')) assert.ok((await brainSmokeImports(f.root)).node.includes('@byok-sdk/client'));
+    else await assert.rejects(() => brainSmokeImports(f.root), /Cloudflare entry requires a reviewed brain smoke/);
   }
 });
 
@@ -168,17 +168,17 @@ for (const directory of ['packages/helper', 'examples/host']) {
         f.write(`${directory}/index.js`, source);
         f.policies();
         assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-        if (source.startsWith('export')) assert.ok((await runtimeSmokeImports(f.root)).node.includes('@byok-sdk/client'));
-        else await assert.rejects(() => runtimeSmokeImports(f.root), /Cloudflare entry requires a reviewed runtime smoke/);
+        if (source.startsWith('export')) assert.ok((await brainSmokeImports(f.root)).node.includes('@byok-sdk/client'));
+        else await assert.rejects(() => brainSmokeImports(f.root), /Cloudflare entry requires a reviewed brain smoke/);
       }
     }
     f.write('packages/client/dist/lazy.js', `import '../../../${directory}/node_modules/dep/index.js';`);
     f.write(`${directory}/node_modules/dep/index.js`, "import 'cloudflare:workers';");
-    assert.equal((await runtimeSmokeImports(f.root)).thirdPartyCloudflareImports.length, 1);
+    assert.equal((await brainSmokeImports(f.root)).thirdPartyCloudflareImports.length, 1);
   });
 }
 
-test('runtime smoke checks package imports conditions as well as exports', async t => {
+test('brain smoke checks package imports conditions as well as exports', async t => {
   const f = fixture(t);
   for (const condition of ['node', 'workerd']) {
     f.json('packages/client/package.json', { name: '@byok-sdk/client', type: 'module',
@@ -186,8 +186,8 @@ test('runtime smoke checks package imports conditions as well as exports', async
     f.write('packages/client/dist/runtime.js', 'export const value = 1;');
     f.policies();
     assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-    if (condition === 'node') assert.ok((await runtimeSmokeImports(f.root)).node.includes('@byok-sdk/client'));
-    else await assert.rejects(() => runtimeSmokeImports(f.root), /non-Node .* conditions require a reviewed runtime smoke/);
+    if (condition === 'node') assert.ok((await brainSmokeImports(f.root)).node.includes('@byok-sdk/client'));
+    else await assert.rejects(() => brainSmokeImports(f.root), /non-Node .* conditions require a reviewed brain smoke/);
   }
 });
 
@@ -205,7 +205,7 @@ test('workerd graph selects dependency exports and imports without the node cond
       f.write('node_modules/dep/worker.js', source);
       f.policies();
       assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-      const result = await runtimeSmokeImports(f.root);
+      const result = await brainSmokeImports(f.root);
       assert.ok(result.node.includes('@byok-sdk/client'));
       assert.equal(result.thirdPartyCloudflareImports.length, source.startsWith('export') ? 0 : 1);
     }
@@ -234,11 +234,11 @@ test('workerd graph reports condition, optional and native boundaries but reject
     f.policies();
     assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
     if (kind) {
-      const boundary = (await runtimeSmokeImports(f.root)).workerdBoundaries[0];
+      const boundary = (await brainSmokeImports(f.root)).workerdBoundaries[0];
       assert.equal(boundary.kind, kind);
       assert.deepEqual(boundary.conditions, conditions);
     }
-    else await assert.rejects(() => runtimeSmokeImports(f.root), /Could not resolve|missing module|unresolved target/);
+    else await assert.rejects(() => brainSmokeImports(f.root), /Could not resolve|missing module|unresolved target/);
   }
 });
 
@@ -254,15 +254,15 @@ test('guarded package imports must resolve their internal alias and target', asy
   assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
   for (const specifier of ['#valid', '#nope', '#missing', '#optional']) {
     f.write('packages/client/dist/lazy.js', `try { require('${specifier}') } catch {}`);
-    if (specifier === '#valid') assert.deepEqual((await runtimeSmokeImports(f.root)).workerdBoundaries, []);
-    else await assert.rejects(() => runtimeSmokeImports(f.root), /missing module #/);
+    if (specifier === '#valid') assert.deepEqual((await brainSmokeImports(f.root)).workerdBoundaries, []);
+    else await assert.rejects(() => brainSmokeImports(f.root), /missing module #/);
   }
   f.write('packages/client/dist/valid.js', "import 'cloudflare:workers';");
   f.write('packages/client/dist/lazy.js', "try { require('#valid') } catch {}");
-  await assert.rejects(() => runtimeSmokeImports(f.root), /Cloudflare entry requires a reviewed runtime smoke/);
+  await assert.rejects(() => brainSmokeImports(f.root), /Cloudflare entry requires a reviewed brain smoke/);
 });
 
-test('runtime smoke requires valid static and lazy import facts', async t => {
+test('brain smoke requires valid static and lazy import facts', async t => {
   const f = fixture(t);
   f.policies();
   assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
@@ -272,7 +272,7 @@ test('runtime smoke requires valid static and lazy import facts', async t => {
       const edited = structuredClone(contract);
       edited['@byok-sdk/client'].facts[field] = value;
       f.json('api-surface/entries.json', edited);
-      await assert.rejects(() => runtimeSmokeImports(f.root), /validated entry facts are required/);
+      await assert.rejects(() => brainSmokeImports(f.root), /validated entry facts are required/);
     }
   }
 });
@@ -286,7 +286,7 @@ test('NodeNext includes typed conditional Node exports and excludes untyped expo
   f.json('packages/core/package.json', { name: '@byok-sdk/core', type: 'module', exports: './dist/index.js' });
   f.policies();
   assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-  const smokeImports = await runtimeSmokeImports(f.root);
+  const smokeImports = await brainSmokeImports(f.root);
   assert.deepEqual(smokeImports.node, ['@byok-sdk/client', '@byok-sdk/core', '@byok-sdk/protocol']);
   // Selection must reuse the inspected graph, even if its files are no longer available.
   rmSync(path.join(f.root, 'packages'), { recursive: true });
@@ -311,7 +311,7 @@ test('token scanner distinguishes escaped imports, lazy edges, code and ordinary
   assert.deepEqual(scanned.codegen.map(hit => hit.rule), ['opaque import()', 'Function constructor', 'Function constructor', 'eval', 'process.dlopen', 'Bun.plugin']);
 });
 
-test('manifest coverage includes all runtime conditional leaves, bins, imports and type targets', t => {
+test('manifest coverage includes all brain conditional leaves, bins, imports and type targets', t => {
   const f = fixture(t);
   f.json('packages/client/package.json', { name: '@byok-sdk/client',
     exports: { '.': { types: './dist/index.d.ts', node: { import: './dist/index.js', require: './dist/require.cjs' }, browser: './dist/browser.js' } },
@@ -469,7 +469,7 @@ test('facts and docs/api-surface.md drift both fail; only facts and the generate
 test('rejects undeclared dependencies and unavailable workspace exports', t => {
   const f = fixture(t);
   f.policies();
-  for (const [specifier, expected] of [['missing', /undeclared runtime dependency missing/], ['@byok-sdk/protocol/private', /unexported specifier/]]) {
+  for (const [specifier, expected] of [['missing', /undeclared brain dependency missing/], ['@byok-sdk/protocol/private', /unexported specifier/]]) {
     f.write('packages/client/dist/index.js', `import '${specifier}';\n`);
     assert.ok(checkEntryClosure(f.root, { update: true }).failures.some(error => expected.test(error)));
   }
@@ -553,7 +553,7 @@ test('optional dependency absence is recorded, and cannot prove a strict safety 
   for(const update of [false,true]) assert.ok(checkEntryClosure(f.root,{update}).failures.some(error=>/cannot prove optional dependency safety/.test(error)));
 });
 
-test('local Function schema constructors are not runtime codegen; a global alias remains detected', () => {
+test('local Function schema constructors are not brain codegen; a global alias remains detected', () => {
   const scan=scanModule(`const Function = schema => schema; Function({}); function f(eval){eval('data')} {const eval=x=>x; eval('data')} const E = globalThis;`, {sourceType:'script'});
   assert.deepEqual(scan.codegen,[]);
   const global=scanModule(`{const Function=x=>x; Function({})} const F=Function; new F('');`);

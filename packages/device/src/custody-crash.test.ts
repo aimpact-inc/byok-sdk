@@ -67,7 +67,7 @@ function resolveBun(): string | undefined {
   return found;
 }
 const BUN = resolveBun();
-const RUNTIMES: Array<{ name: string; command: string | undefined; args: string[] }> = [
+const BRAINS: Array<{ name: string; command: string | undefined; args: string[] }> = [
   { name: 'node', command: process.execPath, args: NODE_ARGS },
   { name: 'bun', command: BUN, args: [CHILD] },
 ];
@@ -109,10 +109,10 @@ async function launcherView(): Promise<{ refused: string } | { vendor: string; k
   }
 }
 
-for (const runtime of RUNTIMES) {
-describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') || runtime.command === undefined)(`custody under SIGKILL, child on ${runtime.name}`, () => {
+for (const brain of BRAINS) {
+describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') || brain.command === undefined)(`custody under SIGKILL, child on ${brain.name}`, () => {
   function runChild(mode: string, args: object): ReturnType<typeof spawnSync> {
-    return spawnSync(runtime.command!, [...runtime.args, mode, JSON.stringify(args)], { encoding: 'utf8', timeout: 60_000 });
+    return spawnSync(brain.command!, [...brain.args, mode, JSON.stringify(args)], { encoding: 'utf8', timeout: 60_000 });
   }
 
   const expectations: Record<CustodyCutPoint, 'refused' | 'new'> = {
@@ -144,7 +144,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
 
   it('the configuration lock is cross-process and released by process death', async () => {
     await new SqliteProviderProfileStore({ path: dbPath }).close();
-    const holder = spawn(runtime.command!, [...runtime.args, 'hold-lock', JSON.stringify({ dbPath })], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const holder = spawn(brain.command!, [...brain.args, 'hold-lock', JSON.stringify({ dbPath })], { stdio: ['ignore', 'pipe', 'pipe'] });
     try {
       await new Promise<void>((resolve, reject) => {
         holder.stdout.once('data', (chunk: Buffer) => (String(chunk).includes('locked') ? resolve() : reject(new Error(String(chunk)))));

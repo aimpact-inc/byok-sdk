@@ -1,7 +1,7 @@
 import type { CapabilityDeclaration } from '@byok-sdk/wire';
-import type { CapabilityFlag, HarnessInfo, RuntimeUnavailableEntry } from '@byok-sdk/wire';
+import type { CapabilityFlag, HarnessInfo, BrainUnavailableEntry } from '@byok-sdk/wire';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { BrainObservation } from '@byok-sdk/brain';
 import type { AgentEgressController } from '../agent-egress-controller.js';
 import type { AuthManager } from '../auth-manager.js';
 import type { BlobClient } from '../blob-client.js';
@@ -18,7 +18,7 @@ import type { SqliteLocalTaskJournal } from '../journal/sqlite-journal.js';
 import type { PresencePublisher } from '../presence-publisher.js';
 import type { SealedTasks } from '../sealed-task.js';
 import type { TaskRunner } from '../task-runner.js';
-import type { ScannedRuntimeEntry } from './support.js';
+import type { ScannedBrainEntry } from './support.js';
 
 declare const reconciledOwnerLeaseBrand: unique symbol;
 
@@ -96,7 +96,7 @@ export interface DaemonState {
   // quarantining the SQLite file waits until `startUnderLease` owns the
   // cross-process store lease; a rejected second daemon must not touch the
   // active daemon's DB/WAL/SHM before discovering that it is rejected. On a
-  // runtime without `node:sqlite` the journal constructor refuses
+  // brain without `node:sqlite` the journal constructor refuses
   // (`JournalUnavailableError`) before any filesystem work.
   ownedJournal: SqliteLocalTaskJournal | undefined;
   journal: LocalTaskJournal | undefined;
@@ -156,11 +156,11 @@ export interface DaemonState {
   // asynchronous to start(); only Agent offers with host toolsets wait for it.
   presencePublisher: PresencePublisher | undefined;
   detectedHarnessFacts: readonly HarnessInfo[];
-  /** #1103 B2b: the optional `runtimeUnavailable` projection of this run's detection. */
-  detectedRuntimeUnavailable: readonly RuntimeUnavailableEntry[];
-  /** Latest raw runtime detection entries, re-projected when `runWithoutAsking` changes. */
-  detectedRuntimeScan: readonly ScannedRuntimeEntry[];
-  runtimeObservations: RuntimeObservation[];
+  /** #1103 B2b: the optional `brainUnavailable` projection of this run's detection. */
+  detectedBrainUnavailable: readonly BrainUnavailableEntry[];
+  /** Latest raw brain detection entries, re-projected when `runWithoutAsking` changes. */
+  detectedBrainScan: readonly ScannedBrainEntry[];
+  brainObservations: BrainObservation[];
   resolvedEnvironment: ServiceEnvironmentStatus;
   environmentResolvedAt: string | undefined;
   presenceDiscovery: AbortController | undefined;

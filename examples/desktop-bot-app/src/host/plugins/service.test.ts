@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type OpenedDevice as Daemon, type McpRemoteAuthRequirement } from '@byok-sdk/device';
 import { TestSkillRegistry as SkillRegistry } from '../../test/skill-registry.test-support.ts';
-import type { McpRemoteClient, McpToolsetConfig } from '@byok-sdk/runtime';
+import type { McpRemoteClient, McpToolsetConfig } from '@byok-sdk/brain';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS } from '@byok-sdk/wire';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -62,8 +62,8 @@ async function writePluginFolder(
 }
 
 const MODELS = [
-  { id: 'full', label: 'Full', runtime: 'pi', keyProfile: false, mcpToolsets: true, skills: true, resources: true },
-  { id: 'basic', label: 'Basic', runtime: 'pi', keyProfile: false, mcpToolsets: false, skills: false, resources: false },
+  { id: 'full', label: 'Full', brain: 'pi', keyProfile: false, mcpToolsets: true, skills: true, resources: true },
+  { id: 'basic', label: 'Basic', brain: 'pi', keyProfile: false, mcpToolsets: false, skills: false, resources: false },
 ] as const;
 
 async function setup(

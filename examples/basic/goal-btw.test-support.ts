@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { DaemonTaskInfo, OpenedDevice } from '@byok-sdk/device';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import {
   type Control,
   type Descriptor,
@@ -13,10 +13,10 @@ import {
   type Found,
   type Launch,
   OpenError,
-  type Runtime,
+  type Brain,
   type Session,
   type UserInput,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import { expect, onTestFinished, vi } from 'vitest';
 
 /** Embedded tests exercise redelivery on loopback without the deployed client's reconnect backoff. */
@@ -134,14 +134,14 @@ export class BotStubSession implements Session {
     this.closing = Promise.race([
       Promise.all([...this.finishing]).then(() => {}),
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'result helper did not close' })), 1000);
+        timer = setTimeout(() => reject(new BrainDisposalFailure({ stage: 'quiescence', reason: 'result helper did not close' })), 1000);
       }),
     ]).finally(() => { clearTimeout(timer); this.closing = undefined; });
     return this.closing;
   }
 }
 
-export class BotStubAdapter implements Runtime {
+export class BotStubAdapter implements Brain {
   private readonly desc = STUB_DESCRIPTOR;
   readonly sessions = new Map<string, BotStubSession>();
   readonly sessionList: BotStubSession[] = [];

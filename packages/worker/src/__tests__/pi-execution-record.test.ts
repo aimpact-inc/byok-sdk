@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { mapPiMessageToAgentEvent, ROUTINE_PI_EVENT_TYPES } from '../adapters/pi/events';
-import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
+import { driverAdapterFromBrain } from '@byok-sdk/device/internal';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
 import { AgentHomeManager } from '../../../device/src/agent-home.js';
@@ -73,7 +73,7 @@ async function runPi(trajectory?: string): Promise<{ sent: Envelope[]; records: 
   let recorded!: () => void;
   const published = new Promise<void>(resolve => { recorded = resolve; });
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), scratchRoot: testScratchOwner(),
-    adapters: [driverAdapterFromRuntime(new PiAdapter({
+    adapters: [driverAdapterFromBrain(new PiAdapter({
       resolveBin: () => ({ command: PI_FIXTURE, source: 'env' }),
       spawnFn,
       byokLauncher: { command: PI_FIXTURE, profileDbPath: path.join(directory, 'profiles.db'), sessionDir: directory },
@@ -175,7 +175,7 @@ describe('Pi execution record through TaskRunner and a fake Pi process', () => {
     const { sent, records } = await runPi('killed');
     expect(terminal(sent)).toMatchObject({
       type: 'task.fail',
-      payload: { retryable: false, failure: { class: 'runtime_exited' } },
+      payload: { retryable: false, failure: { class: 'brain_exited' } },
     });
     expect(records).toEqual([{
       taskId: TASK_ID, terminal: 'failed', status: 'partial', source: 'event-stream',

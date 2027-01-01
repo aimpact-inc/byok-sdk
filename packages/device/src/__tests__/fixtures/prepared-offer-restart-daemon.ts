@@ -7,15 +7,15 @@ import { AgentHomeLeaseManager, AgentHomeManager, stableAgentHomeOwnerId } from 
 import { AgentSessionHandoffStore } from '../../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../../daemon/approvals';
 import type { BlobResolver } from '../../daemon/blob-client';
-import { testRuntimeEnv, installTestLeaseWriterProbe } from './runtime-env';
+import { testBrainEnv, installTestLeaseWriterProbe } from './runtime-env';
 import { TaskRunner } from '../../daemon/task-runner';
 import {
   InputPreparationStore,
   type InputPreparationArtifact,
 } from '../../daemon/input-preparation-store';
-import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime/internal';
+import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/brain/internal';
 import { fingerprintPreparedToolSurface } from '../../daemon/prepared-tool-surface';
-import { type InputPreparationModelV1, type InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
+import { type InputPreparationModelV1, type InputPreparationBrainIdentityV1 } from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_VERSION,
@@ -23,12 +23,12 @@ import {
   type InputPreparationBindingV1,
   type InputPreparationCounterEvidenceV1,
   type InputPreparationPinV1,
-  inputPreparationRuntimeIdentityString,
+  inputPreparationBrainIdentityString,
   preparedToolBindingDigest,
-} from '@byok-sdk/runtime/internal';
-import type { McpToolsetConfig, RuntimeCapabilities } from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
-import { observationOf } from '../../../../runtime/src/__tests__/fixtures/mcp-observation';
+} from '@byok-sdk/brain/internal';
+import type { McpToolsetConfig, BrainCapabilities } from '@byok-sdk/brain';
+import { StubBrainAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
+import { observationOf } from '../../../../brain/src/__tests__/fixtures/mcp-observation';
 import { testHarnesses, acceptClaimSettlement, testIngressBudget } from './activity-ingress';
 import { advertiseEveryDeviceFlag } from '../support/advertised-capabilities';
 
@@ -113,7 +113,7 @@ const PRODUCT_ID = 'prepared-offer-process-restart';
  */
 const TERMINAL_WAIT_MS = 20_000;
 
-const MCP_CAPABLE: RuntimeCapabilities = {
+const MCP_CAPABLE: BrainCapabilities = {
   preparedLane: true,
   steer: false,
   resume: true,
@@ -122,7 +122,7 @@ const MCP_CAPABLE: RuntimeCapabilities = {
 };
 
 /** Synthetic fixture identity: never resolved from the installed fork. */
-const RUNTIME: InputPreparationRuntimeIdentityV1 = {
+const BRAIN: InputPreparationBrainIdentityV1 = {
   packageName: '@byok-sdk/pi-coding-agent',
   packageVersion: '0.85.1002',
   tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),
@@ -146,7 +146,7 @@ const MODEL: InputPreparationModelV1 = {
   maxTokens: 8_192,
 };
 
-const LANE_ENV: Readonly<Record<string, string>> = Object.freeze(testRuntimeEnv());
+const LANE_ENV: Readonly<Record<string, string>> = Object.freeze(testBrainEnv());
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used'); },
@@ -178,7 +178,7 @@ const ensureOpen = (): Promise<void> => (opening ??= (async () => {
   await store.open();
 })());
 
-const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
 const sent: Envelope[] = [];
 
 await fs.mkdir(config.runnerStoreDir, { recursive: true });
@@ -197,7 +197,7 @@ const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(thi
   // stable across restarts for one store/product identity, and the right to
   // reclaim a killed lifetime's marker. A started daemon has that right once it
   // holds the owner lease and has reconciled; this lifetime is the store's only
-  // process and its stub runtime starts none. Without it a killed lifetime
+  // process and its stub brain starts none. Without it a killed lifetime
   // leaves an unreclaimable marker behind and the restart declines on the
   // Agent home instead of ever reaching the preparation record.
   agentHome: new AgentHomeManager({
@@ -211,7 +211,7 @@ const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(thi
     store,
     authorizeAgentMemory: async () => {},
     open: ensureOpen,
-    runtime: RUNTIME,
+    brain: BRAIN,
     policyRevision: POLICY_REVISION,
   },
 });
@@ -222,7 +222,7 @@ const RESIDUAL = [{ key: 'max_tokens', valueClass: 'bounded_integer' }] as const
 
 const ACCOUNTING_POLICY_REF: InputPreparationAccountingPolicyRefV1 = {
   revision: 'accounting-r1',
-  ruledRuntime: inputPreparationRuntimeIdentityString(RUNTIME),
+  ruledBrain: inputPreparationBrainIdentityString(BRAIN),
   ruledTarget: { endpoint: MODEL.baseUrl, modelId: MODEL.id },
   ruledResidualKeys: ['max_tokens'],
 };
@@ -266,7 +266,7 @@ function binding(agentId: string): InputPreparationBindingV1 {
     target: { endpoint: MODEL.baseUrl, modelId: MODEL.id },
     policyRevision: POLICY_REVISION,
     agentMemory: 'none',
-    runtime: RUNTIME,
+    brain: BRAIN,
     requestDigest: REQUEST_DIGEST,
     accountingPolicyRef: ACCOUNTING_POLICY_REF,
   };
@@ -294,7 +294,7 @@ async function seed(requestId: string, agentId: string): Promise<Record<string, 
     memory: null,
     observation,
     agentMemory: 'none',
-    runtimeIdentity: inputPreparationRuntimeIdentityString(RUNTIME),
+    brainIdentity: inputPreparationBrainIdentityString(BRAIN),
     toolsetDefinitionRevisions: { [TOOLSET_ID]: TOOLSET_REVISION },
   });
   if (!fingerprinted.ok) throw new Error(`fixture surface refused: ${fingerprinted.detail}`);
@@ -388,7 +388,7 @@ function report(before: number): Record<string, unknown> {
  *
  * The release is the runner's own `releasePreparationPin`, reached from the
  * terminal path and nothing else — this helper only supplies the usage and `turn_end` a
- * real runtime would emit and then waits for the durable effect.
+ * real brain would emit and then waits for the durable effect.
  */
 async function finish(sessionIndex: number, recordId: string): Promise<Record<string, unknown>> {
   // A prepared Execution completes only with provider usage observed.

@@ -1,13 +1,13 @@
-import { type McpServerSpec } from '@byok-sdk/runtime';
+import { type McpServerSpec } from '@byok-sdk/brain';
 import {
   MCP_DEFAULT_REQUEST_TIMEOUT_MS,
   MCP_OBSERVATION_MAX_STDOUT_BYTES,
   McpStdioClient,
   type McpStdioClientOptions,
   McpTransportError,
-} from '@byok-sdk/runtime/internal';
-import { type McpServerObservation } from '@byok-sdk/runtime';
-import { parseMcpToolDescriptors } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { type McpServerObservation } from '@byok-sdk/brain';
+import { parseMcpToolDescriptors } from '@byok-sdk/brain/internal';
 
 export interface ObserveMcpServerOptions extends Omit<McpStdioClientOptions, 'maxStdoutBytes'> {
   /** Total initialize + tools/list budget, including every page; cleanup is awaited separately. */
@@ -35,7 +35,7 @@ function describeMcpServer(
  * `tools/list`, and return everything it said about itself.
  *
  * No `tools/call` is ever sent, so an authenticated task binding stays unused
- * until the real runtime invokes it. The child is always gone before this
+ * until the real brain invokes it. The child is always gone before this
  * resolves — the observation proves the server can start and enumerate its
  * tools; whoever runs it spawns their own copy.
  */

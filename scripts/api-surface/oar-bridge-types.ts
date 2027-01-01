@@ -1,14 +1,14 @@
-// Check published @botiverse/oar types against BYOK runtime adapters and readers.
+// Check published @botiverse/oar types against BYOK brain adapters and readers.
 import type { OarStartErrorClasses } from '../../packages/worker/src/adapters/runtime-start-failure.js';
-import type { buildRuntimeEnvironment } from '../../packages/worker/src/runtime/environment.js';
+import type { buildBrainEnvironment } from '../../packages/worker/src/runtime/environment.js';
 import type { CodexProjection, CodexRecord } from '../../packages/worker/src/adapters/codex/projection.js';
 import type * as NpmCodexDriver from '../../packages/worker/src/adapters/codex/npm-driver.js';
-import type { RuntimeInputOptions } from '../../packages/runtime/src/types.js';
-import type { RuntimeFailureClass } from '../../packages/runtime/src/runtime-contract/types.js';
+import type { BrainInputOptions } from '../../packages/brain/src/types.js';
+import type { BrainFailureClass } from '../../packages/brain/src/runtime-contract/types.js';
 import type * as AcpTypes from '../../packages/worker/src/adapters/acp-types.js';
 import type * as OarStartErrors from '../../packages/worker/src/adapters/runtime-start-failure.js';
 import type { ClaudeStreamSessionOptions } from '../../packages/worker/src/adapters/claude/stream-session.js';
-import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/runtime/src/runtime/runtime-reader-types.js';
+import type { BrainAccountUsage, BrainModelCatalog } from '../../packages/brain/src/runtime/runtime-reader-types.js';
 import type { RawDshSession } from '../../packages/worker/src/adapters/dsh/npm-driver.js';
 import type { ReaderResults } from '../../packages/worker/src/adapters/npm-reader.js';
 import type * as Suggestions from '../../packages/worker/src/runtime/oar-suggested-versions.js';
@@ -28,7 +28,7 @@ import type {
   opencodeRuntime,
   PublishedSuggestions,
   RawEvent,
-  Runtime,
+  Brain,
   RuntimeFailureError,
   Session,
   SessionCapabilityDeclaration,
@@ -66,7 +66,7 @@ type NpmRecord = Pick<RawEvent, 'seq' | 'sessionId' | 'agentPath'> & {
 };
 type NpmInput<T extends (...args: never[]) => unknown> = [input: Parameters<T>[0], options?: Pick<NonNullable<Parameters<T>[1]>, 'inputId' | 'images'>];
 
-export type CheckInputOptions = Assert<Equal<RuntimeInputOptions, NonNullable<NpmInput<AdapterSession['prompt']>[1]>>>;
+export type CheckInputOptions = Assert<Equal<BrainInputOptions, NonNullable<NpmInput<AdapterSession['prompt']>[1]>>>;
 export type CheckProjectionRecord = Assert<Equal<Parameters<CodexProjection['consume']>[1], CodexRecord>>;
 export type CheckProjectionInput = Assert<Assignable<RawEvent, Parameters<CodexProjection['consume']>[1]>>;
 
@@ -83,8 +83,8 @@ type AcpNpmSession = {
   dispose: Session['dispose'];
 };
 
-export type CheckAcpRuntimeFailure = Assert<Assignable<RuntimeFailureError, OarStartErrors.OarRuntimeFailureError>>;
-export type CheckAcpRuntimeFailureFields = Assert<Equal<Pick<RuntimeFailureError, 'name'>, Pick<OarStartErrors.OarRuntimeFailureError, 'name'>>>;
+export type CheckAcpBrainFailure = Assert<Assignable<RuntimeFailureError, OarStartErrors.OarRuntimeFailureError>>;
+export type CheckAcpBrainFailureFields = Assert<Equal<Pick<RuntimeFailureError, 'name'>, Pick<OarStartErrors.OarRuntimeFailureError, 'name'>>>;
 export type CheckAcpUnsupportedOption = Assert<Assignable<UnsupportedOptionError, OarStartErrors.OarUnsupportedOptionError>>;
 export type CheckAcpUnsupportedOptionName = Assert<Equal<Pick<UnsupportedOptionError, 'name'>, Pick<OarStartErrors.OarUnsupportedOptionError, 'name'>>>;
 export type CheckAntigravitySession = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.session>>, AcpTypes.RawAcpSession>>;
@@ -96,10 +96,10 @@ export type CheckAcpNpmSession = Assert<Assignable<Session, AcpTypes.RawAcpSessi
 export type CheckAcpReturn = Assert<Equal<ReturnType<AcpTypes.StartAcpSession>, Promise<AcpTypes.RawAcpSession>>>;
 export type CheckAcpNpmStart = Assert<Assignable<StartSession, AcpTypes.StartAcpSession>>;
 export type CheckAcpHookRecord = Assert<Assignable<RawEvent, AcpTypes.AcpRecord>>;
-export type CheckAcpEnv = Assert<Equal<Readonly<Awaited<ReturnType<typeof buildRuntimeEnvironment>>['env']>, AcpArgs[1]['env']>>;
+export type CheckAcpEnv = Assert<Equal<Readonly<Awaited<ReturnType<typeof buildBrainEnvironment>>['env']>, AcpArgs[1]['env']>>;
 
 // The SDK normalizes OAR's failure classes at the wire boundary.
-export type CheckRuntimeFailureClass = Assert<Equal<RuntimeFailureClass, Exclude<FailureClass, 'model_refused'>>>;
+export type CheckBrainFailureClass = Assert<Equal<BrainFailureClass, Exclude<FailureClass, 'model_refused'>>>;
 export type CheckAcpUnavailable = Assert<Equal<OarStartErrors.OarSessionUnavailableError, SessionUnavailableError>>;
 export type CheckAcpModelConfirmation = Assert<Equal<OarStartErrors.OarModelConfirmationError, ModelConfirmationError>>;
 
@@ -110,38 +110,38 @@ export type CheckClaudeExecutionOptions = Assert<Equal<
   Mutable<Pick<Parameters<typeof claudeRuntime.session>[1], ClaudeExecutionOptions>>
 >>;
 
-export type CheckRuntimeMinVersionOmitted = Assert<Equal<Runtime['minVersion'], string | undefined>>;
-export type CheckRuntimeSessionCapabilitiesOmitted = Assert<Equal<Runtime['sessionCapabilities'], ((installation: AvailableInstallation) => SessionCapabilityDeclaration) | undefined>>;
+export type CheckBrainMinVersionOmitted = Assert<Equal<Brain['minVersion'], string | undefined>>;
+export type CheckBrainSessionCapabilitiesOmitted = Assert<Equal<Brain['sessionCapabilities'], ((installation: AvailableInstallation) => SessionCapabilityDeclaration) | undefined>>;
 
-// Published npm OAR readers and runtime sessions.
-export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, RuntimeModelCatalog>>;
-export type CheckClaudeAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.accountUsage>>, RuntimeAccountUsage>>;
-export type CheckCodexListModels = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.listModels>>, RuntimeModelCatalog>>;
-export type CheckCodexAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.accountUsage>>, RuntimeAccountUsage>>;
+// Published npm OAR readers and brain sessions.
+export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, BrainModelCatalog>>;
+export type CheckClaudeAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.accountUsage>>, BrainAccountUsage>>;
+export type CheckCodexListModels = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.listModels>>, BrainModelCatalog>>;
+export type CheckCodexAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.accountUsage>>, BrainAccountUsage>>;
 type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;
 export type CheckCodexSession = Assert<Assignable<NpmCodexSession & Required<Pick<NpmCodexSession, 'steer'>>, NpmCodexDriver.RawCodexSession>>;
 export type CheckCodexOpenOptions = Assert<Assignable<NpmCodexDriver.CodexOpenOptions, Parameters<typeof codexRuntime.session>[1]>>;
 export type CheckCodexRecord = Assert<Assignable<ReturnType<Awaited<ReturnType<typeof codexRuntime.session>>['records']>[number], CodexRecord>>;
 export type CheckCodexStartErrors = Assert<Equal<keyof typeof NpmCodexDriver.errors, keyof OarStartErrorClasses>>;
-export type CheckDshListModels = Assert<Assignable<Awaited<ReturnType<typeof dshRuntime.listModels>>, RuntimeModelCatalog>>;
+export type CheckDshListModels = Assert<Assignable<Awaited<ReturnType<typeof dshRuntime.listModels>>, BrainModelCatalog>>;
 export type CheckDshSession = Assert<Assignable<Awaited<ReturnType<typeof dshRuntime.session>>, RawDshSession>>;
 export type CheckDshMinVersion = Assert<Assignable<typeof dshRuntime.minVersion, string>>;
-export type CheckAntigravityListModels = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.listModels>>, RuntimeModelCatalog>>;
+export type CheckAntigravityListModels = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.listModels>>, BrainModelCatalog>>;
 export type CheckAntigravityAuth = Assert<Equal<Awaited<ReturnType<typeof antigravityRuntime.authStatus>>['kind'], ReaderResults['agy.auth']>>;
-export type CheckAntigravityUsage = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.accountUsage>>, RuntimeAccountUsage>>;
+export type CheckAntigravityUsage = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.accountUsage>>, BrainAccountUsage>>;
 export type CheckAntigravityMinVersion = Assert<Assignable<typeof antigravityRuntime.minVersion, string>>;
 export type CheckGrokSession = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.session>>, AcpTypes.RawAcpSession>>;
-export type CheckGrokListModels = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.listModels>>, RuntimeModelCatalog>>;
-export type CheckGrokAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.accountUsage>>, RuntimeAccountUsage>>;
-export type CheckOpencodeListModels = Assert<Assignable<Awaited<ReturnType<typeof opencodeRuntime.listModels>>, RuntimeModelCatalog>>;
-export type CheckModelCatalog = Assert<Equal<RuntimeModelCatalog, ListModelsResult>>;
-export type CheckUsageSnapshot = Assert<Assignable<AccountUsageSnapshot, RuntimeAccountUsage>>;
-export type CheckUsageKinds = Assert<Equal<AccountUsageSnapshot['kind'], RuntimeAccountUsage['kind']>>;
+export type CheckGrokListModels = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.listModels>>, BrainModelCatalog>>;
+export type CheckGrokAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.accountUsage>>, BrainAccountUsage>>;
+export type CheckOpencodeListModels = Assert<Assignable<Awaited<ReturnType<typeof opencodeRuntime.listModels>>, BrainModelCatalog>>;
+export type CheckModelCatalog = Assert<Equal<BrainModelCatalog, ListModelsResult>>;
+export type CheckUsageSnapshot = Assert<Assignable<AccountUsageSnapshot, BrainAccountUsage>>;
+export type CheckUsageKinds = Assert<Equal<AccountUsageSnapshot['kind'], BrainAccountUsage['kind']>>;
 
-export type CheckSuggestedManifestUrl = Assert<Assignable<typeof PublishedSuggestions.SUGGESTED_VERSIONS_URL, typeof Suggestions.SUGGESTED_RUNTIME_VERSIONS_URL>>;
-export type CheckSuggestedEntry = Assert<Equal<PublishedSuggestions.SuggestedVersionEntry, Suggestions.SuggestedRuntimeVersionEntry>>;
-export type CheckSuggestedManifest = Assert<Equal<PublishedSuggestions.SuggestedVersionsManifest, Suggestions.SuggestedRuntimeVersionsManifest>>;
-export type CheckSuggestedAdvice = Assert<Equal<PublishedSuggestions.SuggestedVersionAdvice, Suggestions.SuggestedRuntimeVersionAdvice>>;
-export type CheckSuggestedSnapshot = Assert<Equal<typeof PublishedSuggestions.suggestedVersions, typeof Suggestions.suggestedRuntimeVersions>>;
-export type CheckParseSuggested = Assert<Equal<typeof PublishedSuggestions.parseSuggestedVersions, typeof Suggestions.parseSuggestedRuntimeVersions>>;
+export type CheckSuggestedManifestUrl = Assert<Assignable<typeof PublishedSuggestions.SUGGESTED_VERSIONS_URL, typeof Suggestions.SUGGESTED_BRAIN_VERSIONS_URL>>;
+export type CheckSuggestedEntry = Assert<Equal<PublishedSuggestions.SuggestedVersionEntry, Suggestions.SuggestedBrainVersionEntry>>;
+export type CheckSuggestedManifest = Assert<Equal<PublishedSuggestions.SuggestedVersionsManifest, Suggestions.SuggestedBrainVersionsManifest>>;
+export type CheckSuggestedAdvice = Assert<Equal<PublishedSuggestions.SuggestedVersionAdvice, Suggestions.SuggestedBrainVersionAdvice>>;
+export type CheckSuggestedSnapshot = Assert<Equal<typeof PublishedSuggestions.suggestedVersions, typeof Suggestions.suggestedBrainVersions>>;
+export type CheckParseSuggested = Assert<Equal<typeof PublishedSuggestions.parseSuggestedVersions, typeof Suggestions.parseSuggestedBrainVersions>>;
 export type CheckSuggestedLookup = Assert<Equal<typeof PublishedSuggestions.checkSuggestedVersion, typeof Suggestions.checkSuggestedVersion>>;

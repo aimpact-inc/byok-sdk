@@ -7,9 +7,9 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { SteerUnsupportedError } from '@byok-sdk/runtime/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { SteerUnsupportedError } from '@byok-sdk/brain/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { steer, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { startRealServer, submitResumedAgentRun, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';
@@ -47,7 +47,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
@@ -124,10 +124,10 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
     expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
   }, 15000);
 
-  it('acks a steer delivered by a relay to a runtime declaring no steering channel', async () => {
+  it('acks a steer delivered by a relay to a brain declaring no steering channel', async () => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter('pi', undefined, {
+    const adapter = new StubBrainAdapter('pi', undefined, {
       steer: false, resume: true, approvalInteractive: true, mcpToolsets: true,
     });
     const unsupported = adapter.descriptor;
@@ -147,7 +147,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
           await vi.waitFor(async () => expect(await cursorStore.load(real.url, record.deviceId)).toBeGreaterThan(0));
           seedCursor = (await cursorStore.load(real.url, record.deviceId))!;
           // Let the real server accept the steer using a stale claim snapshot,
-          // simulating a relay that does not enforce the runtime's capability.
+          // simulating a relay that does not enforce the brain's capability.
           Object.defineProperty(adapter, 'descriptor', { value: { ...unsupported, capabilities: { ...unsupported.capabilities, steer: true } }, configurable: true });
         },
       });
@@ -158,9 +158,9 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
         baseline = (await cursorStore.load(real.url, record.deviceId)) ?? 0;
         expect(baseline).toBeGreaterThan(seedCursor);
       });
-      session.steerErrorPersistent = new Error('runtime cannot steer');
+      session.steerErrorPersistent = new Error('brain cannot steer');
       await steer(real.host, attempt, 'unsupported steer');
-      const message = `[byok/client] inbound task.steer for task ${attempt} rejected: runtime "pi" declares no steering channel — acked without retry; this envelope should have been gated server-side`;
+      const message = `[byok/client] inbound task.steer for task ${attempt} rejected: brain "pi" declares no steering channel — acked without retry; this envelope should have been gated server-side`;
       await vi.waitFor(() => expect(errors).toHaveBeenCalledWith(message));
       await vi.waitFor(async () => expect(await cursorStore.load(real.url, record.deviceId)).toBeGreaterThan(baseline));
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -175,7 +175,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
 
   /**
    * S0/H-006, the other half of the same classification: a `SteerUnsupportedError`
-   * is NOT a transient handler failure — the runtime has no steering channel at
+   * is NOT a transient handler failure — the brain has no steering channel at
    * all, so every redelivery of that envelope is guaranteed to fail identically
    * and would freeze the cursor (and every later envelope behind it) forever.
    * `TaskRunner.handleSteer` therefore records it and returns normally, which
@@ -184,16 +184,16 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
    */
   // An input_too_large steer refusal (OAR's agy input bound) is as deterministic as a missing steering channel.
   it.each([
-    ['SteerUnsupportedError', () => new SteerUnsupportedError('stub', 'stub runtime cannot steer'), 'no steering channel', '"stub"'],
-    ['an input_too_large refusal', () => new RuntimeExecutionFailure({
+    ['SteerUnsupportedError', () => new SteerUnsupportedError('stub', 'stub brain cannot steer'), 'no steering channel', '"stub"'],
+    ['an input_too_large refusal', () => new BrainExecutionFailure({
       phase: 'run', retry: 'non-retryable', failure: { class: 'input_too_large' },
-      reason: "input is 185001 bytes, over OAR's 185000-byte bound for one input to this runtime, which cuts a longer one without saying so",
+      reason: "input is 185001 bytes, over OAR's 185000-byte bound for one input to this brain, which cuts a longer one without saying so",
     }), '185000-byte bound', '"pi"'],
-  ] as const)('a polled task.steer whose handler throws %s is recorded and acked: the cursor advances and it is never redelivered', async (_name, steerError, logged, runtime) => {
+  ] as const)('a polled task.steer whose handler throws %s is recorded and acked: the cursor advances and it is never redelivered', async (_name, steerError, logged, brain) => {
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 200 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
@@ -260,7 +260,7 @@ describe('long-poll cursor is not advanced before the handler succeeds (Design A
 
       expect(
         errors.mock.calls.some(
-          (call) => typeof call[0] === 'string' && call[0].includes(logged) && call[0].includes(runtime),
+          (call) => typeof call[0] === 'string' && call[0].includes(logged) && call[0].includes(brain),
         ),
       ).toBe(true);
 

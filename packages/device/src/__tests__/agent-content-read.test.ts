@@ -76,7 +76,7 @@ function transcriptIdentity(cwd: string): AgentContentSessionIdentity {
   return {
     agentRef,
     sessionRef: 'session-1',
-    runtimeId: 'pi',
+    brainId: 'pi',
     cwd,
   };
 }
@@ -107,7 +107,7 @@ async function makeEngine(options: {
   readonly root: string;
   readonly policies: Partial<Record<AgentContentReadSurface, AgentContentReadPolicy | 'disabled'>>;
   readonly capabilities?: readonly string[];
-  readonly runtimeAllowlistedRoots?: readonly string[];
+  readonly brainAllowlistedRoots?: readonly string[];
   readonly resolveTranscriptIdentity?: AgentContentReadPolicyEngine['options']['resolveTranscriptIdentity'];
 }): Promise<{
   engine: AgentContentReadPolicyEngine;
@@ -127,7 +127,7 @@ async function makeEngine(options: {
     agentHomeLayout: layout,
     policies,
     capabilities: options.capabilities ?? Object.values(AGENT_CONTENT_READ_CAPABILITIES),
-    runtimeAllowlistedRoots: options.runtimeAllowlistedRoots,
+    brainAllowlistedRoots: options.brainAllowlistedRoots,
     auditStore,
     resolveTranscriptIdentity: options.resolveTranscriptIdentity,
   });
@@ -259,7 +259,7 @@ describe('Agent content-read policy engine', () => {
       .resolves.toMatchObject({ decision: 'allow', byteCount: 3 });
   });
 
-  it('requires exact transcript AgentRef/profileRevision/session/runtime/cwd identity', async () => {
+  it('requires exact transcript AgentRef/profileRevision/session/brain/cwd identity', async () => {
     const root = await makeRoot();
     const layout = new AgentHomeLayout(root);
     const home = (await layout.resolve(agentRef)).canonicalHome;
@@ -284,7 +284,7 @@ describe('Agent content-read policy engine', () => {
     for (const session of [
       { ...identity, agentRef: { ...agentRef, profileRevision: 'profile-2' } },
       { ...identity, sessionRef: 'session-2' },
-      { ...identity, runtimeId: 'codex' },
+      { ...identity, brainId: 'codex' },
       { ...identity, cwd: path.join(home, 'other-cwd') },
     ]) {
       const denied = await engine.read(request('transcript', 'sessions/trace.txt', { session }));
@@ -292,11 +292,11 @@ describe('Agent content-read policy engine', () => {
     }
   });
 
-  it('binds runtime reads to an explicit allowlisted root and never infers MIME from the filename', async () => {
+  it('binds brain reads to an explicit allowlisted root and never infers MIME from the filename', async () => {
     const { engine } = await makeEngine({
       root: await makeRoot(),
-      runtimeAllowlistedRoots: [FIXTURE_ROOT],
-      policies: { artifact: enabledPolicy('artifact', { kind: 'runtime-allowlisted', root: FIXTURE_ROOT }) },
+      brainAllowlistedRoots: [FIXTURE_ROOT],
+      policies: { artifact: enabledPolicy('artifact', { kind: 'brain-allowlisted', root: FIXTURE_ROOT }) },
     });
     const allowed = await engine.read(request('artifact', 'opaque-note.txt', {
       mimeType: 'text/plain',
@@ -307,8 +307,8 @@ describe('Agent content-read policy engine', () => {
 
     const notAllowlisted = await makeEngine({
       root: await makeRoot(),
-      policies: { artifact: enabledPolicy('artifact', { kind: 'runtime-allowlisted', root: FIXTURE_ROOT }) },
-      runtimeAllowlistedRoots: [],
+      policies: { artifact: enabledPolicy('artifact', { kind: 'brain-allowlisted', root: FIXTURE_ROOT }) },
+      brainAllowlistedRoots: [],
     });
     await expect(notAllowlisted.engine.read(request('artifact', 'opaque-note.txt')))
       .resolves.toMatchObject({ decision: 'deny', reason: 'root-not-allowlisted' });

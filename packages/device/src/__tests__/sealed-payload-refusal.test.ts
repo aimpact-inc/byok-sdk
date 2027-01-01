@@ -15,13 +15,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Envelope, type MessageType, createEnvelope } from '@byok-sdk/wire';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
-const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; task_id: string; payload: Record<string, unknown> })
@@ -43,7 +43,7 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true });
 });
 
-async function runnerWith(adapter: StubRuntimeAdapter, sent: Envelope[], missingFlag?: string): Promise<TaskRunner> {
+async function runnerWith(adapter: StubBrainAdapter, sent: Envelope[], missingFlag?: string): Promise<TaskRunner> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-sealed-refusal-'));
   dirs.push(dir);
   // The Host skipped the gate in these tests, and the daemon's own advertised-flag
@@ -65,7 +65,7 @@ async function runnerWith(adapter: StubRuntimeAdapter, sent: Envelope[], missing
 describe('strict offer decline redelivery', () => {
   it('declines a redelivered plaintext offer with a missing capability only once', async () => {
     const sent: Envelope[] = [];
-    const runner = await runnerWith(new StubRuntimeAdapter('pi'), sent, 'agent-egress-policy');
+    const runner = await runnerWith(new StubBrainAdapter('pi'), sent, 'agent-egress-policy');
     const payload = { agentRef: freshTestAgentRef(), session: { mode: 'resume' as const, sessionRef: 'session-1' }, instruction: 'x', target: { lane: 'harness' as const, harnessId: 'pi' as const, selection: { mode: 'device-default' as const } }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
     await runner.handleEnvelope(createEnvelope('task.offer', payload, { taskId: 'plain-decline', seq: 1 }));
     await runner.handleEnvelope(createEnvelope('task.offer', payload, { taskId: 'plain-decline', seq: 2 }));
@@ -79,7 +79,7 @@ describe('sealed payload refusal on a daemon without sealed-content-v2 (#654)', 
   it.each(sealedOffers)(
     'declines a %s task.offer (%s) non-retryably with the closed code sealed_key_unavailable and never starts a session',
     async (_form, _label, line) => {
-      const adapter = new StubRuntimeAdapter('pi');
+      const adapter = new StubBrainAdapter('pi');
       const sent: Envelope[] = [];
       const runner = await runnerWith(adapter, sent);
       const offer = createEnvelope('task.offer', line.payload as never, { taskId: 'sealed-task', seq: 1 });
@@ -101,7 +101,7 @@ describe('sealed payload refusal on a daemon without sealed-content-v2 (#654)', 
   );
 
   it('drops a sealed steer and keeps steering the task in plaintext', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = await runnerWith(adapter, sent);
     const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});

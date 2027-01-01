@@ -7,7 +7,7 @@ const readLines = name => readFileSync(golden(name), 'utf8').trimEnd().split('\n
 const writeLines = (name, rows) => writeFileSync(golden(name), `${rows.map(row => JSON.stringify(row)).join('\n')}\n`);
 
 const selectionFor = {
-  runtime: () => ({ mode: 'device-default' }),
+  brain: () => ({ mode: 'device-default' }),
   harness: ({ modelId }) => modelId === undefined ? { mode: 'device-default' } : { mode: 'adapter-model', modelId },
   subscription: ({ modelId }) => ({ mode: 'subscription', modelId }),
   byok: ({ modelId }) => ({ mode: 'byok', providerId: 'google', modelId }),
@@ -20,8 +20,8 @@ function selectionModes(id) {
   return ['device-default', 'adapter-model'];
 }
 
-function inventory({ runtimes = [], harnesses = [] }) {
-  return [...runtimes, ...harnesses].map(({ id, capabilities, ...facts }) => ({
+function inventory({ brains = [], harnesses = [] }) {
+  return [...brains, ...harnesses].map(({ id, capabilities, ...facts }) => ({
     id, ...facts,
     capabilities: {
       ...capabilities,
@@ -32,12 +32,12 @@ function inventory({ runtimes = [], harnesses = [] }) {
   }));
 }
 
-function hello({ runtimes, harnesses, ...payload }) {
+function hello({ brains, harnesses, ...payload }) {
   return {
     ...payload,
     protocolVersions: payload.protocolVersions.map(version => version === 7 ? 8 : version),
     capabilities: payload.capabilities.filter(flag => flag !== 'dispatch-selection' && flag !== 'task-execution-options'),
-    harnesses: [...inventory({ runtimes, harnesses }), {
+    harnesses: [...inventory({ brains, harnesses }), {
       id: 'agy', capabilities: { selectionModes: ['byok'], byokProviderId: 'google', effort: true },
     }],
   };
@@ -49,23 +49,23 @@ function envelope(previous) {
   if (next.type === 'task.offer' && next.payload.target?.lane !== 'auto') {
     const target = next.payload.target;
     next.payload.target = {
-      lane: 'harness', harnessId: target.lane === 'byok' ? 'agy' : target.harnessId ?? target.runtimeId,
+      lane: 'harness', harnessId: target.lane === 'byok' ? 'agy' : target.harnessId ?? target.brainId,
       selection: selectionFor[target.lane](target), ...(target.effort === undefined ? {} : { effort: target.effort }),
     };
   }
   if (next.payload.executor !== undefined) {
-    next.payload.executor = { id: next.payload.executor.harnessId ?? next.payload.executor.runtimeId };
+    next.payload.executor = { id: next.payload.executor.harnessId ?? next.payload.executor.brainId };
   }
   return next;
 }
 
 function httpValue(surface, input) {
   if (surface === 'PresencePublishRequest') {
-    const { runtimes, ...payload } = input;
+    const { brains, ...payload } = input;
     return {
       ...payload,
       ...(payload.protocolVersions === undefined ? {} : { protocolVersions: payload.protocolVersions.map(v => v === 7 ? 8 : v) }),
-      ...(runtimes === undefined ? {} : { harnesses: [...inventory({ runtimes }), {
+      ...(brains === undefined ? {} : { harnesses: [...inventory({ brains }), {
         id: 'grok', capabilities: { selectionModes: ['device-default', 'adapter-model'], effort: true },
       }, {
         id: 'agy', capabilities: { selectionModes: ['byok'], byokProviderId: 'google', effort: true },

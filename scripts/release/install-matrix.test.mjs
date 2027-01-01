@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { readPublicManifests } from './publish.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const runtimeFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
+const brainFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 
 // The direct packages of each README install set over the Stage E topology.
 const expectedSets = new Map([
@@ -34,8 +34,8 @@ function parseInstallMatrix(readme) {
   return sets;
 }
 
-/** The @byok-sdk packages npm installs for `direct`, following runtime dependency fields. */
-function runtimeClosure(direct, manifests) {
+/** The @byok-sdk packages npm installs for `direct`, following brain dependency fields. */
+function brainClosure(direct, manifests) {
   const closure = new Set();
   const pending = [...direct];
   while (pending.length > 0) {
@@ -43,7 +43,7 @@ function runtimeClosure(direct, manifests) {
     if (closure.has(name)) continue;
     closure.add(name);
     const manifest = manifests.get(name)?.manifest ?? {};
-    for (const field of runtimeFields) {
+    for (const field of brainFields) {
       for (const dependency of Object.keys(manifest[field] ?? {})) {
         if (manifests.has(dependency)) pending.push(dependency);
       }
@@ -76,11 +76,11 @@ function installMatrixErrors(readme, manifests) {
     if (expected && JSON.stringify([...direct].sort()) !== JSON.stringify([...expected].sort())) {
       errors.push(`${title}: installs ${JSON.stringify(direct)}, expected ${JSON.stringify(expected)}`);
     }
-    const transitive = [...runtimeClosure(direct, manifests)].filter((name) => !direct.includes(name)).sort();
+    const transitive = [...brainClosure(direct, manifests)].filter((name) => !direct.includes(name)).sort();
     if (set.also === undefined) {
       errors.push(`${title}: no "Also installed:" line`);
     } else if (JSON.stringify([...set.also].sort()) !== JSON.stringify(transitive)) {
-      errors.push(`${title}: "Also installed" is ${JSON.stringify(set.also)}, the runtime dependencies install ${JSON.stringify(transitive)}`);
+      errors.push(`${title}: "Also installed" is ${JSON.stringify(set.also)}, the brain dependencies install ${JSON.stringify(transitive)}`);
     }
   }
   return errors;
@@ -89,7 +89,7 @@ function installMatrixErrors(readme, manifests) {
 const readme = readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
 const manifests = readPublicManifests(path.join(repoRoot, 'packages'));
 
-test('README install sets match the package manifests and their runtime dependency closure', () => {
+test('README install sets match the package manifests and their brain dependency closure', () => {
   assert.deepEqual(installMatrixErrors(readme, manifests), []);
 });
 

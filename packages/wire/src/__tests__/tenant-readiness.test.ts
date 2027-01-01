@@ -16,7 +16,7 @@ describe('U3 frozen readiness identity projection', () => {
     expect(parsed.clientVersion).toBe('0.4.2');
   });
 
-  it('keeps unknown runtime/auth facts omitted instead of inventing them', () => {
+  it('keeps unknown brain/auth facts omitted instead of inventing them', () => {
     const parsed = PresencePublishRequestSchema.parse({
       level: 'online',
       clientVersion: '0.4.2',

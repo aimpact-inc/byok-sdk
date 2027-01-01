@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { ReadStream } from 'node:tty';
 import { parseArgs } from 'node:util';
-import { type DeviceEvent, type RuntimeMode, createDeviceSession, deviceConfig } from './device-session.js';
+import { type DeviceEvent, type BrainMode, createDeviceSession, deviceConfig } from './device-session.js';
 
 /** `finish` ends a task of the stub with this result. The end of the input stops the device too. */
 export type RunnerCommand =
@@ -20,22 +20,22 @@ export function runnerOptions(args: string[]) {
   const { values } = parseArgs({
     args,
     options: {
-      'server-url': { type: 'string' }, 'pairing-code': { type: 'string' }, root: { type: 'string' }, runtime: { type: 'string' },
+      'server-url': { type: 'string' }, 'pairing-code': { type: 'string' }, root: { type: 'string' }, brain: { type: 'string' },
       'macos-keychain-path': { type: 'string' },
     },
     strict: true,
     allowPositionals: false,
   });
-  const { 'server-url': serverUrl, 'pairing-code': code, root, runtime, 'macos-keychain-path': keychain } = values;
-  if (!serverUrl || !code || !root || (runtime !== 'stub' && runtime !== 'real')) {
-    throw new Error('required: --server-url --pairing-code --root --runtime stub|real');
+  const { 'server-url': serverUrl, 'pairing-code': code, root, brain, 'macos-keychain-path': keychain } = values;
+  if (!serverUrl || !code || !root || (brain !== 'stub' && brain !== 'real')) {
+    throw new Error('required: --server-url --pairing-code --root --brain stub|real');
   }
   if (!URL.canParse(serverUrl)) throw new Error('invalid server URL');
   const url = new URL(serverUrl);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new Error('server URL must be HTTP(S) without credentials, query or fragment');
   }
-  return { config: deviceConfig(url.href, path.resolve(root), keychain), code, runtime: runtime as RuntimeMode };
+  return { config: deviceConfig(url.href, path.resolve(root), keychain), code, brain: brain as BrainMode };
 }
 
 export function runnerCommand(line: string): RunnerCommand {
@@ -73,9 +73,9 @@ export function protectTerminalInput(input: Readable, stop: () => void): () => v
 export async function runDeviceRunner(
   args: string[], input: Readable, output: Writable, signal: AbortSignal, createSession = createDeviceSession,
 ): Promise<void> {
-  const { config, code, runtime } = runnerOptions(args);
-  const send = (event: DeviceEvent) => { output.write(`${JSON.stringify({ ...event, runtime })}\n`); };
-  const device = createSession(config, runtime, send);
+  const { config, code, brain } = runnerOptions(args);
+  const send = (event: DeviceEvent) => { output.write(`${JSON.stringify({ ...event, brain })}\n`); };
+  const device = createSession(config, brain, send);
   const lines = createInterface({ input, crlfDelay: Infinity });
   // It reads before the device has paired, so that no command of a pipe is lost.
   const iterator = lines[Symbol.asyncIterator]();
@@ -119,7 +119,7 @@ if (import.meta.main) {
     await runDeviceRunner(process.argv.slice(2), process.stdin, process.stdout, controller.signal);
   } catch {
     // The error can hold a secret of the Host or the content of a task.
-    process.stderr.write('device-runner failed; check arguments, local custody, runtime and Host state.\n');
+    process.stderr.write('device-runner failed; check arguments, local custody, brain and Host state.\n');
     process.exitCode = 1;
   } finally {
     restoreInput();

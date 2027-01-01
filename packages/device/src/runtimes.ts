@@ -4,20 +4,20 @@ import type {
   Found,
   Launch,
   OpenError,
-  Runtime,
+  Brain,
   UnavailableCause,
-} from '@byok-sdk/runtime';
-import type { RuntimeAccounts } from './accounts/runtime-accounts.js';
+} from '@byok-sdk/brain';
+import type { BrainAccounts } from './accounts/runtime-accounts.js';
 import type { Providers } from './providers.js';
 
 /**
- * Permission consent for runtimes on this device. Per #3610, `Consent.Only`
+ * Permission consent for brains on this device. Per #3610, `Consent.Only`
  * is NOT switched on here: consent remains device-wide (`nobody | everybody`).
  */
 export type Consent = 'nobody' | 'everybody';
 
 export interface Candidate {
-  readonly runtime: Runtime;
+  readonly brain: Brain;
   readonly executable?: string;
 }
 
@@ -41,15 +41,15 @@ export interface Refusal {
 }
 
 export interface Chosen {
-  readonly runtime: Runtime;
+  readonly brain: Brain;
   readonly launch: Launch;
   readonly descriptor: Descriptor;
 }
 
-export interface RuntimesOptions {
+export interface BrainsOptions {
   readonly candidates: readonly Candidate[];
   readonly providers: Providers;
-  readonly accounts?: RuntimeAccounts;
+  readonly accounts?: BrainAccounts;
   readonly consent?: Consent;
 }
 
@@ -69,22 +69,22 @@ function emptyLaunch(): Launch {
 }
 
 /**
- * Holds the runtime candidates configured by the product (never imported from
- * `@byok-sdk/worker`), scans them via `Runtime.probe`, and applies device-wide
+ * Holds the brain candidates configured by the product (never imported from
+ * `@byok-sdk/worker`), scans them via `Brain.probe`, and applies device-wide
  * consent without enabling `Consent.Only` or `withOwnRules` (#3610).
  */
-export class Runtimes {
+export class Brains {
   readonly #candidates: readonly Candidate[];
   readonly #providers: Providers;
-  readonly #accounts: RuntimeAccounts | undefined;
+  readonly #accounts: BrainAccounts | undefined;
   #consent: Consent;
 
-  constructor(options: RuntimesOptions) {
+  constructor(options: BrainsOptions) {
     const seen = new Set<string>();
     for (const candidate of options.candidates) {
-      const id = candidate.runtime.descriptor().id;
+      const id = candidate.brain.descriptor().id;
       if (seen.has(id)) {
-        throw new Error(`duplicate runtime candidate id: ${id}`);
+        throw new Error(`duplicate brain candidate id: ${id}`);
       }
       seen.add(id);
     }
@@ -94,8 +94,8 @@ export class Runtimes {
     this.#consent = options.consent ?? 'nobody';
   }
 
-  static new(candidates: readonly Candidate[], providers: Providers): Runtimes {
-    return new Runtimes({ candidates, providers });
+  static new(candidates: readonly Candidate[], providers: Providers): Brains {
+    return new Brains({ candidates, providers });
   }
 
   get candidates(): readonly Candidate[] {
@@ -106,7 +106,7 @@ export class Runtimes {
     return this.#providers;
   }
 
-  get accounts(): RuntimeAccounts | undefined {
+  get accounts(): BrainAccounts | undefined {
     return this.#accounts;
   }
 
@@ -114,8 +114,8 @@ export class Runtimes {
     return this.#consent;
   }
 
-  withConsent(consent: Consent): Runtimes {
-    return new Runtimes({
+  withConsent(consent: Consent): Brains {
+    return new Brains({
       candidates: this.#candidates,
       providers: this.#providers,
       accounts: this.#accounts,
@@ -123,18 +123,18 @@ export class Runtimes {
     });
   }
 
-  /** Probes every candidate using the `Runtime` contract and returns a structured {@link Scan}. */
+  /** Probes every candidate using the `Brain` contract and returns a structured {@link Scan}. */
   async scan(): Promise<Scan> {
     const entries: ScanEntry[] = [];
     for (const candidate of this.#candidates) {
-      const descriptor = candidate.runtime.descriptor();
+      const descriptor = candidate.brain.descriptor();
       const id = executor(descriptor.id);
       const launch: Launch = {
         ...emptyLaunch(),
         ...(candidate.executable === undefined ? {} : { executable: candidate.executable }),
       };
       try {
-        const found = await candidate.runtime.probe(launch);
+        const found = await candidate.brain.probe(launch);
         entries.push({ id, descriptor, found });
       } catch (error) {
         const openError = error as Partial<OpenError>;
@@ -150,28 +150,28 @@ export class Runtimes {
   }
 
   /**
-   * Selects a runtime candidate by id (or first available when omitted),
-   * enforcing device-wide `consent` and refusing unknown/unavailable runtimes.
+   * Selects a brain candidate by id (or first available when omitted),
+   * enforcing device-wide `consent` and refusing unknown/unavailable brains.
    */
-  choose(runtimeId: string | undefined, launch: Launch): Chosen | Refusal {
+  choose(brainId: string | undefined, launch: Launch): Chosen | Refusal {
     if (this.#consent === 'nobody' && launch.withoutAsking) {
       return {
         reason: 'device consent does not allow running without asking',
         retryable: false,
       };
     }
-    const candidate = runtimeId === undefined
+    const candidate = brainId === undefined
       ? this.#candidates[0]
-      : this.#candidates.find((item) => item.runtime.descriptor().id === runtimeId);
+      : this.#candidates.find((item) => item.brain.descriptor().id === brainId);
     if (candidate === undefined) {
       return {
-        reason: runtimeId === undefined ? 'no runtime candidate is configured' : `runtime ${runtimeId} is not configured`,
+        reason: brainId === undefined ? 'no brain candidate is configured' : `brain ${brainId} is not configured`,
         retryable: false,
       };
     }
-    const descriptor = candidate.runtime.descriptor();
+    const descriptor = candidate.brain.descriptor();
     return {
-      runtime: candidate.runtime,
+      brain: candidate.brain,
       descriptor,
       launch: candidate.executable === undefined || launch.executable !== undefined
         ? launch
@@ -179,9 +179,9 @@ export class Runtimes {
     };
   }
 
-  /** Returns the candidate runtime implementing `prepare`, if configured. */
-  preparer(runtimeId: string): Runtime | undefined {
-    const candidate = this.#candidates.find((item) => item.runtime.descriptor().id === runtimeId);
-    return candidate?.runtime.prepare === undefined ? undefined : candidate.runtime;
+  /** Returns the candidate brain implementing `prepare`, if configured. */
+  preparer(brainId: string): Brain | undefined {
+    const candidate = this.#candidates.find((item) => item.brain.descriptor().id === brainId);
+    return candidate?.brain.prepare === undefined ? undefined : candidate.brain;
   }
 }

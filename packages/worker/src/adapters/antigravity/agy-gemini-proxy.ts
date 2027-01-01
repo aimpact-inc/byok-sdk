@@ -21,7 +21,7 @@ const refuse = (response: ServerResponse, code: number, status: string, message:
 export interface AgyGeminiProxyOptions {
   /** The real Gemini API key. It stays in this process. */
   apiKey: string;
-  /** The task's runtime environment: the only source of `HTTP(S)_PROXY` and `NO_PROXY` for the upstream connection. */
+  /** The task's brain environment: the only source of `HTTP(S)_PROXY` and `NO_PROXY` for the upstream connection. */
   environment: NodeJS.ProcessEnv;
   /** Internal test seam, never reachable from a request or a public type. */
   upstreamOrigin?: string | undefined;
@@ -54,7 +54,7 @@ export async function startAgyGeminiProxy({ apiKey, environment, upstreamOrigin 
     agent = new transport.Agent({ keepAlive: true, proxyEnv: environment });
   } catch {
     // Node's message quotes the proxy URL, which may carry a password.
-    throw new Error('agy Gemini proxy: the runtime environment holds an invalid proxy URL');
+    throw new Error('agy Gemini proxy: the brain environment holds an invalid proxy URL');
   }
   const token = randomBytes(32).toString('base64url');
   const expected = Buffer.from(token);

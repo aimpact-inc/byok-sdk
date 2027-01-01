@@ -2,7 +2,7 @@
  * The daemon's own admission check on `task.offer` (#925 stage 2, owner
  * decision O4): a daemon that knows every field of an offer but did not
  * advertise a flag the offer's gates name declines it, non-retryably, before
- * it opens a sealed offer or starts a runtime. Each case skips the sender's
+ * it opens a sealed offer or starts a brain. Each case skips the sender's
  * admission by writing the offer straight to the mailbox, as a sender that
  * forgot a gate would.
  */
@@ -16,7 +16,7 @@ import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { SealedTasks } from '../daemon/sealed-task';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -28,7 +28,7 @@ let daemon: Daemon | undefined;
 
 const agentRef = { agentId: 'self-check-agent', profileRevision: 'profile-r1' } as const;
 
-const corpusOffers = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpusOffers = readFileSync(new URL('../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: string; payload: Json })
@@ -83,7 +83,7 @@ const CASES: readonly GapCase[] = [
     name: 'preparation on a daemon without input preparation',
     egress: true,
     payload: () => corpusOffer((payload) => payload.preparation !== undefined),
-    missing: 'agent-input-preparation-v9',
+    missing: 'agent-input-preparation-v10',
   },
   {
     name: 'sealing on a daemon without sealed-content-v2',
@@ -106,7 +106,7 @@ describe('task.offer self-check: a daemon declines an offer whose gates name a f
     server = await TestServer.start();
     const storeDir = await tmpDir('byok-offer-self-check-store-');
     const hostStorageRoot = await tmpDir('byok-offer-self-check-home-');
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters(
       {
         storage: { scratchRoot: testScratchRoot() },

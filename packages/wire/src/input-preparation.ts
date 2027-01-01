@@ -3,8 +3,8 @@ import { TerminalProjectionSelectionSchema } from './terminal-projection.js';
 import { AgentEgressContentHashSchema } from './agent-egress.js';
 
 /**
- * Remote authenticated runtime input preparation — the wire half of
- * `docs/researches/runtime-input-preparation-contract.md` §19 (channel shape)
+ * Remote authenticated brain input preparation — the wire half of
+ * `docs/researches/brain-input-preparation-contract.md` §19 (channel shape)
  * and the C07 G4 design decision §17 B.
  *
  * This module owns ONLY the leaf shapes. The server -> device payload lives in
@@ -14,7 +14,7 @@ import { AgentEgressContentHashSchema } from './agent-egress.js';
  *
  * Three structural rules this surface exists to hold:
  *
- * 1. The request carries NO tools, NO tool executors and NO runtime identity.
+ * 1. The request carries NO tools, NO tool executors and NO brain identity.
  *    Those are LOCAL observations: only the device can honestly say which MCP
  *    toolsets it has, what schemas their servers publish, and which native
  *    package closure is installed. A Host that could state them would be
@@ -178,7 +178,7 @@ const InputPreparationModelCompatSchema = z
  * registration, not a parser relaxation.
  *
  * `thinkingLevelMap` and `compat` are the two body-affecting declarations a
- * locally configured provider profile projects into the model entry the runtime
+ * locally configured provider profile projects into the model entry the brain
  * is launched with. They are OPTIONAL because a model configuration may declare
  * neither, and absent stays absent on every carrier: nothing here defaults,
  * coerces or infers one, since a preparation whose model gained a field on the
@@ -358,21 +358,21 @@ export const InputPreparationReadinessReasonSchema = z.enum([
   'residual_not_ruled',
   /** The request named no accounting policy. There is no default. */
   'accounting_policy_missing',
-  /** The named policy was ruled for a different runtime, endpoint or model. */
+  /** The named policy was ruled for a different brain, endpoint or model. */
   'accounting_policy_inapplicable',
   /**
-   * The record was prepared against a runtime contract this build no longer
+   * The record was prepared against a brain contract this build no longer
    * speaks: its binding declares a prepared-compiler version other than the one
    * this build prepares and consumes against. The artifact is not re-read
    * through the current contract and is not translated — a projection frozen
    * under another compiler's classification table is evidence about a request
    * this build cannot re-derive.
    */
-  'runtime_contract_superseded',
+  'brain_contract_superseded',
 ]);
 export type InputPreparationReadinessReason = z.infer<typeof InputPreparationReadinessReasonSchema>;
 
-/** The identity of a runtime that is an npm package closure. */
+/** The identity of a brain that is an npm package closure. */
 const InputPreparationPackageIdentitySchema = z
   .object({
     packageName: OPAQUE_ID,
@@ -388,7 +388,7 @@ const InputPreparationPackageIdentitySchema = z
   .strict();
 
 /**
- * The identity of a runtime that is one program, such as pi-runtime. It is the
+ * The identity of a brain that is one program, such as pi-runtime. It is the
  * same on every platform: the device checks the digest of its own executable
  * before it starts it, and the digest differs per platform.
  */
@@ -401,10 +401,10 @@ const InputPreparationProgramIdentitySchema = z
   .strict();
 
 /**
- * Runtime/compiler identity derived from the VERIFIED installed runtime on the
+ * Brain/compiler identity derived from the VERIFIED installed brain on the
  * device. A Host never states it and cannot override it.
  */
-export const InputPreparationRuntimeIdentitySchema = z.union([
+export const InputPreparationBrainIdentitySchema = z.union([
   InputPreparationPackageIdentitySchema,
   InputPreparationProgramIdentitySchema,
 ]);
@@ -420,7 +420,7 @@ export const InputPreparationCounterTargetSchema = z
  * Host authority, carried verbatim. The device performs exactly one check
  * against it — APPLICABILITY — and never any budget arithmetic: every residual
  * key the artifact carries must be named here, and the ruling must have been
- * made for this preparation's own runtime identity and endpoint/model. There
+ * made for this preparation's own brain identity and endpoint/model. There
  * is no default: a request that names none produces a receipt carrying
  * `accounting_policy_missing`, because "nobody ruled" and "everything is
  * ruled" are different facts.
@@ -428,8 +428,8 @@ export const InputPreparationCounterTargetSchema = z
 export const InputPreparationAccountingPolicyRefSchema = z
   .object({
     revision: OPAQUE_ID,
-    /** The runtime identity string this ruling was made for. */
-    ruledRuntime: OPAQUE_ID,
+    /** The brain identity string this ruling was made for. */
+    ruledBrain: OPAQUE_ID,
     /** The endpoint/model this ruling was made for. */
     ruledTarget: InputPreparationCounterTargetSchema,
     /** Every residual key the Host's accounting already accounts for. */
@@ -589,7 +589,7 @@ export const InputPreparationBindingSchema = z
     source: InputPreparationSourceSchema,
     target: InputPreparationCounterTargetSchema,
     policyRevision: OPAQUE_ID,
-    runtime: InputPreparationRuntimeIdentitySchema,
+    brain: InputPreparationBrainIdentitySchema,
     requestDigest: OPAQUE_ID,
     /**
      * The Host's accounting ruling this preparation was requested under,
@@ -690,7 +690,7 @@ export const InputPreparationRejectionReasonSchema = z.enum([
   'authority_unavailable',
   'scope_denied',
   'policy_revision_mismatch',
-  'runtime_identity_unavailable',
+  'brain_identity_unavailable',
   'unsupported_input',
   'limit_exceeded',
   'request_conflict',
@@ -713,8 +713,8 @@ export const InputPreparationRejectionReasonSchema = z.enum([
   'observation_drift',
   /**
    * The device compiled the input, then found that the `prompt_prepared` frame
-   * the runtime would have to be handed exceeds the single-frame byte cap that
-   * runtime enforces. The bound belongs to the runtime, not to the operator's
+   * the brain would have to be handed exceeds the single-frame byte cap that
+   * brain enforces. The bound belongs to the brain, not to the operator's
    * retention policy, so it is decided first and nothing is retained: a
    * preparation that could never be delivered is not a smaller preparation.
    */
@@ -746,7 +746,7 @@ export const PREPARED_OFFER_DECLINE_CODES = [
   'preparation_request_digest_mismatch',
   'preparation_artifact_digest_mismatch',
   'agent_memory_mismatch',
-  'preparation_runtime_identity_mismatch',
+  'preparation_brain_identity_mismatch',
   'preparation_tool_set_mismatch',
   'preparation_tool_binding_digest_mismatch',
   'preparation_observation_digest_mismatch',

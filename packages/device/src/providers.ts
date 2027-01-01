@@ -16,7 +16,7 @@ import {
   type ModelProviderProfile,
   type PiModelConfig,
   type ProviderAuthMode,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type {
   ProviderModelCapability,
   ProviderProfileBinding,
@@ -258,7 +258,7 @@ function isLoopbackHost(rawHost: string): boolean {
 
 /**
  * Whether `host` belongs to a private LAN, Tailscale CGNAT/`.ts.net`, or mDNS
- * `.local` address. Matches Rust `byok_runtime::Provider::is_lan_host`.
+ * `.local` address. Matches Rust `byok_brain::Provider::is_lan_host`.
  */
 export function isLanHost(host: string): boolean {
   const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
@@ -333,7 +333,7 @@ export function checkCaCert(caCertPath: string | undefined): void {
   }
 }
 
-/** Matches Rust `byok_runtime::Provider::check_temperature` (63597647). */
+/** Matches Rust `byok_brain::Provider::check_temperature` (63597647). */
 export function checkTemperature(temperature: number | undefined): void {
   if (temperature !== undefined && !Number.isFinite(temperature)) {
     throw new ProviderError('temperature', 'the temperature of the service must be a finite number');

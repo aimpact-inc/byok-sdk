@@ -6,7 +6,7 @@ import {
   createEnvelope,
 } from '@byok-sdk/wire';
 import type { AgentRef } from '../../agent-home.js';
-import { AGENT_RESULT_TOOL_DESCRIPTION, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_RESULT_TOOL_DESCRIPTION, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
 import { AgentMessageOutbox, type AgentMessageOutboxRecord } from '../agent-message-outbox.js';
 import { sameAgentRef } from '../agent-ref-equality.js';
 import type { AgentResultDescribeParams, AgentResultDescribeResult, AgentResultSubmitParams, AgentResultSubmitResult } from '../control-protocol.js';

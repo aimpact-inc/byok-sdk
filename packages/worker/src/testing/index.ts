@@ -11,19 +11,19 @@ import {
   OpenError,
   type Found,
   type Launch,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-} from '@byok-sdk/runtime';
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+} from '@byok-sdk/brain';
 
-/** The built-in runtimes a fake can stand in for. */
-export type FakeRuntimeId = 'agy' | 'claude' | 'codex' | 'dsh' | 'grok' | 'pi';
+/** The built-in brains a fake can stand in for. */
+export type FakeBrainId = 'agy' | 'claude' | 'codex' | 'dsh' | 'grok' | 'pi';
 
 async function fakeKey(): Promise<string> {
   throw new Error('a fake descriptor must never resolve a credential');
 }
 
-function realRuntime(id: FakeRuntimeId): Runtime {
+function realBrain(id: FakeBrainId): Brain {
   switch (id) {
     case 'agy': return new AgyAdapter();
     case 'claude': return new ClaudeAdapter();
@@ -31,26 +31,26 @@ function realRuntime(id: FakeRuntimeId): Runtime {
     case 'dsh': return new DshAdapter({ home: path.join(os.tmpdir(), 'byok-fake-dsh'), model: { provider: 'deepseek', model: 'deepseek-v4-flash' }, resolveKey: fakeKey });
     case 'grok': return new GrokAdapter();
     case 'pi': return new PiAdapter();
-    default: throw new TypeError(`unknown runtime id: ${String(id)}`);
+    default: throw new TypeError(`unknown brain id: ${String(id)}`);
   }
 }
 
-/** Behavior accepted by {@link fakeRuntime}. */
-export interface FakeRuntimeBehavior {
+/** Behavior accepted by {@link fakeBrain}. */
+export interface FakeBrainBehavior {
   readonly probe?: Found | ((launch: Launch) => Promise<Found>);
   readonly detect?: DriverDetectResult | ((signal?: AbortSignal) => Promise<DriverDetectResult>);
-  readonly prepare?: (input: RuntimeAdapterPrepareInput) => Promise<RuntimeAdapterPrepareResult>;
-  readonly start?: Runtime['start'];
-  readonly accountStatus?: Runtime['accountStatus'];
-  readonly accountUsage?: Runtime['accountUsage'];
+  readonly prepare?: (input: BrainAdapterPrepareInput) => Promise<BrainAdapterPrepareResult>;
+  readonly start?: Brain['start'];
+  readonly accountStatus?: Brain['accountStatus'];
+  readonly accountUsage?: Brain['accountUsage'];
 }
 
 /**
- * A Rust-aligned {@link Runtime} double using the real adapter's flat
+ * A Rust-aligned {@link Brain} double using the real adapter's flat
  * descriptor so capabilities follow the SDK without spawning a process.
  */
-export function fakeRuntime(id: FakeRuntimeId, behavior: FakeRuntimeBehavior = {}): Runtime {
-  const descriptor = realRuntime(id).descriptor();
+export function fakeBrain(id: FakeBrainId, behavior: FakeBrainBehavior = {}): Brain {
+  const descriptor = realBrain(id).descriptor();
   return Object.freeze({
     descriptor: () => descriptor,
     async probe(launch: Launch): Promise<Found> {
@@ -59,14 +59,14 @@ export function fakeRuntime(id: FakeRuntimeId, behavior: FakeRuntimeBehavior = {
       const detected = typeof behavior.detect === 'function' ? await behavior.detect(launch.signal) : behavior.detect ?? { kind: 'available' as const };
       return foundFromDetectResult(descriptor.id, detected, launch.executable ?? `/usr/bin/${id}`);
     },
-    async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+    async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
       return behavior.prepare === undefined
-        ? { kind: 'reject', reason: `fake ${id} runtime has no prepare behavior`, retryable: false }
+        ? { kind: 'reject', reason: `fake ${id} brain has no prepare behavior`, retryable: false }
         : behavior.prepare(input);
     },
     async start(launch: Launch, signal?: AbortSignal) {
       if (behavior.start === undefined) {
-        throw OpenError.failed(`fake ${id} runtime has no start behavior`);
+        throw OpenError.failed(`fake ${id} brain has no start behavior`);
       }
       return behavior.start(launch, signal);
     },
@@ -76,7 +76,7 @@ export function fakeRuntime(id: FakeRuntimeId, behavior: FakeRuntimeBehavior = {
 }
 
 export { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-export { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
+export { stubBrainDescriptor } from '@byok-sdk/brain/testing';
 export {
   type LoginShellSnapshot,
   setLoginShellSnapshotSource,

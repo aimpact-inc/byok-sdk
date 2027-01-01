@@ -1,5 +1,5 @@
 import { ByokKeysError } from '@byok-sdk/platform';
-import type { ProviderAuthMode } from '@byok-sdk/runtime';
+import type { ProviderAuthMode } from '@byok-sdk/brain';
 
 /** The subset of a profile the header builder reads. */
 export interface ProviderAuthProfile {

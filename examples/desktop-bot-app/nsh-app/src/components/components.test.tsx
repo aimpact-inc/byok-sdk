@@ -111,7 +111,7 @@ describe("app components on the kit", () => {
   test("every Bot surface shows the brand avatar for preset Bots before and after rename and restart, and falls back to initials (#2983)", async () => {
     const FIRST_ROLE_ID = brand.roles[0]!.id;
     const UNMAPPED_ROLE_ID = brand.roles[1]?.id ?? `${FIRST_ROLE_ID}-unmapped`;
-    const MODELS = [{ id: "claude", label: "Claude Code", runtime: "claude", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
+    const MODELS = [{ id: "claude", label: "Claude Code", brain: "claude", mcpToolsets: true, skills: true, keyProfile: false, resources: true }];
     let writerBot: BotView = {
       id: "w",
       name: "Writer",
@@ -242,7 +242,7 @@ describe("app components on the kit", () => {
             return {
               paired: true, deviceId: "dev-1", lifecycle: { phase: "running", connection: "open" },
               activeTaskCount: 0, pendingTerminalCommits: 0,
-              runtimes: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: true }],
+              brains: [{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: true }],
               clockSkew: { status: "unknown", reason: "not-observed" },
               doctor: { generatedAt: "2026-12-01T00:00:00.000Z", worst: "pass", checks: [] },
             };

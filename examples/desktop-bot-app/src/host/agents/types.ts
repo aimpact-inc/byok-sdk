@@ -18,8 +18,8 @@ export interface AgentAccountView {
   readonly signIn: SignInView | null;
 }
 
-export interface AgentRuntimeAccounts {
-  readonly runtime: string;
+export interface AgentBrainAccounts {
+  readonly brain: string;
   /** Whether this AI runs several accounts side by side, so the page offers "add another account". */
   readonly multiple: boolean;
   /** The default sign-in first, then managed accounts in the person's order. */
@@ -35,5 +35,5 @@ export type AgentAccountChange =
 
 /** Every AI the app can sign in to by itself, with its accounts. */
 export interface AgentsView {
-  readonly runtimes: readonly AgentRuntimeAccounts[];
+  readonly brains: readonly AgentBrainAccounts[];
 }

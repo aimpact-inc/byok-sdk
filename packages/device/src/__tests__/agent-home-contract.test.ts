@@ -37,8 +37,8 @@ import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from '@byok-sdk/kernel/internal';
-import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { sealBrainOperationManifest } from '@byok-sdk/brain';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { startPreparedOperation } from '../../../worker/src/__tests__/fixtures/prepared-operation';
 import { npmNodeShim } from '../../../worker/src/__tests__/fixtures/npm-node-shim';
 import { PiAdapter } from '@byok-sdk/worker/pi';
@@ -48,7 +48,7 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
-const RUNTIME_FIXTURES = {
+const BRAIN_FIXTURES = {
   pi: fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url)),
   claude: fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url)),
   codex: fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-codex.mjs', import.meta.url)),
@@ -58,15 +58,15 @@ const roots: string[] = [];
 
 /**
  * Windows cannot spawn a `.mjs` file. Claude and Codex fixtures are reached
- * through an npm-style `.cmd` node shim, as an installed runtime is; Pi runs
+ * through an npm-style `.cmd` node shim, as an installed brain is; Pi runs
  * its fixture as a `package` entry under node.
  */
-async function runtimeCommand(runtime: 'claude' | 'codex'): Promise<string> {
-  if (process.platform !== 'win32') return RUNTIME_FIXTURES[runtime];
+async function brainCommand(brain: 'claude' | 'codex'): Promise<string> {
+  if (process.platform !== 'win32') return BRAIN_FIXTURES[brain];
   const bin = await makeRoot();
-  const entry = `${runtime}-entry.mjs`;
-  await fs.writeFile(path.join(bin, entry), `await import(${JSON.stringify(pathToFileURL(RUNTIME_FIXTURES[runtime]).href)});\n`);
-  const shim = path.join(bin, `${runtime}.cmd`);
+  const entry = `${brain}-entry.mjs`;
+  await fs.writeFile(path.join(bin, entry), `await import(${JSON.stringify(pathToFileURL(BRAIN_FIXTURES[brain]).href)});\n`);
+  const shim = path.join(bin, `${brain}.cmd`);
   await fs.writeFile(shim, npmNodeShim(entry));
   return shim;
 }
@@ -286,7 +286,7 @@ describe('SDK-owned Agent home contract', () => {
     await after.lease.release();
   });
 
-  it('never rekeys an exact-resume execution lease to a different runtime session', async () => {
+  it('never rekeys an exact-resume execution lease to a different brain session', async () => {
     const root = await makeRoot();
     const manager = new AgentHomeManager({ hostStorageRoot: root });
     const resumed = await manager.acquireExecution(ref('one'), {
@@ -294,8 +294,8 @@ describe('SDK-owned Agent home contract', () => {
       sessionRef: 'session-authoritative',
     });
 
-    await expect(resumed.lease.bindSession('session-runtime-mismatch'))
-      .rejects.toThrow(/cannot rebind to a different runtime session/);
+    await expect(resumed.lease.bindSession('session-brain-mismatch'))
+      .rejects.toThrow(/cannot rebind to a different brain session/);
     await expect(manager.acquireExecution(ref('one'), {
       taskId: 'task-duplicate-resume',
       sessionRef: 'session-authoritative',
@@ -652,7 +652,7 @@ describe('SDK-owned Agent home contract', () => {
     }
   });
 
-  it('persists exact AgentRef/profileRevision/session/runtime/cwd and terminal cause in Agent home', async () => {
+  it('persists exact AgentRef/profileRevision/session/brain/cwd and terminal cause in Agent home', async () => {
     const root = await makeRoot();
     const manager = new AgentHomeManager({ hostStorageRoot: root });
     const binding = await manager.prepare(ref('one', 'profile-7'));
@@ -660,16 +660,16 @@ describe('SDK-owned Agent home contract', () => {
     const identity = {
       agentRef: ref('one', 'profile-7'),
       sessionRef: 'session-1',
-      runtimeId: 'pi',
+      brainId: 'pi',
       cwd: binding.resolution.canonicalHome,
     } as const;
     await store.record({ ...identity, taskId: 'task-1', leaseId: binding.lease.leaseId });
     await expect(store.requireMatch(identity)).resolves.toMatchObject(identity);
     await expect(store.requireMatch({ ...identity, agentRef: ref('one', 'profile-8') }))
       .rejects.toBeInstanceOf(AgentSessionHandoffMismatchError);
-    await expect(store.requireMatch({ ...identity, runtimeId: 'codex' }))
+    await expect(store.requireMatch({ ...identity, brainId: 'codex' }))
       .rejects.toBeInstanceOf(AgentSessionHandoffMismatchError);
-    await store.recordTerminal(identity, 'failed', 'runtime stopped');
+    await store.recordTerminal(identity, 'failed', 'brain stopped');
     await binding.lease.release();
 
     const restarted = new AgentSessionHandoffStore();
@@ -677,7 +677,7 @@ describe('SDK-owned Agent home contract', () => {
       ...identity,
       taskId: 'task-1',
       terminalCause: 'failed',
-      terminalReason: 'runtime stopped',
+      terminalReason: 'brain stopped',
     });
     await expect(restarted.history(identity)).resolves.toHaveLength(2);
     const evidenceDir = path.join(identity.cwd, '.byok', 'runtime-sessions');
@@ -693,10 +693,10 @@ describe('SDK-owned Agent home contract', () => {
     const binding = await manager.prepare(agentRef);
     const store = new AgentSessionHandoffStore();
     const cwd = binding.resolution.canonicalHome;
-    const runtimes = ['pi', 'claude', 'codex', 'my-harness', 'harness.v2', 'my_harness', 'Custom Harness/2', 'x'.repeat(80), 'my-task-runner', 'custom-task'];
-    for (const [index, runtimeId] of runtimes.entries()) {
-      await store.record({ agentRef, sessionRef: `session-${index}`, runtimeId, cwd, taskId: `task-${index}`, leaseId: binding.lease.leaseId });
-      await store.recordTaskTerminal({ agentRef, taskId: `failed-${index}`, runtimeId, cwd, leaseId: binding.lease.leaseId, terminalReason: 'start failed' });
+    const brains = ['pi', 'claude', 'codex', 'my-harness', 'harness.v2', 'my_harness', 'Custom Harness/2', 'x'.repeat(80), 'my-task-runner', 'custom-task'];
+    for (const [index, brainId] of brains.entries()) {
+      await store.record({ agentRef, sessionRef: `session-${index}`, brainId, cwd, taskId: `task-${index}`, leaseId: binding.lease.leaseId });
+      await store.recordTaskTerminal({ agentRef, taskId: `failed-${index}`, brainId, cwd, leaseId: binding.lease.leaseId, terminalReason: 'start failed' });
     }
     await binding.lease.release();
     const evidenceDir = path.join(cwd, '.byok', 'runtime-sessions');
@@ -706,10 +706,10 @@ describe('SDK-owned Agent home contract', () => {
     })));
     const ledgers = kinds.filter((entry) => !entry.terminal).map((entry) => entry.name);
     const terminals = kinds.filter((entry) => entry.terminal).map((entry) => entry.name);
-    expect(ledgers).toHaveLength(runtimes.length);
-    expect(terminals).toHaveLength(runtimes.length);
+    expect(ledgers).toHaveLength(brains.length);
+    expect(terminals).toHaveLength(brains.length);
     for (const name of terminals) expect([isAgentSessionLedgerName(name), isAgentTaskTerminalName(name)]).toEqual([false, true]);
-    // A runtime id ending in `-task` is classified as terminal evidence; sweeping must honor both TTLs (#1455).
+    // A brain id ending in `-task` is classified as terminal evidence; sweeping must honor both TTLs (#1455).
     for (const name of ledgers) expect(isAgentSessionLedgerName(name)).toBe(!name.startsWith('custom-task-'));
     expect(ledgers.filter((name) => name.startsWith('custom-task-'))).toHaveLength(1);
   });
@@ -719,7 +719,7 @@ describe('SDK-owned Agent home contract', () => {
     const manager = new AgentHomeManager({ hostStorageRoot: root });
     const binding = await manager.prepare(ref('one', 'profile-7'));
     const store = new AgentSessionHandoffStore();
-    const identity = { agentRef: ref('one', 'profile-7'), sessionRef: 'session-1', runtimeId: 'pi', cwd: binding.resolution.canonicalHome } as const;
+    const identity = { agentRef: ref('one', 'profile-7'), sessionRef: 'session-1', brainId: 'pi', cwd: binding.resolution.canonicalHome } as const;
     await store.record({ ...identity, taskId: 'task-1', leaseId: binding.lease.leaseId });
     await binding.lease.release();
     const missing = /^Agent session handoff session-1 does not exist on this device: it was never recorded here, or retention removed it$/;
@@ -728,13 +728,13 @@ describe('SDK-owned Agent home contract', () => {
     for (const file of await fs.readdir(evidenceDir)) await fs.rm(path.join(evidenceDir, file));
     await expect(store.requireMatch(identity)).rejects.toThrow(missing);
     await expect(store.requireMatch(identity)).rejects.toBeInstanceOf(AgentSessionHandoffMismatchError);
-    await expect(store.readerSessionCwd({ agentRef: identity.agentRef, sessionRef: 'session-1', runtimeId: 'pi', home: identity.cwd })).rejects.toThrow(missing);
+    await expect(store.readerSessionCwd({ agentRef: identity.agentRef, sessionRef: 'session-1', brainId: 'pi', home: identity.cwd })).rejects.toThrow(missing);
   });
 
-  it('seals exact AgentRef, canonical cwd and lease in an immutable runtime manifest', () => {
-    const manifest = sealRuntimeOperationManifest({
+  it('seals exact AgentRef, canonical cwd and lease in an immutable brain manifest', () => {
+    const manifest = sealBrainOperationManifest({
       taskId: 'task-1',
-      runtimeId: 'pi',
+      brainId: 'pi',
       descriptor: {
         id: 'pi',
         selectionModes: ['device-default'],
@@ -755,10 +755,10 @@ describe('SDK-owned Agent home contract', () => {
     expect(Object.isFrozen(manifest.lease)).toBe(true);
   });
 
-  it('passes the sealed canonical Agent home to the runtime adapter and persists terminal evidence', async () => {
+  it('passes the sealed canonical Agent home to the brain adapter and persists terminal evidence', async () => {
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const agentHome = new AgentHomeManager({ hostStorageRoot });
     const handoffs = new AgentSessionHandoffStore();
@@ -786,11 +786,11 @@ describe('SDK-owned Agent home contract', () => {
       productId: 'product-1',
     };
     const runner = new TaskRunner(deps);
-    const agentRef = ref('agent-runtime', 'profile-3');
+    const agentRef = ref('agent-brain', 'profile-3');
     await runner.handleEnvelope(createEnvelope(
       'task.offer',
       { instruction: 'run in the durable Agent home', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef, ...FRESH_OFFER },
-      { taskId: 'task-agent-runtime', seq: 1 },
+      { taskId: 'task-agent-brain', seq: 1 },
     ));
 
     const expectedCwd = path.join(await fs.realpath(hostStorageRoot), 'agents', agentRef.agentId);
@@ -804,7 +804,7 @@ describe('SDK-owned Agent home contract', () => {
     await expect(handoffs.get({
       agentRef,
       sessionRef: adapter.sessions[0]!.sessionRef,
-      runtimeId: 'pi',
+      brainId: 'pi',
       cwd: expectedCwd,
     })).resolves.toMatchObject({ terminalCause: 'complete' });
   });
@@ -812,7 +812,7 @@ describe('SDK-owned Agent home contract', () => {
   it('runs different sessions for the same Agent concurrently as memory-reader Attempts, each in its own run directory under the canonical home', async () => {
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
       adapters: [adapter],
@@ -890,7 +890,7 @@ describe('SDK-owned Agent home contract', () => {
   it('persists claimed Agent adapter-start failure before sending task.fail with exact AgentRef', async () => {
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     adapter.startError = new Error('spawn failed');
     const sent: Envelope[] = [];
     const handoffs = new AgentSessionHandoffStore();
@@ -930,7 +930,7 @@ describe('SDK-owned Agent home contract', () => {
       .resolves.toMatchObject({
       agentRef,
       taskId,
-      runtimeId: 'pi',
+      brainId: 'pi',
       cwd,
       terminalCause: 'failed',
       terminalReason: expect.stringContaining('start'),
@@ -940,10 +940,10 @@ describe('SDK-owned Agent home contract', () => {
     expect(evidence).toMatchObject(await terminalEvidence.mock.results[0]!.value);
   });
 
-  it('persists claimed Agent handoff-write failure before task.fail and includes the runtime sessionRef', async () => {
+  it('persists claimed Agent handoff-write failure before task.fail and includes the brain sessionRef', async () => {
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const handoffs = new AgentSessionHandoffStore();
     vi.spyOn(handoffs, 'record').mockRejectedValueOnce(new Error('disk unavailable'));
@@ -984,7 +984,7 @@ describe('SDK-owned Agent home contract', () => {
       .resolves.toMatchObject({
       agentRef,
       taskId,
-      runtimeId: 'pi',
+      brainId: 'pi',
       cwd,
       sessionRef: adapter.sessions[0]?.sessionRef,
       terminalCause: 'failed',
@@ -998,7 +998,7 @@ describe('SDK-owned Agent home contract', () => {
   it('retains the startup owner after handoff and close failures until explicit cleanup retry', async () => {
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const handoffs = new AgentSessionHandoffStore();
     let closeFails = true;
@@ -1055,7 +1055,7 @@ describe('SDK-owned Agent home contract', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     adapter.startError = new Error('spawn failed permanently');
     const sent: Envelope[] = [];
     const handoffs = new AgentSessionHandoffStore();
@@ -1098,7 +1098,7 @@ describe('SDK-owned Agent home contract', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const handoffs = new AgentSessionHandoffStore();
     const terminalEvidence = vi.spyOn(handoffs, 'recordTerminal').mockRejectedValue(new Error('disk offline'));
@@ -1151,13 +1151,13 @@ describe('SDK-owned Agent home contract', () => {
       agentRef: ref('one', 'profile-1'),
       taskId: 'task-original',
       sessionRef: 'session-original',
-      runtimeId: 'pi',
+      brainId: 'pi',
       cwd: original.resolution.canonicalHome,
       leaseId: original.lease.leaseId,
     });
     await original.lease.release();
 
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
       adapters: [adapter],
@@ -1204,7 +1204,7 @@ describe('SDK-owned Agent home contract', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const hostStorageRoot = await makeRoot();
     const storeDir = await makeRoot();
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const manager = new AgentHomeManager({ hostStorageRoot });
     const agentRef = ref('agent-release-conflict', 'profile-1');
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -1248,17 +1248,17 @@ describe('SDK-owned Agent home contract', () => {
   });
 
   it.each(['pi', 'claude', 'codex'] as const)(
-    'binds the %s Agent home while respecting its runtime process cwd contract',
-    async (runtime) => {
+    'binds the %s Agent home while respecting its brain process cwd contract',
+    async (brain) => {
       const cwd = await makeRoot();
       const observedCwds: Array<string | URL | undefined> = [];
       const piSessionCwds: string[] = [];
-      // Every runtime process starts in the session cwd, as in OAR. Pi binds it
+      // Every brain process starts in the session cwd, as in OAR. Pi binds it
       // as a real path, because its host compares it with `process.cwd()`.
-      const expectedProcessCwd = runtime === 'pi' ? await fs.realpath(cwd) : cwd;
+      const expectedProcessCwd = brain === 'pi' ? await fs.realpath(cwd) : cwd;
       const spawnFn = ((command: string, args: string[], options: Parameters<typeof realSpawn>[2]) => {
         observedCwds.push(options?.cwd);
-        if (runtime === 'pi') {
+        if (brain === 'pi') {
           const configIndex = args.indexOf('--config');
           expect(configIndex).toBeGreaterThanOrEqual(0);
           const config = JSON.parse(readFileSync(args[configIndex + 1]!, 'utf8')) as { cwd: string };
@@ -1266,13 +1266,13 @@ describe('SDK-owned Agent home contract', () => {
         }
         return realSpawn(command, args, options);
       }) as never;
-      const command = runtime === 'pi' ? RUNTIME_FIXTURES.pi : await runtimeCommand(runtime);
-      const adapter = runtime === 'pi'
+      const command = brain === 'pi' ? BRAIN_FIXTURES.pi : await brainCommand(brain);
+      const adapter = brain === 'pi'
         ? new PiAdapter({
             resolveBin: () => ({ command, source: process.platform === 'win32' ? 'package' : 'env' }),
             spawnFn,
           })
-        : runtime === 'claude'
+        : brain === 'claude'
           ? new ClaudeAdapter({ resolveBin: () => ({ command, source: 'path' }), spawnFn })
           : new CodexAdapter({ resolveBin: () => ({ command, source: 'path' }), spawnFn });
       const session = await startPreparedOperation(
@@ -1283,7 +1283,7 @@ describe('SDK-owned Agent home contract', () => {
       await session.close();
       expect(observedCwds.length).toBeGreaterThan(0);
       expect(observedCwds.every((observed) => observed === expectedProcessCwd)).toBe(true);
-      if (runtime === 'pi') {
+      if (brain === 'pi') {
         expect(piSessionCwds).toHaveLength(observedCwds.length);
         expect(piSessionCwds.every((observed) => observed === cwd)).toBe(true);
       }

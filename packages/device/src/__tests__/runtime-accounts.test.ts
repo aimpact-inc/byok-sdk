@@ -1,18 +1,18 @@
-// ADR-066: the device's managed runtime accounts, their sign-ins and per-account quota reads.
+// ADR-066: the device's managed brain accounts, their sign-ins and per-account quota reads.
 import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RuntimeAccounts, claudeKeychainService } from '../accounts/runtime-accounts';
-import { RuntimeAccountStore } from '../accounts/account-store';
+import { BrainAccounts, claudeKeychainService } from '../accounts/runtime-accounts';
+import { BrainAccountStore } from '../accounts/account-store';
 import { readClaudeAccountIdentity, readCodexAccountIdentity, sameAccount } from '../accounts/account-identity';
 import {
   AccountRulesSyncError,
   projectClaudeAccountSettings,
   projectCodexAccountConfig,
-  resolveUserRuntimeConfigDir,
+  resolveUserBrainConfigDir,
   rewriteHookCommand,
   syncAccountUserRules,
 } from '../accounts/account-rules';
@@ -20,7 +20,7 @@ import { formatToml, parseToml, TomlSyntaxError } from '../accounts/toml';
 import { SignInSessions, type SignInProcess } from '../accounts/account-sign-in';
 import { createCodexAgentHome } from '../../../worker/src/adapters/codex/agent-user-context.js';
 import { accountEnvironment } from '../../../worker/src/runtime/runtime-readers.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 
 let root: string;
 beforeEach(async () => { root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-accounts-')); });
@@ -37,7 +37,7 @@ class FakeLogin extends EventEmitter implements SignInProcess {
   exit(code: number): void { this.emit('exit', code); }
 }
 
-function adapter(id: string, accounts: boolean, usage = vi.fn(async (_options?: { configDir?: string }) => ({ kind: 'unsupported' as const }))): RuntimeAdapter {
+function adapter(id: string, accounts: boolean, usage = vi.fn(async (_options?: { configDir?: string }) => ({ kind: 'unsupported' as const }))): BrainAdapter {
   return {
     descriptor: {
       id, selectionModes: ['device-default'], requiresMcpToolsetToolObservation: false, readerResourceFolders: false,
@@ -46,15 +46,15 @@ function adapter(id: string, accounts: boolean, usage = vi.fn(async (_options?: 
     },
     detect: async () => ({ kind: 'unavailable', reason: 'test' }) as never,
     prepare: async () => { throw new Error('unused'); },
-    runtimeEnvironment: async () => ({ env: { PATH: '/bin' }, report: { names: [], removed: [] } }),
+    brainEnvironment: async () => ({ env: { PATH: '/bin' }, report: { names: [], removed: [] } }),
     accountUsage: usage,
-  } as unknown as RuntimeAdapter;
+  } as unknown as BrainAdapter;
 }
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const RUNNING = new Set(['starting', 'waiting', 'verifying']);
 /** Waits until every sign-in ended and its account was recorded (file writes take more than a tick under load). */
-const settled = (accounts: RuntimeAccounts) => vi.waitFor(() => {
+const settled = (accounts: BrainAccounts) => vi.waitFor(() => {
   const open = accounts.view().flatMap(entry => [entry.default.signIn, entry.adding, ...entry.accounts.map(account => account.signIn)])
     .filter(signIn => signIn !== null && RUNNING.has(signIn.phase));
   if (open.length) throw new Error('a sign-in is still running');
@@ -63,28 +63,28 @@ const settled = (accounts: RuntimeAccounts) => vi.waitFor(() => {
 function harness(options: { identity?: (configDir: string | undefined) => { email: string; organization?: string } | undefined; usage?: ReturnType<typeof vi.fn> } = {}) {
   const logins: FakeLogin[] = [];
   const removedKeychain: string[] = [];
-  const accounts = new RuntimeAccounts({
+  const accounts = new BrainAccounts({
     root,
     adapters: [adapter('claude', true, options.usage as never), adapter('agy', false)],
-    executable: runtime => `/bin/${runtime}`,
+    executable: brain => `/bin/${brain}`,
     spawn: (_command, _args, env) => { const login = new FakeLogin(env); logins.push(login); return login; },
     identityReaders: { claude: async configDir => options.identity?.(configDir) },
-    removeKeychainItems: async (_runtime, configDir) => { removedKeychain.push(configDir); },
+    removeKeychainItems: async (_brain, configDir) => { removedKeychain.push(configDir); },
   });
   return { accounts, logins, removedKeychain };
 }
 
-describe('RuntimeAccountStore', () => {
+describe('BrainAccountStore', () => {
   it('persists accounts in order and reloads them', async () => {
-    const store = new RuntimeAccountStore(root);
+    const store = new BrainAccountStore(root);
     await store.load();
     const a = await store.allocate('claude');
     const b = await store.allocate('claude');
-    await store.add({ id: a.id, runtime: 'claude', identity: { email: 'a@example.com' } });
-    await store.add({ id: b.id, runtime: 'claude', identity: { email: 'b@example.com' } });
+    await store.add({ id: a.id, brain: 'claude', identity: { email: 'a@example.com' } });
+    await store.add({ id: b.id, brain: 'claude', identity: { email: 'b@example.com' } });
     await store.update('claude', a.id, { label: '  Work  ', paused: true });
     await store.reorder('claude', [b.id, a.id]);
-    const reread = new RuntimeAccountStore(root);
+    const reread = new BrainAccountStore(root);
     await reread.load();
     expect(reread.list('claude').map(account => [account.id, account.label, account.paused])).toEqual([[b.id, '', false], [a.id, 'Work', true]]);
     expect(reread.configDir('claude', a.id)).toBe(path.join(root, 'claude', a.id, 'home'));
@@ -95,7 +95,7 @@ describe('RuntimeAccountStore', () => {
 
   it('refuses a store file of another version', async () => {
     await fs.writeFile(path.join(root, 'accounts.json'), JSON.stringify({ version: 2, accounts: [] }));
-    await expect(new RuntimeAccountStore(root).load()).rejects.toMatchObject({ code: 'account_store_invalid' });
+    await expect(new BrainAccountStore(root).load()).rejects.toMatchObject({ code: 'account_store_invalid' });
   });
 });
 
@@ -124,12 +124,12 @@ describe('account identity', () => {
   });
 });
 
-describe('RuntimeAccounts sign-in', () => {
+describe('BrainAccounts sign-in', () => {
   it('adds a new account only after its login program succeeded', async () => {
     const { accounts, logins } = harness({ identity: dir => dir === undefined ? { email: 'default@example.com' } : { email: 'second@example.com' } });
     await accounts.load();
     const started = await accounts.signIn('claude', { kind: 'new' });
-    expect(started).toMatchObject({ ok: true, phase: 'starting', runtime: 'claude' });
+    expect(started).toMatchObject({ ok: true, phase: 'starting', brain: 'claude' });
     const login = logins[0]!;
     const configDir = login.env.CLAUDE_CONFIG_DIR!;
     expect(configDir.startsWith(path.join(root, 'claude'))).toBe(true);
@@ -140,7 +140,7 @@ describe('RuntimeAccounts sign-in', () => {
     login.exit(0);
     await settled(accounts);
     const [added] = accounts.list('claude');
-    expect(added).toMatchObject({ runtime: 'claude', identity: { email: 'second@example.com' }, paused: false });
+    expect(added).toMatchObject({ brain: 'claude', identity: { email: 'second@example.com' }, paused: false });
     expect(accounts.configDir('claude', added!.id)).toBe(configDir);
     expect(accounts.view()[0]!.adding).toMatchObject({ phase: 'signedIn', accountId: added!.id });
   });
@@ -178,11 +178,11 @@ describe('RuntimeAccounts sign-in', () => {
     expect(removedKeychain).toEqual([configDir]);
   });
 
-  it("reads the default sign-in's identity where the runtime's own environment keeps it", async () => {
+  it("reads the default sign-in's identity where the brain's own environment keeps it", async () => {
     const reads: (string | undefined)[][] = [];
-    const custom = { ...adapter('claude', true), runtimeEnvironment: async () => ({ env: { PATH: '/bin', HOME: '/home/me', CLAUDE_CONFIG_DIR: '/home/me/claude-work' }, report: { names: [], removed: [] } }) } as unknown as RuntimeAdapter;
+    const custom = { ...adapter('claude', true), brainEnvironment: async () => ({ env: { PATH: '/bin', HOME: '/home/me', CLAUDE_CONFIG_DIR: '/home/me/claude-work' }, report: { names: [], removed: [] } }) } as unknown as BrainAdapter;
     const logins: FakeLogin[] = [];
-    const accounts = new RuntimeAccounts({
+    const accounts = new BrainAccounts({
       root, adapters: [custom], executable: () => '/bin/claude',
       spawn: (_c, _a, env) => { const login = new FakeLogin(env); logins.push(login); return login; },
       identityReaders: { claude: async (dir, home) => { reads.push([dir, home]); return { email: dir === '/home/me/claude-work' ? 'default@example.com' : 'new@example.com' }; } },
@@ -209,7 +209,7 @@ describe('RuntimeAccounts sign-in', () => {
     await vi.waitFor(() => expect(fs.stat(configDir)).rejects.toMatchObject({ code: 'ENOENT' }));
   });
 
-  it('signs the default account in without moving its directory, and refuses accounts on a single-account runtime', async () => {
+  it('signs the default account in without moving its directory, and refuses accounts on a single-account brain', async () => {
     const { accounts, logins } = harness();
     await accounts.load();
     expect(await accounts.signIn('claude', { kind: 'default' })).toMatchObject({ ok: true, accountId: null });
@@ -217,7 +217,7 @@ describe('RuntimeAccounts sign-in', () => {
     expect(await accounts.signIn('agy', { kind: 'new' })).toMatchObject({ ok: false, code: 'unsupported' });
     expect(await accounts.signIn('agy', { kind: 'default' })).toMatchObject({ ok: true });
     expect(await accounts.signIn('claude', { kind: 'account', id: '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b' })).toMatchObject({ ok: false, code: 'account_not_found' });
-    expect(accounts.view().map(entry => [entry.runtime, entry.multiple])).toEqual([['claude', true], ['agy', false]]);
+    expect(accounts.view().map(entry => [entry.brain, entry.multiple])).toEqual([['claude', true], ['agy', false]]);
   });
 
   it('removes an account with its keychain items and reads usage from its directory', async () => {
@@ -240,10 +240,10 @@ describe('RuntimeAccounts sign-in', () => {
 });
 
 describe('sign-in sessions', () => {
-  it('reports only links on the runtime sign-in origins', async () => {
+  it('reports only links on the brain sign-in origins', async () => {
     let login!: FakeLogin;
     const sessions = new SignInSessions({ changed: () => {}, spawn: (_c, _a, env) => (login = new FakeLogin(env)) });
-    const started = sessions.start({ runtime: 'codex', slot: 'codex', executable: '/bin/codex', env: {}, completed: async () => ({ accountId: null }), abandoned: async () => {} });
+    const started = sessions.start({ brain: 'codex', slot: 'codex', executable: '/bin/codex', env: {}, completed: async () => ({ accountId: null }), abandoned: async () => {} });
     expect(started.ok).toBe(true);
     login.print('Visit https://evil.example.com/x then https://auth.openai.com/codex/device and enter ABCD-12345 \n');
     expect(sessions.latest('codex')).toMatchObject({ phase: 'waiting', url: 'https://auth.openai.com/codex/device', userCode: 'ABCD-12345' });
@@ -262,8 +262,8 @@ describe('sign-in sessions (one-button sign-in)', () => {
       spawn: (command, args, env) => { spawned.push({ command, args }); const login = new FakeLogin(env); logins.push(login); return login; },
       ...options,
     });
-    const start = (runtime: string, completed: () => Promise<{ accountId: string | null } | { error: 'no_identity' }> = async () => ({ accountId: null })) =>
-      store.start({ runtime, slot: runtime, accountId: null, executable: `/bin/${runtime}`, env: { PATH: '/bin' }, completed, abandoned: async () => { ended.push(runtime); } });
+    const start = (brain: string, completed: () => Promise<{ accountId: string | null } | { error: 'no_identity' }> = async () => ({ accountId: null })) =>
+      store.start({ brain, slot: brain, accountId: null, executable: `/bin/${brain}`, env: { PATH: '/bin' }, completed, abandoned: async () => { ended.push(brain); } });
     return { store, logins, spawned, ended, start };
   }
 
@@ -323,11 +323,11 @@ describe('sign-in sessions (one-button sign-in)', () => {
     expect(short.store.latest('claude')).toMatchObject({ phase: 'failed', error: 'timeout' });
   });
 
-  it('refuses to start when the runtime environment cannot be read', async () => {
+  it('refuses to start when the brain environment cannot be read', async () => {
     const logins: FakeLogin[] = [];
-    const accounts = new RuntimeAccounts({
+    const accounts = new BrainAccounts({
       root,
-      adapters: [{ ...adapter('claude', true), runtimeEnvironment: async () => { throw new Error('no login shell'); } } as RuntimeAdapter],
+      adapters: [{ ...adapter('claude', true), brainEnvironment: async () => { throw new Error('no login shell'); } } as BrainAdapter],
       executable: () => '/bin/claude',
       spawn: (_c, _a, env) => { const login = new FakeLogin(env); logins.push(login); return login; },
     });
@@ -338,13 +338,13 @@ describe('sign-in sessions (one-button sign-in)', () => {
 });
 
 describe('account environment', () => {
-  it('sets the runtime variable to an absolute directory and refuses others', () => {
-    const asRuntime = (a: RuntimeAdapter) => ({ descriptor: () => ({ id: a.descriptor.id, ...(a.descriptor.accounts === undefined ? {} : { accounts: a.descriptor.accounts }) }) as never });
+  it('sets the brain variable to an absolute directory and refuses others', () => {
+    const asBrain = (a: BrainAdapter) => ({ descriptor: () => ({ id: a.descriptor.id, ...(a.descriptor.accounts === undefined ? {} : { accounts: a.descriptor.accounts }) }) as never });
     const claude = adapter('claude', true);
-    expect(accountEnvironment(asRuntime(claude), { A: '1' }, '/x/home')).toEqual({ A: '1', CLAUDE_CONFIG_DIR: '/x/home' });
-    expect(accountEnvironment(asRuntime(claude), { A: '1' }, undefined)).toEqual({ A: '1' });
-    expect(() => accountEnvironment(asRuntime(claude), {}, 'relative')).toThrow(/absolute/);
-    expect(() => accountEnvironment(asRuntime(adapter('agy', false)), {}, '/x')).toThrow(/several accounts/);
+    expect(accountEnvironment(asBrain(claude), { A: '1' }, '/x/home')).toEqual({ A: '1', CLAUDE_CONFIG_DIR: '/x/home' });
+    expect(accountEnvironment(asBrain(claude), { A: '1' }, undefined)).toEqual({ A: '1' });
+    expect(() => accountEnvironment(asBrain(claude), {}, 'relative')).toThrow(/absolute/);
+    expect(() => accountEnvironment(asBrain(adapter('agy', false)), {}, '/x')).toThrow(/several accounts/);
   });
 
   it('names the Claude keychain item after the directory hash', () => {
@@ -394,12 +394,12 @@ describe('secondary account user rules (#3561)', () => {
     }
   });
 
-  it('resolves the primary config directory from runtime env or home and rejects relative overrides', () => {
-    expect(resolveUserRuntimeConfigDir('claude', { HOME: '/home/u' }, { platform: 'linux' })).toBe('/home/u/.claude');
-    expect(resolveUserRuntimeConfigDir('claude', { HOME: '/home/u', CLAUDE_CONFIG_DIR: '/etc/claude' }, { platform: 'linux' })).toBe('/etc/claude');
-    expect(resolveUserRuntimeConfigDir('codex', { USERPROFILE: 'C:\\Users\\u' }, { platform: 'win32' })).toBe('C:\\Users\\u\\.codex');
-    expect(() => resolveUserRuntimeConfigDir('claude', { CLAUDE_CONFIG_DIR: 'relative' }, { platform: 'linux' })).toThrow(AccountRulesSyncError);
-    expect(() => resolveUserRuntimeConfigDir('codex', { CODEX_HOME: 'relative' }, { platform: 'linux' })).toThrow(AccountRulesSyncError);
+  it('resolves the primary config directory from brain env or home and rejects relative overrides', () => {
+    expect(resolveUserBrainConfigDir('claude', { HOME: '/home/u' }, { platform: 'linux' })).toBe('/home/u/.claude');
+    expect(resolveUserBrainConfigDir('claude', { HOME: '/home/u', CLAUDE_CONFIG_DIR: '/etc/claude' }, { platform: 'linux' })).toBe('/etc/claude');
+    expect(resolveUserBrainConfigDir('codex', { USERPROFILE: 'C:\\Users\\u' }, { platform: 'win32' })).toBe('C:\\Users\\u\\.codex');
+    expect(() => resolveUserBrainConfigDir('claude', { CLAUDE_CONFIG_DIR: 'relative' }, { platform: 'linux' })).toThrow(AccountRulesSyncError);
+    expect(() => resolveUserBrainConfigDir('codex', { CODEX_HOME: 'relative' }, { platform: 'linux' })).toThrow(AccountRulesSyncError);
   });
 
   it('validates projected Claude rule shapes and strips login and model fields', () => {
@@ -462,11 +462,11 @@ describe('secondary account user rules (#3561)', () => {
     await fs.writeFile(path.join(primary, 'hooks.json'), JSON.stringify({ PreToolUse: [] }));
     await fs.writeFile(path.join(primary, 'rules', 'default.rules'), 'prefix_rule(pattern=["rm"], decision="forbidden")\n');
 
-    const store = new RuntimeAccountStore(storeRoot);
+    const store = new BrainAccountStore(storeRoot);
     await store.load();
     const allocated = await store.allocate('codex');
     await fs.writeFile(path.join(allocated.configDir, 'auth.json'), JSON.stringify({ tokens: { access_token: 'secondary-token' } }));
-    await store.add({ id: allocated.id, runtime: 'codex', identity: { email: 'second@example.com' } });
+    await store.add({ id: allocated.id, brain: 'codex', identity: { email: 'second@example.com' } });
 
     await syncAccountUserRules('codex', { CODEX_HOME: primary }, allocated.configDir);
     const ownedHome = await createCodexAgentHome({ CODEX_HOME: allocated.configDir }, scratch, agentHome);

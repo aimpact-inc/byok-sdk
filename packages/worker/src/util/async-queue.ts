@@ -7,7 +7,7 @@
  *
  * M4 hardening: this used to be genuinely back-pressure-free — an unbounded
  * internal `buffered` array, so a producer that outpaces its consumer (a
- * runaway/misbehaving runtime adapter, or simply nobody ever reading
+ * runaway/misbehaving brain adapter, or simply nobody ever reading
  * `session.events`) could grow it without limit. Bounded now: `capacity`
  * (default {@link DEFAULT_ASYNC_QUEUE_CAPACITY}) caps how many items may sit
  * in `buffered` unconsumed. On overflow this fails fast rather than either of

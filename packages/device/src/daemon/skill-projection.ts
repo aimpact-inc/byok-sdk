@@ -9,9 +9,9 @@ import {
   isSkillPackPathSafe,
   parseLocalSkillEntry,
 } from '../local-skill.js';
-import type { ProjectedSkill } from '@byok-sdk/runtime';
+import type { ProjectedSkill } from '@byok-sdk/brain';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
-import { compareCodeUnits } from '@byok-sdk/runtime/internal';
+import { compareCodeUnits } from '@byok-sdk/brain/internal';
 import { sameContent } from '@byok-sdk/platform/internal';
 import type { PinnedSkillFile, ResolvedSkillSnapshot } from './skill-registry.js';
 
@@ -581,7 +581,7 @@ export async function projectResolvedSkills(
       const verifiedFiles = new Map<string, Buffer>();
       for (const pinned of skill.files) {
         const bytes = await readVerifiedPinnedFile(skill, pinned);
-        // The user's own file may declare `allowed-tools`, which a runtime would honor.
+        // The user's own file may declare `allowed-tools`, which a brain would honor.
         verifiedFiles.set(pinned.path, pinned.path === SKILL_PACK_ENTRY_PATH
           ? Buffer.from(parseLocalSkillEntry(new TextDecoder().decode(bytes)).entryText)
           : bytes);

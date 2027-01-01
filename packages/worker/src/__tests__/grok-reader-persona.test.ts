@@ -9,7 +9,7 @@ import { AgentHomeManager } from '../../../device/src/agent-home.js';
 import { AGENT_HOME_DIRECTORY } from '../../../device/src/agent-home.js';
 import { AgentEgressController } from '../../../device/src/daemon/agent-egress-controller.js';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
-import { driverAdapterFromRuntime } from '@byok-sdk/device/internal';
+import { driverAdapterFromBrain } from '@byok-sdk/device/internal';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import {
   AgentSessionHandoffStore,
@@ -41,7 +41,7 @@ async function harness() {
   const storeDir = await temporary('byok-grok-reader-store-');
   const hostStorageRoot = await temporary('byok-grok-reader-home-');
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
-    adapters: [driverAdapterFromRuntime(new GrokAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }) }))!],
+    adapters: [driverAdapterFromBrain(new GrokAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }) }))!],
     agentHome: new AgentHomeManager({ hostStorageRoot }),
     agentSessionHandoffs: new AgentSessionHandoffStore(), deviceId: 'device-grok-reader',
     send: (envelope) => sent.push(envelope),

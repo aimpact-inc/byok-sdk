@@ -13,9 +13,9 @@ const ALL_PHASES = {
   messageHelperPreflightMs: 40,
   resultHelperPreflightMs: 45,
   toolsetProbeMs: 120,
-  runtimeLaunchMs: 9,
+  brainLaunchMs: 9,
 };
-const sealedDecline = readFileSync(new URL('./golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const sealedDecline = readFileSync(new URL('./golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd().split('\n').map((raw) => JSON.parse(raw) as { type: string; payload: Record<string, unknown> })
   .find((line) => line.type === 'task.decline' && (line.payload.sealed as { v?: unknown } | undefined)?.v === 2)!.payload;
 const CLAIM = { deviceId: 'device-1', executor: { id: 'pi' } } as const;

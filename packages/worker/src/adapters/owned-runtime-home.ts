@@ -3,18 +3,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { DirectoryNoSymlinkError } from '@byok-sdk/platform';
 import { ensureDirectoryNoSymlink } from '@byok-sdk/platform/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { AGENT_USER_CONTEXT_WINDOWS_REMEDY } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { AGENT_USER_CONTEXT_WINDOWS_REMEDY } from '@byok-sdk/brain/internal';
 
-/** One runtime's SDK-owned home for an Agent task: which user entries it links and where the Agent's own store lives. */
-export interface OwnedRuntimeHomeSpec {
+/** One brain's SDK-owned home for an Agent task: which user entries it links and where the Agent's own store lives. */
+export interface OwnedBrainHomeSpec {
   /** Prefix of every refusal reason, e.g. `codex Agent user context exclusion refused`. */
   readonly refusalPrefix: string;
   /** The directory created in the scratch directory, e.g. `codex-home`. */
   readonly name: string;
-  /** The user's runtime home as the runtime resolves it; called after the Agent home check. */
+  /** The user's brain home as the brain resolves it; called after the Agent home check. */
   readonly userHome: () => string;
-  /** The user's runtime home in refusal reasons, e.g. `CODEX_HOME`. */
+  /** The user's brain home in refusal reasons, e.g. `CODEX_HOME`. */
   readonly userHomeLabel: string;
   /** User entries linked when present; absent ones are skipped. */
   readonly linked: readonly string[];
@@ -76,15 +76,15 @@ async function linkAgentStoreEntries(input: {
 }
 
 /**
- * Builds a runtime's SDK-owned home in `dir` and returns it. Each entry is a
- * symbolic link, never a copy or a hard link, so a runtime that rewrites a
+ * Builds a brain's SDK-owned home in `dir` and returns it. Each entry is a
+ * symbolic link, never a copy or a hard link, so a brain that rewrites a
  * linked file (a login refresh) reaches the user's file. The Agent can write
  * in its home, so every component down to its store must be a real directory
  * inside it. Every refusal is a non-retryable start failure.
  */
-export async function createOwnedRuntimeHome(spec: OwnedRuntimeHomeSpec, dir: string, platform: NodeJS.Platform = process.platform): Promise<string> {
+export async function createOwnedBrainHome(spec: OwnedBrainHomeSpec, dir: string, platform: NodeJS.Platform = process.platform): Promise<string> {
   const refuse = (reason: string, cause?: unknown) =>
-    new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: `${spec.refusalPrefix}: ${reason}` }, cause === undefined ? undefined : { cause });
+    new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: `${spec.refusalPrefix}: ${reason}` }, cause === undefined ? undefined : { cause });
   const { agentHome } = spec.agentStore;
   if (agentHome === undefined || agentHome === '') throw refuse(`the task has no sealed Agent home for its ${spec.agentStore.label}`);
   let user: string;
@@ -125,7 +125,7 @@ export async function createOwnedRuntimeHome(spec: OwnedRuntimeHomeSpec, dir: st
 let windowsFileLinks: Promise<boolean> | undefined;
 
 /**
- * Whether this process may create the links of an owned runtime home, asked
+ * Whether this process may create the links of an owned brain home, asked
  * at detection so a Host learns it before the offer (#2241). Only win32 can
  * refuse: without Developer Mode, a non-administrator gets `EPERM`. A
  * directory junction would need no privilege, but `auth.json`, `config.toml`
@@ -134,7 +134,7 @@ let windowsFileLinks: Promise<boolean> | undefined;
  * error is not, and rejects. The start-time `EPERM` refusal stays for a
  * privilege change after the probe.
  */
-export function ownedRuntimeHomeLinksAvailable(platform: NodeJS.Platform = process.platform): Promise<boolean> {
+export function ownedBrainHomeLinksAvailable(platform: NodeJS.Platform = process.platform): Promise<boolean> {
   if (platform !== 'win32') return Promise.resolve(true);
   windowsFileLinks ??= probeFileLink().catch((error: unknown) => {
     windowsFileLinks = undefined;

@@ -28,10 +28,10 @@ describe('presence upsert SQL binding contract', () => {
       isolation: { userInstructions: true, userOutputStyle: true, userMemory: false, userSkills: true, userHookContext: false, userMcpServers: false, sessionPersistence: false },
     };
     const executor = { id: 'pi', version: '1.4.0', readerResourceFolders: true, capabilities: matrix };
-    const runtimeUnavailable = [{ id: 'codex', cause: 'version_blocked', retryable: false }];
+    const brainUnavailable = [{ id: 'codex', cause: 'version_blocked', retryable: false }];
     const row = {
       tenant_id: 'sql-presence', device_id: 'device', level: 'online', detail: null, configured_toolsets: null, client_version: null,
-      protocol_versions: null, harnesses: [executor], runtime_unavailable: runtimeUnavailable,
+      protocol_versions: null, harnesses: [executor], runtime_unavailable: brainUnavailable,
       observed_at: clock.now().toISOString(), expires_at: new Date(clock.now().getTime() + 60_000).toISOString(),
     };
     const query = vi.fn().mockResolvedValue({ rows: [row] });
@@ -39,13 +39,13 @@ describe('presence upsert SQL binding contract', () => {
     const hint = await store.publish(tenantId('sql-presence'), {
       deviceId: 'device', level: 'online', ttlMs: 60_000, minimumIntervalMs: 0,
       harnesses: [{ ...executor, capabilities: { ...matrix, isolation: { ...matrix.isolation, extra: true } as typeof matrix.isolation, extra: true } as typeof matrix }],
-      runtimeUnavailable,
+      brainUnavailable,
     });
     const [, values] = query.mock.calls[0]!;
     expect(JSON.parse(values[7])).toEqual([executor]);
-    expect(JSON.parse(values[8])).toEqual(runtimeUnavailable);
+    expect(JSON.parse(values[8])).toEqual(brainUnavailable);
     expect(hint.harnesses).toEqual([executor]);
-    expect(hint.runtimeUnavailable).toEqual(runtimeUnavailable);
+    expect(hint.brainUnavailable).toEqual(brainUnavailable);
     expect(Object.isFrozen(hint.harnesses?.[0]?.capabilities?.isolation)).toBe(true);
   });
 });

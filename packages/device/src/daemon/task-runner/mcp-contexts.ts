@@ -9,9 +9,9 @@ import {
   AGENT_MEMORY_MCP_SERVER_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
   AGENT_RESULT_MCP_SERVER_NAME,
-} from '@byok-sdk/runtime/internal';
-import { type McpServerConfig, type McpToolsetConnection } from '@byok-sdk/runtime';
-import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import { type McpServerConfig, type McpToolsetConnection } from '@byok-sdk/brain';
+import { isMcpHttpServerConfig } from '@byok-sdk/brain/internal';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import { lookupMcpConnection } from '../toolset-registry.js';
@@ -24,7 +24,7 @@ import { freshHostToolsetContextToken, type AgentResultContext } from './support
  * One server's context, in the Execution's SDK directory: private to this user
  * on POSIX by mode, on Windows by the scratch root's inherited ACL. Releasing
  * the scratch at task disposal removes it. A mid-task revocation leaves it,
- * because a runtime that restarts the server must still reach the refusal of
+ * because a brain that restarts the server must still reach the refusal of
  * the revoked token and not a failed server start.
  */
 async function writeMcpContextFile(file: string, context: SdkReservedMcpContext): Promise<string> {

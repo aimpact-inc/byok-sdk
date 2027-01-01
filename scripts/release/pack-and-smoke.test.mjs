@@ -10,8 +10,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import {
-  assertInstalledPiRuntime, parseBunLock, parseNpmPackFilename, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER,
-  PI_DIRECT_CLOSURE, PI_RUNTIME_CLOSURE, readInstalledPiClosure, assertRecordedPiClosureIntegrity,
+  assertInstalledPiBrain, parseBunLock, parseNpmPackFilename, parsePiBrainIdentity, PI_DEPENDENCY_SPECIFIER,
+  PI_DIRECT_CLOSURE, PI_BRAIN_CLOSURE, readInstalledPiClosure, assertRecordedPiClosureIntegrity,
   piCertificateIdentityPattern, readLockedPiClosure,
 } from './pi-runtime-identity.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
@@ -53,24 +53,24 @@ test('installed package graph rejects unexpected, nested, and missing versions',
 
 test('a packed peer is installed from the matching local artifact and external peers must agree', () => {
   const device = { package: '@byok-sdk/device', version: '1.0.0', file: 'device.tgz',
-    runtimeDependencies: { peerDependencies: { external: '^2.0.0' } } };
+    brainDependencies: { peerDependencies: { external: '^2.0.0' } } };
   const bot = { package: '@byok-sdk/bot-collaboration', version: '1.0.0', file: 'bot.tgz',
-    runtimeDependencies: { peerDependencies: { '@byok-sdk/device': '1.0.0', external: '^2.0.0' } } };
+    brainDependencies: { peerDependencies: { '@byok-sdk/device': '1.0.0', external: '^2.0.0' } } };
   assert.deepEqual(smokeInstallDependencies([bot, device]), {
     '@byok-sdk/device': 'file:./artifacts/device.tgz', '@byok-sdk/bot-collaboration': 'file:./artifacts/bot.tgz', external: '^2.0.0',
   });
   assert.throws(() => smokeInstallDependencies([bot]), /missing packed peer/);
   assert.throws(() => smokeInstallDependencies([bot, { ...device, version: '1.1.0' }]), /does not match/);
-  assert.throws(() => smokeInstallDependencies([bot, { ...device, runtimeDependencies: {
+  assert.throws(() => smokeInstallDependencies([bot, { ...device, brainDependencies: {
     peerDependencies: { external: '^3.0.0' },
   } }]), /different peer specs/);
 });
 
 test('a clean example install names only packed versions and accepts only the packed tarballs', () => {
   const packed = { releaseVersion: '1.0.0', packages: [
-    { package: '@byok-sdk/server', file: 'server.tgz', sha512Integrity: 'sha512-server', runtimeDependencies: { dependencies: { '@byok-sdk/core': '1.0.0', hono: '4' } } },
-    { package: '@byok-sdk/core', file: 'core.tgz', sha512Integrity: 'sha512-core', runtimeDependencies: {} },
-    { package: '@byok-sdk/keys', file: 'keys.tgz', sha512Integrity: 'sha512-keys', runtimeDependencies: {} },
+    { package: '@byok-sdk/server', file: 'server.tgz', sha512Integrity: 'sha512-server', brainDependencies: { dependencies: { '@byok-sdk/core': '1.0.0', hono: '4' } } },
+    { package: '@byok-sdk/core', file: 'core.tgz', sha512Integrity: 'sha512-core', brainDependencies: {} },
+    { package: '@byok-sdk/keys', file: 'keys.tgz', sha512Integrity: 'sha512-keys', brainDependencies: {} },
   ] };
   const manifests = {
     'examples/a': { name: '@byok-sdk/example-a', version: '0.0.1', dependencies: { '@byok-sdk/example-b': 'workspace:*', hono: '^4' } },
@@ -121,7 +121,7 @@ test('NodeNext probe accepts real declarations and rejects an any-typed consumer
 });
 
 test('release pack includes all 12 Stage E packages and clean @byok-sdk/cli install smoke', () => {
-  for (const name of ['kernel', 'wire', 'platform', 'runtime', 'store', 'worker', 'device', 'host', 'cli', 'bot-collaboration', 'market-data', 'watch-worker']) {
+  for (const name of ['kernel', 'wire', 'platform', 'brain', 'store', 'worker', 'device', 'host', 'cli', 'bot-collaboration', 'market-data', 'watch-worker']) {
     assert.match(
       releasePackSource,
       new RegExp(`name:\\s*'@byok-sdk/${name}',\\s*directory:\\s*'packages/${name}'`),
@@ -200,7 +200,7 @@ test('release graph rejects dev-only declaration dependencies and off-train pack
       writeFileSync(declaration, contents.replace('@byok-sdk/store', '@byok-sdk/watch-worker'));
     }
     // The purity audit resolves installed dependencies for the device/CLI packages.
-    for (const directory of ['', 'packages/platform', 'packages/runtime', 'packages/worker', 'packages/device', 'packages/cli']) {
+    for (const directory of ['', 'packages/platform', 'packages/brain', 'packages/worker', 'packages/device', 'packages/cli']) {
       const installed = path.join(repoRoot, directory, 'node_modules');
       if (existsSync(installed)) symlinkSync(installed, path.join(root, directory, 'node_modules'), 'junction');
     }
@@ -272,40 +272,40 @@ test('release pack accepts exact prerelease versions while Pi remains a stable p
   );
   assert.match(
     releasePackSource,
-    /parsePiRuntimeIdentity\(/,
-    'Pi must stay pinned through the one shared runtime identity authority',
+    /parsePiBrainIdentity\(/,
+    'Pi must stay pinned through the one shared brain identity authority',
   );
   assert.match(
     releasePackSource,
-    /assertInstalledPiRuntime\(smokeDir, piRuntime, lockedPiClosure, 'release-pack', npmInvocation\)/,
+    /assertInstalledPiBrain\(smokeDir, piBrain, lockedPiClosure, 'release-pack', npmInvocation\)/,
     'the isolated install must be proven to hold exactly the locked official Pi closure',
   );
 });
 
 const PI_INDIRECT = ['@earendil-works/pi-tui', '@earendil-works/pi-telemetry', '@earendil-works/pi-schema', '@earendil-works/pi-codemode', '@earendil-works/pi-mcp'];
-const PI_DIRECT = PI_RUNTIME_CLOSURE.filter((name) => !PI_INDIRECT.includes(name));
+const PI_DIRECT = PI_BRAIN_CLOSURE.filter((name) => !PI_INDIRECT.includes(name));
 assert.deepEqual(PI_DIRECT_CLOSURE, PI_DIRECT);
 const exactClosure = (version) => Object.fromEntries(PI_DIRECT.map((name) => [name, version]));
 
-test('the Pi runtime identity authority admits only an exact official closure', () => {
-  assert.deepEqual(parsePiRuntimeIdentity({ dependencies: exactClosure('1.9.1') }), {
+test('the Pi brain identity authority admits only an exact official closure', () => {
+  assert.deepEqual(parsePiBrainIdentity({ dependencies: exactClosure('1.9.1') }), {
     specifier: PI_DEPENDENCY_SPECIFIER,
     spec: '1.9.1',
     packageName: PI_DEPENDENCY_SPECIFIER,
     version: '1.9.1',
-    closure: PI_RUNTIME_CLOSURE,
+    closure: PI_BRAIN_CLOSURE,
   });
   for (const rejected of ['npm:@byok-sdk/pi-coding-agent@0.86.1001', 'npm:@earendil-works/pi-coding-agent@1.9.1', '^1.9.1', '0.99', 'latest', '']) {
     assert.throws(
-      () => parsePiRuntimeIdentity({ dependencies: { ...exactClosure('1.9.1'), [PI_DEPENDENCY_SPECIFIER]: rejected } }),
+      () => parsePiBrainIdentity({ dependencies: { ...exactClosure('1.9.1'), [PI_DEPENDENCY_SPECIFIER]: rejected } }),
       /must be pinned to one exact official x\.y\.z version/,
       `${rejected} must be rejected`,
     );
   }
-  assert.throws(() => parsePiRuntimeIdentity({ dependencies: {} }), /must be a required dependency/);
+  assert.throws(() => parsePiBrainIdentity({ dependencies: {} }), /must be a required dependency/);
   for (const name of PI_INDIRECT) {
     assert.throws(
-      () => parsePiRuntimeIdentity({ dependencies: { ...exactClosure('1.9.1'), [name]: '1.9.1' } }),
+      () => parsePiBrainIdentity({ dependencies: { ...exactClosure('1.9.1'), [name]: '1.9.1' } }),
       new RegExp(`${name.replace('/', '\\/')} is not a direct worker dependency; it must reach the install only through`),
       `${name} must not be a direct dependency`,
     );
@@ -313,7 +313,7 @@ test('the Pi runtime identity authority admits only an exact official closure', 
   for (const name of PI_DIRECT.slice(1)) {
     for (const drift of [undefined, '^1.9.1', '0.99.1']) {
       assert.throws(
-        () => parsePiRuntimeIdentity({ dependencies: { ...exactClosure('1.9.1'), [name]: drift } }),
+        () => parsePiBrainIdentity({ dependencies: { ...exactClosure('1.9.1'), [name]: drift } }),
         new RegExp(`${name.replace('/', '\\/')} must be a required dependency pinned exactly to 1\\.9\\.1`),
       );
     }
@@ -324,8 +324,8 @@ test('the locked closure is exact, integrity-bearing and fork-free', () => {
   const entry = (name, version, integrity = `sha512-${'A'.repeat(86)}==`) => `    "${name}": ["${name}@${version}", "", {}, "${integrity}"],\n`;
   const lock = (body) => `{\n  "lockfileVersion": 1,\n  "packages": {\n${body}  },\n}\n`;
   const identity = { version: '1.9.1' };
-  const good = PI_RUNTIME_CLOSURE.map((name) => entry(name, '1.9.1')).join('');
-  assert.equal(readLockedPiClosure(lock(good), identity).size, PI_RUNTIME_CLOSURE.length);
+  const good = PI_BRAIN_CLOSURE.map((name) => entry(name, '1.9.1')).join('');
+  assert.equal(readLockedPiClosure(lock(good), identity).size, PI_BRAIN_CLOSURE.length);
   assert.throws(() => readLockedPiClosure(lock(good + entry('pi-subagents/@earendil-works/pi-tui', '0.85.1').replace('"pi-subagents/@earendil-works/pi-tui@0.85.1"', '"@earendil-works/pi-tui@0.85.1"')), identity),
     /resolves to @earendil-works\/pi-tui@0\.85\.1, but the Pi closure is pinned to 1\.9\.1/);
   assert.throws(() => readLockedPiClosure(lock(good + `    "@earendil-works/pi-agent-core": ["@byok-sdk/pi-agent-core@0.86.1001", "", {}, "sha512-${'B'.repeat(86)}=="],\n`), identity),
@@ -341,7 +341,7 @@ test('the repo pins the official Pi closure the release gates verify', () => {
   const workerManifest = JSON.parse(
     readFileSync(fileURLToPath(new URL('../../packages/worker/package.json', import.meta.url)), 'utf8'),
   );
-  const identity = parsePiRuntimeIdentity(workerManifest);
+  const identity = parsePiBrainIdentity(workerManifest);
   assert.equal(identity.packageName, '@earendil-works/pi-coding-agent');
   assert.equal(identity.version, '1.9.1');
   assert.deepEqual(
@@ -356,7 +356,7 @@ test('the repo pins the official Pi closure the release gates verify', () => {
 function piIntegrityFixture() {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const record = JSON.parse(readFileSync(path.join(root, 'packages/worker/src/adapters/pi/official-pi-closure.json'), 'utf8'));
-  const identity = parsePiRuntimeIdentity(JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')));
+  const identity = parsePiBrainIdentity(JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')));
   return { record, identity, locked: readLockedPiClosure(readFileSync(path.join(root, 'bun.lock'), 'utf8'), identity) };
 }
 const checkPiIntegrity = ({ record, locked, identity }) => assertRecordedPiClosureIntegrity(record, locked, identity);
@@ -364,7 +364,7 @@ const rehashPiBundle = entry => { entry.provenanceDigest = createHash('sha256').
 test('recorded Pi integrity matches the complete real lock and provenance subjects', () => {
   assert.doesNotThrow(() => checkPiIntegrity(piIntegrityFixture()));
 });
-for (const name of PI_RUNTIME_CLOSURE) for (const changed of ['record', 'lock', 'both']) {
+for (const name of PI_BRAIN_CLOSURE) for (const changed of ['record', 'lock', 'both']) {
   test(`${name}: rejects ${changed} integrity drift`, () => {
     const f = piIntegrityFixture(), wrong = `sha512-${Buffer.alloc(64, 1).toString('base64')}`;
     if (changed !== 'lock') f.record.packages.find(entry => entry.name === name).tarballIntegrity = wrong;
@@ -479,7 +479,7 @@ function npmInstallFixture(packages) {
 test('the installed closure gates the direct pins and reports newer indirect packages', () => {
   const identity = { packageName: PI_DEPENDENCY_SPECIFIER, version: '1.1.0' };
   const integrityOf = (name) => `sha512-${Buffer.from(name).toString('base64')}`;
-  const locked = new Map(PI_RUNTIME_CLOSURE.map((name) => [name, integrityOf(name)]));
+  const locked = new Map(PI_BRAIN_CLOSURE.map((name) => [name, integrityOf(name)]));
   const direct = PI_DIRECT.map((name) => ({ name, version: '1.1.0', integrity: integrityOf(name) }));
   // A fresh install after upstream published 1.1.0: the caret ranges of the
   // coding agent and pi-ai take the newer indirect packages.
@@ -519,11 +519,11 @@ test('the installed closure gates the direct pins and reports newer indirect pac
 
 test('published manifests carry the same direct Pi pins without relying on workspace overrides', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const identity = parsePiRuntimeIdentity(JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')));
+  const identity = parsePiBrainIdentity(JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')));
   for (const directory of ['worker']) {
     const manifest = JSON.parse(readFileSync(path.join(root, 'packages', directory, 'package.json'), 'utf8'));
     for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
-      if (PI_RUNTIME_CLOSURE.includes(name)) assert.equal(version, identity.version, `${directory}: ${name} must match the installed closure`);
+      if (PI_BRAIN_CLOSURE.includes(name)) assert.equal(version, identity.version, `${directory}: ${name} must match the installed closure`);
     }
   }
 });
@@ -613,7 +613,7 @@ test('parseNpmPackFilename accepts npm 11 array and npm 12 package-keyed object 
   assert.throws(() => parseNpmPackFilename(JSON.stringify({ [pkg]: { name: '@other/pkg', filename } })), /does not match key/);
 });
 
-test('assertInstalledPiRuntime verifies tarballs under both npm 11 and npm 12 pack --json shapes', (t) => {
+test('assertInstalledPiBrain verifies tarballs under both npm 11 and npm 12 pack --json shapes', (t) => {
   const version = '1.1.0';
   const manifestBytes = Buffer.from(JSON.stringify({ name: PI_DEPENDENCY_SPECIFIER, version }));
   const header = Buffer.alloc(512);
@@ -625,7 +625,7 @@ test('assertInstalledPiRuntime verifies tarballs under both npm 11 and npm 12 pa
   ]));
   const piIntegrity = `sha512-${createHash('sha512').update(tarballBytes).digest('base64')}`;
   const integrityOf = (name) => (name === PI_DEPENDENCY_SPECIFIER ? piIntegrity : `sha512-${Buffer.from(name).toString('base64')}`);
-  const locked = new Map(PI_RUNTIME_CLOSURE.map((name) => [name, integrityOf(name)]));
+  const locked = new Map(PI_BRAIN_CLOSURE.map((name) => [name, integrityOf(name)]));
   const root = npmInstallFixture(PI_DIRECT.map((name) => ({ name, version, integrity: integrityOf(name) })));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -646,11 +646,11 @@ test('assertInstalledPiRuntime verifies tarballs under both npm 11 and npm 12 pa
   const identity = { packageName: PI_DEPENDENCY_SPECIFIER, version };
 
   for (const payload of [JSON.stringify([entry]), JSON.stringify({ [PI_DEPENDENCY_SPECIFIER]: entry })]) {
-    const installed = assertInstalledPiRuntime(root, identity, locked, 'fixture', fakeNpm(payload));
+    const installed = assertInstalledPiBrain(root, identity, locked, 'fixture', fakeNpm(payload));
     assert.equal(installed.manifest.name, PI_DEPENDENCY_SPECIFIER);
   }
   assert.throws(
-    () => assertInstalledPiRuntime(root, identity, locked, 'fixture', fakeNpm(JSON.stringify({}))),
+    () => assertInstalledPiBrain(root, identity, locked, 'fixture', fakeNpm(JSON.stringify({}))),
     /returned 0 package entries, expected exactly 1/,
   );
 });
@@ -733,7 +733,7 @@ test('checkRetiredIdentities rejects retired package and product identities whil
     'docs/device-setup.md',
     'docs/host-im-adapter.md',
     'docs/host-local-storage-layout.md',
-    'docs/host-runtime-isolation-matrix.md',
+    'docs/host-brain-isolation-matrix.md',
     'packages/device/src/index.ts',
     'packages/device/node_modules/pkg/index.js',
     'packages/device/dist/index.js',
@@ -756,7 +756,7 @@ test('checkRetiredIdentities rejects retired package and product identities whil
   write('docs/device-setup.md', 'Use @byok/client here\n');
   write('docs/host-im-adapter.md', `Connect ${retiredBrandCap} host\n`);
   write('docs/host-local-storage-layout.md', `${retiredBrandUpper}_ROOT\n`);
-  write('docs/host-runtime-isolation-matrix.md', 'clean\n');
+  write('docs/host-brain-isolation-matrix.md', 'clean\n');
   write('packages/device/src/index.ts', `const brand = "${retiredBrand}";\n`);
 
   const errors = checkRetiredIdentities(root).sort();

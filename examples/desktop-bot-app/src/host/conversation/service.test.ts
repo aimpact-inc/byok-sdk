@@ -10,8 +10,8 @@ import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
 import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { type CardFace, mainThread } from '../bots/contract.ts';
 import { runWithBridgeCallerOrigin } from '../connect/caller-origin.ts';
-import { DEFAULT_GENUI_RUNTIME } from '../genui/config.ts';
-import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
+import { DEFAULT_GENUI_BRAIN } from '../genui/config.ts';
+import { FINANCE_GENUI_BRAIN } from '../genui/finance-assembly.ts';
 import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
 import { writeRenderedWidget } from '../widgets/service.ts';
 import { ConversationService } from './service.ts';
@@ -44,9 +44,9 @@ afterEach(async () => {
 function open(more: Partial<ConstructorParameters<typeof ConversationService>[0]> = {}): void {
   const { host, store, bots: { roster, product, actions } } = stage;
   service = new ConversationService({
-    host, store, roster, product, board: stage.board(), groups: actions.groups, genui: DEFAULT_GENUI_RUNTIME, isWatchHit: () => false, onDraft: () => {}, changed: () => {},
+    host, store, roster, product, board: stage.board(), groups: actions.groups, genui: DEFAULT_GENUI_BRAIN, isWatchHit: () => false, onDraft: () => {}, changed: () => {},
     brand: { roles: [] }, providers: () => [], agentHomes: homes, checkToolsets: () => undefined, newBotDefaults: () => ({ toolsets: [], skills: [] }),
-    models: () => [{ id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
+    models: () => [{ id: 'claude', label: 'Claude Code', brain: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
     hasResources: () => false, archived: async () => {}, deviceName: 'mac', topicNeedsYou: async () => [], ...more,
   });
 }
@@ -92,8 +92,8 @@ describe('a chat', () => {
 
   it('shows how a turn ended that has no answer', async () => {
     const { turnId } = await send('Write');
-    await stage.fail(MAIN, { class: 'process_failed' }, 'the runtime ended');
-    expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { turnId, conclusion: 'failed', reason: 'the runtime ended' } });
+    await stage.fail(MAIN, { class: 'process_failed' }, 'the brain ended');
+    expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { turnId, conclusion: 'failed', reason: 'the brain ended' } });
     const other = await send('Again');
     expect(await service.cancel({ turnId: other.turnId })).toEqual({ turnId: other.turnId, result: 'cancelled' });
     expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { conclusion: 'cancelled' } });
@@ -178,7 +178,7 @@ describe('a thread', () => {
 
   it('goes on with its turn after a clear, and the turn reaches nothing from before it', async () => {
     service.close();
-    open({ genui: FINANCE_GENUI_RUNTIME });
+    open({ genui: FINANCE_GENUI_BRAIN });
     await send('Draw');
     const { attempt, offer: { agentRef } } = await stage.running(MAIN);
     const caller = async () => (await stage.callers.running(attempt, agentRef))!;
@@ -317,7 +317,7 @@ describe('a new Bot', () => {
   });
 
   it('gets only a model that can use its tools, its skills and its folders', async () => {
-    const plain = { id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: false, skills: false, resources: false };
+    const plain = { id: 'claude', label: 'Claude Code', brain: 'claude', keyProfile: false, mcpToolsets: false, skills: false, resources: false };
     service.close();
     open({ models: () => [plain], hasResources: () => true });
     expect(await save({ toolsets: ['docs'], toolsetsRevision: '1' })).toMatchObject({ ok: false, code: 'mcp_toolset_model_unsupported' });

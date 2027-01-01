@@ -11,7 +11,7 @@ import {
 const progressOf = (taskId: string, seq = 1) => createEnvelope('task.progress', { seq, events: [] }, { taskId });
 const artifactOf = (taskId: string) => createEnvelope('task.artifact', { name: 'a', contentType: 'text/plain', inline: 'x' }, { taskId });
 
-const GOLDEN: readonly Envelope[] = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const GOLDEN: readonly Envelope[] = readFileSync(new URL('../../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd().split('\n').map((line) => JSON.parse(line) as Envelope);
 
 const LAST: readonly string[] = ['task.complete', 'task.fail', 'task.cancelled', 'task.decline'];

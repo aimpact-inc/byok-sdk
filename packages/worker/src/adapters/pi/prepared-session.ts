@@ -11,7 +11,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import type { Api, AssistantMessageEventStream, Message, Model, SimpleStreamOptions, TranscriptContext } from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
-import type { InputPreparationModelV1 } from '@byok-sdk/runtime';
+import type { InputPreparationModelV1 } from '@byok-sdk/brain';
 import type { PreparedPiInputV1 } from './input-preparation.js';
 import {
   buildPreparedTranscriptMessages,
@@ -221,14 +221,14 @@ export function createPreparedGate(options: { readonly transport?: typeof fetch;
 
 /** The credential wiring for the one provider a prepared session registers. */
 export interface PreparedProviderCredential {
-  /** A `$ENV` reference the runtime resolves at request time; absent = the runtime's own auth store. */
+  /** A `$ENV` reference the brain resolves at request time; absent = the brain's own auth store. */
   readonly apiKey?: string;
   readonly authHeader?: true;
 }
 
 /**
  * Register the counted model's provider with the gate as its `streamSimple`,
- * and return the model the runtime now resolves for it. Refuses a registered
+ * and return the model the brain now resolves for it. Refuses a registered
  * model that is not the counted one or that declares `promptCache` /
  * `samplingParams`.
  */
@@ -259,7 +259,7 @@ export function registerPreparedProvider(
   });
   const registered = modelRuntime.getModel(model.provider, model.id);
   if (registered === undefined) {
-    throw new PreparedSessionError('prepared_model_drift', 'The prepared model did not register with the runtime.');
+    throw new PreparedSessionError('prepared_model_drift', 'The prepared model did not register with the brain.');
   }
   // Both move request bytes or cache behaviour D was not compiled with.
   if (registered.promptCache !== undefined || registered.samplingParams !== undefined) {
@@ -294,7 +294,7 @@ export interface CreatePreparedSessionOptions {
   readonly tools: readonly PreparedSessionTool[];
   /** Session id of the in-memory session (the adapter reads it back as the session ref). */
   readonly sessionId?: string;
-  /** Called when the extension runtime is bound (`session_start`), i.e. from inside `runRpcMode`'s bind. */
+  /** Called when the extension brain is bound (`session_start`), i.e. from inside `runRpcMode`'s bind. */
   readonly onSessionStart?: () => void;
   /**
    * The task's `auto` gate. The same `tool_call` hook as the ordinary lane asks

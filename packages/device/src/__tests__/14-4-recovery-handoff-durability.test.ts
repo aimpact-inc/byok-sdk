@@ -58,7 +58,7 @@ async function fixture() {
     return handle;
   });
   const input = { agentRef: { agentId: 'handoff-agent', profileRevision: '7' }, taskId: 'task-1',
-    sessionRef: 'runtime-session-1', runtimeId: 'pi', cwd: home, leaseId: 'lease-1' };
+    sessionRef: 'brain-session-1', brainId: 'pi', cwd: home, leaseId: 'lease-1' };
   return { home, directory, input, events, opened, setFault(value: typeof fault) { fault = value; ledgerOpened = false; } };
 }
 
@@ -117,7 +117,7 @@ describe('new 14-4 candidate: durable handoff directory publication', () => {
         const result = await publish();
         assertCompleteBarrier(h.events);
         expect(completions).toHaveLength(1);
-        expect(result).toMatchObject({ agentRef: h.input.agentRef, taskId: h.input.taskId, runtimeId: h.input.runtimeId,
+        expect(result).toMatchObject({ agentRef: h.input.agentRef, taskId: h.input.taskId, brainId: h.input.brainId,
           cwd: h.home, leaseId: h.input.leaseId, sessionRef: h.input.sessionRef });
         if (kind === 'terminal') expect(result).toMatchObject({ terminalCause: 'complete', terminalReason: 'first' });
         if (kind === 'task-terminal') expect(result).toMatchObject({ terminalCause: 'failed', terminalReason: 'startup failed' });

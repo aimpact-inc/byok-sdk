@@ -5,7 +5,7 @@ import { deriveTasksFromRecords, lastLifecycle, tallyTaskStates } from '../diagn
 describe('diagnostics/tasks-view: deriveTasksFromRecords', () => {
   it('replays offered -> claimed -> started -> turn -> completed into a single Complete task', () => {
     const records: DaemonRecord[] = [
-      { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't1', runtime: 'pi' },
+      { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't1', brain: 'pi' },
       { kind: 'claimed', ts: '2026-01-01T00:00:01.000Z', taskId: 't1' },
       { kind: 'started', ts: '2026-01-01T00:00:02.000Z', taskId: 't1' },
       { kind: 'turn', ts: '2026-01-01T00:00:03.000Z', taskId: 't1', turn: 1, closedBy: 'terminal', progressEvents: 1, textBytes: 7, toolUses: 0, toolResults: 0, artifacts: 0, errors: 0 },
@@ -17,7 +17,7 @@ describe('diagnostics/tasks-view: deriveTasksFromRecords', () => {
       {
         taskId: 't1',
         state: 'Complete',
-        runtime: 'pi',
+        brain: 'pi',
         summaryBytes: 4,
         sessionRef: 'sess-1',
         updatedAt: '2026-01-01T00:00:04.000Z',
@@ -25,24 +25,24 @@ describe('diagnostics/tasks-view: deriveTasksFromRecords', () => {
     ]);
   });
 
-  it('preserves the requested runtime and replays the actual claimed runtime separately', () => {
+  it('preserves the requested brain and replays the actual claimed brain separately', () => {
     const records: DaemonRecord[] = [
-      { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't-runtime', runtime: 'claude' },
-      { kind: 'claimed', ts: '2026-01-01T00:00:01.000Z', taskId: 't-runtime', claimedRuntime: 'pi' },
+      { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't-brain', brain: 'claude' },
+      { kind: 'claimed', ts: '2026-01-01T00:00:01.000Z', taskId: 't-brain', claimedBrain: 'pi' },
     ];
 
     expect(deriveTasksFromRecords(records)).toEqual([
       {
-        taskId: 't-runtime',
+        taskId: 't-brain',
         state: 'Claimed',
-        runtime: 'claude',
-        claimedRuntime: 'pi',
+        brain: 'claude',
+        claimedBrain: 'pi',
         updatedAt: '2026-01-01T00:00:01.000Z',
       },
     ]);
   });
 
-  it('keeps a legacy claimed event without runtime free of claimedRuntime', () => {
+  it('keeps a legacy claimed event without brain free of claimedBrain', () => {
     const [task] = deriveTasksFromRecords([
       { kind: 'claimed', ts: '2026-01-01T00:00:01.000Z', taskId: 't-legacy' },
     ]);
@@ -52,7 +52,7 @@ describe('diagnostics/tasks-view: deriveTasksFromRecords', () => {
 
   it('a pre-claim failed event with preClaim:true marks the task Failed + declined:true', () => {
     const records: DaemonRecord[] = [
-      { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't2', runtime: 'claude' },
+      { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't2', brain: 'claude' },
       { kind: 'failed', ts: '2026-01-01T00:00:01.000Z', taskId: 't2', reasonBytes: 18, retryable: false, preClaim: true },
     ];
     const [task] = deriveTasksFromRecords(records);
@@ -104,12 +104,12 @@ describe('diagnostics/tasks-view: deriveTasksFromRecords', () => {
     expect(tasks.find((t) => t.taskId === 'b')?.state).toBe('Offered');
   });
 
-  it('daemon-level records (lifecycle/paired/unpaired/runtimes-detected/artifact) never create a phantom task', () => {
+  it('daemon-level records (lifecycle/paired/unpaired/brains-detected/artifact) never create a phantom task', () => {
     const records: DaemonRecord[] = [
       { kind: 'lifecycle', ts: '2026-01-01T00:00:00.000Z', lifecycle: { phase: 'running', connection: 'open' } },
       { kind: 'paired', ts: '2026-01-01T00:00:01.000Z', deviceId: 'dev-1' },
       { kind: 'unpaired', ts: '2026-01-01T00:00:02.000Z' },
-      { kind: 'runtimes-detected', ts: '2026-01-01T00:00:03.000Z', runtimes: [] },
+      { kind: 'brains-detected', ts: '2026-01-01T00:00:03.000Z', brains: [] },
       { kind: 'environment-resolved', ts: '2026-01-01T00:00:03.500Z', source: 'inherited' },
       { kind: 'artifact', ts: '2026-01-01T00:00:04.000Z', taskId: 'orphan', nameBytes: 1, contentType: 'text/plain' },
     ];

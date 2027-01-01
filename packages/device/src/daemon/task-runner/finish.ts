@@ -6,8 +6,8 @@
 // `release_workspace`). This module installs the IO handlers on `TaskRunnerHost`.
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import type { AgentRef } from '../../agent-home.js';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { isBrainDisposalFailure } from '@byok-sdk/platform/internal';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { terminalIdentity } from '../terminal-identity.js';
 import { quiesceAgentMemory, revokeAgentMemoryContext } from './agent-memory.js';
@@ -405,7 +405,7 @@ function dispatchSemanticPlan(
  * semantic refusal `fail`, plus any required durable marker `beforePersist`).
  * If marker persistence or terminal `persist` rejects transiently, retains the
  * exact plan and arms a bounded retry timer instead of leaking into `pump`'s
- * runtime-boundary catch; `revoke_tools` clears both on commit.
+ * brain-boundary catch; `revoke_tools` clears both on commit.
  */
 export async function commitOrRetrySemanticTerminal(
   ctx: TaskRunnerContext,
@@ -655,7 +655,7 @@ export async function failClaimedAgent(
       ctx.deps.agentSessionHandoffs!.recordTaskTerminal({
         agentRef,
         taskId,
-        runtimeId: context.runtimeId,
+        brainId: context.brainId,
         home: context.binding.resolution.canonicalHome,
         cwd: context.binding.lease.cwd,
         ...(context.binding.lease.homeAccess === 'memory-reader' ? { homeAccess: 'memory-reader' as const } : {}),
@@ -668,7 +668,7 @@ export async function failClaimedAgent(
     reportAgentTerminalEvidenceFailure(ctx, {
       taskId,
       agentRef,
-      runtimeId: context.runtimeId,
+      brainId: context.brainId,
       cwd: context.binding.lease.cwd,
       cause: 'failed',
       reason,
@@ -677,7 +677,7 @@ export async function failClaimedAgent(
   }
   ctx.deps.send(createEnvelope(
     'task.fail',
-    { reason, retryable, failure, ...terminalIdentity(context.runtimeId, agentRef) },
+    { reason, retryable, failure, ...terminalIdentity(context.brainId, agentRef) },
     { taskId },
   ));
   return result.ok;
@@ -729,7 +729,7 @@ async function finishTaskCleanup(ctx: TaskRunnerContext, taskId: string, _envelo
         {
           agentRef,
           sessionRef: handoff.sessionRef,
-          runtimeId: handoff.runtimeId,
+          brainId: handoff.brainId,
           home: handoff.home,
           cwd: handoff.cwd,
           ...(handoff.homeAccess === undefined ? {} : { homeAccess: handoff.homeAccess }),
@@ -745,7 +745,7 @@ async function finishTaskCleanup(ctx: TaskRunnerContext, taskId: string, _envelo
       reportAgentTerminalEvidenceFailure(ctx, {
         taskId,
         agentRef,
-        runtimeId: handoff.runtimeId,
+        brainId: handoff.brainId,
         cwd: handoff.cwd,
         cause,
         reason,
@@ -840,24 +840,24 @@ export async function awaitActiveSessionClose(ctx: TaskRunnerContext, active: Ac
     await attempt;
   } catch (caught) {
     if (active.disposalAttempt === attempt) active.disposalAttempt = undefined;
-    const failure = isRuntimeDisposalFailure(caught)
+    const failure = isBrainDisposalFailure(caught)
       ? caught
-      : new RuntimeDisposalFailure({
+      : new BrainDisposalFailure({
           stage: 'quiescence',
           reason: `${active.adapter.descriptor.id} session.close() returned an untyped disposal failure`,
         }, { cause: caught });
     console.error(
-      `[byok/client] runtime disposal failed for task ${active.taskId}: runtime=${active.adapter.descriptor.id} stage=${failure.stage} reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`,
+      `[byok/client] brain disposal failed for task ${active.taskId}: brain=${active.adapter.descriptor.id} stage=${failure.stage} reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`,
     );
-    ctx.deps.onRuntimeDisposalFailure?.({
+    ctx.deps.onBrainDisposalFailure?.({
       taskId: active.taskId,
-      runtimeId: active.adapter.descriptor.id,
+      brainId: active.adapter.descriptor.id,
       stage: failure.stage,
       reason: failure.message,
     });
     return false;
   }
-  ctx.deps.runtimeOwnership?.runtimeDisposed(active.taskId);
+  ctx.deps.brainOwnership?.brainDisposed(active.taskId);
   return true;
 }
 

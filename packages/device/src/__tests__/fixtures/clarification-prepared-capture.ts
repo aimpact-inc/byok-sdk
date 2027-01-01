@@ -1,4 +1,4 @@
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import { testExecutionScratch } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 // Test-only native capture fixture adapted from pi-prepared-launcher.test.ts.
 // No production authority: receipt remains ready=false/test_fixture. HTTP only loopback.
@@ -12,27 +12,27 @@ import {
   type InputPreparationCompiledPromptSnapshotV1,
   type InputPreparationModelV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationReceiptV1,
   type InputPreparationRequestV1,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { createInputPreparationService, type InputPreparationService } from '../../daemon/input-preparation-service';
-import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import type { DriverSession as Session } from '@byok-sdk/runtime/internal';
-import { type McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
+import { type BrainPreparedLaunchV1, sealBrainOperationManifest } from '@byok-sdk/brain';
+import type { DriverSession as Session } from '@byok-sdk/brain/internal';
+import { type McpToolsetServerObservation } from '@byok-sdk/brain';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/brain/internal';
 import { probeMcpServer } from '../../daemon/mcp-tools-probe';
 import { McpToolsetRegistry } from '../../daemon/toolset-registry';
 import { createPreparedToolSurfaceAssembler } from '../../daemon/prepared-tool-surface';
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '@byok-sdk/worker/internal';
 import { projectPiMcpEnvironment } from '../../../../worker/src/adapters/pi/mcp-environment.js';
 
 const FIXTURE = fileURLToPath(new URL('./mcp-fixture-server.mjs', import.meta.url));
-const RUNTIME_IDENTITY_TOOLSET = 'team';
+const BRAIN_IDENTITY_TOOLSET = 'team';
 
 const dirs: string[] = [];
 const servers: Server[] = [];
@@ -144,7 +144,7 @@ export interface Prepared {
   readonly homeDir: string;
   readonly artifactPath: string;
   readonly requestBody: string;
-  readonly preparation: RuntimePreparedLaunchV1;
+  readonly preparation: BrainPreparedLaunchV1;
   readonly mcpServers: Readonly<Record<string, { command: string; args: string[] }>>;
   readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
   readonly childEnv: Record<string, string>;
@@ -174,22 +174,22 @@ export async function prepareOnThisDevice(endpoint: ProviderEndpoint, input: {
 
   const server = fixtureServer(recordPath);
   const toolsets = new McpToolsetRegistry({
-    [RUNTIME_IDENTITY_TOOLSET]: {
+    [BRAIN_IDENTITY_TOOLSET]: {
       mcpServers: { teamserver: server },
     },
   });
-  const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
-  const runtimeIdentity =
-    `${compiler.runtime.packageName}@${compiler.runtime.packageVersion}`
-    + `+${compiler.runtime.closureDigest}.compiler-${compiler.runtime.compilerVersion}`;
+  const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
+  const brainIdentity =
+    `${compiler.brain.packageName}@${compiler.brain.packageVersion}`
+    + `+${compiler.brain.closureDigest}.compiler-${compiler.brain.compilerVersion}`;
 
   const assembled = await createPreparedToolSurfaceAssembler({
     toolsetRegistry: toolsets,
-    runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }),
+    brainEnv: async () => ({ PATH: process.env.PATH ?? '' }),
   }).assemble({
     agentMemory: 'none',
-    requiredToolsets: [RUNTIME_IDENTITY_TOOLSET],
-    runtimeIdentity,
+    requiredToolsets: [BRAIN_IDENTITY_TOOLSET],
+    brainIdentity,
   });
   if (!assembled.ok) throw new Error(`the device refused to count this preparation: ${assembled.detail}`);
   const surface = assembled.surface;
@@ -200,7 +200,7 @@ export async function prepareOnThisDevice(endpoint: ProviderEndpoint, input: {
     timeoutMs: 10_000,
   });
   const observation = Object.freeze({
-    teamserver: bindMcpToolsetServerObservation(observed, RUNTIME_IDENTITY_TOOLSET),
+    teamserver: bindMcpToolsetServerObservation(observed, BRAIN_IDENTITY_TOOLSET),
   });
 
   // The Host owns the WHOLE system message on official Pi: `customPrompt` is
@@ -225,10 +225,10 @@ export async function prepareOnThisDevice(endpoint: ProviderEndpoint, input: {
     source: { revision: input.sourceRevision,digest: createHash('sha256').update(input.message).digest('hex') },
     selection: { model: snapshot.model,options: { cacheRetention: 'none',maxTokens: 4096 } },
     snapshot: { prompt: snapshot.prompt,messages: [{ role: 'user',content: input.message,timestamp: 1_700_000_000_000 }] },
-    agentMemory: 'none',requiredToolsets: [RUNTIME_IDENTITY_TOOLSET] };
+    agentMemory: 'none',requiredToolsets: [BRAIN_IDENTITY_TOOLSET] };
   const service = createInputPreparationService({ storeDir: input.storeDir,limits,
-    compiler: { runtime: compiler.runtime,async compile(request) { compiled = await compiler.compile(request); return compiled; } },
-    toolSurface: createPreparedToolSurfaceAssembler({ toolsetRegistry: toolsets,runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }) }),
+    compiler: { brain: compiler.brain,async compile(request) { compiled = await compiler.compile(request); return compiled; } },
+    toolSurface: createPreparedToolSurfaceAssembler({ toolsetRegistry: toolsets,brainEnv: async () => ({ PATH: process.env.PATH ?? '' }) }),
     authorityResolver: {
       async resolveScope(claim) { return { authorized: true,grant: { scopeId: 'offline-capture',agentMemory: 'none',...claim } }; },
       async resolveSource({ source }) { return { authorized: true,source }; },
@@ -247,7 +247,7 @@ export async function prepareOnThisDevice(endpoint: ProviderEndpoint, input: {
   // deliberately bypasses cloud/task admission, solely to inspect native bytes.
   // No fake provider authority or ready marker is inserted into its store.
   const binding = { inputIdentity: `${receipt.binding.source.revision}:${receipt.binding.source.digest}`,
-    runtimeIdentity,policyIdentity: limits.revision,profileRevision: scope.profileRevision };
+    brainIdentity,policyIdentity: limits.revision,profileRevision: scope.profileRevision };
   return {
     receipt,service,workspaceDir,
     homeDir,
@@ -282,38 +282,38 @@ export async function prepareOnThisDevice(endpoint: ProviderEndpoint, input: {
 }
 
 /** Direct native boundary probe. It never pins/claims a non-ready receipt. */
-export async function startPrepared(prepared: Prepared, overrides: { taskId: string; preparation?: RuntimePreparedLaunchV1 }): Promise<Session> {
+export async function startPrepared(prepared: Prepared, overrides: { taskId: string; preparation?: BrainPreparedLaunchV1 }): Promise<Session> {
   const adapter = new PiAdapter();
-  const offer: RuntimeTaskInput = {
+  const offer: BrainTaskInput = {
     taskId: overrides.taskId,
     instruction: 'unused on the prepared lane',
     target: { lane: 'auto' },
-  } as unknown as RuntimeTaskInput;
+  } as unknown as BrainTaskInput;
   const result = await adapter.prepare({
     offer,
     descriptor: adapter.driverDescriptor,
-    requiredToolsetIds: [RUNTIME_IDENTITY_TOOLSET],
+    requiredToolsetIds: [BRAIN_IDENTITY_TOOLSET],
     mcpServers: prepared.mcpServers,
     mcpToolsetTools: prepared.observation,
   });
   if (result.kind === 'reject') throw new Error(`the pi adapter refused the prepared operation: ${result.reason}`);
-  const manifest = sealRuntimeOperationManifest({
+  const manifest = sealBrainOperationManifest({
     agentMemory: prepared.preparation.agentMemory,
     taskId: overrides.taskId,
-    runtimeId: 'pi',
+    brainId: 'pi',
     descriptor: adapter.driverDescriptor,
-    requiredToolsetIds: [RUNTIME_IDENTITY_TOOLSET], requiredSkillIds: [],
+    requiredToolsetIds: [BRAIN_IDENTITY_TOOLSET], requiredSkillIds: [],
     workspace: { workspaceDir: prepared.workspaceDir },
     forwardedEnvironmentNames: Object.keys(prepared.childEnv).sort(),
   });
   const scratch = await testExecutionScratch();
-  const runtimeLaunch = await result.operation.resolveRuntimeLaunch!({
+  const brainLaunch = await result.operation.resolveBrainLaunch!({
     kind: 'prepared', cwd: prepared.workspaceDir, env: prepared.childEnv,
     scratch,
   });
   try {
     const session = await result.operation.start({ scratch,
-      runtimeLaunch,
+      brainLaunch,
       kind: 'prepared',
       mcpEnv: projectPiMcpEnvironment(prepared.childEnv),
       manifest,
@@ -325,7 +325,7 @@ export async function startPrepared(prepared: Prepared, overrides: { taskId: str
     sessions.push(session);
     return session;
   } catch (error) {
-    await runtimeLaunch.release();
+    await brainLaunch.release();
     throw error;
   }
 }

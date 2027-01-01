@@ -15,8 +15,8 @@ import {
   type ScopedFileDenial,
   type ScopedFileToolName,
   isScopedFileToolName,
-} from '@byok-sdk/runtime/internal';
-import type { ToolFileAccess } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain/internal';
+import type { ToolFileAccess } from '@byok-sdk/brain';
 import { folderEntries, folderListing } from '@byok-sdk/platform/internal';
 
 export {
@@ -24,7 +24,7 @@ export {
   type ScopedFileDenial,
   type ScopedFileToolName,
   isScopedFileToolName,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 const MAX_READ_BYTES = 1_000_000;
 const MAX_EDIT_BYTES = 10_000_000;

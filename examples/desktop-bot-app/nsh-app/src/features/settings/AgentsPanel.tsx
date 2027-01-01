@@ -1,16 +1,16 @@
 import { t } from "../../i18n.ts";
 import { effect, signal, Text, View } from "nsh";
-import { AGENT_SIGN_IN_ORIGINS, type AgentAccountView, type AgentRuntimeAccounts, type SignInView } from "../../../../src/bridge/domains/agents.ts";
-import type { RuntimeView } from "../../../../src/host/settings/types.ts";
+import { AGENT_SIGN_IN_ORIGINS, type AgentAccountView, type AgentBrainAccounts, type SignInView } from "../../../../src/bridge/domains/agents.ts";
+import type { BrainView } from "../../../../src/host/settings/types.ts";
 import { openAllowedExternalUrl } from "../../links.ts";
 import { agentsView, changeAgentAccount, openSettings, refreshUsage, signInAgent } from "../../store.ts";
 import { AgentUsage, planOf } from "./UsagePlan.tsx";
 import {
-  runtimeDisplayName,
-  runtimeOutcomeText,
-  runtimeStatus,
-  runtimeStatusNeedsAttention,
-  type RuntimeStatusMeta,
+  brainDisplayName,
+  brainOutcomeText,
+  brainStatus,
+  brainStatusNeedsAttention,
+  type BrainStatusMeta,
 } from "./runtimeStatus.ts";
 import { Row, SettingsGroup } from "./SettingsLayout.tsx";
 import { ImportProviders } from "./ImportProviders.tsx";
@@ -19,8 +19,8 @@ import {
 } from "../../ui/index.ts";
 
 export interface AgentsPanelProps {
-  /** The last device read's runtimes; undefined before the first read, so only the API keys row shows. */
-  runtimes: readonly RuntimeView[] | undefined;
+  /** The last device read's brains; undefined before the first read, so only the API keys row shows. */
+  brains: readonly BrainView[] | undefined;
   /** Runs the `checkAuth` read, as the page's own Check again does; also once a sign-in ends. */
   onCheckAgain: () => void;
   checking: boolean;
@@ -29,34 +29,34 @@ export interface AgentsPanelProps {
 
 const ACTIVE: ReadonlySet<SignInView["phase"]> = new Set(["starting", "waiting", "verifying"]);
 
-/** The Host's accounts of `runtime`; undefined without the agents domain. */
-function accountsOf(runtime: string): AgentRuntimeAccounts | undefined {
-  return agentsView()?.runtimes.find((entry) => entry.runtime === runtime);
+/** The Host's accounts of `brain`; undefined without the agents domain. */
+function accountsOf(brain: string): AgentBrainAccounts | undefined {
+  return agentsView()?.brains.find((entry) => entry.brain === brain);
 }
 
-/** The sign-in the Host runs or last ran for `runtime` (account `null`, the AI's own); null without the agents domain. */
-function signInOf(runtime: string): SignInView | null {
-  return accountsOf(runtime)?.accounts[0]?.signIn ?? null;
+/** The sign-in the Host runs or last ran for `brain` (account `null`, the AI's own); null without the agents domain. */
+function signInOf(brain: string): SignInView | null {
+  return accountsOf(brain)?.accounts[0]?.signIn ?? null;
 }
 
 const running = (signIn: SignInView | null | undefined): SignInView | null =>
   signIn !== null && signIn !== undefined && ACTIVE.has(signIn.phase) ? signIn : null;
 
-/** Whether the app can sign in to `runtime` by itself: the Host lists it. */
-function canSignIn(runtime: string): boolean {
-  return agentsView()?.runtimes.some((entry) => entry.runtime === runtime) === true;
+/** Whether the app can sign in to `brain` by itself: the Host lists it. */
+function canSignIn(brain: string): boolean {
+  return agentsView()?.brains.some((entry) => entry.brain === brain) === true;
 }
 
 /** The row's one line: what the person can do with this AI now, in plain words (owner 2026-12-07). */
-function statusLine(runtime: RuntimeView, status: RuntimeStatusMeta, signIn: SignInView | null): string {
-  const agent = runtimeDisplayName(runtime.id);
+function statusLine(brain: BrainView, status: BrainStatusMeta, signIn: SignInView | null): string {
+  const agent = brainDisplayName(brain.id);
   if (signIn !== null && ACTIVE.has(signIn.phase)) {
     return signIn.phase === "verifying" ? t("agents.row.verifying") : t("agents.row.signingIn");
   }
   if (signIn?.phase === "failed") return t(`agents.row.failed.${signIn.error ?? "exited"}`);
-  if (runtime.outcome === "not-found") return t("agents.row.notInstalled");
-  if (runtime.outcome === "timeout") return t("agents.signIn.timedOut");
-  if (runtimeStatusNeedsAttention(status)) {
+  if (brain.outcome === "not-found") return t("agents.row.notInstalled");
+  if (brain.outcome === "timeout") return t("agents.signIn.timedOut");
+  if (brainStatusNeedsAttention(status)) {
     switch (status.key) {
       case "signed-out":
         return t("agents.row.signedOut");
@@ -65,10 +65,10 @@ function statusLine(runtime: RuntimeView, status: RuntimeStatusMeta, signIn: Sig
       case "version-blocked":
         return t("agents.notice.blockedDetail", { agent });
       default:
-        return runtimeOutcomeText(runtime);
+        return brainOutcomeText(brain);
     }
   }
-  if (runtime.authPresent === true) return t("agents.row.ready");
+  if (brain.authPresent === true) return t("agents.row.ready");
   return t("agents.signIn.notChecked", { agent });
 }
 
@@ -78,7 +78,7 @@ function statusLine(runtime: RuntimeView, status: RuntimeStatusMeta, signIn: Sig
  * code the browser shows.
  */
 function SignInPanel(props: { signIn: SignInView; testPrefix: string }) {
-  const id = () => props.signIn.runtime;
+  const id = () => props.signIn.brain;
   const opened = signal<boolean | null>(null);
   const code = signal("");
   const sending = signal(false);
@@ -170,10 +170,10 @@ function SignInPanel(props: { signIn: SignInView; testPrefix: string }) {
   );
 }
 
-function AgentRow(props: { runtime: RuntimeView } & Pick<AgentsPanelProps, "onCheckAgain" | "checking" | "checkDisabled">) {
-  const id = () => props.runtime.id;
-  const agent = () => runtimeDisplayName(id());
-  const status = () => runtimeStatus(props.runtime);
+function AgentRow(props: { brain: BrainView } & Pick<AgentsPanelProps, "onCheckAgain" | "checking" | "checkDisabled">) {
+  const id = () => props.brain.id;
+  const agent = () => brainDisplayName(id());
+  const status = () => brainStatus(props.brain);
   const signIn = () => signInOf(id());
   const active = () => {
     const current = signIn();
@@ -188,7 +188,7 @@ function AgentRow(props: { runtime: RuntimeView } & Pick<AgentsPanelProps, "onCh
       starting.set(false);
     }
   };
-  // A sign-in that ends signed in reads the runtimes again, so the row turns ready by itself.
+  // A sign-in that ends signed in reads the brains again, so the row turns ready by itself.
   let lastPhase: SignInView["phase"] | null = null;
   effect(() => {
     const phase = signIn()?.phase ?? null;
@@ -199,12 +199,12 @@ function AgentRow(props: { runtime: RuntimeView } & Pick<AgentsPanelProps, "onCh
   // switch account and check again sit in its ⋯ menu.
   const action = () => {
     if (active() !== null) return null;
-    if (props.runtime.outcome === "available" && canSignIn(id())) {
-      return props.runtime.authPresent === true ? null : "signIn";
+    if (props.brain.outcome === "available" && canSignIn(id())) {
+      return props.brain.authPresent === true ? null : "signIn";
     }
     return "check";
   };
-  const canSwitch = () => active() === null && props.runtime.outcome === "available" && canSignIn(id()) && props.runtime.authPresent === true;
+  const canSwitch = () => active() === null && props.brain.outcome === "available" && canSignIn(id()) && props.brain.authPresent === true;
   const checkAgain = () => {
     props.onCheckAgain();
     void refreshUsage(id()).catch(() => undefined);
@@ -222,11 +222,11 @@ function AgentRow(props: { runtime: RuntimeView } & Pick<AgentsPanelProps, "onCh
               </If>
             </View>
             <View testID={`settings-agent-${id()}-line`}>
-              <Text class="text-xs text-muted-foreground">{statusLine(props.runtime, status(), signIn())}</Text>
+              <Text class="text-xs text-muted-foreground">{statusLine(props.brain, status(), signIn())}</Text>
             </View>
           </View>
         </View>
-        <AgentUsage runtimeId={id()} />
+        <AgentUsage brainId={id()} />
         <View class="flex-row items-center gap-2">
           <If when={status().key !== "signed-in"}>
             <Badge testID={`settings-agent-${id()}-status`} variant={status().variant} accessibilityLabel={status().label}>
@@ -274,7 +274,7 @@ function AgentRow(props: { runtime: RuntimeView } & Pick<AgentsPanelProps, "onCh
         </View>
       </Row>
       <If when={active()}>{(current) => <SignInPanel signIn={current()} testPrefix={`settings-agent-${id()}`} />}</If>
-      <If when={accountsOf(id())?.multiple === true && props.runtime.outcome === "available" ? accountsOf(id()) : undefined}>
+      <If when={accountsOf(id())?.multiple === true && props.brain.outcome === "available" ? accountsOf(id()) : undefined}>
         {(entry) => <OtherAccounts entry={entry()} />}
       </If>
     </View>
@@ -282,8 +282,8 @@ function AgentRow(props: { runtime: RuntimeView } & Pick<AgentsPanelProps, "onCh
 }
 
 /** An AI's other accounts (#2885): one row each, then "add another account" with its sign-in. */
-function OtherAccounts(props: { entry: AgentRuntimeAccounts }) {
-  const id = () => props.entry.runtime;
+function OtherAccounts(props: { entry: AgentBrainAccounts }) {
+  const id = () => props.entry.brain;
   const others = () => props.entry.accounts.filter((account) => account.accountId !== null);
   const adding = () => running(props.entry.adding);
   const addFailed = () => (props.entry.adding?.phase === "failed" ? props.entry.adding : null);
@@ -299,7 +299,7 @@ function OtherAccounts(props: { entry: AgentRuntimeAccounts }) {
   return (
     <View testID={`settings-agent-${id()}-accounts`} class="pb-3 pl-11 gap-1">
       <Each of={others()} key={(account) => account.accountId!}>
-        {(account) => <AccountRow runtime={id()} account={account()} number={others().indexOf(account()) + 2} />}
+        {(account) => <AccountRow brain={id()} account={account()} number={others().indexOf(account()) + 2} />}
       </Each>
       <If when={adding()} else={
         <View class="flex-row flex-wrap items-center gap-3 pt-1">
@@ -330,9 +330,9 @@ function OtherAccounts(props: { entry: AgentRuntimeAccounts }) {
 }
 
 /** One other account of an AI: its name and email, paused or not, and a menu to sign in again, rename, pause or remove. */
-function AccountRow(props: { runtime: string; account: AgentAccountView; number: number }) {
+function AccountRow(props: { brain: string; account: AgentAccountView; number: number }) {
   const accountId = () => props.account.accountId!;
-  const prefix = () => `settings-agent-${props.runtime}-account-${props.number}`;
+  const prefix = () => `settings-agent-${props.brain}-account-${props.number}`;
   const name = () => props.account.label || t("agents.account.unnamed", { n: String(props.number) });
   const active = () => running(props.account.signIn);
   const editing = signal(false);
@@ -345,7 +345,7 @@ function AccountRow(props: { runtime: string; account: AgentAccountView; number:
     return t("agents.row.ready");
   };
   const saveName = async () => {
-    await changeAgentAccount(props.runtime, accountId(), { label: draft() });
+    await changeAgentAccount(props.brain, accountId(), { label: draft() });
     editing.set(false);
   };
   const remove = async () => {
@@ -357,7 +357,7 @@ function AccountRow(props: { runtime: string; account: AgentAccountView; number:
       ],
       closeOnEscape: true,
     });
-    if (answer.action === "remove") await changeAgentAccount(props.runtime, accountId(), { remove: true });
+    if (answer.action === "remove") await changeAgentAccount(props.brain, accountId(), { remove: true });
   };
   return (
     <View testID={prefix()} class="gap-1">
@@ -399,14 +399,14 @@ function AccountRow(props: { runtime: string; account: AgentAccountView; number:
             trigger={<Button variant="ghost" testID={`${prefix()}-more`} size="icon-sm" accessibilityLabel={t("shell.moreActions")}><Icon name="ellipsis" /></Button>}
           >
             <DropdownMenuItem testID={`${prefix()}-sign-in`} icon="refresh-cw" disabled={active() !== null}
-              onSelect={() => void signInAgent({ start: props.runtime, accountId: accountId() })}>
+              onSelect={() => void signInAgent({ start: props.brain, accountId: accountId() })}>
               {t("agents.account.signInAgain")}
             </DropdownMenuItem>
             <DropdownMenuItem testID={`${prefix()}-rename`} icon="pencil" onSelect={() => { draft.set(props.account.label); editing.set(true); }}>
               {t("agents.account.rename")}
             </DropdownMenuItem>
             <DropdownMenuItem testID={`${prefix()}-pause`} icon={props.account.paused ? "power" : "circle-pause"}
-              onSelect={() => void changeAgentAccount(props.runtime, accountId(), { paused: !props.account.paused })}>
+              onSelect={() => void changeAgentAccount(props.brain, accountId(), { paused: !props.account.paused })}>
               {props.account.paused ? t("agents.account.resume") : t("agents.account.pause")}
             </DropdownMenuItem>
             <DropdownMenuItem testID={`${prefix()}-remove`} icon="trash-2" variant="destructive" onSelect={() => void remove()}>
@@ -432,23 +432,23 @@ function AccountRow(props: { runtime: string; account: AgentAccountView; number:
  * program path and checks stay in Technical details.
  */
 export function AgentsPanel(props: AgentsPanelProps) {
-  const clis = () => (props.runtimes ?? []).filter((runtime) => runtime.id !== "pi");
+  const clis = () => (props.brains ?? []).filter((brain) => brain.id !== "pi");
   return (
     <View testID="settings-agents" class="gap-6">
       <If when={clis().length > 0} else={
-        <If when={props.runtimes !== undefined}>
+        <If when={props.brains !== undefined}>
           <Empty>
             <EmptyHeader>
-              <EmptyTitle>{t("runtime.empty")}</EmptyTitle>
+              <EmptyTitle>{t("brain.empty")}</EmptyTitle>
             </EmptyHeader>
           </Empty>
         </If>
       }>
         <SettingsGroup testID="settings-agents-list">
-          <Each of={clis()} key={(runtime) => runtime.id}>
-            {(runtime) => (
+          <Each of={clis()} key={(brain) => brain.id}>
+            {(brain) => (
               <AgentRow
-                runtime={runtime()}
+                brain={brain()}
                 onCheckAgain={props.onCheckAgain}
                 checking={props.checking}
                 checkDisabled={props.checkDisabled}

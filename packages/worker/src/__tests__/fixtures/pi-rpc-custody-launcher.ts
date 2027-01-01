@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
 import { startPiProvider } from '../../../../cli/src/pi-provider-launcher-core.js';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { modelProviderSecretName } from '@byok-sdk/device';

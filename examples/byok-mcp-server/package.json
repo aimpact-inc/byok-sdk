@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/brain": "workspace:*",
     "@byok-sdk/testkit": "workspace:*",
     "@byok-sdk/worker": "workspace:*",
     "@hono/node-server": "^2.1.3",

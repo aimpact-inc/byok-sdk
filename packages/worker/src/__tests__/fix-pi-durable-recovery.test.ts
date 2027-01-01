@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { startDurablePi } from '../adapters/pi-durable/session';
-import { type MessageDraftDelta, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from './fixtures/stub-adapter';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { type MessageDraftDelta, sealBrainOperationManifest } from '@byok-sdk/brain';
+import { StubBrainAdapter } from './fixtures/stub-adapter';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 interface WorkerPlan {
@@ -49,9 +49,9 @@ async function start(plan: WorkerPlan[], options: { blockConfigWrite?: boolean; 
   const starting = startDurablePi({
     input: { kind: 'instruction', env: {}, scratch, signal: options.signal,
       instruction: 'synthetic instruction', mcpEnv: {},
-      manifest: sealRuntimeOperationManifest({
-        taskId: 'task', cwd: home, workspace: { workspaceDir: home }, runtimeId: 'pi',
-        descriptor: new StubRuntimeAdapter().descriptor, requiredToolsetIds: [], requiredSkillIds: [], forwardedEnvironmentNames: [],
+      manifest: sealBrainOperationManifest({
+        taskId: 'task', cwd: home, workspace: { workspaceDir: home }, brainId: 'pi',
+        descriptor: new StubBrainAdapter().descriptor, requiredToolsetIds: [], requiredSkillIds: [], forwardedEnvironmentNames: [],
         agentRef: { agentId: 'agent', profileRevision: 'revision' },
         lease: { leaseId: 'lease', canonicalHome: home },
         selection: { mode: 'byok-profile', modelId: 'test', providerProfile: { profileRef: 'probe', profileRevision: '1', profileHash: `sha256:${'a'.repeat(64)}`, requiredCapabilities: [] } },
@@ -59,7 +59,7 @@ async function start(plan: WorkerPlan[], options: { blockConfigWrite?: boolean; 
       durableContext: { replicaRoot: path.join(root, 'replica'), tenantId: 'tenant', lifecycle: { ownsLease: () => true,
         record: async (kind: string, count: number) => { journal.push(`${kind}:${count}`); } } },
     },
-    runtimeLaunch: { scratch, kind: 'pi-durable', credentialSource: 'keys-profile', command: process.execPath, fixedArgs: [], cwd: root,
+    brainLaunch: { scratch, kind: 'pi-durable', credentialSource: 'keys-profile', command: process.execPath, fixedArgs: [], cwd: root,
       projectionDir: path.join(root, 'projection'), env: {}, release, sessionCwd: home },
     replicaRoot: path.join(root, 'replica'),
     launcher: { command: 'inert-test-launcher', profileDbPath: path.join(root, 'unused-profiles'), sessionDir: path.join(root, 'unused-sessions') },
@@ -145,7 +145,7 @@ describe.skipIf(process.platform === 'win32')('F16-1 durable completion across w
     await f.collect();
     assertFailed(f);
     // The last worker ended on its own and could not be recovered (#869).
-    expect(f.failure()).toMatchObject({ failure: { class: 'runtime_exited' } });
+    expect(f.failure()).toMatchObject({ failure: { class: 'brain_exited' } });
     expect(f.events.map(event => event.type)).toEqual(['error']);
     expect(f.journal).toEqual(['respawn-intent:1', 'respawn-intent:2']);
     expect(f.children).toHaveLength(3);
@@ -161,34 +161,34 @@ describe.skipIf(process.platform === 'win32')('F16-1 durable completion across w
     expect(f.events.map(event => event.type)).toEqual(['error']);
     expect(f.children).toHaveLength(2);
   });
-  it('fails as runtime_exited when the worker ends on its own while a tool acknowledgement awaits its reply', async () => {
+  it('fails as brain_exited when the worker ends on its own while a tool acknowledgement awaits its reply', async () => {
     const f = await fixture([{ exitOnToolAck: true }]);
     await f.collect();
     assertFailed(f);
-    expect(f.failure()).toMatchObject({ failure: { class: 'runtime_exited' } });
+    expect(f.failure()).toMatchObject({ failure: { class: 'brain_exited' } });
     expect(f.journal).toEqual(['tool-intent:0']);
     expect(f.children).toHaveLength(1);
   });
 
-  it('fails as runtime_exited when a respawned worker ends on its own before its start receipt', async () => {
+  it('fails as brain_exited when a respawned worker ends on its own before its start receipt', async () => {
     const f = await fixture([{ crash: true }, { exitBeforeReceipt: true }]);
     await f.collect();
     assertFailed(f);
-    expect(f.failure()).toMatchObject({ failure: { class: 'runtime_exited' } });
+    expect(f.failure()).toMatchObject({ failure: { class: 'brain_exited' } });
     expect(f.children).toHaveLength(2);
   });
 });
 
 // #869: the lane's start failures are typed, never an adapter contract violation.
 describe.skipIf(process.platform === 'win32')('durable start contract', () => {
-  it('reports a worker that ends on its own before its start receipt as runtime_exited', async () => {
+  it('reports a worker that ends on its own before its start receipt as brain_exited', async () => {
     const started = await start([{ exitBeforeReceipt: true }]);
     expect(started).toHaveProperty('startError');
     const { startError, children, release } = started as { startError: unknown; children: ChildProcess[]; release: () => unknown };
-    expect(startError).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(startError).toBeInstanceOf(BrainExecutionFailure);
     expect(startError).toMatchObject({
       phase: 'start', retry: 'non-retryable',
-      message: 'durable runtime start failed', failure: { class: 'runtime_exited' },
+      message: 'durable brain start failed', failure: { class: 'brain_exited' },
     });
     expect(children).toHaveLength(1);
     expect(release).toHaveBeenCalledOnce();
@@ -199,7 +199,7 @@ describe.skipIf(process.platform === 'win32')('durable start contract', () => {
     const { startError, children, release } = started as { startError: unknown; children: ChildProcess[]; release: () => unknown };
     expect(startError).toMatchObject({
       phase: 'start', retry: 'non-retryable',
-      message: 'durable runtime start failed', failure: { class: 'unknown' },
+      message: 'durable brain start failed', failure: { class: 'unknown' },
     });
     expect(children).toHaveLength(0);
     expect(release).toHaveBeenCalledOnce();
@@ -214,7 +214,7 @@ describe.skipIf(process.platform === 'win32')('durable start contract', () => {
     const { startError, children, release } = await starting as { startError: Error; children: ChildProcess[]; release: () => unknown };
     expect(startError).toMatchObject({
       phase: 'start', retry: 'non-retryable',
-      message: 'durable runtime start failed', failure: { class: 'unknown' },
+      message: 'durable brain start failed', failure: { class: 'unknown' },
     });
     expect((startError.cause as Error).message).toBe('the start was aborted before pi answered');
     expect(release).toHaveBeenCalledOnce();
@@ -227,7 +227,7 @@ describe.skipIf(process.platform === 'win32')('durable start contract', () => {
     const { startError, release } = started as { startError: unknown; release: () => unknown };
     expect(startError).toMatchObject({
       phase: 'start', retry: 'non-retryable',
-      message: 'durable runtime start failed', failure: { class: 'unknown' },
+      message: 'durable brain start failed', failure: { class: 'unknown' },
     });
     expect(release).toHaveBeenCalledOnce();
   });

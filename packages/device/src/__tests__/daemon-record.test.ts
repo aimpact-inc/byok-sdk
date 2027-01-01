@@ -8,7 +8,7 @@ import {
 } from '../daemon/daemon-record';
 import type { DaemonEvent } from '../daemon/observer';
 import { MAX_TRACKED_TASKS } from '../daemon/observer';
-import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
+import { parseBrainObservations } from '@byok-sdk/brain/internal';
 
 const SENTINEL = 'SENTINEL-395';
 
@@ -18,8 +18,8 @@ function progress(taskId: string, event: AgentEvent, ts = 'T'): DaemonEvent {
 
 /** One event of every `DaemonEvent` kind, every free-form field holding the sentinel. */
 const EVERY_KIND: DaemonEvent[] = [
-  { kind: 'offered', ts: 'T', taskId: 't1', runtime: 'pi' },
-  { kind: 'claimed', ts: 'T', taskId: 't1', claimedRuntime: 'pi' },
+  { kind: 'offered', ts: 'T', taskId: 't1', brain: 'pi' },
+  { kind: 'claimed', ts: 'T', taskId: 't1', claimedBrain: 'pi' },
   { kind: 'started', ts: 'T', taskId: 't1' },
   progress('t1', { type: 'progress', text: SENTINEL }),
   progress('t1', { type: 'tool_use', tool: 'bash', input: { command: SENTINEL } }),
@@ -42,7 +42,7 @@ const EVERY_KIND: DaemonEvent[] = [
   { kind: 'tool-reminder', ts: 'T', taskId: 't1', toolName: SENTINEL, toolCallId: 'c2',
     summary: SENTINEL, authorization: { source: 'floor', ruleIds: [] }, reasons: ['sensitive-path'] },
   { kind: 'stale-approval-decision', ts: 'T', taskId: 't1', decision: 'reject', reason: SENTINEL },
-  { kind: 'runtime-disposal-failed', ts: 'T', taskId: 't1', runtimeId: 'pi', stage: 'cleanup', reason: SENTINEL },
+  { kind: 'brain-disposal-failed', ts: 'T', taskId: 't1', brainId: 'pi', stage: 'cleanup', reason: SENTINEL },
   { kind: 'file-scope', ts: 'T', taskId: 't1', decision: 'deny', lane: 'rpc', homeAccess: 'writer',
     scope: { source: 'host', mode: 'workspaces', digest: 'sha256:scope' }, rootId: 'repo', access: 'write',
     code: 'file_scope_denied', reason: 'outside_scope' },
@@ -52,7 +52,7 @@ const EVERY_KIND: DaemonEvent[] = [
   { kind: 'lifecycle', ts: 'T', lifecycle: { phase: 'running', connection: 'open' } },
   { kind: 'paired', ts: 'T', deviceId: 'dev-1' },
   { kind: 'unpaired', ts: 'T' },
-  { kind: 'runtimes-detected', ts: 'T', runtimes: [{ id: 'pi', present: true, outcome: 'available', version: SENTINEL, steer: true, resume: true }] },
+  { kind: 'brains-detected', ts: 'T', brains: [{ id: 'pi', present: true, outcome: 'available', version: SENTINEL, steer: true, resume: true }] },
   { kind: 'shutdown-requested', ts: 'T', reason: SENTINEL },
   { kind: 'shutdown-complete', ts: 'T', reason: SENTINEL, undeliveredOutboxCount: 0 },
   { kind: 'device-assertion', ts: 'T', result: 'issued', lane: 'device', audience: 'aud', jti: 'j1', expiresAt: 'E' },
@@ -90,19 +90,19 @@ describe('daemon-record: createDaemonRecordProjector', () => {
       authorization: { source: 'floor', ruleIds: [] }, reasons: ['sensitive-path'], summaryBytes: Buffer.byteLength(SENTINEL) });
     expect(JSON.stringify(reminder)).not.toContain(SENTINEL);
   });
-  it('strips actual runtime version text and local version verdicts from audit records', () => {
+  it('strips actual brain version text and local version verdicts from audit records', () => {
     const [record] = createDaemonRecordProjector().project({
-      kind: 'runtimes-detected', ts: 'T',
-      runtimes: [{
+      kind: 'brains-detected', ts: 'T',
+      brains: [{
         id: 'codex', present: true, outcome: 'available', version: SENTINEL,
         versionVerdict: { state: 'allow', minimumVersion: '0.175.0' }, steer: true, resume: true,
       }],
     });
-    if (record?.kind !== 'runtimes-detected') throw new Error('expected a runtime record');
-    expect(record.runtimes).toEqual([{ id: 'codex', present: true, outcome: 'available', steer: true, resume: true }]);
+    if (record?.kind !== 'brains-detected') throw new Error('expected a brain record');
+    expect(record.brains).toEqual([{ id: 'codex', present: true, outcome: 'available', steer: true, resume: true }]);
     expect(JSON.stringify(record)).not.toContain('versionVerdict');
     expect(JSON.stringify(record)).not.toContain(SENTINEL);
-    expect(parseRuntimeObservations(record.runtimes, 'audit')).toEqual(record.runtimes);
+    expect(parseBrainObservations(record.brains, 'audit')).toEqual(record.brains);
   });
   it('a turn of 30 deltas and 3 tool calls is ONE turn record with correct counts', () => {
     const projector = createDaemonRecordProjector();
@@ -176,7 +176,7 @@ describe('daemon-record: createDaemonRecordProjector', () => {
       contentType: 'text/plain',
       inlineBytes: Buffer.byteLength(Buffer.from(SENTINEL).toString('base64')),
     });
-    expect(records).toContainEqual({ kind: 'runtimes-detected', ts: 'T', runtimes: [{ id: 'pi', present: true, outcome: 'available', steer: true, resume: true }] });
+    expect(records).toContainEqual({ kind: 'brains-detected', ts: 'T', brains: [{ id: 'pi', present: true, outcome: 'available', steer: true, resume: true }] });
     expect(records).toContainEqual({ kind: 'device-assertion', ts: 'T', result: 'denied', lane: 'task', taskId: 't1', reason: 'audience_denied', audienceBytes: 9 });
   });
 });

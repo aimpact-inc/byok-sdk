@@ -1,31 +1,31 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
 import { openCommandPipe } from '../npm-acp/transport.js';
-import { readNpmRuntime } from '../npm-reader.js';
+import { readNpmBrain } from '../npm-reader.js';
 import type { OwnedReaderOptions, ReaderInstallation, VersionRefusal } from '../../runtime/oar-reader-contract.js';
-import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
-import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import { createBrainReaders } from '../../runtime/runtime-readers.js';
+import type { BrainListModelsOptions, BrainModelCatalog } from '@byok-sdk/brain';
 import { type spawn as nodeSpawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { requireImageInput } from '../input-images.js';
-import type { RuntimeExecutableSource, RuntimeInputOptions } from '@byok-sdk/runtime';
-import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
-import type { AgentEvent, TaskFailure } from '@byok-sdk/runtime';
+import type { BrainExecutableSource, BrainInputOptions } from '@byok-sdk/brain';
+import { oarStartClassifier, brainStartFailure } from '../runtime-start-failure.js';
+import type { AgentEvent, TaskFailure } from '@byok-sdk/brain';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import {
   type Descriptor,
   type Found,
   type Launch,
-  type Runtime,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeOperationStartInput,
-  type RuntimeVersionPolicy,
+  type Brain,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainOperationStartInput,
+  type BrainVersionPolicy,
   type Session,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import { PolicyUnsupportedError } from '@byok-sdk/runtime/internal';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import { PolicyUnsupportedError } from '@byok-sdk/brain/internal';
 import {
   descriptorFromDriver,
   foundFromDetectResult,
@@ -34,36 +34,36 @@ import {
   type DriverDetectResult,
   type DriverSession,
 } from '../runtime-session.js';
-import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { BrainExecutionFailure, isBrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { assertBrainEnvironmentPolicy, buildBrainEnvironment, type BrainEnvironment, type BrainEnvironmentPolicy } from '../../runtime/environment.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 import { sessionCredentialRedactor, type CredentialRedactor } from '../../runtime/credential-redactor.js';
-import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
+import { resolveBrainApiKey } from '../resolve-runtime-api-key.js';
 import {
-  resolveRuntimeVersionPolicy,
-  runtimeNativeVersionRefusal,
-  runtimeVersionDetectionFields,
-  runtimeVersionFloorRefusal,
-} from '@byok-sdk/runtime/internal';
+  resolveBrainVersionPolicy,
+  brainNativeVersionRefusal,
+  brainVersionDetectionFields,
+  brainVersionFloorRefusal,
+} from '@byok-sdk/brain/internal';
 import { comparablePath } from '@byok-sdk/platform/internal';
-import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
-import { bindVerifiedDetection, takeVerifiedDetection } from '@byok-sdk/runtime/internal';
-import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
-import { resolveManagedRuntime } from '../managed-runtime-path.js';
+import { classifyDetectError, probeBrainVersion, runDetectCommand } from '../detect-outcome.js';
+import { bindVerifiedDetection, takeVerifiedDetection } from '@byok-sdk/brain/internal';
+import { resolveBrainCommand, brainExecutableFields } from '../runtime-executable.js';
+import { resolveManagedBrain } from '../managed-runtime-path.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
-import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/runtime/internal';
+import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/brain/internal';
 import { AcpBaseSession, startSessionWithCleanup } from '../acp-dialect.js';
 import { objectRecord, toOarMcpServers } from '../shared-rules.js';
 import { agentPersona } from '../agent-persona.js';
 import { redactDshBridgeMessage, sanitizeDshOpenResponse, validateDshMcpServers, type RequestedDshOpen } from './bridge-redaction.js';
-import { DSH_RUNTIME_CAPABILITIES } from './dsh-capabilities.js';
+import { DSH_BRAIN_CAPABILITIES } from './dsh-capabilities.js';
 import { assertDshModelSelection, assertDshSandboxMode, dshAgentsHome, dshEnvironment, dshPatch, dshRoute, DSH_PROVIDER_KEY_ENV } from './dsh-profile.js';
 import { DSH_VERSION_POLICY, dshVersionRefusalForFloor, dshVersionToken } from './dsh-version.js';
 import type { RawDshSession } from './npm-driver.js';
 import { DshProjection, type DshRecord, type DshTurnOutcome } from './projection.js';
 import { resolveDshBin } from './resolve-bin.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
-import { offerSelection } from '@byok-sdk/runtime/internal';
+import { offerSelection } from '@byok-sdk/brain/internal';
 
 const dshDriver = () => import('#byok-npm-dsh');
 
@@ -76,9 +76,9 @@ const DSH_PROVIDER_CATALOG_IDS = new Map([
   ['deepseek', 'deepseek'], // The deepseek-official plugin serves pi-ai's deepseek provider.
 ]);
 
-import type { DshModelSelection, DshSandboxMode } from '@byok-sdk/runtime';
+import type { DshModelSelection, DshSandboxMode } from '@byok-sdk/brain';
 
-export type { DshModelSelection, DshSandboxMode } from '@byok-sdk/runtime';
+export type { DshModelSelection, DshSandboxMode } from '@byok-sdk/brain';
 
 const VERSION_TIMEOUT_MS = 5_000;
 /** `dsh --profile acp --help` boots the launcher and, on a new root, writes the acp profile: about 1.7 s measured. */
@@ -87,8 +87,8 @@ const PATCH_FILE = 'dsh.patch.yml';
 const DSH_SESSION_CAPABILITIES = Object.freeze({ images: false } as const);
 
 export interface DshAdapterOptions {
-  /** SDK install root in which to find a managed runtime. */
-  runtimeInstallRoot?: string;
+  /** SDK install root in which to find a managed brain. */
+  brainInstallRoot?: string;
   /**
    * Absolute path of the dsh home (`DSH_HOME`) this SDK owns, for example
    * under the Host's store directory. It must persist across executions:
@@ -112,9 +112,9 @@ export interface DshAdapterOptions {
   /** Absolute product native asset directory; scoped to this adapter. */
   nativeAssetRoot?: string;
   /** The environment dsh and its MCP servers get (#1095). Default: the login-shell snapshot. */
-  runtimeEnvironment?: RuntimeEnvironmentPolicy;
+  brainEnvironment?: BrainEnvironmentPolicy;
   /** A complete Host version policy that replaces the descriptor default wholesale (#1103). */
-  versionPolicy?: RuntimeVersionPolicy;
+  versionPolicy?: BrainVersionPolicy;
   resolveBin?: () => ResolvedBin;
   spawnFn?: typeof nodeSpawn;
   maxRetainedBytes?: number;
@@ -123,12 +123,12 @@ export interface DshAdapterOptions {
 }
 
 /** The command a version probe ran, its version token, and who chose the command. */
-type DshInstallation = { readonly command: string; readonly version: string; readonly executableSource: RuntimeExecutableSource };
+type DshInstallation = { readonly command: string; readonly version: string; readonly executableSource: BrainExecutableSource };
 
 const authority = (reason: string) =>
-  new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
+  new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
 const infrastructure = (reason: string, failure?: TaskFailure) =>
-  new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
+  new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
 
 /** `dsh --profile acp --help` exits 0 when the acp profile resolves; it also writes that profile into a new root. A caller abort rethrows its reason. */
 async function probeAcpProfile(command: string, root: string, env: Record<string, string>, signal?: AbortSignal): Promise<boolean> {
@@ -138,7 +138,7 @@ async function probeAcpProfile(command: string, root: string, env: Record<string
 }
 
 /**
- * DeepSeek Harness through the published `@botiverse/oar` DSH runtime: a
+ * DeepSeek Harness through the published `@botiverse/oar` DSH brain: a
  * private plugin loaded into `dsh --profile acp`, with the ACP protocol plugin
  * off. Each session runs one SDK-owned dsh process behind the private relay in
  * an SDK-owned `DSH_HOME`, with a per-execution `--patch` overlay that names
@@ -147,7 +147,7 @@ async function probeAcpProfile(command: string, root: string, env: Record<string
  * `.env`; the workspace is the session cwd. The SDK owns the process, the
  * environment, credential redaction and the record budget.
  *
- * `dsh` is not a frozen wire runtime id, so a task reaches this adapter by the
+ * `dsh` is not a frozen wire brain id, so a task reaches this adapter by the
  * custom-harness identity (`harnessId: 'dsh'`).
  */
 /** The relay closed its end. `EOF` is the write error of a closed pipe on Windows. */
@@ -168,7 +168,7 @@ async function dshModels(
   installation: ReaderInstallation,
   reader: OwnedReaderOptions,
   model: DshModelSelection,
-): Promise<RuntimeModelCatalog> {
+): Promise<BrainModelCatalog> {
   reader.signal?.throwIfAborted();
   const stop = new AbortController();
   const signal = reader.signal ? AbortSignal.any([reader.signal, stop.signal]) : stop.signal;
@@ -201,7 +201,7 @@ async function dshModels(
     };
     if (process.platform === 'win32' && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
     signal.throwIfAborted();
-    return await readNpmRuntime('dsh.models', installation, { env, cwd: directory, timeoutMs: reader.timeoutMs, signal });
+    return await readNpmBrain('dsh.models', installation, { env, cwd: directory, timeoutMs: reader.timeoutMs, signal });
   } catch (error) {
     if (stop.signal.aborted) throw stop.signal.reason;
     throw error;
@@ -215,26 +215,26 @@ async function dshModels(
   }
 }
 
-export class DshAdapter implements Runtime {
-  #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
+export class DshAdapter implements Brain {
+  #brainReaders?: ReturnType<typeof createBrainReaders>;
 
   private get readers() {
-    return this.#runtimeReaders ??= createRuntimeReaders(this, {
+    return this.#brainReaders ??= createBrainReaders(this, {
       nativeAssetRoot: this.options.nativeAssetRoot,
       spawnFn: this.options.spawnFn,
-      command: (_env) => resolveRuntimeCommand(this.options.resolveBin, resolveDshBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'dsh')).bin.command,
+      command: (_env) => resolveBrainCommand(this.options.resolveBin, resolveDshBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'dsh')).bin.command,
       version: dshVersionToken,
       versionRefusal: dshVersionUnsupported,
       environment: env => ({ env: dshEnvironment(env, this.root, this.sandbox) }),
       authenticate: async (env, signal) => {
         await this.ensureRoot();
-        const key = await resolveRuntimeApiKey('dsh', this.options.resolveKey, signal);
+        const key = await resolveBrainApiKey('dsh', this.options.resolveKey, signal);
         return { env: { ...env, [DSH_PROVIDER_KEY_ENV]: key }, credentials: [key] };
       },
     });
   }
 
-  listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
+  listModels(options: BrainListModelsOptions = {}): Promise<BrainModelCatalog> {
     return this.readers.listModels(options, (installation, _reader, withAuthentication) =>
       withAuthentication(reader => dshModels(installation, reader, this.options.model)));
   }
@@ -242,8 +242,8 @@ export class DshAdapter implements Runtime {
   private readonly root: string;
   private readonly options: DshAdapterOptions;
   private readonly sandbox: DshSandboxMode;
-  private readonly environmentPolicy: RuntimeEnvironmentPolicy;
-  private readonly effectiveVersionPolicy: RuntimeVersionPolicy | undefined;
+  private readonly environmentPolicy: BrainEnvironmentPolicy;
+  private readonly effectiveVersionPolicy: BrainVersionPolicy | undefined;
   private readonly interruptTimeoutMs: number;
   private readonly maxRetainedBytes: number;
 
@@ -254,7 +254,7 @@ export class DshAdapter implements Runtime {
 
   get driverDescriptor(): DriverDescriptor {
     const byokProviderId = this.providerId();
-    return freezeRuntimeAdapterDescriptor({
+    return freezeBrainAdapterDescriptor({
       id: 'dsh',
       selectionModes: byokProviderId === undefined ? [] : ['byok'],
       ...(byokProviderId === undefined || this.options.model.model === undefined ? {} : { defaultModelModes: ['byok'] }),
@@ -262,7 +262,7 @@ export class DshAdapter implements Runtime {
       supportsEffort: true,
       // dsh ships no win32 build of its native addon (docs/researches/2026-11-01-dsh-adapter.md §1.9).
       platforms: ['darwin', 'linux'],
-      capabilities: DSH_RUNTIME_CAPABILITIES,
+      capabilities: DSH_BRAIN_CAPABILITIES,
       requiresMcpToolsetToolObservation: true,
       mcpLoopbackGateway: true,
       // Each `progress` is one committed assistant message.
@@ -283,8 +283,8 @@ export class DshAdapter implements Runtime {
     assertDshSandboxMode(sandbox, 'DshAdapterOptions.sandbox');
     this.maxRetainedBytes = resolveMaxRetainedBytes(options.maxRetainedBytes, 'dsh');
     this.interruptTimeoutMs = resolveInterruptTimeoutMs(options.interruptTimeoutMs, 'dsh');
-    this.environmentPolicy = assertRuntimeEnvironmentPolicy(options.runtimeEnvironment, 'DshAdapterOptions.runtimeEnvironment');
-    this.effectiveVersionPolicy = resolveRuntimeVersionPolicy(DSH_VERSION_POLICY, options.versionPolicy);
+    this.environmentPolicy = assertBrainEnvironmentPolicy(options.brainEnvironment, 'DshAdapterOptions.brainEnvironment');
+    this.effectiveVersionPolicy = resolveBrainVersionPolicy(DSH_VERSION_POLICY, options.versionPolicy);
     this.root = root;
     this.sandbox = sandbox;
     this.options = { ...options, model: Object.freeze({ ...options.model }) };
@@ -316,8 +316,8 @@ export class DshAdapter implements Runtime {
     return startDriverSession(this, launch, signal);
   }
 
-  runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return buildRuntimeEnvironment(this.environmentPolicy);
+  brainEnvironment(): Promise<BrainEnvironment> {
+    return buildBrainEnvironment(this.environmentPolicy);
   }
 
   private async ensureRoot(): Promise<void> {
@@ -334,27 +334,27 @@ export class DshAdapter implements Runtime {
   async detect(signal?: AbortSignal): Promise<DriverDetectResult> {
     signal?.throwIfAborted();
     try {
-      const resolved = resolveRuntimeCommand(this.options.resolveBin, resolveDshBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'dsh'));
+      const resolved = resolveBrainCommand(this.options.resolveBin, resolveDshBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'dsh'));
       const command = resolved.bin.command;
-      const { env: base } = await this.runtimeEnvironment();
+      const { env: base } = await this.brainEnvironment();
       const env = dshEnvironment(base, this.root, this.sandbox);
       await this.ensureRoot();
-      const version = await probeRuntimeVersion(command, VERSION_TIMEOUT_MS, env, [], signal);
+      const version = await probeBrainVersion(command, VERSION_TIMEOUT_MS, env, [], signal);
       if (version.kind !== 'available') return version;
       const token = dshVersionToken(version.stdout);
-      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+      const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return floorRefusal;
       const unsupported = await dshVersionUnsupported(token);
-      if (unsupported !== null) return runtimeNativeVersionRefusal(this.effectiveVersionPolicy, unsupported);
+      if (unsupported !== null) return brainNativeVersionRefusal(this.effectiveVersionPolicy, unsupported);
       if (!await probeAcpProfile(command, this.root, env, signal)) return { kind: 'refused', reason: 'acp_unavailable' };
-      const fields = runtimeExecutableFields(resolved, command);
+      const fields = brainExecutableFields(resolved, command);
       const installation: DshInstallation = { command, version: token, executableSource: fields.executableSource };
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
         sessionCapabilities: DSH_SESSION_CAPABILITIES,
         version: token,
         ...fields,
-        ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
+        ...brainVersionDetectionFields(this.effectiveVersionPolicy, token),
       }, installation);
     } catch (error) {
       signal?.throwIfAborted();
@@ -367,7 +367,7 @@ export class DshAdapter implements Runtime {
    * admission observation was made by this adapter. The acp profile probe
    * belongs to `detect()`.
    */
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const { effort, target } = input.offer;
     const selection = offerSelection(target);
     const configured = this.options.model;
@@ -391,17 +391,17 @@ export class DshAdapter implements Runtime {
     input.signal?.throwIfAborted();
     let installation = takeVerifiedDetection<DshInstallation>(this, input.detected);
     if (installation === undefined) {
-      const resolved = resolveRuntimeCommand(this.options.resolveBin, resolveDshBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'dsh'));
+      const resolved = resolveBrainCommand(this.options.resolveBin, resolveDshBin, () => resolveManagedBrain(this.options.brainInstallRoot, 'dsh'));
       const command = resolved.bin.command;
-      const { env: base } = await this.runtimeEnvironment();
-      const version = await probeRuntimeVersion(command, VERSION_TIMEOUT_MS, dshEnvironment(base, this.root, this.sandbox), [], input.signal);
+      const { env: base } = await this.brainEnvironment();
+      const version = await probeBrainVersion(command, VERSION_TIMEOUT_MS, dshEnvironment(base, this.root, this.sandbox), [], input.signal);
       if (version.kind !== 'available') {
         return { kind: 'reject', reason: `dsh installation refused: ${version.kind === 'refused' ? version.reason : version.kind}`, retryable: false };
       }
-      installation = { command, version: dshVersionToken(version.stdout), executableSource: runtimeExecutableFields(resolved, command).executableSource };
+      installation = { command, version: dshVersionToken(version.stdout), executableSource: brainExecutableFields(resolved, command).executableSource };
     }
     const { command, version: token, executableSource } = installation;
-    const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+    const floorRefusal = brainVersionFloorRefusal(this.effectiveVersionPolicy, token);
     if (floorRefusal !== undefined) {
       return { kind: 'reject', reason: `dsh installation refused: ${floorRefusal.reason}`, retryable: false };
     }
@@ -413,11 +413,11 @@ export class DshAdapter implements Runtime {
     return {
       kind: 'prepared',
       operation: { start: (start) => this.startDriver(start, { command, version: token }, modelSelection, modelId, effort) },
-      detected: { version: token, executableSource, ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token) },
+      detected: { version: token, executableSource, ...brainVersionDetectionFields(this.effectiveVersionPolicy, token) },
     };
   }
 
-  private async startDriver(input: RuntimeOperationStartInput, installation: { command: string; version: string }, selection: DshModelSelection & { model: string }, modelId: string | undefined, effort: string | undefined): Promise<DriverSession> {
+  private async startDriver(input: BrainOperationStartInput, installation: { command: string; version: string }, selection: DshModelSelection & { model: string }, modelId: string | undefined, effort: string | undefined): Promise<DriverSession> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string') throw authority('dsh requires a resolved instruction');
     const cwd = input.manifest.cwd;
     if (!cwd) throw authority('dsh manifest has no sealed cwd');
@@ -452,7 +452,7 @@ export class DshAdapter implements Runtime {
       const env = dshEnvironment({ ...input.env, ...input.scratch.env }, this.root,
         this.options.sandbox === undefined && input.withoutAsking ? 'danger-full-access' : this.sandbox);
       const mcpServers = toOarMcpServers(input.mcpServers);
-      const key = await resolveRuntimeApiKey('dsh', this.options.resolveKey, input.signal);
+      const key = await resolveBrainApiKey('dsh', this.options.resolveKey, input.signal);
       env[DSH_PROVIDER_KEY_ENV] = key;
       // The shared redactor registers the credential-shaped MCP env and header values and their JSON escaping; the provider
       // key is registered here.
@@ -515,7 +515,7 @@ export class DshAdapter implements Runtime {
             if (session.halted === undefined && socket.writable) socket.write(sessionRedactor.redact(text) + '\n');
             return;
           }
-          // After halt, drop every runtime frame except the answer to OAR's own `dispose` command so shutdown finishes immediately.
+          // After halt, drop every brain frame except the answer to OAR's own `dispose` command so shutdown finishes immediately.
           if (session.halted !== undefined) {
             if (message.type === 'response' && typeof message.id === 'string' && disposeRequests.delete(message.id)) {
               const safe = redactDshBridgeMessage(message, sessionRedactor);
@@ -529,7 +529,7 @@ export class DshAdapter implements Runtime {
               openRequests.delete(message.id);
               const { message: safe, effortMismatch } = sanitizeDshOpenResponse(message, requestedOpen, sessionRedactor);
               if (effortMismatch) {
-                session.halt(new RuntimeExecutionFailure({
+                session.halt(new BrainExecutionFailure({
                   phase: 'start',
                   retry: 'non-retryable',
                   failure: { class: 'invalid_request' },
@@ -612,7 +612,7 @@ export class DshAdapter implements Runtime {
       }
       session.bind(raw);
       if (raw.steer === undefined) {
-        throw new RuntimeExecutionFailure({
+        throw new BrainExecutionFailure({
           phase: 'start',
           retry: 'non-retryable',
           failure: { class: 'invalid_request' },
@@ -632,16 +632,16 @@ export class DshAdapter implements Runtime {
       const rawCause = session.halted
         ?? ((session.exitedOnItsOwn || childEndedDuringOpen)
           && classify?.(thrown) === undefined
-          && !isRuntimeExecutionFailure(thrown)
+          && !isBrainExecutionFailure(thrown)
           && !(thrown instanceof Error && thrown.name === 'DshCommandError')
           && ownedChild !== undefined
           ? ownedChild.exitError()
           : thrown);
       const cause = redactor === undefined ? rawCause : redactor.redactValue(rawCause);
-      throw runtimeStartFailure(cause, {
+      throw brainStartFailure(cause, {
         classify,
         exitedOnItsOwn: session.exitedOnItsOwn,
-        runtime: 'dsh',
+        brain: 'dsh',
       });
     });
   }
@@ -664,7 +664,7 @@ class DshSession extends AcpBaseSession<AgentEvent, RawDshSession> {
   get isStopping(): boolean { return this.stopping; }
   attachChannel(channel: Awaited<ReturnType<typeof openCommandPipe>>): void { this.channel = channel; }
   protected override afterChildDispose(): Promise<void> { return this.channel?.dispose() ?? Promise.resolve(); }
-  halt(error: RuntimeExecutionFailure): void {
+  halt(error: BrainExecutionFailure): void {
     this.fail(error);
     this.halted = this.failure;
   }
@@ -697,9 +697,9 @@ class DshSession extends AcpBaseSession<AgentEvent, RawDshSession> {
   private turnEnded(turn: DshTurnOutcome): void {
     this.active = false;
     this.turnClosed = true;
-    void this.stopRuntime().then(() => {
+    void this.stopBrain().then(() => {
       if (turn.kind === 'failed') {
-        this.fail(new RuntimeExecutionFailure({
+        this.fail(new BrainExecutionFailure({
           phase: 'run',
           retry: turn.failure === 'rate_limited' ? 'retryable' : 'non-retryable',
           reason: turn.reason,
@@ -734,7 +734,7 @@ class DshSession extends AcpBaseSession<AgentEvent, RawDshSession> {
   async followUp(): Promise<void> {
     throw new PolicyUnsupportedError('dsh runs one turn per process; a later turn resumes the session');
   }
-  async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
+  async steer(text: string, options?: BrainInputOptions): Promise<void> {
     requireImageInput(options?.images, this.capabilities.images);
     if (!this.raw?.steer) throw infrastructure('dsh session cannot steer');
     const result = await this.raw.steer(text);

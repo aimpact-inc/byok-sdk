@@ -11,7 +11,7 @@ import { createEnvelope } from '@byok-sdk/wire';
 import { requestDeviceAssertion, requestTaskAssertion } from '../daemon/assertion-client';
 import { connectControlClient } from '../daemon/control-client';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { verifiedClaims } from './fixtures/verified-claims';
 import { TestServer } from './fixtures/test-server';
@@ -56,7 +56,7 @@ describe('client public surface', () => {
   });
 
   it('re-exports no module from bin/ except through requestDeviceAssertion', () => {
-    // A type-only re-export leaves no runtime key behind, so the runtime check
+    // A type-only re-export leaves no brain key behind, so the brain check
     // above cannot see one. Scan the index source too.
     const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
     const withoutComments = index.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -221,7 +221,7 @@ describe('requestDeviceAssertion', () => {
       storeDir,
       ...(deviceAssertion === undefined ? {} : { deviceAssertion }),
     };
-    const built = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')]);
+    const built = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter('pi')]);
     daemons.push(built);
     await built.pair('pairing-code');
     await built.start();
@@ -315,11 +315,11 @@ describe('requestTaskAssertion', () => {
     productId: string;
     contextFile: string;
     contextToken: string;
-    adapter: StubRuntimeAdapter;
+    adapter: StubBrainAdapter;
   }> {
     const storeDir = await tmpDir(`byok-task-client-${productId}-store-`);
     const hostStorageRoot = await tmpDir(`byok-task-client-${productId}-home-`);
-    const adapter = new StubRuntimeAdapter(
+    const adapter = new StubBrainAdapter(
       'pi',
       { kind: 'available' },
       { steer: false, resume: true, approvalInteractive: true, mcpToolsets: true },

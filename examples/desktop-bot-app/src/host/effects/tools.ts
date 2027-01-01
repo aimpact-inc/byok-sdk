@@ -89,8 +89,8 @@ export function atLeast(version: string, floor: string): boolean {
 }
 
 function hostLibc(): 'glibc' | 'musl' {
-  const report = process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined;
-  return report?.header?.glibcVersionRuntime ? 'glibc' : 'musl';
+  const report = process.report?.getReport() as { header?: { glibcVersionBrain?: string } } | undefined;
+  return report?.header?.glibcVersionBrain ? 'glibc' : 'musl';
 }
 
 const cpu = (arch: string): 'x64' | 'arm64' | undefined => arch === 'x64' || arch === 'x86_64' ? 'x64' : arch === 'arm64' || arch === 'aarch64' ? 'arm64' : undefined;
@@ -106,7 +106,7 @@ export function agentBrowserPackage(platform: NodeJS.Platform, arch: string, lib
   return undefined;
 }
 
-/** Standalone runtime archives published under the Cua Driver product tag. */
+/** Standalone brain archives published under the Cua Driver product tag. */
 export function cuaDriverArchive(platform: NodeJS.Platform, arch: string, version: string) {
   const key = cpu(arch);
   if (!key) return undefined;

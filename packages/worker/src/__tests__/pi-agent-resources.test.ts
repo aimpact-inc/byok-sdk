@@ -8,7 +8,7 @@ import { PiAdapter, type PiAdapterOptions } from '../adapters/pi/pi-adapter';
 import { parsePiAgentResources } from '../adapters/pi/agent-resources';
 import { serializePiHostConfig } from '../adapters/pi/runtime-host-binding';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { sealBrainOperationManifest } from '@byok-sdk/brain';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import type { DriverSession } from '../adapters/runtime-session.js';
@@ -75,13 +75,13 @@ describe('Pi Agent resources', () => {
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch = await testExecutionScratch();
     try {
-      const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({kind:'instruction',cwd:root,env:process.env,scratch});
-      const manifest = sealRuntimeOperationManifest({
-        taskId:'unleased',runtimeId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:[],
+      const brainLaunch = await prepared.operation.resolveBrainLaunch!({kind:'instruction',cwd:root,env:process.env,scratch});
+      const manifest = sealBrainOperationManifest({
+        taskId:'unleased',brainId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:[],
         cwd:root,agentRef:{agentId:'unleased',profileRevision:'r1'},
         workspace:{workspaceDir:root},forwardedEnvironmentNames:[],
       });
-      await expect(prepared.operation.start({kind:'instruction',scratch,runtimeLaunch,manifest,env:process.env,mcpEnv:projectPiMcpEnvironment(process.env),instruction:'hello'} as never))
+      await expect(prepared.operation.start({kind:'instruction',scratch,brainLaunch,manifest,env:process.env,mcpEnv:projectPiMcpEnvironment(process.env),instruction:'hello'} as never))
         .rejects.toThrow('Pi Agent user-context exclusion requires a sealed canonical-home lease');
       expect(spawned).toBe(false);
     } finally { await scratch.release(); }
@@ -107,7 +107,7 @@ describe('Pi Agent resources', () => {
       await expect(startPreparedOperation(adapter, { target: PI_TARGET, instruction: 'Review.' }, {
         workspaceDir, env: process.env, scratch: { ...scratch, sdkDir },
         skills: [{ id: 'review', name: 'review', description: 'Review the task.', dir: skillDir }],
-      })).rejects.toThrow('pi runtime process could not be spawned');
+      })).rejects.toThrow('pi brain process could not be spawned');
       expect(launchSkills).toEqual([skillDir]);
     } finally { await scratch.release(); }
   });
@@ -121,14 +121,14 @@ describe('Pi Agent resources', () => {
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch = await testExecutionScratch();
     try {
-      const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({kind:'instruction',cwd:root,env:process.env,scratch});
-      const manifest = sealRuntimeOperationManifest({
-        taskId:'missing-skill',runtimeId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:['missing'],
+      const brainLaunch = await prepared.operation.resolveBrainLaunch!({kind:'instruction',cwd:root,env:process.env,scratch});
+      const manifest = sealBrainOperationManifest({
+        taskId:'missing-skill',brainId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:['missing'],
         cwd:root,agentRef:{agentId:'missing-skill',profileRevision:'r1'},lease:{leaseId:'lease',canonicalHome:root},
         workspace:{workspaceDir:root},forwardedEnvironmentNames:[],
       });
-      await expect(prepared.operation.start({kind:'instruction',scratch,runtimeLaunch,manifest,env:process.env,mcpEnv:projectPiMcpEnvironment(process.env),instruction:'hello', skills:[{ id:'missing', name:'missing', description:'Missing projected skill', dir:path.join(scratch.sdkDir,'missing') }]}))
-        .rejects.toMatchObject({name:'RuntimeExecutionFailure',phase:'start',retry:'non-retryable',message:'Pi skill path is missing or unreadable'});
+      await expect(prepared.operation.start({kind:'instruction',scratch,brainLaunch,manifest,env:process.env,mcpEnv:projectPiMcpEnvironment(process.env),instruction:'hello', skills:[{ id:'missing', name:'missing', description:'Missing projected skill', dir:path.join(scratch.sdkDir,'missing') }]}))
+        .rejects.toMatchObject({name:'BrainExecutionFailure',phase:'start',retry:'non-retryable',message:'Pi skill path is missing or unreadable'});
       expect(spawned).toBe(false);
     } finally { await scratch.release(); }
   });
@@ -142,13 +142,13 @@ describe('Pi Agent resources', () => {
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
     const scratch = await testExecutionScratch();
     try {
-      const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({kind:'prepared',cwd:root,env:process.env,scratch});
-      const manifest = sealRuntimeOperationManifest({
-        taskId:'restricted',runtimeId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:[],
+      const brainLaunch = await prepared.operation.resolveBrainLaunch!({kind:'prepared',cwd:root,env:process.env,scratch});
+      const manifest = sealBrainOperationManifest({
+        taskId:'restricted',brainId:'pi',descriptor:adapter.driverDescriptor,requiredToolsetIds:[], requiredSkillIds:[],
         cwd:root,agentRef:{agentId:'restricted',profileRevision:'r1'},lease:{leaseId:'lease',canonicalHome:root},
         workspace:{workspaceDir:root},forwardedEnvironmentNames:[],
       });
-      await expect(prepared.operation.start({kind:'prepared',scratch,runtimeLaunch,manifest,env:process.env,preparation:{} as never}))
+      await expect(prepared.operation.start({kind:'prepared',scratch,brainLaunch,manifest,env:process.env,preparation:{} as never}))
         .rejects.toThrow('Pi Agent resources are supported only by the ordinary RPC lane');
       expect(spawned).toBe(false);
     } finally { await scratch.release(); }

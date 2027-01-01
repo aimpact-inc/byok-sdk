@@ -13,7 +13,7 @@ export const AGY_AUDIT_KEY = 'byok-audit-agy-gemini-key-7c41';
 
 export function canonicalCanaryPaths(home) {
   return Object.fromEntries(
-    Object.entries(CANARY_RELATIVE_PATHS).map(([runtime, relative]) => [runtime, path.resolve(home, relative)]),
+    Object.entries(CANARY_RELATIVE_PATHS).map(([brain, relative]) => [brain, path.resolve(home, relative)]),
   );
 }
 
@@ -260,13 +260,13 @@ export function parseTraceFile(text, fileName, canonicalPaths) {
     if (relative && resolvedPath === undefined && isPotentialCanaryPath(openedPath, canonicalPaths)) {
       unresolvedPaths.push({ path: openedPath, rawPath: openedPath, syscall, dirfd, pid: processPid, role: hints[0], roles: hints, traceFile: fileName, reason: resolutionFailure ?? (syscall === 'openat' && dirfd !== 'AT_FDCWD' ? 'relative path has an unresolved directory fd' : 'relative path has an unresolved cwd'), line });
     }
-    const runtime = resolvedPath === undefined ? undefined : Object.entries(canonicalPaths).find(([, canonical]) => resolvedPath === canonical)?.[0];
+    const brain = resolvedPath === undefined ? undefined : Object.entries(canonicalPaths).find(([, canonical]) => resolvedPath === canonical)?.[0];
     const resultFd = syscallReturn(line, syscall);
     if (resultFd !== undefined && resultFd >= 0) {
       const directory = openFlagsContainDirectory(line, syscall) || (resolvedPath !== undefined && isCanaryAncestor(resolvedPath, canonicalPaths));
       state.descriptors.set(resultFd, { path: resolvedPath, directory });
     }
-    if (runtime) opens.push({ runtime, path: resolvedPath, syscall, pid: processPid, role: hints[0], roles: hints, traceFile: fileName, line });
+    if (brain) opens.push({ brain, path: resolvedPath, syscall, pid: processPid, role: hints[0], roles: hints, traceFile: fileName, line });
   }
 
   const sortedRoles = [...processes].sort();
@@ -371,13 +371,13 @@ export function positiveControlVerdict(evidence, canonicalPaths) {
   const unresolvedPaths = evidence.unresolvedPaths ?? [];
   const missing = Object.entries(canonicalPaths)
     .filter(([, canonical]) => !evidence.canonicalOpens.some((open) => open.path === canonical))
-    .map(([runtime]) => runtime)
+    .map(([brain]) => brain)
     .sort();
   const positiveControlProcesses = evidence.processes.filter((process) => process.role === 'positive-control' || process.roles.includes('positive-control'));
   return {
     pass: missing.length === 0 && evidence.unresolvedProcesses.length === 0 && unresolvedPaths.length === 0 && positiveControlProcesses.length > 0,
-    expectedRuntimes: Object.keys(canonicalPaths).sort(),
-    missingRuntimes: missing,
+    expectedBrains: Object.keys(canonicalPaths).sort(),
+    missingBrains: missing,
     capturedOpens: evidence.canonicalOpens.length,
     unresolvedProcesses: evidence.unresolvedProcesses,
     unresolvedPaths,

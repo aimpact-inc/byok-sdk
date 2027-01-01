@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { connectMcpHttp } from '../daemon/remote-mcp-oauth';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
 import { startMcpLoopbackFrontHost, type McpLoopbackFrontHost } from '../mcp/loopback-fronts';
 import { startMcpLoopbackGateway, type McpLoopbackGateway } from '../mcp/loopback-gateway';
 import { MCP_SCHEMA_NORMALIZE_MAX_BYTES, normalizeMcpToolSchemaForGemini } from '../mcp/schema-normalizer';
@@ -774,7 +774,7 @@ describe('Adapter and registry boundaries with gateway capability URLs', () => {
       home: agyHome,
       resolveKey: async () => 'fake-agy-key',
       resolveBin: () => ({ command: FAKE_GROK, source: 'path' }),
-      runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'PATH'] },
+      brainEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'PATH'] },
     });
     vi.stubEnv('FAKE_ACP_VERSION', agy.driverDescriptor.versionPolicy?.minimumVersion ?? '1.6.1');
     const agyDetected = await agy.detect();

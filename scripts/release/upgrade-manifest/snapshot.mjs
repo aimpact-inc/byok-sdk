@@ -40,23 +40,23 @@ export const UNIONS = [
     members: (text) => matchAll(text, /^ {4}readonly '([^']+)':/gm),
   },
   {
-    // Runtime events carried in `task.progress` (`AgentEvent` discriminators).
+    // Brain events carried in `task.progress` (`AgentEvent` discriminators).
     id: 'agent-event',
     golden: 'wire',
     statement: /^export declare const AgentEventSchema:/,
     members: (text) => matchAll(text, /^ {4}type: z\.ZodLiteral<"([^"]+)">;$/gm),
   },
   {
-    // What a runtime driver `DriverSession.events` (formerly `Session.events`) may yield beyond `AgentEvent`.
+    // What a brain driver `DriverSession.events` (formerly `Session.events`) may yield beyond `AgentEvent`.
     id: 'session-event',
-    golden: 'runtime',
+    golden: 'brain',
     statement: /^export interface DriverSession \{/,
     members: (text, context) => {
       const match = /^ {4}events: AsyncIterable<([^>]+)>;$/m.exec(text);
       if (!match) throw new Error('Session.events is not AsyncIterable<...>');
       return match[1].split('|').map((name) => name.trim()).map((name) => {
         if (name === 'AgentEvent') return 'AgentEvent';
-        const member = context.statement('runtime', new RegExp(`^export interface ${name} \\{`));
+        const member = context.statement('brain', new RegExp(`^export interface ${name} \\{`));
         const type = /^ {4}type: '([^']+)';$/m.exec(member);
         if (!type) throw new Error(`${name} has no literal \`type\``);
         return type[1];
@@ -91,7 +91,7 @@ export const STORES = [
   {
     id: 'keys-profile-store',
     source: 'packages/device/src/sqlite-profile-store.ts',
-    format: (root, file) => `ddl-sha256=${ddlDigest(root, file, ['SCHEMA', 'ENABLED_INDEX', 'STORE_METADATA_SCHEMA'], ['packages/device/src', 'packages/runtime/src'])}`,
+    format: (root, file) => `ddl-sha256=${ddlDigest(root, file, ['SCHEMA', 'ENABLED_INDEX', 'STORE_METADATA_SCHEMA'], ['packages/device/src', 'packages/brain/src'])}`,
   },
   {
     // Hosted Postgres: forward migrations authored only in deploy/sql and

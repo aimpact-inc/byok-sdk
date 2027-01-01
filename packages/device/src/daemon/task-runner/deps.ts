@@ -3,20 +3,20 @@ import type {
   AgentEgressPolicy,
   Envelope,
   HarnessInfo,
-  RuntimeId,
+  BrainId,
   TaskOfferPlainPayload,
 } from '@byok-sdk/wire';
 import type { AgentHomeManager, AgentRef } from '../../agent-home.js';
-import type { FileScopeAudit } from '@byok-sdk/runtime/internal';
-import type { InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
-import type { InputPreparationBindingV1 } from '@byok-sdk/runtime/internal';
-import type { McpServerObservation } from '@byok-sdk/runtime';
+import type { FileScopeAudit } from '@byok-sdk/brain/internal';
+import type { InputPreparationBrainIdentityV1 } from '@byok-sdk/brain';
+import type { InputPreparationBindingV1 } from '@byok-sdk/brain/internal';
+import type { McpServerObservation } from '@byok-sdk/brain';
 import type { LocalAgentReleaseIdentity } from '../../release-identity.js';
-import type { RuntimeDisposalStage } from '@byok-sdk/platform';
-import type { ToolAuthorizationDecision, ToolReminder } from '@byok-sdk/runtime';
-import type { ToolAuthorizationResolver } from '@byok-sdk/runtime/internal';
-import type { McpServerConfig, McpStdioServerConfig } from '@byok-sdk/runtime';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { BrainDisposalStage } from '@byok-sdk/platform';
+import type { ToolAuthorizationDecision, ToolReminder } from '@byok-sdk/brain';
+import type { ToolAuthorizationResolver } from '@byok-sdk/brain/internal';
+import type { McpServerConfig, McpStdioServerConfig } from '@byok-sdk/brain';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import type { AgentEgressController } from '../agent-egress-controller.js';
 import type { AgentMemoryCommitStore } from '../agent-memory-commit.js';
 import type { AgentSessionHandoffStore, AgentTerminalCause } from '../agent-session-handoff-store.js';
@@ -31,7 +31,7 @@ import type { ResultReplyFailure } from '../result-reply-failure.js';
 import type { ScratchRoot } from '@byok-sdk/platform/internal';
 import type { SealedTasks } from '../sealed-task.js';
 import type { SkillRegistrySnapshot } from '../skill-registry.js';
-import type { TaskRuntimeOwnership } from '../task-settlement.js';
+import type { TaskBrainOwnership } from '../task-settlement.js';
 import type { McpToolsetRegistrySnapshot, RecordMcpToolsetObservedTools } from '../toolset-registry.js';
 
 type ResolvedAgentMessageMcpBin = ResolvedAgentMemoryMcpBin;
@@ -47,33 +47,33 @@ export interface TaskRunnerOfferCliSkill {
 /** Local offer settings consumed by `TaskRunner`, independent of product-named options. */
 export interface TaskRunnerOfferOptions {
   readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[];
-  readonly mcpToolRules?: readonly import('@byok-sdk/runtime').HostMcpToolRule[];
+  readonly mcpToolRules?: readonly import('@byok-sdk/brain').HostMcpToolRule[];
   readonly authorizeMcpToolCall?: import('../create-daemon.js').HostMcpToolAuthorizer;
   /** Host-installed local CLI binary and skill directories for ordinary local reader offers. */
   readonly cliSkills?: readonly TaskRunnerOfferCliSkill[];
-  readonly nativeArtifacts?: import('@byok-sdk/runtime').NativeArtifactHost;
+  readonly nativeArtifacts?: import('@byok-sdk/brain').NativeArtifactHost;
 }
 
 export interface TaskRunnerDeps {
   /** Present only when the device declared native-sessions. */
   readonly nativeSessions?: { readonly sessionDir: string };
-  adapters: RuntimeAdapter[];
+  adapters: BrainAdapter[];
   advertisedHarnesses: () => readonly HarnessInfo[];
-  /** The configuration directory of a managed runtime account (ADR-066); undefined when this device has no such account. */
-  accountConfigDir?: (runtime: string, accountId: string) => string | undefined;
-  runtimeAllowlist?: string[];
+  /** The configuration directory of a managed brain account (ADR-066); undefined when this device has no such account. */
+  accountConfigDir?: (brain: string, accountId: string) => string | undefined;
+  brainAllowlist?: string[];
   /**
    * M5 batch-3 (workstream 1): auto-select priority order for `pickAdapter`'s
-   * no-explicit-runtime branch — see `DaemonConfig.runtimePreference`'s own
+   * no-explicit-brain branch — see `DaemonConfig.brainPreference`'s own
    * doc comment (`create-daemon.ts`) for the full rationale behind this
-   * existing at all. Unset defaults to `DEFAULT_RUNTIME_PREFERENCE`
+   * existing at all. Unset defaults to `DEFAULT_BRAIN_PREFERENCE`
    * (pi LAST, deliberately — product decision: pi is this SDK's fallback
-   * runtime, not its default). Independent of `runtimeAllowlist` above
-   * (which restricts WHICH runtimes are eligible at all) — this only orders
+   * brain, not its default). Independent of `brainAllowlist` above
+   * (which restricts WHICH brains are eligible at all) — this only orders
    * the attempt sequence among whatever that allowlist, if set, already let
    * through.
    */
-  runtimePreference?: RuntimeId[];
+  brainPreference?: BrainId[];
   /** One registry read per offer, including the exact definitions' revisions. */
   getMcpToolsetSnapshot?: () => Pick<McpToolsetRegistrySnapshot, 'toolsets' | 'definitionRevisions' | 'resolveMcpConnection'>;
   /**
@@ -89,7 +89,7 @@ export interface TaskRunnerDeps {
    *
    * It carries the durable store plus the three device facts a prepared
    * admission compares against, resolved by the daemon that already owns them —
-   * never re-derived here, because a second derivation of the installed runtime
+   * never re-derived here, because a second derivation of the installed brain
    * identity or the operator's policy revision is a second opinion about the
    * same configuration.
    */
@@ -108,8 +108,8 @@ export interface TaskRunnerDeps {
      * no second open authority and no second replay path.
      */
     readonly open: () => Promise<void>;
-    /** The VERIFIED installed runtime/compiler identity every artifact is bound to. */
-    readonly runtime: InputPreparationRuntimeIdentityV1;
+    /** The VERIFIED installed brain/compiler identity every artifact is bound to. */
+    readonly brain: InputPreparationBrainIdentityV1;
     /** The operator's configured limits-policy revision currently in force. */
     readonly policyRevision: string;
   };
@@ -139,12 +139,12 @@ export interface TaskRunnerDeps {
   deviceId: string;
   send: (envelope: Envelope) => void;
   awaitTerminalCommit?: (taskId: string) => Promise<void>;
-  /** Fsync the execution commitment before claim/runtime side effects. */
-  beforeClaim?: (taskId: string, runtime: string) => Promise<void>;
+  /** Fsync the execution commitment before claim/brain side effects. */
+  beforeClaim?: (taskId: string, brain: string) => Promise<void>;
   /**
    * The cloud's outcome for the posted `task.claim` with this envelope id
    * (#2294). Registered before the claim is sent; resolves `undefined` once
-   * `signal` aborts first. The runtime starts only after an accepted claim.
+   * `signal` aborts first. The brain starts only after an accepted claim.
    */
   awaitClaimSettlement: (taskId: string, claimId: string, signal: AbortSignal) => Promise<
     | { readonly outcome: 'accepted' | 'duplicate' }
@@ -155,19 +155,19 @@ export interface TaskRunnerDeps {
   /** Verified download service for the input-images lane. */
   inputImages?: Pick<BlobClient, 'downloadBlob'>;
   batcherOptions?: ProgressBatcherOptions;
-  /** Runtime ownership facts for `Daemon.whenTaskSettled`. */
-  runtimeOwnership?: TaskRuntimeOwnership;
-  /** Local-only evidence that a semantic terminal outcome could not yet release its runtime ownership. */
-  onRuntimeDisposalFailure?: (event: {
+  /** Brain ownership facts for `Daemon.whenTaskSettled`. */
+  brainOwnership?: TaskBrainOwnership;
+  /** Local-only evidence that a semantic terminal outcome could not yet release its brain ownership. */
+  onBrainDisposalFailure?: (event: {
     taskId: string;
-    runtimeId: string;
-    stage: RuntimeDisposalStage;
+    brainId: string;
+    stage: BrainDisposalStage;
     reason: string;
   }) => void;
   /**
    * Local-only evidence that an offer-owned scratch release failed. Separate
-   * from {@link onRuntimeDisposalFailure}: that scratch is not the task's
-   * runtime, and a custom harness may itself be named `scratch`.
+   * from {@link onBrainDisposalFailure}: that scratch is not the task's
+   * brain, and a custom harness may itself be named `scratch`.
    */
   onOfferScratchDisposalFailure?: (event: { taskId: string; reason: string }) => void;
   /**
@@ -187,7 +187,7 @@ export interface TaskRunnerDeps {
   onAgentTerminalEvidenceFailure?: (event: {
     taskId: string;
     agentRef: AgentRef;
-    runtimeId: string;
+    brainId: string;
     cwd: string;
     cause: AgentTerminalCause;
     reason?: string;
@@ -350,15 +350,15 @@ export interface TaskRunnerDeps {
   agentMessageMcpBin?: Readonly<ResolvedAgentMessageMcpBin>;
   /** SDK-owned, task-scoped `submit_result` helper. Required only for result-document offers. */
   agentResultMcpBin?: Readonly<ResolvedAgentMessageMcpBin>;
-  /** Pre-runtime handshake gate for the exact result helper config; same contract as `agentMessageMcpPreflight`. */
+  /** Pre-brain handshake gate for the exact result helper config; same contract as `agentMessageMcpPreflight`. */
   agentResultMcpPreflight?: (
     server: Readonly<McpStdioServerConfig>,
     env: Readonly<Record<string, string>>,
   ) => Promise<void>;
   /**
-   * Production pre-runtime executability/handshake gate for the exact message
-   * helper config. `env` is the same child environment the runtime
-   * gets (`RuntimeAdapter.runtimeEnvironment`), so the helper is proved under the environment
+   * Production pre-brain executability/handshake gate for the exact message
+   * helper config. `env` is the same child environment the brain
+   * gets (`BrainAdapter.brainEnvironment`), so the helper is proved under the environment
    * it will actually run in.
    */
   agentMessageMcpPreflight?: (

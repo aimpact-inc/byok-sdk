@@ -1,25 +1,25 @@
-import { testRuntimeEnvironment } from '../../../../device/src/__tests__/fixtures/runtime-env';
+import { testBrainEnvironment } from '../../../../device/src/__tests__/fixtures/runtime-env';
 import { fileScopeGateBinding, type FileScopeGateBinding } from '../../file-scope-gate-binding';
 import { projectPiMcpEnvironment } from '../../adapters/pi/mcp-environment';
-import type { RuntimeEnvironment } from '../../runtime/environment';
-import type { RuntimeInputOptions, RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainEnvironment } from '../../runtime/environment';
+import type { BrainInputOptions, BrainTaskInput } from '@byok-sdk/brain';
 import type { AgentEvent } from '@byok-sdk/wire';
 import {
   type MessageDraftDelta,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeCapabilities,
-  type RuntimeOperationStartInput,
-  type RuntimePreparedLaunchV1,
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainCapabilities,
+  type BrainOperationStartInput,
+  type BrainPreparedLaunchV1,
   type SessionEvidence,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
 import type {
-  RuntimeAdapter,
-  RuntimeAdapterDescriptor,
-  RuntimeDetectResult,
+  BrainAdapter,
+  BrainAdapterDescriptor,
+  BrainDetectResult,
   DriverSession,
-} from '../../../../runtime/src/types.js';
+} from '../../../../brain/src/types.js';
 import { AsyncQueue } from '../../util/async-queue';
 
 /** In-memory Session double: tests push AgentEvents, request approvals and record interrupt/steer/close calls. */
@@ -28,9 +28,9 @@ export class StubSession implements DriverSession {
   interruptCalled = false;
   closeCalled = false;
   readonly steerCalls: string[] = [];
-  readonly steerImageCalls: NonNullable<RuntimeInputOptions['images']>[] = [];
+  readonly steerImageCalls: NonNullable<BrainInputOptions['images']>[] = [];
   capabilities?: { images: boolean };
-  readonly followUpCalls: RuntimeTaskInput[] = [];
+  readonly followUpCalls: BrainTaskInput[] = [];
   /** Every approval outcome {@link requestApproval} received, in order. */
   readonly approvalResults: Array<{ approved: boolean; reason?: string }> = [];
   /**
@@ -63,7 +63,7 @@ export class StubSession implements DriverSession {
 
   constructor(
     public readonly sessionRef: string,
-    private readonly approvalChannel?: RuntimeOperationStartInput['approvalChannel'],
+    private readonly approvalChannel?: BrainOperationStartInput['approvalChannel'],
   ) {}
 
   /**
@@ -118,7 +118,7 @@ export class StubSession implements DriverSession {
     };
   }
 
-  async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
+  async steer(text: string, options?: BrainInputOptions): Promise<void> {
     this.steerAttempts += 1;
     if (this.steerErrorPersistent) {
       throw this.steerErrorPersistent;
@@ -133,7 +133,7 @@ export class StubSession implements DriverSession {
     if (options?.images !== undefined) this.steerImageCalls.push(options.images);
   }
 
-  async followUp(task: RuntimeTaskInput): Promise<void> {
+  async followUp(task: BrainTaskInput): Promise<void> {
     this.followUpCalls.push(task);
   }
 
@@ -164,7 +164,7 @@ export class StubSession implements DriverSession {
     return this.evidenceCounts;
   }
 
-  /** Test helper: push a normalized event as if the runtime produced it. */
+  /** Test helper: push a normalized event as if the brain produced it. */
   emit(event: AgentEvent | MessageDraftDelta): void {
     this.queue.push(event);
   }
@@ -182,17 +182,17 @@ export class StubSession implements DriverSession {
 }
 
 /**
- * Default `capabilities()` result for a {@link StubRuntimeAdapter} that
+ * Default `capabilities()` result for a {@link StubBrainAdapter} that
  * doesn't override it — deliberately the MOST permissive set, not any one
- * real bundled adapter's actual declared set. `StubRuntimeAdapter` is a
+ * real bundled adapter's actual declared set. `StubBrainAdapter` is a
  * generic, anonymous test double used all over this suite for scenarios that
- * have nothing to do with per-runtime capability matching (e.g. the
+ * have nothing to do with per-brain capability matching (e.g. the
  * out-of-band approval flow, which is `TaskRunner`-level and
  * adapter-agnostic). A test that specifically wants to simulate a
  * capability-RESTRICTED adapter passes an explicit `capabilities` override via
  * the 3rd constructor param instead of relying on this default.
  */
-const DEFAULT_STUB_CAPABILITIES: RuntimeCapabilities = {
+const DEFAULT_STUB_CAPABILITIES: BrainCapabilities = {
   steer: true,
   resume: true,
   approvalInteractive: true,
@@ -202,7 +202,7 @@ const DEFAULT_STUB_CAPABILITIES: RuntimeCapabilities = {
 /** Adapter-declared facts a stub may carry; see the `declarations` constructor param. */
 export interface StubAdapterDeclarations {
   readonly providerProfileBinding?: boolean;
-  readonly projectMcpEnvironment?: RuntimeAdapter['projectMcpEnvironment'];
+  readonly projectMcpEnvironment?: BrainAdapter['projectMcpEnvironment'];
 }
 
 /** What the bundled Pi adapter declares, for a stub that stands in for it. */
@@ -211,24 +211,24 @@ export const PI_STUB_DECLARATIONS: StubAdapterDeclarations = Object.freeze({
   projectMcpEnvironment: projectPiMcpEnvironment,
 });
 
-/** In-memory RuntimeAdapter double: records every start() call and its resulting session. */
-export class StubRuntimeAdapter implements RuntimeAdapter {
-  readonly descriptor: RuntimeAdapterDescriptor;
-  projectMcpEnvironment?: RuntimeAdapter['projectMcpEnvironment'];
+/** In-memory BrainAdapter double: records every start() call and its resulting session. */
+export class StubBrainAdapter implements BrainAdapter {
+  readonly descriptor: BrainAdapterDescriptor;
+  projectMcpEnvironment?: BrainAdapter['projectMcpEnvironment'];
   readonly startCalls: Array<{
-    task: RuntimeTaskInput;
+    task: BrainTaskInput;
     ctx: {
       workspaceDir: string;
-      resourceFolders?: RuntimeOperationStartInput['resourceFolders'];
+      resourceFolders?: BrainOperationStartInput['resourceFolders'];
       fileScope?: FileScopeGateBinding['grant'];
       disableNativeWriteTools?: boolean;
       withoutAsking?: boolean;
       env: NodeJS.ProcessEnv;
-      mcpServers?: RuntimeOperationStartInput['mcpServers'];
-      mcpToolsetTools?: RuntimeOperationStartInput['mcpToolsetTools'];
-      mcpToolApprovals?: RuntimeOperationStartInput['mcpToolApprovals'];
-      approvalChannel?: RuntimeOperationStartInput['approvalChannel'];
-      nativeArtifacts?: RuntimeOperationStartInput['nativeArtifacts'];
+      mcpServers?: BrainOperationStartInput['mcpServers'];
+      mcpToolsetTools?: BrainOperationStartInput['mcpToolsetTools'];
+      mcpToolApprovals?: BrainOperationStartInput['mcpToolApprovals'];
+      approvalChannel?: BrainOperationStartInput['approvalChannel'];
+      nativeArtifacts?: BrainOperationStartInput['nativeArtifacts'];
     };
   }> = [];
   /**
@@ -240,12 +240,12 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
    * request it started.
    */
   readonly preparedStartCalls: Array<{
-    preparation: RuntimePreparedLaunchV1;
-    input: RuntimeOperationStartInput;
-    manifest: RuntimeOperationStartInput['manifest'];
+    preparation: BrainPreparedLaunchV1;
+    input: BrainOperationStartInput;
+    manifest: BrainOperationStartInput['manifest'];
   }> = [];
   readonly sessions: StubSession[] = [];
-  private readonly detectResult: RuntimeDetectResult;
+  private readonly detectResult: BrainDetectResult;
   private sessionCounter = 0;
   /** When set, start() throws this instead of returning a session (for testing the daemon's failure paths). */
   startError: Error | undefined;
@@ -263,7 +263,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
    *
    * `requiresMcpToolsetToolObservation` (4th param) defaults to `true` — the
    * pi shape, where the daemon must observe each projected server's tools
-   * before admission. Pass `false` for a stub whose runtime lists the tools
+   * before admission. Pass `false` for a stub whose brain lists the tools
    * itself and must therefore never make an offer wait on a `tools/list`
    * probe.
    *
@@ -272,20 +272,20 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
    * `unknown`.
    *
    * `declarations` (6th param) are the adapter-declared facts the daemon
-   * reads instead of the runtime id. A `pi` stub declares the Pi shape by
+   * reads instead of the brain id. A `pi` stub declares the Pi shape by
    * default (file scope on the ordinary lane, provider profile binding and
    * the Pi MCP environment projection); every other id declares none.
    */
   constructor(
     id = 'pi',
-    detectResult: RuntimeDetectResult = { kind: 'available', version: '0.0.0' },
-    capabilities: RuntimeCapabilities = DEFAULT_STUB_CAPABILITIES,
+    detectResult: BrainDetectResult = { kind: 'available', version: '0.0.0' },
+    capabilities: BrainCapabilities = DEFAULT_STUB_CAPABILITIES,
     requiresMcpToolsetToolObservation = true,
-    trajectoryEvidence?: RuntimeAdapterDescriptor['trajectoryEvidence'],
+    trajectoryEvidence?: BrainAdapterDescriptor['trajectoryEvidence'],
     declarations: StubAdapterDeclarations = id === 'pi' ? PI_STUB_DECLARATIONS : {},
   ) {
     this.detectResult = detectResult;
-    this.descriptor = freezeRuntimeAdapterDescriptor({
+    this.descriptor = freezeBrainAdapterDescriptor({
       id,
       selectionModes: ['device-default', 'adapter-model', 'subscription', 'byok-profile'],
       supportsEffort: true,
@@ -300,11 +300,11 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     if (declarations.projectMcpEnvironment !== undefined) this.projectMcpEnvironment = declarations.projectMcpEnvironment;
   }
 
-  async runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return testRuntimeEnvironment();
+  async brainEnvironment(): Promise<BrainEnvironment> {
+    return testBrainEnvironment();
   }
 
-  async detect(): Promise<RuntimeDetectResult> {
+  async detect(): Promise<BrainDetectResult> {
     return this.detectResult;
   }
 
@@ -324,7 +324,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     return release;
   }
 
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     return {
       kind: 'prepared',
       operation: {
@@ -333,7 +333,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     };
   }
 
-  private async startPrepared(prepared: RuntimeAdapterPrepareInput, startInput: RuntimeOperationStartInput): Promise<DriverSession> {
+  private async startPrepared(prepared: BrainAdapterPrepareInput, startInput: BrainOperationStartInput): Promise<DriverSession> {
     // The prepared lane carries no instruction at all, so it is recorded as
     // itself rather than as an instruction start with an empty string.
     if (startInput.kind === 'prepared') {

@@ -20,7 +20,7 @@ import { E2eeMemberClient } from '../daemon/e2ee-member-client';
 import { enrollmentIdentityOf } from '../daemon/store';
 import { InMemoryDeviceMemberCustody, InMemoryDeviceMemberStateStore, testDeviceCredentials } from '../../../platform/src/__tests__/fixtures/credential-backend';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 
 const dirs: string[] = [];
@@ -41,7 +41,7 @@ async function device() {
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Member resume test', productId,
     serverUrl: server.url, storeDir: path.join(root, 'store'),
-  }, [new StubRuntimeAdapter('pi')]);
+  }, [new StubBrainAdapter('pi')]);
   const { deviceId } = await daemon.pair('pair-code');
   const record = (await testDeviceCredentials(productId).read())!;
   // The access token lives only in the daemon's memory (#2045); the test server names the device's current one.

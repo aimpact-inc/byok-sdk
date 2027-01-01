@@ -27,12 +27,12 @@ const changed = vi.fn();
 /** The rest of the app, as far as the Bots ask it something here. */
 function contextOf(): BotsContext {
   const alone = <T>(work: (check: () => undefined) => T) => Promise.resolve(work(() => undefined));
-  const runtime = { describe: () => undefined, defaultAccountSubscription: () => undefined, turnAdmitted: () => true, turnWithheld: () => false, accounts: () => [], accountUsage: async () => ({ kind: 'unsupported' }) };
+  const brain = { describe: () => undefined, defaultAccountSubscription: () => undefined, turnAdmitted: () => true, turnWithheld: () => false, accounts: () => [], accountUsage: async () => ({ kind: 'unsupported' }) };
   const context = {
     store: stage.store, hostStorageRoot: folder, storeDir: folder, now: () => stage.now, shutdownSignal: new AbortController().signal, changed,
     daemon: { status: () => ({ installation: stage.device }) },
     daemonConfig: { productId: PRODUCT, productName: 'Desktop', serverUrl: URL_OF_HOST },
-    adapters: stage.settings.models, runtime, deviceLimit: 16,
+    adapters: stage.settings.models, brain, deviceLimit: 16,
     profiles: { load: async () => [], subscribe: () => () => {} },
     runWithoutAsking: { current: () => 'off', subscribe: () => () => {} },
     mcpToolsets: {

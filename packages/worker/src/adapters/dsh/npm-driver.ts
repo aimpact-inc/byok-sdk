@@ -23,11 +23,11 @@ export const errors = {
   UnsupportedOptionError,
 };
 
-const runtime = dshRuntime.withPlacement('isolated');
+const brain = dshRuntime.withPlacement('isolated');
 
-export const minVersion: string = runtime.minVersion!;
+export const minVersion: string = brain.minVersion!;
 
-type NpmSession = Awaited<ReturnType<typeof runtime.session>>;
+type NpmSession = Awaited<ReturnType<typeof brain.session>>;
 
 export interface DshControl {
   readonly response: { readonly body: { readonly kind: string; readonly code?: string | number | null; readonly reason?: string } };
@@ -109,7 +109,7 @@ export async function openSession(
     BYOK_ACP_NONCE: transport.nonce,
     ...relay.env,
   };
-  const opening = runtime.session(
+  const opening = brain.session(
     { kind: 'available', via: 'executable', command: relay.script ?? process.execPath, version: installation.version },
     { ...options, env },
   );

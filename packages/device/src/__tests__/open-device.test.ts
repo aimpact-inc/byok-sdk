@@ -6,8 +6,8 @@ import { attemptId } from '@byok-sdk/kernel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type {
   Descriptor,
-  Runtime,
-} from '@byok-sdk/runtime';
+  Brain,
+} from '@byok-sdk/brain';
 import { TaskAdmission } from '../admission.js';
 import { Blobs, blobDigest } from '../blobs.js';
 import { Connection, createIntroduction, haltFromReason } from '../connection.js';
@@ -17,7 +17,7 @@ import { AgentMemory } from '../memory.js';
 import { openDevice, openDeviceWithEngine } from '../open-device.js';
 import { Providers } from '../providers.js';
 import { InMemoryProviderProfileStore } from '../profile-store.js';
-import { Runtimes } from '../runtimes.js';
+import { Brains } from '../runtimes.js';
 import { CAPABILITIES, TaskOutbox, Tasks, capabilitiesWithPrepared } from '../tasks.js';
 import { InMemoryProfileStore, Profiles } from '../profiles.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -56,7 +56,7 @@ function makeDescriptor(id = 'scripted'): Descriptor {
   };
 }
 
-function makeRuntime(id = 'scripted'): Runtime {
+function makeBrain(id = 'scripted'): Brain {
   const descriptor = makeDescriptor(id);
   return {
     descriptor: () => descriptor,
@@ -87,16 +87,16 @@ describe('PR 6 Phase A device modules', () => {
     });
   });
 
-  it('scans runtimes, enforces device-wide consent, and builds wire Introduction', async () => {
+  it('scans brains, enforces device-wide consent, and builds wire Introduction', async () => {
     const root = await DeviceRoot.open(path.join(tempRoot, 'rt-root'));
     try {
       const providers = Providers.open(root, {
         profileStore: new InMemoryProviderProfileStore(),
         secretStore: new InMemoryKeyStore(),
       });
-      const rt = makeRuntime('demo');
-      const runtimes = Runtimes.new([{ runtime: rt }], providers);
-      const scan = await runtimes.scan();
+      const rt = makeBrain('demo');
+      const brains = Brains.new([{ brain: rt }], providers);
+      const scan = await brains.scan();
       expect(scan.entries).toHaveLength(1);
       expect(scan.entries[0]?.found).toBeDefined();
 
@@ -105,7 +105,7 @@ describe('PR 6 Phase A device modules', () => {
       expect(intro.harnesses[0]?.capabilities.approvalInteractive).toBe(true);
       expect(intro.capabilities).toContain(CAPABILITIES[0]);
 
-      const refused = runtimes.choose('demo', {
+      const refused = brains.choose('demo', {
         cwd: '',
         scratch: '',
         state: '',
@@ -119,7 +119,7 @@ describe('PR 6 Phase A device modules', () => {
       });
       expect('reason' in refused && refused.retryable).toBe(false);
 
-      const allowed = runtimes.withConsent('everybody').choose('demo', {
+      const allowed = brains.withConsent('everybody').choose('demo', {
         cwd: '',
         scratch: '',
         state: '',
@@ -131,7 +131,7 @@ describe('PR 6 Phase A device modules', () => {
         images: false,
         skills: [],
       });
-      expect('runtime' in allowed).toBe(true);
+      expect('brain' in allowed).toBe(true);
       await providers.close();
     } finally {
       await root.close();
@@ -140,7 +140,7 @@ describe('PR 6 Phase A device modules', () => {
 
   it('opens device parts in safe order, uses typed AttemptId/InstallationId, rejects busy second owner, and unwinds cleanly on close', async () => {
     const rootPath = path.join(tempRoot, 'device');
-    const rt = makeRuntime('demo');
+    const rt = makeBrain('demo');
     const listeners = new Set<(event: unknown) => void>();
     const fakeEngine = {
       accounts: {} as never,
@@ -169,7 +169,7 @@ describe('PR 6 Phase A device modules', () => {
       {
         rootPath,
         settings: { serverUrl: 'http://127.0.0.1:4000', productId: 'prod-1', deviceName: 'box' },
-        runtimes: [{ runtime: rt }],
+        brains: [{ brain: rt }],
         providerSecrets: new InMemoryKeyStore(),
         credentials: new InMemoryDeviceCredentialBackend(),
         engine: {
@@ -192,7 +192,7 @@ describe('PR 6 Phase A device modules', () => {
 
     const outbox = new TaskOutbox(new Profiles(new InMemoryProfileStore(), { complete: async () => {} }));
     const admission = new TaskAdmission({
-      runtimes: device.runtimes,
+      brains: device.brains,
       env: {},
       hostApproves: true,
       blobs: { fetch: async () => new Uint8Array() },
@@ -234,7 +234,7 @@ describe('PR 6 Phase A device modules', () => {
     const device = await openDevice({
       rootPath,
       settings: { serverUrl: 'http://127.0.0.1:4000', productId: 'prod-1', deviceName: 'box' },
-      runtimes: [],
+      brains: [],
       providerSecrets: new InMemoryKeyStore(),
       credentials: new InMemoryDeviceCredentialBackend(),
       engine: {

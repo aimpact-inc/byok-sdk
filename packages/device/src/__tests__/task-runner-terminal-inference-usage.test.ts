@@ -6,13 +6,13 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { TERMINAL_INFERENCE_USAGE_MAX_STEPS } from '@byok-sdk/wire/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { type Daemon } from '../daemon/create-daemon';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
@@ -33,7 +33,7 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
   withRelease = true,
 ): Promise<TaskRunner> {
@@ -52,7 +52,7 @@ async function makeRunner(
   return new TaskRunner(deps);
 }
 
-async function startTask(runner: TaskRunner, taskId: string, runtime: 'pi' | 'claude' | 'codex'): Promise<void> {
+async function startTask(runner: TaskRunner, taskId: string, brain: 'pi' | 'claude' | 'codex'): Promise<void> {
   await runner.handleEnvelope(
     createEnvelope(
       'task.offer',
@@ -60,9 +60,9 @@ async function startTask(runner: TaskRunner, taskId: string, runtime: 'pi' | 'cl
         instruction: 'observe terminal usage',
         // This requested model must NOT become provider/model terminal
         // telemetry. The adapter did not observe either fact.
-        target: runtime === 'codex'
+        target: brain === 'codex'
           ? { lane: 'harness', harnessId: 'codex', selection: { mode: 'subscription', modelId: 'gpt-5' } }
-          : { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } },
+          : { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } },
       },
       { taskId, seq: 1 },
     ),
@@ -77,7 +77,7 @@ function terminal(sent: Envelope[], taskId: string, type: 'task.complete' | 'tas
 
 describe('TaskRunner terminal inference usage projection', () => {
   it('projects the last Codex usage observation into task.complete without echoing requested provider/model', async () => {
-    const adapter = new StubRuntimeAdapter('codex');
+    const adapter = new StubBrainAdapter('codex');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = 'terminal-complete-last-observed';
@@ -93,7 +93,7 @@ describe('TaskRunner terminal inference usage projection', () => {
     await vi.waitFor(() => expect(sent.some((item) => item.type === 'task.complete' && item.task_id === taskId)).toBe(true));
     const completed = terminal(sent, taskId, 'task.complete');
     expect(completed.payload.usage).toMatchObject({
-      runtime: 'codex',
+      brain: 'codex',
       promptTokens: 0,
       completionTokens: 5,
       cachedInputTokens: 0,
@@ -114,7 +114,7 @@ describe('TaskRunner terminal inference usage projection', () => {
   });
 
   it('carries the model the last observation reports as served, never the requested dispatch model (#1014)', async () => {
-    const adapter = new StubRuntimeAdapter('codex');
+    const adapter = new StubBrainAdapter('codex');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = 'terminal-served-model';
@@ -126,7 +126,7 @@ describe('TaskRunner terminal inference usage projection', () => {
 
     await vi.waitFor(() => expect(sent.some((item) => item.type === 'task.complete' && item.task_id === taskId)).toBe(true));
     expect(terminal(sent, taskId, 'task.complete').payload.usage).toMatchObject({
-      runtime: 'codex', promptTokens: 100, completionTokens: 20, model: 'gpt-5-served-2026-10-01',
+      brain: 'codex', promptTokens: 100, completionTokens: 20, model: 'gpt-5-served-2026-10-01',
     });
   });
 
@@ -134,7 +134,7 @@ describe('TaskRunner terminal inference usage projection', () => {
     { label: 'a model-only observation', event: { type: 'usage', model: 'claude-sonnet-5-5' } },
     { label: 'a provider context observation with a model', event: { type: 'usage', contextSource: 'provider', contextWindow: 200000, model: 'claude-sonnet-5-5' } },
   ] as const)('projects $label as terminal usage with the model and no token counts (#1014)', async ({ event }) => {
-    const adapter = new StubRuntimeAdapter('claude');
+    const adapter = new StubBrainAdapter('claude');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = `terminal-model-only-${event.contextSource ?? 'none'}`;
@@ -147,12 +147,12 @@ describe('TaskRunner terminal inference usage projection', () => {
 
     await vi.waitFor(() => expect(sent.some((item) => item.type === 'task.complete' && item.task_id === taskId)).toBe(true));
     const usage = terminal(sent, taskId, 'task.complete').payload.usage;
-    expect(usage).toMatchObject({ runtime: 'claude', model: 'claude-sonnet-5-5', clientVersion: '0.6.0' });
+    expect(usage).toMatchObject({ brain: 'claude', model: 'claude-sonnet-5-5', clientVersion: '0.6.0' });
     expect(usage && (Object.hasOwn(usage, 'promptTokens') || Object.hasOwn(usage, 'completionTokens'))).toBe(false);
   });
 
   it('preserves a final Claude observation on task.fail', async () => {
-    const adapter = new StubRuntimeAdapter('claude');
+    const adapter = new StubBrainAdapter('claude');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = 'terminal-fail-observed';
@@ -160,18 +160,18 @@ describe('TaskRunner terminal inference usage projection', () => {
     const session = adapter.sessions[0]!;
 
     session.emit({ type: 'usage', inputTokens: 42 });
-    session.fail(new RuntimeExecutionFailure({
-      phase: 'run', retry: 'non-retryable', reason: 'runtime ended with failure',
+    session.fail(new BrainExecutionFailure({
+      phase: 'run', retry: 'non-retryable', reason: 'brain ended with failure',
     }));
 
     await vi.waitFor(() => expect(sent.some((item) => item.type === 'task.fail' && item.task_id === taskId)).toBe(true));
     const failed = terminal(sent, taskId, 'task.fail');
-    expect(failed.payload.usage).toMatchObject({ runtime: 'claude', promptTokens: 42, clientVersion: '0.6.0' });
+    expect(failed.payload.usage).toMatchObject({ brain: 'claude', promptTokens: 42, clientVersion: '0.6.0' });
     expect(failed.payload.usage && Object.hasOwn(failed.payload.usage, 'completionTokens')).toBe(false);
   });
 
   it('keeps a total-only Pi observation without inventing the prompt or completion counts', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = 'terminal-pi-unreadable-usage';
@@ -191,7 +191,7 @@ describe('TaskRunner terminal inference usage projection', () => {
   });
 
   it('retains the first 256 Pi steps in order and marks truncation without freezing the last root summary', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = 'terminal-pi-truncated-steps';
@@ -212,7 +212,7 @@ describe('TaskRunner terminal inference usage projection', () => {
   });
 
   it('omits usage for a cancelled Pi task without a native usage observation', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = 'terminal-cancelled-pi';
@@ -224,7 +224,7 @@ describe('TaskRunner terminal inference usage projection', () => {
   });
 
   it('keeps terminal usage omitted when no immutable release identity was composed', async () => {
-    const adapter = new StubRuntimeAdapter('codex');
+    const adapter = new StubBrainAdapter('codex');
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, false);
     const taskId = 'terminal-legacy-omission';
@@ -240,7 +240,7 @@ describe('TaskRunner terminal inference usage projection', () => {
     const server = await TestServer.start();
     let daemon: Daemon | undefined;
     try {
-      const adapter = new StubRuntimeAdapter('codex');
+      const adapter = new StubBrainAdapter('codex');
       daemon = createTestDaemonWithAdapters(
         { storage: { scratchRoot: testScratchRoot() },
           localAgentRelease: { version: '0.6.0' },
@@ -267,7 +267,7 @@ describe('TaskRunner terminal inference usage projection', () => {
       const completed = await server.waitFor((event) => event.type === 'task.complete' && event.task_id === taskId);
       expect(completed.type).toBe('task.complete');
       if (completed.type !== 'task.complete') throw new Error('expected task.complete');
-      expect(completed.payload.usage).toMatchObject({ runtime: 'codex', clientVersion: '0.6.0' });
+      expect(completed.payload.usage).toMatchObject({ brain: 'codex', clientVersion: '0.6.0' });
     } finally {
       await daemon?.stop();
       await server.close();

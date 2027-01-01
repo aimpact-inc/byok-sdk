@@ -1,8 +1,8 @@
 import { ByokKeysError } from '@byok-sdk/platform';
 import { providerHeaders, requiredProviderSecret } from './headers.js';
 import { fetchWithProviderGuards, isProviderTransportError, objectValue, parseBoundedJsonResponseWithReadError, PROVIDER_TIMEOUT_MS, type ProviderFetch } from './http.js';
-import type { DiscoveredModel, Protocol, ProviderAuthMode } from '@byok-sdk/runtime';
-import { normalizeProviderUrl } from '@byok-sdk/runtime';
+import type { DiscoveredModel, Protocol, ProviderAuthMode } from '@byok-sdk/brain';
+import { normalizeProviderUrl } from '@byok-sdk/brain';
 
 export type { DiscoveredModel };
 

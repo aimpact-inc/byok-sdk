@@ -24,7 +24,7 @@ import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk
 import { SqliteProviderProfileStore, openDevice } from '@byok-sdk/device';
 import { createRuntimes } from '@byok-sdk/worker';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/brain';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
 type Work = Parameters<EmbeddedHost['runs']['submit']>[1];

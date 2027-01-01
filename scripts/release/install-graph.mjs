@@ -6,8 +6,8 @@ import path from 'node:path';
 export function smokeInstallDependencies(tarballs) {
   const artifacts = new Map(tarballs.map(entry => [entry.package, entry]));
   const dependencies = Object.fromEntries(tarballs.map(entry => [entry.package, `file:./artifacts/${entry.file}`]));
-  for (const { runtimeDependencies } of tarballs) {
-    for (const [name, spec] of Object.entries(runtimeDependencies.peerDependencies)) {
+  for (const { brainDependencies } of tarballs) {
+    for (const [name, spec] of Object.entries(brainDependencies.peerDependencies)) {
       if (name.startsWith('@byok-sdk/')) {
         const peer = artifacts.get(name);
         if (!peer) throw new Error(`missing packed peer: ${name}`);

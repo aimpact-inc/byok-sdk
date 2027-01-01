@@ -53,7 +53,7 @@ function creator(bots: { readonly id: string }[] = [], deps: Partial<Parameters<
   const group = createBotActions({
     roster: { save: async profile => { bots.push(profile); }, setMode: async () => {} },
     store: { bots: () => bots as never },
-    models: () => [{ id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
+    models: () => [{ id: 'claude', label: 'Claude Code', brain: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
     toolsets: { exclusive: async run => run(), checkBotToolsets: () => undefined, botToolsetIds: () => ['product-read'] },
     skills: { exclusive: async run => run(() => undefined), verifiedSkills: () => [{ id: 'deep-research', label: 'Deep Research' }] },
     toolLabels: () => new Map([['product-read', 'Product Data']]),

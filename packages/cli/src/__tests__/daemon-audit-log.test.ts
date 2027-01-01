@@ -111,13 +111,13 @@ describe('daemon/audit-log: createAuditAppender / readAuditRecords', () => {
     await expect(readLastLifecycleRecord(storeDir)).rejects.toMatchObject({ code: 'ELOOP' });
   });
 
-  it('round-trips audit-safe runtime disposal evidence', async () => {
-    const storeDir = await tmpDir('byok-audit-runtime-disposal-');
+  it('round-trips audit-safe brain disposal evidence', async () => {
+    const storeDir = await tmpDir('byok-audit-brain-disposal-');
     const event: DaemonRecord = {
-      kind: 'runtime-disposal-failed',
+      kind: 'brain-disposal-failed',
       ts: '2026-01-01T00:00:00.000Z',
       taskId: 'task-disposal',
-      runtimeId: 'codex',
+      brainId: 'codex',
       stage: 'quiescence',
       reasonBytes: 55,
     };
@@ -152,7 +152,7 @@ describe('daemon/audit-log: createAuditAppender / readAuditRecords', () => {
   it('appends events as one JSON line each, oldest first, and reads them back', async () => {
     const storeDir = await tmpDir('byok-audit-');
     const e1 = lifecycleRecord('open', '2026-01-01T00:00:00.000Z');
-    const e2: DaemonRecord = { kind: 'offered', ts: '2026-01-01T00:00:01.000Z', taskId: 't1', runtime: 'pi' };
+    const e2: DaemonRecord = { kind: 'offered', ts: '2026-01-01T00:00:01.000Z', taskId: 't1', brain: 'pi' };
 
     await appendAuditRecord(storeDir, e1);
     await appendAuditRecord(storeDir, e2);
@@ -164,13 +164,13 @@ describe('daemon/audit-log: createAuditAppender / readAuditRecords', () => {
     expect(events).toEqual([e1, e2]);
   });
 
-  it('persists and replays claimedRuntime while leaving legacy claim lines without it unchanged', async () => {
-    const storeDir = await tmpDir('byok-audit-claimed-runtime-');
+  it('persists and replays claimedBrain while leaving legacy claim lines without it unchanged', async () => {
+    const storeDir = await tmpDir('byok-audit-claimed-brain-');
     const actual: DaemonRecord = {
       kind: 'claimed',
       ts: '2026-01-01T00:00:00.000Z',
       taskId: 't-actual',
-      claimedRuntime: 'pi',
+      claimedBrain: 'pi',
     };
     const legacy: DaemonRecord = { kind: 'claimed', ts: '2026-01-01T00:00:01.000Z', taskId: 't-legacy' };
 
@@ -179,8 +179,8 @@ describe('daemon/audit-log: createAuditAppender / readAuditRecords', () => {
 
     const raw = await fs.readFile(auditLogPath(storeDir), 'utf8');
     const lines = raw.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
-    expect(lines[0]?.claimedRuntime).toBe('pi');
-    expect(lines[1] && 'claimedRuntime' in lines[1]).toBe(false);
+    expect(lines[0]?.claimedBrain).toBe('pi');
+    expect(lines[1] && 'claimedBrain' in lines[1]).toBe(false);
     expect(await readAuditRecords(storeDir)).toEqual([actual, legacy]);
   });
 
@@ -420,7 +420,7 @@ describe('daemon/audit-log: finding P2/#11 (audit half) — size-cap rotation', 
     // The still-running task's ONLY events — old enough that a pure
     // positional trim would evict both, and it never reaches a terminal
     // kind anywhere in the file.
-    lines.push(JSON.stringify({ kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 'still-running', runtime: 'pi' }));
+    lines.push(JSON.stringify({ kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 'still-running', brain: 'pi' }));
     lines.push(JSON.stringify({ kind: 'started', ts: '2026-01-01T00:00:01.000Z', taskId: 'still-running' }));
 
     // Bulk TERMINAL filler (none of it needs its own anchor) — enough to

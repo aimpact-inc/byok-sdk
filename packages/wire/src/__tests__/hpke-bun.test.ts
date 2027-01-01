@@ -1,6 +1,6 @@
 /**
  * Runs the HPKE conformance probe under Bun — the device daemon is a
- * Bun-compiled binary, so Node-only evidence would not cover the runtime that
+ * Bun-compiled binary, so Node-only evidence would not cover the brain that
  * actually opens sealed secrets.
  *
  * Interpreter lookup mirrors the repository's bun test gate
@@ -49,13 +49,13 @@ describe('Portable crypto under Bun', () => {
     expect(result.status).toBe(0);
     const report = JSON.parse(result.stdout.trim()) as {
       ok: boolean;
-      runtime: string;
+      brain: string;
       encryptions: number;
       wycheproofEcdh: number;
       wycheproofAesGcm: number;
       rustHpkeVectors: number;
     };
     expect(report).toMatchObject({ ok: true, encryptions: 6, wycheproofEcdh: 355, wycheproofAesGcm: 137, rustHpkeVectors: 4 });
-    expect(report.runtime).toMatch(/^bun \d+\.\d+\.\d+/u);
+    expect(report.brain).toMatch(/^bun \d+\.\d+\.\d+/u);
   });
 });

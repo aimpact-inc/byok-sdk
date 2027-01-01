@@ -14,7 +14,7 @@ import type { ConnectControlResult } from '../../../device/src/daemon/control-cl
 import { runApprovalsCommand } from '../bin/commands/approvals';
 import { runApproveCommand, runRejectCommand } from '../bin/commands/approve-reject';
 import { ENROLLMENT_PAIR_REQUEST_TIMEOUT_MS, readPairInput, runPairCommand } from '../bin/commands/pair';
-import { runRuntimesCommand } from '../bin/commands/runtimes';
+import { runBrainsCommand } from '../bin/commands/runtimes';
 import { runStatusCommand } from '../bin/commands/status';
 import { runTasksFollowCommand, runTasksListCommand } from '../bin/commands/tasks';
 import { runToolsetsReloadCommand } from '../bin/commands/toolsets';
@@ -27,8 +27,8 @@ import {
 } from '../bin/commands/unpair';
 import { auditLogPath } from '@byok-sdk/device/internal';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
-import { OpenError } from '@byok-sdk/runtime';
-import { stubRuntime } from './fixtures/test-device';
+import { OpenError } from '@byok-sdk/brain';
+import { stubBrain } from './fixtures/test-device';
 
 /** Fake `connectControlClient` returning an unreachable result — the default for tests below that don't care about the live control socket. */
 function fakeUnreachable(reason = 'daemon is not running (no control.token found)'): () => Promise<ConnectControlResult> {
@@ -100,7 +100,7 @@ describe('bin/commands/status: runStatusCommand', () => {
     expect(lines.some((l) => l === 'tasks: total=0 offered=0 claimed=0 running=0 awaitApproval=0 complete=0 failed=0 cancelled=0')).toBe(
       true,
     );
-    expect(lines.some((l) => l === 'runtimes: unknown (no runtimes-detected record yet)')).toBe(true);
+    expect(lines.some((l) => l === 'brains: unknown (no brains-detected record yet)')).toBe(true);
   });
 
   it('reports paired:yes + deviceId once a device.json exists on disk — even though this Daemon was never start()ed', async () => {
@@ -121,7 +121,7 @@ describe('bin/commands/status: runStatusCommand', () => {
   it('reflects task state and last-known lifecycle derived from the audit log', async () => {
     const storeDir = await tmpDir('byok-cmd-status-audit-');
     await appendAuditRecord(storeDir, { kind: 'lifecycle', ts: '2026-01-01T00:00:00.000Z', lifecycle: { phase: 'running', connection: 'open' } });
-    await appendAuditRecord(storeDir, { kind: 'offered', ts: '2026-01-01T00:00:01.000Z', taskId: 't1', runtime: 'pi' });
+    await appendAuditRecord(storeDir, { kind: 'offered', ts: '2026-01-01T00:00:01.000Z', taskId: 't1', brain: 'pi' });
     await appendAuditRecord(storeDir, { kind: 'claimed', ts: '2026-01-01T00:00:02.000Z', taskId: 't1' });
 
     const { log, lines } = collectLog();
@@ -180,14 +180,14 @@ describe('bin/commands/toolsets: runToolsetsReloadCommand', () => {
   });
 });
 
-describe('bin/commands/runtimes: runRuntimesCommand', () => {
+describe('bin/commands/brains: runBrainsCommand', () => {
   it('renders one line per probed adapter, using injected stub adapters', async () => {
     const { log, lines } = collectLog();
-    await runRuntimesCommand(baseConfig('/unused'), {
+    await runBrainsCommand(baseConfig('/unused'), {
       log,
-      runtimes: [
-        stubRuntime('pi', { probe: async () => ({ executable: '/stub/pi', version: '1.2.3' }) }),
-        stubRuntime('claude', { probe: async () => { throw OpenError.unavailable('not_installed', 'not found'); } }),
+      brains: [
+        stubBrain('pi', { probe: async () => ({ executable: '/stub/pi', version: '1.2.3' }) }),
+        stubBrain('claude', { probe: async () => { throw OpenError.unavailable('not_installed', 'not found'); } }),
       ],
     });
     expect(lines).toEqual([
@@ -208,7 +208,7 @@ describe('bin/commands/tasks: runTasksListCommand', () => {
 
   it('lists tasks reconstructed from the audit log', async () => {
     const storeDir = await tmpDir('byok-cmd-tasks-list-');
-    await appendAuditRecord(storeDir, { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't1', runtime: 'pi' });
+    await appendAuditRecord(storeDir, { kind: 'offered', ts: '2026-01-01T00:00:00.000Z', taskId: 't1', brain: 'pi' });
     await appendAuditRecord(storeDir, { kind: 'claimed', ts: '2026-01-01T00:00:01.000Z', taskId: 't1' });
     await appendAuditRecord(storeDir, { kind: 'started', ts: '2026-01-01T00:00:02.000Z', taskId: 't1' });
     await appendAuditRecord(storeDir, { kind: 'completed', ts: '2026-01-01T00:00:03.000Z', taskId: 't1', summaryBytes: 4, sessionRef: 's1' });
@@ -218,7 +218,7 @@ describe('bin/commands/tasks: runTasksListCommand', () => {
     // The audit log never holds the summary text, only its size (#395); the
     // text is available live over the control socket (`tasks --follow`).
     expect(lines).toEqual([
-      '"t1" Complete runtime=pi updatedAt=2026-01-01T00:00:03.000Z sessionRef=s1 summaryBytes=4',
+      '"t1" Complete brain=pi updatedAt=2026-01-01T00:00:03.000Z sessionRef=s1 summaryBytes=4',
     ]);
   });
 });
@@ -226,7 +226,7 @@ describe('bin/commands/tasks: runTasksListCommand', () => {
 describe('bin/commands/tasks: runTasksFollowCommand', () => {
   it('needs a running daemon: with no reachable control socket it fails and prints nothing (no audit-log fallback, #395)', async () => {
     const storeDir = await tmpDir('byok-cmd-tasks-follow-');
-    await appendAuditRecord(storeDir, { kind: 'offered', ts: '2026-01-01T00:00:01.000Z', taskId: 't1', runtime: 'pi' });
+    await appendAuditRecord(storeDir, { kind: 'offered', ts: '2026-01-01T00:00:01.000Z', taskId: 't1', brain: 'pi' });
     const { log, lines } = collectLog();
     await expect(
       runTasksFollowCommand(baseConfig(storeDir), { log, signal: new AbortController().signal, connectControl: fakeUnreachable('daemon is not running') }),

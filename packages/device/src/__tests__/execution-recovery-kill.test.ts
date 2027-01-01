@@ -29,7 +29,7 @@ interface ChildConfig {
   readonly agentHome?: boolean;
   readonly holdTerminalConfirmation?: boolean;
   readonly holdCursorSave?: boolean;
-  readonly ownedRuntimeTree?: boolean;
+  readonly ownedBrainTree?: boolean;
 }
 
 interface JsonLine {
@@ -250,7 +250,7 @@ function journalRows(sql: string): Record<string, unknown>[] {
 
 function starts(): Array<{ taskId: string; pid: number; instruction: string }> {
   if (current === undefined) throw new Error('test context missing');
-  const file = path.join(current.daemonBase.controlDir, 'runtime-starts.jsonl');
+  const file = path.join(current.daemonBase.controlDir, 'brain-starts.jsonl');
   try {
     return readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
   } catch (error) {
@@ -289,7 +289,7 @@ function processAlive(pid: number): boolean {
   }
 }
 
-async function runtimeTree(): Promise<{ rootPid: number; toolPid: number; sessionPid: number }> {
+async function brainTree(): Promise<{ rootPid: number; toolPid: number; sessionPid: number }> {
   const file = path.join(current!.daemonBase.controlDir, 'runtime-tree.json');
   await waitForFile(file);
   return JSON.parse(await fs.readFile(file, 'utf8')) as { rootPid: number; toolPid: number; sessionPid: number };
@@ -426,14 +426,14 @@ describe('compiled cloud fixture port ownership', () => {
   });
 });
 
-// The owned-runtime fixture requires POSIX process groups, SIGKILL and Perl
+// The owned-brain fixture requires POSIX process groups, SIGKILL and Perl
 // setsid. Windows has a separate lifecycle gate.
 describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('compiled daemon SIGKILL execution recovery against reconstructed durable cloud stores', () => {
-  it('publishes completion input atomically while the compiled runtime polls during a paused write', async () => {
+  it('publishes completion input atomically while the compiled brain polls during a paused write', async () => {
     const cloud = await startCloud();
     const { deviceId } = await pair(cloud);
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'read a complete fixture command' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     const writeFile = fs.writeFile.bind(fs);
     const pausedWrite = vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (file, data, options) => {
       await writeFile(file, '', options);
@@ -451,12 +451,12 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
-  it('#384/#393: ends a SIGKILLed run\u2019s owned runtime processes before its daemon_interrupted terminal is sent', async ({ skip }) => {
-    skip(process.platform === 'darwin' && processGroupSnapshotDenied(), 'requires /bin/ps to verify the orphaned runtime groups');
+  it('#384/#393: ends a SIGKILLed run\u2019s owned brain processes before its daemon_interrupted terminal is sent', async ({ skip }) => {
+    skip(process.platform === 'darwin' && processGroupSnapshotDenied(), 'requires /bin/ps to verify the orphaned brain groups');
     const cloud = await startCloud();
-    const { daemon, deviceId } = await pair(cloud, { ownedRuntimeTree: true });
-    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'own a runtime process group' }) as { taskId: string };
-    const tree = await runtimeTree();
+    const { daemon, deviceId } = await pair(cloud, { ownedBrainTree: true });
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'own a brain process group' }) as { taskId: string };
+    const tree = await brainTree();
     await waitForState(cloud, offer.taskId, 'running');
     const recorded = await ownedProcessRecords();
     // The record is the group id and the root's start time; nothing names a command or a path.
@@ -480,7 +480,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
 
     // The next daemon dies exactly where it would first send the recovered terminal.
     await arm('terminal:before-send');
-    const second = await spawnDaemon({ ownedRuntimeTree: true, recoveryFault: 'terminal:before-send' });
+    const second = await spawnDaemon({ ownedBrainTree: true, recoveryFault: 'terminal:before-send' });
     expect((await second.exited()).signal).toBe('SIGKILL');
     expect(groupAlive(tree.rootPid)).toBe(false);
     descendants.forEach(expectProcessNotLive);
@@ -489,19 +489,19 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(await ownedProcessRecords()).toEqual([]);
 
     await fs.rm(path.join(current!.daemonBase.controlDir, 'terminal-before-send.arm'));
-    const third = await startDaemon({ ownedRuntimeTree: true });
+    const third = await startDaemon({ ownedBrainTree: true });
     await waitForInterrupted(cloud, offer.taskId);
     // Nothing was recorded for the third start to end.
-    expect(third.stderr).not.toContain('owned runtime process groups');
+    expect(third.stderr).not.toContain('owned brain process groups');
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
   it('#384/#393: a normally stopped daemon leaves the owned-process ledger empty', async ({ skip }) => {
-    skip(process.platform === 'darwin' && processGroupSnapshotDenied(), 'requires /bin/ps to verify the owned runtime groups');
+    skip(process.platform === 'darwin' && processGroupSnapshotDenied(), 'requires /bin/ps to verify the owned brain groups');
     const cloud = await startCloud();
-    const { daemon, deviceId } = await pair(cloud, { ownedRuntimeTree: true });
-    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'dispose an owned runtime process group' }) as { taskId: string };
-    const tree = await runtimeTree();
+    const { daemon, deviceId } = await pair(cloud, { ownedBrainTree: true });
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'dispose an owned brain process group' }) as { taskId: string };
+    const tree = await brainTree();
     await waitForState(cloud, offer.taskId, 'running');
     expect(await ownedProcessRecords()).toHaveLength(1);
     const tool = captureProcessIdentity(tree.sessionPid);
@@ -605,11 +605,11 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
-  it('terminal:before-commit restarts as one non-retryable daemon_interrupted failure without runtime re-execution', async () => {
+  it('terminal:before-commit restarts as one non-retryable daemon_interrupted failure without brain re-execution', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'terminal:before-commit' });
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'crash before terminal commit' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     await finish(offer.taskId, 'must roll back');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
     expect(journalRows('SELECT * FROM journal_terminal')).toHaveLength(0);
@@ -633,7 +633,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'terminal:after-commit' });
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'commit exact terminal bytes' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     await finish(offer.taskId, 'original summary bytes');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
     const [pending] = journalRows('SELECT bytes, terminal_type, truth_state FROM journal_terminal');
@@ -655,7 +655,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       const { daemon, deviceId } = await pair(cloud, { agentHome: true, journalFault: fault });
       const agentRef = { agentId: 'cancel-recovery-agent', profileRevision: '1' };
       const offer = await cloud.rpc('submitRun', {
-        deviceId, taskId: randomUUID(), instruction: 'cancel before runtime completion', agentRef,
+        deviceId, taskId: randomUUID(), instruction: 'cancel before brain completion', agentRef,
       }) as { taskId: string };
       await waitForState(cloud, offer.taskId, 'running');
       const homes = new AgentHomeManager({ hostStorageRoot: path.join(current!.daemonBase.storeDir, 'agent-home') });
@@ -729,7 +729,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
     const agentRef = { agentId: 'agent-overflow', profileRevision: 'profile-v1' };
     const offer = await cloud.rpc('submitRun', { deviceId, taskId: globalThis.crypto.randomUUID(), instruction: 'produce an oversized result', agentRef }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     await finish(offer.taskId, 'x'.repeat(300 * 1024));
     await waitForState(cloud, offer.taskId, 'failed');
     expect((await readAttempt(cloud, offer.taskId)).conclusion).toEqual({ kind: 'failed', reason: 'terminal_result_too_large' });
@@ -763,7 +763,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       const cloud = await startCloud();
       const { daemon, deviceId } = await pair(cloud);
       const offer = await cloud.rpc('submitRun', { deviceId, instruction: `external kill then ${faultStep}` }) as { taskId: string };
-      await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+      await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
       await waitForState(cloud, offer.taskId, 'running');
       daemon.kill();
       expect((await daemon.exited()).signal).toBe('SIGKILL');
@@ -799,8 +799,8 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { recoveryFault: 'terminal:queued' });
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'kill after queue' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
-    // Runtime start precedes the cloud's task.started receipt. Establish the
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
+    // Brain start precedes the cloud's task.started receipt. Establish the
     // running precondition before SIGKILL can discard that in-memory envelope.
     await waitForState(cloud, offer.taskId, 'running');
     await arm('terminal:queued');
@@ -819,7 +819,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { deviceId } = await pair(cloud);
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'cloud dies after durable receipt' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     writeFileSync(path.join(current!.root, 'cloud-after-commit.arm'), 'armed\n');
     await finish(offer.taskId, 'receipt survived cloud restart');
     expect((await cloud.exited()).signal).toBe('SIGKILL');
@@ -848,7 +848,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { deviceId } = await pair(cloud);
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'the terminal is the last thing this Host writes' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     writeFileSync(path.join(current!.root, 'cloud-receipt-insert.arm'), 'armed\n');
     await finish(offer.taskId, 'resume after the terminal is stored');
     expect((await cloud.exited()).signal).toBe('SIGKILL');
@@ -866,7 +866,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { recoveryFault: 'outbound:after-ack' });
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'kill after authenticated ack' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     await arm('outbound:after-ack');
     await finish(offer.taskId, 'accepted before local confirmation');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
@@ -884,7 +884,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { recoveryFault: 'terminal:queued' });
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'cancel across restarts' }) as { taskId: string };
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     await arm('terminal:queued');
     await finish(offer.taskId, 'late completion cannot erase cancellation');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
@@ -978,7 +978,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
-  it('redelivers an offer killed before local append commit and starts runtime exactly once', async () => {
+  it('redelivers an offer killed before local append commit and starts brain exactly once', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'append:before-commit' });
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'redeliver unacked offer' }) as { taskId: string };
@@ -987,14 +987,14 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(await cloud.rpc('readCursor')).toBe(0);
 
     await startDaemon();
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     expect(starts()).toEqual([expect.objectContaining({ taskId: offer.taskId })]);
     await finish(offer.taskId, 'redelivered once');
     await waitForState(cloud, offer.taskId, 'completed');
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
-  it('redelivers an offer killed after durable append but before execution and starts runtime exactly once', async () => {
+  it('redelivers an offer killed after durable append but before execution and starts brain exactly once', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'append:after-commit' });
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'durable append precedes execution' }) as { taskId: string };
@@ -1004,7 +1004,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(journalRows('SELECT local_state FROM journal_task')).toEqual([{ local_state: 'received' }]);
 
     await startDaemon();
-    await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
+    await waitForFile(path.join(current!.daemonBase.controlDir, 'brain-starts.jsonl'));
     expect(starts()).toEqual([expect.objectContaining({ taskId: offer.taskId })]);
     await finish(offer.taskId, 'redelivered from cloud authority');
     await waitForState(cloud, offer.taskId, 'completed');
@@ -1071,7 +1071,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
 // #978: the Windows hard kill is `taskkill /F` (TerminateProcess). The daemon
 // keeps its default credential store (Windows Credential Manager) and journal.
 describe.runIf(process.platform === 'win32')('compiled daemon taskkill /F execution recovery on Windows', () => {
-  it('fails a claimed task once with daemon_interrupted after taskkill /F and restart, without starting the runtime again', async () => {
+  it('fails a claimed task once with daemon_interrupted after taskkill /F and restart, without starting the brain again', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud);
     const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'hang until taskkill' }) as { taskId: string };

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { restoreSnapshot, snapshotStores, stampOf } from '../../../recovery/stores.ts';
 import type { ProviderConfiguration } from '../../settings/types.ts';
-import { DesktopResultRuntime } from '../../../test/result-runtime.test-support.ts';
+import { DesktopResultBrain } from '../../../test/result-runtime.test-support.ts';
 import { type HostCompositionOptions, composeHost } from '../../compose.ts';
 import { watches } from './watches.ts';
 import { BINDING, FakeWorker, PRODUCT, WATCH } from './worker.ts';
@@ -64,19 +64,19 @@ async function until<T>(what: string, look: () => T | undefined | Promise<T | un
 }
 
 async function start() {
-  const codex = new DesktopResultRuntime('codex'), claude = new DesktopResultRuntime('claude');
-  // As the real ones. A hit of a watch starts only on a runtime that can switch its own write tools off.
-  for (const runtime of [codex, claude]) {
-    if (typeof runtime.descriptor === 'function') {
-      const baseDescriptor = runtime.descriptor.bind(runtime);
-      Object.defineProperty(runtime, 'descriptor', { value: () => ({ ...baseDescriptor(), coordinator: 'tools-off' }) });
-      if ('driverDescriptor' in runtime && runtime.driverDescriptor && typeof runtime.driverDescriptor === 'object') {
-        Object.defineProperty(runtime, 'driverDescriptor', {
-          value: Object.freeze({ ...(runtime.driverDescriptor as object), coordinator: 'tools-off' }),
+  const codex = new DesktopResultBrain('codex'), claude = new DesktopResultBrain('claude');
+  // As the real ones. A hit of a watch starts only on a brain that can switch its own write tools off.
+  for (const brain of [codex, claude]) {
+    if (typeof brain.descriptor === 'function') {
+      const baseDescriptor = brain.descriptor.bind(brain);
+      Object.defineProperty(brain, 'descriptor', { value: () => ({ ...baseDescriptor(), coordinator: 'tools-off' }) });
+      if ('driverDescriptor' in brain && brain.driverDescriptor && typeof brain.driverDescriptor === 'object') {
+        Object.defineProperty(brain, 'driverDescriptor', {
+          value: Object.freeze({ ...(brain.driverDescriptor as object), coordinator: 'tools-off' }),
         });
       }
     } else {
-      Object.defineProperty(runtime, 'descriptor', { value: { ...(runtime.descriptor as object), coordinator: 'tools-off' } });
+      Object.defineProperty(brain, 'descriptor', { value: { ...(brain.descriptor as object), coordinator: 'tools-off' } });
     }
   }
   const host = await composeHost({
@@ -88,7 +88,7 @@ async function start() {
   const { handlers } = host.domains;
   const bots = async () => (await handlers['board.view']({ botId: null, threadId: null })).bots;
   const main = async () => (await until('the Bot is on the board', async () => (await bots()).find(({ id }) => id === BOT.id))).mainThreadId;
-  /** The runs of a Bot on both runtimes. In 0.57 a watch has a thread of its own, which can have another model than the main one. */
+  /** The runs of a Bot on both brains. In 0.57 a watch has a thread of its own, which can have another model than the main one. */
   const runsOf = (bot: string) => [codex, claude].flatMap(({ starts, sessions }) => starts
     .filter(({ manifest }) => manifest.agentRef?.agentId === bot).map(start => ({ start, session: sessions.get(start.manifest.taskId) })));
   // The agent of the watch says which values it was told. In 0.57 its main thread then hears of it, which is one more run.
@@ -135,7 +135,7 @@ async function start() {
         return next?.session && { start: next.start, session: next.session };
       });
       // The owner gave this Bot another model than the app has.
-      assert.equal(start.manifest.runtimeId, 'codex');
+      assert.equal(start.manifest.brainId, 'codex');
       await session.finish({}, true, `Answer to ${text}`);
       await until(`the answer to "${text}"`, async () => (await chat()).includes(`Answer to ${text}`) || undefined);
     },

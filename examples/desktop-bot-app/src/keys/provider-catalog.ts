@@ -3,7 +3,7 @@ import {
   type ModelProviderAdapter,
   type ModelProviderVendorId,
   type ProviderAuthMode,
-} from '@byok-sdk/runtime/provider-profile';
+} from '@byok-sdk/brain/provider-profile';
 
 /**
  * One vendor the SDK can address without the consumer typing its endpoint.

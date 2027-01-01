@@ -21,7 +21,7 @@ export const FRESH_DAEMON_EGRESS = { policy: DEFAULT_AGENT_EGRESS_POLICY };
 /**
  * The `TaskRunnerDeps` a runner needs to admit {@link FRESH_OFFER} offers and
  * pass their progress through unchanged (a controller without a tenant leaves
- * events as the runtime produced them).
+ * events as the brain produced them).
  */
 export function freshOfferEgressDeps(): Pick<TaskRunnerDeps, 'agentEgressPolicy' | 'agentEgress'> {
   return {

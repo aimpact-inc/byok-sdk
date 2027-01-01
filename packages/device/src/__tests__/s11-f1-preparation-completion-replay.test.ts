@@ -18,8 +18,8 @@ import {
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
-import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
+} from '@byok-sdk/brain';
+import type { InputPreparationCounterRequestV1 } from '../../../brain/src/input-preparation.js';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
 import { createRemoteInputPreparationHandler } from '../daemon/input-preparation-remote';
 import { InputPreparationCompletionClient } from '../daemon/input-preparation-completion-client';
@@ -31,7 +31,7 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import { createAppHarness, TENANT_A } from '../../../host/src/__tests__/cloud/support/harness';
 import { loadPreparation } from '../../../host/src/runs/preparations.js';
 import { agentKey } from '../../../host/src/runs/rows.js';
@@ -106,7 +106,7 @@ function stubCompiler(): StubCompiler {
   const calls: CompilePreparedInputRequest[] = [];
   return {
     calls,
-    runtime: {
+    brain: {
       packageName: '@byok-sdk/pi-coding-agent',
       packageVersion: '0.85.1001',
       tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),

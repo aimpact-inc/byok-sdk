@@ -19,7 +19,7 @@ import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/int
 import { storeMutexEndpoint } from '../../../device/src/util/daemon-owner.js';
 import { DaemonHaltError } from '@byok-sdk/device/internal';
 import { quarantineCorruptOperationalHealth } from '../diagnostics/diagnostics';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import { until } from '../../../device/src/__tests__/fixtures/until';
@@ -209,7 +209,7 @@ describe('access token renewal (protocol §6.2)', () => {
       return realSetTimeout(handler, delay);
     }) as typeof setTimeout);
     const tokenRequests = () => server.httpRequests.filter((r) => r.pathname === '/byok/token').length;
-    // Fake timers clamp an over-range delay to 1 ms exactly as the runtime does,
+    // Fake timers clamp an over-range delay to 1 ms exactly as the brain does,
     // so renewal starting early is observed on `renew` itself (it runs
     // synchronously from the timer callback), before any HTTP is involved.
     const renewSpy = vi.spyOn(auth as unknown as { renew(): Promise<string> }, 'renew');
@@ -573,7 +573,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
         storeDir,
         authRequestDeadlineMs: 40,
       },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     const releasePair = server.blockNextPair();
     try {
@@ -590,7 +590,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       {} ,
     );
 
@@ -610,12 +610,12 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     server.setTokenTtlMs(60 * 60 * 1000);
     const storeDir = await tmpDir('byok-client-owner-auth-store-');
     const config = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-owner-auth', serverUrl: server.url, storeDir };
-    daemon = createTestEngineWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()]);
+    daemon = createTestEngineWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()]);
     await daemon.pair('pairing-code');
     await daemon.start();
     const before = server.httpRequests.filter((r) => r.pathname === '/byok/challenge').length;
 
-    const rejected = createTestEngineWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter()]);
+    const rejected = createTestEngineWithAdapters({ storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubBrainAdapter()]);
     const rejection = await rejected.start().then(() => undefined, (error: unknown) => error);
     expect(rejection).toBeInstanceOf(DaemonHaltError);
     expect((rejection as DaemonHaltError).reason).toBe('store_owned');
@@ -637,7 +637,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
       agentHome: testAgentHomeConfig(),
       storeDir,
     };
-    const pairer = createTestEngineWithAdapters(config, [new StubRuntimeAdapter()]);
+    const pairer = createTestEngineWithAdapters(config, [new StubBrainAdapter()]);
     await pairer.pair('pairing-code');
 
     const distEntry = new URL('../../../device/dist/internal.js', import.meta.url).href;
@@ -687,7 +687,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
         });
       });
 
-      daemon = createTestEngineWithAdapters(config, [new StubRuntimeAdapter()]);
+      daemon = createTestEngineWithAdapters(config, [new StubBrainAdapter()]);
       const error = await daemon.start().then(() => undefined, (failure: unknown) => failure);
       expect(error).toBeInstanceOf(DaemonHaltError);
       expect((error as DaemonHaltError).reason).toBe('store_owned');
@@ -726,7 +726,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
       agentHome: testAgentHomeConfig(),
       storeDir,
     };
-    const pairer = createTestEngineWithAdapters(config, [new StubRuntimeAdapter()]);
+    const pairer = createTestEngineWithAdapters(config, [new StubBrainAdapter()]);
     await pairer.pair('pairing-code');
 
     // The journal's fault seam is internal, so the child runs one bundle of the daemon's source:
@@ -811,7 +811,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-unpair-lease-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-unpair-lease', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     await daemon.pair('pairing-code');
     const originalRemove = DeviceStore.prototype.remove;
@@ -832,7 +832,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-pair-queue-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-pair-queue', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     const realSave = DeviceStore.prototype.save;
     let saveCount = 0;
@@ -870,7 +870,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-pair-start-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-pair-start', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     const realSave = DeviceStore.prototype.save;
     let saveReached!: () => void;
@@ -911,7 +911,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-pair-stop-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-pair-stop', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     await daemon.pair('initial-pairing-code');
     await daemon.start();
@@ -954,7 +954,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-pair-unpair-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-pair-unpair', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     await daemon.pair('initial-pairing-code');
     await daemon.start();
@@ -992,7 +992,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-unpair-fifo-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-unpair-fifo', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     await daemon.pair('pairing-code');
     const devicePath = path.join(storeDir, 'device.json');
@@ -1054,7 +1054,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
       {} ,
     );
 
@@ -1088,7 +1088,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const storeDir = await tmpDir('byok-client-store-');
     daemon = createTestEngineWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
 
     const record = await daemon.pair('pairing-code');

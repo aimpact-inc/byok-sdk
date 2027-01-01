@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import { InMemoryDeviceCredentialBackend } from '../../../../platform/dist/testing/device-credentials.js';
 const config = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const LEASE_WRITER = config.leaseWriter;
-// The parent's test identity for Agent-home lease writers (fixtures/runtime-env.ts),
+// The parent's test identity for Agent-home lease writers (fixtures/brain-env.ts),
 // so no process of the test reads this machine's identifier. This child is ended
 // before another process judges its markers, so its own start time is a constant.
 globalThis[Symbol.for('@byok-sdk/client:agent-home-lease-writer')] = { probe: {
@@ -20,7 +20,7 @@ globalThis[Symbol.for('@byok-sdk/client:agent-home-lease-writer')] = { probe: {
 } };
 await import(pathToFileURL(config.clientEntry).href);
 const { openDevice } = await import('../../../../device/dist/index.js');
-const { buildRuntimes, resolvePiByokLauncher } = await import('../../../../worker/dist/internal.js');
+const { buildBrains, resolvePiByokLauncher } = await import('../../../../worker/dist/internal.js');
 const { InMemoryKeyStore } = await import('../../../../platform/dist/index.js');
 const enrollment = await new Promise(resolve => process.once('message', resolve));
 const credentials = new InMemoryDeviceCredentialBackend();
@@ -28,16 +28,16 @@ if (enrollment.record) await credentials.replace(enrollment.record);
 const piByokLauncher = {command:process.execPath,args:[config.launcherEntry],profileDbPath:config.profilePath,sessionDir:config.sessionDir};
 const engine = {
   localAgentRelease:{version:'0.0.0-durable-recovery-test'},productName:'Durable recovery',deviceName:'ci-smoke',productId:config.productId,serverUrl:config.serverUrl,
-  storage:{scratchRoot:config.scratchRoot},storeDir:config.storeDir, runtimeAllowlist:['pi'],runtimes:{pi:{durableLane:true}},
+  storage:{scratchRoot:config.scratchRoot},storeDir:config.storeDir, brainAllowlist:['pi'],brains:{pi:{durableLane:true}},
   runWithoutAsking: true,
   agentHome:{hostStorageRoot:config.homeRoot},agentEgress:{policy:config.egressPolicy},
   piByokLauncher,
 };
-const runtimes = buildRuntimes(engine, resolvePiByokLauncher(engine));
+const brains = buildBrains(engine, resolvePiByokLauncher(engine));
 const daemon = await openDevice({
   rootPath: config.storeDir,
   settings: { serverUrl: config.serverUrl, productId: config.productId, deviceName: 'ci-smoke' },
-  runtimes: runtimes.map((runtime) => ({ runtime })),
+  brains: brains.map((brain) => ({ brain })),
   providerSecrets: new InMemoryKeyStore(),
   credentials,
   engine,

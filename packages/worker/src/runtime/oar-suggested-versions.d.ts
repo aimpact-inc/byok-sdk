@@ -1,18 +1,18 @@
-export interface SuggestedRuntimeVersionEntry {
+export interface SuggestedBrainVersionEntry {
   readonly version: string;
   readonly reason: string;
   readonly verifiedAt?: string;
   readonly evidence?: string;
 }
 
-export interface SuggestedRuntimeVersionsManifest {
+export interface SuggestedBrainVersionsManifest {
   readonly schemaVersion: 1;
   readonly updatedAt: string;
   /** Runtime IDs from the OAR manifest. */
-  readonly runtimes: Readonly<Record<string, SuggestedRuntimeVersionEntry>>;
+  readonly runtimes: Readonly<Record<string, SuggestedBrainVersionEntry>>;
 }
 
-export interface SuggestedRuntimeVersionAdvice {
+export interface SuggestedBrainVersionAdvice {
   readonly runtime: string;
   readonly installedVersion: string;
   readonly suggestedMinVersion: string;
@@ -20,14 +20,14 @@ export interface SuggestedRuntimeVersionAdvice {
 }
 
 /** OAR's live manifest URL for Host-managed refreshes. */
-export declare const SUGGESTED_RUNTIME_VERSIONS_URL: string;
+export declare const SUGGESTED_BRAIN_VERSIONS_URL: string;
 /** The snapshot bundled with the SDK. */
-export declare const suggestedRuntimeVersions: SuggestedRuntimeVersionsManifest;
+export declare const suggestedBrainVersions: SuggestedBrainVersionsManifest;
 /** Validate decoded JSON. Reject an invalid document and drop invalid runtime rows. */
-export declare function parseSuggestedRuntimeVersions(raw: unknown): SuggestedRuntimeVersionsManifest | null;
+export declare function parseSuggestedBrainVersions(raw: unknown): SuggestedBrainVersionsManifest | null;
 /** Advise when the installed version is readable and strictly below the suggested minimum. */
 export declare function checkSuggestedVersion(
   runtimeId: string,
   installedVersion: string | undefined,
-  manifest?: SuggestedRuntimeVersionsManifest,
-): SuggestedRuntimeVersionAdvice | null;
+  manifest?: SuggestedBrainVersionsManifest,
+): SuggestedBrainVersionAdvice | null;

@@ -9,8 +9,8 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
-import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
-import { StubRuntimeAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import type { BrainAdapterPrepareInput, BrainAdapterPrepareResult } from '@byok-sdk/brain';
+import { StubBrainAdapter, StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferRunnerDeps, resumeSession } from './fixtures/fresh-offer';
 
@@ -40,10 +40,10 @@ const blobClient: BlobResolver = {
 };
 
 /** Starts a fresh Session with a fixed ref when `sessionRefOverride` is set. */
-class FixedSessionAdapter extends StubRuntimeAdapter {
+class FixedSessionAdapter extends StubBrainAdapter {
   sessionRefOverride: string | undefined;
 
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const base = await super.prepare(input);
     const sessionRef = this.sessionRefOverride;
     if (base.kind !== 'prepared' || sessionRef === undefined) return base;
@@ -77,7 +77,7 @@ function reasonOf(sent: readonly Envelope[], type: 'task.decline' | 'task.fail',
   return (envelope!.payload as { reason: string }).reason;
 }
 
-async function readerRunner(adapter: StubRuntimeAdapter): Promise<{
+async function readerRunner(adapter: StubBrainAdapter): Promise<{
   runner: TaskRunner; sent: Envelope[]; hostStorageRoot: string; canonicalRoot: string;
 }> {
   const storeDir = await temporary('byok-outbound-reason-store-');
@@ -106,7 +106,7 @@ function expectNoLocalPath(reason: string, roots: readonly string[]): void {
 
 describe('Agent-home errors in outbound task reasons', () => {
   it('task.decline: a reader that resumes a Session another reader holds names no local path', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, sent, hostStorageRoot, canonicalRoot } = await readerRunner(adapter);
 
     await runner.handleEnvelope(readerOffer('reader-holder', 1));
@@ -122,7 +122,7 @@ describe('Agent-home errors in outbound task reasons', () => {
     expect((decline.payload as { retryable: boolean }).retryable).toBe(true);
   });
 
-  it('task.fail: a fresh reader whose runtime returns a held Session names no local path', async () => {
+  it('task.fail: a fresh reader whose brain returns a held Session names no local path', async () => {
     const adapter = new FixedSessionAdapter('pi');
     const { runner, sent, hostStorageRoot, canonicalRoot } = await readerRunner(adapter);
 
@@ -134,7 +134,7 @@ describe('Agent-home errors in outbound task reasons', () => {
 
     const reason = reasonOf(sent, 'task.fail', 'reader-collides');
     expect(reason).toBe(
-      'Agent session execution lease could not bind the runtime session: '
+      'Agent session execution lease could not bind the brain session: '
         + 'Agent session already has an active execution lease in <local path>',
     );
     expectNoLocalPath(reason, [hostStorageRoot, canonicalRoot]);

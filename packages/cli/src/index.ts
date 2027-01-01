@@ -26,7 +26,7 @@ export type {
 } from './lifecycle/upgrade-from.js';
 export {
   PersonalHostPairingError,
-  createDaemonRuntimeAccess,
+  createDaemonBrainAccess,
   filePortStore,
   openPersonalHostDevice,
   personalHostPaths,

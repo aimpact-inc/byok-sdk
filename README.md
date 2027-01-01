@@ -8,7 +8,7 @@ English | [简体中文](README.zh-CN.md)
 
 ## Overview
 
-BYOK SDK lets your Host app pair a device, send work to a local coding agent, and track progress and results. The `byok-agent` daemon runs tasks through the user's existing runtime login. Your app owns the UI and user authorization. The SDK provides device enrollment, authenticated dispatch, and execution events.
+BYOK SDK lets your Host app pair a device, send work to a local coding agent, and track progress and results. The `byok-agent` daemon runs tasks through the user's existing brain login. Your app owns the UI and user authorization. The SDK provides device enrollment, authenticated dispatch, and execution events.
 
 ```text
 Host app ⇄ Server / Cloud kernel ⇄ Local device daemon (byok-agent)
@@ -26,13 +26,13 @@ Install the packages for your deployment. To try pairing and dispatch end to end
 
 ### Self-hosted
 
-Use it for a self-hosted deployment: `host` opens a whole Host in one Node process (`@byok-sdk/host/node`), and `cli` provides the `byok-agent` daemon CLI, runtime adapters, and device-local credential custody.
+Use it for a self-hosted deployment: `host` opens a whole Host in one Node process (`@byok-sdk/host/node`), and `cli` provides the `byok-agent` daemon CLI, brain adapters, and device-local credential custody.
 
 ```sh
 npm install @byok-sdk/cli@0.57.1 @byok-sdk/host@0.57.1
 ```
 
-Also installed: `@byok-sdk/device`, `@byok-sdk/kernel`, `@byok-sdk/platform`, `@byok-sdk/runtime`, `@byok-sdk/store`, `@byok-sdk/wire`, `@byok-sdk/worker`.
+Also installed: `@byok-sdk/device`, `@byok-sdk/kernel`, `@byok-sdk/platform`, `@byok-sdk/brain`, `@byok-sdk/store`, `@byok-sdk/wire`, `@byok-sdk/worker`.
 
 ```ts
 import { openEmbeddedHost } from '@byok-sdk/host/node';
@@ -70,7 +70,7 @@ npm exec --no -- byok-agent pair PAIRING_CODE --server http://localhost:8787 --c
 npm exec --no -- byok-agent start --config device.json
 ```
 
-In a second terminal, run `npm exec --no -- byok-agent status --config device.json`. When it reports `phase=running connection=open`, select the device and runtime in the example UI and click **Dispatch**. For embedded daemon APIs and diagnostics, see the [cli guide](packages/cli/README.md), [device guide](packages/device/README.md), and [device setup](docs/device-setup.md#embedded-path).
+In a second terminal, run `npm exec --no -- byok-agent status --config device.json`. When it reports `phase=running connection=open`, select the device and brain in the example UI and click **Dispatch**. For embedded daemon APIs and diagnostics, see the [cli guide](packages/cli/README.md), [device guide](packages/device/README.md), and [device setup](docs/device-setup.md#embedded-path).
 
 ## Packages
 
@@ -81,9 +81,9 @@ All twelve public packages in this release use **0.57.1**.
 | [`@byok-sdk/kernel`](packages/kernel/README.md) | Zero-dependency branded identity types, approval/attempt/run rules, and core errors |
 | [`@byok-sdk/wire`](packages/wire/README.md) | Wire schemas, codecs, HTTP route constants, crypto proofs, and sealed payloads |
 | [`@byok-sdk/platform`](packages/platform/README.md) | OS keychain custody, process-group lifecycle, service wrappers, and native memory helper |
-| [`@byok-sdk/runtime`](packages/runtime/README.md) | Runtime adapter contracts, provider profile validation (`./provider-profile`), and tool authorization |
+| [`@byok-sdk/brain`](packages/brain/README.md) | Brain adapter contracts, provider profile validation (`./provider-profile`), and tool authorization |
 | [`@byok-sdk/store`](packages/store/README.md) | Tenant-first store ports, in-memory/SQLite stores, and Postgres/R2 stores with migrations |
-| [`@byok-sdk/worker`](packages/worker/README.md) | Concrete runtime adapters (Pi, Claude, Codex, OpenCode, Antigravity, Grok, DSH) and Pi runtime host |
+| [`@byok-sdk/worker`](packages/worker/README.md) | Concrete brain adapters (Pi, Claude, Codex, OpenCode, Antigravity, Grok, DSH) and Pi brain host |
 | [`@byok-sdk/device`](packages/device/README.md) | Device daemon, Agent homes, SQLite journal/profile stores, Agent memory, assertion client, and MCP core |
 | [`@byok-sdk/host`](packages/host/README.md) | The Host: routes for devices, runs, tools and actions (`App`, `Runs`), Worker-safe, and a Host in one Node process (`./node`) |
 | [`@byok-sdk/cli`](packages/cli/README.md) | `byok-agent` operator CLI, SDK helper bins, diagnostics, service management, and `./packaging` |
@@ -100,13 +100,13 @@ See the retirement notes for [`byok-sdk`](docs/releases/v0.21.0.md#packages-no-l
 | Local or embedded desktop (Topology L) | Embed `@byok-sdk/host/node` and `@byok-sdk/device`/`@byok-sdk/worker`, with `@byok-sdk/cli` installed for its helper scripts (or run `@byok-sdk/cli` on the device). Use `@byok-sdk/store/sqlite` for durable state and authenticated HTTP long polling for device traffic. [Desktop reference app](examples/desktop-bot-app/README.md) |
 | Hosted multi-tenant (Topology H) | On a Node.js VPS, pair `@byok-sdk/host` with `@byok-sdk/store/postgres` and `@byok-sdk/store/postgres/migrate` for Postgres and R2. On Cloudflare Workers, bundle `@byok-sdk/host`, `@byok-sdk/store/postgres`, and `@byok-sdk/bot-collaboration` with Hyperdrive and query caching disabled. The Host owns authentication and operations. [Hosted Host contract](docs/hosted-host-contract.md) |
 | Bots that work together | Add `Turns` and the parts you need to a Host with SQLite or Postgres. The owner forwards an answer from one Bot to another; Bots do not call each other. A local desktop (Topology L) Host can also receive watch hits from the user's Cloudflare Worker. [Bot collaboration](packages/bot-collaboration/README.md) |
-| Device-local credential custody | Use `@byok-sdk/runtime/provider-profile` for validation, `@byok-sdk/device` for SQLite provider profile custody, and `@byok-sdk/cli` (`byok-pi-provider-launcher`) to project credentials to Pi. [Device guide](packages/device/README.md) |
+| Device-local credential custody | Use `@byok-sdk/brain/provider-profile` for validation, `@byok-sdk/device` for SQLite provider profile custody, and `@byok-sdk/cli` (`byok-pi-provider-launcher`) to project credentials to Pi. [Device guide](packages/device/README.md) |
 
-## Supported runtimes
+## Supported brains
 
-With no `runtimeAllowlist`, the daemon enables Claude Code, Codex, Antigravity, and Pi, in that order of preference for automatic selection. To enable an opt-in runtime, include it in `runtimeAllowlist` alongside any default runtimes you want to keep.
+With no `brainAllowlist`, the daemon enables Claude Code, Codex, Antigravity, and Pi, in that order of preference for automatic selection. To enable an opt-in brain, include it in `brainAllowlist` alongside any default brains you want to keep.
 
-| Runtime | ID | Default minimum version | Selection |
+| Brain | ID | Default minimum version | Selection |
 | --- | --- | --- | --- |
 | Claude Code | `claude` | `2.1.336` | Default |
 | Codex | `codex` | `0.175.0` | Default |
@@ -116,16 +116,16 @@ With no `runtimeAllowlist`, the daemon enables Claude Code, Codex, Antigravity, 
 | OpenCode | `opencode` | `1.19.5` for 1.x, `2.0.26` for 2.x (CI uses `2.3.0` for 2.x) | Opt-in |
 | DSH | `dsh` | `0.2.2-rc.1` | Opt-in |
 
-In 0.51.0, `daemon.accounts` lets a Host manage multiple Claude Code or Codex logins on the same device. Each managed login has an isolated runtime home, and the runtime handles token storage. The Host can target a specific account on a compatible daemon. See the [runtime accounts upgrade notes](docs/releases/host-upgrade-0.51.0.md#runtime-accounts-2885).
+In 0.51.0, `daemon.accounts` lets a Host manage multiple Claude Code or Codex logins on the same device. Each managed login has an isolated brain home, and the brain handles token storage. The Host can target a specific account on a compatible daemon. See the [brain accounts upgrade notes](docs/releases/host-upgrade-0.51.0.md#brain-accounts-2885).
 
-To embed your own runtime, implement the `RuntimeAdapter` interface and pass the adapter to the daemon. See the [runtime contract](docs/runtime-contract.md) and [adapter capabilities](docs/adapter-capabilities.md).
+To embed your own brain, implement the `BrainAdapter` interface and pass the adapter to the daemon. See the [brain contract](docs/runtime-contract.md) and [adapter capabilities](docs/adapter-capabilities.md).
 
 ## Security and Agent homes
 
 - **Canonical Agent homes.** The Host supplies an absolute `hostStorageRoot` and an `AgentRef`. The SDK derives `<hostStorageRoot>/agents/<agentId>`, uses it as the task working directory, and enforces a single writer. [Host local storage layout](docs/host-local-storage-layout.md)
-- **Credential isolation.** The daemon keeps device pairing credentials in OS credential storage. Coding runtime logins stay with the runtime, and optional provider secrets managed by `@byok-sdk/device` stay on the device. [Security model](docs/security.md)
+- **Credential isolation.** The daemon keeps device pairing credentials in OS credential storage. Coding brain logins stay with the brain, and optional provider secrets managed by `@byok-sdk/device` stay on the device. [Security model](docs/security.md)
 - **Sealed payloads v1.** When enabled, sealing encrypts the selected task input and/or output categories end to end. Routing metadata, drafts, egress, and memory records are outside those categories. [Sealed payload protocol](docs/protocol.md#25-sealed-payload-v1-654-gated-addition)
-- **Minimal guardrails.** The SDK enforces dispatch and Agent-home boundaries. Unattended sessions can run with broad local permissions. The selected runtime and Host configuration determine sandboxing and tool permissions. [Minimal guardrails](docs/adr/ADR-0037-minimal-guardrails.md)
+- **Minimal guardrails.** The SDK enforces dispatch and Agent-home boundaries. Unattended sessions can run with broad local permissions. The selected brain and Host configuration determine sandboxing and tool permissions. [Minimal guardrails](docs/adr/ADR-0037-minimal-guardrails.md)
 
 ## Examples and documentation
 
@@ -141,13 +141,13 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 
 - [Device setup](docs/device-setup.md) and [diagnostics integration](docs/agent-diagnostics-integration.md)
 - [Hosted Host contract](docs/hosted-host-contract.md) and [Host guide](docs/host-execution-core.md)
-- [SDK specification](docs/spec.md), [wire protocol](docs/protocol.md), and [runtime contract](docs/runtime-contract.md)
+- [SDK specification](docs/spec.md), [wire protocol](docs/protocol.md), and [brain contract](docs/runtime-contract.md)
 
 ## Release status
 
 **0.57.1 was published on 2026-12-24** as a PATCH for all ten `@byok-sdk/*` packages. When a question expires in `@byok-sdk/bot-collaboration`, the Turn that continues with its default keeps the root, the budget and the authority of the Turn that asked. Public API, wire v9 and every store format stay unchanged from 0.57.0. [0.57.1 release notes](docs/releases/v0.57.1.md)
 
-**0.57.0 was published on 2026-12-21** across all ten `@byok-sdk/*` packages. Wire v9 and all core local SQLite and hosted Postgres store schemas stay unchanged from 0.56.0. `@byok-sdk/protocol` replaces `hydrogen` with `helium` (`xhigh`) (`#3380`); `@byok-sdk/bot-collaboration` publishes `./personal-host` (`#3332`), adds post-report compaction and `schemas` archival (`#3359`, `#3369`), and splits `./testing/host` (`#3381`); `@byok-sdk/client` adds per-runtime adapter subpaths, `0600` file device credential custody (`#3332`), loopback MCP gateway reuse (`#3374`), and OAR `0.155.2`; Desktop moves to **HostStore Schema 20** (`Start fresh`, `#3361`) and **Bridge 35**.
+**0.57.0 was published on 2026-12-21** across all ten `@byok-sdk/*` packages. Wire v9 and all core local SQLite and hosted Postgres store schemas stay unchanged from 0.56.0. `@byok-sdk/protocol` replaces `hydrogen` with `helium` (`xhigh`) (`#3380`); `@byok-sdk/bot-collaboration` publishes `./personal-host` (`#3332`), adds post-report compaction and `schemas` archival (`#3359`, `#3369`), and splits `./testing/host` (`#3381`); `@byok-sdk/client` adds per-brain adapter subpaths, `0600` file device credential custody (`#3332`), loopback MCP gateway reuse (`#3374`), and OAR `0.155.2`; Desktop moves to **HostStore Schema 20** (`Start fresh`, `#3361`) and **Bridge 35**.
 
 - **Compatibility & release channels:** Wire v9 (verified by 562 envelope and 46 HTTP golden vectors) and core local store schemas have remained compatible across `v0.49.0–v0.57.0`. The `latest` dist-tag carries aligned SDK train releases, while high-frequency downstream integration builds publish under prerelease dist-tags (`next`).
 

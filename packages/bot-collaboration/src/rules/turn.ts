@@ -123,7 +123,7 @@ export interface Coalesce {
 }
 
 export const DEFAULT_COALESCE: Coalesce = Object.freeze({ windowMs: 10_000, maxMessages: 8, maxBytes: 8192 });
-/** The images of one turn, as wire v9 allows them. */
+/** The images of one turn, as wire v10 allows them. */
 export const IMAGES_PER_TURN = 16;
 
 /**

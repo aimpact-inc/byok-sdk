@@ -78,7 +78,7 @@ for (const entry of configuredServers)
       overrides[`mcp_servers.${entry.name}.url`] = '"http://127.0.0.1:9/mcp"';
     overrides[`mcp_servers.${entry.name}.enabled`] = 'false';
   }
-const { env } = await adapter.runtimeEnvironment();
+const { env } = await adapter.brainEnvironment();
 const launchArgs = Object.entries(overrides).flatMap(([key, value]) => ['-c', `${key}=${value}`]);
 const transport = new CodexAppServerTransport();
 let raw;

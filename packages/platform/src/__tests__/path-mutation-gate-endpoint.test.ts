@@ -44,7 +44,7 @@ useProductionGateRootForFile();
 const supported = process.platform === 'darwin' || process.platform === 'linux';
 const GATE_SOURCE = fileURLToPath(new URL('../util/path-mutation-gate.ts', import.meta.url));
 const BUN = resolveBunBin();
-const RUNTIMES: Array<[string, string | undefined]> = [['node', process.execPath], ['bun', BUN]];
+const BRAINS: Array<[string, string | undefined]> = [['node', process.execPath], ['bun', BUN]];
 
 let work = '';
 let bundle = '';
@@ -91,8 +91,8 @@ const WORKERS = {
 interface Child { child: ChildProcess; output: () => string; line: (text: string) => Promise<void>; send: () => void }
 const children: ChildProcess[] = [];
 
-function run(runtime: string, worker: keyof typeof WORKERS, args: string[]): Child {
-  const child = spawn(runtime, [path.join(work, worker), bundle, ...args], { stdio: ['pipe', 'pipe', 'inherit'] });
+function run(brain: string, worker: keyof typeof WORKERS, args: string[]): Child {
+  const child = spawn(brain, [path.join(work, worker), bundle, ...args], { stdio: ['pipe', 'pipe', 'inherit'] });
   children.push(child);
   let stdout = '';
   let closed = false;
@@ -264,11 +264,11 @@ describe.runIf(supported)('path-mutation gate: one OS lock per handle (#1149)', 
     expect(source).not.toMatch(/\b(rm|rmSync|unlink|unlinkSync|rmdir|rmdirSync)\s*\(/u);
   });
 
-  describe.each(RUNTIMES)('child processes under %s', (_name, runtime) => {
-    it.skipIf(runtime === undefined)('16 workers x 200 rounds: no two are ever inside at once', async () => {
+  describe.each(BRAINS)('child processes under %s', (_name, brain) => {
+    it.skipIf(brain === undefined)('16 workers x 200 rounds: no two are ever inside at once', async () => {
       const targetPath = await target();
       const marker = path.join(targetPath, 'inside');
-      const workers = Array.from({ length: 16 }, () => run(runtime!, 'stress.mjs', [targetPath, marker, '200']));
+      const workers = Array.from({ length: 16 }, () => run(brain!, 'stress.mjs', [targetPath, marker, '200']));
       await Promise.all(workers.map(({ child }) => exited(child)));
       const results = workers.map(({ child, output }) => {
         expect(child.exitCode, output()).toBe(0);
@@ -278,9 +278,9 @@ describe.runIf(supported)('path-mutation gate: one OS lock per handle (#1149)', 
       expect(results.reduce((sum, result) => sum + result.overlaps, 0)).toBe(0);
     }, 180_000);
 
-    it.skipIf(runtime === undefined)('a SIGKILLed holder with a live grandchild frees the gate at once; then 8 racers: exactly one holds', async () => {
+    it.skipIf(brain === undefined)('a SIGKILLed holder with a live grandchild frees the gate at once; then 8 racers: exactly one holds', async () => {
       const targetPath = await target();
-      const holder = run(runtime!, 'holder.mjs', [targetPath, 'grandchild', '0']);
+      const holder = run(brain!, 'holder.mjs', [targetPath, 'grandchild', '0']);
       await holder.line('held');
       const grandchild = Number(/grandchild (\d+)/u.exec(holder.output())![1]);
       try {
@@ -291,11 +291,11 @@ describe.runIf(supported)('path-mutation gate: one OS lock per handle (#1149)', 
         expect(next).not.toBeInstanceOf(Error);
         await (next as PathMutationGate).release();
 
-        const killed = run(runtime!, 'holder.mjs', [targetPath, 'hold', '0']);
+        const killed = run(brain!, 'holder.mjs', [targetPath, 'hold', '0']);
         await killed.line('held');
         killed.child.kill('SIGKILL');
         await exited(killed.child);
-        const racers = Array.from({ length: 8 }, () => run(runtime!, 'holder.mjs', [targetPath, 'hold', '0']));
+        const racers = Array.from({ length: 8 }, () => run(brain!, 'holder.mjs', [targetPath, 'hold', '0']));
         const outcomes = await Promise.all(racers.map((racer) => outcome(racer)));
         expect(outcomes.filter((outcome) => outcome === 'held')).toHaveLength(1);
         expect(outcomes.filter((outcome) => outcome === 'busy')).toHaveLength(7);
@@ -304,9 +304,9 @@ describe.runIf(supported)('path-mutation gate: one OS lock per handle (#1149)', 
       }
     }, 60_000);
 
-    it.skipIf(runtime === undefined)('a holder whose event loop is blocked for 2 s: 200 contenders are all busy', async () => {
+    it.skipIf(brain === undefined)('a holder whose event loop is blocked for 2 s: 200 contenders are all busy', async () => {
       const targetPath = await target();
-      const holder = run(runtime!, 'holder.mjs', [targetPath, 'block', '2000']);
+      const holder = run(brain!, 'holder.mjs', [targetPath, 'block', '2000']);
       await holder.line('held');
       const contenders = await Promise.all(Array.from({ length: 200 }, () => settle(acquirePathMutationGate({ scope: 'store', targetPath }, { waitMs: 0 }))));
       expect(holder.output()).not.toContain('unblocked');

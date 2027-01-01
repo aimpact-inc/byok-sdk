@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { isCursorAuthEnvironmentName } from '../provider-credential-environment.js';
-import { sandboxHint } from '@byok-sdk/runtime/internal';
+import { sandboxHint } from '@byok-sdk/brain/internal';
 import type { DshModelSelection, DshSandboxMode } from './dsh-adapter.js';
 
 const SANDBOX_MODES: readonly DshSandboxMode[] = ['workspace-write', 'read-only'];

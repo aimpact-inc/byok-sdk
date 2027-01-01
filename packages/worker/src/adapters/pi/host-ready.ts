@@ -42,7 +42,7 @@ export function parsePiHostDiagnostic(value: unknown): PiHostDiagnostic {
 }
 
 const warnedDiagnostics = new Set<string>();
-/** One warning per diagnostic code per Host process, as runtime-versions-store warns. */
+/** One warning per diagnostic code per Host process, as brain-versions-store warns. */
 export function warnPiHostDiagnostic(frame: unknown): void {
   let message: string;
   try {

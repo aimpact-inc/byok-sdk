@@ -37,12 +37,12 @@ async function fixture() {
     await fs.utimes(directory, old, old);
   }
   const recordReader = (cwd: string, sessionRef: string) => handoffs.record({
-    agentRef, taskId: sessionRef, sessionRef, runtimeId: 'test', home, cwd,
+    agentRef, taskId: sessionRef, sessionRef, brainId: 'test', home, cwd,
     homeAccess: 'memory-reader', leaseId: `lease-${sessionRef}`,
   });
   for (let index = 0; index < 3; index++) {
     await handoffs.record({ agentRef, taskId: `writer-${index}`, sessionRef: `writer-${index}`,
-      runtimeId: 'test', cwd: home, leaseId: `lease-${index}` });
+      brainId: 'test', cwd: home, leaseId: `lease-${index}` });
   }
   await recordReader(referenced, 'reader');
   const registry = createRetentionRegistry({ storeDir: store, config, scratch, clock: () => now,

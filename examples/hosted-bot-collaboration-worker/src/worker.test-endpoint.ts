@@ -1,6 +1,6 @@
 import { createConnection, createServer, type Socket } from 'node:net';
 
-/** Retains the device URL across abrupt runtime generations without releasing its port. */
+/** Retains the device URL across abrupt brain generations without releasing its port. */
 export async function openWorkerEndpoint() {
   let target: number | undefined;
   const sockets = new Set<Socket>();

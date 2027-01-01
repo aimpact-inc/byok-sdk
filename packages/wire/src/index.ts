@@ -145,7 +145,7 @@ export {
   AgentRefSchema,
   CONFIGURED_SKILLS_MAX_ITEMS,
   CONFIGURED_TOOLSETS_MAX_ITEMS,
-  RuntimeIdSchema,
+  BrainIdSchema,
   SkillIdSchema,
   ToolsetIdSchema,
 } from './messages-common.js';
@@ -153,8 +153,8 @@ export type {
   AgentRef,
   ClaimedExecutor,
   InputImageBlobRef,
-  RuntimeCapabilities,
-  RuntimeId,
+  BrainCapabilities,
+  BrainId,
   SkillId,
   ToolsetId,
 } from './messages-common.js';
@@ -162,8 +162,8 @@ export type {
   ConnHelloPayload,
   DefaultModelSelectionMode,
   HarnessInfo,
-  RuntimeUnavailableEntry,
-  RuntimeVersionPolicyProjection,
+  BrainUnavailableEntry,
+  BrainVersionPolicyProjection,
   SelectionMode,
 } from './messages-conn.js';
 export type {
@@ -193,8 +193,8 @@ export type {
   TaskOfferSealedPayload,
 } from './messages-task-offer.js';
 export type {
-  RuntimeFailureClass,
-  RuntimeQuotaScope,
+  BrainFailureClass,
+  BrainQuotaScope,
   TaskFailPayload,
   TaskFailure,
   TaskFailureReading,
@@ -213,10 +213,10 @@ export {
   DEVICE_PROOF_KEY,
   DEFAULT_MAX_INLINE_EVENT_BYTES,
   MOST_RESIDENT_BYTES,
-  RUNTIME_IDS,
+  BRAIN_IDS,
   collidingMcpToolsetServerName,
 } from './protocol-values.js';
-export type { RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
+export type { BrainUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';

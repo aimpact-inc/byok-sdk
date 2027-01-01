@@ -43,7 +43,7 @@ describe('(a) the generated data against the live pinned pi', () => {
     const manifest = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
     const header = readFileSync(path.join(PACKAGE_ROOT, 'src/adapters/pi/pi-provider-env.generated.ts'), 'utf8').split('\n')[0];
     expect(header).toContain(`from pi-ai ${manifest.dependencies['@earendil-works/pi-ai']}.`);
-    expect(manifest.dependencies['@earendil-works/pi-ai']).toBe(manifest.byok.piRuntimePin);
+    expect(manifest.dependencies['@earendil-works/pi-ai']).toBe(manifest.byok.piBrainPin);
   });
 
   it('is what the generator emits (regenerate or fail)', () => {

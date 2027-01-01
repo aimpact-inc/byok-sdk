@@ -7,9 +7,9 @@ import {
   BASE_CATALOG, CORE_WIDGET_CATALOG, DATA_TABLE_WIDGET_COMPONENT, type ModelArgs,
 } from './spec.ts';
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import { DEFAULT_GENUI_RUNTIME } from '../host/genui/config.ts';
+import { DEFAULT_GENUI_BRAIN } from '../host/genui/config.ts';
 import {
-  FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_PROPS, FINANCE_WIDGET_ASSEMBLY, FULL_WIDGET_CATALOG,
+  FINANCE_CATALOG_ID, FINANCE_GENUI_BRAIN, FINANCE_PROPS, FINANCE_WIDGET_ASSEMBLY, FULL_WIDGET_CATALOG,
   type FinanceComponent, type FinanceModelArgs,
 } from '../host/genui/finance-assembly.ts';
 import { widgetView } from '../host/genui/project.ts';
@@ -29,9 +29,9 @@ const option = { id: 'a', label: 'A' };
 
 /** The snapshot step and gen-ui's admission of a validated call, as the Host's write step runs them. */
 function admit(args: ModelArgs, payload: unknown, id: `w${number}` = 'w1', current?: HostItemRecord) {
-  if (!('snapshotRef' in args)) return admitWidget(args, undefined, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, current);
+  if (!('snapshotRef' in args)) return admitWidget(args, undefined, { brain: FINANCE_GENUI_BRAIN, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, current);
   const selected = selectSnapshot(args, payload, [FINANCE_WIDGET_ASSEMBLY]);
-  return selected.ok ? admitWidget(args, selected.value, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, current) : selected;
+  return selected.ok ? admitWidget(args, selected.value, { brain: FINANCE_GENUI_BRAIN, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, current) : selected;
 }
 
 /** Every step, as the Host runs them. */
@@ -106,13 +106,13 @@ describe('renderer reads of a stored finance card', () => {
   const standard = STANDARD_CATALOG_ID;
   const finance = FINANCE_CATALOG_ID;
   const readBy = (catalogs: readonly string[]) => {
-    const restored = HostSurfaceItem.restore(FINANCE_GENUI_RUNTIME.itemConfig('w1', 'card', () => ({ ok: false, reason: 'unresolved' })), record);
+    const restored = HostSurfaceItem.restore(FINANCE_GENUI_BRAIN.itemConfig('w1', 'card', () => ({ ok: false, reason: 'unresolved' })), record);
     if (!restored.ok) throw new Error('The card no longer restores');
     return restored.item.readForRenderer(new Set(catalogs));
   };
 
   it('gives the desktop renderer, which reads every catalog, the surface with its bound snapshot', () => {
-    const { surface } = widgetView({ id: 'w1', record, actions: {}, acceptedActions: [], at: 0, threadId: 'main', turnId: 't1', component: 'metric_compare', request: null }, code => { throw new Error(code); }, FINANCE_GENUI_RUNTIME);
+    const { surface } = widgetView({ id: 'w1', record, actions: {}, acceptedActions: [], at: 0, threadId: 'main', turnId: 't1', component: 'metric_compare', request: null }, code => { throw new Error(code); }, FINANCE_GENUI_BRAIN);
     expect(surface).toMatchObject({ kind: 'surface', rev: 1, substitutedBlocks: [] });
     if (surface?.kind !== 'surface') return;
     expect(Object.values(surface.createSurface.createSurface.dataModel.bindings)).toEqual(Object.values(record.bindings).map(({ snapshotRoot }) => snapshotRoot));
@@ -462,7 +462,7 @@ it('limits the base catalog to the 13 components without snapshotRef, and core c
   expect(JSON.stringify(inputSchema)).not.toContain('metric_compare');
   expect([...CORE_WIDGET_CATALOG.argsSchemas.keys()]).toEqual([...base, DATA_TABLE_WIDGET_COMPONENT]);
   expect(JSON.stringify(CORE_WIDGET_CATALOG.inputSchema)).not.toContain('metric_compare');
-  // Built-in Host-bound data_table admits cleanly on the no-finance DEFAULT_GENUI_RUNTIME.
+  // Built-in Host-bound data_table admits cleanly on the no-finance DEFAULT_GENUI_BRAIN.
   const dtArgs = validateArgs({
     component: DATA_TABLE_WIDGET_COMPONENT,
     props: { title: 'Due contracts', columns: ['contract_id', 'days_left'] },
@@ -480,7 +480,7 @@ it('limits the base catalog to the 13 components without snapshotRef, and core c
     });
     expect(dtSnap.ok).toBe(true);
     if (dtSnap.ok) {
-      const admitted = admitWidget(dtArgs.value, dtSnap.value, { runtime: DEFAULT_GENUI_RUNTIME })('w1', undefined);
+      const admitted = admitWidget(dtArgs.value, dtSnap.value, { brain: DEFAULT_GENUI_BRAIN })('w1', undefined);
       expect(admitted.ok).toBe(true);
     }
   }

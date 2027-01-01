@@ -1,10 +1,10 @@
-import { testRuntimeEnvironment, installTestLeaseWriterProbe } from '../../../../device/src/__tests__/fixtures/runtime-env';
-import type { RuntimeEnvironment } from '@byok-sdk/runtime';
+import { testBrainEnvironment, installTestLeaseWriterProbe } from '../../../../device/src/__tests__/fixtures/runtime-env';
+import type { BrainEnvironment } from '@byok-sdk/brain';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { McpServerConfig } from '@byok-sdk/runtime';
+import type { McpServerConfig } from '@byok-sdk/brain';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
 import {
   adoptOwnedProcessTree,
@@ -24,12 +24,12 @@ import { CursorStore } from '@byok-sdk/device/internal';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { waitForDaemonOpen } from '../../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import {
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeOperationStartInput,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import type { DriverSession as Session, RuntimeAdapter } from '@byok-sdk/runtime/internal';
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainOperationStartInput,
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import type { DriverSession as Session, BrainAdapter } from '@byok-sdk/brain/internal';
 import { createTestEngineWithAdapters } from './test-device';
 
 // The test identity for Agent-home lease writers, the same as the parent's.
@@ -51,8 +51,8 @@ interface Config {
   readonly holdTerminalConfirmation?: boolean;
   /** #924: the cursor is never saved past seq 0, as if the daemon died before the save. */
   readonly holdCursorSave?: boolean;
-  /** #384: the runtime owns a real POSIX process group with an in-group tool shell and its grandchild. */
-  readonly ownedRuntimeTree?: boolean;
+  /** #384: the brain owns a real POSIX process group with an in-group tool shell and its grandchild. */
+  readonly ownedBrainTree?: boolean;
 }
 
 if (await runSdkReservedHelperCommand()) process.exit(0);
@@ -107,13 +107,13 @@ function recoveryFaultArmed(step: NonNullable<Config['recoveryFault']>): boolean
 }
 
 /**
- * A runtime root for #384 / #393: a group leader that ignores stdin EOF (what
+ * A brain root for #384 / #393: a group leader that ignores stdin EOF (what
  * a daemon SIGKILL delivers), with a tool shell (and that shell's own child)
  * in its group and one child in a session of its own.
  */
-async function spawnOwnedRuntimeTree(taskId: string): Promise<ChildProcess> {
+async function spawnOwnedBrainTree(taskId: string): Promise<ChildProcess> {
   const treeFile = path.join(config.controlDir, 'runtime-tree.json');
-  const child = spawn('/bin/sh', ['-c', `sh -c 'sleep 600; :' & tool=$!; perl -MPOSIX -e 'POSIX::setsid(); exec "sleep", "600"' & printf '{"rootPid":%d,"toolPid":%d,"sessionPid":%d}' $$ $tool $! > "$1.tmp"; mv "$1.tmp" "$1"; wait`, 'fixture-runtime', treeFile], withOwnedProcessTree({
+  const child = spawn('/bin/sh', ['-c', `sh -c 'sleep 600; :' & tool=$!; perl -MPOSIX -e 'POSIX::setsid(); exec "sleep", "600"' & printf '{"rootPid":%d,"toolPid":%d,"sessionPid":%d}' $$ $tool $! > "$1.tmp"; mv "$1.tmp" "$1"; wait`, 'fixture-brain', treeFile], withOwnedProcessTree({
     stdio: ['pipe', 'ignore', 'ignore'],
   }));
   await adoptOwnedProcessTree({ child, label: `fixture ${taskId}` });
@@ -124,7 +124,7 @@ class ControlledSession implements Session {
   readonly sessionRef: string;
   private closed = false;
 
-  constructor(private readonly taskId: string, private readonly input: RuntimeOperationStartInput, private readonly tree?: ChildProcess) {
+  constructor(private readonly taskId: string, private readonly input: BrainOperationStartInput, private readonly tree?: ChildProcess) {
     this.sessionRef = `fixture-${taskId}`;
   }
 
@@ -194,8 +194,8 @@ class ControlledSession implements Session {
   }
 }
 
-class ControlledAdapter implements RuntimeAdapter {
-  readonly descriptor = freezeRuntimeAdapterDescriptor({
+class ControlledAdapter implements BrainAdapter {
+  readonly descriptor = freezeBrainAdapterDescriptor({
     id: 'pi',
     selectionModes: ['device-default', 'byok-profile'],
     defaultModelModes: ['byok-profile'],
@@ -207,29 +207,29 @@ class ControlledAdapter implements RuntimeAdapter {
     },
   });
 
-  async runtimeEnvironment(): Promise<RuntimeEnvironment> {
-    return testRuntimeEnvironment();
+  async brainEnvironment(): Promise<BrainEnvironment> {
+    return testBrainEnvironment();
   }
 
   async detect() {
     return { kind: 'available' as const, version: 'fixture', authPresent: true };
   }
 
-  async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     void input;
     return {
       kind: 'prepared',
       operation: {
-        start: async (startInput: RuntimeOperationStartInput) => {
+        start: async (startInput: BrainOperationStartInput) => {
           if (startInput.kind !== 'instruction') {
             throw new Error('execution-recovery fixture adapter has no prepared-input lane');
           }
           const taskId = startInput.manifest.taskId;
           appendLineAtomic(
-            path.join(config.controlDir, 'runtime-starts.jsonl'),
+            path.join(config.controlDir, 'brain-starts.jsonl'),
             JSON.stringify({ taskId, pid: process.pid, instruction: startInput.instruction }),
           );
-          return new ControlledSession(taskId, startInput, config.ownedRuntimeTree === true ? await spawnOwnedRuntimeTree(taskId) : undefined);
+          return new ControlledSession(taskId, startInput, config.ownedBrainTree === true ? await spawnOwnedBrainTree(taskId) : undefined);
         },
       },
     };

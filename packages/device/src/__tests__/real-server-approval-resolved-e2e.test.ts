@@ -7,7 +7,7 @@ import type { Envelope } from '@byok-sdk/wire';
 import { type Daemon } from '../daemon/create-daemon';
 import { connectControlClient } from '../daemon/control-client';
 import type { ApprovalsListResult, ApprovalsRequestResult } from '../daemon/control-protocol';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { attemptPhase, submitAgentRun, waitForApproval, waitForConclusion, waitForPhase } from './fixtures/agent-run';
 import { startRealServer, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 import { testAgentHomeConfig } from './fixtures/test-agent';
@@ -41,7 +41,7 @@ describe('a local CLI approval reaches the real Host as task.approval_resolved',
     });
 
     const storeDir = await tmpDir('byok-e2e-approval-resolved-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
 
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir, agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY } },
@@ -93,7 +93,7 @@ describe('a local CLI approval reaches the real Host as task.approval_resolved',
     expect(await real.host.runs.approval(real.host.tenant, attempt)).toBeNull();
     expect(await attemptPhase(real.host, attempt)).toBe('running');
 
-    // The stubbed runtime continues on its own after being unblocked and
+    // The stubbed brain continues on its own after being unblocked and
     // finishes its turn normally.
     adapter.sessions[0]!.emit({ type: 'progress', text: 'finishing up' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });

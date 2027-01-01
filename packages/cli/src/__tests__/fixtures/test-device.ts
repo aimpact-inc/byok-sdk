@@ -10,7 +10,7 @@ import {
   assertDaemonConfigValid,
   buildDaemonWithAdapters,
   createDaemonWithAdapters,
-  driverAdapterFromRuntime,
+  driverAdapterFromBrain,
   type Daemon,
   type DaemonConfig,
   type DaemonOverrides,
@@ -22,19 +22,19 @@ import {
   type Descriptor,
   type Found,
   type Launch,
-  type Runtime,
-} from '@byok-sdk/runtime';
-import { assertRuntimeEnvironmentPolicies, type RuntimeAdapter } from '@byok-sdk/runtime/internal';
-import { buildRuntimes, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
+  type Brain,
+} from '@byok-sdk/brain';
+import { assertBrainEnvironmentPolicies, type BrainAdapter } from '@byok-sdk/brain/internal';
+import { buildBrains, resolvePiByokLauncher } from '@byok-sdk/worker/internal';
 import { openCliDevice } from '../../lifecycle/create-daemon.js';
 
-export interface StubRuntimeOptions {
+export interface StubBrainOptions {
   readonly descriptor?: Partial<Descriptor>;
   readonly probe?: (launch: Launch) => Promise<Found>;
 }
 
-/** Minimal test-only `Runtime` matching the flat Rust-aligned descriptor shape. */
-export function stubRuntime(id = 'pi', options: StubRuntimeOptions = {}): Runtime {
+/** Minimal test-only `Brain` matching the flat Rust-aligned descriptor shape. */
+export function stubBrain(id = 'pi', options: StubBrainOptions = {}): Brain {
   const descriptor: Descriptor = {
     id,
     steer: true,
@@ -60,13 +60,13 @@ export function stubRuntime(id = 'pi', options: StubRuntimeOptions = {}): Runtim
     descriptor: () => descriptor,
     probe: options.probe ?? (async () => ({ executable: `/stub/${id}`, version: '1.0.0' })),
     start: async () => {
-      throw OpenError.failed(`stub runtime ${id} cannot start sessions`);
+      throw OpenError.failed(`stub brain ${id} cannot start sessions`);
     },
   };
 }
 
 export interface OpenTestDeviceOptions {
-  readonly runtimes?: readonly Runtime[];
+  readonly brains?: readonly Brain[];
   readonly overrides?: DeviceEngineOverrides;
   readonly providerSecrets?: KeyStore<ModelProviderSecretName>;
 }
@@ -79,7 +79,7 @@ export async function openTestCliDevice(
   return openCliDevice(config, overrides);
 }
 
-/** Thin shared test factory over `openDevice` for CLI tests with injected runtimes. */
+/** Thin shared test factory over `openDevice` for CLI tests with injected brains. */
 export async function openTestDevice(
   config: DeviceEngineOptions,
   options: OpenTestDeviceOptions = {},
@@ -91,7 +91,7 @@ export async function openTestDevice(
       productId: config.productId,
       deviceName: config.deviceName ?? config.productName,
     },
-    runtimes: (options.runtimes ?? []).map((runtime) => ({ runtime })),
+    brains: (options.brains ?? []).map((brain) => ({ brain })),
     providerSecrets: options.providerSecrets ?? new InMemoryKeyStore<ModelProviderSecretName>(),
     engine: config,
     engineOverrides: options.overrides ?? {},
@@ -104,11 +104,11 @@ export function createTestEngine(config: DaemonConfig, overrides: DaemonOverride
   if (config.codexSandbox !== undefined) {
     assertCodexSandboxSetting(config.codexSandbox, 'DaemonConfig.codexSandbox');
   }
-  assertRuntimeEnvironmentPolicies(config);
+  assertBrainEnvironmentPolicies(config);
   assertDaemonConfigValid(config);
   return buildDaemonWithAdapters(
     config,
-    buildRuntimes(config, resolvePiByokLauncher(config)).map((r) => driverAdapterFromRuntime(r)!),
+    buildBrains(config, resolvePiByokLauncher(config)).map((r) => driverAdapterFromBrain(r)!),
     overrides,
     undefined,
     undefined,
@@ -119,19 +119,19 @@ export function createTestEngine(config: DaemonConfig, overrides: DaemonOverride
 /** Internal-engine test factory accepting explicit legacy adapters for CLI-resident engine suites. */
 export function createTestEngineWithAdapters(
   config: DaemonConfig,
-  adapters: RuntimeAdapter[],
+  adapters: BrainAdapter[],
   overrides: DaemonOverrides = {},
 ): Daemon {
   return createDaemonWithAdapters(config, adapters, overrides);
 }
 
-/** Projects a legacy `RuntimeAdapter` test stub onto `Runtime` + `driverHost` for CLI diagnostic tests. */
-export function runtimeFromAdapter(adapter: RuntimeAdapter): Runtime {
+/** Projects a legacy `BrainAdapter` test stub onto `Brain` + `driverHost` for CLI diagnostic tests. */
+export function brainFromAdapter(adapter: BrainAdapter): Brain {
   const host = {
     get driverDescriptor() { return adapter.descriptor; },
     detect: (signal?: AbortSignal) => adapter.detect(signal),
-    prepare: (input: Parameters<RuntimeAdapter['prepare']>[0]) => adapter.prepare(input),
-    runtimeEnvironment: () => adapter.runtimeEnvironment(),
+    prepare: (input: Parameters<BrainAdapter['prepare']>[0]) => adapter.prepare(input),
+    brainEnvironment: () => adapter.brainEnvironment(),
     descriptor: (): Descriptor => ({
       id: adapter.descriptor.id,
       steer: adapter.descriptor.capabilities.steer,
@@ -159,7 +159,7 @@ export function runtimeFromAdapter(adapter: RuntimeAdapter): Runtime {
       }
       throw OpenError.unavailable(detected.kind === 'timeout' ? 'timed_out' : detected.kind === 'not-found' ? 'not_installed' : detected.kind === 'not-executable' ? 'not_executable' : 'unrecognized', detected.kind);
     },
-    start: async () => { throw OpenError.failed('stub runtime cannot start sessions'); },
+    start: async () => { throw OpenError.failed('stub brain cannot start sessions'); },
   };
   return host;
 }

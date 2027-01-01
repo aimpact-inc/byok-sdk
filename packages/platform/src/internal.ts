@@ -34,7 +34,7 @@ export {
   brandAgySessionStore,
   isAgyConversationFileName,
 } from './platform/agy-session-retention.js';
-export { isRuntimeDisposalFailure } from './platform/disposal-failure.js';
+export { isBrainDisposalFailure } from './platform/disposal-failure.js';
 export { folderEntries, folderListing } from './platform/folder-listing.js';
 export { asRecord } from './platform/json-record.js';
 export type { JsonRecord } from './platform/json-record.js';

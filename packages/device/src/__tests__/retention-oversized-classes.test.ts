@@ -6,7 +6,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { createRetentionRegistry } from '../daemon/retention/producers';
 import { resolveStorageConfig } from '../daemon/retention/config';
 import { ScratchRoot } from '@byok-sdk/platform/internal';
-import { runtimeReclaimedBytes, type RetentionLimits } from '../daemon/retention/runtime-accounting';
+import { brainReclaimedBytes, type RetentionLimits } from '../daemon/retention/runtime-accounting';
 import type { ExpiringClassId, SweepBudget } from '../daemon/retention/registry';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 
@@ -16,7 +16,7 @@ const now = new Date('2026-10-28T00:00:00Z');
 const old = new Date('2026-09-01T00:00:00Z');
 // Production limits scaled down 64x keep their ratios, so small fixtures reach the same branches; a one-day
 // home deletion window leaves the counts, not wall-clock time, to decide each pass.
-const limits: RetentionLimits = { passInspections: 128, treeScanEntries: 256, shares: { 'exec-runtime': 64, 'exec-sdk': 16, 'daemon-temp': 16, 'reader-run': 16 }, homeDeletionWindowMs: 86_400_000 };
+const limits: RetentionLimits = { passInspections: 128, treeScanEntries: 256, shares: { 'exec-brain': 64, 'exec-sdk': 16, 'daemon-temp': 16, 'reader-run': 16 }, homeDeletionWindowMs: 86_400_000 };
 async function fixture() {
   const store = testScratchRoot();
   const config = resolveStorageConfig(store, { scratchRoot: testScratchRoot() });
@@ -53,13 +53,13 @@ async function count(directory: string) {
 }
 // Each tree exceeds the measureTree limit, so a class that measured the whole tree
 // before its resumable cleanup would never reclaim it.
-it.each(['exec-sdk', 'exec-runtime', 'daemon-temp', 'reader-run'] as const)('%s drains a real oversized tree across bounded passes with exact byte accounting', async id => {
+it.each(['exec-sdk', 'exec-brain', 'daemon-temp', 'reader-run'] as const)('%s drains a real oversized tree across bounded passes with exact byte accounting', async id => {
   const f = await fixture();
   const execution = await f.scratch.create();
-  const target = id === 'exec-sdk' ? execution.sdkDir : id === 'exec-runtime' ? execution.runtimeDir : id === 'daemon-temp'
+  const target = id === 'exec-sdk' ? execution.sdkDir : id === 'exec-brain' ? execution.brainDir : id === 'daemon-temp'
     ? path.join(f.store, 'tmp/daemon/diag-abc123') : path.join(f.home, '.byok/runs/run-large');
   await populate(target, limits.treeScanEntries);
-  if (id === 'exec-runtime') {
+  if (id === 'exec-brain') {
     f.scratch.abandon(execution.token);
     await fs.rm(execution.sdkDir, { recursive: true, force: true });
     await fs.utimes(path.dirname(target), old, old);
@@ -73,7 +73,7 @@ it.each(['exec-sdk', 'exec-runtime', 'daemon-temp', 'reader-run'] as const)('%s 
   for (let pass = 0; pass < passes && await exists(); pass++) {
     const before = await count(target), b = budget();
     await registry.sweep(id, b.value);
-    bytes += b.tally.bytes + (runtimeReclaimedBytes.get(b.value) ?? 0); deleted += b.tally.deleted;
+    bytes += b.tally.bytes + (brainReclaimedBytes.get(b.value) ?? 0); deleted += b.tally.deleted;
     expect(b.tally.inspections).toBeLessThanOrEqual(share);
     const after = await count(target);
     expect(before - after).toBeLessThanOrEqual(share);
@@ -83,7 +83,7 @@ it.each(['exec-sdk', 'exec-runtime', 'daemon-temp', 'reader-run'] as const)('%s 
     if (pass === 0) {
       expect(await count(target)).toBeLessThan(limits.treeScanEntries); expect(b.tally.truncated).toBe(true);
       // Every directory class ages by mtime and preserves it across partial cleanup.
-      const timedDir = id === 'exec-runtime' ? path.dirname(target) : target;
+      const timedDir = id === 'exec-brain' ? path.dirname(target) : target;
       expect((await fs.stat(timedDir)).mtimeMs).toBe(old.getTime());
       await registry.close(); registry = f.createRegistry();
     }
@@ -119,7 +119,7 @@ it('directory classes leave the remainder of one shared pass for single-file ret
   for (const id of ['exec-sdk', 'daemon-temp', 'reader-run', 'home-temp'] satisfies ExpiringClassId[]) await f.registry.sweep(id, b.value);
   expect(b.tally.inspections).toBeLessThan(limits.passInspections);
   expect(await fs.lstat(homeTemp).then(() => true, () => false)).toBe(false);
-  expect(runtimeReclaimedBytes.get(b.value)).toBeGreaterThan(0);
+  expect(brainReclaimedBytes.get(b.value)).toBeGreaterThan(0);
 });
 it('reads complete reference authority beyond the deletion share before collecting an unreferenced run', async () => {
   const f = await fixture();
@@ -131,11 +131,11 @@ it('reads complete reference authority beyond the deletion share before collecti
   // Real ledgers through the production writer, including a recent reader reference.
   for (let index = 0; index <= limits.shares['reader-run']; index++) {
     await handoffs.record({ agentRef: { agentId: 'agent', profileRevision: '1' },
-      taskId: `writer-${index}`, sessionRef: `session-${index}`, runtimeId: 'test',
+      taskId: `writer-${index}`, sessionRef: `session-${index}`, brainId: 'test',
       cwd: f.home, leaseId: `lease-${index}` });
   }
   await handoffs.record({ agentRef: { agentId: 'agent', profileRevision: '1' },
-    taskId: 'referenced', sessionRef: 'reader-session', runtimeId: 'test', home: f.home,
+    taskId: 'referenced', sessionRef: 'reader-session', brainId: 'test', home: f.home,
     cwd: referenced, homeAccess: 'memory-reader', leaseId: 'reader-lease' });
   expect((await fs.readdir(path.join(f.home, '.byok/runtime-sessions'))).length).toBe(limits.shares['reader-run'] + 2);
   let progressed = false;

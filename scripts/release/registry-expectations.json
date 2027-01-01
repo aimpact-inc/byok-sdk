@@ -4,7 +4,7 @@
     "@byok-sdk/kernel": { "priorPublication": "none", "previousLatest": null },
     "@byok-sdk/wire": { "priorPublication": "none", "previousLatest": null },
     "@byok-sdk/platform": { "priorPublication": "none", "previousLatest": null },
-    "@byok-sdk/runtime": { "priorPublication": "none", "previousLatest": null },
+    "@byok-sdk/brain": { "priorPublication": "none", "previousLatest": null },
     "@byok-sdk/store": { "priorPublication": "none", "previousLatest": null },
     "@byok-sdk/worker": { "priorPublication": "none", "previousLatest": null },
     "@byok-sdk/device": { "priorPublication": "none", "previousLatest": null },

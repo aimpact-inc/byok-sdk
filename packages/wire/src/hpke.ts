@@ -7,7 +7,7 @@
  * produced in a browser (the Web seals a provider key), in Workers, and in
  * the Node device daemon (which opens it). Every primitive used here —
  * P-256 ECDH, HMAC-SHA-256, AES-GCM, SHA-256, random key generation — is a
- * WebCrypto primitive every target runtime ships, so the suite needs no
+ * WebCrypto primitive every target brain ships, so the suite needs no
  * third-party code and no `node:` import (core must stay Workers/browser
  * safe). There is no algorithm negotiation: one suite, one mode, and anything
  * else is rejected by the envelope schema before this module is reached.

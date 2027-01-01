@@ -1,5 +1,5 @@
 // Host + paired device composition for Personal Host: owns only the embedded Host on loopback, the paired daemon, its
-// runtime access bridge, and the open/close lifecycle — zero imports of `bot-collaboration`.
+// brain access bridge, and the open/close lifecycle — zero imports of `bot-collaboration`.
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,10 +11,10 @@ import {
   type OpenedDevice,
   openDevice,
 } from '@byok-sdk/device';
-import { EmbeddedPairingError, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
+import { EmbeddedPairingError, driverAdapterFromBrain } from '@byok-sdk/device/internal';
 import type { InstallationId } from '@byok-sdk/kernel';
 import { openKeyStore, type DeviceCredentialBackend, type KeyStore } from '@byok-sdk/platform';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import type { AgentRef, TaskOfferPayload } from '@byok-sdk/wire';
 import { harnessSupportsTarget } from '@byok-sdk/wire/internal';
 import {
@@ -36,7 +36,7 @@ export interface PersonalHostPaths {
   readonly loopbackPort: string;
   /** The private device credential file (0600), used by default on Linux when no credential backend or config is supplied. */
   readonly deviceCredentials: string;
-  /** The daemon's `storeDir`: enrollment, journal and runtime state. */
+  /** The daemon's `storeDir`: enrollment, journal and brain state. */
   readonly storeDir: string;
   /** The daemon's `agentHome.hostStorageRoot`: each Bot's Agent home. */
   readonly agentHomes: string;
@@ -112,26 +112,26 @@ export interface DeviceWork {
 }
 
 /**
- * Runtime access from the opened device and the runtimes it runs (ADR-064 D5/D6, ADR-066): descriptors, Turn admission
- * against the device's configured runtimes, accounts and their quota, and reader session pins.
+ * Brain access from the opened device and the brains it runs (ADR-064 D5/D6, ADR-066): descriptors, Turn admission
+ * against the device's configured brains, accounts and their quota, and reader session pins.
  */
-export function createDaemonRuntimeAccess(
-  device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
-  runtimes: readonly Runtime[],
+export function createDaemonBrainAccess(
+  device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'brains'>,
+  brains: readonly Brain[],
   shutdownSignal?: AbortSignal,
 ) {
-  const byId = new Map(runtimes.map((runtime) => [runtime.descriptor().id, runtime] as const));
+  const byId = new Map(brains.map((brain) => [brain.descriptor().id, brain] as const));
   const localInstallation = () => device.installation;
-  /** `withheld`: the runtime could take the Turn, but it never asks and the user lets no agent run without asking. */
+  /** `withheld`: the brain could take the Turn, but it never asks and the user lets no agent run without asking. */
   const admission = (work: DeviceWork): 'admitted' | 'withheld' | 'refused' => {
     const installation = localInstallation();
     if (installation === undefined || work.deviceId !== installation) return 'refused';
     const { target } = work.payload;
     if (target.lane !== 'harness') return 'refused';
-    const runtime = byId.get(target.harnessId);
-    if (!runtime) return 'refused';
-    const descriptor = runtime.descriptor();
-    const driverDescriptor = driverAdapterFromRuntime(runtime).descriptor;
+    const brain = byId.get(target.harnessId);
+    if (!brain) return 'refused';
+    const descriptor = brain.descriptor();
+    const driverDescriptor = driverAdapterFromBrain(brain).descriptor;
     if (!harnessSupportsTarget({
       id: descriptor.id,
       capabilities: {
@@ -147,33 +147,33 @@ export function createDaemonRuntimeAccess(
     if (work.payload.requiredToolsets?.length && !descriptor.mcpServers) return 'refused';
     if (work.payload.requiredSkills?.length && !descriptor.skills) return 'refused';
     const status = device.status();
-    const observed = status.runtimes.find(entry => entry.id === target.harnessId);
+    const observed = status.brains.find(entry => entry.id === target.harnessId);
     if (!observed || !observed.present || observed.outcome !== 'available') return 'refused';
     if (observed.versionVerdict?.state === 'block') return 'refused';
     if (observed.authPresent === false && target.selection.mode !== 'byok-profile') return 'refused';
-    return descriptor.onlyWithoutAsking && device.runtimes.consent !== 'everybody' ? 'withheld' : 'admitted';
+    return descriptor.onlyWithoutAsking && device.brains.consent !== 'everybody' ? 'withheld' : 'admitted';
   };
   return {
-    describe(deviceId: string, runtimeId: string) {
+    describe(deviceId: string, brainId: string) {
       if (deviceId !== localInstallation()) return undefined;
-      return byId.get(runtimeId)?.descriptor();
+      return byId.get(brainId)?.descriptor();
     },
-    defaultAccountSubscription(deviceId: string, runtimeId: string) {
+    defaultAccountSubscription(deviceId: string, brainId: string) {
       const status = device.status();
       if (deviceId !== status.installation) return undefined;
-      return status.runtimes.find(runtime => runtime.id === runtimeId)?.subscriptionAuth;
+      return status.brains.find(brain => brain.id === brainId)?.subscriptionAuth;
     },
     turnAdmitted: (work: DeviceWork) => admission(work) === 'admitted',
     turnWithheld: (work: DeviceWork) => admission(work) === 'withheld',
-    accounts(deviceId: string, runtimeId: string) {
+    accounts(deviceId: string, brainId: string) {
       if (deviceId !== localInstallation()) return [];
-      return device.accounts.list(runtimeId).map(({ id, paused }) => ({ id, paused }));
+      return device.accounts.list(brainId).map(({ id, paused }) => ({ id, paused }));
     },
-    async accountUsage(deviceId: string, runtimeId: string, account: string | null) {
+    async accountUsage(deviceId: string, brainId: string, account: string | null) {
       if (deviceId !== localInstallation()) throw new Error('device_mismatch');
       const timeout = AbortSignal.timeout(10_000);
       const signal = shutdownSignal ? AbortSignal.any([shutdownSignal, timeout]) : timeout;
-      return device.accounts.usage(runtimeId, account, signal);
+      return device.accounts.usage(brainId, account, signal);
     },
     pinReaderSessions(deviceId: string, agentRef: AgentRef, sessionRefs: readonly string[]) {
       if (deviceId !== localInstallation()) return;
@@ -197,13 +197,13 @@ export interface PersonalHostDeviceOptions {
   readonly productName: string;
   readonly releaseVersion: string;
   readonly storageRoot: string;
-  readonly runtimes: readonly Runtime[];
+  readonly brains: readonly Brain[];
   readonly agentEgress: NonNullable<DeviceEngineOptions['agentEgress']>;
   readonly providerSecrets?: KeyStore<ModelProviderSecretName>;
   readonly deviceCredentials?: DeviceCredentialBackend;
   readonly portFileError?: (message: string) => Error;
   readonly daemon?: Omit<Partial<DeviceEngineOptions>, OwnedPersonalHostDaemonKeys>;
-  readonly daemonRuntime?: Omit<DeviceEngineOverrides, 'deviceCredentials'>;
+  readonly daemonBrain?: Omit<DeviceEngineOverrides, 'deviceCredentials'>;
   /** The embedded Host. Its file is `hostDb` of {@link personalHostPaths}. */
   readonly host: Omit<EmbeddedHostOptions, 'productId' | 'path'>;
   /** Sees each request first, and returns `undefined` to pass it to the Host. */
@@ -218,14 +218,14 @@ export interface PersonalHostDevice {
   readonly serverUrl: string;
   readonly installation: InstallationId;
   /**
-   * Aborts `shutdownSignal`, runs what `registerCloseBeforeDevice` got, then closes the device (and the runtime sessions
+   * Aborts `shutdownSignal`, runs what `registerCloseBeforeDevice` got, then closes the device (and the brain sessions
    * it owns), the listener and the Host. Idempotent.
    */
   close(): Promise<void>;
 }
 
 export interface PersonalHostDeviceContext extends Omit<PersonalHostDevice, 'close'> {
-  readonly runtime: ReturnType<typeof createDaemonRuntimeAccess>;
+  readonly brain: ReturnType<typeof createDaemonBrainAccess>;
   readonly shutdownSignal: AbortSignal;
   readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
 }
@@ -307,7 +307,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
         ...options.daemon?.agentHome,
       },
     };
-    const runtimes = [...options.runtimes];
+    const brains = [...options.brains];
     const providerSecrets = options.providerSecrets ?? openKeyStore<ModelProviderSecretName>({
       servicePrefix: `${options.productId}.provider`,
     });
@@ -318,11 +318,11 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
         productId: options.productId,
         deviceName: options.productName,
       },
-      runtimes: runtimes.map((runtime) => ({ runtime })),
+      brains: brains.map((brain) => ({ brain })),
       providerSecrets,
       engine,
       engineOverrides: {
-        ...options.daemonRuntime,
+        ...options.daemonBrain,
         ...(options.deviceCredentials ? { deviceCredentials: options.deviceCredentials } : {}),
       },
       credentials: options.deviceCredentials,
@@ -331,7 +331,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
     const device = { paths, host, device: opened, serverUrl, installation };
     const extension = await attach({
       ...device,
-      runtime: createDaemonRuntimeAccess(opened, runtimes, shutdown.signal),
+      brain: createDaemonBrainAccess(opened, brains, shutdown.signal),
       shutdownSignal: shutdown.signal,
       registerCloseBeforeDevice: hook => { beforeDeviceClose.push(hook); },
     });

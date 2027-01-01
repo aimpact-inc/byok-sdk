@@ -51,8 +51,8 @@ assert.deepEqual(rootExport, {
 // The pin projection is internal to the worker manifest, so it is checked
 // first, before anything reads the install: drift here is refused before
 // module loading and with no install present.
-assert.equal(manifest.byok?.piRuntimePin, manifest.dependencies?.['@earendil-works/pi-coding-agent'],
-  'worker byok.piRuntimePin must exactly project dependency alias');
+assert.equal(manifest.byok?.piBrainPin, manifest.dependencies?.['@earendil-works/pi-coding-agent'],
+  'worker byok.piBrainPin must exactly project dependency alias');
 // Exact official semver pin. The installed manifest must be the official
 // package at exactly that version; integrity and provenance are the release
 // identity gate's (`scripts/release/pi-runtime-identity.mjs`), not this
@@ -68,13 +68,13 @@ assert.equal(manifest.optionalDependencies?.['@earendil-works/pi-coding-agent'],
 assert.equal(manifest.dependencies?.['pi-web-access'], '0.47.0');
 assert.equal(manifest.dependencies?.['pi-subagents'], '0.88.1');
 assert.equal(manifest.devDependencies?.['pi-subagents'], undefined);
-// The ACP wire library behind worker-hosted ACP terminals (`runtime/acp-terminal.ts`) and OpenCode relay.
+// The ACP wire library behind worker-hosted ACP terminals (`brain/acp-terminal.ts`) and OpenCode relay.
 assert.equal(manifest.dependencies?.['@agentclientprotocol/sdk'], '1.9.0');
 assert.equal(manifest.dependencies?.['pi-mcp-adapter'], undefined);
 assert.equal(manifest.dependencies?.['@juicesharp/rpiv-todo'], undefined);
 // Bundled TS-only inputs for `dist/bin/pi-todo-runtime.js` stay dev-only so
 // `rpiv-i18n`'s unpinned `@earendil-works/pi-tui: "*"` peer never enters a
-// consumer's runtime install graph.
+// consumer's brain install graph.
 assert.equal(manifest.dependencies?.['@juicesharp/rpiv-i18n'], undefined);
 assert.equal(manifest.dependencies?.['@juicesharp/rpiv-config'], undefined);
 assert.equal(manifest.devDependencies?.['@juicesharp/rpiv-i18n'], '2.15.0');
@@ -100,7 +100,7 @@ for (const relativePath of [rootExport.import, rootExport.types]) {
   assert.equal(existsSync(new URL(`..${relativePath.slice(1)}`, import.meta.url)), true, `${relativePath} is missing`);
 }
 
-const perRuntimeAdapterEntries = [
+const perBrainAdapterEntries = [
   ['./claude', './dist/adapters/claude/claude-adapter.js', './dist/adapters/claude/claude-adapter.d.ts', 'ClaudeAdapter'],
   ['./codex', './dist/adapters/codex/codex-adapter.js', './dist/adapters/codex/codex-adapter.d.ts', 'CodexAdapter'],
   ['./pi', './dist/adapters/pi/pi-adapter.js', './dist/adapters/pi/pi-adapter.d.ts', 'PiAdapter'],
@@ -111,7 +111,7 @@ const perRuntimeAdapterEntries = [
 ];
 
 const driverModules = new Map();
-for (const [subpath, importTarget, typesTarget, className] of perRuntimeAdapterEntries) {
+for (const [subpath, importTarget, typesTarget, className] of perBrainAdapterEntries) {
   assert.deepEqual(manifest.exports?.[subpath], { types: typesTarget, import: importTarget }, `${subpath} export mismatch`);
   for (const relativePath of [importTarget, typesTarget]) {
     assert.equal(existsSync(new URL(`..${relativePath.slice(1)}`, import.meta.url)), true, `${relativePath} is missing`);
@@ -131,14 +131,14 @@ const bundledTesting = readFileSync(new URL('../dist/testing/index.js', import.m
 assert.doesNotMatch(bundledTesting, /(?:from|import\()\s*["']ws["']/);
 assert.doesNotMatch(bundledTesting, /ws-transport|createDaemon/);
 const testing = await import(new URL('../dist/testing/index.js', import.meta.url));
-assert.equal(typeof testing.fakeRuntime, 'function');
+assert.equal(typeof testing.fakeBrain, 'function');
 const { ClaudeAdapter } = driverModules.get('./claude');
 const { CodexAdapter } = driverModules.get('./codex');
 const { PiAdapter } = driverModules.get('./pi');
 const { AgyAdapter } = driverModules.get('./agy');
 const { DshAdapter } = driverModules.get('./dsh');
 const { GrokAdapter } = driverModules.get('./grok');
-assert.deepEqual(testing.fakeRuntime('claude').descriptor(), new ClaudeAdapter().descriptor());
+assert.deepEqual(testing.fakeBrain('claude').descriptor(), new ClaudeAdapter().descriptor());
 assert.equal(new PiAdapter().descriptor().id, 'pi');
 assert.equal(new ClaudeAdapter().descriptor().id, 'claude');
 assert.equal(new CodexAdapter().descriptor().id, 'codex');
@@ -152,7 +152,7 @@ assert.doesNotMatch(bundledEntry, /@agentclientprotocol\/sdk/);
 // No worker entry may reference the retired reader bridge.
 assert.equal(manifest.imports?.['#byok-oar-readers'], undefined, '#byok-oar-readers must be removed from worker imports');
 assert.equal(existsSync(new URL('../dist/runtime/oar-readers.js', import.meta.url)), false, 'dist/runtime/oar-readers.js must not be emitted');
-assert.equal(existsSync(new URL('../dist/runtime/codex-session-runtime.js', import.meta.url)), false, 'dist/runtime/codex-session-runtime.js must not be emitted');
+assert.equal(existsSync(new URL('../dist/runtime/codex-session-runtime.js', import.meta.url)), false, 'dist/runtime/codex-session-brain.js must not be emitted');
 for (const target of ['index.js', 'adapters/codex/codex-adapter.js', 'adapters/claude/claude-adapter.js', 'adapters/dsh/dsh-adapter.js']) {
   const url = new URL(`../dist/${target}`, import.meta.url);
   assert.doesNotMatch(readFileSync(url, 'utf8'), /#byok-oar-readers/, `${target} must not reference #byok-oar-readers`);

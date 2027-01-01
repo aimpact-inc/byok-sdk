@@ -13,7 +13,7 @@ export interface ApproveRejectDeps {
  * `approve`/`reject` from a separate, short-lived CLI invocation: they call
  * the running daemon's control-socket `approvals.resolve` method, backed by
  * `daemon/approvals.ts`'s `ApprovalRegistry`. Pending approvals come from the
- * `auto` tool gate (`tool-authorization`) and from runtimes or custom
+ * `auto` tool gate (`tool-authorization`) and from brains or custom
  * adapters that ask whether a task may continue (`task-terminal`);
  * `byok-agent approvals` lists them, and `approvals.list` returns each kind.
  *

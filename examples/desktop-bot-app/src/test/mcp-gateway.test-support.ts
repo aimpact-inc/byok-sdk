@@ -1,7 +1,7 @@
-import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { BrainOperationStartInput } from '@byok-sdk/brain';
 
 /** A client of the actual task-scoped gateway, for fixtures that stand in for an MCP-aware engine. */
-export async function connectTestMcp(start: RuntimeOperationStartInput, server: string) {
+export async function connectTestMcp(start: BrainOperationStartInput, server: string) {
   const endpoint = start.mcpServers?.[server];
   if (endpoint === undefined || !('url' in endpoint)) throw new Error(`Expected a gateway for ${server}`);
   let id = 0;

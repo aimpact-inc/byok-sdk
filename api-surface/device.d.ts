@@ -23,6 +23,11 @@
 //   BlobError -> dist/blobs.d.ts
 //   BlobErrorCode -> dist/blobs.d.ts
 //   Blobs -> dist/blobs.d.ts
+//   BrainAccountStoreError -> dist/accounts/account-store.d.ts
+//   BrainAccounts -> dist/accounts/runtime-accounts.d.ts
+//   BrainAccountsView -> dist/accounts/runtime-accounts.d.ts
+//   Brains -> dist/runtimes.d.ts
+//   BrainsOptions -> dist/runtimes.d.ts
 //   CAPABILITIES -> dist/tasks.d.ts
 //   CacheRetention -> dist/providers.d.ts
 //   Candidate -> dist/runtimes.d.ts
@@ -50,7 +55,7 @@
 //   DeviceRootRecoverOptions -> dist/homes.d.ts
 //   DeviceStatus -> dist/open-device.d.ts
 //   DeviceStore -> dist/daemon/store.d.ts
-//   DiscoveredModel -> @byok-sdk/runtime#DiscoveredModel
+//   DiscoveredModel -> @byok-sdk/brain#DiscoveredModel
 //   Download -> dist/blobs.d.ts
 //   EmbeddedPairingError -> dist/daemon/daemon-errors.d.ts
 //   EmbeddedPairingServer -> dist/open-device.d.ts
@@ -153,11 +158,6 @@
 //   Resolved -> dist/providers.d.ts
 //   RestartNeeded -> dist/homes.d.ts
 //   RetentionSnapshot -> dist/daemon/retention/sweeper.d.ts
-//   RuntimeAccountStoreError -> dist/accounts/account-store.d.ts
-//   RuntimeAccounts -> dist/accounts/runtime-accounts.d.ts
-//   RuntimeAccountsView -> dist/accounts/runtime-accounts.d.ts
-//   Runtimes -> dist/runtimes.d.ts
-//   RuntimesOptions -> dist/runtimes.d.ts
 //   SDK_HOST_COMPOSITION_EXTENSION_KEYS -> dist/host-extensions.d.ts
 //   SEALED_CAPABILITY -> dist/tasks.d.ts
 //   SIGN_IN_ARGS -> dist/accounts/account-sign-in.d.ts
@@ -256,8 +256,8 @@
 //   withinRoot -> dist/plugins/copy.d.ts
 // entry @byok-sdk/device/agent-memory
 //   AGENT_MEMORY_GUIDANCE -> dist/daemon/memory-guidance.d.ts
-//   AGENT_MEMORY_RECALL_TOOL_NAME -> @byok-sdk/runtime#AGENT_MEMORY_RECALL_TOOL_NAME
-//   AGENT_MEMORY_SAVE_TOOL_NAME -> @byok-sdk/runtime#AGENT_MEMORY_SAVE_TOOL_NAME
+//   AGENT_MEMORY_RECALL_TOOL_NAME -> @byok-sdk/brain#AGENT_MEMORY_RECALL_TOOL_NAME
+//   AGENT_MEMORY_SAVE_TOOL_NAME -> @byok-sdk/brain#AGENT_MEMORY_SAVE_TOOL_NAME
 //   AgentMemoryAuditWarning -> dist/daemon/agent-memory.d.ts
 //   AgentMemoryFileObservation -> dist/daemon/agent-memory-filesystem.d.ts
 //   AgentMemoryFilesystem -> dist/daemon/agent-memory-filesystem.d.ts
@@ -299,7 +299,7 @@
 //   HostLayoutPlatform -> dist/daemon/host-layout.d.ts
 //   resolveHostLayout -> dist/daemon/host-layout.d.ts
 // entry @byok-sdk/device/mcp-server
-//   MCP_SERVER_MAX_FRAME_BYTES -> @byok-sdk/runtime#MCP_MAX_FRAME_BYTES
+//   MCP_SERVER_MAX_FRAME_BYTES -> @byok-sdk/brain#MCP_MAX_FRAME_BYTES
 //   MCP_SERVER_MAX_IN_FLIGHT -> dist/mcp-server/index.d.ts
 //   MCP_SERVER_MAX_LINE_BYTES -> dist/mcp-server/index.d.ts
 //   MCP_SERVER_MAX_SEEN_IDS -> dist/mcp-server/index.d.ts
@@ -320,9 +320,9 @@
 //   McpHttpServerOptions -> dist/mcp-server/http.d.ts
 //   createMcpHttpServer -> dist/mcp-server/http.d.ts
 // ==== @byok-sdk/device dist/accounts/account-identity.d.ts ====
-import type { RuntimeAccountIdentity } from './account-store.js';
+import type { BrainAccountIdentity } from './account-store.js';
 // support
-export type AccountIdentityReader = (configDir: string | undefined, home?: string) => Promise<RuntimeAccountIdentity | undefined>;
+export type AccountIdentityReader = (configDir: string | undefined, home?: string) => Promise<BrainAccountIdentity | undefined>;
 // ==== @byok-sdk/device dist/accounts/account-sign-in.d.ts ====
 import type { Readable, Writable } from 'node:stream';
 export declare const SIGN_IN_ARGS: Readonly<Record<string, readonly string[]>>;
@@ -331,7 +331,7 @@ export type SignInPhase = 'starting' | 'waiting' | 'verifying' | 'signedIn' | 'f
 export type SignInError = 'not_installed' | 'timeout' | 'exited' | 'no_link' | 'duplicate' | 'no_identity';
 export interface SignInView {
     readonly sessionId: string;
-    readonly runtime: string;
+    readonly brain: string;
     readonly accountId?: string | null;
     readonly phase: SignInPhase;
     readonly url?: string;
@@ -360,38 +360,38 @@ export interface SignInProcess {
 export type SignInSpawn = (command: string, args: readonly string[], env: Readonly<Record<string, string>>) => SignInProcess;
 // ==== @byok-sdk/device dist/accounts/account-store.d.ts ====
 // support
-export interface RuntimeAccountIdentity {
+export interface BrainAccountIdentity {
     readonly email?: string;
     readonly organization?: string;
     readonly organizationName?: string;
 }
 // support
-export interface RuntimeAccount {
+export interface BrainAccount {
     readonly id: string;
-    readonly runtime: string;
+    readonly brain: string;
     readonly label: string;
-    readonly identity: RuntimeAccountIdentity;
+    readonly identity: BrainAccountIdentity;
     readonly paused: boolean;
     readonly createdAt: string;
 }
 export declare const ACCOUNT_LABEL_MAX = 64;
-export declare class RuntimeAccountStoreError extends Error {
+export declare class BrainAccountStoreError extends Error {
     readonly code: 'account_store_invalid' | 'account_not_found';
     constructor(code: 'account_store_invalid' | 'account_not_found', message: string);
 }
 // ==== @byok-sdk/device dist/accounts/runtime-accounts.d.ts ====
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
-import type { RuntimeAccountUsage } from '@byok-sdk/runtime';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
+import type { BrainAccountUsage } from '@byok-sdk/brain';
 import { type AccountIdentityReader } from './account-identity.js';
-import { type RuntimeAccount } from './account-store.js';
+import { type BrainAccount } from './account-store.js';
 import { type SignInChange, type SignInSpawn, type SignInView } from './account-sign-in.js';
-export interface RuntimeAccountsView {
-    readonly runtime: string;
+export interface BrainAccountsView {
+    readonly brain: string;
     readonly multiple: boolean;
     readonly default: {
         readonly signIn: SignInView | null;
     };
-    readonly accounts: readonly (RuntimeAccount & {
+    readonly accounts: readonly (BrainAccount & {
         readonly signIn: SignInView | null;
     })[];
     readonly adding: SignInView | null;
@@ -406,42 +406,42 @@ export type SignInTarget = {
     readonly id: string;
 };
 // support
-export interface RuntimeAccountsOptions {
+export interface BrainAccountsOptions {
     readonly root: string;
-    readonly adapters: readonly RuntimeAdapter[];
-    executable(runtime: string): string | undefined;
+    readonly adapters: readonly BrainAdapter[];
+    executable(brain: string): string | undefined;
     readonly spawn?: SignInSpawn;
     readonly timeoutMs?: number;
     readonly identityReaders?: Readonly<Record<string, AccountIdentityReader>>;
-    readonly removeKeychainItems?: (runtime: string, configDir: string) => Promise<void>;
+    readonly removeKeychainItems?: (brain: string, configDir: string) => Promise<void>;
 }
-export declare class RuntimeAccounts {
+export declare class BrainAccounts {
     #private;
-    constructor(options: RuntimeAccountsOptions);
+    constructor(options: BrainAccountsOptions);
     load(): Promise<void>;
     subscribe(listener: () => void): () => void;
-    list(runtime?: string): readonly RuntimeAccount[];
-    configDir(runtime: string, accountId: string): string | undefined;
-    view(): readonly RuntimeAccountsView[];
-    signIn(runtime: string, target: SignInTarget): Promise<SignInChange>;
+    list(brain?: string): readonly BrainAccount[];
+    configDir(brain: string, accountId: string): string | undefined;
+    view(): readonly BrainAccountsView[];
+    signIn(brain: string, target: SignInTarget): Promise<SignInChange>;
     cancelSignIn(sessionId: string): SignInChange;
     submitSignInCode(sessionId: string, code: string): SignInChange;
-    rename(runtime: string, id: string, label: string): Promise<RuntimeAccount>;
-    setPaused(runtime: string, id: string, paused: boolean): Promise<RuntimeAccount>;
-    reorder(runtime: string, ids: readonly string[]): Promise<void>;
-    remove(runtime: string, id: string): Promise<void>;
-    usage(runtime: string, accountId: string | null, signal?: AbortSignal): Promise<RuntimeAccountUsage>;
+    rename(brain: string, id: string, label: string): Promise<BrainAccount>;
+    setPaused(brain: string, id: string, paused: boolean): Promise<BrainAccount>;
+    reorder(brain: string, ids: readonly string[]): Promise<void>;
+    remove(brain: string, id: string): Promise<void>;
+    usage(brain: string, accountId: string | null, signal?: AbortSignal): Promise<BrainAccountUsage>;
     close(): void;
 }
 // ==== @byok-sdk/device dist/admission.d.ts ====
-import type { ToolGate } from '@byok-sdk/runtime';
+import type { ToolGate } from '@byok-sdk/brain';
 import type { Download } from './blobs.js';
-import type { Runtimes } from './runtimes.js';
+import type { Brains } from './runtimes.js';
 import type { Skills } from './skills.js';
 import type { TaskOutbox } from './tasks.js';
 import type { Toolsets } from './toolsets.js';
 export interface TaskAdmissionOptions {
-    readonly runtimes: Runtimes;
+    readonly brains: Brains;
     readonly env: Readonly<Record<string, string>>;
     readonly hostApproves: boolean;
     readonly blobs: Download;
@@ -453,7 +453,7 @@ export interface TaskAdmissionOptions {
 export declare class TaskAdmission {
     #private;
     constructor(options: TaskAdmissionOptions);
-    get runtimes(): Runtimes;
+    get brains(): Brains;
     get env(): Readonly<Record<string, string>>;
     get hostApproves(): boolean;
     get blobs(): Download;
@@ -681,7 +681,7 @@ export declare function serveAgentMemoryMcpOverStdio(input: {
     stdout?: NodeJS.WritableStream;
 }): void;
 // ==== @byok-sdk/device dist/agent-memory/tool-manifest.d.ts ====
-export { AGENT_MEMORY_RECALL_TOOL_NAME, AGENT_MEMORY_SAVE_TOOL_NAME } from '@byok-sdk/runtime';
+export { AGENT_MEMORY_RECALL_TOOL_NAME, AGENT_MEMORY_SAVE_TOOL_NAME } from '@byok-sdk/brain';
 // ==== @byok-sdk/device dist/anthropic-client.d.ts ====
 import type { ModelProviderClientOptions } from './openai-client.js';
 // support
@@ -781,7 +781,7 @@ export declare class Blobs implements Download, Upload {
     }): Promise<BlobRef>;
 }
 // ==== @byok-sdk/device dist/connection.d.ts ====
-import type { Envelope, EventsPollResponse, HarnessInfo, MessagesSendRequestSchema, MessagesSendResponse, RuntimeUnavailableEntry } from '@byok-sdk/wire';
+import type { Envelope, EventsPollResponse, HarnessInfo, MessagesSendRequestSchema, MessagesSendResponse, BrainUnavailableEntry } from '@byok-sdk/wire';
 import type { z } from 'zod';
 import { type DaemonHaltReason, type DaemonLifecycle } from './daemon/daemon-lifecycle.js';
 import type { Identity, Installation } from './identity.js';
@@ -831,7 +831,7 @@ export interface Introduction {
     readonly capabilities: readonly string[];
     readonly clientVersion?: string;
     readonly harnesses: readonly HarnessInfo[];
-    readonly runtimeUnavailable?: readonly RuntimeUnavailableEntry[];
+    readonly brainUnavailable?: readonly BrainUnavailableEntry[];
     readonly configuredToolsets?: readonly string[];
 }
 export declare function createIntroduction(clientVersion: string | undefined, scan: Scan, options?: {
@@ -873,7 +873,7 @@ export declare class Connection {
     lifecycle(): DaemonLifecycle;
 }
 // ==== @byok-sdk/device dist/custody.d.ts ====
-import type { ModelProviderProfile, ProviderProfileRef } from '@byok-sdk/runtime';
+import type { ModelProviderProfile, ProviderProfileRef } from '@byok-sdk/brain';
 // support
 export declare const PROVIDER_CUSTODY_OPERATIONS: readonly ['configure', 'update_model', 'replace_secret', 'delete'];
 // support
@@ -906,7 +906,7 @@ export interface ProviderConfigurationLock {
 export type AgentContentReadRoot = {
     readonly kind: 'agent-home';
 } | {
-    readonly kind: 'runtime-allowlisted';
+    readonly kind: 'brain-allowlisted';
     readonly root: string;
 };
 // ==== @byok-sdk/device dist/daemon/agent-egress-policy.d.ts ====
@@ -1010,7 +1010,7 @@ export interface AgentMemoryTaskContext {
     readonly deviceId: string;
     readonly agentRef: AgentRef;
     readonly sessionRef: string;
-    readonly runtimeId: string;
+    readonly brainId: string;
     readonly canonicalHome: string;
     readonly leaseId: string;
     readonly homeIdentity: AgentHomeLease['homeIdentity'];
@@ -1056,9 +1056,9 @@ export interface AgentSessionHandoff {
     readonly agentRef: AgentRef;
     readonly taskId: string;
     readonly sessionRef: string;
-    readonly runtimeId: string;
+    readonly brainId: string;
     readonly cwd: string;
-    readonly runtimeCwd?: string;
+    readonly brainCwd?: string;
     readonly withoutAsking?: boolean;
     readonly homeAccess?: 'memory-reader';
     readonly leaseId: string;
@@ -1070,7 +1070,7 @@ export interface AgentSessionHandoff {
 export interface AgentSessionHandoffMatch {
     readonly agentRef: AgentRef;
     readonly sessionRef: string;
-    readonly runtimeId: string;
+    readonly brainId: string;
     readonly home?: string;
     readonly cwd: string;
     readonly homeAccess?: 'memory-reader';
@@ -1079,7 +1079,7 @@ export interface AgentSessionHandoffMatch {
 export interface AgentTaskTerminalEvidence {
     readonly agentRef: AgentRef;
     readonly taskId: string;
-    readonly runtimeId: string;
+    readonly brainId: string;
     readonly cwd: string;
     readonly homeAccess?: 'memory-reader';
     readonly leaseId: string;
@@ -1102,7 +1102,7 @@ export declare class AgentSessionHandoffStore {
     requireMatch(expected: AgentSessionHandoffMatch): Promise<AgentSessionHandoff>;
     readerSessionCwd(expected: Omit<AgentSessionHandoffMatch, 'home' | 'cwd' | 'homeAccess'> & {
         readonly home: string;
-    }, runtimeIds?: readonly string[]): Promise<string>;
+    }, brainIds?: readonly string[]): Promise<string>;
     readerRunReferences(home: string): Promise<ReadonlyMap<string, number>>;
     readerRunReferences(home: string, canContinue: () => boolean, releasedRuns?: Map<string, () => void>): Promise<ReadonlyMap<string, number> | undefined>;
     record(input: Omit<AgentSessionHandoff, 'updatedAt' | 'terminalCause' | 'terminalReason'> & {
@@ -1279,10 +1279,10 @@ export declare class BlobClient implements BlobResolver {
 // ==== @byok-sdk/device dist/daemon/config-schema/effective.d.ts ====
 import type { ContentHash } from '@byok-sdk/kernel';
 import type { SkillId } from '@byok-sdk/wire';
-import { type ToolAuthorizationMode } from '@byok-sdk/runtime';
-import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { type ToolAuthorizationMode } from '@byok-sdk/brain';
+import type { BrainVersionPolicy } from '@byok-sdk/brain';
 import type { DaemonStatus } from '../create-daemon.js';
-import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
+import type { BrainEnvironmentPolicy } from '@byok-sdk/brain';
 // support
 export type DaemonMemoryHelperResolution = {
     readonly state: 'not-needed' | 'native' | 'unsupported-platform';
@@ -1313,14 +1313,14 @@ export interface DaemonEffectiveSkills {
     readonly entries: readonly DaemonEffectiveSkill[];
 }
 // support
-export interface DaemonEffectiveRuntime {
+export interface DaemonEffectiveBrain {
     readonly id: string;
     readonly source: 'sdk-built' | 'injected';
     readonly toolAuthorizationAuto: boolean;
     readonly onlyWithoutAsking?: true;
     readonly isolation?: Readonly<Record<string, string>>;
-    readonly versionPolicy?: RuntimeVersionPolicy;
-    readonly runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    readonly versionPolicy?: BrainVersionPolicy;
+    readonly brainEnvironment?: BrainEnvironmentPolicy;
 }
 export interface DaemonEffectiveConfig {
     readonly schemaVersion: number;
@@ -1345,7 +1345,7 @@ export interface DaemonEffectiveConfig {
     };
     readonly mcpServers: readonly DaemonEffectiveMcpServer[];
     readonly skills: DaemonEffectiveSkills;
-    readonly runtimes: readonly DaemonEffectiveRuntime[];
+    readonly brains: readonly DaemonEffectiveBrain[];
     readonly toolAuthorization: DaemonEffectiveToolAuthorization;
     readonly runWithoutAsking: boolean | 'per-offer';
 }
@@ -1354,7 +1354,7 @@ export type DaemonEffectiveToolAuthorization = ({
     readonly mode: 'all';
 } | {
     readonly mode: 'static';
-    readonly byRuntime: Readonly<Record<string, ToolAuthorizationMode>>;
+    readonly byBrain: Readonly<Record<string, ToolAuthorizationMode>>;
 }) & {
     readonly localToolApproval: 'host-only' | 'allow';
 };
@@ -1380,9 +1380,9 @@ export declare const TASK_ASSERTION_ISSUE_ERROR_CODES: readonly ['assertion_disa
 export type TaskAssertionIssueErrorCode = (typeof TASK_ASSERTION_ISSUE_ERROR_CODES)[number];
 // ==== @byok-sdk/device dist/daemon/create-daemon.d.ts ====
 import type { OutboundStatus } from './outbound-settlement.js';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { BrainObservation } from '@byok-sdk/brain';
 import { type ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { McpToolsetRegistryStatus, SkillRegistryStatus } from '@byok-sdk/runtime';
+import type { McpToolsetRegistryStatus, SkillRegistryStatus } from '@byok-sdk/brain';
 import { type AgentHomeExecutionStatus } from '../agent-home.js';
 import { type LocalAgentReleaseIdentity } from '../release-identity.js';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
@@ -1401,7 +1401,7 @@ export interface DaemonBranding {
 export interface DaemonStatus {
     environment: ServiceEnvironmentStatus;
     environmentResolvedAt?: string;
-    runtimes: RuntimeObservation[];
+    brains: BrainObservation[];
     runWithoutAsking: boolean;
     storage: ControlStorageStatus;
     localAgentRelease: Readonly<LocalAgentReleaseIdentity>;
@@ -1481,11 +1481,11 @@ export type DaemonLifecycle = {
     at: string;
 };
 // ==== @byok-sdk/device dist/daemon/daemon-record.d.ts ====
-import type { ToolAuthorizationReason, ToolFileAccess, ToolRiskReason } from '@byok-sdk/runtime';
+import type { ToolAuthorizationReason, ToolFileAccess, ToolRiskReason } from '@byok-sdk/brain';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import { type AssertionLane, type DaemonEvent } from './observer.js';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { BrainObservation } from '@byok-sdk/brain';
 export type DaemonRecord = Extract<DaemonEvent, {
     kind: 'outbound-rejected';
 }> | Extract<DaemonEvent, {
@@ -1494,12 +1494,12 @@ export type DaemonRecord = Extract<DaemonEvent, {
     kind: 'offered';
     ts: string;
     taskId: string;
-    runtime?: string;
+    brain?: string;
 } | {
     kind: 'claimed';
     ts: string;
     taskId: string;
-    claimedRuntime?: string;
+    claimedBrain?: string;
 } | {
     kind: 'started';
     ts: string;
@@ -1552,9 +1552,9 @@ export type DaemonRecord = Extract<DaemonEvent, {
     kind: 'unpaired';
     ts: string;
 } | {
-    kind: 'runtimes-detected';
+    kind: 'brains-detected';
     ts: string;
-    runtimes: Array<Omit<RuntimeObservation, 'version' | 'versionVerdict' | 'versionChange' | 'executablePath' | 'executableSource' | 'unsupportedVersion' | 'upgrade' | 'subscriptionAuth'>>;
+    brains: Array<Omit<BrainObservation, 'version' | 'versionVerdict' | 'versionChange' | 'executablePath' | 'executableSource' | 'unsupportedVersion' | 'upgrade' | 'subscriptionAuth'>>;
 } | {
     kind: 'shutdown-requested';
     ts: string;
@@ -1601,10 +1601,10 @@ export type DaemonRecord = Extract<DaemonEvent, {
     toolName?: string;
     toolCallId?: string;
 } | {
-    kind: 'runtime-disposal-failed';
+    kind: 'brain-disposal-failed';
     ts: string;
     taskId: string;
-    runtimeId: string;
+    brainId: string;
     stage: 'signal' | 'quiescence' | 'cleanup';
     reasonBytes: number;
 }
@@ -1780,7 +1780,7 @@ export interface AdmissionRecord {
     readonly admitted: boolean;
     readonly reason?: string;
     readonly retryable?: boolean;
-    readonly claimedRuntime?: string;
+    readonly claimedBrain?: string;
     readonly effectivePolicyHash?: string;
     readonly workspaceRef?: string;
     readonly decidedAt: string;
@@ -1815,7 +1815,7 @@ export interface RecoverableTask {
     readonly seq: number;
     readonly identity: JournalIdentity;
     readonly localState: string;
-    readonly claimedRuntime?: string;
+    readonly claimedBrain?: string;
     readonly workspaceRef?: string;
     readonly updatedAt: string;
     readonly envelopeBytes: string;
@@ -1927,12 +1927,12 @@ export declare const AGENT_MEMORY_GUIDANCE: string;
 export declare function prependAgentMemoryGuidance(instruction: string): string;
 // ==== @byok-sdk/device dist/daemon/observer.d.ts ====
 import type { RetentionClassId, RetentionTrigger, SweepReport } from './retention/registry.js';
-import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/runtime';
+import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/brain';
 import { type TaskState } from './task-state.js';
 import { type AgentEvent, type BlobRef, type OfferAdmissionTimings } from '@byok-sdk/wire';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { ExecutionRecord } from './execution-record.js';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { BrainObservation } from '@byok-sdk/brain';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import type { OutboundRejection } from './outbound-settlement.js';
 export type DaemonEvent = ({
@@ -1960,13 +1960,13 @@ export type DaemonEvent = ({
     kind: 'offered';
     ts: string;
     taskId: string;
-    runtime?: string;
+    brain?: string;
 }
  | {
     kind: 'claimed';
     ts: string;
     taskId: string;
-    claimedRuntime?: string;
+    claimedBrain?: string;
     admission?: OfferAdmissionTimings;
 } | {
     kind: 'started';
@@ -2054,9 +2054,9 @@ export type DaemonEvent = ({
     kind: 'unpaired';
     ts: string;
 } | {
-    kind: 'runtimes-detected';
+    kind: 'brains-detected';
     ts: string;
-    runtimes: RuntimeObservation[];
+    brains: BrainObservation[];
 } | {
     kind: 'environment-resolved';
     ts: string;
@@ -2080,10 +2080,10 @@ export type DaemonEvent = ({
     decision: 'approve' | 'reject';
     reason?: string;
 } | {
-    kind: 'runtime-disposal-failed';
+    kind: 'brain-disposal-failed';
     ts: string;
     taskId: string;
-    runtimeId: string;
+    brainId: string;
     stage: 'signal' | 'quiescence' | 'cleanup';
     reason: string;
 }
@@ -2116,8 +2116,8 @@ export type DaemonEventListener = (event: DaemonEvent) => void;
 export interface DaemonTaskInfo {
     taskId: string;
     state: TaskState;
-    runtime?: string;
-    claimedRuntime?: string;
+    brain?: string;
+    claimedBrain?: string;
     summary?: string;
     sessionRef?: string;
     declined?: boolean;
@@ -2240,9 +2240,9 @@ export interface StorageConfig {
 export type StoragePressureState = 'normal' | 'pressure' | 'hard-pressure' | 'emergency';
 // ==== @byok-sdk/device dist/daemon/retention/registry.d.ts ====
 // support
-export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'home-temp', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
+export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-brain', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'home-temp', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
 // support
-export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'store-authority', 'runtime-session-external'];
+export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'store-authority', 'brain-session-external'];
 // support
 export type ExpiringClassId = typeof EXPIRING_CLASS_IDS[number];
 // support
@@ -2289,7 +2289,7 @@ export interface RetentionSnapshot {
 // ==== @byok-sdk/device dist/daemon/skill-registry.d.ts ====
 import { type ContentHash } from '@byok-sdk/kernel';
 import { type SkillId } from '@byok-sdk/wire';
-import type { SkillSource } from '@byok-sdk/runtime';
+import type { SkillSource } from '@byok-sdk/brain';
 // support
 export interface PinnedSkillFile {
     readonly path: string;
@@ -2311,7 +2311,7 @@ export interface ResolvedSkillSnapshot {
 // support
 export interface StuckStartupRecord {
     readonly taskId: string;
-    readonly runtimeId: string;
+    readonly brainId: string;
     readonly stage: string;
     readonly reason: string;
     readonly retainedSince: string;
@@ -2375,7 +2375,7 @@ export type DaemonTaskMcpObservations = {
     readonly status: 'unavailable';
 };
 // ==== @byok-sdk/device dist/daemon/task-runner/host-mcp-permissions.d.ts ====
-import { type HostMcpToolRule, type ToolAuthorizationVerdict } from '@byok-sdk/runtime';
+import { type HostMcpToolRule, type ToolAuthorizationVerdict } from '@byok-sdk/brain';
 export declare function mcpToolApprovalSummary(server: string, tool: string): string;
 export declare function createHostMcpPermissions(rules: readonly HostMcpToolRule[], readOnly: boolean, request: (summary: string, signal: AbortSignal) => Promise<{
     approved: boolean;
@@ -2400,7 +2400,7 @@ export declare const TASK_STATES: readonly ['Offered', 'Claimed', 'Running', 'Aw
 export type TaskState = (typeof TASK_STATES)[number];
 // ==== @byok-sdk/device dist/executions.d.ts ====
 import { type AttemptId } from '@byok-sdk/kernel';
-import type { Launch, Runtime } from '@byok-sdk/runtime';
+import type { Launch, Brain } from '@byok-sdk/brain';
 import type { TerminalAgentHomeMemoryChange } from '@byok-sdk/wire';
 import type { DaemonTaskMcpObservations } from './daemon/task-mcp-observations.js';
 import type { DaemonTaskSettlement } from './daemon/task-settlement.js';
@@ -2418,7 +2418,7 @@ export interface MemoryEvidence {
     readonly overLimit?: number;
 }
 export interface Work {
-    readonly runtime: Runtime;
+    readonly brain: Brain;
     readonly launch: Launch;
     readonly prompt: string;
     readonly memory?: AgentMemory;
@@ -2920,8 +2920,8 @@ export declare class Homes {
 // ==== @byok-sdk/device dist/host-extensions.d.ts ====
 import type { HostLayout } from './daemon/host-layout.js';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import type { HostMcpToolRule } from '@byok-sdk/runtime';
-import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
+import type { HostMcpToolRule } from '@byok-sdk/brain';
+import type { HostReservedToolsetConfig } from '@byok-sdk/brain';
 export interface ProductReservedToolsetSpec {
     readonly id: string;
     readonly label: string;
@@ -3095,9 +3095,9 @@ export declare function randomHexId(bytes?: number): string;
 // ==== @byok-sdk/device dist/index.d.ts ====
 export { SIGN_IN_ARGS, SIGN_IN_ORIGINS } from './accounts/account-sign-in.js';
 export type { SignInChange, SignInError, SignInPhase, SignInView } from './accounts/account-sign-in.js';
-export { ACCOUNT_LABEL_MAX, RuntimeAccountStoreError } from './accounts/account-store.js';
-export { RuntimeAccounts } from './accounts/runtime-accounts.js';
-export type { RuntimeAccountsView } from './accounts/runtime-accounts.js';
+export { ACCOUNT_LABEL_MAX, BrainAccountStoreError } from './accounts/account-store.js';
+export { BrainAccounts } from './accounts/runtime-accounts.js';
+export type { BrainAccountsView } from './accounts/runtime-accounts.js';
 export type { AgentMemoryFilesystem } from './daemon/agent-memory-filesystem.js';
 export type { PendingApproval } from './daemon/approvals.js';
 export { requestDeviceAssertion, requestTaskAssertion } from './daemon/assertion-client.js';
@@ -3160,8 +3160,8 @@ export type { AgentMemoryOptions, MemoryAccess } from './memory.js';
 export { openDevice } from './open-device.js';
 export type { AgentContentReadConfig, AgentContentReadSurfaceConfig, DeviceAssertionConfig, DeviceBranding, DeviceEgressConfig, DeviceEngineOptions, DeviceEngineOverrides, DeviceStatus, EmbeddedPairingServer, InputPreparationEngineConfig, McpToolAuthorizer, McpToolCallContext, OfferOptions, OpenDeviceOptions, OpenedDevice, PresenceConfig, } from './open-device.js';
 export type { DaemonTaskMcpObservation as TaskMcpObservation, DaemonTaskMcpObservations as TaskMcpObservations, DaemonTaskMcpServerBinding as TaskMcpServerBinding, } from './daemon/task-mcp-observations.js';
-export { Runtimes } from './runtimes.js';
-export type { Candidate, Chosen, Consent, Refusal, RuntimesOptions, Scan, ScanEntry } from './runtimes.js';
+export { Brains } from './runtimes.js';
+export type { Candidate, Chosen, Consent, Refusal, BrainsOptions, Scan, ScanEntry } from './runtimes.js';
 export { CAPABILITIES, SEALED_CAPABILITY, TaskOutbox, Tasks, capabilities, capabilitiesWithPrepared } from './tasks.js';
 export type { Assignment, TasksSnapshotSource } from './tasks.js';
 // ==== @byok-sdk/device dist/local-skill.d.ts ====
@@ -3194,7 +3194,7 @@ import type { McpServerToolDefinition, McpServerToolHandler } from './types.js';
 export type { McpServerToolCall, McpServerToolDefinition, McpServerToolHandler } from './types.js';
 export declare const MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS: readonly string[];
 export declare const MCP_SERVER_MAX_LINE_BYTES = 1048576;
-export { MCP_MAX_FRAME_BYTES as MCP_SERVER_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
+export { MCP_MAX_FRAME_BYTES as MCP_SERVER_MAX_FRAME_BYTES } from '@byok-sdk/brain';
 export declare const MCP_SERVER_MAX_IN_FLIGHT = 64;
 export declare const MCP_SERVER_MAX_SEEN_IDS = 4096;
 export declare class McpServerToolError extends Error {
@@ -3308,7 +3308,7 @@ export declare class AgentMemory {
 }
 // ==== @byok-sdk/device dist/model-discovery.d.ts ====
 import { type ProviderFetch } from './http.js';
-import type { DiscoveredModel, ProviderAuthMode } from '@byok-sdk/runtime';
+import type { DiscoveredModel, ProviderAuthMode } from '@byok-sdk/brain';
 export type { DiscoveredModel };
 // support
 export interface ModelDiscoveryConnection {
@@ -3321,9 +3321,9 @@ export declare function discoverProviderModels(connection: ModelDiscoveryConnect
 import { type AttemptId, type InstallationId } from '@byok-sdk/kernel';
 import type { KeyStore } from '@byok-sdk/platform';
 import type { SdkHelperHostConfig, ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { CodexSandboxSetting, DaemonRuntimesConfig, HostMcpToolRule, HostReservedToolsetConfig, InputPreparationAuthorityResolver, InputPreparationCounterAdapter, InputPreparationLimitsPolicyV1, McpToolsetConfig, McpToolsetConnectionResolver, McpToolsetRegistryStatus, McpToolsetReloadReceipt, NativeArtifactHost, PiByokLauncherConfig, RuntimeEnvironmentPolicy, RuntimeObservation, SkillRegistryStatus, SkillReloadReceipt, SkillSource, ToolAuthorizationPolicy, ToolAuthorizationVerdict } from '@byok-sdk/runtime';
-import type { AgentEgressPolicy, AgentHomeAccess, AgentRef, RuntimeId } from '@byok-sdk/wire';
-import type { RuntimeAccounts } from './accounts/runtime-accounts.js';
+import type { CodexSandboxSetting, DaemonBrainsConfig, HostMcpToolRule, HostReservedToolsetConfig, InputPreparationAuthorityResolver, InputPreparationCounterAdapter, InputPreparationLimitsPolicyV1, McpToolsetConfig, McpToolsetConnectionResolver, McpToolsetRegistryStatus, McpToolsetReloadReceipt, NativeArtifactHost, PiByokLauncherConfig, BrainEnvironmentPolicy, BrainObservation, SkillRegistryStatus, SkillReloadReceipt, SkillSource, ToolAuthorizationPolicy, ToolAuthorizationVerdict } from '@byok-sdk/brain';
+import type { AgentEgressPolicy, AgentHomeAccess, AgentRef, BrainId } from '@byok-sdk/wire';
+import type { BrainAccounts } from './accounts/runtime-accounts.js';
 import { TaskAdmission } from './admission.js';
 import type { AgentHomeExecutionStatus, AgentHomeProjection } from './agent-home.js';
 import { Assertions } from './assertions.js';
@@ -3355,7 +3355,7 @@ import { Providers } from './providers.js';
 import type { ProviderProfileStore } from './profile-store.js';
 import type { ModelProviderSecretName } from './provider-credential-store.js';
 import type { LocalAgentReleaseIdentity } from './release-identity.js';
-import { Runtimes, type Candidate } from './runtimes.js';
+import { Brains, type Candidate } from './runtimes.js';
 import { Skills } from './skills.js';
 import { TaskOutbox, Tasks } from './tasks.js';
 import { Toolsets } from './toolsets.js';
@@ -3411,7 +3411,7 @@ export interface AgentContentReadConfig {
     readonly workspace?: AgentContentReadSurfaceConfig;
     readonly transcript?: AgentContentReadSurfaceConfig;
     readonly artifact?: AgentContentReadSurfaceConfig;
-    readonly runtimeAllowlistedRoots?: readonly string[];
+    readonly brainAllowlistedRoots?: readonly string[];
 }
 export interface DeviceEgressConfig {
     readonly policy?: AgentEgressPolicy;
@@ -3434,7 +3434,7 @@ export interface InputPreparationEngineConfig {
 export interface DeviceStatus {
     readonly environment: ServiceEnvironmentStatus;
     readonly environmentResolvedAt?: string;
-    readonly runtimes: RuntimeObservation[];
+    readonly brains: BrainObservation[];
     readonly runWithoutAsking: boolean;
     readonly storage: ControlStorageStatus;
     readonly localAgentRelease: Readonly<LocalAgentReleaseIdentity>;
@@ -3484,10 +3484,10 @@ export interface DeviceEngineOptions {
     readonly sdkHelperHost?: SdkHelperHostConfig;
     readonly piByokLauncher?: PiByokLauncherConfig;
     readonly codexSandbox?: CodexSandboxSetting;
-    readonly runtimeInstallRoot?: string;
-    readonly runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    readonly runtimes?: DaemonRuntimesConfig;
-    readonly runtimePreference?: RuntimeId[];
+    readonly brainInstallRoot?: string;
+    readonly brainEnvironment?: BrainEnvironmentPolicy;
+    readonly brains?: DaemonBrainsConfig;
+    readonly brainPreference?: BrainId[];
     readonly mcpToolsets?: Record<string, McpToolsetConfig>;
     readonly resolveMcpConnection?: McpToolsetConnectionResolver;
     readonly hostReservedToolsets?: Record<string, HostReservedToolsetConfig>;
@@ -3509,7 +3509,7 @@ export interface DeviceEngineOptions {
     readonly maxConcurrentReaderAttemptsPerAgentHome?: number;
     readonly maxConcurrentTasks?: number;
     readonly defaultMaxDurationMs?: number;
-    readonly runtimeAllowlist?: string[];
+    readonly brainAllowlist?: string[];
     readonly resolveOfferOptions?: (offer: {
         readonly attempt: AttemptId;
         readonly agentRef: AgentRef;
@@ -3538,7 +3538,7 @@ export interface DeviceEngineOverrides {
 export interface OpenDeviceOptions {
     readonly rootPath: string;
     readonly settings: Settings;
-    readonly runtimes: readonly Candidate[];
+    readonly brains: readonly Candidate[];
     readonly providerSecrets: KeyStore<ModelProviderSecretName>;
     readonly engine: DeviceEngineOptions;
     readonly engineOverrides?: DeviceEngineOverrides;
@@ -3561,7 +3561,7 @@ export interface OpenedDevice {
     readonly homes: Homes;
     readonly identity: Identity;
     readonly providers: Providers;
-    readonly runtimes: Runtimes;
+    readonly brains: Brains;
     readonly profiles: Profiles;
     readonly assertions: Assertions;
     readonly connection: Connection;
@@ -3569,7 +3569,7 @@ export interface OpenedDevice {
     readonly tasks: Tasks;
     readonly admission: TaskAdmission;
     readonly executions: Executions;
-    readonly accounts: RuntimeAccounts;
+    readonly accounts: BrainAccounts;
     readonly gateway: Gateway | undefined;
     readonly toolsets: Toolsets | undefined;
     readonly skills: Skills | undefined;
@@ -3755,7 +3755,7 @@ export type StagePluginResult = {
 export declare function stagePluginPackage(folderPath: string, createCopyDir: (pluginName: string) => string | Promise<string>, options?: StagePluginOptions): Promise<StagePluginResult>;
 // ==== @byok-sdk/device dist/profile-store.d.ts ====
 import { type ProviderConfigurationLock, type ProviderCustodyCommit, type ProviderCustodyPending } from './custody.js';
-import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/runtime';
+import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/brain';
 export interface ProviderProfileStore {
     readonly credentialNamespaceId: string;
     acquireConfigurationLock(): Promise<ProviderConfigurationLock>;
@@ -3838,7 +3838,7 @@ export declare class Profiles {
     bindSession(input: {
         readonly attemptId: string;
         readonly agentRef: AgentRef;
-        readonly runtimeId: string;
+        readonly brainId: string;
         readonly withoutAsking: boolean;
         readonly resumeSessionRef?: string;
         readonly newSessionRef?: string;
@@ -3847,12 +3847,12 @@ export declare class Profiles {
     forget(attemptId: string): void;
 }
 // ==== @byok-sdk/device dist/provider-credential-store.d.ts ====
-import { type ProviderProfileRef } from '@byok-sdk/runtime';
+import { type ProviderProfileRef } from '@byok-sdk/brain';
 export type ModelProviderSecretName = `model-${string}-api-key`;
 export declare function modelProviderSecretName(profileRef: ProviderProfileRef): ModelProviderSecretName;
 // ==== @byok-sdk/device dist/providers.d.ts ====
 import { type KeyStore } from '@byok-sdk/platform';
-import { type PiModelConfig } from '@byok-sdk/runtime';
+import { type PiModelConfig } from '@byok-sdk/brain';
 import type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from '@byok-sdk/wire';
 import type { DeviceRoot } from './homes.js';
 import type { ProviderProfileStore } from './profile-store.js';
@@ -3946,8 +3946,8 @@ import { AnthropicMessagesClient } from './anthropic-client.js';
 import type { ProviderFetch } from './http.js';
 import { OpenAiCompatibleChatClient } from './openai-client.js';
 import { type ProviderProfileStore } from './profile-store.js';
-import type { PiModelConfig } from '@byok-sdk/runtime';
-import { type ModelProviderAdapter, type ModelProviderKind, type ProviderAuthMode, type ProviderModelCapability, type ProviderProfileRef } from '@byok-sdk/runtime';
+import type { PiModelConfig } from '@byok-sdk/brain';
+import { type ModelProviderAdapter, type ModelProviderKind, type ProviderAuthMode, type ProviderModelCapability, type ProviderProfileRef } from '@byok-sdk/brain';
 import { type ModelProviderSecretName } from './provider-credential-store.js';
 import type { KeyStore } from '@byok-sdk/platform';
 // support
@@ -4027,12 +4027,12 @@ export type ResidentMemoryRead = {
 };
 // ==== @byok-sdk/device dist/runtimes.d.ts ====
 import { type Executor } from '@byok-sdk/kernel';
-import type { Descriptor, Found, Launch, Runtime, UnavailableCause } from '@byok-sdk/runtime';
-import type { RuntimeAccounts } from './accounts/runtime-accounts.js';
+import type { Descriptor, Found, Launch, Brain, UnavailableCause } from '@byok-sdk/brain';
+import type { BrainAccounts } from './accounts/runtime-accounts.js';
 import type { Providers } from './providers.js';
 export type Consent = 'nobody' | 'everybody';
 export interface Candidate {
-    readonly runtime: Runtime;
+    readonly brain: Brain;
     readonly executable?: string;
 }
 export interface ScanEntry {
@@ -4052,28 +4052,28 @@ export interface Refusal {
     readonly retryable: boolean;
 }
 export interface Chosen {
-    readonly runtime: Runtime;
+    readonly brain: Brain;
     readonly launch: Launch;
     readonly descriptor: Descriptor;
 }
-export interface RuntimesOptions {
+export interface BrainsOptions {
     readonly candidates: readonly Candidate[];
     readonly providers: Providers;
-    readonly accounts?: RuntimeAccounts;
+    readonly accounts?: BrainAccounts;
     readonly consent?: Consent;
 }
-export declare class Runtimes {
+export declare class Brains {
     #private;
-    constructor(options: RuntimesOptions);
-    static new(candidates: readonly Candidate[], providers: Providers): Runtimes;
+    constructor(options: BrainsOptions);
+    static new(candidates: readonly Candidate[], providers: Providers): Brains;
     get candidates(): readonly Candidate[];
     get providers(): Providers;
-    get accounts(): RuntimeAccounts | undefined;
+    get accounts(): BrainAccounts | undefined;
     get consent(): Consent;
-    withConsent(consent: Consent): Runtimes;
+    withConsent(consent: Consent): Brains;
     scan(): Promise<Scan>;
-    choose(runtimeId: string | undefined, launch: Launch): Chosen | Refusal;
-    preparer(runtimeId: string): Runtime | undefined;
+    choose(brainId: string | undefined, launch: Launch): Chosen | Refusal;
+    preparer(brainId: string): Brain | undefined;
 }
 // ==== @byok-sdk/device dist/skills.d.ts ====
 import type { ContentHash } from '@byok-sdk/kernel';
@@ -4111,7 +4111,7 @@ export declare class Skills {
 // ==== @byok-sdk/device dist/sqlite-profile-store.d.ts ====
 import { type ProviderConfigurationLock, type ProviderCustodyCommit, type ProviderCustodyPending } from './custody.js';
 import { type ProviderProfileStore } from './profile-store.js';
-import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/runtime';
+import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/brain';
 // support
 export interface SqliteProviderProfileStoreOptions {
     path: string;
@@ -4147,7 +4147,7 @@ export declare function capabilitiesWithPrepared(): readonly string[];
 export interface Assignment {
     readonly agentId?: string;
     readonly profileRevision?: string;
-    readonly runtimeId?: string;
+    readonly brainId?: string;
     readonly requiredToolsets?: readonly string[];
     readonly requiredSkills?: readonly string[];
     readonly homeAccess?: 'memory-writer' | 'memory-reader';

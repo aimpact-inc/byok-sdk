@@ -2,9 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { OwnedReaderOptions, ReaderInstallation, VersionRefusal } from '../../runtime/oar-reader-contract.js';
-import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
+import { compareBrainSemver } from '@byok-sdk/brain/internal';
 import { agyMinimumVersion, openCommandPipe } from '../npm-acp/transport.js';
-import { readNpmRuntime, type ReaderResults } from '../npm-reader.js';
+import { readNpmBrain, type ReaderResults } from '../npm-reader.js';
 import { runDetectCommand } from '../detect-outcome.js';
 
 const operations = {
@@ -72,7 +72,7 @@ async function read<K extends Query>(query: K, installation: ReaderInstallation,
       }
     }
     signal.throwIfAborted();
-    return await readNpmRuntime(query, installation, { env, timeoutMs: reader.timeoutMs, signal });
+    return await readNpmBrain(query, installation, { env, timeoutMs: reader.timeoutMs, signal });
   } catch (error) {
     if (stop.signal.aborted) throw stop.signal.reason;
     throw error;
@@ -113,7 +113,7 @@ export async function agySignIn(installation: ReaderInstallation, env: Record<st
 /** The native CLI must report a bare stable release, including when a Host lowers the SDK floor. */
 export async function agyVersionRefusal(version: string | undefined): Promise<VersionRefusal | null> {
   const requiredVersion = await agyMinimumVersion();
-  if (version && /^\d+\.\d+\.\d+$/.test(version) && (compareRuntimeSemver(version, requiredVersion) ?? -1) >= 0) return null;
+  if (version && /^\d+\.\d+\.\d+$/.test(version) && (compareBrainSemver(version, requiredVersion) ?? -1) >= 0) return null;
   const installedVersion = version && /^\d+\.\d+\.\d+(?:-[A-Za-z\d.-]+)?$/.test(version) ? version : undefined;
   return {
     kind: 'unsupported', code: 'version_unsupported', requiredVersion,

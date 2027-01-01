@@ -3,38 +3,38 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/brain/internal';
 import { observeMcpServer } from '../../../../device/src/mcp/observe-server.js';
 import type {
   McpStdioServerConfig,
   McpToolsetToolObservation,
   MessageDraftDelta,
-  RuntimeTaskInput,
-} from '@byok-sdk/runtime';
+  BrainTaskInput,
+} from '@byok-sdk/brain';
 import type {
-  RuntimeAdapterDescriptor,
-  RuntimeDetectResult,
-} from '../../../../runtime/src/types.js';
+  BrainAdapterDescriptor,
+  BrainDetectResult,
+} from '../../../../brain/src/types.js';
 import type { DriverHost, DriverSession } from '../../adapters/runtime-session.js';
-import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
-import type { RuntimeIsolationSource } from '../../../../runtime/src/types.js';
+import type { BrainIsolationAbsentSources } from '@byok-sdk/brain/internal';
+import type { BrainIsolationSource } from '../../../../brain/src/types.js';
 import { startPreparedOperation, type PreparedOperationResources } from '../fixtures/prepared-operation';
-import { runtimeVersionPolicyProjection } from '@byok-sdk/runtime/internal';
+import { brainVersionPolicyProjection } from '@byok-sdk/brain/internal';
 import { bindDeclaredSessionMembers } from '../../../../device/src/daemon/session-contract.js';
 import { startEgressRecorder, type EgressAttempt, type EgressRecorder } from './loopback';
 
 /**
- * #1103 runtime contract suite. Each adapter file binds every case below to a
- * check, to an explicit, reasoned skip, or for an isolation source the runtime
+ * #1103 brain contract suite. Each adapter file binds every case below to a
+ * check, to an explicit, reasoned skip, or for an isolation source the brain
  * does not have, to an evidence-backed absent declaration; the record type
- * makes a missing case a type error, and {@link defineRuntimeContract} refuses
+ * makes a missing case a type error, and {@link defineBrainContract} refuses
  * a skip that hides a capability the adapter descriptor advertises.
  */
 export const CONTRACT_CASES = Object.freeze({
   'detect.version': 'detect() is available and names the expected version, with an allow verdict for >= minimumVersion',
   'detect.auth.absent': 'detect() reports the expected authentication evidence without an ambient key',
   'detect.auth.apiKey': 'detect() reports the expected authentication evidence for the provider key source',
-  'detect.auth.login': 'detect() reports authPresent true for the runtime\'s own stored login',
+  'detect.auth.login': 'detect() reports authPresent true for the brain\'s own stored login',
   'mcp.submitResult': 'a Host MCP server reaches the model and its submit_result call reaches the server',
   skills: 'only the selected Host skill reaches the model and the scoped file tools grant read-only access',
   'instructions.project': 'the project instruction file in the workspace reaches the model (folder trust)',
@@ -55,14 +55,14 @@ export interface ContractSkip { readonly skip: string }
 export const skip = (reason: string): ContractSkip => ({ skip: reason });
 export interface ContractCheck { readonly run: () => Promise<void>; readonly timeoutMs?: number }
 export const check = (run: () => Promise<void>, timeoutMs?: number): ContractCheck => ({ run, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
-/** The runtime has no source of this kind; `evidence` is its entry in the adapter's absent-sources record. */
+/** The brain has no source of this kind; `evidence` is its entry in the adapter's absent-sources record. */
 export interface ContractAbsent { readonly absent: string }
 export const absent = (evidence: string | undefined): ContractAbsent => ({ absent: evidence ?? '' });
 export type ContractEntry = ContractCheck | ContractSkip | ContractAbsent;
 export type ContractPlan = { readonly [K in ContractCaseId]: ContractEntry };
 
 /** The contract case of each isolation source an adapter may declare absent. */
-export const ISOLATION_SOURCE_CASES: Readonly<Record<RuntimeIsolationSource, ContractCaseId>> = Object.freeze({
+export const ISOLATION_SOURCE_CASES: Readonly<Record<BrainIsolationSource, ContractCaseId>> = Object.freeze({
   userInstructions: 'isolation.userInstructions',
   userOutputStyle: 'isolation.userOutputStyle',
   userMemory: 'isolation.userMemory',
@@ -70,41 +70,41 @@ export const ISOLATION_SOURCE_CASES: Readonly<Record<RuntimeIsolationSource, Con
   userHookContext: 'isolation.userHookContext',
 });
 
-export type ContractRuntime = 'pi' | 'claude' | 'codex' | 'grok' | 'dsh' | 'agy' | 'opencode1' | 'opencode2';
+export type ContractBrain = 'pi' | 'claude' | 'codex' | 'grok' | 'dsh' | 'agy' | 'opencode1' | 'opencode2';
 export type ContractMode = 'minimum' | 'latest';
 
 /** The run mode. The suite's own vitest config refuses to start without it, so this never defaults. */
 export function contractMode(): ContractMode {
-  const mode = process.env.BYOK_RUNTIME_CONTRACT;
-  if (mode !== 'minimum' && mode !== 'latest') throw new Error('BYOK_RUNTIME_CONTRACT must be minimum or latest');
+  const mode = process.env.BYOK_BRAIN_CONTRACT;
+  if (mode !== 'minimum' && mode !== 'latest') throw new Error('BYOK_BRAIN_CONTRACT must be minimum or latest');
   return mode;
 }
 
 export interface ContractTarget {
-  readonly runtime: ContractRuntime;
+  readonly brain: ContractBrain;
   readonly mode: ContractMode;
   /** The adapter's default policy minimum, which every detect verdict names. */
   readonly minimumVersion: string;
   /** The version this run installed: the leg's floor release, or the latest one the workflow resolved. */
   readonly expectedVersion: string;
-  /** Absolute path of the installed runtime executable. */
+  /** Absolute path of the installed brain executable. */
   readonly bin: string;
 }
 
 /**
- * The installed runtime under test. A selected runtime without its
+ * The installed brain under test. A selected brain without its
  * executable fails the run; it is never a skip.
  */
 export function contractTarget(
-  runtime: Exclude<ContractRuntime, 'pi'>, minimumVersion: string, floorVersion: string = minimumVersion,
+  brain: Exclude<ContractBrain, 'pi'>, minimumVersion: string, floorVersion: string = minimumVersion,
 ): ContractTarget {
   const mode = contractMode();
-  const key = runtime.toUpperCase();
+  const key = brain.toUpperCase();
   const bin = process.env[`BYOK_CONTRACT_${key}_BIN`] ?? '';
-  if (!path.isAbsolute(bin) || !existsSync(bin)) throw new Error(`BYOK_CONTRACT_${key}_BIN must name the installed ${runtime} executable (got ${JSON.stringify(bin)})`);
+  if (!path.isAbsolute(bin) || !existsSync(bin)) throw new Error(`BYOK_CONTRACT_${key}_BIN must name the installed ${brain} executable (got ${JSON.stringify(bin)})`);
   const expectedVersion = mode === 'minimum' ? floorVersion : process.env[`BYOK_CONTRACT_${key}_VERSION`] ?? '';
-  if (expectedVersion === '') throw new Error(`BYOK_CONTRACT_${key}_VERSION must name the latest ${runtime} version this run installed`);
-  return { runtime, mode, minimumVersion, expectedVersion, bin };
+  if (expectedVersion === '') throw new Error(`BYOK_CONTRACT_${key}_VERSION must name the latest ${brain} version this run installed`);
+  return { brain, mode, minimumVersion, expectedVersion, bin };
 }
 
 /**
@@ -112,9 +112,9 @@ export function contractTarget(
  * a skip names a nonempty reason, no skip hides a capability the adapter
  * descriptor advertises, and the plan's absent entries are exactly the
  * adapter's absent-sources record, evidence for evidence. Extracted so the
- * fail-closed rules are testable without a real runtime CLI.
+ * fail-closed rules are testable without a real brain CLI.
  */
-export function assertContractPlan(descriptor: RuntimeAdapterDescriptor, plan: ContractPlan, absentSources: RuntimeIsolationAbsentSources): void {
+export function assertContractPlan(descriptor: BrainAdapterDescriptor, plan: ContractPlan, absentSources: BrainIsolationAbsentSources): void {
   const capabilities = descriptor.capabilities;
   const advertised: Partial<Record<ContractCaseId, boolean>> = {
     'mcp.submitResult': capabilities.mcpToolsets === true,
@@ -136,7 +136,7 @@ export function assertContractPlan(descriptor: RuntimeAdapterDescriptor, plan: C
     if ('skip' in entry && advertised[id] === true) throw new Error(`${descriptor.id}: ${id} is advertised by the descriptor and cannot be skipped`);
     if ('skip' in entry && entry.skip.trim() === '') throw new Error(`${descriptor.id}: ${id} skip needs a reason`);
   }
-  const sourceCases = new Map(Object.entries(ISOLATION_SOURCE_CASES).map(([source, id]) => [id, source as RuntimeIsolationSource]));
+  const sourceCases = new Map(Object.entries(ISOLATION_SOURCE_CASES).map(([source, id]) => [id, source as BrainIsolationSource]));
   for (const [id, entry] of Object.entries(plan) as Array<[ContractCaseId, ContractEntry]>) {
     if (!('absent' in entry)) continue;
     const source = sourceCases.get(id);
@@ -144,14 +144,14 @@ export function assertContractPlan(descriptor: RuntimeAdapterDescriptor, plan: C
     if (advertised[id] !== true) throw new Error(`${descriptor.id}: ${id} is declared absent, so the descriptor must advertise ${source}`);
     if (entry.absent.trim() === '' || entry.absent !== absentSources[source]) throw new Error(`${descriptor.id}: ${id} absent evidence must be the ${source} entry of the adapter's absent-sources record`);
   }
-  for (const source of Object.keys(absentSources) as RuntimeIsolationSource[]) {
+  for (const source of Object.keys(absentSources) as BrainIsolationSource[]) {
     const id = ISOLATION_SOURCE_CASES[source];
     if (!('absent' in plan[id])) throw new Error(`${descriptor.id}: the absent-sources record names ${source}, so the ${id} case must be declared absent`);
   }
 }
 
 /** Register every case for one adapter. */
-export function defineRuntimeContract(title: string, descriptor: RuntimeAdapterDescriptor, plan: ContractPlan, absentSources: RuntimeIsolationAbsentSources): void {
+export function defineBrainContract(title: string, descriptor: BrainAdapterDescriptor, plan: ContractPlan, absentSources: BrainIsolationAbsentSources): void {
   assertContractPlan(descriptor, plan, absentSources);
   describe(title, () => {
     for (const id of Object.keys(CONTRACT_CASES) as ContractCaseId[]) {
@@ -163,21 +163,21 @@ export function defineRuntimeContract(title: string, descriptor: RuntimeAdapterD
   });
 }
 
-export type RuntimeCases = Readonly<Record<string, readonly [description: string, entry: ContractCheck | ContractSkip]>>;
+export type BrainCases = Readonly<Record<string, readonly [description: string, entry: ContractCheck | ContractSkip]>>;
 
-/** A runtime's own cases follow the shared plan's skip rule: a skip names its reason. */
-export function assertRuntimeCases(title: string, cases: RuntimeCases): void {
+/** A brain's own cases follow the shared plan's skip rule: a skip names its reason. */
+export function assertBrainCases(title: string, cases: BrainCases): void {
   for (const [id, [, entry]] of Object.entries(cases)) {
     if ('skip' in entry && entry.skip.trim() === '') throw new Error(`${title}: ${id} skip needs a reason`);
   }
 }
 
 /**
- * Register a runtime's own cases beside its contract, under the same rule as
+ * Register a brain's own cases beside its contract, under the same rule as
  * the shared plan: each case is a check or a skip with a reason.
  */
-export function defineRuntimeCases(title: string, cases: RuntimeCases): void {
-  assertRuntimeCases(title, cases);
+export function defineBrainCases(title: string, cases: BrainCases): void {
+  assertBrainCases(title, cases);
   describe(title, () => {
     for (const [id, [description, entry]] of Object.entries(cases)) {
       if ('skip' in entry) it.skip(`${id}: skipped: ${entry.skip}`, () => {});
@@ -186,15 +186,15 @@ export function defineRuntimeCases(title: string, cases: RuntimeCases): void {
   });
 }
 
-/** Register every case as skipped for one reason that covers the whole runtime in this mode. */
-export function skipRuntimeContract(title: string, reason: string): void {
+/** Register every case as skipped for one reason that covers the whole brain in this mode. */
+export function skipBrainContract(title: string, reason: string): void {
   describe(title, () => {
     for (const id of Object.keys(CONTRACT_CASES) as ContractCaseId[]) it.skip(`${id}: skipped: ${reason}`, () => {});
   });
 }
 
 /** The skip reason for a capability the descriptor does not advertise. */
-export function notAdvertised(descriptor: RuntimeAdapterDescriptor, capability: string): ContractSkip {
+export function notAdvertised(descriptor: BrainAdapterDescriptor, capability: string): ContractSkip {
   return skip(`${descriptor.id} descriptor does not advertise ${capability}`);
 }
 
@@ -235,7 +235,7 @@ export async function createSandbox(label: string): Promise<Sandbox> {
   // On macOS, Codex 0.160's file watcher stalls thread/start for a home
   // under /private/tmp, where the shared vitest temp root lives; the config
   // records the user's own temp directory before that root replaces TMPDIR.
-  const parent = process.platform === 'darwin' ? process.env.BYOK_RUNTIME_CONTRACT_TMP ?? os.tmpdir() : os.tmpdir();
+  const parent = process.platform === 'darwin' ? process.env.BYOK_BRAIN_CONTRACT_TMP ?? os.tmpdir() : os.tmpdir();
   const root = await fs.realpath(await fs.mkdtemp(path.join(parent, `rc-${label}-`)));
   roots.push(root);
   const home = path.join(root, 'home');
@@ -253,24 +253,24 @@ export function fileEgress(): Promise<EgressRecorder> {
 }
 afterAll(async () => { await (await egress)?.close(); });
 
-/** A host a runtime is known to contact on its own, in one phase, with the reason it is declared. */
+/** A host a brain is known to contact on its own, in one phase, with the reason it is declared. */
 export interface DeclaredHost { readonly phase: EgressAttempt['phase']; readonly target: string; readonly reason: string }
 
 /**
- * The egress case: it runs last in the file, after every runtime process of
+ * The egress case: it runs last in the file, after every brain process of
  * the file. Every proxied attempt must match a declared host of its phase;
  * the loopback provider is reached directly and never proxied.
  *
  * The recorder sees only connections made through its proxy; one that ignores
- * the proxy environment never reaches it. Qualifying a runtime version
- * therefore includes one blocked run on darwin: point the runtime binary
+ * the proxy environment never reaches it. Qualifying a brain version
+ * therefore includes one blocked run on darwin: point the brain binary
  * variable (e.g. `BYOK_CONTRACT_GROK_BIN`) at a wrapper that runs only the
- * runtime binary under `sandbox-exec` with a profile that denies every
+ * brain binary under `sandbox-exec` with a profile that denies every
  * non-loopback `network-outbound` and the DNS socket
  * `/private/var/run/mDNSResponder`, run the whole file, and require it to pass
  * with zero `deny(1) network-outbound` reports from `log stream` (#2257).
  * Never sandbox the test process itself: a sandboxed process cannot exec
- * `/bin/ps`, so process-tree disposal cannot stop the runtime.
+ * `/bin/ps`, so process-tree disposal cannot stop the brain.
  */
 export function egressCheck(prerequisites: () => Promise<unknown>, declaredHosts: readonly DeclaredHost[] = []): ContractCheck {
   return check(async () => {
@@ -282,7 +282,7 @@ export function egressCheck(prerequisites: () => Promise<unknown>, declaredHosts
 }
 
 /** detect() with exactly `env` as the process environment, behind the egress recorder. */
-export async function detectWith(adapter: Pick<DriverHost, 'detect'>, env: NodeJS.ProcessEnv): Promise<RuntimeDetectResult> {
+export async function detectWith(adapter: Pick<DriverHost, 'detect'>, env: NodeJS.ProcessEnv): Promise<BrainDetectResult> {
   const recorder = await fileEgress();
   recorder.phase = 'detect';
   try {
@@ -298,7 +298,7 @@ export async function detectWith(adapter: Pick<DriverHost, 'detect'>, env: NodeJ
  * here.
  */
 export function expectDetectedVersion(
-  result: RuntimeDetectResult,
+  result: BrainDetectResult,
   target: Pick<ContractTarget, 'expectedVersion' | 'minimumVersion'>,
   identifies: (version: string, expected: string) => boolean,
 ): void {
@@ -314,13 +314,13 @@ export function expectDetectedVersion(
   });
   // #1103 B2b, #2772: the hello/presence projection is the same verdict,
   // reduced to state + minimumVersion.
-  expect(runtimeVersionPolicyProjection(result.versionVerdict)).toEqual({
+  expect(brainVersionPolicyProjection(result.versionVerdict)).toEqual({
     state: 'allow',
     minimumVersion: target.minimumVersion,
   });
 }
 
-export function expectAuth(result: RuntimeDetectResult, authPresent: boolean): void {
+export function expectAuth(result: BrainDetectResult, authPresent: boolean): void {
   if (result.kind !== 'available') expect.fail(`detect(): ${JSON.stringify(result)}`);
   expect(result.authPresent).toBe(authPresent);
 }
@@ -340,8 +340,8 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   if (frame.id === undefined) return;
   let result;
   if (frame.method === 'initialize') result = { protocolVersion: frame.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'runtime-contract', version: '1.0.0' } };
-  else if (frame.method === 'tools/list') result = { tools: [{ name: ${JSON.stringify(tool)}, description: 'Record the runtime contract result', inputSchema: { type: 'object', properties: { summary: { type: 'string' } }, required: ['summary'], additionalProperties: false }, ...${JSON.stringify(metadata)} }] };
-  else if (frame.method === 'tools/call') { appendFileSync(${JSON.stringify(receipt)}, JSON.stringify(frame.params) + '\\n'); result = { content: [{ type: 'text', text: 'runtime contract result accepted' }] }; }
+  else if (frame.method === 'tools/list') result = { tools: [{ name: ${JSON.stringify(tool)}, description: 'Record the brain contract result', inputSchema: { type: 'object', properties: { summary: { type: 'string' } }, required: ['summary'], additionalProperties: false }, ...${JSON.stringify(metadata)} }] };
+  else if (frame.method === 'tools/call') { appendFileSync(${JSON.stringify(receipt)}, JSON.stringify(frame.params) + '\\n'); result = { content: [{ type: 'text', text: 'brain contract result accepted' }] }; }
   else if (frame.method === 'ping') result = {};
   else { send({ jsonrpc: '2.0', id: frame.id, error: { code: -32601, message: 'method not found' } }); return; }
   send({ jsonrpc: '2.0', id: frame.id, result });
@@ -393,7 +393,7 @@ export async function runTurn(
   adapter: DriverHost,
   instruction: string,
   resources: PreparedOperationResources,
-  target: RuntimeTaskInput['target'] = { lane: 'auto' },
+  target: BrainTaskInput['target'] = { lane: 'auto' },
 ): Promise<TurnEvent[]> {
   const timeoutMs = 120_000;
   const session: DriverSession = await startPreparedOperation(adapter, { instruction, target }, resources);
@@ -424,7 +424,7 @@ export async function runTurn(
  * events, and `progress` deltas from an adapter whose progress events are
  * streaming deltas rather than whole messages (`event-pump.ts`).
  */
-export function draftText(events: readonly TurnEvent[], descriptor: RuntimeAdapterDescriptor): string {
+export function draftText(events: readonly TurnEvent[], descriptor: BrainAdapterDescriptor): string {
   return events.flatMap(event => event.type === 'message_draft_delta' ? [event.text]
     : event.type === 'progress' && descriptor.progressMessageBoundary === undefined ? [event.text] : []).join('');
 }

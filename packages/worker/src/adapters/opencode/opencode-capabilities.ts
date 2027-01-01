@@ -1,8 +1,8 @@
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
-import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
+import type { BrainCapabilities } from '@byok-sdk/brain';
+import type { BrainIsolationAbsentSources } from '@byok-sdk/brain/internal';
 
 /** Native user configuration and transcripts are inherited. */
-export const OPENCODE_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
+export const OPENCODE_BRAIN_CAPABILITIES: BrainCapabilities = Object.freeze({
   steer: false,
   resume: true,
   approvalInteractive: false,

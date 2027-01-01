@@ -3,32 +3,32 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime/internal';
+import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/brain/internal';
 import {
   buildPreparedPromptCommand,
   PREPARED_PROMPT_COMMAND_ID,
 } from '../adapters/pi/prepared-prompt-frame';
 import { PiRpcClient } from '../adapters/pi/rpc-client';
-import type { RuntimePreparedLaunchExpectationV1 } from '../../../runtime/src/types.js';
+import type { BrainPreparedLaunchExpectationV1 } from '../../../brain/src/types.js';
 
 /**
  * The prepared lane's one command, as BYTES.
  *
  * `daemon/input-preparation-service.ts` admits a preparation only if this frame
- * fits the runtime's single-frame cap, and `adapters/pi/pi-adapter.ts` later
+ * fits the brain's single-frame cap, and `adapters/pi/pi-adapter.ts` later
  * writes it. Those two are the same frame only for as long as one builder makes
  * both, so that is what this file pins — against the real transport, not
  * against a re-serialization of the command inside the test.
  */
 
-const ECHO_FIXTURE = fileURLToPath(new URL('../../../runtime/src/__tests__/fixtures/rpc-frame-echo.mjs', import.meta.url));
+const ECHO_FIXTURE = fileURLToPath(new URL('../../../brain/src/__tests__/fixtures/rpc-frame-echo.mjs', import.meta.url));
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   while (cleanups.length > 0) await cleanups.pop()?.();
 });
 
-function expectation(): RuntimePreparedLaunchExpectationV1 {
+function expectation(): BrainPreparedLaunchExpectationV1 {
   return {
     envelopeDigest: 'b'.repeat(64),
     toolManifestDigest: 'c'.repeat(64),
@@ -46,7 +46,7 @@ function expectation(): RuntimePreparedLaunchExpectationV1 {
     },
     binding: {
       inputIdentity: 'src-rev-1:src-digest-1',
-      runtimeIdentity: '@byok-sdk/pi-coding-agent@0.85.1005+d981de1229ef899957bbe968bc8dcda02a21f477.5',
+      brainIdentity: '@byok-sdk/pi-coding-agent@0.85.1005+d981de1229ef899957bbe968bc8dcda02a21f477.5',
       policyIdentity: 'limits-rev-1',
       profileRevision: 'profile-rev-1',
     },
@@ -81,11 +81,11 @@ describe('the prepared prompt frame is built once and measured as the bytes that
     expect(written.length).toBe(rpcFrameByteLength(command));
   });
 
-  it('measures the frame against the runtime cap, never against a local constant', () => {
+  it('measures the frame against the brain cap, never against a local constant', () => {
     const under = buildPreparedPromptCommand(envelope(), expectation(), PREPARED_PROMPT_COMMAND_ID);
     const overhead = rpcFrameByteLength(under);
 
-    // Sized FROM the runtime's own exported bound, so a fork that moves it
+    // Sized FROM the brain's own exported bound, so a fork that moves it
     // moves this test with it rather than silently invalidating it.
     const exact = buildPreparedPromptCommand(
       envelope('x'.repeat(RPC_MAX_FRAME_BYTES - overhead)),

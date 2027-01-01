@@ -28,10 +28,10 @@ import {
   type PresenceHint,
   type PresenceHintInput,
   type PresenceLevel,
-  type PresenceRuntimeUnavailableFact,
+  type PresenceBrainUnavailableFact,
   type PresenceStore,
   freezePresenceHarnessFact,
-  freezePresenceRuntimeUnavailable,
+  freezePresenceBrainUnavailable,
 } from '../../presence.js';
 import type { Clock } from '../../stores.js';
 import type { Pool } from 'pg';
@@ -49,7 +49,7 @@ interface PresenceRow {
   readonly client_version: string | null;
   readonly protocol_versions: readonly number[] | null;
   readonly harnesses: readonly PresenceHarnessFact[] | null;
-  readonly runtime_unavailable: readonly PresenceRuntimeUnavailableFact[] | null;
+  readonly runtime_unavailable: readonly PresenceBrainUnavailableFact[] | null;
   readonly observed_at: string;
   readonly expires_at: string;
 }
@@ -68,7 +68,7 @@ function toHint(row: PresenceRow): PresenceHint {
       ? {}
       : { protocolVersions: Object.freeze([...row.protocol_versions]) }),
     ...(row.harnesses === null ? {} : { harnesses: Object.freeze(row.harnesses.map(freezePresenceHarnessFact)) }),
-    ...(row.runtime_unavailable === null ? {} : { runtimeUnavailable: freezePresenceRuntimeUnavailable(row.runtime_unavailable) }),
+    ...(row.runtime_unavailable === null ? {} : { brainUnavailable: freezePresenceBrainUnavailable(row.runtime_unavailable) }),
     observedAt: row.observed_at,
     expiresAt: row.expires_at,
   };
@@ -155,7 +155,7 @@ export class PostgresPresenceStore implements PresenceStore {
         input.clientVersion ?? null,
         input.protocolVersions === undefined ? null : JSON.stringify(input.protocolVersions),
         input.harnesses === undefined ? null : JSON.stringify(input.harnesses.map(freezePresenceHarnessFact)),
-        input.runtimeUnavailable === undefined ? null : JSON.stringify(freezePresenceRuntimeUnavailable(input.runtimeUnavailable)),
+        input.brainUnavailable === undefined ? null : JSON.stringify(freezePresenceBrainUnavailable(input.brainUnavailable)),
         observedAt,
         new Date(now.getTime() + input.ttlMs).toISOString(),
         allowedBefore,

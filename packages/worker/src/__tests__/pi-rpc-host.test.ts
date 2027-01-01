@@ -14,12 +14,12 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/brain/internal';
 import { startToolAuthorizationIpc } from '../tool-authorization-ipc';
 // Relative and test-only: the release graph keeps `@byok-sdk/keys` and the dispatch packages disjoint.
-import { PI_THINKING_LEVELS } from '@byok-sdk/runtime';
+import { PI_THINKING_LEVELS } from '@byok-sdk/brain';
 import { assertPiLaunchArgs, buildPiProviderArgs } from '../pi-provider-projection';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 
 const clientRoot = resolve(import.meta.dirname, '../..');
 // Private parser/session exports are not public API. Compile their test entry
@@ -108,9 +108,9 @@ describe('SDK ordinary Pi RPC entry', () => {
   it.each(['absent', 'nonfunction'])('refuses host startup when the private Pi parser is %s (#1642)', (kind) => {
     const f = fixture(), agent = f.env.PI_CODING_AGENT_DIR;
     mkdirSync(agent, { recursive: true });
-    writeFileSync(f.entry, `import {runPiSessionRuntime} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-session-runtime.ts'))};
+    writeFileSync(f.entry, `import {runPiSessionBrain} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-session-runtime.ts'))};
       import {refusePiSubagentHostCommands} from ${JSON.stringify(resolve(import.meta.dirname, '../adapters/pi/subagents.ts'))};
-      runPiSessionRuntime({cwd:${JSON.stringify(f.cwd)},provider:'probe',model:'probe',initialModel:'required',label:'parser-drift',
+      runPiSessionBrain({cwd:${JSON.stringify(f.cwd)},provider:'probe',model:'probe',initialModel:'required',label:'parser-drift',
         resourceLoaderOptions:{noExtensions:true,noSkills:true,noThemes:true,noPromptTemplates:true},
         configureSession:session=>{${kind === 'absent' ? 'Reflect.deleteProperty(Object.getPrototypeOf(session),"_throwIfExtensionCommand");' : 'Object.defineProperty(session,"_throwIfExtensionCommand",{value:null});'}
           refusePiSubagentHostCommands(session,[]);},onSessionReady:()=>console.log('byok_host_ready'),
@@ -263,10 +263,10 @@ describe('SDK ordinary Pi RPC entry', () => {
     const runHeld = join(f.root, 'run-held'), releaseRun = join(f.root, 'release-run');
     const decisionHeld = join(f.root, 'decision-held'), releaseDecision = join(f.root, 'release-decision'), decisionFinished = join(f.root, 'decision-finished');
     writeFileSync(f.entry, `import {existsSync,writeFileSync} from 'node:fs';
-      import {runPiSessionRuntime} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-session-runtime.ts'))};
+      import {runPiSessionBrain} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-session-runtime.ts'))};
       const wait=async path=>{while(!existsSync(path))await new Promise(resolve=>setTimeout(resolve,10));};
       let session;
-      runPiSessionRuntime({cwd:${JSON.stringify(f.cwd)},credentialSource:'pi-auth-store',provider:'probe',model:'probe',initialModel:'required',label:'warming-race',
+      runPiSessionBrain({cwd:${JSON.stringify(f.cwd)},credentialSource:'pi-auth-store',provider:'probe',model:'probe',initialModel:'required',label:'warming-race',
         configureSession:value=>{session=value;},
         ${mode === 'excluded' ? `resourceAgentDir:${JSON.stringify(join(f.root, 'resources'))},` : ''}
         resourceLoaderOptions:{noExtensions:true,noSkills:true,noThemes:true,noPromptTemplates:true,
@@ -703,9 +703,9 @@ describe('SDK ordinary Pi RPC entry', () => {
     // This fixture owns this directory in this worktree's dependency copy.
     expect(existsSync(adjacent)).toBe(false);
     if (shared) mkdirSync(adjacent);
-    const runtime = join(f.root, 'runtime'); mkdirSync(runtime);
+    const brain = join(f.root, 'brain'); mkdirSync(brain);
     try {
-      const child = spawn(bundled ? bun : process.execPath, argv, { cwd: f.sealed, env: { ...f.env, TMPDIR: runtime, TMP: runtime, TEMP: runtime,
+      const child = spawn(bundled ? bun : process.execPath, argv, { cwd: f.sealed, env: { ...f.env, TMPDIR: brain, TMP: brain, TEMP: brain,
         ...(bundled ? { PI_PACKAGE_DIR: resolve(clientRoot, 'dist/assets') } : {}), PI_CODING_AGENT_SESSION_DIR: join(f.root, 'sessions') },
         stdio: keys ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['pipe', 'pipe', 'pipe'], timeout: 20_000 });
       let stderr = '';
@@ -717,8 +717,8 @@ describe('SDK ordinary Pi RPC entry', () => {
       expect(code, stderr).toBe(0);
       expect(existsSync(join(adjacent, '.cache/jiti'))).toBe(false);
       expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(shared ? { cache: 'false' } : {});
-      expect(existsSync(join(runtime, 'jiti'))).toBe(!shared);
-      if (!shared) expect(readdirSync(join(runtime, 'jiti')).length).toBeGreaterThan(0);
+      expect(existsSync(join(brain, 'jiti'))).toBe(!shared);
+      if (!shared) expect(readdirSync(join(brain, 'jiti')).length).toBeGreaterThan(0);
       expect(stderr).not.toContain('pi_jiti_seed_unavailable');
     } finally { if (shared) rmSync(adjacent, { recursive: true, force: true }); }
   }, 60_000);

@@ -6,16 +6,16 @@ import {
 import { claudeRuntime } from '@botiverse/oar/runtimes/claude';
 import { npmChild } from '../npm-child.js';
 
-// Private lazy entry (`#byok-npm-claude`), so a Host bundle contains the runtimes it starts.
+// Private lazy entry (`#byok-npm-claude`), so a Host bundle contains the brains it starts.
 export const errors = {
   SessionNotFoundError,
   UnsupportedOptionError,
 };
 
-const runtime = claudeRuntime.withPlacement('isolated');
+const brain = claudeRuntime.withPlacement('isolated');
 
-export type NpmClaudeSession = Awaited<ReturnType<typeof runtime.session>>;
-export type NpmClaudeSessionOptions = Omit<Parameters<typeof runtime.session>[1], 'env'>;
+export type NpmClaudeSession = Awaited<ReturnType<typeof brain.session>>;
+export type NpmClaudeSessionOptions = Omit<Parameters<typeof brain.session>[1], 'env'>;
 
 export interface ClaudeRelayChannel {
   readonly pipe: string;
@@ -26,7 +26,7 @@ export interface ClaudeRelayChannel {
 }
 
 export function sessionCapabilities(command: string, version?: string): { readonly images: boolean } {
-  const capabilities = runtime.sessionCapabilities!({
+  const capabilities = brain.sessionCapabilities!({
     kind: 'available',
     via: 'executable',
     command,
@@ -49,7 +49,7 @@ export function openSession(channel: ClaudeRelayChannel, options: NpmClaudeSessi
     BYOK_ACP_NONCE: channel.nonce,
     ...relay.env,
   };
-  return runtime.session(
+  return brain.session(
     { kind: 'available', via: 'executable', command: relay.script ?? process.execPath, ...(channel.version === undefined ? {} : { version: channel.version }) },
     { ...options, env },
   );

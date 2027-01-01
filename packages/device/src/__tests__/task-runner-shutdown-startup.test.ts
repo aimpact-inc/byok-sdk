@@ -8,14 +8,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 
 describe('TaskRunner shutdown admission/start ownership barrier', () => {
   it('cannot report successful shutdown before a claimed startup owner has been registered', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-shutdown-start-'));
     const sent: Envelope[] = [];
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const release = adapter.blockStart();
     const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); },...testAgentHomeDeps(),  getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(), ...freshOfferRunnerDeps(),
       adapters: [adapter], deviceId: 'shutdown-device',
@@ -34,9 +34,9 @@ describe('TaskRunner shutdown admission/start ownership barrier', () => {
       await vi.waitFor(() => expect(adapter.startCalls).toHaveLength(1), { timeout: 5_000 });
       runner.stopAcceptingOffers();
       const shutdown = runner.shutdownActiveTasks('operator');
-      // This runtime deliberately has not returned a receipt yet. Shutdown
+      // This brain deliberately has not returned a receipt yet. Shutdown
       // must surface that retained ownership, never succeed with a live start.
-      await expect(shutdown).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+      await expect(shutdown).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
       await offered;
       expect(runner.activeTaskCount).toBe(1);
       expect(sent.filter(event => event.type === 'task.fail')).toHaveLength(1);

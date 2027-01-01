@@ -124,7 +124,7 @@ function minimalPayload(type: MessageType): unknown {
         actor: { kind: 'user', id: 'actor-1' },
         agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
         sessionRef: 'session-1',
-        runtime: 'pi',
+        brain: 'pi',
         cwd: '/agents/agent-1',
         policyRevision: 'policy-r1',
         target: 'notes/today.md',
@@ -141,7 +141,7 @@ function minimalPayload(type: MessageType): unknown {
         actor: { kind: 'user', id: 'actor-1' },
         agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
         sessionRef: 'session-1',
-        runtime: 'pi',
+        brain: 'pi',
         cwd: '/agents/agent-1',
         policyRevision: 'policy-r1',
         target: 'notes/today.md',
@@ -204,7 +204,7 @@ function minimalPayload(type: MessageType): unknown {
     case 'task.started':
       return {};
     case 'task.decline':
-      return { reason: 'no compatible runtime' };
+      return { reason: 'no compatible brain' };
     case 'task.progress':
       return { seq: 1, events: [] };
     case 'task.artifact':
@@ -303,12 +303,12 @@ describe('SERVER_TO_DAEMON_TYPES / isServerToDaemonType agree, and partition MES
  * were uniformly optional on `createEnvelope`'s `opts` regardless of `type`
  * — a call site missing a required field (e.g. `createEnvelope('task.offer',
  * payload)` with no `taskId`/`seq` at all) type-checked cleanly and only
- * surfaced as a runtime error wherever the malformed
+ * surfaced as a brain error wherever the malformed
  * envelope happened to get decoded, often on the *other* side of the wire.
  * Two independent nets now exist and are tested separately below: the type
  * system rejects an under-specified call at the call site itself (compile
  * time), and `createEnvelope` validates its own output against
- * `EnvelopeSchema` before returning (runtime) — a caller that bypasses the
+ * `EnvelopeSchema` before returning (brain) — a caller that bypasses the
  * type system (e.g. `as any`) still can't get a malformed envelope out.
  */
 describe('createEnvelope: taskId/seq requiredness (finding F1)', () => {

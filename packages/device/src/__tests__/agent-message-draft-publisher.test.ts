@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES } from '@byok-sdk/wire/internal';
 import { AgentMessageDraftPublisher } from '../daemon/agent-message-draft';
-import { toRuntimeInfoCapabilities } from '../daemon/runtime-capabilities';
+import { toBrainInfoCapabilities } from '../daemon/runtime-capabilities';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
@@ -14,11 +14,11 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapterDescriptor, DriverSession as Session } from '@byok-sdk/runtime/internal';
+import { freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapterDescriptor, DriverSession as Session } from '@byok-sdk/brain/internal';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { testScratchOwner, reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
 const agentRef = { agentId: 'draft-agent', profileRevision: '1' };
@@ -178,13 +178,13 @@ describe('AgentMessageDraftPublisher', () => {
   });
 
   it('maps Pi opt-in and explicit false, and maps the Claude and Codex opt-in', () => {
-    expect(toRuntimeInfoCapabilities(new PiAdapter().driverDescriptor.capabilities).messageDraft).toBe(true);
-    expect(toRuntimeInfoCapabilities({ steer: false, resume: false, approvalInteractive: false, messageDraft: false }).messageDraft).toBe(false);
+    expect(toBrainInfoCapabilities(new PiAdapter().driverDescriptor.capabilities).messageDraft).toBe(true);
+    expect(toBrainInfoCapabilities({ steer: false, resume: false, approvalInteractive: false, messageDraft: false }).messageDraft).toBe(false);
     const claude = new ClaudeAdapter();
     expect(claude.driverDescriptor.progressMessageBoundary).toBe('session');
     for (const adapter of [claude, new CodexAdapter()]) {
       expect(adapter.driverDescriptor.capabilities.messageDraft).toBe(true);
-      expect(toRuntimeInfoCapabilities(adapter.driverDescriptor.capabilities).messageDraft).toBe(true);
+      expect(toBrainInfoCapabilities(adapter.driverDescriptor.capabilities).messageDraft).toBe(true);
     }
   });
 });
@@ -300,18 +300,18 @@ describe('TaskRunner draft reconciliation before publish', () => {
   });
 
   async function start(
-    progressMessageBoundary?: RuntimeAdapterDescriptor['progressMessageBoundary'],
+    progressMessageBoundary?: BrainAdapterDescriptor['progressMessageBoundary'],
     progressStartsMessage?: Session['progressStartsMessage'],
   ) {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-draft-finalize-'));
     roots.push(root);
     const storeDir = path.join(root, 'store');
     const sent: Envelope[] = [];
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: true, resume: true, approvalInteractive: false, mcpToolsets: true, messageDraft: true,
     });
     Object.defineProperty(adapter, 'descriptor', {
-      value: freezeRuntimeAdapterDescriptor({ ...adapter.descriptor, progressMessageBoundary }),
+      value: freezeBrainAdapterDescriptor({ ...adapter.descriptor, progressMessageBoundary }),
     });
     if (progressStartsMessage !== undefined) adapter.decorateSession = session => { Object.assign(session, { progressStartsMessage }); };
     const policy = { ...DEFAULT_AGENT_EGRESS_POLICY,
@@ -373,9 +373,9 @@ describe('TaskRunner draft reconciliation before publish', () => {
     expect(lastFrames[0]?.payload.revision).toBe(4);
   });
 
-  it('replaces runtime text with the tool-authored body across UTF-8 frame boundaries', async () => {
+  it('replaces brain text with the tool-authored body across UTF-8 frame boundaries', async () => {
     const f = await start();
-    f.session.emit({ type: 'progress', text: 'runtime narration' });
+    f.session.emit({ type: 'progress', text: 'brain narration' });
     await vi.waitFor(() => expect(f.frames()).toHaveLength(1));
     const body = 'a'.repeat(frameMax - 1) + '🙂'.repeat(100) + '\ud800';
     await f.runner.publishAgentMessage({ contextToken: f.contextToken, body });

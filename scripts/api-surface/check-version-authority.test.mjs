@@ -24,7 +24,7 @@ const README = [
   'npm install @byok-sdk/worker@0.12.0',
   '```',
   '',
-  'The bundled Pi runtime is `@byok-sdk/pi-coding-agent@0.86.1001`.',
+  'The bundled Pi brain is `@byok-sdk/pi-coding-agent@0.86.1001`.',
   '',
 ].join('\n');
 

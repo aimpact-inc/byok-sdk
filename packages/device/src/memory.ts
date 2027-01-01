@@ -1,7 +1,7 @@
 import {
   AGENT_MEMORY_RECALL_TOOL_NAME,
   AGENT_MEMORY_SAVE_TOOL_NAME,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import type { AgentMemoryFilesystem } from './daemon/agent-memory-filesystem.js';
 import {

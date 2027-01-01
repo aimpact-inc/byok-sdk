@@ -105,7 +105,7 @@ export class ConversationService {
         },
       }),
       ...(summary && seen && summary.botId === selected?.id ? { thread: await this.#chats.read(picture, summary, seen) } : {}),
-      busy: bots.some(({ state }) => state === 'working' || state === 'profile_updating' || state === 'runtime_unavailable'),
+      busy: bots.some(({ state }) => state === 'working' || state === 'profile_updating' || state === 'brain_unavailable'),
       deviceName,
     };
   }
@@ -541,7 +541,7 @@ export class ConversationService {
 function stateOf({ archived }: BotRow, hasWork: boolean | undefined, threads: readonly SeenThread[]): Pick<BotView, 'state' | 'reason'> {
   if (archived) return { state: 'archived' };
   const block = threads.flatMap(({ view }) => queueOf(view.thread)).find(queued => queued.block !== null)?.block;
-  if (block) return { state: 'runtime_unavailable', reason: block.kind === 'no_offer' ? block.reason : block.kind };
+  if (block) return { state: 'brain_unavailable', reason: block.kind === 'no_offer' ? block.reason : block.kind };
   if (hasWork === undefined) return { state: 'profile_updating' };
   if (threads.some(({ view }) => asksOf(view.thread).some(({ kind }) => kind === 'question'))) return { state: 'waiting' };
   return { state: hasWork ? 'working' : 'idle' };

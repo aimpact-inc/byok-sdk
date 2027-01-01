@@ -84,7 +84,7 @@ interface Offered {
 const about = <T extends MessageType>(type: T, attempt: string, payload: Parameters<typeof createEnvelope<T>>[1]): Envelope =>
   createEnvelope(type, payload, { taskId: attempt } as never) as Envelope;
 
-/** A device that has the runtime `pi`, and answers what the test says. */
+/** A device that has the brain `pi`, and answers what the test says. */
 class PlayedDevice {
   readonly #introductions = new Map<string, AgentHomeProjectionPayload>();
   #cursor = 0;
@@ -100,7 +100,7 @@ class PlayedDevice {
 
   connect(): Promise<void> {
     return this.#tell(createEnvelope('conn.hello', {
-      protocolVersions: [9], capabilities: CAPABILITIES, deviceId: this.id, productId: PRODUCT_ID,
+      protocolVersions: [10], capabilities: CAPABILITIES, deviceId: this.id, productId: PRODUCT_ID,
       harnesses: [{ ...EXECUTOR, readerResourceFolders: true, capabilities: { selectionModes: ['device-default'], effort: false } }],
     }));
   }

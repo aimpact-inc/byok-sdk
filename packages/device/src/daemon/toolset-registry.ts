@@ -14,15 +14,15 @@ import {
   type McpToolsetRegistryStatus,
   type McpToolsetReloadReceipt,
   type McpToolsetStatus,
-} from '@byok-sdk/runtime';
-import { isMcpHttpServerConfig } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { isMcpHttpServerConfig } from '@byok-sdk/brain/internal';
 import {
   GRANTABLE_MCP_SERVER_NAME,
   GRANTABLE_TOOL_NAME,
   type McpToolsetServerObservation,
-} from '@byok-sdk/runtime';
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
-import { compareCodeUnits } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
+import { compareCodeUnits } from '@byok-sdk/brain/internal';
 
 const MAX_LOCAL_MCP_SERVERS_PER_TOOLSET = 16;
 const MAX_LOCAL_MCP_ARGS = 64;
@@ -342,7 +342,7 @@ function resolveToolsets(
       if (!GRANTABLE_MCP_SERVER_NAME.test(serverName)) {
         throw new McpToolsetValidationError(
           'mcp_toolset_invalid_server_name',
-          `${label}.${toolsetId}.mcpServers contains server name ${JSON.stringify(serverName)}, which cannot be expressed as a runtime MCP server name (1-64 of A-Z a-z 0-9 _ -, not starting with -)`,
+          `${label}.${toolsetId}.mcpServers contains server name ${JSON.stringify(serverName)}, which cannot be expressed as a brain MCP server name (1-64 of A-Z a-z 0-9 _ -, not starting with -)`,
         );
       }
       if (isReservedMcpServerName(serverName)) {

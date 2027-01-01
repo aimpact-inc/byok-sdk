@@ -1,6 +1,6 @@
 import type { Envelope } from '@byok-sdk/wire';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
-import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
+import type { BrainAccounts } from '../../accounts/runtime-accounts.js';
 import type { AgentReliableEgressRecord } from '../agent-egress-spool.js';
 import type { ApprovalRegistry } from '../approvals.js';
 import type { AuthManager } from '../auth-manager.js';
@@ -23,7 +23,7 @@ import type { DaemonEffectiveConfig } from '../config-schema/effective.js';
 /** `buildDaemonWithAdapters`' own parameters, as its stages receive them (#926). */
 export interface DaemonInputs {
   readonly config: DaemonConfig;
-  readonly adapters: RuntimeAdapter[];
+  readonly adapters: BrainAdapter[];
   readonly overrides: DaemonOverrides;
   readonly assertionProbe: AssertionIssueProbe | undefined;
   readonly sharedOwnerLease: import('../../util/daemon-owner.js').DaemonOwnerLease | undefined;
@@ -43,7 +43,7 @@ interface DaemonBodyValues {
   readonly pendingLateMutationBarriers: Set<Promise<void>>;
   readonly buildAuthManager: () => AuthManager;
   readonly daemonState: DaemonState;
-  readonly runtimeAccounts: RuntimeAccounts;
+  readonly brainAccounts: BrainAccounts;
   readonly controlMethods: ControlMethods;
   readonly reliableEnvelopes: WeakMap<AgentReliableEgressRecord, Envelope>;
   readonly effectiveConfig: DaemonEffectiveConfig;

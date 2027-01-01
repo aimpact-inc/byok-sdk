@@ -181,7 +181,7 @@ export function runPresenceDiscovery(daemonScope: DaemonScope, generation: numbe
           clientVersion: localAgentRelease.version,
           protocolVersions: [VERSION],
           get harnesses() { return daemonState.detectedHarnessFacts; },
-          get runtimeUnavailable() { return daemonState.detectedRuntimeUnavailable; },
+          get brainUnavailable() { return daemonState.detectedBrainUnavailable; },
           ...presenceCadence,
           onDegraded: (reason) => console.warn(`[byok/client] ${reason}`),
         });

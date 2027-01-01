@@ -180,23 +180,23 @@ test("brand locale overlay validates keys, arguments, and plural pairs, and over
   };
   expect(overlayErrors(UPSTREAM, incompletePlural).some((msg) => msg.includes("missing brand.alerts.other"))).toBe(true);
 
-  // Runtime merge: brand overlay overrides upstream strings and picker names, and brand-only keys fall back to en.
-  const runtimeHantName =
+  // Brain merge: brand overlay overrides upstream strings and picker names, and brand-only keys fall back to en.
+  const brainHantName =
     configured("zh-Hant", "language.name") === "繁體中文（香港）" ? "繁體中文（澳門）" : "繁體中文（香港）";
-  const runtimeSaveLabel = configured("zh-Hant", "common.save") === "儲存變更" ? "儲存設定" : "儲存變更";
+  const brainSaveLabel = configured("zh-Hant", "common.save") === "儲存變更" ? "儲存設定" : "儲存變更";
   try {
     addTranslations({
       ...validOverlay,
       "zh-Hant": {
         ...validOverlay["zh-Hant"],
-        "language.name": runtimeHantName,
-        "common.save": runtimeSaveLabel,
+        "language.name": brainHantName,
+        "common.save": brainSaveLabel,
       },
     });
-    expect(lookup("common.save", { locale: "zh-Hant" })).toBe(runtimeSaveLabel);
+    expect(lookup("common.save", { locale: "zh-Hant" })).toBe(brainSaveLabel);
     expect(lookup("brand.greeting", { locale: "zh-Hant", brand: "AiphaBee" })).toBe("歡迎使用 AiphaBee");
     expect(lookup("brand.items.other", { locale: "zh-Hans", count: "3" })).toBe("3 items");
-    expect(languageOptions().find((item) => item.value === "zh-Hant")?.title).toBe(runtimeHantName);
+    expect(languageOptions().find((item) => item.value === "zh-Hant")?.title).toBe(brainHantName);
   } finally {
     addTranslations({
       "zh-Hant": {

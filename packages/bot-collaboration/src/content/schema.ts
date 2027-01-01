@@ -1,7 +1,7 @@
 /**
  * The schema of the result of a turn.
  *
- * A runtime can show it as the definition of a tool, which stands before the whole history. So it is fixed
+ * A brain can show it as the definition of a tool, which stands before the whole history. So it is fixed
  * before the digest of the session is computed, and no id of a thread, a model or a message is in it: those
  * change, and stand in the message.
  */

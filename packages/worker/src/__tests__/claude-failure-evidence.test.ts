@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ClaudeFailureEvidence } from '../adapters/claude/failure-evidence';
 import type { ClaudeStreamMessage } from '../adapters/claude/projection';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 const RESETS_AT_SECONDS = 1_792_832_400;
 const RESETS_AT = new Date(RESETS_AT_SECONDS * 1000).toISOString();
@@ -9,10 +9,10 @@ const RESETS_AT = new Date(RESETS_AT_SECONDS * 1000).toISOString();
 const rateLimit = (info: Record<string, unknown>): ClaudeStreamMessage => ({ type: 'rate_limit_event', rate_limit_info: info });
 const assistantError = (error: string): ClaudeStreamMessage => ({ type: 'assistant', message: { content: [] }, error });
 const failedResult = (status: number | null = null): ClaudeStreamMessage => ({ type: 'result', subtype: 'success', is_error: true, api_error_status: status });
-const turnFailure = () => new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'claude reported terminal task failure' });
+const turnFailure = () => new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'claude reported terminal task failure' });
 
 /** Feeds one turn's frames and returns the failure attached at its result. */
-function classify(evidence: ClaudeFailureEvidence, frames: readonly ClaudeStreamMessage[]): RuntimeExecutionFailure {
+function classify(evidence: ClaudeFailureEvidence, frames: readonly ClaudeStreamMessage[]): BrainExecutionFailure {
   for (const frame of frames) evidence.observe(frame);
   return evidence.attach(frames.at(-1)!, turnFailure());
 }
@@ -51,7 +51,7 @@ describe('ClaudeFailureEvidence (#869)', () => {
     const evidence = new ClaudeFailureEvidence();
     for (const frame of [assistantError('authentication_failed'), failedResult(401)]) evidence.observe(frame);
     const cause = new Error('underlying');
-    const original = new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'claude reported terminal task failure' }, { cause });
+    const original = new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'claude reported terminal task failure' }, { cause });
     const attached = evidence.attach(failedResult(401), original);
     expect(attached).toMatchObject({ phase: 'run', retry: 'non-retryable', message: 'claude reported terminal task failure', failure: { class: 'auth' } });
     expect(attached.cause).toBe(cause);

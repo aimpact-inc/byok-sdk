@@ -11,7 +11,7 @@ import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import type { JournalReceipt, LocalTaskJournal, ReceivedEnvelopeRecord } from '../daemon/journal/journal';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -130,7 +130,7 @@ describe('authenticated enrollment tenant projection', () => {
         agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
         storeDir,
       },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
     );
 
     await expect(daemon.start()).rejects.toMatchObject({ reason: 're_pair_required', cause: expect.objectContaining({ message: expect.stringMatching(/re-pair required/) }) });
@@ -174,7 +174,7 @@ describe('authenticated enrollment tenant projection', () => {
         agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
         storeDir,
       },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
     );
     await expect(daemon.start()).rejects.toMatchObject({ reason: 're_pair_required', cause: expect.objectContaining({ message: expect.stringMatching(/re-pair required/) }) });
     expect(JSON.parse(await fs.readFile(filePath, 'utf8'))).toEqual(legacy);
@@ -303,7 +303,7 @@ describe('authenticated enrollment tenant projection', () => {
         agentHome: { hostStorageRoot },
         agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
     );
 
     const first = await daemon.pair('active-first-code');
@@ -329,7 +329,7 @@ describe('authenticated enrollment tenant projection', () => {
       agentRef,
       taskId: 'enrollment-egress-task',
       sessionRef: 'enrollment-session',
-      runtimeId: 'pi',
+      brainId: 'pi',
       cwd: agentHome,
       leaseId: 'enrollment-egress-lease',
     });
@@ -344,7 +344,7 @@ describe('authenticated enrollment tenant projection', () => {
         agentHome: { hostStorageRoot },
         agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       },
-      [new StubRuntimeAdapter('pi')],
+      [new StubBrainAdapter('pi')],
       { journal },
     );
 

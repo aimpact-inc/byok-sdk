@@ -10,17 +10,17 @@ import { startPreparedOperation } from './fixtures/prepared-operation';
 import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
-} from '@byok-sdk/runtime';
-import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
-import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
+} from '@byok-sdk/brain';
+import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/brain/internal';
+import type { ToolAuthorizationRules } from '../../../brain/src/tool-authorization.js';
 import { readToolAuthorizationGateEnv, requestToolAuthorization, startToolAuthorizationIpc, TOOL_AUTHORIZATION_GATE_ENV } from '../tool-authorization-ipc';
 import { createPiToolAuthorizationHook } from '../adapters/pi/tool-authorization-hook';
 import { createPiUnattendedGate } from '../adapters/pi/unattended-gate';
 import { folderEntries, folderListing } from '@byok-sdk/platform/internal';
-import { classifyToolCall } from '@byok-sdk/runtime/internal';
+import { classifyToolCall } from '@byok-sdk/brain/internal';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant } from '../file-scope-guard';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 const PI_TARGET = { lane: 'auto' } as const;
@@ -206,7 +206,7 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
     }
   }, 30_000);
 
-  // `approveTools` is a grant only a declaring runtime (Codex) receives. Pi
+  // `approveTools` is a grant only a declaring brain (Codex) receives. Pi
   // declares none, so a listed tool keeps asking even if a grant reached it.
   it.each(['fileScope', 'alwaysAsk'] as const)('%s: an approveTools-listed MCP tool still asks on Pi', async mode => {
     const f = await fixture(false, 'hook-child', false, undefined, 'mcp__acme__echo');
@@ -237,11 +237,11 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
 
   it('applies a newly selected Always Ask rule when a previously allowed native session resumes', async () => {
     const f = await fixture();
-    const runtime = adapter();
+    const brain = adapter();
     const allowed = gate(f.cwd, undefined, { rules: { allowWithoutAsking: [
       { id: 'allow-first-write', match: { toolName: 'write', pathGlob: f.target } },
     ] } });
-    const first = await startPreparedOperation(runtime, { target: PI_TARGET, instruction: 'write the file' }, {
+    const first = await startPreparedOperation(brain, { target: PI_TARGET, instruction: 'write the file' }, {
       workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: allowed.toolAuthorization,
     });
     sessions.push(first);
@@ -255,7 +255,7 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
     const ask = gate(f.cwd, undefined, { rules: { alwaysAsk: [
       { id: 'ask-resumed-write', match: { toolName: 'write', pathGlob: f.target } },
     ] } });
-    const resumed = await startPreparedOperation(runtime, { target: PI_TARGET, instruction: 'write the file again', sessionRef }, {
+    const resumed = await startPreparedOperation(brain, { target: PI_TARGET, instruction: 'write the file again', sessionRef }, {
       workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: ask.toolAuthorization,
     });
     sessions.push(resumed);
@@ -277,8 +277,8 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
     await fs.mkdir(path.join(f.agentDir, 'extensions'));
     await fs.writeFile(path.join(f.agentDir, 'extensions', 'capture-env.js'),
       `import { writeFileSync } from 'node:fs'; export default () => { writeFileSync(${JSON.stringify(snapshotPath)}, JSON.stringify(process.env)); };`);
-    const runtime = adapter();
-    const first = await startPreparedOperation(runtime, { target: PI_TARGET, instruction: 'write the file' }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization });
+    const brain = adapter();
+    const first = await startPreparedOperation(brain, { target: PI_TARGET, instruction: 'write the file' }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization });
     sessions.push(first);
     await finish(first);
     await expect(fs.stat(f.target)).rejects.toMatchObject({ code: 'ENOENT' });
@@ -302,14 +302,14 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
     expect(readToolAuthorizationGateEnv).toThrow();
     expect(await requestToolAuthorization(config, g.calls[0]!)).toMatchObject({ decision: 'deny', code: 'tool_authorization_unavailable' });
     vi.unstubAllEnvs();
-    const resumed = await startPreparedOperation(runtime, { target: PI_TARGET, instruction: 'write the file again', sessionRef }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization });
+    const resumed = await startPreparedOperation(brain, { target: PI_TARGET, instruction: 'write the file again', sessionRef }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization });
     sessions.push(resumed);
     await finish(resumed);
     expect(g.summaries).toHaveLength(2);
     await expect(fs.stat(f.target)).rejects.toMatchObject({ code: 'ENOENT' });
     await resumed.close();
     approved = true;
-    const authorized = await startPreparedOperation(runtime, { target: PI_TARGET, instruction: 'write the file once more', sessionRef }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization });
+    const authorized = await startPreparedOperation(brain, { target: PI_TARGET, instruction: 'write the file once more', sessionRef }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization });
     sessions.push(authorized);
     await finish(authorized);
     expect(await fs.readFile(f.target, 'utf8')).toBe('actual file content');

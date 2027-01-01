@@ -6,8 +6,8 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import type { BrainAdapterPrepareInput, BrainAdapterPrepareResult } from '@byok-sdk/brain';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -24,7 +24,7 @@ const blobClient: BlobResolver = {
   uploadArtifact: async () => ({ blobId: 'blob', contentHash: `sha256:${'0'.repeat(64)}`, contentType: 'text/plain', size: 1 }),
 };
 
-function makeDeps(sent: Envelope[], adapter: StubRuntimeAdapter): TaskRunnerDeps {
+function makeDeps(sent: Envelope[], adapter: StubBrainAdapter): TaskRunnerDeps {
   return { advertisedHarnesses() { return testHarnesses(this.adapters); },
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), scratchRoot: testScratchOwner(),
     adapters: [adapter],
@@ -46,16 +46,16 @@ function terminal(sent: Envelope[], taskId: string): Envelope[] {
   return sent.filter((e) => e.task_id === taskId && ['task.complete', 'task.fail', 'task.cancelled'].includes(e.type));
 }
 
-/** A stub whose prepared operation takes an execution scratch for a runtime launch. */
-class LaunchingAdapter extends StubRuntimeAdapter {
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+/** A stub whose prepared operation takes an execution scratch for a brain launch. */
+class LaunchingAdapter extends StubBrainAdapter {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const base = await super.prepare(input);
     if (base.kind !== 'prepared') return base;
     return {
       ...base,
       operation: {
         ...base.operation,
-        resolveRuntimeLaunch: async ({ cwd, scratch }) => ({
+        resolveBrainLaunch: async ({ cwd, scratch }) => ({
           scratch, kind: 'pi-rpc', command: 'unused', fixedArgs: [], cwd, env: {}, sessionCwd: cwd,
           credentialSource: 'pi-auth-store', release: async () => {},
         }),

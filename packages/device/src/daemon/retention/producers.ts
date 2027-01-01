@@ -2,7 +2,7 @@ import { promises as fs, type Dir, type Dirent, type Stats } from 'node:fs';
 import path from 'node:path';
 import type { AgentHomeManager } from '../../agent-home.js';
 import { AGENT_HOME_READER_RUN_MAX_RETAINED } from '../../agent-home-readers.js';
-import { acquireReplicaLock, resetReplica } from '@byok-sdk/runtime/internal';
+import { acquireReplicaLock, resetReplica } from '@byok-sdk/brain/internal';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { sessionFileName, type AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
 import type { InputPreparationService } from '../input-preparation-service.js';
@@ -44,7 +44,7 @@ interface ProducerOptions {
   readonly handoffs?: AgentSessionHandoffStore;
   /** Folded `DaemonConfig.piByokLauncher.sessionDir`: the SDK expires Pi's own session files in it. */
   readonly piSessionDir?: string;
-  /** `<home>/.gemini/antigravity-cli` of `DaemonConfig.runtimes.agy`: the SDK owns that home, so it expires what agy keeps there, next to each Agent home's `.byok/agy/`. */
+  /** `<home>/.gemini/antigravity-cli` of `DaemonConfig.brains.agy`: the SDK owns that home, so it expires what agy keeps there, next to each Agent home's `.byok/agy/`. */
   readonly agySessionStore?: string;
   readonly clock: () => Date;
   /** Entries one usage walk visits before it stops and reports truncated classes. */
@@ -55,7 +55,7 @@ interface ProducerOptions {
 const inside = (root: string, target: string): boolean => target === root || target.startsWith(`${root}${path.sep}`);
 const HOME_TEMP = /^\.byok-(?:memory|agent-memory)-[a-f0-9-]{36}\.tmp$/u;
 type SessionStoreClassId = 'codex-session-store' | 'grok-session-store';
-/** Each runtime's own session store under `<agentHome>/.byok/`. */
+/** Each brain's own session store under `<agentHome>/.byok/`. */
 const SESSION_STORE_DIRECTORY: Readonly<Record<SessionStoreClassId, string>> = {
   'codex-session-store': 'codex',
   'grok-session-store': 'grok',
@@ -167,11 +167,11 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     }
   }
 
-  let runtimeCleanup: { collector: TreeCleanup; mtimeMs: number } | undefined;
-  async function sweepRuntime(budget: SweepBudget): Promise<void> {
+  let brainCleanup: { collector: TreeCleanup; mtimeMs: number } | undefined;
+  async function sweepBrain(budget: SweepBudget): Promise<void> {
     const available = budget.available;
     async function resume(): Promise<boolean> {
-      const pending = runtimeCleanup!;
+      const pending = brainCleanup!;
       const stat = await fs.lstat(pending.collector.target).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return undefined;
         throw error;
@@ -181,29 +181,29 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         && !scratch.isLive(path.basename(pending.collector.target))
         && await heldLogin(pending.collector.target) === undefined
         && statMtimeMs === pending.mtimeMs
-        && budget.now.getTime() - statMtimeMs >= config.ttlMs['exec-runtime'];
-      if (!stillEligible) { runtimeCleanup = undefined; return true; }
+        && budget.now.getTime() - statMtimeMs >= config.ttlMs['exec-brain'];
+      if (!stillEligible) { brainCleanup = undefined; return true; }
       const eligible = async (): Promise<boolean> => !scratch.isLive(path.basename(pending.collector.target))
         && await heldLogin(pending.collector.target) === undefined
-        && budget.now.getTime() - pending.mtimeMs >= config.ttlMs['exec-runtime'];
+        && budget.now.getTime() - pending.mtimeMs >= config.ttlMs['exec-brain'];
       try {
-        if (await pending.collector.resume(execRoot, eligible, budget, available)) { runtimeCleanup = undefined; return true; }
+        if (await pending.collector.resume(execRoot, eligible, budget, available)) { brainCleanup = undefined; return true; }
         return false;
-      } catch (error) { runtimeCleanup = undefined; throw error; }
+      } catch (error) { brainCleanup = undefined; throw error; }
     }
-    if (runtimeCleanup !== undefined && !await resume()) return;
-    for await (const entry of entries('exec-runtime', execRoot, { ...budget, available })) {
+    if (brainCleanup !== undefined && !await resume()) return;
+    for await (const entry of entries('exec-brain', execRoot, { ...budget, available })) {
       if (!EXECUTION_SCRATCH_TOKEN.test(entry.name) || !entry.isDirectory() || scratch.isLive(entry.name)) continue;
       const directory = path.join(execRoot, entry.name), held = await heldLogin(directory);
-      if (held !== undefined) { budget.report('exec-runtime', 'grok_login_preserved', held); continue; }
+      if (held !== undefined) { budget.report('exec-brain', 'grok_login_preserved', held); continue; }
       const stat = await fs.lstat(directory).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return undefined;
         throw error;
       });
-      if (stat === undefined || budget.now.getTime() - stat.mtime.getTime() < config.ttlMs['exec-runtime']) continue;
+      if (stat === undefined || budget.now.getTime() - stat.mtime.getTime() < config.ttlMs['exec-brain']) continue;
       const collector = await TreeCleanup.create(directory);
       if (collector === undefined) continue;
-      runtimeCleanup = { collector, mtimeMs: stat.mtime.getTime() };
+      brainCleanup = { collector, mtimeMs: stat.mtime.getTime() };
       if (!await resume()) return;
     }
   }
@@ -215,7 +215,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         throw error;
       });
       if (stat === undefined) {
-        if (!await existingDirectory(daemonRoot)) throw new Error('retention_runtime_root_invalid');
+        if (!await existingDirectory(daemonRoot)) throw new Error('retention_brain_root_invalid');
         pendingTrees.delete(target); return true;
       }
       const mtimeMs = stat.mtimeMs;
@@ -369,8 +369,8 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
           const ledgerTtlMs = config.ttlMs['session-ledger'], ttlMs = config.ttlMs[id];
           // A ledger entry may be written after the session's last write (a terminal record after close), and
           // it must not name a session that is gone. The ledger file name is derived from the session id.
-          async function ledgerHolds(runtimeId: string, sessionRef: string): Promise<boolean> {
-            const stat = await fs.lstat(path.join(ledgers, sessionFileName(runtimeId, sessionRef))).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
+          async function ledgerHolds(brainId: string, sessionRef: string): Promise<boolean> {
+            const stat = await fs.lstat(path.join(ledgers, sessionFileName(brainId, sessionRef))).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
             return stat !== undefined && budget.now.getTime() - stat.mtimeMs < ledgerTtlMs;
           }
           if (id === 'codex-session-store') {
@@ -551,7 +551,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     }
   }
   const sweep: Record<ExpiringClassId, (budget: SweepBudget) => Promise<void>> = {
-    'exec-sdk': sweepExecSdk, 'exec-runtime': sweepRuntime, 'daemon-temp': sweepDaemon, 'durable-replica': sweepReplicas,
+    'exec-sdk': sweepExecSdk, 'exec-brain': sweepBrain, 'daemon-temp': sweepDaemon, 'durable-replica': sweepReplicas,
     'confirmed-journal': sweepJournal, 'input-preparation': sweepPreparation,
     'reader-run': budget => sweepHome('reader-run', budget),
     'home-temp': budget => sweepHome('home-temp', budget), 'session-ledger': budget => sweepHome('session-ledger', budget),
@@ -577,7 +577,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     async function classify(file: string, stat: Stats): Promise<RetentionClassId> {
       if (piSessionDir !== undefined && inside(piSessionDir, file)) return 'pi-session-dir';
       if (agySessionStore !== undefined && inside(agySessionStore, file)) return 'agy-session-store';
-      if (inside(execRoot, file)) return file.includes(`${path.sep}sdk${path.sep}`) ? 'exec-sdk' : file.includes(`${path.sep}runtime${path.sep}`) ? 'exec-runtime' : 'store-authority';
+      if (inside(execRoot, file)) return file.includes(`${path.sep}sdk${path.sep}`) ? 'exec-sdk' : file.includes(`${path.sep}brain${path.sep}`) ? 'exec-brain' : 'store-authority';
       if (inside(daemonRoot, file)) return 'daemon-temp';
       if (inside(replicas, file)) {
         const pieces = path.relative(replicas, file).split(path.sep);
@@ -638,7 +638,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       const unreached = truncated && related.every(root => unfinished.get(root) === false);
       // Empty SDK-owned classes were measured too; external unconfigured scopes and unreached roots stay explicit.
       const previous = result.get(id)!;
-      result.set(id, { ...previous, truncated, measured: !unreached && (previous.measured || !['agent-content', 'byok-authority', 'agent-home-lease', 'runtime-session-external', 'confirmed-journal'].includes(id)) });
+      result.set(id, { ...previous, truncated, measured: !unreached && (previous.measured || !['agent-content', 'byok-authority', 'agent-home-lease', 'brain-session-external', 'confirmed-journal'].includes(id)) });
     }
     const journal = options.journal();
     if (journal !== undefined) { const usage = await journal.measureUsage();
@@ -655,18 +655,18 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     const ttlMs = expiring ? config.ttlMs[id as ExpiringClassId] : undefined;
     const replicaScoped = id === 'durable-replica' || id === 'durable-replica-live';
     const homeRoots = options.home === undefined ? [] : [path.join(options.home.layout.hostRootInput(), 'agents')];
-    const roots = id === 'exec-sdk' || id === 'exec-runtime' ? [execRoot]
+    const roots = id === 'exec-sdk' || id === 'exec-brain' ? [execRoot]
       : id === 'daemon-temp' ? [daemonRoot] : replicaScoped ? [replicas]
       : homeScoped ? homeRoots
       : id === 'pi-session-dir' ? (piSessionDir === undefined ? [] : [piSessionDir])
       : id === 'agy-session-store' ? [...(agySessionStore === undefined ? [] : [agySessionStore]), ...homeRoots]
-      : id === 'runtime-session-external' ? []
+      : id === 'brain-session-external' ? []
       : id === 'input-preparation' ? [path.join(storeDir, 'input-preparation')]
       : id === 'quarantine' ? [path.join(storeDir, 'quarantine')]
       : id === 'owned-processes' ? [path.join(storeDir, 'owned-processes')] : [storeDir];
     const maxEntries = id === 'reader-run' ? AGENT_HOME_READER_RUN_MAX_RETAINED : undefined;
-    return Object.freeze({ roots: Object.freeze(roots), owner: ['agent-content', 'runtime-session-external'].includes(id) ? 'host' : 'sdk',
-      scope: homeScoped ? 'agent-home' : replicaScoped ? 'replica' : ['pi-session-dir', 'agy-session-store', 'runtime-session-external'].includes(id) ? 'host' : 'store',
+    return Object.freeze({ roots: Object.freeze(roots), owner: ['agent-content', 'brain-session-external'].includes(id) ? 'host' : 'sdk',
+      scope: homeScoped ? 'agent-home' : replicaScoped ? 'replica' : ['pi-session-dir', 'agy-session-store', 'brain-session-external'].includes(id) ? 'host' : 'store',
       bound: ttlMs === undefined ? PROTECTED_CLASS_BOUNDS[id as ProtectedClassId]
         : Object.freeze({ kind: 'ttl' as const, ttlMs, ...(maxEntries === undefined ? {} : { maxEntries }) }) });
   }

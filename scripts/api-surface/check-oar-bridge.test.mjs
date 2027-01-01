@@ -1,5 +1,5 @@
 // Keep this check at root, outside package source and declaration build roots.
-// It compares the published @botiverse/oar package types with BYOK runtime consumers.
+// It compares the published @botiverse/oar package types with BYOK brain consumers.
 // The SDK projection imports built protocol types, so run after `bun run build`.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -13,10 +13,10 @@ import { parse } from 'acorn';
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
 
-test('the runtime SemVer comparator loads in strip-only Node', () => {
+test('the brain SemVer comparator loads in strip-only Node', () => {
   const result = spawnSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e',
-    "import { compareRuntimeSemver } from './packages/runtime/src/runtime/compare-runtime-semver.js'; " +
-    "if (!(compareRuntimeSemver('0.2.1-rc.5', '0.2.1') < 0)) process.exitCode = 1;",
+    "import { compareBrainSemver } from './packages/brain/src/runtime/compare-runtime-semver.js'; " +
+    "if (!(compareBrainSemver('0.2.1-rc.5', '0.2.1') < 0)) process.exitCode = 1;",
   ], { cwd: repoRoot, encoding: 'utf8' });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
@@ -30,9 +30,9 @@ test('OAR suggested-versions re-export exposes the public npm API', () => {
     return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
   }), [
     ['@botiverse/oar/suggested-versions', [
-      ['SUGGESTED_VERSIONS_URL', 'SUGGESTED_RUNTIME_VERSIONS_URL'],
-      ['suggestedVersions', 'suggestedRuntimeVersions'],
-      ['parseSuggestedVersions', 'parseSuggestedRuntimeVersions'],
+      ['SUGGESTED_VERSIONS_URL', 'SUGGESTED_BRAIN_VERSIONS_URL'],
+      ['suggestedVersions', 'suggestedBrainVersions'],
+      ['parseSuggestedVersions', 'parseSuggestedBrainVersions'],
       ['checkSuggestedVersion', 'checkSuggestedVersion'],
     ]],
   ]);

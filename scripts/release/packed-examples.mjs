@@ -43,7 +43,7 @@ export function cleanInstallPlan(directory, privateManifests, packed) {
     const entry = packed.packages.find(candidate => candidate.package === name);
     if (!entry) throw new Error(`${name} is neither a packed package nor a private example`);
     tarballs[name] = entry;
-    for (const dependencies of Object.values(entry.runtimeDependencies)) {
+    for (const dependencies of Object.values(entry.brainDependencies)) {
       for (const dependency of Object.keys(dependencies)) if (dependency.startsWith('@byok-sdk/')) visitPublic(dependency);
     }
   };

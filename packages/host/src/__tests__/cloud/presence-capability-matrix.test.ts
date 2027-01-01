@@ -1,6 +1,6 @@
 /**
  * Presence carries the conn.hello capability matrix (#1103): a Host reads
- * each runtime's capabilities before dispatch, through the same store read it
+ * each brain's capabilities before dispatch, through the same store read it
  * already uses for presence. Core keeps its own copy of the shape, because
  * core does not depend on the protocol package; the type check below holds
  * the two equal.
@@ -8,7 +8,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type {
   PresenceHarnessFact,
-  PresenceRuntimeCapabilities,
+  PresenceBrainCapabilities,
 } from '../../../../store/src/presence.js';
 import type { HarnessInfo } from '@byok-sdk/wire';
 import { createAppHarness, TENANT_A } from './support/harness';
@@ -24,18 +24,18 @@ const MATRIX = {
 describe('presence capability matrix', () => {
   it('core keeps the protocol capability shape', () => {
     // Core's copy is readonly; the zod-inferred protocol type is not.
-    expectTypeOf<Required<Omit<PresenceRuntimeCapabilities, 'isolation' | 'selectionModes' | 'defaultModelModes'>>>()
+    expectTypeOf<Required<Omit<PresenceBrainCapabilities, 'isolation' | 'selectionModes' | 'defaultModelModes'>>>()
       .toEqualTypeOf<Readonly<Required<Omit<HarnessInfo['capabilities'], 'isolation' | 'selectionModes' | 'defaultModelModes'>>>>();
-    expectTypeOf<PresenceRuntimeCapabilities['defaultModelModes']>()
+    expectTypeOf<PresenceBrainCapabilities['defaultModelModes']>()
       .toEqualTypeOf<Readonly<NonNullable<HarnessInfo['capabilities']['defaultModelModes']>> | undefined>();
-    expectTypeOf<Required<NonNullable<PresenceRuntimeCapabilities['isolation']>>>()
+    expectTypeOf<Required<NonNullable<PresenceBrainCapabilities['isolation']>>>()
       .toEqualTypeOf<Readonly<Required<NonNullable<HarnessInfo['capabilities']['isolation']>>>>();
     expectTypeOf<PresenceHarnessFact['versionPolicy']>()
       .toEqualTypeOf<Readonly<NonNullable<HarnessInfo['versionPolicy']>> | undefined>();
     expectTypeOf<PresenceHarnessFact['readerResourceFolders']>().toEqualTypeOf<HarnessInfo['readerResourceFolders']>();
   });
 
-  it('stores only the wire v9 policy fields on direct presence publication', async () => {
+  it('stores only the wire v10 policy fields on direct presence publication', async () => {
     const harness = createAppHarness({ presenceMinimumIntervalMs: 0 });
     const device = await harness.pairDevice(TENANT_A);
     const versionPolicy = { state: 'allow', minimumVersion: '2.1.336', qualifiedVersion: '2.1.312' } as const;
@@ -53,7 +53,7 @@ describe('presence capability matrix', () => {
   it('stores and reads back every matrix field, drops unknown keys, and preserves each executor’s selection modes', async () => {
     const harness = createAppHarness({ presenceMinimumIntervalMs: 0 });
     const device = await harness.pairDevice(TENANT_A);
-    const runtimeUnavailable = [{ id: 'grok', cause: 'not_installed', retryable: true }];
+    const brainUnavailable = [{ id: 'grok', cause: 'not_installed', retryable: true }];
     const response = await harness.request('/byok/presence', {
       method: 'PUT',
       headers: { ...device.authorization, 'content-type': 'application/json' },
@@ -63,7 +63,7 @@ describe('presence capability matrix', () => {
           { id: 'claude', version: '2.1.336', readerResourceFolders: true, capabilities: { ...MATRIX, futureFlag: true, isolation: { ...MATRIX.isolation, futureSource: true } } },
           { id: 'codex', version: '0.165.0', capabilities: { selectionModes: ['subscription'], effort: true } },
         ],
-        runtimeUnavailable,
+        brainUnavailable,
       }),
     });
     expect(response.status).toBe(200);
@@ -72,9 +72,9 @@ describe('presence capability matrix', () => {
       { id: 'claude', version: '2.1.336', readerResourceFolders: true, capabilities: MATRIX },
       { id: 'codex', version: '0.165.0', capabilities: { selectionModes: ['subscription'], effort: true } },
     ]);
-    expect(hint?.runtimeUnavailable).toEqual(runtimeUnavailable);
+    expect(hint?.brainUnavailable).toEqual(brainUnavailable);
     expect((await harness.app.readTenantReadiness(TENANT_A)).devices[0]?.presence).toMatchObject({
-      harnesses: hint?.harnesses, runtimeUnavailable,
+      harnesses: hint?.harnesses, brainUnavailable,
     });
     expect(Object.isFrozen(hint?.harnesses?.[0]?.capabilities?.isolation)).toBe(true);
   });

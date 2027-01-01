@@ -1,7 +1,7 @@
 // `handleOffer` stage: hand the started session to an active task.
 import { createEnvelope } from '@byok-sdk/wire';
-import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
-import type { DriverSession as Session } from '@byok-sdk/runtime/internal';
+import { PI_MEMORY_LANE } from '@byok-sdk/brain';
+import type { DriverSession as Session } from '@byok-sdk/brain/internal';
 import { AgentMessageDraftPublisher } from '../agent-message-draft.js';
 import { ExecutionRecordAccumulator } from '../execution-record.js';
 import { outboundErrorMessage } from '../outbound-error.js';
@@ -15,7 +15,7 @@ import type { AcceptedOfferPayload } from './deps.js';
 import { pump } from './event-pump.js';
 import { beginTerminal, drainApprovals, failClaimedAgent, terminalEffectsHost } from './finish.js';
 import { armMaxDurationTimer, interruptBounded } from './lifecycle.js';
-import type { OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime, OfferWorkspace } from './offer.js';
+import type { OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferBrain, OfferWorkspace } from './offer.js';
 import { pendingCancelBeforeActive, type ActiveTask, type OfferPhaseContext } from './support.js';
 import { agentTerminalPayload, persistAgentTerminalEvidence, terminalInferenceUsagePayload } from './terminal-evidence.js';
 
@@ -27,10 +27,10 @@ export interface ActivationSettlementState {
 export interface OfferActivationInput
   extends Pick<OfferRequest, 'readerAttempt'>,
     Pick<OfferLimits, 'resolvedMcp'>,
-    Pick<OfferRuntime, 'pick' | 'scratch'>,
+    Pick<OfferBrain, 'pick' | 'scratch'>,
     Pick<OfferWorkspace, 'appliedAgentHomeProjection' | 'readerMemoryBaseline'>,
     Pick<OfferManifest, 'preparedObservation' | 'toolAuthorization'>,
-    Pick<OfferWorkspace, 'workspaceDir' | 'runtimeCwd' | 'handoffWithoutAsking'> {
+    Pick<OfferWorkspace, 'workspaceDir' | 'brainCwd' | 'handoffWithoutAsking'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
   readonly blobAbort: AbortController;
   readonly payload: AcceptedOfferPayload;
@@ -52,7 +52,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
   const { taskId } = phase;
   const {
     agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation,
-    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, resultContract, toolAuthorization, residentMemoryStart, resolvedMcp, activationSettlement,
+    workspaceDir, brainCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, resultContract, toolAuthorization, residentMemoryStart, resolvedMcp, activationSettlement,
   } = input;
   const failActivation = async (reason: string, retryable = false): Promise<boolean> => {
     activationSettlement.failureReason = reason;
@@ -65,7 +65,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       return false;
     }
     const ok = await failClaimedAgent(ctx, taskId, reason, retryable, {
-      binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
+      binding: agentBinding, brainId: pick.descriptor.id, sessionRef: session.sessionRef,
     });
     activationSettlement.settled = true;
     return ok;
@@ -76,7 +76,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       const holder = ctx.homeHolders.get(taskId);
       if (holder !== undefined) holder.sessionRef = session.sessionRef;
     } catch (error) {
-      const reason = `Agent session execution lease could not bind the runtime session: ${outboundErrorMessage(error)}`;
+      const reason = `Agent session execution lease could not bind the brain session: ${outboundErrorMessage(error)}`;
       await failActivation(reason);
       return;
     }
@@ -98,7 +98,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       agentRef: agentBinding.resolution.agentRef,
       agentHandoff: {
         sessionRef: session.sessionRef,
-        runtimeId: pick.descriptor.id,
+        brainId: pick.descriptor.id,
         home: agentBinding.resolution.canonicalHome,
         cwd: workspaceDir,
         ...(readerAttempt ? { homeAccess: 'memory-reader' as const } : {}),
@@ -153,10 +153,10 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
           agentRef: agentBinding.resolution.agentRef,
           taskId,
           sessionRef: session.sessionRef,
-          runtimeId: pick.descriptor.id,
+          brainId: pick.descriptor.id,
           home: agentBinding.resolution.canonicalHome,
           cwd: workspaceDir,
-          ...(runtimeCwd === undefined ? {} : { runtimeCwd }),
+          ...(brainCwd === undefined ? {} : { brainCwd }),
           ...(handoffWithoutAsking === undefined ? {} : { withoutAsking: handoffWithoutAsking }),
           ...(readerAttempt ? { homeAccess: 'memory-reader' as const } : {}),
           leaseId: agentBinding.lease.leaseId,
@@ -233,7 +233,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
         && pendingCancelBeforeActive(ctx, taskId) === undefined) return;
     } catch (error) {
       if (host.current(taskId)?.phase.phase === 'running') throw error;
-      const reason = `runtime start persistence failed: ${outboundErrorMessage(error)}`;
+      const reason = `brain start persistence failed: ${outboundErrorMessage(error)}`;
       await failActivation(reason, true);
       return;
     } finally {
@@ -263,7 +263,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
     active.eventPump = pump(ctx, active);
   } catch (error) {
     if (ctx.tasks.has(taskId)) throw error;
-    const reason = `runtime activation failed: ${outboundErrorMessage(error)}`;
+    const reason = `brain activation failed: ${outboundErrorMessage(error)}`;
     await failActivation(reason);
   }
 }

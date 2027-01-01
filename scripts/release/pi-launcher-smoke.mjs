@@ -11,13 +11,13 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
-import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/brain';
 import { buildPiProviderProjection } from '@byok-sdk/worker';
-import { parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER } from './pi-runtime-identity.mjs';
+import { parsePiBrainIdentity, PI_DEPENDENCY_SPECIFIER } from './pi-runtime-identity.mjs';
 
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { createExecutionScratch, ensureSecureDir } from '@byok-sdk/platform';
-import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { sealBrainOperationManifest } from '@byok-sdk/brain';
 
 const require = createRequire(import.meta.url);
 const cliRoot = path.dirname(require.resolve('@byok-sdk/cli/package.json'));
@@ -43,9 +43,9 @@ for (const buildOnlyTodoDep of ['@juicesharp/rpiv-todo', '@juicesharp/rpiv-i18n'
   assert.throws(() => workerRequire.resolve(`${buildOnlyTodoDep}/package.json`), {code:'MODULE_NOT_FOUND'});
 }
 
-const piRuntime = parsePiRuntimeIdentity(workerManifest, '@byok-sdk/worker package.json');
-assert.equal(piManifest.name, piRuntime.packageName);
-assert.equal(piManifest.version, piRuntime.version);
+const piBrain = parsePiBrainIdentity(workerManifest, '@byok-sdk/worker package.json');
+assert.equal(piManifest.name, piBrain.packageName);
+assert.equal(piManifest.version, piBrain.version);
 const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'packed-pi-launcher-')));
 const scratchRoot = await realpath(await mkdtemp(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'byok-pks-')));
 const sdkPiEntry = path.join(cliRoot, 'dist/bin/byok-pi-rpc.js');
@@ -90,7 +90,7 @@ async function rpcState(command,args,options,custodyProbe,timeoutMs = 30_000) {
       assert.equal(result.exitCode,0,JSON.stringify(result));
       const observed = JSON.parse(result.output.trim());
       assert.equal(await realpath(observed.cwd),dir);
-      assert.deepEqual(observed.present,[],'ambient canary/control names reached the keys-launched runtime');
+      assert.deepEqual(observed.present,[],'ambient canary/control names reached the keys-launched brain');
       const after = await request({type:'get_messages',id:'after-probe'});
       assert.equal(after.messages.length,1,'custody probe must be the only session message');
       assert.equal(after.messages[0].role,'bashExecution');
@@ -132,7 +132,7 @@ try {
   await writeFile(fixtureServer, `import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
 // The directory this server was actually started in, read back out of the
-// child. The runtime and its MCP servers start in the session cwd, as in OAR.
+// child. The brain and its MCP servers start in the session cwd, as in OAR.
 let initialized = false;
 const TOOL = { name: process.argv[2] ?? 'echo', description: 'Echo text back.', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false } };
 const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n');
@@ -202,8 +202,8 @@ assert.deepEqual(services.resourceLoader.getExtensions().errors,[]);
 const created=await createAgentSession({cwd:services.cwd,agentDir:services.agentDir,modelRuntime:services.modelRuntime,settingsManager:services.settingsManager,resourceLoader:services.resourceLoader});
 await created.session.bindExtensions({mode:'rpc'});
 assert.equal(created.session.messages.length,0);
-const runtime=new AgentSessionRuntime(created.session,services,async()=>{throw new Error('observer never replaces sessions');});
-await runtime.dispose();
+const brain=new AgentSessionRuntime(created.session,services,async()=>{throw new Error('observer never replaces sessions');});
+await brain.dispose();
 `);
   const profile = parseModelProviderProfile({
     adapter: 'openai_compatible', auth_mode: 'none', base_url: `http://127.0.0.1:${server.address().port}/v1`,
@@ -219,7 +219,7 @@ await runtime.dispose();
   const stale = parseModelProviderProfile({ ...profile, profile_ref: 'stale-pi', enabled: false });
   const staleBinding = exactProviderProfileBinding(stale);
   await store.save(parseModelProviderProfile({ ...stale, pi_model: { ...modelConfig, maxTokens: 16_384 } }));
-  // The one fixture the prepared runtime entry can admit: same openai-compatible
+  // The one fixture the prepared brain entry can admit: same openai-compatible
   // adapter and same projected model, but a declared credential. The smoke's
   // main profile is deliberately `auth_mode: none`, which the prepared entry
   // must refuse before any child exists.
@@ -291,20 +291,20 @@ await runtime.dispose();
   const prepared = await adapter.prepare({offer:{instruction:'Never sent',target:{ lane: 'auto' }},descriptor:adapter.driverDescriptor,requiredToolsetIds:[],
     mcpServers:mcpTaskConfig.mcpServers,mcpToolsetTools:mcpTaskConfig.observation});
   assert.equal(prepared.kind,'prepared',prepared.reason);
-  assert.equal(typeof prepared.operation.resolveRuntimeLaunch,'function');
-  let directRuntime;
+  assert.equal(typeof prepared.operation.resolveBrainLaunch,'function');
+  let directBrain;
   const directScratch = await createExecutionScratch({ root: scratchRoot });
   const captureDirect = async () => {
-    directRuntime=await prepared.operation.resolveRuntimeLaunch({kind:'instruction',cwd:dir,env:directEnv,scratch:directScratch,withoutAsking:true});
-    const manifest=sealRuntimeOperationManifest({taskId:'packed-direct-capture',runtimeId:'pi',descriptor:adapter.driverDescriptor,
-      requiredToolsetIds:[], requiredSkillIds: [],workspace:{workspaceDir:dir},forwardedEnvironmentNames:Object.keys(directRuntime.env).sort()});
-    await prepared.operation.start({kind:'instruction',withoutAsking:true,mcpEnv:mcpTaskConfig.mcpEnv,manifest,instruction:'Never sent',env:directRuntime.env,runtimeLaunch:directRuntime,scratch:directScratch,
+    directBrain=await prepared.operation.resolveBrainLaunch({kind:'instruction',cwd:dir,env:directEnv,scratch:directScratch,withoutAsking:true});
+    const manifest=sealBrainOperationManifest({taskId:'packed-direct-capture',brainId:'pi',descriptor:adapter.driverDescriptor,
+      requiredToolsetIds:[], requiredSkillIds: [],workspace:{workspaceDir:dir},forwardedEnvironmentNames:Object.keys(directBrain.env).sort()});
+    await prepared.operation.start({kind:'instruction',withoutAsking:true,mcpEnv:mcpTaskConfig.mcpEnv,manifest,instruction:'Never sent',env:directBrain.env,brainLaunch:directBrain,scratch:directScratch,
       mcpServers:mcpTaskConfig.mcpServers,mcpToolsetTools:mcpTaskConfig.observation});
   };
   try {
     {
-      await assert.rejects(captureDirect,/pi runtime process could not be spawned/);
-      assert.equal(directInvocation.command,directRuntime.command);
+      await assert.rejects(captureDirect,/pi brain process could not be spawned/);
+      assert.equal(directInvocation.command,directBrain.command);
       assert.deepEqual(directInvocation.args.slice(0,1),[sdkPiEntry]);
       assert.equal(directInvocation.options.cwd,dir);
       assert.equal(directInvocation.options.shell,undefined);
@@ -315,7 +315,7 @@ await runtime.dispose();
       assert.equal(directConfig.mcp.launchCwd,dir);
       const configPath=directInvocation.args[directInvocation.args.indexOf('--config')+1];
       await mkdir(path.dirname(configPath),{recursive:true});
-      await ensureSecureDir(directScratch.runtimeDir);
+      await ensureSecureDir(directScratch.brainDir);
       await writeFile(configPath,directConfigBytes);
       try {
         // Direct defaults require configured auth; keys below selects its auth-free
@@ -334,7 +334,7 @@ await runtime.dispose();
         assert.equal(await realpath((await readFile(reservedServerCwdMarker,'utf8')).trim()),dir);
       } finally {
         await rm(path.dirname(configPath),{recursive:true,force:true});
-        await rm(directScratch.runtimeDir,{recursive:true,force:true});
+        await rm(directScratch.brainDir,{recursive:true,force:true});
       }
       console.log(`[release-pack] installed Pi${piManifest.version} explicit resolve/start capture and SDK host RPC passed; session cwd and real reserved MCP handshake observed; prompts=0`);
     }
@@ -346,7 +346,7 @@ await runtime.dispose();
   // (`--pi-bin <interpreter>` … `--runtime-entry <entry>` `--pi-entry <entry>`);
   // `undefined` is the version-skew shape a client too old to state it produces.
   // Node 22 prints `ExperimentalWarning: SQLite …` on stderr the moment the
-  // launcher opens the profile store; Node 24 (the local runtime) does not, so
+  // launcher opens the profile store; Node 24 (the local brain) does not, so
   // only CI saw it. Remove Node's own process-warning lines and nothing else,
   // so every assertion below stays an exact comparison against what the
   // launcher itself wrote.
@@ -359,9 +359,9 @@ await runtime.dispose();
       + 'pi provider launcher: refused\n'),
     'pi provider launcher: refused\n');
   const launcherBin = path.join(cliRoot, 'dist/bin/pi-provider-launcher.js');
-  const admit = (runtimeEntry, target) => spawnSync(process.execPath, [launcherBin,
+  const admit = (brainEntry, target) => spawnSync(process.execPath, [launcherBin,
     '--pi-bin', process.execPath,
-    ...(runtimeEntry === undefined ? [] : ['--runtime-entry', runtimeEntry]),
+    ...(brainEntry === undefined ? [] : ['--runtime-entry', brainEntry]),
     '--pi-entry', sdkPiEntry, '--profile-db', profileDbPath, '--session-dir', sessionDir,
     '--provider', target.profileRef,
     '--profile-revision', target.profileRevision, '--profile-hash', target.profileHash,
@@ -375,7 +375,7 @@ await runtime.dispose();
     assert.equal(check.status, 1);
     assert.match(check.stderr, expected);
   }
-  // The runtime-entry contract itself, on the installed bin rather than on a
+  // The brain-entry contract itself, on the installed bin rather than on a
   // stand-in: a missing entry and an entry outside the closed set both refuse
   // before the profile database is opened.
   const missingEntry = admit(undefined, binding);
@@ -399,7 +399,7 @@ await runtime.dispose();
   const preparedAuthFree = admit('pi-prepared', binding);
   assert.equal(preparedAuthFree.status, 1, preparedAuthFree.stderr || String(preparedAuthFree.error));
   assert.equal(withoutNodeWarnings(preparedAuthFree.stderr),
-    `pi provider launcher: ${binding.profileRef} declares auth_mode "none"; the prepared runtime entry requires a provider credential\n`);
+    `pi provider launcher: ${binding.profileRef} declares auth_mode "none"; the prepared brain entry requires a provider credential\n`);
   assert.equal(requests, 0);
   console.log('[release-pack] installed keys launcher bin admission passed: missing/closed-set --runtime-entry refusals, rpc/prepared parity on a credential-bearing profile, and the prepared-entry auth_mode refusal; spawns=0 requests=0');
   // The full launch smoke through the keys launcher.
@@ -422,15 +422,15 @@ await runtime.dispose();
       descriptor:keysAdapter.driverDescriptor,requiredToolsetIds:[],mcpServers:mcpTaskConfig.mcpServers,mcpToolsetTools:mcpTaskConfig.observation});
     assert.equal(keysPrepared.kind,'prepared',keysPrepared.reason);
     const keysScratch=await createExecutionScratch({root:scratchRoot});
-    const keysRuntime=await keysPrepared.operation.resolveRuntimeLaunch({kind:'instruction',cwd:dir,env,scratch:keysScratch,withoutAsking:true});
+    const keysBrain=await keysPrepared.operation.resolveBrainLaunch({kind:'instruction',cwd:dir,env,scratch:keysScratch,withoutAsking:true});
     try {
-      const manifest=sealRuntimeOperationManifest({taskId:'packed-keys-capture',runtimeId:'pi',descriptor:keysAdapter.driverDescriptor,
-        selection:selection.selection,requiredToolsetIds:[], requiredSkillIds: [],workspace:{workspaceDir:dir},forwardedEnvironmentNames:Object.keys(keysRuntime.env).sort()});
-      await assert.rejects(keysPrepared.operation.start({kind:'instruction',withoutAsking:true,mcpEnv:mcpTaskConfig.mcpEnv,manifest,instruction:'Never sent',env:keysRuntime.env,runtimeLaunch:keysRuntime,scratch:keysScratch,
-        mcpServers:mcpTaskConfig.mcpServers,mcpToolsetTools:mcpTaskConfig.observation}),/pi runtime process could not be spawned/);
+      const manifest=sealBrainOperationManifest({taskId:'packed-keys-capture',brainId:'pi',descriptor:keysAdapter.driverDescriptor,
+        selection:selection.selection,requiredToolsetIds:[], requiredSkillIds: [],workspace:{workspaceDir:dir},forwardedEnvironmentNames:Object.keys(keysBrain.env).sort()});
+      await assert.rejects(keysPrepared.operation.start({kind:'instruction',withoutAsking:true,mcpEnv:mcpTaskConfig.mcpEnv,manifest,instruction:'Never sent',env:keysBrain.env,brainLaunch:keysBrain,scratch:keysScratch,
+        mcpServers:mcpTaskConfig.mcpServers,mcpToolsetTools:mcpTaskConfig.observation}),/pi brain process could not be spawned/);
       const option=(name)=>keysInvocation.args[keysInvocation.args.indexOf(name)+1];
       assert.equal(option('--pi-cwd'),dir);
-      assert.equal(option('--pi-projection-dir'),keysRuntime.projectionDir);
+      assert.equal(option('--pi-projection-dir'),keysBrain.projectionDir);
       assert.equal(option('--pi-entry'),sdkPiEntry);
       assert.equal(keysInvocation.options.cwd,dir);
       assert.equal(keysInvocation.options.env.ZAI_API_KEY,undefined);
@@ -440,11 +440,11 @@ await runtime.dispose();
       // hermetic fixture files for the independent launcher leg below.
       await assert.rejects(readFile(configPath),{code:'ENOENT'});
       await ensureSecureDir(path.dirname(configPath));
-      await ensureSecureDir(keysRuntime.projectionDir);
-      await ensureSecureDir(keysScratch.runtimeDir);
+      await ensureSecureDir(keysBrain.projectionDir);
+      await ensureSecureDir(keysScratch.brainDir);
       // The client's projection DACL also grants OWNER RIGHTS READ_CONTROL (#1373).
       if (process.platform === 'win32') {
-        const grant=spawnSync('icacls',[keysRuntime.projectionDir,'/grant','*S-1-3-4:(RC)'],{encoding:'utf8'});
+        const grant=spawnSync('icacls',[keysBrain.projectionDir,'/grant','*S-1-3-4:(RC)'],{encoding:'utf8'});
         assert.equal(grant.status,0,grant.stderr);
       }
       await writeFile(configPath,keysConfigBytes);
@@ -473,7 +473,7 @@ await runtime.dispose();
         assert.equal(await realpath(reservedCwd),dir);
       } finally {
         await rm(path.dirname(configPath),{recursive:true,force:true});
-        await rm(keysScratch.runtimeDir,{recursive:true,force:true});
+        await rm(keysScratch.brainDir,{recursive:true,force:true});
       }
     } finally {await keysScratch.release();}
 

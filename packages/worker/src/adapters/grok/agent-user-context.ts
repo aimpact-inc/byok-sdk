@@ -1,11 +1,11 @@
 import path from 'node:path';
 import { GROK_HOME_DIRECTORY } from './held-login.js';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { createOwnedRuntimeHome } from '../owned-runtime-home.js';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { createOwnedBrainHome } from '../owned-runtime-home.js';
 import { objectRecord as record } from '../shared-rules.js';
 
 const PREFIX = 'grok Agent user context exclusion refused';
-const refuse = (reason: string) => new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: `${PREFIX}: ${reason}` });
+const refuse = (reason: string) => new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: `${PREFIX}: ${reason}` });
 /** The refusal when inspect fails or prints output this check cannot read. */
 export const GROK_USER_CONTEXT_INSPECT_FAILED = `${PREFIX}: grok inspect failed`;
 
@@ -21,7 +21,7 @@ const LINKED = Object.freeze(['auth.json', 'config.toml', 'trusted_folders.toml'
 /** Grok's own resolution: a set `GROK_HOME`, else `.grok` in the home directory. */
 function userGrokHome(env: Readonly<Record<string, string | undefined>>): string {
   if (env.GROK_HOME !== undefined && env.GROK_HOME !== '') return env.GROK_HOME;
-  if (env.HOME === undefined || env.HOME === '') throw refuse('the runtime environment names no HOME for the user GROK_HOME');
+  if (env.HOME === undefined || env.HOME === '') throw refuse('the brain environment names no HOME for the user GROK_HOME');
   return path.join(env.HOME, '.grok');
 }
 
@@ -35,7 +35,7 @@ function userGrokHome(env: Readonly<Record<string, string | undefined>>): string
 export async function createGrokAgentHome(env: Readonly<Record<string, string | undefined>>, dir: string, agentHome: string | undefined, platform: NodeJS.Platform = process.platform): Promise<string> {
   // Until #2241 settles how a Windows account without symlink privilege links the login, refuse before any link is tried.
   if (platform === 'win32') throw refuse('the SDK-owned GROK_HOME is not supported on Windows');
-  return await createOwnedRuntimeHome({
+  return await createOwnedBrainHome({
     refusalPrefix: PREFIX,
     name: GROK_HOME_DIRECTORY,
     userHome: () => userGrokHome(env),

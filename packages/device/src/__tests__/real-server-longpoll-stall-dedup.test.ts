@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { steer, submitAgentRun, waitForConclusion, waitForPhase, waitForTerminal } from './fixtures/agent-run';
 import { startRealServer, submitResumedAgentRun, waitForConnected, type RealServerHandle } from './fixtures/real-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -62,7 +62,7 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 150 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const retryDelayMs = 100;
 
     daemon = createTestDaemonWithAdapters(
@@ -111,7 +111,7 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 150 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const retryDelayMs = 30;
     const nativeFetch = globalThis.fetch;
     let taskBId: string | undefined;
@@ -199,7 +199,7 @@ describe('long-poll stalled-cursor backlog re-pull: backoff + dedup (finding P2,
     real = await startRealServer({ productId: 'test-product', longPollHoldMs: 150 });
 
     const storeDir = await tmpDir('byok-e2e-store-');
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const retryDelayMs = 30;
 
     daemon = createTestDaemonWithAdapters(

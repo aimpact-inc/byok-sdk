@@ -1,6 +1,6 @@
 import type { Storage } from '@earendil-works/pi-durable';
 import { existsSync } from 'node:fs';
-import type { SqliteFileProbe } from '@byok-sdk/runtime/internal';
+import type { SqliteFileProbe } from '@byok-sdk/brain/internal';
 import { inspectReplicaDatabase, readInRolledBackTransaction } from './replica.js';
 
 /** Construction only: backends return pi's native Storage without translating its methods. */

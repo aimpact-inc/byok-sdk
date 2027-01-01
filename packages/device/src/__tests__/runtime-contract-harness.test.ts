@@ -11,10 +11,10 @@ import {
   type HarnessSelection as WireHarnessSelection,
   type HarnessTodoTool as WireHarnessTodoTool,
   type ProviderProfileBinding as WireProviderProfileBinding,
-  type RuntimeFailureClass as WireRuntimeFailureClass,
-  type RuntimeId as WireRuntimeId,
-  type RuntimeQuotaScope as WireRuntimeQuotaScope,
-  type RuntimeVersionPolicyProjection as WireRuntimeVersionPolicyProjection,
+  type BrainFailureClass as WireBrainFailureClass,
+  type BrainId as WireBrainId,
+  type BrainQuotaScope as WireBrainQuotaScope,
+  type BrainVersionPolicyProjection as WireBrainVersionPolicyProjection,
   type SelectionMode as WireSelectionMode,
   type SkillId as WireSkillId,
   type TaskDeclineCode as WireTaskDeclineCode,
@@ -30,42 +30,42 @@ import {
 } from '../../../wire/src/provider-profile-binding.js';
 import {
   INPUT_PREPARATION_WIRE_VERSION,
-  RUNTIME_IDS as WIRE_RUNTIME_IDS,
-  type RuntimeUnavailableCause as WireRuntimeUnavailableCause,
+  BRAIN_IDS as WIRE_BRAIN_IDS,
+  type BrainUnavailableCause as WireBrainUnavailableCause,
 } from '@byok-sdk/wire';
 import {
   HARNESS_SERVICE_TIER_MAX_LENGTH as WIRE_HARNESS_SERVICE_TIER_MAX_LENGTH,
   HARNESS_SERVICE_TIER_TOKEN as WIRE_HARNESS_SERVICE_TIER_TOKEN,
   PREPARED_AGENT_MEMORY_MODES as WIRE_PREPARED_AGENT_MEMORY_MODES,
-  RUNTIME_FAILURE_CLASSES as WIRE_RUNTIME_FAILURE_CLASSES,
-  RUNTIME_QUOTA_SCOPES as WIRE_RUNTIME_QUOTA_SCOPES,
+  BRAIN_FAILURE_CLASSES as WIRE_BRAIN_FAILURE_CLASSES,
+  BRAIN_QUOTA_SCOPES as WIRE_BRAIN_QUOTA_SCOPES,
 } from '../../../wire/src/capability-constants.js';
 import {
-  RUNTIME_UNAVAILABLE_CAUSES as WIRE_RUNTIME_UNAVAILABLE_CAUSES,
+  BRAIN_UNAVAILABLE_CAUSES as WIRE_BRAIN_UNAVAILABLE_CAUSES,
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH as WIRE_TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
 } from '../../../wire/src/protocol-values.js';
 import { boundFailureReason } from '../../../wire/src/failure-reason.js';
-import { runtimeTaskInput } from '../daemon/task-runner/support';
+import { brainTaskInput } from '../daemon/task-runner/support';
 import type { AcceptedOfferPayload } from '../daemon/task-runner/deps';
-import type { FileScopeGuardCode, FileScopeGuardReason } from '@byok-sdk/runtime/internal';
+import type { FileScopeGuardCode, FileScopeGuardReason } from '@byok-sdk/brain/internal';
 import type { LoginShellUnavailableCode } from '../../../platform/src/login-shell-environment.js';
-import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
+import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/brain';
 import type {
   SafeFileAccess,
   SafeFileGuardCode,
   SafeFileGuardReason,
 } from '../../../platform/src/platform/safe-file.js';
 import type { ExecutionScratch as PlatformExecutionScratch } from '@byok-sdk/platform';
-import { boundRuntimeFailureReason } from '@byok-sdk/runtime/internal';
-import { parseTerminalProjectionSelection } from '@byok-sdk/runtime/internal';
+import { boundBrainFailureReason } from '@byok-sdk/brain/internal';
+import { parseTerminalProjectionSelection } from '@byok-sdk/brain/internal';
 import {
   parseFileScopeDenial,
   parseToolAuthorizationCall,
   parseToolAuthorizationIpcConfig,
   parseToolAuthorizationVerdict,
   toolAuthorizationUnavailableVerdict,
-} from '@byok-sdk/runtime/internal';
-import type { ExecutionScratch as RuntimeExecutionScratch } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain/internal';
+import type { ExecutionScratch as BrainExecutionScratch } from '@byok-sdk/brain';
 import {
   type AgentEvent,
   type AgentRef,
@@ -77,39 +77,39 @@ import {
   PROVIDER_MODEL_CAPABILITIES,
   type PreparedAgentMemoryMode,
   type ProviderProfileBinding,
-  RUNTIME_FAILURE_CLASSES,
-  RUNTIME_IDS,
-  RUNTIME_QUOTA_SCOPES,
-  RUNTIME_UNAVAILABLE_CAUSES,
-  type RuntimeFailureClass,
-  type RuntimeId,
-  type RuntimeQuotaScope,
-  type RuntimeUnavailableCause,
-  type RuntimeVersionPolicyProjection,
+  BRAIN_FAILURE_CLASSES,
+  BRAIN_IDS,
+  BRAIN_QUOTA_SCOPES,
+  BRAIN_UNAVAILABLE_CAUSES,
+  type BrainFailureClass,
+  type BrainId,
+  type BrainQuotaScope,
+  type BrainUnavailableCause,
+  type BrainVersionPolicyProjection,
   type SelectionMode,
   type SkillId,
   type TaskDeclineCode,
   type TaskFailure,
   type TerminalProjectionSelection,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   HARNESS_SERVICE_TIER_MAX_LENGTH,
   HARNESS_SERVICE_TIER_TOKEN,
   type HarnessTodoTool,
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import {
   INPUT_PREPARATION_CONTRACT_VERSION,
   TASK_DECLINE_CODES,
-} from '../../../runtime/src/runtime-contract/types.js';
-import { type RuntimeCapabilities, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '@byok-sdk/runtime/internal';
-import type { RuntimeIsolationCapabilities } from '../../../runtime/src/types.js';
+} from '../../../brain/src/runtime-contract/types.js';
+import { type BrainCapabilities, freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapterDescriptor, BrainDetectResult } from '@byok-sdk/brain/internal';
+import type { BrainIsolationCapabilities } from '../../../brain/src/types.js';
 import {
   CONTRACT_CASES,
   absent,
   assertContractPlan,
-  assertRuntimeCases,
+  assertBrainCases,
   contractMode,
   contractTarget,
   expectDetectedVersion,
@@ -117,16 +117,16 @@ import {
 } from '../../../worker/src/__tests__/runtime-contract/contract';
 
 /**
- * #1103: the runtime contract suite's own admission rules, exercised without a
- * real runtime CLI. The suite's live cases need an installed CLI, but the
- * rules that decide whether a runtime may RUN AT ALL — the plan admits every
+ * #1103: the brain contract suite's own admission rules, exercised without a
+ * real brain CLI. The suite's live cases need an installed CLI, but the
+ * rules that decide whether a brain may RUN AT ALL — the plan admits every
  * case, a skip names a reason, an advertised capability is never skipped, and
  * the version case rejects a broken detector parser — are pure and belong in
  * `bun run test`. Removing any of them makes a latest-CLI run report a false
  * pass.
  */
 
-const CONTROL_KEYS = ['BYOK_RUNTIME_CONTRACT', 'BYOK_CONTRACT_CODEX_BIN', 'BYOK_CONTRACT_CODEX_VERSION'] as const;
+const CONTROL_KEYS = ['BYOK_BRAIN_CONTRACT', 'BYOK_CONTRACT_CODEX_BIN', 'BYOK_CONTRACT_CODEX_VERSION'] as const;
 const savedEnv = Object.fromEntries(CONTROL_KEYS.map((key) => [key, process.env[key]]));
 beforeEach(() => {
   for (const key of CONTROL_KEYS) delete process.env[key];
@@ -143,19 +143,19 @@ const skipEveryCase = (): ContractPlan => Object.fromEntries(
   Object.keys(CONTRACT_CASES).map((id) => [id, { skip: 'fixture case' }]),
 ) as unknown as ContractPlan;
 
-const isolation = (bits: Partial<RuntimeIsolationCapabilities>): RuntimeIsolationCapabilities => ({
+const isolation = (bits: Partial<BrainIsolationCapabilities>): BrainIsolationCapabilities => ({
   userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false,
   userMcpServers: false, sessionPersistence: false, ...bits,
 });
 
-const descriptor = (capabilities: Partial<RuntimeCapabilities> = {}): RuntimeAdapterDescriptor =>
-  freezeRuntimeAdapterDescriptor({
-    id: 'fixture-runtime',
+const descriptor = (capabilities: Partial<BrainCapabilities> = {}): BrainAdapterDescriptor =>
+  freezeBrainAdapterDescriptor({
+    id: 'fixture-brain',
     selectionModes: ['device-default'],
     capabilities: { steer: false, resume: false, approvalInteractive: false, ...capabilities },
   });
 
-describe('runtime contract plan admission', () => {
+describe('brain contract plan admission', () => {
   it('admits a complete plan whose every case is explicitly skipped with a reason', () => {
     expect(() => assertContractPlan(descriptor(), skipEveryCase(), {})).not.toThrow();
   });
@@ -171,8 +171,8 @@ describe('runtime contract plan admission', () => {
     expect(() => assertContractPlan(descriptor(), plan, {})).toThrow(/skip needs a reason/);
   });
 
-  it('refuses a runtime case skipped with no reason', () => {
-    expect(() => assertRuntimeCases('runtime cases', { 'x.case': ['a runtime case', { skip: '  ' }] })).toThrow(/x\.case skip needs a reason/);
+  it('refuses a brain case skipped with no reason', () => {
+    expect(() => assertBrainCases('brain cases', { 'x.case': ['a brain case', { skip: '  ' }] })).toThrow(/x\.case skip needs a reason/);
   });
 
   it.each([
@@ -217,22 +217,22 @@ describe('runtime contract plan admission', () => {
   });
 });
 
-describe('runtime contract run selection', () => {
+describe('brain contract run selection', () => {
   it('refuses to start without an explicit mode', () => {
-    expect(() => contractMode()).toThrow(/BYOK_RUNTIME_CONTRACT must be minimum or latest/);
-    process.env.BYOK_RUNTIME_CONTRACT = 'newest';
-    expect(() => contractMode()).toThrow(/BYOK_RUNTIME_CONTRACT must be minimum or latest/);
+    expect(() => contractMode()).toThrow(/BYOK_BRAIN_CONTRACT must be minimum or latest/);
+    process.env.BYOK_BRAIN_CONTRACT = 'newest';
+    expect(() => contractMode()).toThrow(/BYOK_BRAIN_CONTRACT must be minimum or latest/);
   });
 
   it('reads the mode from the environment', () => {
-    process.env.BYOK_RUNTIME_CONTRACT = 'latest';
+    process.env.BYOK_BRAIN_CONTRACT = 'latest';
     expect(contractMode()).toBe('latest');
-    process.env.BYOK_RUNTIME_CONTRACT = 'minimum';
+    process.env.BYOK_BRAIN_CONTRACT = 'minimum';
     expect(contractMode()).toBe('minimum');
   });
 
-  it('fails a selected runtime with no executable instead of skipping it', async () => {
-    process.env.BYOK_RUNTIME_CONTRACT = 'minimum';
+  it('fails a selected brain with no executable instead of skipping it', async () => {
+    process.env.BYOK_BRAIN_CONTRACT = 'minimum';
     expect(() => contractTarget('codex', '0.175.0')).toThrow(/BYOK_CONTRACT_CODEX_BIN must name the installed codex executable/);
     process.env.BYOK_CONTRACT_CODEX_BIN = 'codex';
     expect(() => contractTarget('codex', '0.175.0')).toThrow(/BYOK_CONTRACT_CODEX_BIN must name the installed codex executable/);
@@ -244,15 +244,15 @@ describe('runtime contract run selection', () => {
       const bin = path.join(dir, 'codex');
       await fs.writeFile(bin, '#!/bin/sh\n', { mode: 0o755 });
       process.env.BYOK_CONTRACT_CODEX_BIN = bin;
-      process.env.BYOK_RUNTIME_CONTRACT = 'latest';
+      process.env.BYOK_BRAIN_CONTRACT = 'latest';
       // A latest run must name the version it installed; the suite never
       // assumes the minimum token stands in for an untested latest one.
       expect(() => contractTarget('codex', '0.175.0')).toThrow(/BYOK_CONTRACT_CODEX_VERSION/);
       process.env.BYOK_CONTRACT_CODEX_VERSION = '0.180.0';
       expect(contractTarget('codex', '0.175.0')).toEqual({
-        runtime: 'codex', mode: 'latest', minimumVersion: '0.175.0', expectedVersion: '0.180.0', bin,
+        brain: 'codex', mode: 'latest', minimumVersion: '0.175.0', expectedVersion: '0.180.0', bin,
       });
-      process.env.BYOK_RUNTIME_CONTRACT = 'minimum';
+      process.env.BYOK_BRAIN_CONTRACT = 'minimum';
       delete process.env.BYOK_CONTRACT_CODEX_VERSION;
       expect(contractTarget('codex', '0.175.0').expectedVersion).toBe('0.175.0');
     } finally {
@@ -261,10 +261,10 @@ describe('runtime contract run selection', () => {
   });
 });
 
-describe('runtime contract detect.version catches a forced detector break', () => {
+describe('brain contract detect.version catches a forced detector break', () => {
   const identifies = (version: string, expected: string) => version.trim() === expected;
   const target = { expectedVersion: '0.175.0', minimumVersion: '0.175.0' };
-  const detected = (overrides: { version?: string; state?: 'allow' | 'block' } = {}): RuntimeDetectResult => ({
+  const detected = (overrides: { version?: string; state?: 'allow' | 'block' } = {}): BrainDetectResult => ({
     kind: 'available',
     version: overrides.version ?? '0.175.0',
     versionVerdict: overrides.state === 'block'
@@ -290,30 +290,30 @@ describe('runtime contract detect.version catches a forced detector break', () =
   });
 
   it('fails when a detector reports no version at all', () => {
-    expect(() => expectDetectedVersion({ kind: 'not-found' } as RuntimeDetectResult, target, identifies))
+    expect(() => expectDetectedVersion({ kind: 'not-found' } as BrainDetectResult, target, identifies))
       .toThrow(/detect\(\):/);
   });
 });
 
-describe('runtime contract wire parity and device offer mapping', () => {
+describe('brain contract wire parity and device offer mapping', () => {
   it('keeps runtime-contract constants and types in exact parity with protocol wire shapes', () => {
-    expect(RUNTIME_IDS).toEqual(WIRE_RUNTIME_IDS);
+    expect(BRAIN_IDS).toEqual(WIRE_BRAIN_IDS);
     expect(PROVIDER_MODEL_CAPABILITIES).toEqual(WIRE_PROVIDER_MODEL_CAPABILITIES);
     expect(HARNESS_TODO_TOOLS).toEqual(WIRE_HARNESS_TODO_TOOLS);
     expect(HARNESS_SERVICE_TIER_MAX_LENGTH).toBe(WIRE_HARNESS_SERVICE_TIER_MAX_LENGTH);
     expect(HARNESS_SERVICE_TIER_TOKEN.source).toBe(WIRE_HARNESS_SERVICE_TIER_TOKEN.source);
     expect(HARNESS_SERVICE_TIER_TOKEN.flags).toBe(WIRE_HARNESS_SERVICE_TIER_TOKEN.flags);
     expect(TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH).toBe(WIRE_TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH);
-    expect(RUNTIME_FAILURE_CLASSES).toEqual(WIRE_RUNTIME_FAILURE_CLASSES);
-    expect(RUNTIME_QUOTA_SCOPES).toEqual(WIRE_RUNTIME_QUOTA_SCOPES);
-    expect(RUNTIME_UNAVAILABLE_CAUSES).toEqual(WIRE_RUNTIME_UNAVAILABLE_CAUSES);
+    expect(BRAIN_FAILURE_CLASSES).toEqual(WIRE_BRAIN_FAILURE_CLASSES);
+    expect(BRAIN_QUOTA_SCOPES).toEqual(WIRE_BRAIN_QUOTA_SCOPES);
+    expect(BRAIN_UNAVAILABLE_CAUSES).toEqual(WIRE_BRAIN_UNAVAILABLE_CAUSES);
     expect(PREPARED_AGENT_MEMORY_MODES).toEqual(WIRE_PREPARED_AGENT_MEMORY_MODES);
     expect(TASK_DECLINE_CODES).toEqual(WIRE_DECLINE_CODES);
     expect(INPUT_PREPARATION_CONTRACT_VERSION).toBe(INPUT_PREPARATION_WIRE_VERSION);
 
     expectTypeOf<AgentRef>().toEqualTypeOf<WireAgentRef>();
     expectTypeOf<SkillId>().toEqualTypeOf<WireSkillId>();
-    expectTypeOf<RuntimeId>().toEqualTypeOf<WireRuntimeId>();
+    expectTypeOf<BrainId>().toEqualTypeOf<WireBrainId>();
     expectTypeOf<SelectionMode>().toEqualTypeOf<WireSelectionMode>();
     expectTypeOf<DefaultModelSelectionMode>().toEqualTypeOf<WireDefaultModelSelectionMode>();
     expectTypeOf<ProviderProfileBinding>().toEqualTypeOf<WireProviderProfileBinding>();
@@ -321,11 +321,11 @@ describe('runtime contract wire parity and device offer mapping', () => {
     expectTypeOf<ExecutionTarget>().toEqualTypeOf<WireExecutionTarget>();
     expectTypeOf<AgentEvent>().toEqualTypeOf<WireAgentEvent>();
     expectTypeOf<HarnessTodoTool>().toEqualTypeOf<WireHarnessTodoTool>();
-    expectTypeOf<Exclude<RuntimeFailureClass, 'quota'>>().toEqualTypeOf<WireRuntimeFailureClass>();
-    expectTypeOf<RuntimeQuotaScope>().toEqualTypeOf<WireRuntimeQuotaScope>();
+    expectTypeOf<Exclude<BrainFailureClass, 'quota'>>().toEqualTypeOf<WireBrainFailureClass>();
+    expectTypeOf<BrainQuotaScope>().toEqualTypeOf<WireBrainQuotaScope>();
     expectTypeOf<TaskFailure>().toExtend<WireTaskFailure>();
-    expectTypeOf<RuntimeUnavailableCause | UnrecognizedToken>().toEqualTypeOf<WireRuntimeUnavailableCause>();
-    expectTypeOf<RuntimeVersionPolicyProjection>().toEqualTypeOf<WireRuntimeVersionPolicyProjection>();
+    expectTypeOf<BrainUnavailableCause | UnrecognizedToken>().toEqualTypeOf<WireBrainUnavailableCause>();
+    expectTypeOf<BrainVersionPolicyProjection>().toEqualTypeOf<WireBrainVersionPolicyProjection>();
     expectTypeOf<PreparedAgentMemoryMode>().toEqualTypeOf<WirePreparedAgentMemoryMode>();
     expectTypeOf<TerminalProjectionSelection>().toEqualTypeOf<WireTerminalProjectionSelection>();
     expectTypeOf<TaskDeclineCode | UnrecognizedToken>().toEqualTypeOf<WireTaskDeclineCode>();
@@ -340,7 +340,7 @@ describe('runtime contract wire parity and device offer mapping', () => {
       '🔥'.repeat(800),
     ];
     for (const sample of samples) {
-      expect(boundRuntimeFailureReason(sample)).toBe(boundFailureReason(sample));
+      expect(boundBrainFailureReason(sample)).toBe(boundFailureReason(sample));
     }
   });
 
@@ -377,7 +377,7 @@ describe('runtime contract wire parity and device offer mapping', () => {
     }
   });
 
-  it('maps only runtime contract fields in runtimeTaskInput and omits wire-only offer fields', () => {
+  it('maps only brain contract fields in brainTaskInput and omits wire-only offer fields', () => {
     const offer = {
       instruction: 'check the tree',
       agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
@@ -406,7 +406,7 @@ describe('runtime contract wire parity and device offer mapping', () => {
       images: [{ blob: { blobId: 'b1', contentHash: `sha256:${'b'.repeat(64)}`, size: 4, contentType: 'image/png' }, mediaType: 'image/png' }],
     } as unknown as AcceptedOfferPayload;
 
-    const mapped = runtimeTaskInput(offer);
+    const mapped = brainTaskInput(offer);
     expect(mapped).toEqual({
       target: offer.target,
       limits: { maxDurationMs: 60_000 },
@@ -421,12 +421,12 @@ describe('runtime contract wire parity and device offer mapping', () => {
     ]);
   });
 
-  it('keeps platform/runtime split types and tool-authorization IPC wire codec identical across boundaries', () => {
+  it('keeps platform/brain split types and tool-authorization IPC wire codec identical across boundaries', () => {
     expectTypeOf<LoginShellUnavailableCode>().toEqualTypeOf<ServiceEnvironmentUnavailableCode>();
     expectTypeOf<SafeFileAccess>().toEqualTypeOf<'read' | 'write'>();
     expectTypeOf<SafeFileGuardCode>().toEqualTypeOf<FileScopeGuardCode>();
     expectTypeOf<SafeFileGuardReason>().toEqualTypeOf<FileScopeGuardReason>();
-    expectTypeOf<PlatformExecutionScratch>().toEqualTypeOf<RuntimeExecutionScratch>();
+    expectTypeOf<PlatformExecutionScratch>().toEqualTypeOf<BrainExecutionScratch>();
 
     const token = 'a'.repeat(64);
     const cfg = parseToolAuthorizationIpcConfig({

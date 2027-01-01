@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { OfferOptions } from '@byok-sdk/device';
-import type { NativeArtifactHost } from '@byok-sdk/runtime';
+import type { NativeArtifactHost } from '@byok-sdk/brain';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
@@ -23,14 +23,14 @@ const refused = (status: number, error: string): Response => Response.json({ err
 
 export type PageToolsetHandlers = Readonly<Record<PageToolRoute, PageHandler>>;
 
-/** The task whose runtime publishes a page with its own artifact tool. */
+/** The task whose brain publishes a page with its own artifact tool. */
 export interface PageTask {
   readonly taskId: string;
   readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
 }
 
 /**
- * The pages toolset's routes on the loopback listener, and the save of pages a runtime publishes itself. Bound once the
+ * The pages toolset's routes on the loopback listener, and the save of pages a brain publishes itself. Bound once the
  * Bots are open; until then routes answer 503 immediately so a waiting request cannot stall shutdown after a failed
  * start, and no page is admitted.
  */
@@ -260,7 +260,7 @@ export class PageService {
       .find(page => page.version < PAGE_LIMITS.versionsPerPage && this.#artifactUrl(page) === url);
   }
 
-  /** Saves the pages one task's runtime publishes with its own artifact tool. */
+  /** Saves the pages one task's brain publishes with its own artifact tool. */
   readonly nativeArtifacts = ({ taskId, agentRef }: PageTask): NativeArtifactHost => {
     const running = () => this.#options.callers.running(taskId, agentRef);
     return {

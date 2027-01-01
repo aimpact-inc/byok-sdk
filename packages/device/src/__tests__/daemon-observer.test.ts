@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, CONFIGURED_TOOLSETS_MAX_ITEMS, createEnvelope } from '@byok-sdk/wire';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { DaemonObserver, MAX_TRACKED_TASKS, type DaemonEvent } from '../daemon/observer';
-import { StubRuntimeAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -43,26 +43,26 @@ describe('daemon local observability (DaemonObserver)', () => {
     await server.close();
   });
 
-  it('emits runtime disposal evidence without creating a semantic task projection', () => {
+  it('emits brain disposal evidence without creating a semantic task projection', () => {
     const observer = new DaemonObserver();
     const events: DaemonEvent[] = [];
     observer.subscribe((event) => events.push(event));
-    observer.noteRuntimeDisposalFailure({
+    observer.noteBrainDisposalFailure({
       taskId: 'task-disposal',
-      runtimeId: 'claude',
+      brainId: 'claude',
       stage: 'cleanup',
       reason: 'claude task-scoped MCP configuration could not be removed',
     });
     expect(events).toEqual([expect.objectContaining({
-      kind: 'runtime-disposal-failed',
+      kind: 'brain-disposal-failed',
       taskId: 'task-disposal',
-      runtimeId: 'claude',
+      brainId: 'claude',
       stage: 'cleanup',
     })]);
     expect(observer.tasks()).toEqual([]);
   });
 
-  function buildDaemon(adapter: StubRuntimeAdapter, storeDir: string, config?: Partial<DaemonConfig>): Daemon {
+  function buildDaemon(adapter: StubBrainAdapter, storeDir: string, config?: Partial<DaemonConfig>): Daemon {
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer', serverUrl: server.url, storeDir, ...config },
       [adapter],
@@ -70,7 +70,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     return daemon;
   }
 
-  async function setupDaemon(adapter: StubRuntimeAdapter, storeDirOverride?: string): Promise<{ daemon: Daemon; storeDir: string }> {
+  async function setupDaemon(adapter: StubBrainAdapter, storeDirOverride?: string): Promise<{ daemon: Daemon; storeDir: string }> {
     const storeDir = storeDirOverride ?? (await tmpDir('byok-observer-store-'));
     const d = buildDaemon(adapter, storeDir);
     await d.pair('pairing-code');
@@ -85,7 +85,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     const unavailable = { status: 'unavailable' };
 
     async function prepare(config: Partial<DaemonConfig> = {}) {
-      const adapter = new StubRuntimeAdapter('pi', undefined, undefined, false);
+      const adapter = new StubBrainAdapter('pi', undefined, undefined, false);
       const storeDir = await tmpDir('byok-observer-mcp-');
       // Keep the marker within the index limit but outside the activity policy.
       const policy = { ...FRESH_OFFER.egressPolicy, activity: { ...FRESH_OFFER.egressPolicy.activity, maxEventBytes: 1024 } };
@@ -138,7 +138,7 @@ describe('daemon local observability (DaemonObserver)', () => {
       expect(read()).toEqual(unavailable);
       await d.whenTaskSettled(taskId);
       await d.stop();
-      const restarted = buildDaemon(new StubRuntimeAdapter(), storeDir);
+      const restarted = buildDaemon(new StubBrainAdapter(), storeDir);
       await restarted.start();
       expect(restarted.readTaskMcpObservations(taskId)).toEqual(unavailable);
     });
@@ -253,21 +253,21 @@ describe('daemon local observability (DaemonObserver)', () => {
     });
   });
 
-  it('emits the expected DaemonEvent sequence for a stub-adapter task end-to-end (offered -> ... -> completed), plus pairing/connection/runtime-detection events', async () => {
-    const adapter = new StubRuntimeAdapter();
+  it('emits the expected DaemonEvent sequence for a stub-adapter task end-to-end (offered -> ... -> completed), plus pairing/connection/brain-detection events', async () => {
+    const adapter = new StubBrainAdapter();
     const events: DaemonEvent[] = [];
     const storeDir = await tmpDir('byok-observer-store-');
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer', serverUrl: server.url, storeDir },
       [adapter],
     );
-    // Subscribe BEFORE pair()/start() so `paired`/`runtimes-detected`/`connection` are all caught too.
+    // Subscribe BEFORE pair()/start() so `paired`/`brains-detected`/`connection` are all caught too.
     daemon.subscribe((e) => events.push(e));
     await daemon.pair('pairing-code');
     await daemon.start();
 
     expect(events.some((e) => e.kind === 'paired')).toBe(true);
-    expect(events.some((e) => e.kind === 'runtimes-detected')).toBe(true);
+    expect(events.some((e) => e.kind === 'brains-detected')).toBe(true);
     expect(events.some((e) => e.kind === 'lifecycle')).toBe(true);
 
     // A resume offer without an egress policy reaches the Host event by event;
@@ -319,8 +319,8 @@ describe('daemon local observability (DaemonObserver)', () => {
 
   it('a pre-claim task.decline maps to a `failed` DaemonEvent with preClaim:true (protocol\'s Offered -> Failed convention), and tasks() reflects declined:true', async () => {
     // Exercises a non-retryable pre-claim decline: a custom harness id
-    // combined with a built-in runtime selection is refused before claim.
-    const adapter = new StubRuntimeAdapter();
+    // combined with a built-in brain selection is refused before claim.
+    const adapter = new StubBrainAdapter();
     const storeDir = await tmpDir('byok-observer-store-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
@@ -360,7 +360,7 @@ describe('daemon local observability (DaemonObserver)', () => {
   });
 
   it('tasks() reflects an in-flight then completed task', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { daemon: d } = await setupDaemon(adapter);
 
     server.send(
@@ -390,7 +390,7 @@ describe('daemon local observability (DaemonObserver)', () => {
   });
 
   it('unpair() clears the device store so a subsequent start() requires re-pair', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { daemon: d, storeDir } = await setupDaemon(adapter);
     const events: DaemonEvent[] = [];
     d.subscribe((e) => events.push(e));
@@ -415,14 +415,14 @@ describe('daemon local observability (DaemonObserver)', () => {
     const storeDir = await tmpDir('byok-observer-store-');
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer-fresh', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     await expect(daemon.unpair()).resolves.toBeUndefined();
     expect(daemon.status().paired).toBe(false);
   });
 
   it('subscribe/unsubscribe is leak-free: unsubscribe stops delivery to that listener without affecting others', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { daemon: d } = await setupDaemon(adapter);
     const eventsA: DaemonEvent[] = [];
     const eventsB: DaemonEvent[] = [];
@@ -461,7 +461,7 @@ describe('daemon local observability (DaemonObserver)', () => {
   });
 
   it('a throwing listener is caught and logged — it never breaks other listeners or the real task pipeline', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { daemon: d } = await setupDaemon(adapter);
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const goodEvents: DaemonEvent[] = [];
@@ -490,7 +490,7 @@ describe('daemon local observability (DaemonObserver)', () => {
   });
 
   it('finding #6: an async (rejecting) listener does not produce an unhandled promise rejection, and does not break delivery to other subscribers or the real task pipeline', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { daemon: d } = await setupDaemon(adapter);
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const goodEvents: DaemonEvent[] = [];
@@ -568,8 +568,8 @@ describe('daemon local observability (DaemonObserver)', () => {
       consoleWarnSpy.mockRestore();
     });
 
-    describe('claimed runtime reporting', () => {
-      it('records the actual task.claim runtime separately from the requested offer runtime', () => {
+    describe('claimed brain reporting', () => {
+      it('records the actual task.claim brain separately from the requested offer brain', () => {
         const observer = new DaemonObserver();
         const events: DaemonEvent[] = [];
         observer.subscribe((e) => events.push(e));
@@ -578,22 +578,22 @@ describe('daemon local observability (DaemonObserver)', () => {
           createEnvelope(
             'task.offer',
             { agentRef: freshTestAgentRef(),  instruction: 'run it', ...FRESH_OFFER, target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } },
-            { taskId: 'task-runtime-1', seq: 1 },
+            { taskId: 'task-brain-1', seq: 1 },
           ),
         );
         observer.handleOutboundEnvelope(
-          createEnvelope('task.claim', { deviceId: 'device-1', executor: { id: 'pi' } }, { taskId: 'task-runtime-1' }),
+          createEnvelope('task.claim', { deviceId: 'device-1', executor: { id: 'pi' } }, { taskId: 'task-brain-1' }),
         );
 
         expect(events).toEqual([
-          { kind: 'offered', ts: expect.any(String), taskId: 'task-runtime-1', runtime: 'claude' },
-          { kind: 'claimed', ts: expect.any(String), taskId: 'task-runtime-1', claimedRuntime: 'pi' },
+          { kind: 'offered', ts: expect.any(String), taskId: 'task-brain-1', brain: 'claude' },
+          { kind: 'claimed', ts: expect.any(String), taskId: 'task-brain-1', claimedBrain: 'pi' },
         ]);
         expect(observer.tasks()[0]).toMatchObject({
-          taskId: 'task-runtime-1',
+          taskId: 'task-brain-1',
           state: 'Claimed',
-          runtime: 'claude',
-          claimedRuntime: 'pi',
+          brain: 'claude',
+          claimedBrain: 'pi',
         });
       });
 
@@ -603,11 +603,11 @@ describe('daemon local observability (DaemonObserver)', () => {
         observer.subscribe((e) => events.push(e));
 
         observer.handleOutboundEnvelope(
-          createEnvelope('task.claim', { deviceId: 'device-1', executor: { id: 'acme-harness' } }, { taskId: 'task-runtime-legacy' }),
+          createEnvelope('task.claim', { deviceId: 'device-1', executor: { id: 'acme-harness' } }, { taskId: 'task-brain-legacy' }),
         );
 
-        expect(events[0]).toEqual({ kind: 'claimed', ts: expect.any(String), taskId: 'task-runtime-legacy', claimedRuntime: 'acme-harness' });
-        expect(observer.tasks()[0]?.claimedRuntime).toBe('acme-harness');
+        expect(events[0]).toEqual({ kind: 'claimed', ts: expect.any(String), taskId: 'task-brain-legacy', claimedBrain: 'acme-harness' });
+        expect(observer.tasks()[0]?.claimedBrain).toBe('acme-harness');
       });
     });
 
@@ -668,7 +668,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     }
 
     it('approve() resolves approval(true) on the active session and reports the local decision to the server', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const { daemon: d } = await setupDaemon(adapter);
 
       server.send(
@@ -694,7 +694,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     });
 
     it('approve() with a stale approvalId resolves and reports nothing', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const { daemon: d } = await setupDaemon(adapter);
 
       server.send(
@@ -721,7 +721,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     });
 
     it('approve() reports the local decision before the next queued approval is requested', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const { daemon: d } = await setupDaemon(adapter);
 
       server.send(
@@ -757,7 +757,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     });
 
     it('reject() resolves approval(false, reason) and reports task.fail', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const { daemon: d } = await setupDaemon(adapter);
 
       server.send(
@@ -782,7 +782,7 @@ describe('daemon local observability (DaemonObserver)', () => {
     });
 
     it('approve() on an unknown/inactive taskId is a safe no-op', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const { daemon: d } = await setupDaemon(adapter);
       await expect(d.approve('no-such-task', { approvalId: 'no-such-approval' })).resolves.toBeUndefined();
     });
@@ -791,7 +791,7 @@ describe('daemon local observability (DaemonObserver)', () => {
       const storeDir = await tmpDir('byok-observer-store-');
       daemon = createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-observer-not-started', serverUrl: server.url, storeDir },
-        [new StubRuntimeAdapter()],
+        [new StubBrainAdapter()],
       );
       await expect(daemon.approve('task-x', { approvalId: 'approval-x' })).rejects.toThrow(/not started/i);
       await expect(daemon.reject('task-x', { approvalId: 'approval-x' })).rejects.toThrow(/not started/i);

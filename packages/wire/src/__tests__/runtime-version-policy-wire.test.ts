@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as previousRelease from 'byok-protocol-previous';
-import { RUNTIME_UNAVAILABLE_CAUSES } from '../protocol-values';
+import { BRAIN_UNAVAILABLE_CAUSES } from '../protocol-values';
 import { PresencePublishRequestSchema } from '../http-api';
 import { HarnessIdSchema } from '../messages-common';
-import { RuntimeVersionPolicyProjectionSchema } from '../messages-conn';
+import { BrainVersionPolicyProjectionSchema } from '../messages-conn';
 import { VERSION } from '../version';
-import { ConnHelloPayloadSchema, RuntimeUnavailableEntrySchema } from '../messages-conn';
+import { ConnHelloPayloadSchema, BrainUnavailableEntrySchema } from '../messages-conn';
 
 const helloBase = {
   protocolVersions: [VERSION], capabilities: [], deviceId: 'device-1', productId: 'product-1', harnesses: [],
@@ -27,42 +27,42 @@ describe('executor discovery on conn.hello and presence', () => {
   });
 
   it('keeps a block verdict with minimumVersion as diagnostic evidence', () => {
-    expect(RuntimeVersionPolicyProjectionSchema.parse({ state: 'block', minimumVersion: '1.2.3' })).toEqual({ state: 'block', minimumVersion: '1.2.3' });
+    expect(BrainVersionPolicyProjectionSchema.parse({ state: 'block', minimumVersion: '1.2.3' })).toEqual({ state: 'block', minimumVersion: '1.2.3' });
   });
 
   it('retains an unrecognized unavailable cause', () => {
-    const runtimeUnavailable = [{ id: 'grok', cause: 'invented_cause', retryable: false }];
-    expect(ConnHelloPayloadSchema.parse({ ...helloBase, runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
-    expect(PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
+    const brainUnavailable = [{ id: 'grok', cause: 'invented_cause', retryable: false }];
+    expect(ConnHelloPayloadSchema.parse({ ...helloBase, brainUnavailable }).brainUnavailable).toEqual(brainUnavailable);
+    expect(PresencePublishRequestSchema.parse({ level: 'online', brainUnavailable }).brainUnavailable).toEqual(brainUnavailable);
   });
 
   it('recognizes needs_user_consent and older presence schemas accept it verbatim', () => {
-    expect(RUNTIME_UNAVAILABLE_CAUSES).toContain('needs_user_consent');
-    const runtimeUnavailable = [
+    expect(BRAIN_UNAVAILABLE_CAUSES).toContain('needs_user_consent');
+    const brainUnavailable = [
       { id: 'agy', cause: 'needs_user_consent', retryable: false },
       { id: 'grok', cause: 'needs_user_consent', retryable: false },
       { id: 'opencode', cause: 'needs_user_consent', retryable: false },
     ];
-    expect(ConnHelloPayloadSchema.parse({ ...helloBase, runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
-    expect(PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
+    expect(ConnHelloPayloadSchema.parse({ ...helloBase, brainUnavailable }).brainUnavailable).toEqual(brainUnavailable);
+    expect(PresencePublishRequestSchema.parse({ level: 'online', brainUnavailable }).brainUnavailable).toEqual(brainUnavailable);
     expect(previousRelease.RUNTIME_UNAVAILABLE_CAUSES).not.toContain('needs_user_consent');
-    expect(previousRelease.PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
+    expect(previousRelease.PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable: brainUnavailable }).runtimeUnavailable).toEqual(brainUnavailable);
   });
 
   it('accepts 64 unavailable entries in hello and presence', () => {
-    const runtimeUnavailable = unavailable.slice(0, 64);
-    expect(ConnHelloPayloadSchema.parse({ ...helloBase, runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
-    expect(PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
+    const brainUnavailable = unavailable.slice(0, 64);
+    expect(ConnHelloPayloadSchema.parse({ ...helloBase, brainUnavailable }).brainUnavailable).toEqual(brainUnavailable);
+    expect(PresencePublishRequestSchema.parse({ level: 'online', brainUnavailable }).brainUnavailable).toEqual(brainUnavailable);
   });
 
   it('rejects duplicate unavailable identities', () => {
-    const runtimeUnavailable = [unavailable[0], unavailable[0]];
-    expect(() => ConnHelloPayloadSchema.parse({ ...helloBase, runtimeUnavailable })).toThrow(/duplicate runtime-unavailable/);
+    const brainUnavailable = [unavailable[0], unavailable[0]];
+    expect(() => ConnHelloPayloadSchema.parse({ ...helloBase, brainUnavailable })).toThrow(/duplicate brain-unavailable/);
   });
 
   it('rejects 65 unavailable entries in hello and presence', () => {
-    expect(ConnHelloPayloadSchema.safeParse({ ...helloBase, runtimeUnavailable: unavailable }).success).toBe(false);
-    expect(PresencePublishRequestSchema.safeParse({ level: 'online', runtimeUnavailable: unavailable }).success).toBe(false);
+    expect(ConnHelloPayloadSchema.safeParse({ ...helloBase, brainUnavailable: unavailable }).success).toBe(false);
+    expect(PresencePublishRequestSchema.safeParse({ level: 'online', brainUnavailable: unavailable }).success).toBe(false);
   });
 
   it.each([
@@ -77,7 +77,7 @@ describe('executor discovery on conn.hello and presence', () => {
   });
 
   it('rejects a missing retry hint', () => {
-    expect(() => RuntimeUnavailableEntrySchema.parse({ id: 'pi', cause: 'not_installed' })).toThrow(/retryable/);
+    expect(() => BrainUnavailableEntrySchema.parse({ id: 'pi', cause: 'not_installed' })).toThrow(/retryable/);
   });
 
   it('strips unknown presence fields while keeping absence of observations', () => {

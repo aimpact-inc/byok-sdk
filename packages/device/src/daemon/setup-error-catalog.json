@@ -21,7 +21,7 @@
   },
   "invalid_version_policy": {
     "retryable": false,
-    "nextStep": "Fix the reported runtime version policy field: set a valid semver minimumVersion, use exact/prefix specs in block, end a prefix with \".\", remove duplicates, and configure block only from the Host.",
+    "nextStep": "Fix the reported brain version policy field: set a valid semver minimumVersion, use exact/prefix specs in block, end a prefix with \".\", remove duplicates, and configure block only from the Host.",
     "anchor": "#configuration"
   },
   "daemon_config_invalid": {

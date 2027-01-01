@@ -1,5 +1,5 @@
 // This example as a product that installed the packages from npm: `server.ts` on Node with a SQLite file, and one device
-// with a stub runtime. scripts/release/packed-examples.mjs installs the packed packages in a clean directory and runs this
+// with a stub brain. scripts/release/packed-examples.mjs installs the packed packages in a clean directory and runs this
 // file there. The name keeps it out of the ordinary suite, which runs on the workspace.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -39,7 +39,7 @@ interface Task { taskId: string; deviceId: string; state: string; createdAt: str
 const read = (taskId: string) => api<Task>(`/api/tasks/${taskId}`);
 const instructionByTask = new Map<string, string>();
 const submit = async (instruction: string) => {
-  const { taskId } = await api<{ taskId: string }>('/api/tasks', { deviceId, instruction, runtime: 'pi' });
+  const { taskId } = await api<{ taskId: string }>('/api/tasks', { deviceId, instruction, brain: 'pi' });
   instructionByTask.set(taskId, instruction);
   return taskId;
 };
@@ -84,7 +84,7 @@ beforeAll(async () => {
   device = await openDevice({
     rootPath: storeDir,
     settings: { productId: 'byok-example-basic', deviceName: 'packed-example', serverUrl: endpoint.base },
-    runtimes: [{ runtime: adapter }],
+    brains: [{ brain: adapter }],
     providerSecrets: new InMemoryKeyStore(),
     engine: {
       localAgentRelease: { version: '0.0.0-example-stub' }, productName: 'BYOK Example', deviceName: 'packed-example',

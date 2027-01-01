@@ -11,8 +11,8 @@ import {
   MODEL_PROVIDER_KINDS,
   PROVIDER_PROFILE_REF_PATTERN,
   parseModelProviderProfile,
-} from '@byok-sdk/runtime';
-import { normalizeProviderUrl } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
+import { normalizeProviderUrl } from '@byok-sdk/brain';
 
 const CREDENTIAL_ENV_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
 

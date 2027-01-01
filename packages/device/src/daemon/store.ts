@@ -11,7 +11,7 @@ import path from 'node:path';
 import { isTenantId } from '@byok-sdk/kernel';
 import { DEVICE_PROOF_KEY } from '@byok-sdk/wire/constants';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
-import { pickPlainDataProperties } from '@byok-sdk/runtime/internal';
+import { pickPlainDataProperties } from '@byok-sdk/brain/internal';
 import { sameContent, sameFile } from '@byok-sdk/platform/internal';
 import { type EnsureSecureDirOptions } from '@byok-sdk/platform';
 import { ensureSecureStoreRoot } from '@byok-sdk/platform/internal';

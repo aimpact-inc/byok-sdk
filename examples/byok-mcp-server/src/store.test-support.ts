@@ -7,7 +7,7 @@ import { attemptId, digest, executor, installationId, runId, tenantId } from '@b
 import type { RunStore } from '@byok-sdk/store';
 import { composeFacadeStores } from '@byok-sdk/store/sqlite';
 import type { AgentRef, HostOfferPlainPayload } from '@byok-sdk/wire';
-import { runtimeTarget } from './model';
+import { brainTarget } from './model';
 
 export const TENANT = tenantId('product:mcp-test');
 /** The Agent that `tasks.dispatch` test keys run their tasks as. */
@@ -23,7 +23,7 @@ export const policy: HostOfferPlainPayload['egressPolicy'] = {
 /** Plain work for a device. */
 export const workFor = (deviceId: string) => (taskId: string): Work => ({
   run: runId(taskId), installation: installationId(deviceId), home: { access: 'writer' }, wait: 60_000n, retry: { delays: [], failures: false },
-  offer: { target: runtimeTarget('pi'), session: { mode: 'fresh' }, instruction: 'test instruction', agentRef: AGENT, egressPolicy: policy, terminalProjection: { mode: 'none' } },
+  offer: { target: brainTarget('pi'), session: { mode: 'fresh' }, instruction: 'test instruction', agentRef: AGENT, egressPolicy: policy, terminalProjection: { mode: 'none' } },
 });
 
 /** A new directory for the file of a Host. */

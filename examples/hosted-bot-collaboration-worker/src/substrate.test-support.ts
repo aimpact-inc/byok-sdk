@@ -21,7 +21,7 @@ export const POSTGRES_URL = process.env.BYOK_TEST_POSTGRES_URL || undefined;
 export const S3_ENDPOINT = process.env.BYOK_TEST_S3_ENDPOINT || undefined;
 
 export const OWNER = personId('owner');
-/** The runtime of the stub device. */
+/** The brain of the stub device. */
 export const HARNESS = 'pi';
 export const configOf = (...bots: readonly ScopeBot[]): ScopeConfig => ({ model: { id: 'default', harness: HARNESS }, limits: DEFAULT_LIMITS, bots });
 export const botOf = (id: string, device: string | null = null): ScopeBot => ({ id, name: `Bot ${id}`, instructions: 'Be short.', device });

@@ -239,7 +239,7 @@ describe('what the owner is told', () => {
     await talk.hears('in2');
     const [main] = (await stage.offers()).filter(({ isCoordinator }) => isCoordinator);
     if (!main) throw new Error('The main thread does not run');
-    await stage.fails(main, 'it broke', { class: 'runtime_exited' });
+    await stage.fails(main, 'it broke', { class: 'brain_exited' });
     await talk.run();
     expect(platform.texts.slice(2)).toEqual(['Main: failed']);
   });

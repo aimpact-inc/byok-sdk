@@ -11,7 +11,7 @@ export interface PresenceRouteDeps extends DeviceRouteDeps {
 
 const PresenceBodySchema = PresencePublishRequestSchema;
 
-/** Everything in a presence body besides `detail` (runtimes, toolsets, versions). */
+/** Everything in a presence body besides `detail` (brains, toolsets, versions). */
 export const PRESENCE_FIXED_FIELDS_MAX_BYTES = 64 * 1024;
 
 export function presencePublishHandler(deps: PresenceRouteDeps) {
@@ -42,7 +42,7 @@ export function presencePublishHandler(deps: PresenceRouteDeps) {
             ? {}
             : { protocolVersions: parsed.data.protocolVersions }),
           ...(parsed.data.harnesses === undefined ? {} : { harnesses: parsed.data.harnesses }),
-          ...(parsed.data.runtimeUnavailable === undefined ? {} : { runtimeUnavailable: parsed.data.runtimeUnavailable }),
+          ...(parsed.data.brainUnavailable === undefined ? {} : { brainUnavailable: parsed.data.brainUnavailable }),
           ttlMs: deps.ttlMs,
           minimumIntervalMs: deps.minimumIntervalMs,
         }),

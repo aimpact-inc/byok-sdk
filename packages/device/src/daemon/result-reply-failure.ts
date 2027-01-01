@@ -6,7 +6,7 @@ export function isResultReplyFailure(value: string): value is ResultReplyFailure
 /** Stable across restart; do not persist filesystem/backend exception text. */
 export function resultReplyFailureReason(kind: ResultReplyFailure, contract: string): string {
   return kind === 'required-reply-result-missing'
-    ? `result_not_submitted: the offer requires result contract ${contract}, but the runtime ended its turn without a staged submit_result outcome`
+    ? `result_not_submitted: the offer requires result contract ${contract}, but the brain ended its turn without a staged submit_result outcome`
     : `result_unreadable: the staged result for contract ${contract} could not be read or validated`;
 }
 

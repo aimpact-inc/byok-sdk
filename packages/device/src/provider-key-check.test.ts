@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkProviderKey } from './provider-key-check';
 import { OpenAiCompatibleChatClient } from './openai-client';
 import type { ProviderFetch } from './http';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import type { ModelProviderProfileInput } from '../../runtime/src/provider-profile.js';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
+import type { ModelProviderProfileInput } from '../../brain/src/provider-profile.js';
 import packageManifest from '../package.json' with { type: 'json' };
 
 const profile = (overrides: Partial<ModelProviderProfileInput> = {}) => parseModelProviderProfile({

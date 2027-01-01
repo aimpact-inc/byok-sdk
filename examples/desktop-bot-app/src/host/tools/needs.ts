@@ -11,7 +11,7 @@ export interface PythonPackage {
 /**
  * What a catalog skill runs on this computer, beyond the files it carries (#2896, owner review on #2901): the programs
  * its own steps call on `PATH`, and the Python packages its scripts import. The Host checks these against the
- * runtime's environment before adding the skill.
+ * brain's environment before adding the skill.
  */
 export interface CatalogNeeds {
   readonly programs?: readonly CatalogProgram[];

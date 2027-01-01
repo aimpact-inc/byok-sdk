@@ -18,7 +18,7 @@ import { AuthManager } from '../daemon/auth-manager';
 import { SqliteLocalTaskJournal, openJournalWithFaultsForTests } from '../daemon/journal/sqlite-journal';
 import { journalHash, type LocalTerminalRecord } from '../daemon/journal/journal';
 import { CursorStore } from '../daemon/cursor-store';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { now, submitAgentRun, terminalBytes, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud } from './fixtures/real-cloud';
@@ -65,7 +65,7 @@ describe('terminal durability and actual harness boundaries', () => {
   it('R1: retries the original decline after SQLite rollback even when admission becomes available', async () => {
     const server = await TestServer.start({ retainUnackedLongPoll: true }); cleanup.push(() => server.close());
     const cfg = await config(server.url);
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     let available = false;
     vi.spyOn(adapter, 'detect').mockImplementation(async () => available
       ? { kind: 'available', version: '0.0.0' } : { kind: 'not-found' });
@@ -109,7 +109,7 @@ describe('terminal durability and actual harness boundaries', () => {
   it('R1: sends a terminal whose commit failed during stop after the next start in the same process', async () => {
     const server = await TestServer.start(); cleanup.push(() => server.close());
     const cfg = await config(server.url);
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     let fail = false;
     const journal = openJournalWithFaultsForTests({ storeDir: cfg.storeDir! }, { faults: { onStep(step) {
       if (step === 'terminal:before-commit' && fail) throw new Error('injected EIO before commit');
@@ -146,7 +146,7 @@ describe('terminal durability and actual harness boundaries', () => {
       it(`R2: SQLite recovery custom explicit=${explicit} cloudClaimed=${claimed}`, async () => {
         const cloud = await startRealCloud({ productId: 'terminal-boundaries' }); cleanup.push(() => cloud.close());
         const cfg = await config(cloud.url);
-        const adapter = new StubRuntimeAdapter('acme-harness');
+        const adapter = new StubBrainAdapter('acme-harness');
         const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter]); cleanup.push(() => daemon.stop());
         const pairing = await cloud.createPairingCode();
         await daemon.pair(pairing.code);
@@ -168,7 +168,7 @@ describe('terminal durability and actual harness boundaries', () => {
         await journal.appendEnvelope({ identity: { tenantId: device.tenantId, productId: cfg.productId, deviceId: device.deviceId },
           taskId, envelopeId: offer.envelope.id, seq: offer.seq, bytes, bytesHash: journalHash(bytes),
           opensTask: true, receivedAt: new Date().toISOString() });
-        await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'acme-harness', decidedAt: new Date().toISOString() });
+        await journal.recordAdmission({ taskId, admitted: true, claimedBrain: 'acme-harness', decidedAt: new Date().toISOString() });
         if (claimed) await post(cloud.url, accessToken, createEnvelope('task.claim', { deviceId: device.deviceId, executor: { id: 'acme-harness' }, agentRef }, { taskId }));
         await journal.close(); // Persisted crash image; no graceful task finalization.
         await daemon.start();
@@ -187,7 +187,7 @@ describe('terminal durability and actual harness boundaries', () => {
   it('R3: oversized custom terminal accepted by the Host', async () => {
     const cloud = await startRealCloud({ productId: 'terminal-boundaries' }); cleanup.push(() => cloud.close());
     const cfg = await config(cloud.url);
-    const adapter = new StubRuntimeAdapter('acme-harness');
+    const adapter = new StubBrainAdapter('acme-harness');
     const daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter]); cleanup.push(() => daemon.stop());
     const device = await daemon.pair((await cloud.createPairingCode()).code); await daemon.start();
     await vi.waitFor(async () => expect((await cloud.app.listDevices(cloud.tenant))[0]?.harnesses?.[0]?.id).toBe('acme-harness'));
@@ -205,7 +205,7 @@ it('R1/R6: committed decline settles its failed receipt after cancellation filte
   const cloud = await startRealCloud({ productId: 'terminal-boundaries', eventsPageLimit: 2, longPollHoldMs: 20, rereadMs: 5 });
   cleanup.push(() => cloud.close());
   const cfg = await config(cloud.url);
-  const adapter = new StubRuntimeAdapter();
+  const adapter = new StubBrainAdapter();
   let available = false, fail = true;
   vi.spyOn(adapter, 'detect').mockImplementation(async () => available ? { kind: 'available', version: '0.0.0' } : { kind: 'not-found' });
   const journal = openJournalWithFaultsForTests({ storeDir: cfg.storeDir! }, { faults: { onStep(step) {

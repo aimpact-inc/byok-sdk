@@ -599,7 +599,7 @@ test('keys generated defaults and split modules retain their consumers and Windo
   const defaults = selectImpact(['examples/desktop-bot-app/src/keys/pi-runtime-defaults.generated.ts']);
   assert.ok(defaults.dirs.includes('packages/device') && defaults.dirs.includes('packages/device'));
   // The modules split from provider-profile.ts and secret-store.ts keep their Windows custody family.
-  for (const path of ['packages/runtime/src/provider-profile-binding.ts', 'packages/platform/src/secret-value.ts']) {
+  for (const path of ['packages/brain/src/provider-profile-binding.ts', 'packages/platform/src/secret-value.ts']) {
     assert.ok(selectImpact([path]).families.includes('adapter-lifecycle-smoke'), path);
   }
 });
@@ -797,7 +797,7 @@ test('new graph-registered private workspaces and matching lock rows are admitte
   const manifest = { name: '@byok-sdk/example-basic', version: '0.0.1', private: true, type: 'module',
     scripts: { dev: 'tsx server.ts', typecheck: 'tsc --noEmit', test: 'vitest run' },
     dependencies: { '@byok-sdk/cli': 'workspace:*', '@byok-sdk/store': 'workspace:*', '@byok-sdk/device': 'workspace:*', '@byok-sdk/wire': 'workspace:*', '@byok-sdk/host': 'workspace:*', '@byok-sdk/kernel': 'workspace:*',
-      '@byok-sdk/platform': 'workspace:*', '@byok-sdk/runtime': 'workspace:*', '@byok-sdk/worker': 'workspace:*' } };
+      '@byok-sdk/platform': 'workspace:*', '@byok-sdk/brain': 'workspace:*', '@byok-sdk/worker': 'workspace:*' } };
   f.write(`${dir}/package.json`, manifest);
   f.lock.workspaces[dir] = { name: manifest.name, version: manifest.version, dependencies: manifest.dependencies };
   f.lock.packages[manifest.name] = [`${manifest.name}@workspace:${dir}`];

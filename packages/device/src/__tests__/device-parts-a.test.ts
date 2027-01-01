@@ -525,7 +525,7 @@ describe('Profiles', () => {
     await profiles.bindSession({
       attemptId: 'att-1',
       agentRef: { agentId: 'bot-1', profileRevision: '2' },
-      runtimeId: 'pi',
+      brainId: 'pi',
       withoutAsking: false,
       newSessionRef: 'sess-a',
     });
@@ -536,7 +536,7 @@ describe('Profiles', () => {
     await expect(profiles.bindSession({
       attemptId: 'att-2',
       agentRef: { agentId: 'bot-1', profileRevision: '2' },
-      runtimeId: 'pi',
+      brainId: 'pi',
       withoutAsking: true,
       resumeSessionRef: 'sess-a',
     })).rejects.toMatchObject({ code: 'record' });

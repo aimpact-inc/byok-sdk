@@ -11,7 +11,7 @@ import {
 import {
   PersonalHostPairingError,
   type PersonalHostPaths,
-  createDaemonRuntimeAccess,
+  createDaemonBrainAccess,
   filePortStore,
   openPersonalHostDevice,
   personalHostPaths,
@@ -20,7 +20,7 @@ import type { InstallationId } from '@byok-sdk/kernel';
 import { type OpenedDevice, createHomeProfileConsumer } from '@byok-sdk/device';
 import { type Action, type Connector, Registry } from '@byok-sdk/host/extensions';
 import type { EmbeddedHost } from '@byok-sdk/host/node';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import { withDesktopCoordinator } from './runtime-view.ts';
 
 export { filePortStore, personalHostPaths, PersonalHostPairingError, type PersonalHostPaths };
@@ -28,13 +28,13 @@ export { filePortStore, personalHostPaths, PersonalHostPairingError, type Person
 type DeviceOptions = Parameters<typeof openPersonalHostDevice>[0];
 type HostOptions = DeviceOptions['host'];
 
-/** What the daemon and its adapters know about the runtimes, accounts and quotas of this device. */
-export type DaemonRuntimeAccess = ReturnType<typeof createDaemonRuntimeAccess>;
+/** What the daemon and its adapters know about the brains, accounts and quotas of this device. */
+export type DaemonBrainAccess = ReturnType<typeof createDaemonBrainAccess>;
 
 /** The device of a Personal Host, for the product that places turns on it. */
 export interface PairedDevice {
   readonly deviceId: string;
-  readonly runtime: DaemonRuntimeAccess;
+  readonly brain: DaemonBrainAccess;
   /** Rows that the product keeps in the file of the Host can be the `basis` of its answers. */
   readonly host: EmbeddedHost;
 }
@@ -81,7 +81,7 @@ export interface PersonalHost {
   readonly dreaming: Dreaming;
   readonly views: Views;
   /**
-   * Starts no action any more, waits for `onEnded`, and closes the daemon (with the runtime sessions it owns), the
+   * Starts no action any more, waits for `onEnded`, and closes the daemon (with the brain sessions it owns), the
    * listener and the Host. The product closes its own stores after it. Idempotent.
    *
    * `onEnded` can call it too. There it only begins the close and returns at once, because the Host waits for `onEnded`.
@@ -90,22 +90,22 @@ export interface PersonalHost {
   close(): Promise<void>;
 }
 
-/** Runtime access from the daemon and the adapters it runs. See {@link createDaemonRuntimeAccess}. */
-export function daemonRuntimeAccess(
-  daemon: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>,
-  adapters: readonly Runtime[],
+/** Brain access from the daemon and the adapters it runs. See {@link createDaemonBrainAccess}. */
+export function daemonBrainAccess(
+  daemon: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'brains'>,
+  adapters: readonly Brain[],
   shutdownSignal?: AbortSignal,
-): DaemonRuntimeAccess {
-  const access = createDaemonRuntimeAccess(daemon, adapters, shutdownSignal);
+): DaemonBrainAccess {
+  const access = createDaemonBrainAccess(daemon, adapters, shutdownSignal);
   const byId = new Map(adapters.map(adapter => [adapter.descriptor().id, adapter] as const));
   return {
     ...access,
-    describe(deviceId: string, runtimeId: string) {
-      const descriptor = access.describe(deviceId, runtimeId);
+    describe(deviceId: string, brainId: string) {
+      const descriptor = access.describe(deviceId, brainId);
       if (descriptor === undefined) return undefined;
-      const runtime = byId.get(runtimeId) as (Runtime & { readonly driverDescriptor?: { readonly coordinator?: 'tools-off' | 'prompt-only' } }) | undefined;
-      if (runtime?.driverDescriptor !== undefined) {
-        return withDesktopCoordinator(descriptor, runtime.driverDescriptor.coordinator);
+      const brain = byId.get(brainId) as (Brain & { readonly driverDescriptor?: { readonly coordinator?: 'tools-off' | 'prompt-only' } }) | undefined;
+      if (brain?.driverDescriptor !== undefined) {
+        return withDesktopCoordinator(descriptor, brain.driverDescriptor.coordinator);
       }
       return descriptor;
     },
@@ -144,8 +144,8 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
       // The answer of a turn is in the result of its run. A message beside it only lets a reader follow the text.
       agentMessage: { consume: async () => ({ outcome: 'accepted' }) },
     },
-  }, async ({ host, installation, runtime, shutdownSignal, registerCloseBeforeDevice }) => {
-    paired = { host, deviceId: installation, runtime };
+  }, async ({ host, installation, brain, shutdownSignal, registerCloseBeforeDevice }) => {
+    paired = { host, deviceId: installation, brain };
     const turns = new Turns({ runs: host.runs, clock: { now: () => new Date() }, keepMs, signal: shutdownSignal });
     const views = new Views(host.runs.store);
     if (onEnded) {

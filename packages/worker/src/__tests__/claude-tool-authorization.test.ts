@@ -9,9 +9,9 @@ import { ClaudeNativeArtifacts } from '../adapters/claude/native-artifacts';
 import { ClaudeToolAuthorizationBridge } from '../adapters/claude/tool-authorization';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { type ToolAuthorizationGate } from '@byok-sdk/runtime';
-import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
-import { AGENT_MEMORY_RECALL_TOOL_NAME } from '@byok-sdk/runtime';
+import { type ToolAuthorizationGate } from '@byok-sdk/brain';
+import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/brain/internal';
+import { AGENT_MEMORY_RECALL_TOOL_NAME } from '@byok-sdk/brain';
 import {
   AGENT_MEMORY_MCP_SERVER_NAME,
   AGENT_MESSAGE_MCP_SERVER_NAME,
@@ -19,9 +19,9 @@ import {
   AGENT_RESULT_MCP_SERVER_NAME,
   AGENT_RESULT_TOOL_NAME,
   SDK_RESERVED_MCP_TOOL_NAMES,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { McpStdioServerConfig, MessageDraftDelta, RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { McpStdioServerConfig, MessageDraftDelta, BrainTaskInput } from '@byok-sdk/brain';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
 import type { DriverSession } from '../adapters/runtime-session.js';
@@ -93,7 +93,7 @@ describe('Claude native artifacts (#3384)', () => {
       }) as never,
     });
     const selection = options.mode === 'device-default' ? { mode: 'device-default' as const } : { mode: 'subscription' as const, modelId: 'opus' };
-    const target: RuntimeTaskInput['target'] = { lane: 'harness', harnessId: 'claude', selection };
+    const target: BrainTaskInput['target'] = { lane: 'harness', harnessId: 'claude', selection };
     const session = await startPreparedOperation(adapter, { target, instruction: 'publish' }, {
       workspaceDir: workspace, agentHome: workspace, nativeArtifacts: host,
       ...(options.toolAuthorization === undefined ? {} : { toolAuthorization: options.toolAuthorization }),
@@ -165,7 +165,7 @@ describe('Claude native artifacts (#3384)', () => {
 });
 
 describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)', () => {
-  it('applies MCP Always Ask before event iteration using one trusted runtime observation', async () => {
+  it('applies MCP Always Ask before event iteration using one trusted brain observation', async () => {
     const workspace = await tempRoot();
     const receipt = path.join(workspace, 'status-receipt');
     const requestAuthorization = vi.fn(async (_summary: string) => ({ approved: false }));
@@ -186,7 +186,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
     await expect(fs.access(path.join(workspace, 'tool-1.txt'))).rejects.toThrow();
   });
 
-  it.each(['malformed', 'wrong-command', 'collision', 'timeout'])('denies an MCP call when its runtime identity is %s', async scenario => {
+  it.each(['malformed', 'wrong-command', 'collision', 'timeout'])('denies an MCP call when its brain identity is %s', async scenario => {
     const workspace = await tempRoot();
     const requestAuthorization = vi.fn(async () => ({ approved: true }));
     const gate = createAutoToolAuthorizationGate({ workspace, timeoutMs: 300,
@@ -255,7 +255,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
     await expect(fs.access(path.join(workspace, 'tool-1.txt'))).rejects.toThrow();
   });
 
-  // `approveTools` is a grant only a declaring runtime (Codex) receives; Claude asks as before.
+  // `approveTools` is a grant only a declaring brain (Codex) receives; Claude asks as before.
   it('still asks for an approveTools-listed tool under the server rule', async () => {
     const { workspace, verdicts, requestAuthorization } = await runWithHostAsk('mcp__acme__find_leads', false, { acme: ['find_leads'] });
     expect(verdicts).toEqual(['tool_authorization_denied']);
@@ -343,7 +343,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
     expect(await fs.readFile(path.join(workspace, 'tool-1.txt'), 'utf8')).toBe('actual fixture write');
   });
 
-  it.each(['missing', 'false'])('refuses to start when the runtime does not confirm the hook (%s)', async mode => {
+  it.each(['missing', 'false'])('refuses to start when the brain does not confirm the hook (%s)', async mode => {
     const workspace = await tempRoot();
     const { gate } = recordingGate(true, workspace);
     await expect(start(workspace, gate, { ...process.env, FAKE_HOOK_REGISTRATION: mode }))
@@ -400,7 +400,7 @@ describe('Claude PreToolUse delivery deadline', () => {
   });
 });
 
-describe('Claude runtime requests on the OAR stream-json session', () => {
+describe('Claude brain requests on the OAR stream-json session', () => {
   const deny: ToolAuthorizationGate = { timeoutMs: 1_000, authorize: async () => ({ decision: 'deny', code: 'tool_authorization_denied', reason: 'refused' }) };
 
   async function open() {

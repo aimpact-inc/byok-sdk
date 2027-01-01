@@ -6,7 +6,7 @@
  * stdio process the daemon spawns for one task, whose entire job is to take the
  * context file path it was started with, ask the running daemon for one
  * short-lived task assertion, and present it to the product's cloud.
- * It never runs a daemon, never drives a coding-agent runtime, and never
+ * It never runs a daemon, never drives a coding-agent brain, and never
  * touches the transport.
  *
  * Importing `requestTaskAssertion` from the package root gave it all three
@@ -14,8 +14,8 @@
  * `@earendil-works/pi-coding-agent` and, through it, `@modelcontextprotocol/sdk`
  * and `ajv` — and the root graph's top-level `@modelcontextprotocol/client`
  * import carries a dist that embeds an `ajv` provider built on `new Function`.
- * A host that runs its toolset servers under a CSP, a locked-down runtime, or
- * any policy that refuses runtime code generation could not use the function it
+ * A host that runs its toolset servers under a CSP, a locked-down brain, or
+ * any policy that refuses brain code generation could not use the function it
  * needed because of code it never called.
  *
  * So this entry re-exports exactly the two request functions and their public
@@ -38,7 +38,7 @@
  *    `__tests__/dist-subpath-closure.test.ts` walks the built bundle and fails
  *    on any import specifier that is not a node builtin, `@byok-sdk/core`,
  *    `@byok-sdk/protocol`, or a relative path, and on any trace of `ajv`,
- *    `pi-coding-agent`, `@modelcontextprotocol/client`, or runtime code
+ *    `pi-coding-agent`, `@modelcontextprotocol/client`, or brain code
  *    generation.
  *
  * The root entry still exports these two functions and keeps doing so; this

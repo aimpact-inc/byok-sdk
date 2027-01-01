@@ -1,6 +1,6 @@
-import type { AgentEvent } from '@byok-sdk/runtime';
-import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/runtime/internal';
-import type { McpToolsetToolObservation, MessageDraftDelta } from '@byok-sdk/runtime';
+import type { AgentEvent } from '@byok-sdk/brain';
+import { type McpEventIdentities, mcpEventIdentities } from '@byok-sdk/brain/internal';
+import type { McpToolsetToolObservation, MessageDraftDelta } from '@byok-sdk/brain';
 import { AcpProjection, type AcpTurnOutcome } from '../acp-dialect.js';
 
 export type AgyTurnOutcome = AcpTurnOutcome;
@@ -20,6 +20,6 @@ function agyToolInput(tool: string, input: Record<string, unknown>): Record<stri
 /** Projects ACP records per conversation. Only the root can settle the SDK turn. */
 export class AgyProjection extends AcpProjection<AgentEvent | MessageDraftDelta> {
   constructor(rootSessionId: string, identities: McpEventIdentities) {
-    super(rootSessionId, { runtime: 'agy', identities, input: agyToolInput, draft: true });
+    super(rootSessionId, { brain: 'agy', identities, input: agyToolInput, draft: true });
   }
 }

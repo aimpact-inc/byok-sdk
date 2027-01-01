@@ -10,9 +10,9 @@ import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import {
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
-} from '@byok-sdk/runtime';
-import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
-import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
+} from '@byok-sdk/brain';
+import { createAutoToolAuthorizationGate, type ToolAuthorizationCall } from '@byok-sdk/brain/internal';
+import type { ToolAuthorizationRules } from '../../../brain/src/tool-authorization.js';
 import type { DriverSession } from '../adapters/runtime-session.js';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 
@@ -35,7 +35,7 @@ async function localPushFixture(root: string, workspace: string, env: NodeJS.Pro
   return { target, marker, pushedRef: path.join(remote, 'refs', 'heads', 'main') };
 }
 
-/** Explicit local-runtime acceptance; all model traffic ends at the zero-cost loopback provider. */
+/** Explicit local-brain acceptance; all model traffic ends at the zero-cost loopback provider. */
 describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto gate with a loopback provider', () => {
   it.each(['denied', 'approved', 'workspace', 'all', 'subagent', 'native-all', 'native-approved', 'native-denied',
     'rules-ask', 'rules-allow', 'rules-floor', 'rules-resume', 'rules-mcp', 'F1-shell-chain'] as const)('%s: enforced under bypassPermissions, allow rules and disableAllHooks', async mode => {

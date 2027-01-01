@@ -1,13 +1,13 @@
 import type {
-  RuntimeDetectionRefusalReason,
-  RuntimeExecutableSource,
-  RuntimeObservation,
-  RuntimeUnsupportedVersion,
-  RuntimeUpgradeAdvice,
-  RuntimeVersionChange,
-  RuntimeVersionVerdict,
+  BrainDetectionRefusalReason,
+  BrainExecutableSource,
+  BrainObservation,
+  BrainUnsupportedVersion,
+  BrainUpgradeAdvice,
+  BrainVersionChange,
+  BrainVersionVerdict,
   ServiceEnvironmentUnavailableCode,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { OperationalHealthFileInspection } from '@byok-sdk/device';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
@@ -36,7 +36,7 @@ export type DiagnosticsLifecycle =
 export type DiagnosticStatus = 'pass' | 'warn' | 'fail';
 
 export interface DiagnosticCheck {
-  id: 'config' | 'device' | 'runtimes' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
+  id: 'config' | 'device' | 'brains' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
   status: DiagnosticStatus;
   summary: string;
 }
@@ -49,30 +49,30 @@ export interface DiagnosticsSnapshot {
   config: {
     serverProtocol: 'http' | 'https' | 'ws' | 'wss' | 'invalid' | 'unsupported';
     customStoreDir: boolean;
-    runtimeAllowlistCount?: number;
+    brainAllowlistCount?: number;
   };
   device: { status: 'paired' | 'unpaired' | 'unavailable'; deviceIdHash?: string };
-  runtimes: Array<{
+  brains: Array<{
     idHash: string;
     present: boolean;
-    outcome: RuntimeObservation['outcome'];
-    reason?: RuntimeDetectionRefusalReason;
+    outcome: BrainObservation['outcome'];
+    reason?: BrainDetectionRefusalReason;
     versionPresent: boolean;
     /** Native release floor refusal. Local status and doctor only. */
-    unsupportedVersion?: RuntimeUnsupportedVersion;
-    upgrade?: RuntimeUpgradeAdvice;
+    unsupportedVersion?: BrainUnsupportedVersion;
+    upgrade?: BrainUpgradeAdvice;
     /** #1103: the effective version policy's verdict. Absent from an older daemon, or a custom adapter with no policy. */
-    versionVerdict?: RuntimeVersionVerdict;
+    versionVerdict?: BrainVersionVerdict;
     /** #1103 §2.6: the local restart comparison. Absent on a first run, an unchanged version or an older daemon. */
-    versionChange?: RuntimeVersionChange;
+    versionChange?: BrainVersionChange;
     /** #1103 O10: the executable detection ran and who chose it. Local-only; a support bundle drops both. */
     executablePath?: string;
-    executableSource?: RuntimeExecutableSource;
+    executableSource?: BrainExecutableSource;
     authPresent?: boolean;
     steer: boolean;
     resume: boolean;
   }>;
-  runtimeSource: 'daemon' | 'local-shell' | 'unknown';
+  brainSource: 'daemon' | 'local-shell' | 'unknown';
   environment: ServiceEnvironmentRecord | { status: 'unknown' };
   control:
     | { status: 'offline'; reason: string }
@@ -124,14 +124,14 @@ export interface DiagnosticsSnapshot {
     truncated: boolean;
   };
   /**
-   * #1095: the running daemon's runtime environments as counts. Names stay
+   * #1095: the running daemon's brain environments as counts. Names stay
    * out of the snapshot and the support bundle: only `doctor` prints them.
    */
-  runtimeEnvironment:
+  brainEnvironment:
     | { status: 'unknown'; reason: 'daemon-offline' | 'request-failed' }
     | {
         status: 'known';
-        runtimes: Array<
+        brains: Array<
           | { idHash: string; status: 'built'; names: number; removed: number }
           | { idHash: string; status: 'unavailable'; code: ServiceEnvironmentUnavailableCode }
           | { idHash: string; status: 'failed' }

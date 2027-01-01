@@ -25,7 +25,7 @@ import { StartupOwnership } from '../daemon/startup-ownership';
 import { reconcileOwnedProcessesUnderLease } from '../daemon/create-daemon/state';
 import { waitForHomeProjectionFinalizations } from '../daemon/task-runner/finish';
 import type { TaskRunnerContext } from '../daemon/task-runner/context';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import type { TaskRunner } from '../daemon/task-runner';
 import type { DaemonOwnerLease } from '../util/daemon-owner';
 import type { OwnedProcessLedger } from '../daemon/owned-process-ledger';
@@ -135,16 +135,16 @@ describe('TaskRunnerHost + decideDevice invariants', () => {
       onDisposalFailure: () => undefined,
     });
     ownership.register('task-stuck', {
-      runtimeId: 'codex',
+      brainId: 'codex',
       dispose: async () => {
-        if (fail) throw new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'child process still alive' });
+        if (fail) throw new BrainDisposalFailure({ stage: 'cleanup', reason: 'child process still alive' });
       },
       release: async () => undefined,
     });
     expect(await ownership.dispose('task-stuck')).toBe(false);
     expect(ownership.stuckRecords()).toEqual([expect.objectContaining({
       taskId: 'task-stuck',
-      runtimeId: 'codex',
+      brainId: 'codex',
       stage: 'cleanup',
       reason: 'child process still alive',
       retries: 1,

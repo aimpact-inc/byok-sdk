@@ -1,6 +1,6 @@
 import type { VersionRefusal } from '../../runtime/oar-reader-contract.js';
-import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
-import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import { compareBrainSemver } from '@byok-sdk/brain/internal';
+import type { BrainVersionPolicy } from '@byok-sdk/brain';
 
 /**
  * Minimum DeepSeek Harness version accepted by default (#1258, #2772).
@@ -10,11 +10,11 @@ import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
 export const MINIMUM_DSH_VERSION = '0.2.2-rc.1';
 
 /** The adapter's default policy (#2772). */
-export const DSH_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
+export const DSH_VERSION_POLICY: BrainVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_DSH_VERSION,
 });
 
-export { dshVersionToken } from '@byok-sdk/runtime/internal';
+export { dshVersionToken } from '@byok-sdk/brain/internal';
 
 /** Structured refusal against npm OAR's `dshRuntime.minVersion`, never echoing untrusted native version text. */
 export function dshVersionRefusalForFloor(version: string | undefined, requiredVersion: string): VersionRefusal | null {
@@ -26,7 +26,7 @@ export function dshVersionRefusalForFloor(version: string | undefined, requiredV
       requiredVersion,
     };
   }
-  const order = compareRuntimeSemver(version, requiredVersion);
+  const order = compareBrainSemver(version, requiredVersion);
   if (order === null) {
     return {
       kind: 'unsupported',

@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { HELD_LOGIN_RESOLUTION, heldLogin } from './scratch-held-login.js';
-import { RuntimeDisposalFailure } from './disposal-failure.js';
+import { BrainDisposalFailure } from './disposal-failure.js';
 import { ensureOwnedPrivateDirectory } from '../util/private-unix-socket.js';
 import { createPrivateTempDir, ensureSecureDir, SecureDirModeError } from '../util/secure-dir.js';
 
@@ -16,7 +16,7 @@ export class ScratchRootPathError extends Error {
 export interface ExecutionScratch {
   readonly token: string;
   readonly sdkDir: string;
-  readonly runtimeDir: string;
+  readonly brainDir: string;
   readonly env: Readonly<{ TMPDIR: string; TEMP: string; TMP: string }>;
   release(): Promise<void>;
 }
@@ -31,11 +31,11 @@ function platformPath(platform: NodeJS.Platform): path.PlatformPath {
 
 /** sockaddr_un.sun_path size, including the terminating NUL. Windows has no limit. */
 const SOCKET_PATH_MAXIMUM: Partial<Record<NodeJS.Platform, number>> = { darwin: 104, linux: 108 };
-// A runtime binds under exec/<n>/runtime; reserve 12 bytes for the numeric slot, 16 for the socket name, and one NUL.
+// A brain binds under exec/<n>/runtime; reserve 12 bytes for the numeric slot, 16 for the socket name, and one NUL.
 const SOCKET_SUFFIX_BYTES = Buffer.byteLength(path.join('/', 'exec', '0'.repeat(12), 'runtime')) + 17;
 
 /**
- * The runtime Unix socket budget of a scratch root (#493): its byte length
+ * The brain Unix socket budget of a scratch root (#493): its byte length
  * and, where the platform bounds `sun_path`, the longest root that still fits.
  */
 export function scratchRootSocketBudget(root: string, platform: NodeJS.Platform = process.platform): { readonly bytes: number; readonly maximumBytes?: number } {
@@ -49,7 +49,7 @@ export function validateScratchRoot(root: string, platform: NodeJS.Platform = pr
   const resolved = path.resolve(root);
   const { bytes, maximumBytes } = scratchRootSocketBudget(resolved, platform);
   if (maximumBytes !== undefined && bytes > maximumBytes) {
-    throw new ScratchRootPathError(`(${resolved}) is too long for runtime Unix sockets: ${bytes} bytes, ${platform} allows at most ${maximumBytes}; configure a shorter private root with no symbolic-link ancestors`);
+    throw new ScratchRootPathError(`(${resolved}) is too long for brain Unix sockets: ${bytes} bytes, ${platform} allows at most ${maximumBytes}; configure a shorter private root with no symbolic-link ancestors`);
   }
   return resolved;
 }
@@ -57,7 +57,7 @@ export function validateScratchRoot(root: string, platform: NodeJS.Platform = pr
 /**
  * The root used when the Host configures none: `<storeDir>/tmp` under the
  * device store lock. Fails closed when `<storeDir>/tmp` exceeds the platform's
- * runtime Unix socket path budget instead of inventing a second root.
+ * brain Unix socket path budget instead of inventing a second root.
  */
 export function defaultScratchRoot(storeDir: string, platform: NodeJS.Platform = process.platform): string {
   return validateScratchRoot(path.join(path.resolve(storeDir), 'tmp'), platform);
@@ -152,10 +152,10 @@ export class ScratchRoot {
     }
     this.live.add(token);
     const sdkDir = path.join(directory, 'sdk');
-    const runtimeDir = path.join(directory, 'runtime');
+    const brainDir = path.join(directory, 'runtime');
     try {
       await fs.mkdir(sdkDir, { mode: 0o700 });
-      await fs.mkdir(runtimeDir, { mode: 0o700 });
+      await fs.mkdir(brainDir, { mode: 0o700 });
       const createdAt = this.clock();
       await fs.utimes(directory, createdAt, createdAt);
     } catch (error) {
@@ -173,19 +173,19 @@ export class ScratchRoot {
           const held = await heldLogin(directory);
           if (held !== undefined) {
             this.live.delete(token);
-            throw new RuntimeDisposalFailure({ stage: 'cleanup', reason: `grok wrote a login over the linked auth.json; the SDK kept the execution scratch and holds the login at ${held}; ${HELD_LOGIN_RESOLUTION}` });
+            throw new BrainDisposalFailure({ stage: 'cleanup', reason: `grok wrote a login over the linked auth.json; the SDK kept the execution scratch and holds the login at ${held}; ${HELD_LOGIN_RESOLUTION}` });
           }
           await fs.rm(sdkDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
           await fs.rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
           released = true;
           this.live.delete(token);
         } catch (cause) {
-          if (cause instanceof RuntimeDisposalFailure) throw cause;
-          throw new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'execution scratch disposal did not complete' }, { cause });
+          if (cause instanceof BrainDisposalFailure) throw cause;
+          throw new BrainDisposalFailure({ stage: 'cleanup', reason: 'execution scratch disposal did not complete' }, { cause });
         }
       })().finally(() => { inFlight = undefined; });
     };
-    return Object.freeze({ token, sdkDir, runtimeDir, env: Object.freeze({ TMPDIR: runtimeDir, TEMP: runtimeDir, TMP: runtimeDir }), release });
+    return Object.freeze({ token, sdkDir, brainDir, env: Object.freeze({ TMPDIR: brainDir, TEMP: brainDir, TMP: brainDir }), release });
   }
 }
 

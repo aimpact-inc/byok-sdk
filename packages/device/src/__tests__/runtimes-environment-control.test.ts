@@ -4,24 +4,24 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { connectControlClient, requestRuntimeModels, requestRuntimeUsage } from '../daemon/control-client';
+import { connectControlClient, requestBrainModels, requestBrainUsage } from '../daemon/control-client';
 import type {
-  RuntimeAccountUsage,
-  RuntimeListModelsOptions,
-  RuntimeReadOptions,
-} from '@byok-sdk/runtime';
+  BrainAccountUsage,
+  BrainListModelsOptions,
+  BrainReadOptions,
+} from '@byok-sdk/brain';
 import { type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { RUNTIMES_ENVIRONMENT_METHOD } from '../daemon/control-protocol';
-import type { RuntimeEnvironment } from '@byok-sdk/runtime';
-import { composeRuntimeEnvironment } from '../../../worker/src/runtime/environment.js';
-import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BRAINS_ENVIRONMENT_METHOD } from '../daemon/control-protocol';
+import type { BrainEnvironment } from '@byok-sdk/brain';
+import { composeBrainEnvironment } from '../../../worker/src/runtime/environment.js';
+import { BrainEnvironmentUnavailableError } from '@byok-sdk/platform';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
 /**
- * #1095: `runtimes.environment` builds every adapter's environment on demand
+ * #1095: `brains.environment` builds every adapter's environment on demand
  * and answers with its report only, so no value crosses the control socket.
  */
 
@@ -31,7 +31,7 @@ let storeDir: string;
 
 beforeEach(async () => {
   server = await TestServer.start();
-  storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-runtimes-env-'));
+  storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-brains-env-'));
 });
 
 afterEach(async () => {
@@ -50,17 +50,17 @@ it('answers each adapter build as names and sources, a capture failure as its co
     PATH: '/opt/homebrew/bin:/usr/bin', SHELL_ONLY_SENTINEL: 'shell-value-sentinel', CLAUDECODE: '1',
     BYOK_TOOL_AUTHORIZATION_GATE: 'shell-gate-token-value-sentinel', BYOK_STORE_DIR: 'store-dir-value-sentinel',
   };
-  const built = new StubRuntimeAdapter('claude');
-  built.runtimeEnvironment = async () => composeRuntimeEnvironment({
+  const built = new StubBrainAdapter('claude');
+  built.brainEnvironment = async () => composeBrainEnvironment({
     policy: { pass: ['HOST_PASSED_SENTINEL'] },
     snapshot: { status: { source: 'login-shell', shell: 'zsh', durationMs: 1 }, env: shell },
     live,
     platform: 'darwin',
   });
-  const unavailable = new StubRuntimeAdapter('codex');
-  unavailable.runtimeEnvironment = async () => { throw new RuntimeEnvironmentUnavailableError('timeout'); };
-  const failed = new StubRuntimeAdapter('pi');
-  failed.runtimeEnvironment = async () => { throw new Error('failed-message-sentinel'); };
+  const unavailable = new StubBrainAdapter('codex');
+  unavailable.brainEnvironment = async () => { throw new BrainEnvironmentUnavailableError('timeout'); };
+  const failed = new StubBrainAdapter('pi');
+  failed.brainEnvironment = async () => { throw new Error('failed-message-sentinel'); };
 
   daemon = createTestDaemonWithAdapters({
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() },
@@ -72,11 +72,11 @@ it('answers each adapter build as names and sources, a capture failure as its co
   const connection = await connectControlClient({ storeDir, productId: 'test-product' });
   if (!connection.ok) throw new Error('expected the control socket');
   try {
-    const result = await connection.client.request<unknown>(RUNTIMES_ENVIRONMENT_METHOD);
+    const result = await connection.client.request<unknown>(BRAINS_ENVIRONMENT_METHOD);
     expect(result).toEqual({
-      runtimes: [
+      brains: [
         {
-          runtimeId: 'claude',
+          brainId: 'claude',
           status: 'built',
           names: [
             { name: 'HOST_PASSED_SENTINEL', source: 'pass' },
@@ -91,8 +91,8 @@ it('answers each adapter build as names and sources, a capture failure as its co
             { name: 'CLAUDECODE', rule: 'deny' },
           ],
         },
-        { runtimeId: 'codex', status: 'unavailable', code: 'timeout' },
-        { runtimeId: 'pi', status: 'failed' },
+        { brainId: 'codex', status: 'unavailable', code: 'timeout' },
+        { brainId: 'pi', status: 'failed' },
       ],
     });
     const serialized = JSON.stringify(result);
@@ -115,9 +115,9 @@ it('sends only name and source, name and rule, whatever else a custom adapter pu
     { lane: 'pi-prepared' as const, narrowedBy: 'sdk' as const, removed: ['ACME_API_KEY'], value: 'LANE_VALUE_SENTINEL' },
     { lane: 'pi-keys-profile' as const, narrowedBy: 'keys-launcher' as const, removed: ['LANE_NAME_SENTINEL'] },
   ];
-  const rich: RuntimeEnvironment = { env: { ACME_API_KEY: 'NAME_VALUE_SENTINEL' }, report: { names, removed, lanes } };
-  const adapter = new StubRuntimeAdapter('claude');
-  adapter.runtimeEnvironment = async () => rich;
+  const rich: BrainEnvironment = { env: { ACME_API_KEY: 'NAME_VALUE_SENTINEL' }, report: { names, removed, lanes } };
+  const adapter = new StubBrainAdapter('claude');
+  adapter.brainEnvironment = async () => rich;
   daemon = createTestDaemonWithAdapters({
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir,
@@ -128,10 +128,10 @@ it('sends only name and source, name and rule, whatever else a custom adapter pu
   const connection = await connectControlClient({ storeDir, productId: 'test-product' });
   if (!connection.ok) throw new Error('expected the control socket');
   try {
-    const result = await connection.client.request<unknown>(RUNTIMES_ENVIRONMENT_METHOD);
+    const result = await connection.client.request<unknown>(BRAINS_ENVIRONMENT_METHOD);
     expect(result).toEqual({
-      runtimes: [{
-        runtimeId: 'claude', status: 'built', names: [{ name: 'ACME_API_KEY', source: 'pass' }], removed: [{ name: 'BYOK_SECRET', rule: 'deny' }],
+      brains: [{
+        brainId: 'claude', status: 'built', names: [{ name: 'ACME_API_KEY', source: 'pass' }], removed: [{ name: 'BYOK_SECRET', rule: 'deny' }],
         lanes: [{ lane: 'pi-prepared', narrowedBy: 'sdk', removed: ['ACME_API_KEY'] }, { lane: 'pi-keys-profile', narrowedBy: 'keys-launcher' }],
       }],
     });
@@ -144,12 +144,12 @@ it('sends only name and source, name and rule, whatever else a custom adapter pu
 
 it('forwards on-demand catalog and usage reads on a paired host and keeps them out of SaaS discovery', async () => {
   const calls: Array<{ operation: string; signal?: AbortSignal; refresh?: boolean }> = [];
-  let usage: RuntimeAccountUsage = { kind: 'available', plan: 'test-private-plan', rateLimited: false, windows: [{ label: 'week', usedRatio: 0.37 }] };
+  let usage: BrainAccountUsage = { kind: 'available', plan: 'test-private-plan', rateLimited: false, windows: [{ label: 'week', usedRatio: 0.37 }] };
   const catalog = { kind: 'ok', models: [{ id: 'model-a', effortLevels: ['low', 'high'], defaultEffort: 'low' },
     { id: 'model-b', effortUnavailableReason: 'Native model selection did not return a confirmed effort menu.' }] } as const;
-  const adapter = Object.assign(new StubRuntimeAdapter('claude'), {
-    async listModels(options: RuntimeListModelsOptions) { calls.push({ operation: 'models', ...options }); return catalog; },
-    async accountUsage(options: RuntimeReadOptions) { calls.push({ operation: 'usage', ...options }); return usage; },
+  const adapter = Object.assign(new StubBrainAdapter('claude'), {
+    async listModels(options: BrainListModelsOptions) { calls.push({ operation: 'models', ...options }); return catalog; },
+    async accountUsage(options: BrainReadOptions) { calls.push({ operation: 'usage', ...options }); return usage; },
   });
   daemon = createTestDaemonWithAdapters({
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() },
@@ -162,14 +162,14 @@ it('forwards on-demand catalog and usage reads on a paired host and keeps them o
   const connection = await connectControlClient({ storeDir, productId: 'test-product' });
   if (!connection.ok) throw new Error('expected the control socket');
   try {
-    await expect(requestRuntimeModels(connection.client, 'claude', true)).resolves.toEqual(catalog);
-    await expect(requestRuntimeUsage(connection.client, 'claude')).resolves.toEqual(usage);
+    await expect(requestBrainModels(connection.client, 'claude', true)).resolves.toEqual(catalog);
+    await expect(requestBrainUsage(connection.client, 'claude')).resolves.toEqual(usage);
     usage = { kind: 'reauth_required', reason: 'not_authenticated' };
-    await expect(requestRuntimeUsage(connection.client, 'claude')).resolves.toEqual(usage);
+    await expect(requestBrainUsage(connection.client, 'claude')).resolves.toEqual(usage);
     usage = { kind: 'unavailable', reason: 'access_token_expired' };
-    await expect(requestRuntimeUsage(connection.client, 'claude')).resolves.toEqual(usage);
-    await expect(connection.client.request('runtimes.usage', { runtimeId: 'claude', refresh: true })).rejects.toMatchObject({ code: 'bad_request' });
-    await expect(connection.client.request('runtimes.usage', { runtimeId: 'claude', allowPrintMode: true })).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(requestBrainUsage(connection.client, 'claude')).resolves.toEqual(usage);
+    await expect(connection.client.request('brains.usage', { brainId: 'claude', refresh: true })).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(connection.client.request('brains.usage', { brainId: 'claude', allowPrintMode: true })).rejects.toMatchObject({ code: 'bad_request' });
     expect(calls.map(({ signal, ...options }) => options)).toEqual([
       { operation: 'models', refresh: true }, { operation: 'usage' }, { operation: 'usage' }, { operation: 'usage' },
     ]);

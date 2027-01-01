@@ -4,7 +4,7 @@ import path from 'node:path';
 const SESSION_LEDGER_NAME = /^[A-Za-z0-9._-]{1,64}-[a-f0-9]{64}\.jsonl$/u;
 
 /**
- * A session ledger `<runtime>-<sha256 hex>.jsonl`; a `-task-` name is classified as terminal evidence. Mirrors
+ * A session ledger `<brain>-<sha256 hex>.jsonl`; a `-task-` name is classified as terminal evidence. Mirrors
  * `sessionFileName` and `taskTerminalFileName` in agent-session-handoff-store.ts; agent-home-contract.test.ts
  * checks real names from both against these predicates. Ambiguous names require both TTLs to expire.
  */

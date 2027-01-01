@@ -131,7 +131,7 @@ describe('a night', () => {
     await begin();
     await works('one');
     await sleepsAt(FIRST);
-    await stage.fails(await stage.offer(), 'out of memory', { class: 'runtime_exited' });
+    await stage.fails(await stage.offer(), 'out of memory', { class: 'brain_exited' });
     expect(await record()).toMatchObject({ outcome: 'failed', reason: null, template: 'fast', report: null });
     await works('two');
     await sleepsAt(FIRST + DAY_MS);
@@ -146,7 +146,7 @@ describe('a night', () => {
     // One that fails after a good one does not start the history again.
     await works('three');
     await sleepsAt(FIRST + 3 * DAY_MS);
-    await stage.fails(await stage.offer(), 'out of memory', { class: 'runtime_exited' });
+    await stage.fails(await stage.offer(), 'out of memory', { class: 'brain_exited' });
     await sleepsAt(FIRST + 4 * DAY_MS);
     expect(readBy(await stage.offer())).toEqual(['three']);
   });
@@ -324,7 +324,7 @@ describe('the history', () => {
     await stage.says('two');
     await stage.completes(await stage.offer(), 'said and failed', { document: { unknown: true } });
     await stage.says('three');
-    await stage.fails(await stage.offer(), 'gone', { class: 'runtime_exited' });
+    await stage.fails(await stage.offer(), 'gone', { class: 'brain_exited' });
     await sleepsAt(FIRST);
     expect(await record()).toMatchObject({ reason: 'no_new_turns' });
     await works('four');

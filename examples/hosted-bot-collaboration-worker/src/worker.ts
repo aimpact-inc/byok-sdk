@@ -6,7 +6,7 @@
  * - `host.ts`: the Host itself, and the work that is due.
  * - `product.ts`: what this product decides about its Bots.
  *
- * The runtime takes nothing but handlers and Durable Objects as exports of this file.
+ * The brain takes nothing but handlers and Durable Objects as exports of this file.
  */
 import { type Seams, onHost, ringBy } from './clock';
 import { type Env, type ExecutionContext, type ScheduledController, clockMs, logFailure } from './env';

@@ -1,4 +1,4 @@
-// Kept free of Host runtime imports: catalog.ts imports this, and the renderer typechecks catalog.ts.
+// Kept free of Host brain imports: catalog.ts imports this, and the renderer typechecks catalog.ts.
 
 /** Confirmable action branch for creating a Bot from a worker thread. */
 export const CREATE_BOT_ACTION = 'create_bot' as const;

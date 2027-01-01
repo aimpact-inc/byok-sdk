@@ -3,13 +3,13 @@ import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { composeRuntimeEnvironment } from '../runtime/environment';
+import { composeBrainEnvironment } from '../runtime/environment';
 import { captureAndApply } from '../../../platform/src/lifecycle/service-environment.js';
 import {
   LOGIN_SHELL_SEED_PATH,
   captureLoginShellSnapshot,
 } from '../../../platform/src/login-shell-environment.js';
-import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
+import { testBrainEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 
 const dirs: string[] = [];
@@ -113,7 +113,7 @@ describe.runIf(posix)('lifecycle/service-environment (issue #392)', () => {
     expect(env.BYOK_CONFIG).toBe('/own/config.json');
     expect(env.BYOK_CLAUDE_BIN).toBeUndefined();
     expect(env.RC_SET).toBe('1');
-    expect(Object.keys(testRuntimeEnv(env, 'darwin')).filter((name) => name.startsWith('BYOK_'))).toEqual([]);
+    expect(Object.keys(testBrainEnv(env, 'darwin')).filter((name) => name.startsWith('BYOK_'))).toEqual([]);
   });
 
   it('#2017: an rc that resets HOME does not move the daemon off the HOME it was started with', async () => {
@@ -149,14 +149,14 @@ describe.runIf(posix)('lifecycle/service-environment (issue #392)', () => {
     expect(env.HOST_ONLY_SENTINEL).toBe('not-a-secret');
   });
 
-  it('#1095: after the capture, a Host variable reaches the runtime only when pass names it', async () => {
+  it('#1095: after the capture, a Host variable reaches the brain only when pass names it', async () => {
     const { env } = await fixtureHome('export RC_DEFINED=from-rc\n');
     const snapshot = await captureLoginShellSnapshot({ shell, env });
     const live = { ...env, HOST_LATE_SENTINEL: 'late', HOST_PASSED_SENTINEL: 'passed' };
-    const { env: runtime, report } = composeRuntimeEnvironment({ policy: { pass: ['HOST_PASSED_SENTINEL'] }, snapshot, live, platform: 'darwin' });
-    expect(runtime.RC_DEFINED).toBe('from-rc');
-    expect(runtime.HOST_PASSED_SENTINEL).toBe('passed');
-    expect(runtime).not.toHaveProperty('HOST_LATE_SENTINEL');
+    const { env: brain, report } = composeBrainEnvironment({ policy: { pass: ['HOST_PASSED_SENTINEL'] }, snapshot, live, platform: 'darwin' });
+    expect(brain.RC_DEFINED).toBe('from-rc');
+    expect(brain.HOST_PASSED_SENTINEL).toBe('passed');
+    expect(brain).not.toHaveProperty('HOST_LATE_SENTINEL');
     expect(report.names).toEqual(expect.arrayContaining([{ name: 'RC_DEFINED', source: 'login-shell' }, { name: 'HOST_PASSED_SENTINEL', source: 'pass' }]));
     expect(report.names.map(({ name }) => name)).not.toContain('HOST_LATE_SENTINEL');
   });
@@ -224,10 +224,10 @@ describe.runIf(posix && fish !== undefined)('fish login-shell capture', () => {
 
 /**
  * The login shell is the account's, read from the account database by uid on
- * every runtime: Bun's `os.userInfo().shell` returns `$SHELL`, so a Host's
+ * every brain: Bun's `os.userInfo().shell` returns `$SHELL`, so a Host's
  * `SHELL` would otherwise choose the shell and become the snapshot authority.
  * The vitest worker runs on Node, whose `os.userInfo()` is getpwuid, so it
- * supplies the expected answer; each runtime then captures in a child.
+ * supplies the expected answer; each brain then captures in a child.
  */
 const accountShell = posix ? os.userInfo().shell ?? undefined : undefined;
 const BUN = resolveBunBin();
@@ -237,24 +237,24 @@ const CHILD = `const { captureLoginShellSnapshot } = await import(${JSON.stringi
 const s = await captureLoginShellSnapshot({});
 process.stdout.write(JSON.stringify({ status: s.status, shell: s.env?.SHELL }));`;
 
-function captureIn(runtime: string, home: string, shellVar: string | undefined): Promise<{ status: { source: string; shell?: string; code?: string }; shell?: string }> {
+function captureIn(brain: string, home: string, shellVar: string | undefined): Promise<{ status: { source: string; shell?: string; code?: string }; shell?: string }> {
   const env: NodeJS.ProcessEnv = { HOME: home, ZDOTDIR: home, PATH: '/usr/bin:/bin', ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}), ...(shellVar === undefined ? {} : { SHELL: shellVar }) };
   const args = ['--input-type=module', '-e', CHILD];
-  if (runtime === process.execPath) args.unshift('--import', NODE_SOURCE_HOOK);
+  if (brain === process.execPath) args.unshift('--import', NODE_SOURCE_HOOK);
   return new Promise((resolve, reject) => {
-    execFile(runtime, args, { env, timeout: 30_000 }, (error, stdout, stderr) => {
-      if (error) reject(new Error(`${runtime}: ${error.message}\n${stderr}`));
+    execFile(brain, args, { env, timeout: 30_000 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`${brain}: ${error.message}\n${stderr}`));
       else resolve(JSON.parse(stdout));
     });
   });
 }
 
 describe.runIf(posix && accountShell !== undefined && path.basename(accountShell) !== 'sh')('the account shell, not $SHELL (#1095)', () => {
-  for (const [name, runtime] of [['node', process.execPath], ['bun', BUN]] as const) {
-    it.skipIf(runtime === undefined)(`${name}: SHELL=/bin/sh and SHELL unset both capture with the account shell, which is also the seeded SHELL`, async () => {
+  for (const [name, brain] of [['node', process.execPath], ['bun', BUN]] as const) {
+    it.skipIf(brain === undefined)(`${name}: SHELL=/bin/sh and SHELL unset both capture with the account shell, which is also the seeded SHELL`, async () => {
       const home = await tempDir();
       for (const shellVar of ['/bin/sh', undefined]) {
-        const result = await captureIn(runtime!, home, shellVar);
+        const result = await captureIn(brain!, home, shellVar);
         expect(result.status).toMatchObject({ source: 'login-shell', shell: path.basename(accountShell!) });
         expect(result.shell).toBe(accountShell);
       }

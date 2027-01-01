@@ -1,6 +1,6 @@
 import { isCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from '@byok-sdk/platform';
-import { type ProviderProfileRef, ProviderProfileRefSchema } from '@byok-sdk/runtime';
+import { type ProviderProfileRef, ProviderProfileRefSchema } from '@byok-sdk/brain';
 import { assertSecretName } from '@byok-sdk/platform/internal';
 import type { KeyStore } from '@byok-sdk/platform';
 import { sanitizeSecretStoreError } from '@byok-sdk/platform/internal';

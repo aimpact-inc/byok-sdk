@@ -11,7 +11,7 @@ import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { ensureSecureDir } from '@byok-sdk/platform';
 
 /**
- * #393 / #384 item 3: the durable record of every POSIX runtime process group
+ * #393 / #384 item 3: the durable record of every POSIX brain process group
  * this store's daemon owns and has not yet disposed.
  *
  * Why a store-level directory of its own, rather than the journal (optional),
@@ -23,7 +23,7 @@ import { ensureSecureDir } from '@byok-sdk/platform';
  *
  * Opened only under the store's `DaemonOwnerLease`, so every file present when
  * {@link OwnedProcessLedger.reconcile} runs was written by a daemon process
- * that is gone. One file per group, written with fsync before the runtime
+ * that is gone. One file per group, written with fsync before the brain
  * receives any input; removed once its disposal proved the group gone. A
  * record holds the group id, its root's start time, the boot it was written
  * in and the writing process's pid and start time — never a command line, a
@@ -58,7 +58,7 @@ export interface OwnedProcessReconciliation extends Omit<OwnedProcessGroupReap, 
 export class OwnedProcessResidueError extends Error {
   constructor(readonly reconciliation: OwnedProcessReconciliation, readonly survivingRecords: readonly string[]) {
     super(
-      `${reconciliation.survived} owned runtime process group(s) from the previous daemon run survived SIGKILL; refusing to start a second writer. ` +
+      `${reconciliation.survived} owned brain process group(s) from the previous daemon run survived SIGKILL; refusing to start a second writer. ` +
       `Verify the processes are gone, then delete: ${survivingRecords.join(', ')}`,
     );
     this.name = 'OwnedProcessResidueError';
@@ -122,7 +122,7 @@ export class OwnedProcessLedger implements OwnedProcessGroupLedger {
     for (const name of names.sort()) {
       const file = path.join(this.#dir, name);
       // An interrupted atomic write leaves only its temporary sibling; the
-      // record it would have published was never one a runtime was told about.
+      // record it would have published was never one a brain was told about.
       if (!/^[0-9a-f]{32}\.json$/u.test(name)) continue;
       const read = await this.#read(file);
       if (typeof read === 'string') damaged.push(`owned process record ${file} ${read}; ${REMEDY} ${file}`);

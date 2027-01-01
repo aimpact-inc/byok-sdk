@@ -1,16 +1,16 @@
 import type { DaemonConfigSource, DaemonEffectiveConfig, LocalAgentReleaseIdentity } from '@byok-sdk/device';
-import { DaemonConfigInvalidError, type DaemonConfigIssue, type Runtime } from '@byok-sdk/runtime';
+import { DaemonConfigInvalidError, type DaemonConfigIssue, type Brain } from '@byok-sdk/brain';
 import { AgentEgressPolicyError, type DaemonConfig, resolveAgentEgressPolicy } from '@byok-sdk/device/internal';
 import { resolveDaemonConfig } from '@byok-sdk/device/internal';
 import { resolveDaemonOperationalConfig } from '@byok-sdk/device/internal';
 import { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from '@byok-sdk/device/internal';
-import { buildRuntimes } from '@byok-sdk/worker/internal';
-import { runtimeEnvironmentPolicyIssues } from '@byok-sdk/runtime/internal';
+import { buildBrains } from '@byok-sdk/worker/internal';
+import { brainEnvironmentPolicyIssues } from '@byok-sdk/brain/internal';
 import { resolveStorageConfig } from '@byok-sdk/device/internal';
 import { ScratchRootPathError } from '@byok-sdk/platform';
 import { DeviceStore } from '@byok-sdk/device';
-import { describeEffectiveDaemonConfig, driverAdapterFromRuntime } from '@byok-sdk/device/internal';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import { describeEffectiveDaemonConfig, driverAdapterFromBrain } from '@byok-sdk/device/internal';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { toolAuthorizationIssues } from '@byok-sdk/device/internal';
 import { validateDaemonConfig } from '@byok-sdk/device/internal';
 import { versionPolicyConfigIssues } from '@byok-sdk/device/internal';
@@ -23,8 +23,8 @@ export interface DaemonConfigCheckOptions {
    * because a config file must not carry `localAgentRelease`.
    */
   readonly localAgentRelease?: LocalAgentReleaseIdentity;
-  /** The runtimes a Host passes to `openDevice`. Absent: the set `openCliDevice` builds. */
-  readonly runtimes?: readonly Runtime[];
+  /** The brains a Host passes to `openDevice`. Absent: the set `openCliDevice` builds. */
+  readonly brains?: readonly Brain[];
 }
 
 export interface DaemonConfigCheck {
@@ -47,23 +47,23 @@ export interface DaemonConfigCheck {
 export function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOptions): DaemonConfigCheck {
   const { issues } = validateDaemonConfig(input, { source: options.source });
   if (issues.length > 0) return { ok: false, issues };
-  const toAdapter = (r: Runtime): RuntimeAdapter => {
-    const adapter = driverAdapterFromRuntime(r);
+  const toAdapter = (r: Brain): BrainAdapter => {
+    const adapter = driverAdapterFromBrain(r);
     if (adapter !== undefined) return adapter;
     const d = r.descriptor();
     return {
       descriptor: { id: d.id, capabilities: { steer: d.steer, resume: d.resume, approvalInteractive: d.toolGate, mcpToolsets: d.mcpServers, toolAuthorizationAuto: d.toolGate, images: d.images, skills: d.skills, preparedLane: d.prepareInput }, selectionModes: [] },
       detect: async () => ({ kind: 'not-found' }),
-      prepare: async () => ({ kind: 'reject', reason: 'runtime lacks driver prepare', retryable: false }),
-      runtimeEnvironment: async () => ({ env: {}, report: { names: [], removed: [] } }),
+      prepare: async () => ({ kind: 'reject', reason: 'brain lacks driver prepare', retryable: false }),
+      brainEnvironment: async () => ({ env: {}, report: { names: [], removed: [] } }),
     };
   };
-  if (options.runtimes !== undefined) {
+  if (options.brains !== undefined) {
     const conflicts = injectedAdapterConfigConflicts(input as object);
     if (conflicts.length > 0) {
       return { ok: false, issues: conflicts.map(({ key, message }): DaemonConfigIssue => ({ code: 'invalid_value', path: key, message })) };
     }
-    const duplicateIssues = duplicateAdapterIdIssues(options.runtimes.map(toAdapter));
+    const duplicateIssues = duplicateAdapterIdIssues(options.brains.map(toAdapter));
     if (duplicateIssues.length > 0) return { ok: false, issues: duplicateIssues };
   }
   const policyIssues = versionPolicyConfigIssues(input);
@@ -80,16 +80,16 @@ export function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOpti
     resolveDaemonOperationalConfig(config);
     const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
     const storage = resolveStorageConfig(storeDir, config.storage);
-    const environmentIssues = runtimeEnvironmentPolicyIssues(config);
+    const environmentIssues = brainEnvironmentPolicyIssues(config);
     if (environmentIssues.length > 0) return { ok: false, issues: environmentIssues };
-    const adapters = (options.runtimes ?? buildRuntimes(config, scope.piByokLauncher)).map(toAdapter);
-    const runtimeSource = options.runtimes === undefined ? 'sdk-built' : 'injected';
-    const authorizationIssues = toolAuthorizationIssues(config, adapters, runtimeSource);
+    const adapters = (options.brains ?? buildBrains(config, scope.piByokLauncher)).map(toAdapter);
+    const brainSource = options.brains === undefined ? 'sdk-built' : 'injected';
+    const authorizationIssues = toolAuthorizationIssues(config, adapters, brainSource);
     if (authorizationIssues.length > 0) return { ok: false, issues: authorizationIssues };
     const effective = describeEffectiveDaemonConfig({
       config, memoryHelper: scope.memoryHelper,
       agentMemoryMcpAdmission: scope.agentMemoryMcpAdmission, storeDir, scratchRoot: storage.scratchRoot,
-      adapters, runtimeSource,
+      adapters, brainSource,
     });
     return { ok: true, issues: [], effective };
   } catch (error) {

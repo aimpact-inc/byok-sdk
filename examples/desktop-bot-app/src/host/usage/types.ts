@@ -1,12 +1,12 @@
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import type { TerminalInferenceUsage } from '@byok-sdk/wire';
 
-type RuntimeAccountUsage = Awaited<ReturnType<NonNullable<Runtime['accountUsage']>>>;
+type BrainAccountUsage = Awaited<ReturnType<NonNullable<Brain['accountUsage']>>>;
 
-export interface RuntimeQuotaView {
-  readonly runtimeId: string;
+export interface BrainQuotaView {
+  readonly brainId: string;
   readonly label: string;
-  readonly usage: RuntimeAccountUsage;
+  readonly usage: BrainAccountUsage;
   readonly fetchedAt: string;
 }
 
@@ -50,7 +50,7 @@ export interface UsageOptions {
 }
 
 export interface UsageView {
-  readonly runtimes: readonly RuntimeQuotaView[];
+  readonly brains: readonly BrainQuotaView[];
   readonly productMeter: ProductMeterView | null;
   readonly billingUrl: string | null;
 }

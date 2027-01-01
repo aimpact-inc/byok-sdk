@@ -73,7 +73,7 @@ async function memory(filesystem?: AgentMemoryFilesystem): Promise<{ context: Ag
   return {
     context: {
       taskId: 'task-memory-log-p1', tenantId: 'tenant-memory-log-p1', deviceId: 'device-memory-log-p1',
-      agentRef: binding.resolution.agentRef, sessionRef: 'session-memory-log-p1', runtimeId: 'codex',
+      agentRef: binding.resolution.agentRef, sessionRef: 'session-memory-log-p1', brainId: 'codex',
       canonicalHome: binding.resolution.canonicalHome, leaseId: binding.lease.leaseId, homeIdentity: binding.lease.homeIdentity,
       ...(filesystem === undefined ? {} : { filesystem }),
     },

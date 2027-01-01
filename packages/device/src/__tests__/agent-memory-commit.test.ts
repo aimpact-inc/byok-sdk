@@ -16,7 +16,7 @@ import { agentMemoryBackendProof, initializeAgentMemoryBackend, recoverAgentMemo
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
-import { StubRuntimeAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter, type StubSession } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -44,8 +44,8 @@ async function seed(home: string): Promise<void> {
   await fs.writeFile(path.join(home, 'notes', 'deep', 'gone.md'), 'gone\n');
   await fs.writeFile(path.join(home, 'notes', 'opaque.txt'), 'not a memory file\n');
 }
-/** What a runtime does with its own file tools: nothing here goes through `memory_save`. */
-async function writeAsRuntime(home: string): Promise<void> {
+/** What a brain does with its own file tools: nothing here goes through `memory_save`. */
+async function writeAsBrain(home: string): Promise<void> {
   await fs.writeFile(path.join(home, 'MEMORY.md'), 'overrun '.repeat(1536));
   await fs.writeFile(path.join(home, 'notes', 'index.md'), 'changed\n');
   await fs.writeFile(path.join(home, 'notes', 'added.md'), 'added\n');
@@ -146,7 +146,7 @@ describe.skipIf(!supported)('the commit copy behind the base lease', () => {
     const home = binding.lease.canonicalHome;
     await seed(home);
     await store.copy(binding.lease, 'task-1');
-    await writeAsRuntime(home);
+    await writeAsBrain(home);
     await binding.lease.release();
     return { store, manager, home, taskCompleted };
   }
@@ -211,7 +211,7 @@ describe.skipIf(!supported)('the commit copy behind the base lease', () => {
     expect(await fs.readFile(path.join(home, 'notes', 'added.md'), 'utf8')).toBe('added\n');
   });
 
-  it('builds notes back when the runtime replaced it and the copy holds no note', async () => {
+  it('builds notes back when the brain replaced it and the copy holds no note', async () => {
     const { store, manager, home } = await harness(() => false);
     const holder = await manager.acquire(AGENT);
     await fs.rm(path.join(home, 'notes'), { recursive: true });
@@ -239,10 +239,10 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     await server.close();
   });
 
-  async function start(capabilities?: ConstructorParameters<typeof StubRuntimeAdapter>[2]) {
+  async function start(capabilities?: ConstructorParameters<typeof StubBrainAdapter>[2]) {
     const storeDir = await temp('byok-commit-daemon-store-');
     const hostStorageRoot = await temp('byok-commit-daemon-home-');
-    const pi = new StubRuntimeAdapter('pi', undefined, capabilities);
+    const pi = new StubBrainAdapter('pi', undefined, capabilities);
     daemon = createTestDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
@@ -286,7 +286,7 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     const { pi, home } = await start();
     offer('kept');
     await terminal('task.started', 'kept');
-    await writeAsRuntime(home);
+    await writeAsBrain(home);
     pi.sessions[0]!.emit({ type: 'turn_end' });
     await terminal('task.complete', 'kept');
     await released();
@@ -296,20 +296,20 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
   });
 
   it.each([
-    ['failed', 'task.fail', (session: StubSession) => session.fail(new Error('runtime failed')), {}],
+    ['failed', 'task.fail', (session: StubSession) => session.fail(new Error('brain failed')), {}],
     ['was cancelled', 'task.cancelled', () => server.send(createEnvelope('task.cancel', { reason: 'stop' }, { taskId: 'ended', seq: server.nextSeq() })), {}],
     ['timed out', 'task.fail', () => {}, { limits: { maxDurationMs: 200 } }],
   ] as const)('restores MEMORY.md and notes/ of a task that %s', async (_label, type, end, options) => {
     const { pi, home } = await start();
     offer('ended', options);
     await terminal('task.started', 'ended');
-    await writeAsRuntime(home);
+    await writeAsBrain(home);
     end(pi.sessions[0]!);
     const envelope = await terminal(type, 'ended');
     await released();
     await expectStarted(home);
     expect(await copyFiles(home)).toEqual([]);
-    // The one terminal measurement sees what the runtime left, before any restore.
+    // The one terminal measurement sees what the brain left, before any restore.
     expect((envelope.payload as { residentMemoryOverLimit?: unknown }).residentMemoryOverLimit).toEqual({ byteCount: 12288 });
     expect(await fs.readFile(path.join(home, '.byok', 'agent-memory-audit-v1.jsonl'), 'utf8')).not.toContain('resident_memory_restore');
   });
@@ -320,12 +320,12 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     const { pi, home } = await start();
     offer('ended');
     await terminal('task.started', 'ended');
-    await writeAsRuntime(home);
+    await writeAsBrain(home);
     await fs.writeFile(path.join(home, 'notes', 'index.md'), Buffer.alloc(300 * 1024, 0x61));
     await fs.writeFile(path.join(home, 'notes', 'binary.md'), Buffer.from([0xff, 0xfe, 0x00]));
     await fs.writeFile(path.join(home, 'notes', 'data.json'), '{}');
     await fs.symlink(outside, path.join(home, 'notes', 'link.md'));
-    pi.sessions[0]!.fail(new Error('runtime failed'));
+    pi.sessions[0]!.fail(new Error('brain failed'));
     await terminal('task.fail', 'ended');
     await released();
     await expectStarted(home);
@@ -346,11 +346,11 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     const { pi, home } = await start();
     offer('ended');
     await terminal('task.started', 'ended');
-    await writeAsRuntime(home);
+    await writeAsBrain(home);
     // An I/O failure: the open of this content file fails on either backend.
     const content = path.join(home, '.byok', 'agent-memory-commit-content-0');
     await fs.chmod(content, 0o000);
-    pi.sessions[0]!.fail(new Error('runtime failed'));
+    pi.sessions[0]!.fail(new Error('brain failed'));
     await terminal('task.fail', 'ended');
     await released();
     expect((await copyFiles(home)).length).toBeGreaterThan(0);
@@ -381,7 +381,7 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     const { pi, home } = await start();
     offer('over');
     await terminal('task.started', 'over');
-    await writeAsRuntime(home);
+    await writeAsBrain(home);
     await leave(home);
     pi.sessions[0]!.emit({ type: 'turn_end' });
     const failure = await terminal('task.fail', 'over');
@@ -427,9 +427,9 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     expect(logged).toHaveBeenCalled();
   });
 
-  it('settles the copy of a runtime that failed to start', async () => {
+  it('settles the copy of a brain that failed to start', async () => {
     const { pi, home } = await start();
-    pi.startError = new Error('no runtime');
+    pi.startError = new Error('no brain');
     offer('unstarted');
     await terminal('task.fail', 'unstarted');
     await released();
@@ -441,7 +441,7 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     ['a symlink in notes/', 'agent_memory_snapshot_refused', (home: string) => fs.symlink(home, path.join(home, 'notes', 'link'))],
     ['too many files', 'agent_memory_snapshot_over_file_limit', (home: string) => overfill(home, 128)],
     ['too many bytes', 'agent_memory_snapshot_over_byte_limit', (home: string) => overfill(home, 5, 250 * 1024)],
-  ])('fails before the runtime starts on %s', async (_label, failureClass, prepare) => {
+  ])('fails before the brain starts on %s', async (_label, failureClass, prepare) => {
     const { pi, home } = await start();
     await prepare(home);
     offer('refused');
@@ -462,7 +462,7 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     await terminal('task.started', 'beside');
     const store = createAgentMemoryCommitStore({ backend: async () => backend, taskCompleted: async () => false });
     await store.copy(await homeIdentity(home), 'crashed');
-    await writeAsRuntime(home);
+    await writeAsBrain(home);
     offer('joined', { commit: false });
     await terminal('task.started', 'joined');
     await expectStarted(home);

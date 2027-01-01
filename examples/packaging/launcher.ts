@@ -32,7 +32,7 @@
 //     calls that touch the network or require a paired device) are never
 //     invoked. This is enough to force the bundler to pull in create-daemon,
 //     connection-manager, task-runner, etc. alongside the adapters.
-//   - `new PiAdapter().detect()` is the actual runtime probe: it calls the
+//   - `new PiAdapter().detect()` is the actual brain probe: it calls the
 //     same `resolveBin()` -> `resolvePiBin()` path the real adapter uses.
 //     `BYOK_PI_BIN`, if set, short-circuits resolve-bin.ts straight to that
 //     path (see resolve-bin.ts) -- so running this SAME compiled binary
@@ -67,7 +67,7 @@ async function main(): Promise<void> {
     const device = await openDevice({
       rootPath: storeDir,
       settings: { productId: 'byok-packaging-smoke', deviceName: 'byok-packaging-smoke', serverUrl: 'http://127.0.0.1:0' },
-      runtimes: [],
+      brains: [],
       providerSecrets: new InMemoryKeyStore(),
       // Dry packaging smoke: avoid probing an OS keyring or optional koffi backend when neither is provisioned.
       credentials: new InMemoryDeviceCredentialBackend(),

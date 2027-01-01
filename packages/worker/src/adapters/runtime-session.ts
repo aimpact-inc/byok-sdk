@@ -1,8 +1,8 @@
 /**
- * Worker-internal driver-session bridge onto the `@byok-sdk/runtime` `Runtime`
+ * Worker-internal driver-session bridge onto the `@byok-sdk/brain` `Brain`
  * contract (`Session { control, events }`, `Found`, `OpenError`, `AccountUsage`).
- * Kept inside `@byok-sdk/worker` so `@byok-sdk/runtime` stays lean and free of
- * legacy `RuntimeAdapter` bridge code.
+ * Kept inside `@byok-sdk/worker` so `@byok-sdk/brain` stays lean and free of
+ * legacy `BrainAdapter` bridge code.
  */
 import type {
   AccountConfig,
@@ -16,11 +16,11 @@ import type {
   Found,
   Launch,
   MessageDraftDelta,
-  PreparedRuntimeOperation,
-  Runtime,
-  RuntimeAccountUsage,
-  RuntimeAdapterPrepareInput,
-  RuntimeAdapterPrepareResult,
+  PreparedBrainOperation,
+  Brain,
+  BrainAccountUsage,
+  BrainAdapterPrepareInput,
+  BrainAdapterPrepareResult,
   Session,
   SessionRef,
   TaskFailure,
@@ -29,7 +29,7 @@ import type {
   TurnEnd,
   UserInput,
   Verdict,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   ControlError,
   OpenError,
@@ -37,17 +37,17 @@ import {
   boundToolText,
   type ToolAuthorizationGate,
   type ToolAuthorizationVerdict,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   SteerNotDeliveredError,
   SteerUnsupportedError,
-  isRuntimeExecutionFailure,
-  taskRuntimeTarget,
-} from '@byok-sdk/runtime/internal';
+  isBrainExecutionFailure,
+  taskBrainTarget,
+} from '@byok-sdk/brain/internal';
 
-export type DriverDescriptor = RuntimeAdapterPrepareInput['descriptor'];
-export type DriverDetectResult = NonNullable<RuntimeAdapterPrepareInput['detected']>;
-export type DriverSession = Awaited<ReturnType<PreparedRuntimeOperation['start']>>;
+export type DriverDescriptor = BrainAdapterPrepareInput['descriptor'];
+export type DriverDetectResult = NonNullable<BrainAdapterPrepareInput['detected']>;
+export type DriverSession = Awaited<ReturnType<PreparedBrainOperation['start']>>;
 
 /** Internal symbol carrying a TS authorization receipt on a {@link Verdict} without polluting its public shape. */
 export const INTERNAL_AUTH_RECEIPT: unique symbol = Symbol('byok.worker.internalAuthReceipt');
@@ -59,7 +59,7 @@ export type ReceiptVerdict = Verdict & { readonly [INTERNAL_AUTH_RECEIPT]?: Tool
 export interface DriverHost {
   readonly driverDescriptor: DriverDescriptor;
   detect(signal?: AbortSignal): Promise<DriverDetectResult>;
-  prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+  prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult>;
 }
 
 export function descriptorFromDriver(
@@ -119,7 +119,7 @@ export function foundFromDetectResult(
   return { executable, ...(result.version === undefined ? {} : { version: result.version }) };
 }
 
-export function accountUsageFromDriver(usage: RuntimeAccountUsage): AccountUsage {
+export function accountUsageFromDriver(usage: BrainAccountUsage): AccountUsage {
   switch (usage.kind) {
     case 'available':
       return {
@@ -224,7 +224,7 @@ function mapAgentEvent(event: AgentEvent): Event | undefined {
 const toStillRunning = (error: unknown): StillRunning =>
   error instanceof StillRunning ? error : new StillRunning(error instanceof Error ? error.message : String(error), { cause: error });
 
-const failureFromUnknown = (error: unknown): TurnEnd => isRuntimeExecutionFailure(error)
+const failureFromUnknown = (error: unknown): TurnEnd => isBrainExecutionFailure(error)
   ? { kind: 'failed', message: error.message, class: failureClassFromTaskFailure(error.failure) }
   : { kind: 'failed', message: error instanceof Error ? error.message : String(error), class: { kind: 'unknown' } };
 
@@ -374,7 +374,7 @@ export async function startDriverSession(
         : launch.subscription ? { mode: 'subscription' as const, modelId: '' } : undefined;
     const target = selection !== undefined
       ? { lane: 'harness' as const, harnessId: legacyDesc.id, selection, ...(launch.effort === undefined ? {} : { effort: launch.effort }) }
-      : taskRuntimeTarget(legacyDesc);
+      : taskBrainTarget(legacyDesc);
     const instruction = launch.instructions ? `${launch.instructions}\n\n${input.text}` : input.text;
     const images = toImages(launch.images, input.images);
     const prepared = await host.prepare({
@@ -404,10 +404,10 @@ export async function startDriverSession(
       instruction,
       ...(images === undefined ? {} : { images }),
       signal: effectiveSignal,
-      scratch: { token: 'runtime-launch', sdkDir: launch.scratch, runtimeDir: launch.scratch, env: { TMPDIR: launch.scratch, TEMP: launch.scratch, TMP: launch.scratch }, release: async () => {} },
+      scratch: { token: 'brain-launch', sdkDir: launch.scratch, brainDir: launch.scratch, env: { TMPDIR: launch.scratch, TEMP: launch.scratch, TMP: launch.scratch }, release: async () => {} },
       manifest: {
-        taskId: 'runtime-session',
-        runtimeId: legacyDesc.id,
+        taskId: 'brain-session',
+        brainId: legacyDesc.id,
         descriptor: legacyDesc,
         requiredToolsetIds: [],
         requiredSkillIds: launch.skills.map((s) => s.id),
@@ -415,7 +415,7 @@ export async function startDriverSession(
         ...(launch.effort === undefined ? {} : { effort: launch.effort }),
         ...(launch.resume === undefined ? {} : { sessionRef: launch.resume }),
         cwd: launch.cwd,
-        ...(launch.state ? { lease: { leaseId: 'runtime-launch', canonicalHome: launch.state } } : {}),
+        ...(launch.state ? { lease: { leaseId: 'brain-launch', canonicalHome: launch.state } } : {}),
         workspace: { workspaceDir: launch.cwd },
         forwardedEnvironmentNames,
       },
@@ -483,4 +483,4 @@ export async function startDriverSession(
   return { control, events: queue };
 }
 
-export type ReaderHost = Pick<Runtime, 'descriptor'>;
+export type ReaderHost = Pick<Brain, 'descriptor'>;

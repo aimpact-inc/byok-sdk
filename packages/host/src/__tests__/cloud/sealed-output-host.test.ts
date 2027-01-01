@@ -21,7 +21,7 @@ import {
 import { BY_REFERENCE_TEXT_LENGTH, type CiphertextRef, SEALING, inlineMember, referenceMember, sealInput, uploadCiphertext } from './support/sealed';
 
 type Json = Record<string, unknown>;
-const corpus = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('../../../../wire/src/__tests__/golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Json })

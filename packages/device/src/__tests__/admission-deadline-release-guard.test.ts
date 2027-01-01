@@ -10,7 +10,7 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 
@@ -19,7 +19,7 @@ import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
  * observe indirectly through a whole daemon, proven here against ONE real
  * `TaskRunner` with no transport, no long-poll and no second budget in play.
  *
- * The property: a pre-claim decline of `runtime startup deadline exceeded`
+ * The property: a pre-claim decline of `brain startup deadline exceeded`
  * must give the canonical Agent home's reservation back, so the very next
  * offer for the SAME home is admitted rather than declined `agent home busy`.
  * Two facts make that observable here and nowhere else:
@@ -54,7 +54,7 @@ const DEADLINE_MS = 250;
 const WIDE_STARTUP_TIMEOUT_MS = 5_000;
 
 /** Exact pre-claim decline reason set by `admissionWithdrawn` (`task-runner.ts:1977`). */
-const DEADLINE_DECLINE_REASON = 'runtime startup deadline exceeded';
+const DEADLINE_DECLINE_REASON = 'brain startup deadline exceeded';
 /** Exact prefix of the per-home busy decline (`task-runner.ts:2053`). */
 
 const AGENT_REF = { agentId: 'deadline-release-agent', profileRevision: 'profile-1' } as const;
@@ -93,7 +93,7 @@ describe('a startup-deadline decline hands the canonical Agent home back to the 
     it(`${phase}: the replacement on the same runner is admitted, never declined busy`, async () => {
       const hostStorageRoot = await makeRoot();
       const storeDir = await makeRoot();
-      const adapter = new StubRuntimeAdapter('pi');
+      const adapter = new StubBrainAdapter('pi');
       const agentHome = new AgentHomeManager({ hostStorageRoot });
       const sent: Envelope[] = [];
 

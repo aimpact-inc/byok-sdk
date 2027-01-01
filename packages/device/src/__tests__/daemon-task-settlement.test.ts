@@ -2,7 +2,7 @@ import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { ScratchRoot } from '@byok-sdk/platform/internal';
-import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
+import type { BrainAdapterPrepareInput, BrainAdapterPrepareResult } from '@byok-sdk/brain';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,8 +20,8 @@ import { CursorStore } from '../daemon/cursor-store';
 import { SealedTasks } from '../daemon/sealed-task';
 import { TaskRunner } from '../daemon/task-runner';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -36,7 +36,7 @@ describe('Daemon.whenTaskSettled', () => {
     await server.close();
   });
 
-  function build(adapter: StubRuntimeAdapter, storeDir: string, overrides: DaemonOverrides = {}): Daemon {
+  function build(adapter: StubBrainAdapter, storeDir: string, overrides: DaemonOverrides = {}): Daemon {
     daemon = createTestDaemonWithAdapters({
       agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS, storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product', productId: 'test-product-settlement',
@@ -45,7 +45,7 @@ describe('Daemon.whenTaskSettled', () => {
     return daemon;
   }
 
-  async function started(adapter: StubRuntimeAdapter, storeDir?: string): Promise<{ d: Daemon; storeDir: string }> {
+  async function started(adapter: StubBrainAdapter, storeDir?: string): Promise<{ d: Daemon; storeDir: string }> {
     const dir = storeDir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settlement-'));
     const d = build(adapter, dir);
     if (storeDir === undefined) await d.pair('pairing-code');
@@ -66,7 +66,7 @@ describe('Daemon.whenTaskSettled', () => {
   }
 
   it('waits for the session close after the terminal is accepted, then reports the task as disposed', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { d } = await started(adapter);
     offer('task-complete');
     await server.waitFor((e) => e.type === 'task.started' && e.task_id === 'task-complete');
@@ -84,20 +84,20 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   // A custom harness may be named `scratch`, like the offer-owned scratch (#1944).
-  it.each([['pi', {}], ['scratch', { target: { lane: 'harness', harnessId: 'scratch', selection: { mode: 'device-default' } } }]] as const)('reports a failed close of a %s runtime as disposal failed', async (id, extra) => {
-    const adapter = new StubRuntimeAdapter(id);
+  it.each([['pi', {}], ['scratch', { target: { lane: 'harness', harnessId: 'scratch', selection: { mode: 'device-default' } } }]] as const)('reports a failed close of a %s brain as disposal failed', async (id, extra) => {
+    const adapter = new StubBrainAdapter(id);
     const { d } = await started(adapter);
     offer('task-close-fails', extra);
     await server.waitFor((e) => e.type === 'task.started' && e.task_id === 'task-close-fails');
     const [session] = adapter.sessions;
-    vi.spyOn(session!, 'close').mockRejectedValueOnce(new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'process still running' }));
+    vi.spyOn(session!, 'close').mockRejectedValueOnce(new BrainDisposalFailure({ stage: 'quiescence', reason: 'process still running' }));
     session!.emit({ type: 'turn_end' });
     await expect(d.whenTaskSettled('task-close-fails', { signal: AbortSignal.timeout(10_000) }))
       .resolves.toEqual({ terminal: 'complete', delivery: 'accepted', disposal: 'failed' });
   });
 
-  it('settles a pre-claim decline without a runtime', async () => {
-    const { d } = await started(new StubRuntimeAdapter());
+  it('settles a pre-claim decline without a brain', async () => {
+    const { d } = await started(new StubBrainAdapter());
     offer('task-decline', { target: { lane: 'harness', harnessId: 'acme-harness', selection: { mode: 'device-default' } } });
     await server.waitFor((e) => e.type === 'task.decline' && e.task_id === 'task-decline');
     await expect(d.whenTaskSettled('task-decline')).resolves.toEqual({ terminal: 'declined', delivery: 'accepted', disposal: 'none' });
@@ -105,11 +105,11 @@ describe('Daemon.whenTaskSettled', () => {
 
   it('keeps a failed offer scratch release out of disposal, whatever lands first', async () => {
     // The prepared operation takes an execution scratch, so the offer owns one before its claim fails.
-    class LaunchingAdapter extends StubRuntimeAdapter {
-      override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+    class LaunchingAdapter extends StubBrainAdapter {
+      override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
         const base = await super.prepare(input);
         return base.kind !== 'prepared' ? base : { ...base, operation: { ...base.operation,
-          resolveRuntimeLaunch: async ({ cwd, scratch }) => ({ scratch, kind: 'pi-rpc', command: 'unused', fixedArgs: [], cwd, env: {},
+          resolveBrainLaunch: async ({ cwd, scratch }) => ({ scratch, kind: 'pi-rpc', command: 'unused', fixedArgs: [], cwd, env: {},
             sessionCwd: cwd, credentialSource: 'pi-auth-store', release: async () => {} }) } };
       }
     }
@@ -125,7 +125,7 @@ describe('Daemon.whenTaskSettled', () => {
     const adapter = new LaunchingAdapter();
     const d = build(adapter, storeDir, { journal });
     const failures: string[] = [];
-    d.subscribe((event) => { if (event.kind === 'runtime-disposal-failed') failures.push(event.runtimeId); });
+    d.subscribe((event) => { if (event.kind === 'brain-disposal-failed') failures.push(event.brainId); });
     await d.pair('pairing-code');
     await d.start();
     // The scratch failure lands before the terminal's settlement.
@@ -141,7 +141,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   it('resolves when called from the offered listener, before the offer is journaled', async () => {
-    const { d } = await started(new StubRuntimeAdapter());
+    const { d } = await started(new StubBrainAdapter());
     let settlement: Promise<DaemonTaskSettlement> | undefined;
     d.subscribe((event) => {
       if (event.kind === 'offered' && event.taskId === 'task-from-offered') settlement = d.whenTaskSettled('task-from-offered');
@@ -152,7 +152,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   it('reports the first settlement when the cloud refuses the terminal', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { d } = await started(adapter);
     let refused = false;
     server.setOutboundRefusal((envelope) => {
@@ -166,13 +166,13 @@ describe('Daemon.whenTaskSettled', () => {
     await expect(d.whenTaskSettled('task-refused')).resolves.toEqual({ terminal: 'complete', delivery: 'rejected', disposal: 'disposed' });
   });
 
-  it('a cancel during start settles only after the start returns and its runtime is disposed', async () => {
-    const adapter = new StubRuntimeAdapter();
+  it('a cancel during start settles only after the start returns and its brain is disposed', async () => {
+    const adapter = new StubBrainAdapter();
     const { d } = await started(adapter);
     const release = adapter.blockStart();
     offer('task-cancel-in-start');
     await server.waitFor((e) => e.type === 'task.claim' && e.task_id === 'task-cancel-in-start');
-    // task.claim precedes start(); a cancel before it would leave no runtime to dispose.
+    // task.claim precedes start(); a cancel before it would leave no brain to dispose.
     await vi.waitFor(() => expect(adapter.startCalls).toHaveLength(1));
     const settlement = d.whenTaskSettled('task-cancel-in-start');
     const tracked = track(settlement);
@@ -189,7 +189,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   it('keeps a live pre-claim cancellation pending until its selected terminal is committed', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     let releasePrepare!: () => void;
     const prepareGate = new Promise<void>((resolve) => { releasePrepare = resolve; });
     const prepare = adapter.prepare.bind(adapter);
@@ -228,7 +228,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   it('reads a task settled before a restart from the journal, and rejects unknown, aborted and not-started calls', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const first = await started(adapter);
     await expect(first.d.whenTaskSettled('task-x', { signal: AbortSignal.abort('stop waiting') })).rejects.toBe('stop waiting');
     offer('task-before-restart');
@@ -237,7 +237,7 @@ describe('Daemon.whenTaskSettled', () => {
     await first.d.whenTaskSettled('task-before-restart');
     await first.d.stop();
 
-    const restarted = build(new StubRuntimeAdapter(), first.storeDir);
+    const restarted = build(new StubBrainAdapter(), first.storeDir);
     await expect(restarted.whenTaskSettled('task-before-restart')).rejects.toThrow(/not started/i);
     await restarted.start();
     await expect(restarted.whenTaskSettled('task-before-restart'))
@@ -249,7 +249,7 @@ describe('Daemon.whenTaskSettled', () => {
 
   async function recoveredOffer(taskId: string) {
     const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settlement-recovery-'));
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const d = build(adapter, storeDir);
     await d.pair('pairing-code');
     const identity = { tenantId: 'tenant-test', productId: 'test-product-settlement', deviceId: 'device-1' };
@@ -292,7 +292,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   it('declines a pre-cancelled offer when cancellation precedes its durable offer sequence', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const { d } = await started(adapter);
     const taskId = 'task-cancel-before-offer';
     // Force the interleaving: the cancel reads the task only after its later offer is journaled.
@@ -325,7 +325,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   it('rejects an injected journal row whose sequence is not a safe integer', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settlement-injected-'));
     const journal = new SqliteLocalTaskJournal({ storeDir });
     const readTask = journal.readTask.bind(journal);
@@ -346,7 +346,7 @@ describe('Daemon.whenTaskSettled', () => {
   });
 
   it('starts with a frozen injected journal', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settlement-frozen-'));
     const journal = new SqliteLocalTaskJournal({ storeDir });
     // A Host object whose methods are own, frozen properties.
@@ -406,7 +406,7 @@ describe('Daemon.whenTaskSettled', () => {
     await vi.waitFor(async () => expect(await cursor.load(server.url, identity.deviceId)).toBe(cancellation.seq));
     await d.stop();
     // The stored cancellation is authoritative after the run-local cache expires.
-    const restartedAdapter = instance === 'same' ? adapter : new StubRuntimeAdapter();
+    const restartedAdapter = instance === 'same' ? adapter : new StubBrainAdapter();
     const restarted = instance === 'same' ? d : build(restartedAdapter, storeDir);
     await restarted.start();
     await expect(restarted.whenTaskSettled(taskId, { signal: AbortSignal.timeout(2_000) }))
@@ -445,7 +445,7 @@ describe('Daemon.whenTaskSettled', () => {
   it('leaves a stored offer after its acknowledged pre-cancel to the mailbox suppression contract after restart', async () => {
     const taskId = 'task-pre-cancel-restart';
     const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settlement-recovery-'));
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const d = build(adapter, storeDir);
     await d.pair('pairing-code');
     const identity = { tenantId: 'tenant-test', productId: 'test-product-settlement', deviceId: 'device-1' };
@@ -474,7 +474,7 @@ describe('Daemon.whenTaskSettled', () => {
     await expect(settlement).rejects.toMatchObject({ name: 'TimeoutError' });
   });
 
-  it('keeps the runtime settlement when an offer gains an owner during the cancellation journal read', async () => {
+  it('keeps the brain settlement when an offer gains an owner during the cancellation journal read', async () => {
     const taskId = 'task-cancel-admission-race';
     const { d, adapter, original } = await recoveredOffer(taskId);
 
@@ -514,7 +514,7 @@ describe('Daemon.whenTaskSettled', () => {
   it('waits for the real decline when cancellation arrives during sealed offer opening', async () => {
     server.setCapabilityDeclaration({ schema: 'byok-capabilities-v1', version: 1,
       capabilities: [TASK_CONTEXT_CAPABILITY, 'e2ee.member', 'e2ee.member.kem-epoch'] });
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const d = build(adapter, await fs.mkdtemp(path.join(os.tmpdir(), 'byok-settlement-sealed-')));
     const web = await E2eeWebClient.create(server.e2ee);
     const { deviceId } = await d.pair('pairing-code', { verificationSecret: web.verificationSecret });
@@ -556,7 +556,7 @@ describe('Daemon.whenTaskSettled', () => {
     const append = vi.spyOn(SqliteLocalTaskJournal.prototype, 'appendEnvelope').mockRejectedValueOnce(new Error('disk I/O error'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const { d } = await started(new StubRuntimeAdapter());
+      const { d } = await started(new StubBrainAdapter());
       // The rejection is observed where the wait starts: the offered listener runs before the append fails.
       let outcome: Promise<unknown> | undefined;
       d.subscribe((event) => {
@@ -611,7 +611,7 @@ describe('Daemon.whenTaskSettled', () => {
     });
 
     it('refuses startup on a real stored cancellation with corrupt bytes without writing an interruption', async () => {
-      const first = await started(new StubRuntimeAdapter());
+      const first = await started(new StubBrainAdapter());
       await first.d.stop();
       const journal = new SqliteLocalTaskJournal({ storeDir: first.storeDir });
       const seq = server.nextSeq();
@@ -632,7 +632,7 @@ describe('Daemon.whenTaskSettled', () => {
       }
       const terminal = vi.spyOn(SqliteLocalTaskJournal.prototype, 'recordTerminal');
       try {
-        await expect(build(new StubRuntimeAdapter(), first.storeDir).start()).rejects.toMatchObject({ cause: expect.objectContaining({ message: 'durable cancellation candidate bytes/hash mismatch' }) });
+        await expect(build(new StubBrainAdapter(), first.storeDir).start()).rejects.toMatchObject({ cause: expect.objectContaining({ message: 'durable cancellation candidate bytes/hash mismatch' }) });
         expect(terminal).not.toHaveBeenCalled();
         expect(server.received.filter((e) => e.task_id === taskId)).toEqual([]);
       } finally {
@@ -759,22 +759,22 @@ describe('Daemon.whenTaskSettled', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       r.offerSeen('task-done');
       r.offerJournaled('task-done');
-      r.runtimeHeld('task-done');
+      r.brainHeld('task-done');
       r.terminalSettled('task-done', 'complete', 'accepted');
-      r.runtimeDisposed('task-done');
+      r.brainDisposed('task-done');
       release();
       await expect(waiting).resolves.toEqual({ terminal: 'complete', delivery: 'accepted', disposal: 'disposed' });
       expect(reads).toBe(1);
     });
 
-    it.each(['pending', 'rejected'])('returns runtime settlement while the first journal read is %s', async (outcome) => {
+    it.each(['pending', 'rejected'])('returns brain settlement while the first journal read is %s', async (outcome) => {
       const r = new TaskSettlementRegistry();
       const read = Promise.withResolvers<undefined>();
       r.bindJournal({ readTask: () => read.promise, hasTaskCancellation: async () => false, unconfirmedTerminal: async () => undefined });
       const waiting = r.wait('task-done');
-      r.runtimeHeld('task-done');
+      r.brainHeld('task-done');
       r.terminalSettled('task-done', 'complete', 'accepted');
-      r.runtimeDisposed('task-done');
+      r.brainDisposed('task-done');
       if (outcome === 'rejected') read.reject(new Error('journal closed'));
       await expect(waiting).resolves.toEqual({ terminal: 'complete', delivery: 'accepted', disposal: 'disposed' });
     });
@@ -789,7 +789,7 @@ describe('Daemon.whenTaskSettled', () => {
 
   describe('D5B-004 production persist wiring and restart recovery', () => {
     it('fails closed when production recordDeviceExecution rejects on cancel without running stop_worker or sending task.cancelled', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const { d } = await started(adapter);
       const taskId = 'task-d5b-persist-fail';
       offer(taskId);
@@ -825,7 +825,7 @@ describe('Daemon.whenTaskSettled', () => {
     it('recovers a persisted ending(cancelled) decision on restart before journal_terminal committed', async () => {
       const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-persist-recover-'));
       const journal1 = new SqliteLocalTaskJournal({ storeDir });
-      const adapter1 = new StubRuntimeAdapter();
+      const adapter1 = new StubBrainAdapter();
       const d1 = build(adapter1, storeDir, { journal: journal1 });
       await d1.pair('pairing-code');
       await d1.start();
@@ -867,7 +867,7 @@ describe('Daemon.whenTaskSettled', () => {
 
       // Restart a fresh daemon on the post-crash snapshot: it must recover `task.cancelled`
       // with the persisted reason instead of overwriting it as `daemon_interrupted`.
-      const adapter2 = new StubRuntimeAdapter();
+      const adapter2 = new StubBrainAdapter();
       const d2 = build(adapter2, restartDir);
       await d2.start();
       const recovered = await server.waitFor((e) => e.task_id === taskId && ['task.cancelled', 'task.fail', 'task.complete'].includes(e.type));
@@ -877,7 +877,7 @@ describe('Daemon.whenTaskSettled', () => {
     });
 
     it('D5B-201a: transient admitted persist failure settles a durable retryable decline and redelivery never claims', async () => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const { d, storeDir } = await started(adapter);
       const taskId = 'task-d5b-201-decline';
       const originalRecord = SqliteLocalTaskJournal.prototype.recordDeviceExecution;
@@ -924,7 +924,7 @@ describe('Daemon.whenTaskSettled', () => {
     it('D5B-201b: persistent outage across admitted and decline persist leaves journal_task received so redelivery claims once', async () => {
       const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-201-retry-'));
       const journal = new SqliteLocalTaskJournal({ storeDir });
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const d = build(adapter, storeDir, { journal });
       await d.pair('pairing-code');
       await d.start();
@@ -969,7 +969,7 @@ describe('Daemon.whenTaskSettled', () => {
 
     it('D5B-108 & D5B-204: restart recovery and persisted snapshots project sealed-output reasons to approved closed codes across all journal tables', async () => {
       const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-sealed-recover-'));
-      const adapter1 = new StubRuntimeAdapter();
+      const adapter1 = new StubBrainAdapter();
       const d1 = build(adapter1, storeDir);
       const paired = await d1.pair('pairing-code');
       await d1.stop();
@@ -1083,7 +1083,7 @@ describe('Daemon.whenTaskSettled', () => {
           await journal.recordAdmission({
             taskId,
             admitted: true,
-            claimedRuntime: 'pi',
+            claimedBrain: 'pi',
             decidedAt: now,
           });
         }
@@ -1131,7 +1131,7 @@ describe('Daemon.whenTaskSettled', () => {
         await journal.close();
       }
 
-      const adapter2 = new StubRuntimeAdapter();
+      const adapter2 = new StubBrainAdapter();
       const d2 = build(adapter2, storeDir);
       await d2.start();
       const recoveredFail = await server.waitFor((e) => e.task_id === failedTaskId && ['task.fail', 'task.cancelled', 'task.complete'].includes(e.type));
@@ -1205,7 +1205,7 @@ describe('Daemon.whenTaskSettled', () => {
 
     it('D5B-GK-010: persisted ending(cancelled) takes precedence over required-reply-result-missing-accepted on restart for both plain and sealed tasks', async () => {
       const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-gk-010-'));
-      const adapter1 = new StubRuntimeAdapter();
+      const adapter1 = new StubBrainAdapter();
       const d1 = build(adapter1, storeDir);
       const paired = await d1.pair('pairing-code');
       await d1.stop();
@@ -1262,7 +1262,7 @@ describe('Daemon.whenTaskSettled', () => {
             receivedAt: now,
             opensTask: true,
           });
-          await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'pi', decidedAt: now });
+          await journal.recordAdmission({ taskId, admitted: true, claimedBrain: 'pi', decidedAt: now });
           await journal.recordTransition({
             transitionId: `tx-${taskId}`,
             taskId,
@@ -1292,7 +1292,7 @@ describe('Daemon.whenTaskSettled', () => {
         await journal.close();
       }
 
-      const adapter2 = new StubRuntimeAdapter();
+      const adapter2 = new StubBrainAdapter();
       const d2 = build(adapter2, storeDir);
       await d2.start();
       const plainRecovered = await server.waitFor((e) => e.task_id === plainTaskId && ['task.cancelled', 'task.fail', 'task.complete'].includes(e.type));

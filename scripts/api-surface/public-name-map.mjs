@@ -35,10 +35,12 @@ const defaultRoot = path.resolve(scriptDir, '..', '..');
  */
 export const rustApi = Object.freeze({
   file: 'scripts/api-surface/byok-rust-api.tsv',
-  commit: '6359764729e6a04e3ac933ac3ca09e7027d13fa5',
-  sha256: '0c39759b89cc3ba6b290f283a8afa7739b9df22ebae4c0b8ff03db4799ae49ae',
+  commit: '1d892cad2f16b8e36710205860a1d4fdc9b806e2',
+  sha256: 'fe6a13e9ab9cfdf3b5411010f6a254549ebe8f82b805f0777c1be0fa4607d2a5',
   activeCrates: Object.freeze([
     'byok-bot-collaboration',
+    'byok-brain',
+    'byok-channels',
     'byok-cli',
     'byok-device',
     'byok-host',
@@ -46,7 +48,6 @@ export const rustApi = Object.freeze({
     'byok-platform',
     'byok-relay-wire',
     'byok-remote',
-    'byok-runtime',
     'byok-store',
     'byok-wire',
     'byok-worker',

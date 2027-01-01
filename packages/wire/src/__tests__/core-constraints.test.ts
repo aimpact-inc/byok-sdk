@@ -87,7 +87,7 @@ function stripComments(source: string): string {
 }
 
 describe('dependency isolation', () => {
-  it('declares only kernel, @cfworker/json-schema, and zod as runtime dependencies', () => {
+  it('declares only kernel, @cfworker/json-schema, and zod as brain dependencies', () => {
     const manifest = JSON.parse(
       readFileSync(new URL('../package.json', SRC_URL), 'utf8'),
     ) as Record<string, unknown>;
@@ -126,8 +126,8 @@ describe('dependency isolation', () => {
     const portable = Object.keys(entries).filter(name => entries[name]!.policy.portableQuickJS).sort();
     // The wire root needs Intl.Segmenter, which hardened QuickJS does not have.
     expect(portable).toEqual([
+      '@byok-sdk/brain/provider-profile',
       '@byok-sdk/kernel', '@byok-sdk/kernel/approval', '@byok-sdk/kernel/attempt', '@byok-sdk/kernel/internal', '@byok-sdk/kernel/run',
-      '@byok-sdk/runtime/provider-profile',
       '@byok-sdk/watch-worker', '@byok-sdk/watch-worker/contract', '@byok-sdk/watch-worker/custody', '@byok-sdk/watch-worker/inbox',
       '@byok-sdk/wire/agent-memory', '@byok-sdk/wire/constants', '@byok-sdk/wire/crypto', '@byok-sdk/wire/direct-channel', '@byok-sdk/wire/sealed-payload',
     ]);
@@ -155,16 +155,16 @@ describe('public API surface', () => {
     expect(Object.keys(publicApi)).not.toContain('runCoreConformance');
   });
 
-  it('keeps provider model checks exported from @byok-sdk/runtime and @byok-sdk/runtime/internal', async () => {
-    const root = await import('@byok-sdk/runtime');
-    const internal = await import('@byok-sdk/runtime/internal');
+  it('keeps provider model checks exported from @byok-sdk/brain and @byok-sdk/brain/internal', async () => {
+    const root = await import('@byok-sdk/brain');
+    const internal = await import('@byok-sdk/brain/internal');
     expect(root).toHaveProperty('parseModelProviderProfile');
     for (const name of ['PI_PROVIDER_MODEL_UNAVAILABLE_EXIT', 'classifyModelProviderHttpError']) {
       expect(internal).toHaveProperty(name);
     }
   });
 
-  it('keeps crypto primitives on @byok-sdk/wire/crypto with a frozen runtime export list and private low-level internals', async () => {
+  it('keeps crypto primitives on @byok-sdk/wire/crypto with a frozen brain export list and private low-level internals', async () => {
     const subpath = await import('../crypto');
     expect(Object.keys(subpath).sort()).toEqual([
       'HPKE_AEAD_TAG_BYTES',
@@ -211,7 +211,7 @@ describe('public API surface', () => {
     }
   });
 
-  it('keeps sealed payload v1 on its own subpath, with a frozen runtime export list', async () => {
+  it('keeps sealed payload v1 on its own subpath, with a frozen brain export list', async () => {
     const subpath = await import('../sealed-payload/index');
     expect(Object.keys(subpath).sort()).toEqual([
       'MemberChain',

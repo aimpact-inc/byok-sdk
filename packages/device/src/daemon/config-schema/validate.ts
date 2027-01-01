@@ -1,9 +1,9 @@
-import { type DaemonConfigIssue, type DaemonConfigIssueCode } from '@byok-sdk/runtime';
-import { sandboxHint } from '@byok-sdk/runtime/internal';
+import { type DaemonConfigIssue, type DaemonConfigIssueCode } from '@byok-sdk/brain';
+import { sandboxHint } from '@byok-sdk/brain/internal';
 import { DAEMON_CONFIG_SCHEMA } from './schema.generated.js';
 import type { DaemonConfigJsonSchema } from './schema-types.js';
 
-export type { DaemonConfigIssue, DaemonConfigIssueCode } from '@byok-sdk/runtime';
+export type { DaemonConfigIssue, DaemonConfigIssueCode } from '@byok-sdk/brain';
 
 /**
  * Where a `DaemonConfig` comes from (#1094).

@@ -17,7 +17,7 @@ export const EFFECTS_MCP_SUBCOMMAND = 'mcp';
 
 /**
  * Host-reserved toolset and server ids attached to ordinary reader offers via `readerToolsetDefaults` (ADR-058 D1).
- * They are Host-owned, never a vendor's: a runtime that merges or chooses between same-named MCP servers (codex config
+ * They are Host-owned, never a vendor's: a brain that merges or chooses between same-named MCP servers (codex config
  * layers, claude and agy user scopes) must never pair them with a server the user configured for themself.
  */
 export const BROWSER_TOOLSET_ID = 'byok-desktop-browser';
@@ -594,7 +594,7 @@ export interface BrowserSessionConfig {
    * Socket dir and TMPDIR: on POSIX `/tmp/byok-<uid>-<8 hex>/<session>` (mode 0700, owned by user, never a symlink);
    * on Windows `<stateDir>/rt`.
    */
-  readonly runtimeDir: string;
+  readonly brainDir: string;
 }
 
 export interface DesktopSessionConfig {

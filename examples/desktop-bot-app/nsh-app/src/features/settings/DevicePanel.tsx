@@ -1,13 +1,13 @@
 import { formatDate, formatNumber, t } from "../../i18n.ts";
 import { Text, View } from "nsh";
-import type { DeviceView, RuntimeView } from "../../../../src/host/settings/types.ts";
+import type { DeviceView, BrainView } from "../../../../src/host/settings/types.ts";
 import { boardView, openSettings } from "../../store.ts";
 import {
-  runtimeDisplayName,
-  runtimeStatus,
-  runtimeStatusMeta,
-  runtimeStatusNeedsAttention,
-  type RuntimeStatusKey,
+  brainDisplayName,
+  brainStatus,
+  brainStatusMeta,
+  brainStatusNeedsAttention,
+  type BrainStatusKey,
 } from "./runtimeStatus.ts";
 import { Row, Section } from "./SettingsLayout.tsx";
 import { Alert, AlertTitle, type AlertVariant, Badge, type BadgeVariant, Button } from "../../ui/index.ts";
@@ -38,16 +38,16 @@ function lifecycleText(lifecycle: DeviceView["lifecycle"]): string {
 
 /** One thing on this device that waits on the user: an agent whose status needs them, or a failed health check. */
 type Attention =
-  | { readonly kind: "runtime"; readonly id: string; readonly status: RuntimeStatusKey }
+  | { readonly kind: "brain"; readonly id: string; readonly status: BrainStatusKey }
   | { readonly kind: "check"; readonly id: string };
 
 function attentionItems(device: DeviceView): readonly Attention[] {
-  const runtimes = device.runtimes.flatMap((runtime): Attention[] => {
-    const status = runtimeStatus(runtime);
-    return runtimeStatusNeedsAttention(status) ? [{ kind: "runtime", id: runtime.id, status: status.key }] : [];
+  const brains = device.brains.flatMap((brain): Attention[] => {
+    const status = brainStatus(brain);
+    return brainStatusNeedsAttention(status) ? [{ kind: "brain", id: brain.id, status: status.key }] : [];
   });
   const checks = device.doctor.checks.flatMap((check): Attention[] => (check.status === "fail" ? [{ kind: "check", id: check.id }] : []));
-  return [...runtimes, ...checks];
+  return [...brains, ...checks];
 }
 
 /**
@@ -55,11 +55,11 @@ function attentionItems(device: DeviceView): readonly Attention[] {
  * or a failed check (StatusGlyphs); an agent adds Open Agents under it.
  */
 function AttentionItem(props: { item: Attention }) {
-  const agent = () => runtimeDisplayName(props.item.id);
+  const agent = () => brainDisplayName(props.item.id);
   const variant = (): AlertVariant =>
-    props.item.kind === "check" || runtimeStatusMeta(props.item.status).variant === "destructive" ? "destructive" : "warning";
+    props.item.kind === "check" || brainStatusMeta(props.item.status).variant === "destructive" ? "destructive" : "warning";
   const title = () =>
-    props.item.kind === "runtime"
+    props.item.kind === "brain"
       ? t(`device.attention.${props.item.status}`, { agent: agent() })
       : t("device.attention.check", { check: t("device.doctorCheck." + props.item.id) });
   return (
@@ -67,7 +67,7 @@ function AttentionItem(props: { item: Attention }) {
       <Alert variant={variant()}>
         <AlertTitle>{title()}</AlertTitle>
       </Alert>
-      <If when={props.item.kind === "runtime"}>
+      <If when={props.item.kind === "brain"}>
         <View class="flex-row justify-end">
           <Button
             testID={`settings-attention-${props.item.id}-open`}
@@ -84,15 +84,15 @@ function AttentionItem(props: { item: Attention }) {
   );
 }
 
-function RuntimeRow(props: { runtime: RuntimeView }) {
-  const status = () => runtimeStatus(props.runtime);
-  const name = () => runtimeDisplayName(props.runtime.id);
+function BrainRow(props: { brain: BrainView }) {
+  const status = () => brainStatus(props.brain);
+  const name = () => brainDisplayName(props.brain.id);
   return (
-    <Row testID={`settings-runtime-${props.runtime.id}`}>
+    <Row testID={`settings-brain-${props.brain.id}`}>
       <Text class="flex-1 min-w-0 text-sm text-foreground">{name()}</Text>
       <View class="shrink-0">
         <Badge
-          testID={`settings-runtime-${props.runtime.id}-status`}
+          testID={`settings-brain-${props.brain.id}-status`}
           variant={status().variant}
           accessibilityLabel={status().label}
         >
@@ -165,15 +165,15 @@ export function DevicePanel(props: { device: DeviceView }) {
 
       <View class="flex-1 min-w-72 gap-6">
         <Section
-          title={t("device.runtimes")}
+          title={t("device.brains")}
           trailing={
             <Button testID="settings-device-manage-agents" variant="ghost" size="sm" onPress={() => openSettings("agents")}>
               {t("device.manageAgents")}
             </Button>
           }
         >
-          <Each of={props.device.runtimes} key={(runtime) => runtime.id}>
-            {(runtime) => <RuntimeRow runtime={runtime()} />}
+          <Each of={props.device.brains} key={(brain) => brain.id}>
+            {(brain) => <BrainRow brain={brain()} />}
           </Each>
         </Section>
         <Section

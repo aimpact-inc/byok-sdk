@@ -17,8 +17,8 @@ import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runDoctorCommand } from '../bin/commands/doctor';
-import { OpenError } from '@byok-sdk/runtime';
-import { stubRuntime } from './fixtures/test-device';
+import { OpenError } from '@byok-sdk/brain';
+import { stubBrain } from './fixtures/test-device';
 
 vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 
@@ -170,12 +170,12 @@ describe('public enrollment metadata repair', () => {
 });
 
 describe('public diagnostics and CLI consumers', () => {
-  it('uses the embedded host runtime, stays read-only, and does not open OS credentials', async () => {
+  it('uses the embedded host brain, stays read-only, and does not open OS credentials', async () => {
     const probe = vi.fn().mockRejectedValue(OpenError.unavailable('not_executable', 'not executable'));
-    const runtime = stubRuntime('pi', { probe });
+    const brain = stubBrain('pi', { probe });
     const read = vi.spyOn(store.credentials, 'read');
-    const report = await diagnoseDevice(config, { runtimes: [runtime] });
-    expect(report.runtimes).toMatchObject([{ present: false, outcome: 'not-executable' }]);
+    const report = await diagnoseDevice(config, { brains: [brain] });
+    expect(report.brains).toMatchObject([{ present: false, outcome: 'not-executable' }]);
     expect(probe).toHaveBeenCalledOnce();
     expect(read).not.toHaveBeenCalled();
     expect(await fs.readdir(root)).toEqual([]);

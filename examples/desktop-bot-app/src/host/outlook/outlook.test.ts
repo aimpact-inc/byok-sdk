@@ -5,14 +5,14 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as sdkClient from '@byok-sdk/device';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { MICROSOFT_LINK_ORIGINS, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
 import type { OAuthLoginEvent } from '../../bridge/domains/oauth.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
 import { testCaller } from '../../test/report-store.test-support.ts';
-import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
+import { DesktopResultBrain } from '../../test/result-runtime.test-support.ts';
 import type { Caller, TaskCallers } from '../bots/contract.ts';
 import { composeHost, type ComposedHost } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
@@ -98,8 +98,8 @@ describe('markdownToSimpleHtml', () => {
 
 describe('the Outlook toolset', { timeout: 60_000 }, () => {
   it('registers byok-desktop-outlook with read/write allow rules, enforces reservation, and gates by switch and connection', async () => {
-    const adapter = new DesktopResultRuntime();
-    vi.spyOn(runtimeAdapters, 'createRuntimes').mockReturnValue([adapter]);
+    const adapter = new DesktopResultBrain();
+    vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
     const openStore = vi.spyOn(HostStore, 'open');
     const createDaemon = vi.spyOn(sdkClient, 'openDevice');
     const hostStorageRoot = path.join(root, 'home');

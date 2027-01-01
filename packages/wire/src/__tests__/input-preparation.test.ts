@@ -68,7 +68,7 @@ const BINDING = {
   target: { endpoint: 'https://provider.example/v1', modelId: 'model-1' },
   policyRevision: 'limits-r1',
   agentMemory: 'none',
-  runtime: {
+  brain: {
     packageName: '@byok-sdk/pi-coding-agent',
     packageVersion: '0.85.1001',
     tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),
@@ -141,11 +141,11 @@ describe('agent.input.preparation envelope', () => {
     expect(AgentInputPreparationPayloadSchema.safeParse(payload({ futureControlField: true })).success).toBe(false);
   });
 
-  it('carries no tools, tool executors, runtime identity, tenant or device', () => {
+  it('carries no tools, tool executors, brain identity, tenant or device', () => {
     const shape = Object.keys(AgentInputPreparationPayloadSchema.shape).sort();
     expect(shape).toEqual([
       // Host accounting authority, carried verbatim. It rules on residual KEYS
-      // by name; it states no tool, no executor and no runtime identity, all of
+      // by name; it states no tool, no executor and no brain identity, all of
       // which stay local observations the device alone can make.
       'accountingPolicyRef',
       'agentMemory',
@@ -387,14 +387,14 @@ describe('input preparation completion and readback', () => {
     ).toBe(true);
   });
 
-  it('names an npm package closure or one program as the runtime, never a mix', () => {
-    const accepts = (runtime: unknown) => InputPreparationReceiptSummarySchema
-      .safeParse({ ...RECEIPT, binding: { ...BINDING, runtime } }).success;
+  it('names an npm package closure or one program as the brain, never a mix', () => {
+    const accepts = (brain: unknown) => InputPreparationReceiptSummarySchema
+      .safeParse({ ...RECEIPT, binding: { ...BINDING, brain } }).success;
     const program = { name: 'pi-runtime', version: '0.1.0', commit: 'c'.repeat(40) };
     expect(accepts(program)).toBe(true);
     expect(accepts({ ...program, commit: 'c'.repeat(7) })).toBe(false);
-    expect(accepts({ ...program, ...BINDING.runtime })).toBe(false);
-    const { closureDigest: _closureDigest, ...withoutClosure } = BINDING.runtime;
+    expect(accepts({ ...program, ...BINDING.brain })).toBe(false);
+    const { closureDigest: _closureDigest, ...withoutClosure } = BINDING.brain;
     expect(accepts(withoutClosure)).toBe(false);
   });
 
@@ -554,7 +554,7 @@ describe('input preparation capability and routes', () => {
     // version field: a device and a cloud on different versions never admit
     // each other's preparations. The retired unversioned token is gone.
     expect(AGENT_INPUT_PREPARATION_CAPABILITY).toBe(`agent-input-preparation-v${INPUT_PREPARATION_WIRE_VERSION}`);
-    expect(AGENT_INPUT_PREPARATION_CAPABILITY).toBe('agent-input-preparation-v9');
+    expect(AGENT_INPUT_PREPARATION_CAPABILITY).toBe('agent-input-preparation-v10');
     expect(CAPABILITY_FLAGS as readonly string[]).not.toContain('agent-input-preparation');
     expect(BYOK_INPUT_PREPARATION_COMPLETION_ROUTE).toBe('/byok/input-preparations/:requestId/completion');
     expect(BYOK_INPUT_PREPARATION_STATUS_ROUTE).toBe('/byok/input-preparations/:requestId');

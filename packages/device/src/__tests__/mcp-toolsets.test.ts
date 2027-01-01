@@ -31,14 +31,14 @@ import {
 import {
   type McpToolsetConfig,
   type McpToolsetObservation,
-  type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult,
-  type RuntimeCapabilities,
-  type RuntimeOperationStartInput,
-  freezeRuntimeAdapterDescriptor,
-} from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+  type BrainAdapterPrepareInput,
+  type BrainAdapterPrepareResult,
+  type BrainCapabilities,
+  type BrainOperationStartInput,
+  freezeBrainAdapterDescriptor,
+} from '@byok-sdk/brain';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -49,14 +49,14 @@ import { createTestDaemonWithAdapters } from './fixtures/test-device';
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
 
-class HostApprovalAdapter extends StubRuntimeAdapter {
-  override readonly descriptor = freezeRuntimeAdapterDescriptor({
+class HostApprovalAdapter extends StubBrainAdapter {
+  override readonly descriptor = freezeBrainAdapterDescriptor({
     id: 'codex', selectionModes: ['device-default', 'subscription'], mcpToolApprovals: true,
     capabilities: { steer: false, resume: true, approvalInteractive: false, mcpToolsets: true },
   });
-  readonly approvals: Array<RuntimeOperationStartInput['mcpToolApprovals']> = [];
+  readonly approvals: Array<BrainOperationStartInput['mcpToolApprovals']> = [];
 
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const result = await super.prepare(input);
     if (result.kind === 'reject') return result;
     return { kind: 'prepared', operation: {
@@ -69,14 +69,14 @@ class HostApprovalAdapter extends StubRuntimeAdapter {
   }
 }
 
-const MCP_CAPABLE: RuntimeCapabilities = {
+const MCP_CAPABLE: BrainCapabilities = {
   steer: false,
   resume: true,
   approvalInteractive: true,
   mcpToolsets: true,
 };
 
-const MCP_UNSUPPORTED: RuntimeCapabilities = {
+const MCP_UNSUPPORTED: BrainCapabilities = {
   steer: false,
   resume: true,
   approvalInteractive: false,
@@ -112,7 +112,7 @@ const SILENT_SERVER_COUNT = 6;
 const SHORTENED_PROBE_TIMEOUT_MS = 700;
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter | StubRuntimeAdapter[],
+  adapter: StubBrainAdapter | StubBrainAdapter[],
   sent: Envelope[],
   mcpToolsets?: ReadonlyMap<string, McpToolsetConfig>,
   getMcpToolsetSnapshot?: TaskRunnerDeps['getMcpToolsetSnapshot'],
@@ -165,9 +165,9 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     }
   });
 
-  it('runs an explicitly selected runtime without the capability and projects no grant to it', async () => {
+  it('runs an explicitly selected brain without the capability and projects no grant to it', async () => {
     const registry = new McpToolsetRegistry({ host: { mcpServers: { host: { command: '/opt/host-mcp', approveTools: ['read'] } } } });
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, undefined, () => registry.snapshot());
     try {
@@ -184,8 +184,8 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     }
   });
 
-  it('automatic runtime selection follows the preference order regardless of approveTools', async () => {
-    const unsupported = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+  it('automatic brain selection follows the preference order regardless of approveTools', async () => {
+    const unsupported = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const supported = new HostApprovalAdapter();
     const registry = new McpToolsetRegistry({ host: { mcpServers: { host: { command: '/opt/host-mcp', approveTools: ['read'] } } } });
     const runner = await makeRunner([supported, unsupported], [], undefined, () => registry.snapshot());
@@ -206,14 +206,14 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     const registry = new McpToolsetRegistry({ host: { mcpServers: { host: { command: '/opt/host-mcp', approveTools: ['read'] } } } });
     const revision = registry.status().revision;
     const codex = new HostApprovalAdapter();
-    const claude = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const claude = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner([codex, claude], sent, undefined, () => registry.snapshot());
     try {
-      for (const [index, runtime] of (['codex', 'claude'] as const).entries()) {
+      for (const [index, brain] of (['codex', 'claude'] as const).entries()) {
         await runner.handleEnvelope(createEnvelope('task.offer', {
-          agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } }, requiredToolsets: ['host'],
-        }, { taskId: `shared-${runtime}`, seq: index + 1 }));
+          agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } }, requiredToolsets: ['host'],
+        }, { taskId: `shared-${brain}`, seq: index + 1 }));
       }
       expect(registry.status().revision).toBe(revision);
       expect(sent.filter(e => e.type === 'task.claim')).toHaveLength(2);
@@ -228,7 +228,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
   });
 
   it('resolves local server definitions into TaskContext and strips logical ids before adapter.start', async () => {
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(
       adapter,
@@ -263,7 +263,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
       acme: { command: '/opt/acme/bin/mcp', args: ['--stdio'] },
     });
     // The observed tool names travel beside the server definition; they are
-    // the only names an adapter may pre-grant to a runtime.
+    // the only names an adapter may pre-grant to a brain.
     // Keyed by projected server name and carrying the registry's toolset id:
     // the observation the adapter receives says which toolset each server came
     // from, so no parallel map has to agree with it.
@@ -279,7 +279,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
 
   it('declines pre-claim when the registry or a requested id is missing', async () => {
     for (const registry of [undefined, new Map<string, McpToolsetConfig>()]) {
-      const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+      const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
       const sent: Envelope[] = [];
       const runner = await makeRunner(adapter, sent, registry);
       await runner.handleEnvelope(
@@ -300,7 +300,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
   });
 
   it('declines a Host connection before opening it when the adapter lacks the task gateway', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const connect = vi.fn(async () => { throw new Error('must not connect'); });
     const registry = new McpToolsetRegistry({ docs: { mcpServers: { docs: { connectionId: 'binding-1' } } } },
@@ -321,8 +321,8 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     }
   });
 
-  it('declines a named runtime that cannot project MCP toolsets', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_UNSUPPORTED);
+  it('declines a named brain that cannot project MCP toolsets', async () => {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_UNSUPPORTED);
     const sent: Envelope[] = [];
     const runner = await makeRunner(
       adapter,
@@ -342,7 +342,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
   });
 
   it('declines colliding MCP server names instead of choosing one by order', async () => {
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(
       adapter,
@@ -374,7 +374,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
       async () => { throw new Error('server exited before handshake'); },
       async (serverName) => ({ ...observationOf({ [serverName]: [] })[serverName]!, tools: [] }),
     ] satisfies Array<NonNullable<TaskRunnerDeps['mcpToolsetToolsProbe']>>) {
-      const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+      const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
       const sent: Envelope[] = [];
       const runner = await makeRunner(
         adapter,
@@ -402,7 +402,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     const registry = new McpToolsetRegistry({
       acme: { mcpServers: { acme: { command: '/opt/acme/mcp-v1' } } },
     });
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent, undefined, () => registry.snapshot());
 
@@ -442,7 +442,7 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
     // `tools/list` handshake per projected server. The shipped claude and
     // codex adapters are in this shape; only pi binds observed tools. The
     // descriptor flag is the contract, so it is tested on its own.
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: true, resume: true, approvalInteractive: false, mcpToolsets: true,
     }, false);
     const sent: Envelope[] = [];
@@ -475,7 +475,7 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
   it('declines permanently when a server reports an ungrantable tool name', async () => {
     // A retry would start the same configured command and get the same answer,
     // so a retryable decline here is an infinite re-offer loop.
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(
       adapter,
@@ -512,7 +512,7 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
         args: [SILENT_PROBE_FIXTURE, JSON.stringify({ silent: true })],
       };
     }
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const budgets: Array<number | undefined> = [];
     const runner = await makeRunner(
@@ -565,7 +565,7 @@ describe('TaskRunner keeps each fully probed toolset\'s tool names', () => {
     };
     const sent: Envelope[] = [];
     const runner = await makeRunner(
-      new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE), sent, undefined,
+      new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE), sent, undefined,
       () => registry.snapshot(), probe, (...args) => registry.recordObservedTools(...args),
     );
     await runner.handleEnvelope(createEnvelope('task.offer', {
@@ -752,7 +752,7 @@ describe('McpToolsetRegistry validation refusal codes', () => {
     ['server map shape', { crm: { mcpServers: [] } }, 'mcp_toolset_invalid_config'],
     ['server count', { crm: { mcpServers: {} } }, 'mcp_toolset_limit_exceeded'],
     ['server id', { crm: { mcpServers: { CRM: server } } }, 'mcp_toolset_invalid_server_name'],
-    ['runtime server name', { crm: { mcpServers: { 'crm.probe': server } } }, 'mcp_toolset_invalid_server_name'],
+    ['brain server name', { crm: { mcpServers: { 'crm.probe': server } } }, 'mcp_toolset_invalid_server_name'],
     ['reserved server name', { crm: { mcpServers: { byokagentmessage: server } } }, 'mcp_toolset_reserved_server'],
     ['server shape', definition(null), 'mcp_toolset_invalid_config'],
     ['unknown server field', definition({ ...server, env: {} }), 'mcp_toolset_forbidden_field'],
@@ -810,22 +810,22 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
             acme: { mcpServers: { acme: { command: '/opt/acme/mcp', args: ['--stdio'] } } },
           },
         },
-        [new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE)],
+        [new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE)],
       ),
     ).not.toThrow();
   });
 
-  it('refuses a server name runtimes cannot express at daemon start', () => {
+  it('refuses a server name brains cannot express at daemon start', () => {
     expect(() =>
       createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { acme: { mcpServers: { 'acme.probe': { command: '/opt/acme/mcp' } } } } },
-        [new StubRuntimeAdapter('codex', { kind: 'available' }, MCP_CAPABLE)],
+        [new StubBrainAdapter('codex', { kind: 'available' }, MCP_CAPABLE)],
       ),
-    ).toThrow(/"acme\.probe", which cannot be expressed as a runtime MCP server name/);
+    ).toThrow(/"acme\.probe", which cannot be expressed as a brain MCP server name/);
   });
 
   it('rejects malformed ids, reserved names, and env/header fields synchronously', () => {
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     expect(() =>
       createTestDaemonWithAdapters(
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { Acme: { mcpServers: { acme: { command: '/bin/true' } } } } },
@@ -862,12 +862,12 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
 
   /**
    * Owner ruling (2026-09-15): every configured MCP server `command` is an
-   * absolute path, refused at the registry rather than at one runtime. An
+   * absolute path, refused at the registry rather than at one brain. An
    * absolute path is not executor attestation — it only means the device named
    * a file instead of a PATH lookup performed in the child's environment.
    */
   it('refuses a non-absolute or option-like server command on every path that admits a definition', () => {
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const bare = { acme: { mcpServers: { acme: { command: 'acme-agent' } } } };
     const relative = { acme: { mcpServers: { acme: { command: './bin/acme-agent' } } } };
     const optionLike = { acme: { mcpServers: { acme: { command: '-n' } } } };
@@ -886,7 +886,7 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
     expect(() => new McpToolsetRegistry(bare)).toThrow(/mcp_toolset_command_not_absolute/);
     expect(() => new McpToolsetRegistry(optionLike)).toThrow(/mcp_toolset_command_option_like/);
 
-    // Writer 3: `reload`, the runtime update path — and it stays fail-closed,
+    // Writer 3: `reload`, the brain update path — and it stays fail-closed,
     // leaving the previously admitted state untouched.
     const registry = new McpToolsetRegistry({
       acme: { mcpServers: { acme: { command: '/opt/acme/mcp' } } },
@@ -914,12 +914,12 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
 });
 
 /**
- * The rule is one rule for all three runtimes: a refused definition is refused
+ * The rule is one rule for all three brains: a refused definition is refused
  * before anything downstream of the registry — the admission `tools/list` probe,
  * the claim, and every adapter's `start()` — can act on it, so no adapter
  * decides whether the operator's command was acceptable.
  */
-describe('absolute toolset command, consistently across every runtime', () => {
+describe('absolute toolset command, consistently across every brain', () => {
   const baseConfig: DaemonConfig = {
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Test Product',
     productId: 'test-product',
@@ -929,8 +929,8 @@ describe('absolute toolset command, consistently across every runtime', () => {
   const configured = { acme: { mcpServers: { acme: { command: 'acme-agent' } } } };
 
   it('never probes, claims or starts a toolset whose command the registry refused, on pi, codex or claude', async () => {
-    for (const runtime of ['pi', 'codex', 'claude'] as const) {
-      const adapter = new StubRuntimeAdapter(runtime, { kind: 'available' }, MCP_CAPABLE);
+    for (const brain of ['pi', 'codex', 'claude'] as const) {
+      const adapter = new StubBrainAdapter(brain, { kind: 'available' }, MCP_CAPABLE);
       expect(() => createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: configured }, [adapter]))
         .toThrow(/mcp_toolset_command_not_absolute/);
 
@@ -942,8 +942,8 @@ describe('absolute toolset command, consistently across every runtime', () => {
       await runner.handleEnvelope(
         createEnvelope(
           'task.offer',
-          { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
-          { taskId: `task-refused-${runtime}`, seq: 1 },
+          { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: brain, selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
+          { taskId: `task-refused-${brain}`, seq: 1 },
         ),
       );
 
@@ -977,10 +977,10 @@ describe('DaemonConfig.mcpToolsets field set', () => {
   it.each([
     ['a dotted name', 'acme.probe'],
     ['a name longer than 64 characters', `s${'x'.repeat(64)}`],
-  ])('refuses %s for a server, because runtimes interpolate it into config keys and tool names', (_label, serverName) => {
+  ])('refuses %s for a server, because brains interpolate it into config keys and tool names', (_label, serverName) => {
     expect(() => new McpToolsetRegistry({
       acme: { mcpServers: { [serverName]: { command: '/opt/acme/mcp' } } },
-    })).toThrow(/cannot be expressed as a runtime MCP server name/);
+    })).toThrow(/cannot be expressed as a brain MCP server name/);
   });
 });
 
@@ -988,7 +988,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
   const itWithMemoryMcp = isAgentMemorySecureFilesystemAvailable(true) ? it : it.skip;
 
   async function agentRunner(
-    adapter: StubRuntimeAdapter,
+    adapter: StubBrainAdapter,
     sent: Envelope[],
     mcpToolsets: ReadonlyMap<string, McpToolsetConfig>,
     extra: Partial<TaskRunnerDeps> = {},
@@ -1040,7 +1040,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
   }
 
   it('gives each declared server its own nonce, bound to that server\'s frozen toolset id', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const probe = vi.fn(stubToolsProbe);
     const runner = await agentRunner(adapter, sent, twoToolsets, { mcpToolsetToolsProbe: probe });
@@ -1084,7 +1084,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
   });
 
   it('launches an undeclared server with configured argv and creates no context', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const server = { command: '/opt/acme/read', args: ['--stdio', '--read-only'] };
     const probe = vi.fn(stubToolsProbe);
     const scratchRoot = testScratchOwner();
@@ -1104,7 +1104,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
   });
 
   itWithMemoryMcp('never injects the host toolset nonce into an SDK-reserved server', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
     const sent: Envelope[] = [];
     const runner = await agentRunner(adapter, sent, twoToolsets, {
       agentMemoryMcpBin: { command: 'node', args: ['memory-mcp.js'] },
@@ -1126,7 +1126,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
   });
 
   it('injects no nonce at all when the task lane capability is undeclared (§8.1/§8.3)', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
     const sent: Envelope[] = [];
     const runner = await agentRunner(adapter, sent, twoToolsets, { hostTaskContextAvailable: () => false });
 
@@ -1144,7 +1144,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
   });
 
   it('treats an absent capability hook as undeclared rather than as permission', async () => {
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE, false);
     const sent: Envelope[] = [];
     // `undefined`, not `() => false`: a runner nobody told about the gate has
     // not been told the gate is open. §8.1 leaves no fallback for it to take.

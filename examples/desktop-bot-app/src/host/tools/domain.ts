@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import { buildBrainEnvironment } from '@byok-sdk/worker';
 import { z } from 'zod';
 import brand from '../../../brand.config.ts';
 import type { ToolsMethods } from '../../bridge/domains/tools.ts';
@@ -8,7 +8,7 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostContext, HostDomain } from '../domains.ts';
 import { CATALOG, CatalogInstallError, catalogEntryIsAdded, catalogView, materializeCatalogEntry, type CatalogEntry } from './catalog.ts';
 import { CatalogDependencies, DependencyInstallError, installErrorCode, type DependencyOptions } from './dependency-install.ts';
-import { catalogInstallKinds, catalogRuntimePath, catalogToolsRoot, filesSpecs, installPlan } from './dependency-plan.ts';
+import { catalogInstallKinds, catalogBrainPath, catalogToolsRoot, filesSpecs, installPlan } from './dependency-plan.ts';
 import { needsCheck, type NeedsCheck } from './needs.ts';
 import { candidateIds, scanAgentTools, type SavedTools, type ScanPlaces } from './scan.ts';
 import type { CatalogEntryView, CatalogInstallProgress, FoundTool, ImportOutcome, ToolsAddResult, ToolsImportResult } from './types.ts';
@@ -96,14 +96,14 @@ export function toolsDomain(
   const dependencies = new CatalogDependencies({ root, ...overrides.dependencies });
   const entries = overrides.entries ?? CATALOG;
   const places = overrides.places
-    ?? (async () => ({ home: homedir(), env: (await buildRuntimeEnvironment({ base: 'login-shell' })).env }));
+    ?? (async () => ({ home: homedir(), env: (await buildBrainEnvironment({ base: 'login-shell' })).env }));
   const connections = context.toolConnections;
   const scan = async () => scanAgentTools(await places(), {
     ...await savedTools(context), connections: await connections?.catalog(), addresses: await connections?.addresses(),
   });
   const needs: NeedsCheck = overrides.needs ?? (async (programs, modules) => {
     const { env, home } = await places();
-    return needsCheck(await catalogRuntimePath(root, env, dependencies.platform, home), dependencies.platform)(programs, modules);
+    return needsCheck(await catalogBrainPath(root, env, dependencies.platform, home), dependencies.platform)(programs, modules);
   });
   const progress = new Map<string, CatalogInstallProgress>();
   const jobs = new Map<string, AbortController>();

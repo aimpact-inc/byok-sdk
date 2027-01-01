@@ -1,4 +1,4 @@
-import type { RuntimeInputOptions } from '@byok-sdk/runtime';
+import type { BrainInputOptions } from '@byok-sdk/brain';
 
 export interface AcpControl {
   // ControlResult/ControlOutcome also permits an exit response with a numeric or null code.
@@ -18,13 +18,13 @@ export interface AcpRecord {
 export interface RawAcpSession {
   readonly id: string;
   readonly capabilities: { readonly images: boolean };
-  /** `inputId` names the prompt, so a runtime with native turns (Grok) reports its turn with that id. */
-  prompt(input: string, options?: RuntimeInputOptions): Promise<AcpControl>;
-  /** Held by the session until the active turn (also the runtime's own) closes, then sent as a prompt carrying `inputId`. */
-  queue(input: string, options?: RuntimeInputOptions): Promise<AcpControl>;
+  /** `inputId` names the prompt, so a brain with native turns (Grok) reports its turn with that id. */
+  prompt(input: string, options?: BrainInputOptions): Promise<AcpControl>;
+  /** Held by the session until the active turn (also the brain's own) closes, then sent as a prompt carrying `inputId`. */
+  queue(input: string, options?: BrainInputOptions): Promise<AcpControl>;
   /** Takes held input back before it is sent; `not_queued` once the drain sent it. */
   withdraw?(inputId: string): Promise<AcpControl>;
-  steer?(input: string, options?: RuntimeInputOptions): Promise<AcpControl>;
+  steer?(input: string, options?: BrainInputOptions): Promise<AcpControl>;
   abort(): Promise<AcpControl>;
   records(): readonly AcpRecord[];
   dispose(): Promise<void>;
@@ -45,7 +45,7 @@ export interface AcpPermissionResponse {
   readonly outcome: { readonly outcome: 'selected'; readonly optionId: string } | { readonly outcome: 'cancelled' };
 }
 
-/** Structural signature shared by ACP runtime session launchers. */
+/** Structural signature shared by ACP brain session launchers. */
 export type StartAcpSession = (
   installation: { kind: 'available'; via: 'executable'; command: string; version?: string },
   options: {
@@ -56,7 +56,7 @@ export type StartAcpSession = (
     resume?: string;
     model?: string;
     effort?: string;
-    /** OAR SessionOptions.appendSystemPrompt: session-local instructions added to the runtime's built-in ones. */
+    /** OAR SessionOptions.appendSystemPrompt: session-local instructions added to the brain's built-in ones. */
     appendSystemPrompt?: string;
     /** OAR SessionOptions.launchArgs: joined to the profile's argv where the profile places them. */
     launchArgs?: readonly string[];

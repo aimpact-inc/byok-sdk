@@ -1,9 +1,9 @@
 /**
  * T1: the three retained SDK-reserved MCP helpers' EMITTED WIRE BYTES, frozen.
  *
- * `byok-agent-message-mcp` and `byok-agent-memory-mcp` are spawned as child processes by runtimes this SDK
+ * `byok-agent-message-mcp` and `byok-agent-memory-mcp` are spawned as child processes by brains this SDK
  * does not own (pi's and codex's MCP
- * config). Their contract with those runtimes is bytes on a pipe, not a
+ * config). Their contract with those brains is bytes on a pipe, not a
  * TypeScript signature, so the only regression that matters is a byte one.
  *
  * Each server is driven over in-memory streams with one fixed request script
@@ -34,7 +34,7 @@ import {
   serveAgentMemoryMcpOverStdio,
 } from '@byok-sdk/device/agent-memory';
 import { serveAgentResultMcpOverStdio } from '../bin/agent-result-mcp-server';
-import { AGENT_MESSAGE_TOOL_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_MESSAGE_TOOL_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
 
 /** The commit the frozen bytes below were captured from: `codex/c07-g4b-merge`, not `main`. */
 const BASELINE_CAPTURE_SHA = '5fd5e503';

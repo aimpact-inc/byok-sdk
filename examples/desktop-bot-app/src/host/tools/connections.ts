@@ -13,7 +13,7 @@ import {
   type McpRemoteClient,
   type McpToolsetConnectionResolver,
   isReservedMcpServerName,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type { KeyStore } from '@byok-sdk/platform';
 import { ToolsetIdSchema } from '@byok-sdk/wire';
 import brand from '../../../brand.config.ts';

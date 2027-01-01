@@ -11,10 +11,10 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { InMemoryCredentialStore, normalizeContext } from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
-import type { InputPreparationModelV1 } from '@byok-sdk/runtime';
+import type { InputPreparationModelV1 } from '@byok-sdk/brain';
 import {
   createPiInputPreparationCompiler,
-  resolvePinnedPiRuntimeIdentity,
+  resolvePinnedPiBrainIdentity,
   type CompilePreparedInputRequest,
 } from '../input-preparation';
 import {
@@ -179,10 +179,10 @@ describe('official Pi 1.0.4: compat is endpoint-detected (g)', () => {
       },
       model: model('openai', 'https://api.openai.com/v1'),
       options: { cacheRetention: 'short', maxTokens: 4_096, reasoningEffort: 'medium' },
-      binding: { inputIdentity: 'i', runtimeIdentity: 'r', policyIdentity: 'p', profileRevision: 'v' },
+      binding: { inputIdentity: 'i', brainIdentity: 'r', policyIdentity: 'p', profileRevision: 'v' },
       toolExecutors: { byok_observe: 'b'.repeat(64) },
     };
-    const compiled = await createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()).compile(request);
+    const compiled = await createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()).compile(request);
     expect(compiled.requestBody).toBe(realOpenAiShort.body);
     expect(compiled.residual).toEqual([]);
     expect(compiled.counterProjection).toBe(compiled.requestBody);

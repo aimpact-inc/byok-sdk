@@ -90,7 +90,7 @@ export function encodeEnvelope(env: Envelope): string {
 // createEnvelope — finding F1: `taskId`/`seq` used to be uniformly optional
 // regardless of `type`, so e.g. `createEnvelope('task.offer', payload)` (no
 // `taskId`, no `seq`) type-checked cleanly and only failed much later, at
-// runtime, wherever the resulting envelope happened to get decoded — often
+// brain, wherever the resulting envelope happened to get decoded — often
 // on the *other* side of the wire, several hops from the actual mistake.
 //
 // `EnvelopeShapeOptions` is the per-type source of truth for `taskId`/`seq`
@@ -101,8 +101,8 @@ export function encodeEnvelope(env: Envelope): string {
 // requires `seq`. `createEnvelope`'s `opts` parameter is conditionally
 // required/optional per `T` from this map (`RequiredKeys`/`CreateEnvelopeArgs`
 // below), so a call site missing a required field is a compile error, not a
-// runtime surprise. The constructed envelope is also validated against
-// {@link EnvelopeSchema} before being returned — a second, runtime-level net
+// brain surprise. The constructed envelope is also validated against
+// {@link EnvelopeSchema} before being returned — a second, brain-level net
 // for whatever the type system can't catch (e.g. a payload widened via `as`).
 // ---------------------------------------------------------------------------
 

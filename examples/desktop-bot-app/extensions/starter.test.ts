@@ -27,7 +27,7 @@ describe('optional TypeScript example', () => {
     const op = JSON.parse(demo.stdout).operation;
     const preview = run(['extensions/inspect.ts', '--stdin'], JSON.stringify([op, {
       extensionId: op.extensionId, id: op.id, location: 'device', protocol: 'mcp', custody: 'none', effect: 'read',
-      source: 'tenant', available: true, enabled: true, environment: ['runtime'], grants: { routine: true },
+      source: 'tenant', available: true, enabled: true, environment: ['brain'], grants: { routine: true },
     }]));
     expect(preview.status, preview.stderr).toBe(0);
     expect(JSON.parse(preview.stdout)).toMatchObject({

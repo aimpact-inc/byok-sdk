@@ -24,7 +24,7 @@
  * publisher permanently — there is no recourse but a fresh `pair()`, so
  * retrying would be a pure spin.
  */
-import { type HarnessInfo, type RuntimeUnavailableEntry, type ToolsetId } from '@byok-sdk/wire';
+import { type HarnessInfo, type BrainUnavailableEntry, type ToolsetId } from '@byok-sdk/wire';
 import { BYOK_PRESENCE_PATH } from '@byok-sdk/wire/internal';
 import type { AuthManager } from './auth-manager.js';
 import { DeviceRevokedError } from './auth-manager.js';
@@ -75,15 +75,15 @@ export interface PresencePublisherOptions {
   getConfiguredToolsets?: () => readonly ToolsetId[];
   /** U4a Local Agent release version; never inferred from the host package. */
   clientVersion?: string;
-  /** The same runtime/auth snapshot sent in `conn.hello`. */
+  /** The same brain/auth snapshot sent in `conn.hello`. */
   harnesses?: readonly HarnessInfo[];
   /**
    * The same non-available snapshot sent in `conn.hello`, filtered to built-in
-   * runtime ids (#1103 D8). Presence's id domain is frozen to `RuntimeId`: a
+   * brain ids (#1103 D8). Presence's id domain is frozen to `BrainId`: a
    * harness id would fail an older server's whole-body decode, so harness
    * policy travels only on `conn.hello.harnesses[]`.
    */
-  runtimeUnavailable?: readonly RuntimeUnavailableEntry[];
+  brainUnavailable?: readonly BrainUnavailableEntry[];
   /** The same protocol-version snapshot sent in `conn.hello`. */
   protocolVersions?: readonly number[];
   /** Heartbeat cadence. Must sit strictly between {@link PresencePublisherOptions.minimumIntervalMs} and {@link PresencePublisherOptions.ttlMs}. */
@@ -203,10 +203,10 @@ export class PresencePublisher {
               ? {}
               : { protocolVersions: [...this.opts.protocolVersions] }),
             ...(this.opts.harnesses === undefined ? {} : { harnesses: this.opts.harnesses }),
-            ...(this.opts.runtimeUnavailable === undefined
+            ...(this.opts.brainUnavailable === undefined
               ? {}
               : {
-                  runtimeUnavailable: this.opts.runtimeUnavailable
+                  brainUnavailable: this.opts.brainUnavailable
                     .map(({ id, cause, retryable }) => ({ id, cause, retryable })),
                 }),
           }),

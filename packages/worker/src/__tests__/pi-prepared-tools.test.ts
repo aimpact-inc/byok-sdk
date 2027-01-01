@@ -1,11 +1,11 @@
 import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { preparedToolBindingDigest, preparedToolSurfaceObservationDigest } from '@byok-sdk/runtime/internal';
+import { preparedToolBindingDigest, preparedToolSurfaceObservationDigest } from '@byok-sdk/brain/internal';
 import { projectedServerBindings } from '../bin/pi-prepared-host';
 import { parseTaskScopedMcpConfig } from '../adapters/pi/mcp-server-pool';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
-import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/brain/internal';
+import type { McpToolsetServerObservation } from '@byok-sdk/brain';
 import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
 import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
 import {
@@ -18,10 +18,10 @@ import {
   type PreparedPiToolSurfaceInput,
 } from '../adapters/pi/prepared-tools';
 import type { McpToolCallHost } from '../adapters/pi/mcp-tools';
-import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { preparedMemoryProjection } from '@byok-sdk/runtime/internal';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
-import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/runtime/internal';
+import { type PreparedAgentMemoryState } from '@byok-sdk/brain';
+import { preparedMemoryProjection } from '@byok-sdk/brain/internal';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/brain/internal';
+import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/brain/internal';
 
 /**
  * The launch half of a prepared tool surface
@@ -40,7 +40,7 @@ import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/runt
  */
 
 const FIXTURE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url));
-const RUNTIME_IDENTITY = '@byok-sdk/pi-coding-agent@0.85.1002+test.1';
+const BRAIN_IDENTITY = '@byok-sdk/pi-coding-agent@0.85.1002+test.1';
 
 /** Never reached by these cases: the surface is refused or assembled, never called. */
 const UNUSED_HOST: McpToolCallHost = {
@@ -78,12 +78,12 @@ async function deviceFacts(taskContext?: true): Promise<DeviceFacts> {
   const toolsets = registry(taskContext);
   const assembler = createPreparedToolSurfaceAssembler({
     toolsetRegistry: toolsets,
-    runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }),
+    brainEnv: async () => ({ PATH: process.env.PATH ?? '' }),
   });
   const assembled = await assembler.assemble({
     agentMemory: 'none',
     requiredToolsets: ['team'],
-    runtimeIdentity: RUNTIME_IDENTITY,
+    brainIdentity: BRAIN_IDENTITY,
   });
   if (!assembled.ok) throw new Error(`the daemon refused to assemble the counted surface: ${assembled.detail}`);
 
@@ -114,7 +114,7 @@ function launchInput(
     observation: facts.observation,
     toolsetDefinitionRevisions: facts.toolsetDefinitionRevisions,
     servers: facts.servers,
-    runtimeIdentity: RUNTIME_IDENTITY,
+    brainIdentity: BRAIN_IDENTITY,
     expectedToolBindingDigest: facts.counted.toolBindingDigest,
     expectedObservationDigest: facts.counted.observationDigest,
     host: UNUSED_HOST,
@@ -196,20 +196,20 @@ describe('the prepared pi tool surface', () => {
     expect(await assemblePreparedPiToolSurface(launchInput(facts, { servers }))).toMatchObject({ ok: true });
   }, 30_000);
 
-  it('assembles memory-only read with a runtime-worker call, without a Host MCP identity', async () => {
-    const memoryProjection = preparedMemoryProjection('read', MEMORY, RUNTIME_IDENTITY);
+  it('assembles memory-only read with a brain-worker call, without a Host MCP identity', async () => {
+    const memoryProjection = preparedMemoryProjection('read', MEMORY, BRAIN_IDENTITY);
     const expectedToolBindingDigest = preparedToolBindingDigest({
       agentMemory: 'read',
       toolsetDefinitionRevisions: {}, servers: [],
     });
     const expectedObservationDigest = preparedToolSurfaceObservationDigest({
-      agentMemory: 'read', memory: MEMORY, runtimeIdentity: RUNTIME_IDENTITY,
+      agentMemory: 'read', memory: MEMORY, brainIdentity: BRAIN_IDENTITY,
       toolsetDefinitionRevisions: {}, tools: memoryProjection.tools, toolExecutors: memoryProjection.toolExecutors,
     });
     const memoryCall = { call: vi.fn(async () => ({ content: [{ type: 'text' as const, text: '{"path":"MEMORY.md"}' }] })) };
     const surface = await assemblePreparedPiToolSurface({
       agentMemory: 'read', memory: MEMORY,
-      observation: {}, toolsetDefinitionRevisions: {}, servers: [], runtimeIdentity: RUNTIME_IDENTITY,
+      observation: {}, toolsetDefinitionRevisions: {}, servers: [], brainIdentity: BRAIN_IDENTITY,
       expectedToolBindingDigest, expectedObservationDigest, host: UNUSED_HOST, memoryCall,
     });
     if (!surface.ok) throw new Error(`${surface.code}: ${surface.message}`);
@@ -220,13 +220,13 @@ describe('the prepared pi tool surface', () => {
   });
 
   it('refuses a sealed memory descriptor that drifted after preparation', async () => {
-    const original = preparedMemoryProjection('read', MEMORY, RUNTIME_IDENTITY);
+    const original = preparedMemoryProjection('read', MEMORY, BRAIN_IDENTITY);
     const expectedToolBindingDigest = preparedToolBindingDigest({
       agentMemory: 'read',
       toolsetDefinitionRevisions: {}, servers: [],
     });
     const expectedObservationDigest = preparedToolSurfaceObservationDigest({
-      agentMemory: 'read', memory: MEMORY, runtimeIdentity: RUNTIME_IDENTITY,
+      agentMemory: 'read', memory: MEMORY, brainIdentity: BRAIN_IDENTITY,
       toolsetDefinitionRevisions: {}, tools: original.tools, toolExecutors: original.toolExecutors,
     });
     const drifted = {
@@ -239,7 +239,7 @@ describe('the prepared pi tool surface', () => {
     const memoryCall = { call: vi.fn(async () => ({ content: [] })) };
     const surface = await assemblePreparedPiToolSurface({
       agentMemory: 'read', memory: drifted,
-      observation: {}, toolsetDefinitionRevisions: {}, servers: [], runtimeIdentity: RUNTIME_IDENTITY,
+      observation: {}, toolsetDefinitionRevisions: {}, servers: [], brainIdentity: BRAIN_IDENTITY,
       expectedToolBindingDigest, expectedObservationDigest, host: UNUSED_HOST, memoryCall,
     });
     expect(surface.ok).toBe(false);
@@ -266,8 +266,8 @@ async function countedFor(
 ): Promise<PreparedToolSurface> {
   const assembled = await createPreparedToolSurfaceAssembler({
     toolsetRegistry: toolsets,
-    runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }),
-  }).assemble({ agentMemory: 'none', requiredToolsets, runtimeIdentity: RUNTIME_IDENTITY });
+    brainEnv: async () => ({ PATH: process.env.PATH ?? '' }),
+  }).assemble({ agentMemory: 'none', requiredToolsets, brainIdentity: BRAIN_IDENTITY });
   if (!assembled.ok) throw new Error(`the daemon refused to assemble the counted surface: ${assembled.detail}`);
   return assembled.surface;
 }
@@ -277,7 +277,7 @@ describe('a tool-less prepared surface (requiredToolsets [] and agentMemory none
     return {
       agentMemory: 'none', memory: null,
       observation: {}, toolsetDefinitionRevisions: counted.toolsetDefinitionRevisions, servers: [],
-      runtimeIdentity: RUNTIME_IDENTITY,
+      brainIdentity: BRAIN_IDENTITY,
       expectedToolBindingDigest: counted.toolBindingDigest, expectedObservationDigest: counted.observationDigest,
       host: UNUSED_HOST, ...overrides,
     };
@@ -345,14 +345,14 @@ it('K7 launches exactly the counted submit_result tool and dispatches through it
     properties: { summary: { type: 'string' as const } },
   } };
   const assembled = await createPreparedToolSurfaceAssembler({
-    toolsetRegistry: new McpToolsetRegistry({}), runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }),
-  }).assemble({ agentMemory: 'none', requiredToolsets: [], runtimeIdentity: RUNTIME_IDENTITY, terminalProjection: selection });
+    toolsetRegistry: new McpToolsetRegistry({}), brainEnv: async () => ({ PATH: process.env.PATH ?? '' }),
+  }).assemble({ agentMemory: 'none', requiredToolsets: [], brainIdentity: BRAIN_IDENTITY, terminalProjection: selection });
   if (!assembled.ok) throw new Error(assembled.message);
   expect(assembled.surface.toolNames).toEqual(['submit_result']);
   const call = vi.fn(async () => ({ content: [{ type: 'text' as const, text: '{"state":"staged","receiptId":"same-receipt"}' }] }));
   const surface = await assemblePreparedPiToolSurface({
     agentMemory: 'none', memory: null, terminalProjection: selection, resultCall: { call },
-    observation: {}, toolsetDefinitionRevisions: {}, servers: [], runtimeIdentity: RUNTIME_IDENTITY,
+    observation: {}, toolsetDefinitionRevisions: {}, servers: [], brainIdentity: BRAIN_IDENTITY,
     expectedToolBindingDigest: assembled.surface.toolBindingDigest,
     expectedObservationDigest: assembled.surface.observationDigest, host: UNUSED_HOST,
   });

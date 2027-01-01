@@ -1,14 +1,14 @@
 import { AcpChildTurns, AcpTurnBuffer } from '../acp-turn-buffer.js';
 import { toAcpTurnOutcome, type AcpTurnOutcome } from '../acp-dialect.js';
 import { objectRecord as record } from '../shared-rules.js';
-import type { AgentEvent } from '@byok-sdk/runtime';
+import type { AgentEvent } from '@byok-sdk/brain';
 import {
   type McpEventIdentities,
   mcpEventIdentities,
   resolveAdmittedMcpIdentity,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import type { AcpRecord } from '../acp-types.js';
-import type { McpToolsetToolObservation, MessageDraftDelta } from '@byok-sdk/runtime';
+import type { McpToolsetToolObservation, MessageDraftDelta } from '@byok-sdk/brain';
 
 type Usage = Extract<AgentEvent, { type: 'usage' }>;
 export type GrokTurnOutcome = AcpTurnOutcome;

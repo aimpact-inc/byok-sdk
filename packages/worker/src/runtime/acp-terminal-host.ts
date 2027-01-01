@@ -62,7 +62,7 @@ export interface AcpTerminalHost {
   dispose(): Promise<void>;
 }
 
-/** The host a session owns: the runtime's terminal surface, plus ending chosen terminals. */
+/** The host a session owns: the brain's terminal surface, plus ending chosen terminals. */
 export interface OwnedAcpTerminalHost extends AcpTerminalHost {
   end(terminalIds: readonly string[]): Promise<{ readonly signalled: number }>;
 }

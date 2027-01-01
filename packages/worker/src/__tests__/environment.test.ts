@@ -6,8 +6,8 @@ import { dshEnvironment } from '../adapters/dsh/dsh-profile';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { CURSOR_AUTH_ENV_NAMES } from '../adapters/provider-credential-environment';
 import {
-  assertRuntimeEnvironmentPolicy, buildAllowlistedEnv, buildRuntimeEnvironment, composeRuntimeEnvironment,
-  type RuntimeEnvironmentPolicy,
+  assertBrainEnvironmentPolicy, buildAllowlistedEnv, buildBrainEnvironment, composeBrainEnvironment,
+  type BrainEnvironmentPolicy,
 } from '../runtime/environment';
 import type { WindowsLogonRegistry, WindowsRegistryString } from '@byok-sdk/platform';
 import {
@@ -19,7 +19,7 @@ import {
 } from '../../../platform/src/windows-logon-registry.js';
 import {
   type LoginShellSnapshot,
-  RuntimeEnvironmentUnavailableError,
+  BrainEnvironmentUnavailableError,
   setWindowsLogonRegistrySource,
 } from '@byok-sdk/platform';
 
@@ -122,11 +122,11 @@ describe('buildAllowlistedEnv', () => {
     expect(result).toEqual({ PATH: osCasedEnv.Path, COMSPEC: osCasedEnv.ComSpec, SYSTEMDRIVE: osCasedEnv.SystemDrive, PROGRAMFILES: osCasedEnv.ProgramFiles });
   });
 
-  it('win32 canonicalizes duplicate names in sorted order like runtime composition', () => {
+  it('win32 canonicalizes duplicate names in sorted order like brain composition', () => {
     const live = { Path: 'a', PATH: 'b', Byok_Secret: 'secret' };
     const result = buildAllowlistedEnv({ ambient: live, platform: 'win32', allow: ['Byok_Secret'] });
     expect(result).toEqual({ PATH: 'b' });
-    expect(composeRuntimeEnvironment({ policy: { base: 'allowlist', allow: ['Byok_Secret'] }, live, platform: 'win32' }).env)
+    expect(composeBrainEnvironment({ policy: { base: 'allowlist', allow: ['Byok_Secret'] }, live, platform: 'win32' }).env)
       .toEqual({ ...result, NO_PROXY: '127.0.0.1,localhost' });
   });
 
@@ -237,7 +237,7 @@ describe('buildAllowlistedEnv', () => {
     expect(result).toEqual({ SAFE_OK: 'keep' });
   });
 
-  it('keeps Cursor credentials and endpoints from every runtime, whatever lists them', () => {
+  it('keeps Cursor credentials and endpoints from every brain, whatever lists them', () => {
     const ambient = Object.fromEntries(CURSOR_AUTH_ENV_NAMES.flatMap(name => [[name, 'dummy'], [name.toLowerCase(), 'dummy']]));
     for (const filtered of [buildAllowlistedEnv({ ambient, allow: ['CURSOR_*', 'cursor_*'] }), agyEnvironment(ambient, '/agent'),
       dshEnvironment(ambient, '/agent', 'read-only'), projectPiMcpEnvironment(ambient)]) {
@@ -252,11 +252,11 @@ function snapshot(env: Record<string, string>): LoginShellSnapshot {
 
 const LOOPBACK = { NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
 
-function compose(policy: RuntimeEnvironmentPolicy, shell: Record<string, string>, live: Record<string, string | undefined>, platform: NodeJS.Platform = 'darwin', conflicts?: (passed: ReadonlySet<string>) => readonly string[]): Record<string, string> {
-  return composeRuntimeEnvironment({ policy, snapshot: snapshot(shell), live, platform, ...(conflicts === undefined ? {} : { conflicts }) }).env;
+function compose(policy: BrainEnvironmentPolicy, shell: Record<string, string>, live: Record<string, string | undefined>, platform: NodeJS.Platform = 'darwin', conflicts?: (passed: ReadonlySet<string>) => readonly string[]): Record<string, string> {
+  return composeBrainEnvironment({ policy, snapshot: snapshot(shell), live, platform, ...(conflicts === undefined ? {} : { conflicts }) }).env;
 }
 
-describe('composeRuntimeEnvironment (#1095)', () => {
+describe('composeBrainEnvironment (#1095)', () => {
   it('login-shell: the snapshot is the base, user variables and provider keys included; the live environment is not', () => {
     const shell = { PATH: '/opt/homebrew/bin:/usr/bin', HOME: '/home/user', MY_TEAM_SETTING: 'from-the-user-shell', ANTHROPIC_API_KEY: 'sk-ant-user', CODEX_HOME: '/home/user/.codex' };
     const live = { ...shell, PATH: '/app/bundle/bin:/usr/bin', HOST_ONLY_SENTINEL: 'not-a-secret' };
@@ -266,7 +266,7 @@ describe('composeRuntimeEnvironment (#1095)', () => {
   it('login-shell: HOME is the daemon\'s live HOME, not the one the rc exported; values the rc derived from it stay (#2084)', () => {
     const shell = { PATH: '/rc/elsewhere/bin:/usr/bin', HOME: '/rc/elsewhere', XDG_CONFIG_HOME: '/rc/elsewhere/.config' };
     const live = { PATH: '/usr/bin', HOME: '/tmp/scratch' };
-    const build = (policy: RuntimeEnvironmentPolicy) => composeRuntimeEnvironment({ policy, snapshot: snapshot(shell), live, platform: 'darwin' });
+    const build = (policy: BrainEnvironmentPolicy) => composeBrainEnvironment({ policy, snapshot: snapshot(shell), live, platform: 'darwin' });
     const pinned = build({});
     expect(pinned.env).toEqual({ ...shell, HOME: '/tmp/scratch', ...LOOPBACK });
     expect(pinned.report.names).toContainEqual({ name: 'HOME', source: 'sdk' });
@@ -277,7 +277,7 @@ describe('composeRuntimeEnvironment (#1095)', () => {
 
   it('pass copies the named live variables at every build, Host writes after start included; the hard deny still wins', () => {
     const live: Record<string, string | undefined> = { PATH: '/usr/bin' };
-    const policy = assertRuntimeEnvironmentPolicy({ pass: ['HOST_TOKEN_FILE', 'ACME_*'] }, 'policy');
+    const policy = assertBrainEnvironmentPolicy({ pass: ['HOST_TOKEN_FILE', 'ACME_*'] }, 'policy');
     expect(compose(policy, { PATH: '/usr/bin' }, live)).toEqual({ PATH: '/usr/bin', ...LOOPBACK });
     live.HOST_TOKEN_FILE = '/run/acme/token';
     live.ACME_REGION = 'eu';
@@ -300,36 +300,36 @@ describe('composeRuntimeEnvironment (#1095)', () => {
   });
 
   it('explains the allowlist remedy when base capture fails', () => {
-    const error = new RuntimeEnvironmentUnavailableError('timeout');
-    expect(error.message).toContain("runtimeEnvironment.base to 'allowlist'");
-    expect(error).toMatchObject({ code: 'runtime_environment_unavailable', reason: 'timeout' });
+    const error = new BrainEnvironmentUnavailableError('timeout');
+    expect(error.message).toContain("brainEnvironment.base to 'allowlist'");
+    expect(error).toMatchObject({ code: 'brain_environment_unavailable', reason: 'timeout' });
   });
 
   it('a failed capture fails closed with the capture code; allowlist needs no snapshot', () => {
     const failed: LoginShellSnapshot = { status: { source: 'unavailable', code: 'timeout' } };
     let caught: unknown;
-    try { composeRuntimeEnvironment({ policy: {}, snapshot: failed, live: { PATH: '/usr/bin' }, platform: 'darwin' }); } catch (error) { caught = error; }
-    expect(caught).toBeInstanceOf(RuntimeEnvironmentUnavailableError);
-    expect(caught).toMatchObject({ code: 'runtime_environment_unavailable', reason: 'timeout' });
-    expect(composeRuntimeEnvironment({ policy: { base: 'allowlist', allow: ['ACME_HOME'] }, snapshot: failed, live: { PATH: '/usr/bin', ACME_HOME: '/a', OTHER: 'x' }, platform: 'darwin' }).env)
+    try { composeBrainEnvironment({ policy: {}, snapshot: failed, live: { PATH: '/usr/bin' }, platform: 'darwin' }); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(BrainEnvironmentUnavailableError);
+    expect(caught).toMatchObject({ code: 'brain_environment_unavailable', reason: 'timeout' });
+    expect(composeBrainEnvironment({ policy: { base: 'allowlist', allow: ['ACME_HOME'] }, snapshot: failed, live: { PATH: '/usr/bin', ACME_HOME: '/a', OTHER: 'x' }, platform: 'darwin' }).env)
       .toEqual({ PATH: '/usr/bin', ACME_HOME: '/a', ...LOOPBACK });
   });
 
   it('win32: PATH is the logon registry value, not a profile-edited session PATH; the other session baseline names match and deny case-insensitively', () => {
     const live = { Path: 'C:\\Windows;C:\\Users\\u\\fnm', USERNAME: 'u', ProgramData: 'C:\\ProgramData', HOST_ONLY_SENTINEL: 'x', ClaudeCode: '1', byok_secret: 'must-not-leak', no_proxy: 'corp.example' };
-    expect(composeRuntimeEnvironment({ policy: {}, live, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' }).env)
+    expect(composeBrainEnvironment({ policy: {}, live, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' }).env)
       .toEqual({ PATH: 'C:\\Windows', USERNAME: 'u', PROGRAMDATA: 'C:\\ProgramData', NO_PROXY: 'corp.example,127.0.0.1,localhost' });
   });
 
-  it.each(['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'PI_CODING_AGENT_DIR'])('win32: the session %s reaches the runtime, as the login-shell snapshot keeps it elsewhere (#1595)', (name) => {
+  it.each(['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'PI_CODING_AGENT_DIR'])('win32: the session %s reaches the brain, as the login-shell snapshot keeps it elsewhere (#1595)', (name) => {
     const live = { Path: 'C:\\Windows', [name.toLowerCase()]: 'D:\\custom-home', HOST_ONLY_SENTINEL: 'x' };
-    expect(composeRuntimeEnvironment({ policy: {}, live, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' }).env)
+    expect(composeBrainEnvironment({ policy: {}, live, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' }).env)
       .toEqual({ PATH: 'C:\\Windows', [name]: 'D:\\custom-home', NO_PROXY: '127.0.0.1,localhost' });
   });
 
-  it.each<RuntimeEnvironmentPolicy>([{}, { pass: ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_*'] }, { base: 'allowlist', allow: ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_*'] }])('win32: canonicalizes session names and keeps the first sorted duplicate under %j (#1611)', (policy) => {
+  it.each<BrainEnvironmentPolicy>([{}, { pass: ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_*'] }, { base: 'allowlist', allow: ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_*'] }])('win32: canonicalizes session names and keeps the first sorted duplicate under %j (#1611)', (policy) => {
     const live = Object.freeze({ Codex_Home: 'D:\\other', CODEX_HOME: 'D:\\first', claude_config_dir: 'D:\\claude', xdg_config_home: 'D:\\xdg' });
-    const { env, report } = composeRuntimeEnvironment({ policy, live, windowsLogon: logonRegistry({}), platform: 'win32' });
+    const { env, report } = composeBrainEnvironment({ policy, live, windowsLogon: logonRegistry({}), platform: 'win32' });
     expect(env).toEqual({ CODEX_HOME: 'D:\\first', CLAUDE_CONFIG_DIR: 'D:\\claude', XDG_CONFIG_HOME: 'D:\\xdg', NO_PROXY: '127.0.0.1,localhost' });
     const source = policy.base === 'allowlist' ? 'allowlist' : policy.pass ? 'pass' : 'windows-session';
     expect(report.names).toEqual([{ name: 'CLAUDE_CONFIG_DIR', source }, { name: 'CODEX_HOME', source }, { name: 'NO_PROXY', source: 'sdk' }, { name: 'XDG_CONFIG_HOME', source }]);
@@ -346,7 +346,7 @@ describe('composeRuntimeEnvironment (#1095)', () => {
   it('win32: a conflict rule sees a mixed-case passed name in upper case, so its trigger fires', () => {
     const rule = (passed: ReadonlySet<string>) => passed.has('ANTHROPIC_API_KEY') ? ['ANTHROPIC_*', 'CLAUDE_CODE_USE_BEDROCK'] : [];
     const live = { Path: 'C:\\Windows', Claude_Code_Use_Bedrock: '1', Anthropic_Api_Key: 'sk-ant-host' };
-    expect(composeRuntimeEnvironment({ policy: { base: 'allowlist', allow: ['CLAUDE_CODE_*'], pass: ['ANTHROPIC_API_KEY'] }, live, platform: 'win32', conflicts: rule }).env)
+    expect(composeBrainEnvironment({ policy: { base: 'allowlist', allow: ['CLAUDE_CODE_*'], pass: ['ANTHROPIC_API_KEY'] }, live, platform: 'win32', conflicts: rule }).env)
       .toEqual({ PATH: 'C:\\Windows', ANTHROPIC_API_KEY: 'sk-ant-host', NO_PROXY: '127.0.0.1,localhost' });
   });
 
@@ -368,7 +368,7 @@ describe('composeRuntimeEnvironment (#1095)', () => {
     const rule = (passed: ReadonlySet<string>) => passed.has('ANTHROPIC_BASE_URL') ? ['ANTHROPIC_*', 'CLAUDE_CODE_USE_BEDROCK'] : [];
     const shell = { PATH: '/usr/bin', HOME: '/home/user', CLAUDECODE: '1', CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_MODEL: 'shell-model', ANTHROPIC_BASE_URL: 'https://shell.example' };
     const live = { ANTHROPIC_BASE_URL: 'https://gw.example', BYOK_TOKEN: 'b-secret', BUILD: 'host-build', HOST_ONLY_SENTINEL: 'not-a-secret' };
-    const { env, report } = composeRuntimeEnvironment({ policy: { pass: ['ANTHROPIC_BASE_URL', 'B*'] }, snapshot: snapshot(shell), live, platform: 'darwin', conflicts: rule });
+    const { env, report } = composeBrainEnvironment({ policy: { pass: ['ANTHROPIC_BASE_URL', 'B*'] }, snapshot: snapshot(shell), live, platform: 'darwin', conflicts: rule });
     expect(report).toEqual({
       names: [
         { name: 'ANTHROPIC_BASE_URL', source: 'pass' },
@@ -392,20 +392,20 @@ describe('composeRuntimeEnvironment (#1095)', () => {
   });
 
   it('reports the base it used: allowlist and windows-session', () => {
-    expect(composeRuntimeEnvironment({ policy: { base: 'allowlist', allow: ['ACME_HOME'] }, live: { PATH: '/usr/bin', ACME_HOME: '/a', OTHER: 'x' }, platform: 'darwin' }).report.names)
+    expect(composeBrainEnvironment({ policy: { base: 'allowlist', allow: ['ACME_HOME'] }, live: { PATH: '/usr/bin', ACME_HOME: '/a', OTHER: 'x' }, platform: 'darwin' }).report.names)
       .toEqual([{ name: 'ACME_HOME', source: 'allowlist' }, { name: 'NO_PROXY', source: 'sdk' }, { name: 'PATH', source: 'allowlist' }, { name: 'no_proxy', source: 'sdk' }]);
-    expect(composeRuntimeEnvironment({ policy: {}, live: { Path: 'C:\\Windows', no_proxy: 'corp.example', HOST_ONLY_SENTINEL: 'x' }, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' }).report)
+    expect(composeBrainEnvironment({ policy: {}, live: { Path: 'C:\\Windows', no_proxy: 'corp.example', HOST_ONLY_SENTINEL: 'x' }, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' }).report)
       .toEqual({ names: [{ name: 'NO_PROXY', source: 'sdk' }, { name: 'PATH', source: 'windows-session' }], removed: [] });
   });
 
   it('validates a policy at the boundary', () => {
-    expect(assertRuntimeEnvironmentPolicy(undefined, 'p')).toEqual({});
-    expect(assertRuntimeEnvironmentPolicy({ base: 'allowlist', allow: ['A'], pass: ['B_*'] }, 'p')).toEqual({ base: 'allowlist', allow: ['A'], pass: ['B_*'] });
-    expect(() => assertRuntimeEnvironmentPolicy({ base: 'inherit' }, 'p')).toThrow('p.base must be login-shell or allowlist');
-    expect(() => assertRuntimeEnvironmentPolicy({ allow: ['A'] }, 'p')).toThrow('p.allow is not a login-shell policy field');
-    expect(() => assertRuntimeEnvironmentPolicy({ pass: ['BYOK_KEY'] }, 'p')).toThrow('p.pass must not name CLAUDECODE or BYOK_*');
-    expect(() => assertRuntimeEnvironmentPolicy({ pass: ['A*B'] }, 'p')).toThrow('p.pass entries must be variable names or *-suffixed prefixes');
-    expect(() => assertRuntimeEnvironmentPolicy({ pass: 'A' }, 'p')).toThrow('p.pass must be an array of variable names');
+    expect(assertBrainEnvironmentPolicy(undefined, 'p')).toEqual({});
+    expect(assertBrainEnvironmentPolicy({ base: 'allowlist', allow: ['A'], pass: ['B_*'] }, 'p')).toEqual({ base: 'allowlist', allow: ['A'], pass: ['B_*'] });
+    expect(() => assertBrainEnvironmentPolicy({ base: 'inherit' }, 'p')).toThrow('p.base must be login-shell or allowlist');
+    expect(() => assertBrainEnvironmentPolicy({ allow: ['A'] }, 'p')).toThrow('p.allow is not a login-shell policy field');
+    expect(() => assertBrainEnvironmentPolicy({ pass: ['BYOK_KEY'] }, 'p')).toThrow('p.pass must not name CLAUDECODE or BYOK_*');
+    expect(() => assertBrainEnvironmentPolicy({ pass: ['A*B'] }, 'p')).toThrow('p.pass entries must be variable names or *-suffixed prefixes');
+    expect(() => assertBrainEnvironmentPolicy({ pass: 'A' }, 'p')).toThrow('p.pass must be an array of variable names');
   });
 });
 
@@ -452,13 +452,13 @@ describe('win32 logon registry base (#1317)', () => {
     const asked: string[] = [];
     const windowsLogon = await readWindowsLogonRegistry(async (key) => { asked.push(key); return keyValues(key === WINDOWS_MACHINE_ENVIRONMENT_KEY ? machine : user); });
     expect(asked).toEqual([WINDOWS_MACHINE_ENVIRONMENT_KEY, WINDOWS_USER_ENVIRONMENT_KEY]);
-    const { env } = composeRuntimeEnvironment({ policy: {}, live: { ...session, Path: 'C:\\session-only' }, windowsLogon, platform: 'win32' });
+    const { env } = composeBrainEnvironment({ policy: {}, live: { ...session, Path: 'C:\\session-only' }, windowsLogon, platform: 'win32' });
     expect({ Path: env.PATH, PATHEXT: env.PATHEXT }).toEqual({ Path, PATHEXT });
     expect(env).not.toHaveProperty('JAVA_HOME');
   });
 
   it('a passed PATH replaces the logon Path whatever its spelling', () => {
-    const { env, report } = composeRuntimeEnvironment({ policy: { pass: ['PATH'] }, live: { PATH: 'C:\\shims;C:\\Windows' }, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' });
+    const { env, report } = composeBrainEnvironment({ policy: { pass: ['PATH'] }, live: { PATH: 'C:\\shims;C:\\Windows' }, windowsLogon: logonRegistry({ Path: sz('C:\\Windows') }), platform: 'win32' });
     expect(env).toEqual({ PATH: 'C:\\shims;C:\\Windows', NO_PROXY: '127.0.0.1,localhost' });
     expect(report.names).toEqual([{ name: 'NO_PROXY', source: 'sdk' }, { name: 'PATH', source: 'pass' }]);
   });
@@ -479,8 +479,8 @@ describe('win32 logon registry base (#1317)', () => {
   it('a failed registry read fails closed with logon-registry-unavailable', async () => {
     const windowsLogon = await readWindowsLogonRegistry(async () => { throw new Error('reg export exited 1'); });
     expect(windowsLogon).toEqual({ source: 'unavailable' });
-    expect(() => composeRuntimeEnvironment({ policy: {}, live: session, windowsLogon, platform: 'win32' }))
-      .toThrow(expect.objectContaining({ code: 'runtime_environment_unavailable', reason: 'logon-registry-unavailable' }));
+    expect(() => composeBrainEnvironment({ policy: {}, live: session, windowsLogon, platform: 'win32' }))
+      .toThrow(expect.objectContaining({ code: 'brain_environment_unavailable', reason: 'logon-registry-unavailable' }));
   });
 
   const key = 'HKCU\\Environment';
@@ -513,7 +513,7 @@ describe('win32 logon registry base (#1317)', () => {
       execFileSync(reg, ['delete', scratch, '/f']);
     }
     setWindowsLogonRegistrySource(undefined);
-    const { env, report } = await buildRuntimeEnvironment({});
+    const { env, report } = await buildBrainEnvironment({});
     expect(env.PATH).toMatch(/system32/iu);
     expect(report.names).toContainEqual({ name: 'PATH', source: 'windows-session' });
   });

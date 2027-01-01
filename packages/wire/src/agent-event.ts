@@ -47,7 +47,7 @@ export const AGENT_EVENT_SPILL_UNSTORED_REASON_MAX_LENGTH = 512;
  *    small output.
  *
  * `.strict()` because this is an SDK-authored descriptor with a closed
- * shape, not free-form runtime data: an unrecognized key here means a
+ * shape, not free-form brain data: an unrecognized key here means a
  * producer and a consumer disagree about what the omission means, which is
  * exactly the case that must fail loudly.
  */
@@ -81,7 +81,7 @@ export const ServiceTierSchema = z.string().min(1).max(HARNESS_SERVICE_TIER_MAX_
   .regex(HARNESS_SERVICE_TIER_TOKEN, 'service tier must be a non-whitespace ASCII token');
 
 /**
- * Normalized event shape that every runtime adapter (pi / claude / codex)
+ * Normalized event shape that every brain adapter (pi / claude / codex)
  * translates its native JSONL output into. This is the interior of a
  * `task.progress` payload's `events` array. A root event omits `agentPath`.
  */
@@ -112,14 +112,14 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('artifact'), name: z.string(), contentType: z.string() }),
   z.object({ type: z.literal('turn_end') }),
-  /** Effective tier as reported by the runtime session. */
+  /** Effective tier as reported by the brain session. */
   z.object({ type: z.literal('service_tier'), serviceTier: ServiceTierSchema }),
   z.object({ type: z.literal('error'), message: z.string(), agentPath }),
   z.object({ type: z.literal('subagent_start'), agentPath: AgentPathSchema }),
   z.object({ type: z.literal('subagent_end'), agentPath: AgentPathSchema }),
   /**
-   * Token usage reported by a runtime for a provider call or a turn.
-   * Counters are optional because runtimes report different subsets.
+   * Token usage reported by a brain for a provider call or a turn.
+   * Counters are optional because brains report different subsets.
    */
   z.object({
     type: z.literal('usage'),
@@ -134,7 +134,7 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     contextTokens: z.number().int().nonnegative().optional(),
     contextWindow: z.number().int().positive().optional(),
     contextSource: z.enum(['provider', 'estimate']).optional(),
-    // Served model as the runtime reported it, never the requested id.
+    // Served model as the brain reported it, never the requested id.
     model: z.string().min(1).max(TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH).optional(),
   }),
 ]);
@@ -171,7 +171,7 @@ export const KNOWN_AGENT_EVENT_TYPES: readonly string[] = (
 
 /**
  * Pre-freeze compatibility widening (the freeze blocker this schema fixes):
- * an unknown-type event — one a future runtime/protocol minor version
+ * an unknown-type event — one a future brain/protocol minor version
  * introduces — parses as an opaque passthrough placeholder instead of
  * hard-failing the entire `task.progress` batch it arrived in. Without this,
  * `TaskProgressPayloadSchema.events: z.array(AgentEventSchema)` would throw

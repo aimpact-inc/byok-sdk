@@ -1,10 +1,10 @@
 import { BASE_CONTENT_TYPES, mcpCallToolResultOutput, objectRecord as object, projectProviderContext, projectedServiceTier } from '../shared-rules.js';
-import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
+import type { McpEventIdentities } from '@byok-sdk/brain/internal';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent } from '@byok-sdk/runtime';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import type { AgentEvent } from '@byok-sdk/brain';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
 /** Structural SPI: one complete kernel record of a Claude stream-json session. */
 export interface ClaudeRecord {
@@ -31,7 +31,7 @@ export interface ClaudeStreamMessage {
   [key: string]: unknown;
 }
 
-/** Control traffic: session controls and runtime requests, never AgentEvents. */
+/** Control traffic: session controls and brain requests, never AgentEvents. */
 const CONTROL_FRAMES: ReadonlySet<unknown> = new Set(['control_request', 'control_response', 'control_cancel_request']);
 
 /**
@@ -108,7 +108,7 @@ export class ClaudeRawProjection {
   /** Observe one OAR kernel record and return the projected `ClaudeFrame` when it carries a visible stream frame. */
   observe(record: ClaudeRecord, textTail?: { readonly text: string; readonly continues: boolean }): ClaudeFrame | undefined {
     const body = object(record.body);
-    if (record.kind === 'request' && record.direction === 'toRuntime' && body?.kind === 'abort' && typeof record.id === 'string') {
+    if (record.kind === 'request' && record.direction === 'toBrain' && body?.kind === 'abort' && typeof record.id === 'string') {
       this.#abortRequests.add(record.id);
       return undefined;
     }
@@ -214,7 +214,7 @@ export interface MapClaudeMessageOptions {
 export interface MapClaudeMessageResult {
   events: Array<AgentEvent | MessageDraftDelta>;
   /** Present only when this frame is authoritative terminal failure evidence. */
-  terminalFailure?: RuntimeExecutionFailure;
+  terminalFailure?: BrainExecutionFailure;
   /**
    * Set when this exact frame (or, for `assistant`/`user` frames, one
    * content block inside it) was genuinely unrecognized — a frame/subtype/
@@ -233,8 +233,8 @@ export interface MapClaudeMessageResult {
   unmappedLabel?: string;
 }
 
-function missingToolCallIdFailure(frame: 'tool_use' | 'tool_result'): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure({
+function missingToolCallIdFailure(frame: 'tool_use' | 'tool_result'): BrainExecutionFailure {
+  return new BrainExecutionFailure({
     phase: 'run',
     retry: 'non-retryable',
     reason: `claude ${frame} frame had no authoritative tool call id`,
@@ -585,7 +585,7 @@ function mapResult(msg: ClaudeStreamMessage, options: MapClaudeMessageOptions): 
   // actually said it succeeded. `result` is the wire's own terminal signal
   // (see this function's own doc comment above) — never inferred.
   const aborted = msg.is_error === true && msg.subtype === 'error_during_execution' && (msg.terminal_reason === 'aborted_streaming' || msg.terminal_reason === 'aborted_tools');
-  // This is a runtime turn boundary, not a product success decision; TaskRunner retains cancellation authority.
+  // This is a brain turn boundary, not a product success decision; TaskRunner retains cancellation authority.
   if (msg.is_error === false || aborted) {
     const events: AgentEvent[] = usageEvent ? [usageEvent, { type: 'turn_end' }] : [{ type: 'turn_end' }];
     return { events };
@@ -620,7 +620,7 @@ function mapResult(msg: ClaudeStreamMessage, options: MapClaudeMessageOptions): 
   const events: AgentEvent[] = usageEvent ? [usageEvent, { type: 'error', message }] : [{ type: 'error', message }];
   return {
     events,
-    terminalFailure: new RuntimeExecutionFailure({
+    terminalFailure: new BrainExecutionFailure({
       phase: 'run',
       retry: 'non-retryable',
       reason: msg.is_error === true ? 'claude reported terminal task failure' : 'claude emitted a malformed terminal result frame',

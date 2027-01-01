@@ -13,13 +13,13 @@ import { DurableModelUnavailable, DurableRunInterrupted, openDurableEngine } fro
 import { projectDurableEvent, withMcpIdentity } from '../adapters/pi-durable/events.js';
 import { parseTaskScopedMcpConfig, McpServerPool } from '../adapters/pi/mcp-server-pool.js';
 import { createPiMcpTools } from '../adapters/pi/mcp-tools.js';
-import { mcpEventIdentities } from '@byok-sdk/runtime/internal';
-import { type McpToolProjection, projectMcpTools } from '@byok-sdk/runtime/internal';
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
-import { RPC_MAX_FRAME_BYTES } from '@byok-sdk/runtime/internal';
+import { mcpEventIdentities } from '@byok-sdk/brain/internal';
+import { type McpToolProjection, projectMcpTools } from '@byok-sdk/brain/internal';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
+import { RPC_MAX_FRAME_BYTES } from '@byok-sdk/brain/internal';
 import { readJsonlLines } from '@byok-sdk/platform/internal';
 import { parseToolAuthorizationIpcConfig, requestToolAuthorization } from '../tool-authorization-ipc.js';
-import { formatToolAuthorizationDenial } from '@byok-sdk/runtime/internal';
+import { formatToolAuthorizationDenial } from '@byok-sdk/brain/internal';
 
 const object = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('durable config requires an object');

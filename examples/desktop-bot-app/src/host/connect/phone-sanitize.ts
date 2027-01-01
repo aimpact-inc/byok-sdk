@@ -71,7 +71,7 @@ const ERROR_LABELS: Readonly<Record<BridgeErrorCode, string>> = {
 const DRAFT_STATES: ReadonlySet<Draft['state']> = new Set(['open', 'overflow', 'gap', 'failed']);
 const CANCEL_OUTCOMES: ReadonlySet<TurnCancelResult['result']> = new Set(['cancelled', 'cancel_pending', 'already_settled']);
 const BOT_STATES: ReadonlySet<BotView['state']> = new Set([
-  'archived', 'runtime_unavailable', 'profile_updating', 'waiting', 'working', 'idle',
+  'archived', 'brain_unavailable', 'profile_updating', 'waiting', 'working', 'idle',
 ]);
 const THREAD_ORIGINS: ReadonlySet<ThreadSummary['origin']> = new Set([
   'main', 'owner', 'bot', 'routine',
@@ -83,7 +83,7 @@ const THREAD_STATUSES: ReadonlySet<ThreadSummary['status']> = new Set([
 const oneOf = <Word extends string>(words: Readonly<Record<Word, true>>) =>
   (value: unknown): value is Word => typeof value === 'string' && Object.hasOwn(words, value);
 const isSessionReset = oneOf<ThreadSessionReset['reason']>({
-  cleared: true, retarget: true, device_changed: true, reopen: true, resume_failed: true, runtime_changed: true,
+  cleared: true, retarget: true, device_changed: true, reopen: true, resume_failed: true, brain_changed: true,
   account_changed: true, opening_changed: true,
 });
 const isFailure = oneOf<Extract<ThreadReason, { kind: 'failed' }>['conclusion']>({
@@ -700,7 +700,7 @@ function projectBotView(raw: unknown): BotView | undefined {
     ...(toolsets !== undefined ? { toolsets } : {}),
     ...(skills !== undefined ? { skills } : {}),
     state: raw.state as BotView['state'],
-    ...(typeof raw.reason === 'string' ? { reason: 'runtime_unavailable' } : {}),
+    ...(typeof raw.reason === 'string' ? { reason: 'brain_unavailable' } : {}),
     ...(last !== undefined ? { last } : {}),
     pendingApprovals: raw.pendingApprovals,
     mainThreadId: raw.mainThreadId,
@@ -714,7 +714,7 @@ function projectRolePreset(raw: unknown): RolePreset | undefined {
 }
 
 function projectModelChoice(raw: unknown): ModelChoice | undefined {
-  if (!isPlainRecord(raw) || typeof raw.id !== 'string' || typeof raw.label !== 'string' || typeof raw.runtime !== 'string') {
+  if (!isPlainRecord(raw) || typeof raw.id !== 'string' || typeof raw.label !== 'string' || typeof raw.brain !== 'string') {
     return undefined;
   }
   if (typeof raw.mcpToolsets !== 'boolean' || typeof raw.skills !== 'boolean'
@@ -724,7 +724,7 @@ function projectModelChoice(raw: unknown): ModelChoice | undefined {
   return {
     id: raw.id,
     label: raw.label,
-    runtime: raw.runtime,
+    brain: raw.brain,
     mcpToolsets: raw.mcpToolsets,
     skills: raw.skills,
     resources: raw.resources,

@@ -1,7 +1,7 @@
 import type { BridgeDomain } from '../domain.ts';
 import type { AgentAccountChange, AgentsView, SignInChange } from '../../host/agents/types.ts';
 
-export type { AgentAccountChange, AgentAccountView, AgentRuntimeAccounts, AgentsView, SignInChange, SignInError, SignInPhase, SignInView } from '../../host/agents/types.ts';
+export type { AgentAccountChange, AgentAccountView, AgentBrainAccounts, AgentsView, SignInChange, SignInError, SignInPhase, SignInView } from '../../host/agents/types.ts';
 
 /**
  * One-button AI sign-in (plain-app redesign, owner 2026-12-07): the Host runs the AI's own login program, reads its
@@ -11,13 +11,13 @@ export type { AgentAccountChange, AgentAccountView, AgentRuntimeAccounts, Agents
 export interface AgentsMethods {
   'agents.view': { params: undefined; result: AgentsView };
   /** No account: the AI's own sign-in; `accountId`: a managed account again; `add`: another account (#2885). */
-  'agents.signInStart': { params: { runtime: string } | { runtime: string; accountId: string } | { runtime: string; add: true }; result: SignInChange };
+  'agents.signInStart': { params: { brain: string } | { brain: string; accountId: string } | { brain: string; add: true }; result: SignInChange };
   'agents.signInCancel': { params: { sessionId: string }; result: SignInChange };
   'agents.signInSubmitCode': { params: { sessionId: string; code: string }; result: SignInChange };
-  'agents.rename': { params: { runtime: string; accountId: string; label: string }; result: AgentAccountChange };
-  'agents.setPaused': { params: { runtime: string; accountId: string; paused: boolean }; result: AgentAccountChange };
+  'agents.rename': { params: { brain: string; accountId: string; label: string }; result: AgentAccountChange };
+  'agents.setPaused': { params: { brain: string; accountId: string; paused: boolean }; result: AgentAccountChange };
   /** Signs the account out for good: its folder and, on macOS, its keychain items are deleted. */
-  'agents.remove': { params: { runtime: string; accountId: string }; result: AgentAccountChange };
+  'agents.remove': { params: { brain: string; accountId: string }; result: AgentAccountChange };
 }
 
 /**

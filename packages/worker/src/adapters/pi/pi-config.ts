@@ -1,21 +1,21 @@
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { promisify } from 'node:util';
-import type { HarnessSelection, ProviderProfileBinding } from '@byok-sdk/runtime';
+import type { HarnessSelection, ProviderProfileBinding } from '@byok-sdk/brain';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import { McpAuthorityError } from '@byok-sdk/runtime/internal';
-import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
-import type { RuntimeEnvironment } from '../../runtime/environment.js';
-import { RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
-import { isReservedMcpServerName } from '@byok-sdk/runtime';
+import { McpAuthorityError } from '@byok-sdk/brain/internal';
+import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/brain/internal';
+import type { BrainEnvironment } from '../../runtime/environment.js';
+import { BrainStartupDisposalFailure, isBrainStartupDisposalFailure } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
+import { isReservedMcpServerName } from '@byok-sdk/brain';
 import type {
   McpServerConfig,
   McpToolsetToolObservation,
-  RuntimeInputImage,
-} from '@byok-sdk/runtime';
-import { type PiByokLauncherConfig } from '@byok-sdk/runtime';
-import { PI_PACKAGE_DIR_ENV, validatePiByokLauncherConfig } from '@byok-sdk/runtime/internal';
+  BrainInputImage,
+} from '@byok-sdk/brain';
+import { type PiByokLauncherConfig } from '@byok-sdk/brain';
+import { PI_PACKAGE_DIR_ENV, validatePiByokLauncherConfig } from '@byok-sdk/brain/internal';
 import type { ResolvedBin } from './resolve-bin.js';
 import type { PiRpcClient, PiRpcMessage } from './rpc-client.js';
 
@@ -38,7 +38,7 @@ export function withPiPackageDirEnv<T extends string | undefined>(env: Readonly<
 }
 
 /** {@link withPiPackageDirEnv} over a built environment and its report. */
-export function withPiPackageDir(environment: RuntimeEnvironment, packageDir: string | undefined): RuntimeEnvironment {
+export function withPiPackageDir(environment: BrainEnvironment, packageDir: string | undefined): BrainEnvironment {
   const env = withPiPackageDirEnv(environment.env, packageDir);
   const names = environment.report.names.filter(({ name }) => !isPiPackageDirName(name));
   const removed = [...environment.report.removed];
@@ -115,9 +115,9 @@ export function piInvocation(bin: ResolvedBin): { command: string; entry?: strin
     : { command: bin.command };
 }
 
-/** A start request pi's own exit ended is `runtime_exited`. Read before disposal, whose termination also closes the client. */
+/** A start request pi's own exit ended is `brain_exited`. Read before disposal, whose termination also closes the client. */
 export function startupExit(rpc: PiRpcClient) {
-  return rpc.processExited ? { class: 'runtime_exited' as const } : undefined;
+  return rpc.processExited ? { class: 'brain_exited' as const } : undefined;
 }
 
 export function errorMessage(err: unknown): string {
@@ -126,16 +126,16 @@ export function errorMessage(err: unknown): string {
 
 export async function disposePiStartup(rpc: PiRpcClient | undefined, scratch: ExecutionScratch, cause?: unknown): Promise<void> {
   const retry = async (): Promise<void> => {
-    if (isRuntimeStartupDisposalFailure(cause)) await cause.retryDisposal();
+    if (isBrainStartupDisposalFailure(cause)) await cause.retryDisposal();
     await rpc?.dispose();
     await scratch.release();
   };
   try { await retry(); }
-  catch (error) { throw new RuntimeStartupDisposalFailure(retry, { cause: new AggregateError([cause, error], 'Pi startup disposal did not complete') }); }
+  catch (error) { throw new BrainStartupDisposalFailure(retry, { cause: new AggregateError([cause, error], 'Pi startup disposal did not complete') }); }
 }
 
-export function authorityFailure(reason: string, cause?: unknown): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure(
+export function authorityFailure(reason: string, cause?: unknown): BrainExecutionFailure {
+  return new BrainExecutionFailure(
     { phase: 'start', retry: 'non-retryable', reason },
     ...(cause === undefined ? [] : [{ cause }]),
   );
@@ -193,7 +193,7 @@ export function samePiProfile(selection: HarnessSelection | undefined, profile: 
     && binding.requiredCapabilities.every((capability, index) => capability === profile.requiredCapabilities[index]);
 }
 
-export async function piImageFields(images: readonly RuntimeInputImage[] | undefined) {
+export async function piImageFields(images: readonly BrainInputImage[] | undefined) {
   if (images === undefined) return {};
   return { images: await Promise.all(images.map(async image => ({
     type: 'image' as const,

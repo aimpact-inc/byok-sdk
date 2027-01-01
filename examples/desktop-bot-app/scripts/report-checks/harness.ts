@@ -1,7 +1,7 @@
 /**
  * The report checks of ADR-056 D14.4, for any composed Host: attach the fixture data toolset, run each scenario's
  * Turns in a new Bot through the bridge handlers, and record what happened. The CLI (`cli.ts`) runs it on a Host
- * with the real runtime adapters; `report-checks.test.ts` runs it on a Host whose runtime is a scripted stub.
+ * with the real brain adapters; `report-checks.test.ts` runs it on a Host whose brain is a scripted stub.
  *
  * Every fact comes from a product read: `board.view` and `thread.report` for widgets and reports, the daemon's in-process task
  * MCP observation index for the widget and data tool calls with their MCP identity (the desktop egress policy keeps
@@ -12,13 +12,13 @@ import { randomUUID } from 'node:crypto';
 import { attemptId } from '@byok-sdk/kernel';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { OpenedDevice, TaskMcpObservation as DaemonTaskMcpObservation } from '@byok-sdk/device';
-import type { HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/runtime';
+import type { HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/brain';
 import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
 import type { ComposedHost } from '../../src/host/compose.ts';
 import type { ComposedDomains } from '../../src/host/domains.ts';
 import type { HostStore } from '../../src/host/store/store.ts';
 import type { ConversationItem } from '../../src/host/conversation/view.ts';
-import type { RuntimeView } from '../../src/host/settings/types.ts';
+import type { BrainView } from '../../src/host/settings/types.ts';
 import {
   COMPOSE_REPORT_TOOL, PATCH_REPORT_TOOL, READ_REPORT_TOOL, RENDER_WIDGET_TOOL, WIDGET_TOOLSET_ID,
   type WidgetServerCommand,
@@ -43,7 +43,7 @@ export const SCENARIOS: readonly Scenario[] = scenarioFile.scenarios;
 export const SCENARIO_REVISION: number = scenarioFile.revision;
 
 /**
- * The engines the checks run (ADR-056 D14.4): the runtimes whose MCP tool events reach the observation index in the
+ * The engines the checks run (ADR-056 D14.4): the brains whose MCP tool events reach the observation index in the
  * canonical shape, so their finance widgets can pin snapshots. `model` is the catalog id of the engine's
  * `device-default` entry. The rest is what an operator must provide; the doc copies it.
  */
@@ -104,7 +104,7 @@ export const fixtureMcpToolRules: readonly HostMcpToolRule[] = FIXTURE_TOOLS.map
 
 export interface Preflight {
   readonly ok: boolean;
-  readonly runtime?: RuntimeView;
+  readonly brain?: BrainView;
   /** What stops the run, each naming what to provide. */
   readonly problems: readonly string[];
   /** What the Host cannot check before a Turn. */
@@ -117,31 +117,31 @@ export async function preflight(
 ): Promise<Preflight> {
   const spec = ENGINES[engine];
   const device = await handlers['settings.device']({ checkAuth: true });
-  const runtime = device.runtimes.find(({ id }) => id === engine);
+  const brain = device.brains.find(({ id }) => id === engine);
   const models = (await handlers['board.view']({ botId: null, threadId: null })).models;
   const choice = models.find(({ id }) => id === spec.model);
   const problems: string[] = [];
   const unverified: string[] = [];
   if (choice === undefined) problems.push(`The Host has no ${spec.model} model entry`);
-  else if (!choice.mcpToolsets) problems.push(`The ${engine} runtime does not take MCP toolsets`);
-  if (runtime === undefined || !runtime.present) {
-    problems.push(`Missing binary for ${engine}: ${spec.binary}${runtime?.reason === undefined ? '' : ` (detection: ${runtime.reason})`}`);
+  else if (!choice.mcpToolsets) problems.push(`The ${engine} brain does not take MCP toolsets`);
+  if (brain === undefined || !brain.present) {
+    problems.push(`Missing binary for ${engine}: ${spec.binary}${brain?.reason === undefined ? '' : ` (detection: ${brain.reason})`}`);
   } else {
-    if (runtime.verdict === 'block') problems.push(`The ${engine} version ${runtime.version ?? 'unknown'} is blocked by the SDK version policy`);
-    if (runtime.authPresent === false) problems.push(`Missing credential for ${engine}: ${spec.credential}`);
-    if (runtime.authPresent === undefined) unverified.push(`The Host does not probe the ${engine} login; a Turn fails without ${spec.credential}`);
+    if (brain.verdict === 'block') problems.push(`The ${engine} version ${brain.version ?? 'unknown'} is blocked by the SDK version policy`);
+    if (brain.authPresent === false) problems.push(`Missing credential for ${engine}: ${spec.credential}`);
+    if (brain.authPresent === undefined) unverified.push(`The Host does not probe the ${engine} login; a Turn fails without ${spec.credential}`);
   }
   const provider = options?.provider ?? spec.model;
   if (options?.provider !== undefined || options?.effort !== undefined) {
     const providerRow = (await handlers['settings.providers'](undefined)).models.find(({ id }) => id === provider);
     if (providerRow === undefined) problems.push(`The Host has no ${provider} provider entry`);
-    else if (providerRow.runtime !== engine) problems.push(`Provider ${provider} belongs to ${providerRow.runtime}, not ${engine}`);
+    else if (providerRow.brain !== engine) problems.push(`Provider ${provider} belongs to ${providerRow.brain}, not ${engine}`);
     else {
       if (!providerRow.admitted) problems.push(`Provider ${provider} is not admitted by the Host`);
       if (options?.effort !== undefined && !providerRow.effort) problems.push(`Provider ${provider} does not take a reasoning effort`);
     }
   }
-  return { ok: problems.length === 0, ...(runtime === undefined ? {} : { runtime }), problems, unverified };
+  return { ok: problems.length === 0, ...(brain === undefined ? {} : { brain }), problems, unverified };
 }
 
 // Setup
@@ -424,7 +424,7 @@ export interface TurnRecord {
   readonly observationComplete: boolean;
   /** The thread's state after the Turn. */
   readonly threadState?: string;
-  /** How long the harness waited after the Turn for its tasks' runtime disposal, and whether every task settled in time. */
+  /** How long the harness waited after the Turn for its tasks' brain disposal, and whether every task settled in time. */
   readonly settle?: { readonly ms: number; readonly settled: boolean };
   readonly mcpCalls: readonly McpCall[];
   readonly counts: {
@@ -502,7 +502,7 @@ const workingOf = (items: readonly ConversationItem[], turnId: string) =>
 
 /** Sends one prompt and waits until its Turn ends, or cancels it at the deadline; then records it. */
 /**
- * Waits for each task's runtime disposal. The Host ends a Turn before the daemon disposes its runtime, and the agent-home
+ * Waits for each task's brain disposal. The Host ends a Turn before the daemon disposes its brain, and the agent-home
  * execution lease lasts until then: a next Turn sent sooner is declined (`active execution lease`), which no user sees
  * after reading a reply, so the harness waits rather than score that decline against the model.
  */
@@ -766,7 +766,7 @@ export interface ScenarioOptions {
   readonly handlers: Handlers;
   readonly daemon: ObservationSource;
   readonly engine: EngineId;
-  readonly runtime?: RuntimeView;
+  readonly brain?: BrainView;
   readonly toolsetsRevision: string;
   readonly scenario: Scenario;
   readonly locale: Locale;
@@ -790,7 +790,7 @@ export interface ScenarioOptions {
 
 /** Runs one scenario's Turns, in order, in a new Bot. A Turn that ends without any MCP call stops the scenario. */
 export async function runScenario(options: ScenarioOptions): Promise<RunRecord> {
-  const { handlers, daemon, engine, runtime, scenario, locale, timeoutMs } = options;
+  const { handlers, daemon, engine, brain, scenario, locale, timeoutMs } = options;
   const startedAt = new Date();
   const botId = await createCheckBot(handlers, engine, options.toolsetsRevision, `${scenario.id} ${locale}`);
   const provider = options.provider ?? ENGINES[engine].model;
@@ -838,8 +838,8 @@ export async function runScenario(options: ScenarioOptions): Promise<RunRecord> 
   return {
     format: 'byok-report-check/v1', dataset: FIXTURE_DATASET,
     engine: {
-      id: engine, ...(runtime?.version === undefined ? {} : { version: runtime.version }), ...(runtime?.verdict === undefined ? {} : { verdict: runtime.verdict }),
-      ...(runtime?.executableSource === undefined ? {} : { executableSource: runtime.executableSource }),
+      id: engine, ...(brain?.version === undefined ? {} : { version: brain.version }), ...(brain?.verdict === undefined ? {} : { verdict: brain.verdict }),
+      ...(brain?.executableSource === undefined ? {} : { executableSource: brain.executableSource }),
     },
     labels: options.labels ?? {}, ...(options.freshSession === true ? { freshSession: true as const } : {}), scenario: { id: scenario.id, revision: SCENARIO_REVISION }, locale, botId,
     startedAt: startedAt.toISOString(), elapsedMs: Date.now() - startedAt.getTime(), turns, checks,

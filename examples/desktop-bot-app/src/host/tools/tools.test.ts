@@ -11,7 +11,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { CATALOG, catalogEntryFolder, materializeCatalogEntry, type CatalogEntry } from './catalog.ts';
 import { productCatalog, toolsDomain } from './domain.ts';
-import { catalogRuntimePath } from './dependency-plan.ts';
+import { catalogBrainPath } from './dependency-plan.ts';
 import { missingFor, needsCheck, type NeedsCheck } from './needs.ts';
 import { logicalId, programResolver, scanAgentTools, type ScanPlaces } from './scan.ts';
 
@@ -322,7 +322,7 @@ describe('Settings › Tools: install catalog dependencies (#2903)', () => {
       await vi.waitFor(async () => expect((await card('slides')).status).toBe('added'), INSTALL_WAIT);
       const args = run.mock.calls[0]![1];
       expect(args.slice(-3)).toEqual(['python=3.12', 'pillow', 'python-pptx']);
-      const env = await catalogRuntimePath(root, { PATH: bin }, 'darwin', root);
+      const env = await catalogBrainPath(root, { PATH: bin }, 'darwin', root);
       expect(env.PATH.split(path.delimiter)).toEqual([path.join(args[args.indexOf('--prefix') + 1]!, 'bin'), bin]);
       await domain.handlers['tools.install']({ id: 'word' });
       await vi.waitFor(async () => expect((await card('word')).status).toBe('added'), INSTALL_WAIT);

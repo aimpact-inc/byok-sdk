@@ -8,7 +8,7 @@ import {
 import {
   ConfiguredToolsetsSchema,
   HarnessInventorySchema,
-  RuntimeUnavailableListSchema,
+  BrainUnavailableListSchema,
 } from './messages-conn.js';
 import {
   InputPreparationProfileIdSchema,
@@ -133,7 +133,7 @@ export type PairSupersededResponse = z.infer<typeof PairSupersededResponseSchema
  * bounded so a malformed control-plane value cannot become an unbounded local
  * key prefix, while deliberately imposing no product-specific format.
  *
- * Keep these runtime checks aligned with `@byok-sdk/core`'s TenantId mint
+ * Keep these brain checks aligned with `@byok-sdk/core`'s TenantId mint
  * point: trimming or normalizing here would make the response disagree with
  * the authenticated device row that authored it.
  */
@@ -220,12 +220,12 @@ export type DeviceNotRegisteredResponse = z.infer<typeof DeviceNotRegisteredResp
 // ---------------------------------------------------------------------------
 // PUT /byok/presence — first-hop daemon observation. The body carries only
 // facts captured by the daemon's frozen start snapshot; omitted release,
-// runtime, and auth fields remain unknown rather than guessed.
+// brain, and auth fields remain unknown rather than guessed.
 // ---------------------------------------------------------------------------
 
 /** The hosted default is byte-bounded independently; this caps protocol input before it reaches a handler. */
 export const PRESENCE_DETAIL_MAX_LENGTH = 512;
-export const PRESENCE_RUNTIME_VERSION_MAX_LENGTH = 128;
+export const PRESENCE_BRAIN_VERSION_MAX_LENGTH = 128;
 
 export const PresencePublishRequestSchema = z.object({
   level: z.enum(['online', 'thinking', 'working', 'error', 'offline']),
@@ -237,7 +237,7 @@ export const PresencePublishRequestSchema = z.object({
   /** Usable executors from the same scan as conn.hello. */
   harnesses: HarnessInventorySchema.optional(),
   /** Unavailable executors from the same scan as conn.hello. */
-  runtimeUnavailable: RuntimeUnavailableListSchema.optional(),
+  brainUnavailable: BrainUnavailableListSchema.optional(),
 });
 
 /**

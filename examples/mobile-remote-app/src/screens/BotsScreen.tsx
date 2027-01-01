@@ -32,7 +32,7 @@ export interface BotsScreenProps {
 type BotEntry = PhoneBoardView["bots"][number];
 
 function botTone(bot: BotEntry): StatusTone {
-  if (bot.pendingApprovals > 0 || bot.state === "waiting" || bot.state === "runtime_unavailable") return "warning";
+  if (bot.pendingApprovals > 0 || bot.state === "waiting" || bot.state === "brain_unavailable") return "warning";
   if (bot.state === "working" || bot.state === "profile_updating") return "info";
   if (bot.state === "idle") return "success";
   return "muted";

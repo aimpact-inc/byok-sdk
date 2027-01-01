@@ -134,7 +134,7 @@ export const rustArchitecture = {
 /** What TypeScript allows on top of `byok-rust-architecture.toml`. */
 export const typescriptDirections = [
   { from: 'cli', to: 'worker', reason: 'The drivers run in the process of the daemon, so the executable creates them. In Rust they are a program of their own.' },
-  { from: 'cli', to: 'runtime', reason: 'The executable hands these drivers to the device as implementations of the runtime contract.' },
+  { from: 'cli', to: 'brain', reason: 'The executable hands these drivers to the device as implementations of the brain contract.' },
   { from: 'cli', to: 'wire', reason: 'The commands show what the device returns, and that names types of the wire.' },
   { from: 'wire', to: 'kernel', symbols: ['TenantId', 'isTenantId', 'ByokCoreError', 'CoreErrorCode'],
     reason: 'The tenant and the base error have one definition for every package.' },
@@ -229,9 +229,9 @@ function resolveSource(file, exists) {
   const stem = file.replace(/\.(?:d\.ts|js|mjs|cjs)$/, '');
   return [file, `${stem}.ts`, `${stem}.tsx`, `${file}/index.ts`, `${file}/index.tsx`].find(exists);
 }
-const runtimeConditions = ['node', 'import', 'default'];
-export const typeConditions = ['types', ...runtimeConditions];
-function exportTarget(value, conditions = runtimeConditions) {
+const brainConditions = ['node', 'import', 'default'];
+export const typeConditions = ['types', ...brainConditions];
+function exportTarget(value, conditions = brainConditions) {
   if (value === null) return null;
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -315,7 +315,7 @@ export function inspectRepository(root) {
       }
     }
   }
-  const hasRuntimeEdge = (pkg, name) => Boolean(
+  const hasBrainEdge = (pkg, name) => Boolean(
     pkg.manifest.dependencies?.[name]
     || (pkg.manifest.peerDependencies?.[name] && pkg.manifest.peerDependenciesMeta?.[name]?.optional === true),
   );
@@ -328,7 +328,7 @@ export function inspectRepository(root) {
       if (edge.specifier.startsWith('#')) continue;
       const name = packageName(edge.specifier), targetPackage = packages.get(name);
       if (targetPackage) {
-        if (pkg !== targetPackage && !hasRuntimeEdge(pkg, name)) report('manifest', from, name);
+        if (pkg !== targetPackage && !hasBrainEdge(pkg, name)) report('manifest', from, name);
         if (!packageDirection(pkg.dir, targetPackage.dir)) report('source-package', from, name);
       }
       const target = resolveSpecifier(root, packages, file, edge.specifier, candidate => sources.has(candidate));
@@ -336,13 +336,13 @@ export function inspectRepository(root) {
       graph.get(file).add(target);
       const targetOwner = owner(target);
       if (targetOwner !== pkg) {
-        if (!hasRuntimeEdge(pkg, targetOwner.manifest.name)) report('manifest', from, targetOwner.manifest.name);
+        if (!hasBrainEdge(pkg, targetOwner.manifest.name)) report('manifest', from, targetOwner.manifest.name);
         if (!packageDirection(pkg.dir, targetOwner.dir)) report('source-package', from, targetOwner.manifest.name);
       }
     }
   }
   // Follow value re-exports when a lower layer imports an entry barrel; an
-  // entry's directory must not conceal the layer of its runtime closure.
+  // entry's directory must not conceal the layer of its brain closure.
   const destinations = (file, seen = new Set()) => {
     if (seen.has(file)) return [];
     seen.add(file);
@@ -359,7 +359,7 @@ export function inspectRepository(root) {
       if (sourceLayer < targetLayer) report('directory', file, resolved);
     }
   }
-  const cycleGatedPackages = new Set(['kernel', 'wire', 'platform', 'runtime', 'worker', 'device', 'host', 'bot-collaboration', 'cli']);
+  const cycleGatedPackages = new Set(['kernel', 'wire', 'platform', 'brain', 'worker', 'device', 'host', 'bot-collaboration', 'cli']);
   for (const [from, to] of cycleEdges(graph)) {
     if (cycleGatedPackages.has(owner(from).dir)) report('cycle', from, to);
   }
@@ -379,7 +379,7 @@ const NON_PORTABLE_BARE = new Set(NON_PORTABLE_MODULES.map(name => name.slice('n
 const PORTABLE_EXAMPLE_ROOTS = [
   { root: 'packages/kernel/src' },
   { root: 'packages/wire/src' },
-  { root: 'packages/runtime/src/provider-profile-entry.ts' },
+  { root: 'packages/brain/src/provider-profile-entry.ts' },
   { root: 'packages/store/src/index.ts' },
   { root: 'packages/store/src/runtime.ts' },
   { root: 'packages/host/src/index.ts' },

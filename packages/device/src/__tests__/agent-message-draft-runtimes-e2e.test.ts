@@ -8,9 +8,9 @@ import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
+import { taskBrainTarget } from '@byok-sdk/brain/internal';
 import { type Daemon } from '../daemon/create-daemon.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime/internal';
+import type { BrainAdapter } from '@byok-sdk/brain/internal';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
@@ -19,8 +19,8 @@ import { type AgentMessageDraftEvent, startRealServer, type RealServerHandle } f
 import { createTestDaemonWithAdapters, toDriverAdapter } from './fixtures/test-device';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
-const agentRef = { agentId: 'draft-runtime-agent', profileRevision: '1' };
-const productId = 'draft-runtime-e2e';
+const agentRef = { agentId: 'draft-brain-agent', profileRevision: '1' };
+const productId = 'draft-brain-e2e';
 const policy = { ...DEFAULT_AGENT_EGRESS_POLICY,
   activity: { ...DEFAULT_AGENT_EGRESS_POLICY.activity, maxCoalesceMs: 25 } };
 const posix = process.platform !== 'win32';
@@ -39,16 +39,16 @@ afterEach(async () => {
   daemon = undefined; real = undefined; root = undefined; readerAbort = undefined;
 });
 
-interface RuntimeCase {
+interface BrainCase {
   readonly fixture: string;
   /** The latest draft revision while the fake holds its reply. */
   readonly held: RegExp;
   /** Each fake holds its reply until `<gate>/release`, after two streamed pieces and before the whole message. */
   readonly env: (gate: string) => Record<string, string>;
-  readonly adapter: (command: string) => RuntimeAdapter;
+  readonly adapter: (command: string) => BrainAdapter;
 }
 
-const cases: Record<'claude' | 'codex' | 'grok', RuntimeCase> = {
+const cases: Record<'claude' | 'codex' | 'grok', BrainCase> = {
   claude: {
     fixture: 'fake-claude.mjs',
     held: /^reply-1:[\s\S]*Write a reply\.$/,
@@ -79,11 +79,11 @@ await import(${JSON.stringify(pathToFileURL(script).href)});
   return file;
 }
 
-async function setup(runtime: RuntimeCase) {
-  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-draft-runtime-')));
+async function setup(brain: BrainCase) {
+  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-draft-brain-')));
   const gate = path.join(root, 'gate');
   await fs.mkdir(gate);
-  const adapter = runtime.adapter(await launcher(root, fixture(runtime.fixture), runtime.env(gate)));
+  const adapter = brain.adapter(await launcher(root, fixture(brain.fixture), brain.env(gate)));
   const accepted: AgentMessagePublishPlainPayload[] = [];
   const sent: Envelope[] = [];
   real = await startRealServer({ productId, longPollHoldMs: 30,
@@ -99,7 +99,7 @@ async function setup(runtime: RuntimeCase) {
   }) as typeof fetch;
   daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-draft-test' },
-    productName: 'Draft runtime test', productId, serverUrl: server.url,
+    productName: 'Draft brain test', productId, serverUrl: server.url,
     storeDir: path.join(root, 'store'),
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy }, runWithoutAsking: true,
   }, [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
@@ -107,7 +107,7 @@ async function setup(runtime: RuntimeCase) {
   await daemon.start();
   await waitForDaemonOpen(daemon);
   const { attempt } = await submitAgentRun(server.host, {
-    deviceId, agentRef, instruction: 'Write a reply.', target: taskRuntimeTarget(adapter.descriptor),
+    deviceId, agentRef, instruction: 'Write a reply.', target: taskBrainTarget(adapter.descriptor),
     offer: { egressPolicy: policy, messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 4096 } },
   });
   readerAbort = new AbortController();
@@ -118,13 +118,13 @@ async function setup(runtime: RuntimeCase) {
   return { server, attempt, accepted, sent, events, done, release: () => fs.writeFile(path.join(gate, 'release'), '') };
 }
 
-describe('Agent message drafts from each bundled runtime through the real Host and daemon', () => {
+describe('Agent message drafts from each bundled brain through the real Host and daemon', () => {
   // Grok declares darwin and linux only.
-  it.skipIf(!posix).each(['grok'] as const)('%s shows the reply mid-turn and ends on the accepted text', id => runtimeCase(id), 40_000);
-  it.each(['claude', 'codex'] as const)('%s shows the reply mid-turn and ends on the accepted text', id => runtimeCase(id), 40_000);
+  it.skipIf(!posix).each(['grok'] as const)('%s shows the reply mid-turn and ends on the accepted text', id => brainCase(id), 40_000);
+  it.each(['claude', 'codex'] as const)('%s shows the reply mid-turn and ends on the accepted text', id => brainCase(id), 40_000);
 });
 
-async function runtimeCase(id: keyof typeof cases): Promise<void> {
+async function brainCase(id: keyof typeof cases): Promise<void> {
   const f = await setup(cases[id]);
   const appends = () => f.events.filter((e): e is Extract<AgentMessageDraftEvent, { kind: 'append' }> => e.kind === 'append' && e.text !== '');
   const revisionText = (revision: number) => appends().filter(e => e.revision === revision).map(e => e.text).join('');

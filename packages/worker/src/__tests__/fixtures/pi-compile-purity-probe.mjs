@@ -120,7 +120,7 @@ const nondeterminism = new Map();
  * `monitorsAbsent` holds every monitor that was intended and whose target does
  * not exist on THIS Node. That is a legitimate outcome — `fs.promises` has no
  * `exists`, the WebCrypto global has no `randomBytes` — but it is a fact about
- * the running runtime, so the parent test pins it against an explicit measured
+ * the running brain, so the parent test pins it against an explicit measured
  * list per Node major instead of letting a surface silently stop being watched.
  */
 const monitorInstallFailures = [];
@@ -154,7 +154,7 @@ function tally(table, key, entry) {
 function originOf() {
   const stack = new Error().stack?.split('\n').slice(1) ?? [];
   for (const line of stack) {
-    // Every `node:` frame is the runtime's own: the ESM loader reads module
+    // Every `node:` frame is the brain's own: the ESM loader reads module
     // sources through the PUBLIC `fs` API, so without this the loader's own
     // traffic would be attributed to whatever it happened to be loading.
     if (/\(node:[a-z_]/u.test(line) || /\sat\s+node:[a-z_]/u.test(line)) continue;
@@ -162,11 +162,11 @@ function originOf() {
     // A V8 builtin entered from user code has no script: `Object.keys` and
     // `Object.getOwnPropertyDescriptor` appear as `(<anonymous>)`. Attributing
     // an environment read to the builtin the caller went through would hide
-    // the file that made it, so the frame is stepped over like a runtime one.
+    // the file that made it, so the frame is stepped over like a brain one.
     if (/\(<anonymous>\)$/u.test(line.trim())) continue;
     return shorten(line.trim().replace(/^at\s+/u, ''));
   }
-  return '(runtime-internal)';
+  return '(brain-internal)';
 }
 
 function shorten(frame) {
@@ -192,7 +192,7 @@ function classOf(origin) {
   if (origin.startsWith('official:')) return 'official';
   if (origin.startsWith('sdk:')) return 'sdk';
   if (origin.startsWith('dep:')) return 'dependency';
-  if (origin === '(runtime-internal)') return 'runtime';
+  if (origin === '(brain-internal)') return 'brain';
   return 'other';
 }
 
@@ -286,7 +286,7 @@ function install(target, key, api, proxy) {
  * A non-configurable getter-only property cannot be replaced or redefined by
  * anything, so attempting it would produce a failure the probe can never fix.
  * `node:crypto`'s `getRandomValues` is exactly that on Node 22 and 24. The
- * monitor is therefore reported as ABSENT on this runtime, with the same
+ * monitor is therefore reported as ABSENT on this brain, with the same
  * standing as a builtin that does not exist, rather than as a probe bug.
  *
  * Absent here means the DIRECT wrapper is not installable. It does not mean
@@ -473,7 +473,7 @@ function installCapabilityMonitors() {
  * both, so byte equality between the two runs is a measurement rather than an
  * argument. Forcing happens ONLY in these modes: the clean and control runs
  * record and return the real value, so nothing the rest of the gate measures
- * is measured through a doctored runtime.
+ * is measured through a doctored brain.
  */
 const SKEWS = {
   a: {
@@ -785,7 +785,7 @@ function compileRequest() {
     options: { cacheRetention: 'none', maxTokens: 4_096, temperature: 0 },
     binding: {
       inputIdentity: 'rev-1:src-1',
-      runtimeIdentity: 'runtime-1',
+      brainIdentity: 'brain-1',
       policyIdentity: 'policy-1',
       profileRevision: 'profile-1',
     },

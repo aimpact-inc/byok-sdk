@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RUNTIME_IDS } from '@byok-sdk/wire';
+import { BRAIN_IDS } from '@byok-sdk/wire';
 import {
   LOGICAL_MODEL_IDS,
   MODEL_CAPABILITIES,
@@ -12,7 +12,7 @@ import {
 } from './model-profiles.ts';
 
 describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
-  it('ships all 14 ADR-064 logical models, deeply frozen, with valid SDK runtime routes', () => {
+  it('ships all 14 ADR-064 logical models, deeply frozen, with valid SDK brain routes', () => {
     expect(LOGICAL_MODEL_IDS).toEqual([
       'opus',
       'sonnet',
@@ -36,7 +36,7 @@ describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
     expect(Object.isFrozen(MODEL_FAMILIES)).toBe(true);
     expect(Object.isFrozen(QUOTA_ACCOUNTS)).toBe(true);
 
-    const runtimeSet = new Set<string>(RUNTIME_IDS);
+    const brainSet = new Set<string>(BRAIN_IDS);
     const capabilitySet = new Set<string>(MODEL_CAPABILITIES);
     for (const id of LOGICAL_MODEL_IDS) {
       const profile = MODEL_PROFILES[id];
@@ -48,7 +48,7 @@ describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
       expect(profile.bestFor.trim().length).toBeGreaterThan(0);
       for (const r of profile.routes) {
         expect(Object.isFrozen(r)).toBe(true);
-        expect(runtimeSet.has(r.runtimeId)).toBe(true);
+        expect(brainSet.has(r.brainId)).toBe(true);
         expect(r.model.length).toBeGreaterThan(0);
       }
       for (const cap of profile.capabilities) expect(capabilitySet.has(cap)).toBe(true);
@@ -58,7 +58,7 @@ describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
       id: 'sonnet',
       family: 'anthropic',
       quotaAccount: 'claude',
-      routes: [{ runtimeId: 'claude', model: 'sonnet', effort: 'high' }],
+      routes: [{ brainId: 'claude', model: 'sonnet', effort: 'high' }],
       tier: 'deep',
       capabilities: ['coding', 'frontend', 'vision', 'long_context', 'reasoning', 'tool_reliability'],
       relativeSpeed: 'medium',
@@ -78,11 +78,11 @@ describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
       family: 'anthropic',
       quotaAccount: 'agy_other',
       tier: 'deep',
-      routes: [{ runtimeId: 'agy', model: 'claude-opus-5-5-high' }],
+      routes: [{ brainId: 'agy', model: 'claude-opus-5-5-high' }],
     });
     expect(MODEL_PROFILES.sol.routes).toEqual([
-      { runtimeId: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
-      { runtimeId: 'pi', model: 'magpie/codex/gpt-6.2-sol', effort: 'high' },
+      { brainId: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
+      { brainId: 'pi', model: 'magpie/codex/gpt-6.2-sol', effort: 'high' },
     ]);
     expect(MODEL_PROFILES.helium).toMatchObject({
       id: 'helium',
@@ -93,14 +93,14 @@ describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
       relativeCost: 'low',
       capabilities: ['coding', 'vision', 'long_context', 'reasoning', 'tool_reliability'],
       routes: [
-        { runtimeId: 'agy', model: 'gemini-helium', effort: 'xhigh' },
-        { runtimeId: 'pi', model: 'google-ai-ultra/gemini-helium', effort: 'xhigh' },
+        { brainId: 'agy', model: 'gemini-helium', effort: 'xhigh' },
+        { brainId: 'pi', model: 'google-ai-ultra/gemini-helium', effort: 'xhigh' },
       ],
     });
     expect(MODEL_PROFILES['deepseek-v4.1-flash']).toMatchObject({
       tier: 'fast',
       capabilities: ['coding', 'long_context', 'reasoning', 'tool_reliability'],
-      routes: [{ runtimeId: 'pi', model: 'magpie/group/deepseek-v4.1-flash', effort: 'high' }],
+      routes: [{ brainId: 'pi', model: 'magpie/group/deepseek-v4.1-flash', effort: 'high' }],
     });
   });
 

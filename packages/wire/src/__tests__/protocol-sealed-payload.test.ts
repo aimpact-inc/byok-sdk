@@ -39,7 +39,7 @@ import { E2eeMemberKeyBundleSchema } from '../e2ee-member';
 
 type Json = { [key: string]: unknown };
 
-const corpus = readFileSync(new URL('golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; ts: string; payload: Json })

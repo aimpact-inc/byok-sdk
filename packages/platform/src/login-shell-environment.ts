@@ -18,14 +18,14 @@ export type LoginShellUnavailableCode =
  * Issue #392 (parent #384 item 2): a daemon started by launchd or systemd
  * gets the service manager's minimal environment (launchd's default PATH is
  * `/usr/bin:/bin:/usr/sbin:/sbin`), not the user's. ADR-037 D2 lets every
- * runtime inherit the daemon's environment, which assumes the daemon's
+ * brain inherit the daemon's environment, which assumes the daemon's
  * environment IS the user's — so under a service, `claude`/`codex` installed
  * by Homebrew, nvm, bun or an official installer are `not-found`, and
  * rc-only settings (proxies, `ANTHROPIC_BASE_URL`, `CODEX_HOME`, ...) are
  * missing.
  *
- * #1095: this capture is also the base of every runtime environment
- * (`runtime/environment.ts`). {@link loginShellSnapshot} runs the account's
+ * #1095: this capture is also the base of every brain environment
+ * (`brain/environment.ts`). {@link loginShellSnapshot} runs the account's
  * login shell as
  * `<shell> -i -l -c 'printf %s B; /usr/bin/env -0; printf %s E'`, with B and
  * E random per-run nonces, and keeps the NUL-separated entries found between
@@ -54,9 +54,9 @@ export type LoginShellUnavailableCode =
  *
  * `byok-agent start --service` additionally replaces `process.env` with the
  * snapshot (`lifecycle/service-environment.ts`). win32 has no login shell:
- * the snapshot source is `windows-session`, and the runtime environment takes
+ * the snapshot source is `windows-session`, and the brain environment takes
  * `PATH` and `PATHEXT` from the logon registry values and its other baseline
- * names from the live session environment (`runtime/environment.ts`). A failed
+ * names from the live session environment (`brain/environment.ts`). A failed
  * registry read fails closed as `logon-registry-unavailable`.
  *
  * Every report of the result — `start` stdout, `audit.jsonl`, `status` —
@@ -90,7 +90,7 @@ export const LOGIN_SHELL_SEED_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const SUPPORTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'ksh', 'dash', 'fish']);
 
 /**
- * Where the runtime environment base came from. `inherited`: no snapshot has
+ * Where the brain environment base came from. `inherited`: no snapshot has
  * been taken in this process yet. `windows-session`: win32, which has no login
  * shell.
  */
@@ -134,7 +134,7 @@ let snapshot: Promise<LoginShellSnapshot> | undefined;
 let snapshotSource: () => Promise<LoginShellSnapshot> = () => captureLoginShellSnapshot({});
 let resolved: ServiceEnvironmentStatus = { source: 'inherited' };
 
-/** Where this process's runtime environment base came from; `inherited` until {@link loginShellSnapshot} has resolved. */
+/** Where this process's brain environment base came from; `inherited` until {@link loginShellSnapshot} has resolved. */
 export function serviceEnvironmentStatus(): ServiceEnvironmentStatus {
   return resolved;
 }
@@ -188,23 +188,23 @@ export function setWindowsLogonRegistrySource(source: (() => Promise<WindowsLogo
 
 /**
  * The base capture failed — the login-shell snapshot, or on win32 the logon
- * registry read (`logon-registry-unavailable`) — so no `login-shell` runtime
+ * registry read (`logon-registry-unavailable`) — so no `login-shell` brain
  * environment exists in this process.
  */
-export class RuntimeEnvironmentUnavailableError extends Error {
+export class BrainEnvironmentUnavailableError extends Error {
   readonly reason: LoginShellUnavailableCode;
-  readonly code = 'runtime_environment_unavailable' as const;
+  readonly code = 'brain_environment_unavailable' as const;
   constructor(reason: LoginShellUnavailableCode) {
-    super(`runtime environment unavailable: the base capture failed (${reason}); set runtimeEnvironment.base to 'allowlist' to build runtime environments without the login-shell snapshot or the Windows logon registry`);
+    super(`brain environment unavailable: the base capture failed (${reason}); set brainEnvironment.base to 'allowlist' to build brain environments without the login-shell snapshot or the Windows logon registry`);
     this.reason = reason;
-    this.name = 'RuntimeEnvironmentUnavailableError';
+    this.name = 'BrainEnvironmentUnavailableError';
   }
 }
 
 /**
  * Sets `env.HOME` to this process's own `HOME` from `live`, the rule wherever
  * the login-shell snapshot stands in for this process's environment: the
- * daemon under `--service` (#2017) and the default runtime environment of
+ * daemon under `--service` (#2017) and the default brain environment of
  * its tasks (#2084). An rc that resets `HOME` cannot move either to another
  * home. When `live` has no `HOME`, `env` keeps the snapshot's. Returns the
  * names it wrote. Only `HOME` is pinned: `PATH`, `XDG_*` and other values an

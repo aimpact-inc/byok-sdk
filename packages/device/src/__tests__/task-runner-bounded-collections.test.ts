@@ -10,7 +10,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { MAX_TRACKED_TASK_IDS } from '@byok-sdk/kernel/internal';
 import { hostFor } from '../daemon/task-runner/host';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 
 const unusedBlobClient: BlobResolver = {
@@ -22,7 +22,7 @@ const unusedBlobClient: BlobResolver = {
   },
 };
 
-async function makeRunner(adapter: StubRuntimeAdapter, sent: Envelope[]): Promise<TaskRunner> {
+async function makeRunner(adapter: StubBrainAdapter, sent: Envelope[]): Promise<TaskRunner> {
   const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(), ...freshOfferRunnerDeps(),
     adapters: [adapter],
     ...testAgentHomeDeps(),
@@ -52,7 +52,7 @@ async function makeRunner(adapter: StubRuntimeAdapter, sent: Envelope[]): Promis
  */
 describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
   it('finished stays capped at MAX_TRACKED_TASK_IDS after far more finished tasks than the cap, keeping the most recent', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const host = hostFor(runner);
@@ -71,7 +71,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
   });
 
   it('pendingCancelled stays capped at MAX_TRACKED_TASK_IDS after far more pending cancels than the cap, keeping the most recent', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const host = hostFor(runner);
@@ -90,7 +90,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
   });
 
   it('a just-finished task keeps redelivery idempotency even after the cap is already full of older finished tasks', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const host = hostFor(runner);
@@ -145,7 +145,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
   it.each(['C7 start failure', 'C8 handoff write failure', 'C7b instruction blob resolve failure'])(
     '%s keeps redelivery idempotent after startup ownership is released',
     async (failure) => {
-      const adapter = new StubRuntimeAdapter();
+      const adapter = new StubBrainAdapter();
       const sent: Envelope[] = [];
       const runner = await makeRunner(adapter, sent);
       if (failure === 'C7 start failure') {
@@ -178,7 +178,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
   );
 
   it('a cancel arriving during the in-flight offer-processing window still tears the session down even after pendingCancelled is already full of older entries (finding F4 under M3-B cap pressure)', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const host = hostFor(runner);
@@ -232,7 +232,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
   });
 
   it('finding #5 (Codex counterexample): an in-flight pendingCancelled marker survives MAX_TRACKED_TASK_IDS unrelated cancels inserted AFTER it, so the cancel is still honored once the blocked offer resolves', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const host = hostFor(runner);
@@ -266,7 +266,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
       );
     }
     expect(host.runnerSnapshot().pendingCancelled).toHaveLength(MAX_TRACKED_TASK_IDS); // capped...
-    // Cancellation may already be sealed while the late runtime remains owned.
+    // Cancellation may already be sealed while the late brain remains owned.
     expect(sent.some(e => e.type === 'task.cancelled' && e.task_id === taskId) || host.current(taskId)?.phase.phase === 'ending').toBe(true);
 
     releaseStart(); // let adapter.start() finally resolve

@@ -15,11 +15,11 @@ import {
   FORBIDDEN_BROWSER_ARG_KEYS, FORBIDDEN_DESKTOP_ARG_KEYS,
   type EffectErrorCode, type EffectKind, type SessionConfig,
 } from '../../effects/protocol.ts';
-import { SHARED_BROWSER_SESSION, runtimeRoot } from '../../effects/private-dir.ts';
+import { SHARED_BROWSER_SESSION, brainRoot } from '../../effects/private-dir.ts';
 import { filterAllowedArgs } from '../../effects/runner/session.ts';
 import type { TaskCallers } from '../bots/contract.ts';
 import type { HostStore } from '../store/store.ts';
-import { browserRuntimeExists, cleanupBrowserSession, removeEmptyPrivateRuntimeRoot } from './browser-cleanup.ts';
+import { browserBrainExists, cleanupBrowserSession, removeEmptyPrivateBrainRoot } from './browser-cleanup.ts';
 import { formatMcpCallResult, toolCallShot, type FormattedMcpCallResult } from './report.ts';
 import type { RunnerCommand } from './runner-process.ts';
 import { EffectSessions, type EffectSessionsOptions, type SessionKey } from './sessions.ts';
@@ -40,17 +40,17 @@ import type { BrowserImportParams, BrowserImportResult, BrowserImportSite, Brows
 
 const PREVIEW_RECORDS_PER_THREAD = 50;
 
-export function effectsLayout(hostStorageRoot: string, runtimeBase?: string, platform: NodeJS.Platform = process.platform) {
+export function effectsLayout(hostStorageRoot: string, brainBase?: string, platform: NodeJS.Platform = process.platform) {
   const root = path.join(hostStorageRoot, 'host', 'effects');
-  const short = runtimeRoot(hostStorageRoot, platform, runtimeBase);
+  const short = brainRoot(hostStorageRoot, platform, brainBase);
   const browser = path.join(root, 'browser');
   return {
     profileDir: path.join(browser, 'profile'),
     browserSettingsFile: path.join(browser, 'settings.json'),
     browserStateDir: path.join(browser, 'run'),
     desktopStateDir: path.join(root, 'desktop', 'run'),
-    browserRuntimeDir: short === undefined ? path.join(browser, 'run', 'rt') : path.join(short, SHARED_BROWSER_SESSION),
-    runtimeRoot: short,
+    browserBrainDir: short === undefined ? path.join(browser, 'run', 'rt') : path.join(short, SHARED_BROWSER_SESSION),
+    brainRoot: short,
   };
 }
 
@@ -73,8 +73,8 @@ export interface EffectsServiceOptions {
   /** The Host's views changed. */
   changed(): void;
   readonly tools: EffectsTools;
-  /** Directory the short runtime root goes in (POSIX); default `/tmp`. Tests keep it under their temp root. */
-  readonly runtimeBase?: string;
+  /** Directory the short brain root goes in (POSIX); default `/tmp`. Tests keep it under their temp root. */
+  readonly brainBase?: string;
   /** Windows: SDK native asset root holding koffi.node (`resolveSdkHosting().daemon.nativeAssetRoot`). */
   readonly nativeAssetRoot?: string;
   /** Aborts when Host shutdown begins. */
@@ -147,7 +147,7 @@ export class EffectsService {
   constructor(options: EffectsServiceOptions) {
     this.#options = options;
     this.#settings = options.settings;
-    this.#layout = effectsLayout(options.hostStorageRoot, options.runtimeBase, options.sessions?.platform);
+    this.#layout = effectsLayout(options.hostStorageRoot, options.brainBase, options.sessions?.platform);
     this.browser = new BrowserPages(options.changed, options.openBrowserViewer);
     this.#sessions = new EffectSessions({
       ...(options.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: options.nativeAssetRoot }),
@@ -166,7 +166,7 @@ export class EffectsService {
 
   /**
    * Binds the store, the daemon and the callers, closes the leftover POSIX `agent-browser` session under this Host's
-   * verified `0700` `runtimeRoot`, and removes leftovers of already-archived Bots.
+   * verified `0700` `brainRoot`, and removes leftovers of already-archived Bots.
    */
   async bind(binding: EffectsBinding, archived: readonly string[]): Promise<void> {
     if (this.#binding) throw new Error('External operations are already bound');
@@ -180,7 +180,7 @@ export class EffectsService {
     }
     const cleanup = await cleanupBrowserSession({
       session: SHARED_BROWSER_SESSION,
-      runtimeDir: this.#layout.browserRuntimeDir,
+      brainDir: this.#layout.browserBrainDir,
       stateDir: this.#layout.browserStateDir,
       ...(browser ? { executable: browser.agentBrowser } : {}),
       ...(this.#options.sessions?.platform === undefined ? {} : { platform: this.#options.sessions.platform }),
@@ -189,7 +189,7 @@ export class EffectsService {
     }).catch((error: unknown) => {
       console.error('Could not clean up leftover external browser sessions:', error);
     });
-    if (cleanup?.removed) await removeEmptyPrivateRuntimeRoot(this.#layout.runtimeRoot, this.#options.sessions?.platform);
+    if (cleanup?.removed) await removeEmptyPrivateBrainRoot(this.#layout.brainRoot, this.#options.sessions?.platform);
     for (const botId of archived) await this.#forget(botId);
   }
 
@@ -466,7 +466,7 @@ export class EffectsService {
     await this.#browserStartup?.catch(() => undefined);
     await this.browser.clearCookiesAndCache();
     await this.#sessions.end({ kind: 'browser' }, 'The person cleared browser data');
-    if (this.#layout.runtimeRoot && browserRuntimeExists(this.#layout.browserRuntimeDir)) {
+    if (this.#layout.brainRoot && browserBrainExists(this.#layout.browserBrainDir)) {
       throw new Error('Close the managed Chrome session before clearing its profile');
     }
     await rm(this.#layout.profileDir, { recursive: true, force: true });
@@ -554,7 +554,7 @@ export class EffectsService {
     await this.#forget(botId);
   }
 
-  /** Host close: refuses new route calls, ends every session, and removes empty private runtimeRoot. */
+  /** Host close: refuses new route calls, ends every session, and removes empty private brainRoot. */
   async close(): Promise<void> {
     this.#closed = true;
     this.#closing.abort();
@@ -564,7 +564,7 @@ export class EffectsService {
     await this.browser.shutdown();
     await Promise.allSettled(this.#inflight);
     await this.#saving;
-    await removeEmptyPrivateRuntimeRoot(this.#layout.runtimeRoot, this.#options.sessions?.platform);
+    await removeEmptyPrivateBrainRoot(this.#layout.brainRoot, this.#options.sessions?.platform);
   }
 
   async #recordGrant(botId: string, scope: 'site' | 'app', target: string): Promise<void> {
@@ -633,7 +633,7 @@ export class EffectsService {
         session: SHARED_BROWSER_SESSION,
         profileDir: this.#layout.profileDir,
         stateDir: this.#layout.browserStateDir,
-        runtimeDir: this.#layout.browserRuntimeDir,
+        brainDir: this.#layout.browserBrainDir,
       };
     }
     const desktop = this.#options.tools.installed('desktop');

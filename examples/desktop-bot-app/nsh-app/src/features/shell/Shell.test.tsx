@@ -93,7 +93,7 @@ function shellModules(
 
 const BOT_A = { ...RETURNING_BOT, id: "bot-a", mainThreadId: "main:bot-a", name: "Writer" };
 const BOT_B = { ...RETURNING_BOT, id: "bot-b", mainThreadId: "main:bot-b", name: "Reviewer", role: "Reviews", model: "zai/glm-4.7" };
-const MODELS = [{ id: "zai/glm-4.7", label: "ZAI GLM-4.7", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: true }];
+const MODELS = [{ id: "zai/glm-4.7", label: "ZAI GLM-4.7", brain: "pi", mcpToolsets: true, skills: true, keyProfile: true }];
 
 /** A running shell listing `bots`; `conversation` answers `board.view` per selected Bot, `command` the rest (null). */
 function botShell(
@@ -208,7 +208,7 @@ describe("BYOK NSH shell: Bot list, conversation, inspector, settings mode (#269
     const bots = [
       { ...BOT_A, state: "working", pendingApprovals: 2, last: { kind: "input", text: "Merge it", at: now } },
       { ...BOT_B, state: "working", last: { kind: "reply", text: "On it.", at: now } },
-      { ...RETURNING_BOT, id: "bot-c", name: "Stuck", state: "runtime_unavailable", pendingApprovals: 1 },
+      { ...RETURNING_BOT, id: "bot-c", name: "Stuck", state: "brain_unavailable", pendingApprovals: 1 },
     ];
     const trays: unknown[] = [];
     const app = await open("../../../App.tsx", {
@@ -221,7 +221,7 @@ describe("BYOK NSH shell: Bot list, conversation, inspector, settings mode (#269
     expect(app.accessibility("id:conv-bot-bot-a-approvals")?.label).toBe("2 approvals pending");
     expect(app.shows("id:conv-bot-bot-a-approvals >> text:2")).toBe(true);
     expect(app.accessibility("id:conv-bot-bot-a")?.label).toBe("Writer, Writes, Working, 2 approvals pending");
-    // Pending approvals take the glyph over Working; an unavailable runtime keeps its own.
+    // Pending approvals take the glyph over Working; an unavailable brain keeps its own.
     expect(app.accessibility("id:conv-bot-bot-a-state")?.label).toBe("2 approvals pending");
     expect(app.shows("id:conv-bot-bot-a-state >> text:!")).toBe(true);
     expect(app.accessibility("id:conv-bot-bot-b-state")?.label).toBe("Working");

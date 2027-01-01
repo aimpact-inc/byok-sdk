@@ -60,7 +60,7 @@ async function startupKey(cwd, env = {}) {
 }
 
 /** npm OAR cannot withdraw a queued open. Admit the start before calling its public session API. */
-export async function openOpenCodeSession(runtime, installation, options, signal) {
+export async function openOpenCodeSession(brain, installation, options, signal) {
   signal?.throwIfAborted();
   const key = await startupKey(options.cwd, options.env);
   signal?.throwIfAborted();
@@ -75,7 +75,7 @@ export async function openOpenCodeSession(runtime, installation, options, signal
       clearTimeout(timer);
       pending.throwIfAborted();
       const initialized = Promise.withResolvers();
-      opening = runtime.session(installation, {
+      opening = brain.session(installation, {
         ...options,
         telemetry: {
           ...options.telemetry,

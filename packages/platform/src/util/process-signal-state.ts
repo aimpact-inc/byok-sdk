@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { RuntimeDisposalFailure } from '../platform/disposal-failure.js';
+import { BrainDisposalFailure } from '../platform/disposal-failure.js';
 
 /** A validated POSIX snapshot shared by owned-group signal and quiescence checks. */
 export function readProcessGroupRows(): string[][] {
@@ -39,6 +39,6 @@ export function processSignalState(error: unknown, ownedGroup?: number, snapshot
   try {
     return snapshot().some(row => Number(row[2]) === ownedGroup && isLiveProcessState(row[3]!)) ? 'live' : 'gone';
   } catch (cause) {
-    throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: `owned process group ${ownedGroup} snapshot unavailable after EPERM` }, { cause });
+    throw new BrainDisposalFailure({ stage: 'quiescence', reason: `owned process group ${ownedGroup} snapshot unavailable after EPERM` }, { cause });
   }
 }

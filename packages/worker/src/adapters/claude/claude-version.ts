@@ -1,14 +1,14 @@
-import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
+import type { BrainVersionPolicy } from '@byok-sdk/brain';
 
 /**
  * Minimum Claude Code version accepted by default (#2772). PR CI runs the
- * runtime contract suite against this floor; nightly checks `latest`.
+ * brain contract suite against this floor; nightly checks `latest`.
  */
 export const MINIMUM_CLAUDE_VERSION = '2.1.336';
 
 /** The adapter's default policy (#2772): accept any version >= the minimum; block is Host-only. */
-export const CLAUDE_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
+export const CLAUDE_VERSION_POLICY: BrainVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_CLAUDE_VERSION,
 });
 
-export { claudeVersionToken } from '@byok-sdk/runtime/internal';
+export { claudeVersionToken } from '@byok-sdk/brain/internal';

@@ -8,7 +8,7 @@ import { AgentHomeLayout } from '../agent-home';
 import { AgentContentAuditStore } from '../daemon/agent-content-audit-store';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -70,7 +70,7 @@ function readEnvelope(
     actor: { kind: 'user', id: 'content-user' },
     agentRef,
     sessionRef: 'content-session',
-    runtime: 'pi',
+    brain: 'pi',
     cwd: input.cwd,
     policyRevision: 'content-policy-r1',
     target: input.target,
@@ -106,7 +106,7 @@ async function prepareAgentHome(hostStorageRoot: string): Promise<string> {
     agentRef,
     taskId: 'task-content-session',
     sessionRef: 'content-session',
-    runtimeId: 'pi',
+    brainId: 'pi',
     cwd: home,
     leaseId: 'lease-content-session',
   });
@@ -147,7 +147,7 @@ async function startDaemon(
   };
   daemon = createTestDaemonWithAdapters(
     { storage: { scratchRoot: testScratchRoot() }, ...(config) },
-    [new StubRuntimeAdapter('pi')],
+    [new StubBrainAdapter('pi')],
     longPoll
       ? { longPoll: { retryDelayMs: 10, idleDelayMs: 10, } }
       : undefined,
@@ -217,7 +217,7 @@ describe('agent.content.read daemon integration', () => {
     await expect(restartedAudit.readback()).resolves.toHaveLength(1);
   });
 
-  it('uses the same exact Agent session/cwd mapping over long-poll and denies cross-Agent, profile, session, runtime, and cwd claims before reading', async () => {
+  it('uses the same exact Agent session/cwd mapping over long-poll and denies cross-Agent, profile, session, brain, and cwd claims before reading', async () => {
     server = await TestServer.start();
     const hostStorageRoot = await tmpDir('byok-content-longpoll-home-');
     const storeDir = await tmpDir('byok-content-longpoll-store-');
@@ -242,7 +242,7 @@ describe('agent.content.read daemon integration', () => {
       { agentRef: { agentId: 'other-agent', profileRevision: agentRef.profileRevision } },
       { agentRef: { ...agentRef, profileRevision: 'other-profile' } },
       { sessionRef: 'other-session' },
-      { runtime: 'codex' as const },
+      { brain: 'codex' as const },
       { cwd: path.join(home, 'other-cwd') },
     ];
     for (const [index, mismatch] of identityMismatches.entries()) {

@@ -25,15 +25,15 @@ export interface DaemonTaskSettlement {
   /**
    * The first settlement of the terminal; `accepted` includes a duplicate.
    * `not-required`: a durable cloud cancellation suppressed a received offer
-   * before admission; no local terminal envelope or runtime was required.
+   * before admission; no local terminal envelope or brain was required.
    */
   readonly delivery: 'accepted' | 'rejected' | 'not-required';
   /**
-   * `failed` exactly when `runtime-disposal-failed` was emitted for the task's
-   * runtime, including a custom harness whose id is `scratch`. A failed
+   * `failed` exactly when `brain-disposal-failed` was emitted for the task's
+   * brain, including a custom harness whose id is `scratch`. A failed
    * release of an offer-owned scratch emits that event with
-   * `runtimeId: 'scratch'` but never sets `failed`.
-   * `none`: this daemon holds no runtime for the task and has no disposal
+   * `brainId: 'scratch'` but never sets `failed`.
+   * `none`: this daemon holds no brain for the task and has no disposal
    * receipt, as for a decline, a failure before start, or any task that
    * finished before a restart.
    */
@@ -43,7 +43,7 @@ export interface DaemonTaskSettlement {
 /**
  * `whenTaskSettled` rejects with this when an earlier journal read returned
  * no row for the task and, once that read finished, this Daemon instance had
- * no in-memory record of the task (no held runtime, nothing settled or
+ * no in-memory record of the task (no held brain, nothing settled or
  * awaited for it in this run) and no offer for it marked as seen. A read
  * that overlapped the offer's journal append is repeated instead. The mark
  * also ends when the offer's append is refused, so a refused offer with no
@@ -74,11 +74,11 @@ export interface TaskSettlementJournal {
   unconfirmedTerminal(taskId: string): Promise<TerminalTruthState | undefined>;
 }
 
-/** Runtime ownership facts the task runner reports; a disposal failure arrives with `runtime-disposal-failed`. */
-export interface TaskRuntimeOwnership {
+/** Brain ownership facts the task runner reports; a disposal failure arrives with `brain-disposal-failed`. */
+export interface TaskBrainOwnership {
   /** Before any terminal of the task is sent. */
-  runtimeHeld(taskId: string): void;
-  runtimeDisposed(taskId: string): void;
+  brainHeld(taskId: string): void;
+  brainDisposed(taskId: string): void;
 }
 
 interface Waiter {
@@ -87,26 +87,26 @@ interface Waiter {
 }
 
 interface Entry {
-  runtime: 'none' | 'held' | 'disposed' | 'failed';
+  brain: 'none' | 'held' | 'disposed' | 'failed';
   delivered?: Pick<DaemonTaskSettlement, 'terminal' | 'delivery'>;
   result?: DaemonTaskSettlement;
   readonly waiters: Set<Waiter>;
 }
 
-// An entry that only a wait created: no runtime fact, no terminal, no result.
-const isWaitOnly = (entry: Entry): boolean => entry.runtime === 'none' && entry.delivered === undefined && entry.result === undefined;
+// An entry that only a wait created: no brain fact, no terminal, no result.
+const isWaitOnly = (entry: Entry): boolean => entry.brain === 'none' && entry.delivered === undefined && entry.result === undefined;
 
 const TERMINAL_STATE_PREFIX = 'terminal:';
 const TERMINALS: ReadonlySet<string> = new Set<DaemonTaskTerminal>(['complete', 'failed', 'cancelled', 'declined']);
 
 // One per Daemon, across its runs. Fed by each terminal's first outbound
-// settlement, each runtime owner's first disposal outcome and, for a task this
+// settlement, each brain owner's first disposal outcome and, for a task this
 // daemon has not seen, the journal; never by public events. An offer seen
 // before its journal append keeps a wait in between from reading as unknown;
 // `offerJournaled` or `offerRefused` ends that window; a read in flight when
 // `offerJournaled` runs may predate the row, so the wait reads again. A wait-only entry
 // (see `isWaitOnly`) is dropped when its last waiter leaves.
-export class TaskSettlementRegistry implements TaskRuntimeOwnership {
+export class TaskSettlementRegistry implements TaskBrainOwnership {
   readonly #entries = new Map<string, Entry>();
   readonly #offersSeen = new Set<string>();
   readonly #reads = new Map<string, Set<{ journaled: boolean; resolve(settlement: DaemonTaskSettlement): void }>>();
@@ -141,22 +141,22 @@ export class TaskSettlementRegistry implements TaskRuntimeOwnership {
     if (isWaitOnly(entry)) this.#entries.delete(taskId);
   }
 
-  runtimeHeld(taskId: string): void {
+  brainHeld(taskId: string): void {
     const entry = this.#entry(taskId);
-    if (entry.result === undefined && entry.runtime === 'none') entry.runtime = 'held';
+    if (entry.result === undefined && entry.brain === 'none') entry.brain = 'held';
   }
 
-  runtimeDisposed(taskId: string): void {
+  brainDisposed(taskId: string): void {
     const entry = this.#entry(taskId);
-    if (entry.result !== undefined || entry.runtime === 'failed') return;
-    entry.runtime = 'disposed';
+    if (entry.result !== undefined || entry.brain === 'failed') return;
+    entry.brain = 'disposed';
     this.#settle(taskId, entry);
   }
 
-  runtimeDisposalFailed(taskId: string): void {
+  brainDisposalFailed(taskId: string): void {
     const entry = this.#entry(taskId);
     if (entry.result !== undefined) return;
-    entry.runtime = 'failed';
+    entry.brain = 'failed';
     this.#settle(taskId, entry);
   }
 
@@ -191,7 +191,7 @@ export class TaskSettlementRegistry implements TaskRuntimeOwnership {
       let durable: DaemonTaskSettlement | 'pending' | 'unknown';
       try {
         signal?.addEventListener('abort', abort, { once: true });
-        // Register before entering Host code; a runtime result can also finish this read.
+        // Register before entering Host code; a brain result can also finish this read.
         void durableSettlement(journal, taskId).then(resolve, reject);
         durable = await promise;
       } finally {
@@ -234,15 +234,15 @@ export class TaskSettlementRegistry implements TaskRuntimeOwnership {
   #entry(taskId: string): Entry {
     let entry = this.#entries.get(taskId);
     if (entry === undefined) {
-      entry = { runtime: 'none', waiters: new Set() };
+      entry = { brain: 'none', waiters: new Set() };
       this.#entries.set(taskId, entry);
     }
     return entry;
   }
 
   #settle(taskId: string, entry: Entry): void {
-    if (entry.result !== undefined || entry.delivered === undefined || entry.runtime === 'held') return;
-    entry.result = { ...entry.delivered, disposal: entry.runtime === 'none' ? 'none' : entry.runtime };
+    if (entry.result !== undefined || entry.delivered === undefined || entry.brain === 'held') return;
+    entry.result = { ...entry.delivered, disposal: entry.brain === 'none' ? 'none' : entry.brain };
     for (const read of this.#reads.get(taskId) ?? []) read.resolve(entry.result);
     for (const waiter of entry.waiters) waiter.resolve(entry.result);
     entry.waiters.clear();

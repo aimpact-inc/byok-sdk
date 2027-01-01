@@ -11,7 +11,7 @@ import {
 } from '@byok-sdk/wire';
 import type { ScopedTool } from './http';
 import type { BetaLedger } from './ledger';
-import { BetaError, hash, invalid, runtimeTarget, snapshotJsonObject, taskArguments, text, type Caller, type TaskArguments } from './model';
+import { BetaError, hash, invalid, brainTarget, snapshotJsonObject, taskArguments, text, type Caller, type TaskArguments } from './model';
 import { type Row, changeOf, newestPlace } from './rows';
 import { type ToolHost, input, integer, isUnfit, json, outcomeOf, selectDevice } from './tools';
 
@@ -231,8 +231,8 @@ export function createRoutineTools({ host, ledger, routines, egressPolicy }: Rou
           localId: { type: 'string', description: 'Your own id for this routine: 1-160 letters, digits, dot, underscore, colon or hyphen.' },
           schedule: { type: 'object', description: 'One local time on matching days: { minute, hour, tz } plus optional daysOfWeek '
             + '(mon..sun) or dayOfMonth (1-31, optional month 1-12). tz is an IANA zone name.' },
-          task: { type: 'object', additionalProperties: false, required: ['runtime', 'instruction'], properties: {
-            runtime: { type: 'string', description: 'A runtime this key may use (see byok_runtimes).' },
+          task: { type: 'object', additionalProperties: false, required: ['brain', 'instruction'], properties: {
+            brain: { type: 'string', description: 'A brain this key may use (see byok_brains).' },
             instruction: { type: 'string', description: 'The task for the coding agent. At most 32 KiB.' },
             toolsets: { type: 'array', items: { type: 'string' }, description: 'Device-configured MCP toolset ids the task needs.' },
             resultSchema: { type: 'object', description: 'Optional JSON schema of the structured result each run must submit.' },
@@ -244,10 +244,10 @@ export function createRoutineTools({ host, ledger, routines, egressPolicy }: Rou
         const key = await ledger.authorize(caller, 'routines.write');
         const earlier = await routines.find(key.keyId, localId, definition);
         if (earlier) return json({ ...view(earlier.routineId, earlier.routine), deduplicated: true });
-        if (!key.runtimes.includes(task.runtime)) throw new BetaError('forbidden', 'Device or runtime not granted');
+        if (!key.brains.includes(task.brain)) throw new BetaError('forbidden', 'Device or brain not granted');
         const { routineId, routine, deduplicated } = await routines.create(caller, definition, { localId, schedule,
-          deviceId: await selectDevice(host, key, task.runtime),
-          offer: { target: runtimeTarget(task.runtime), session: { mode: 'fresh' }, instruction: task.instruction, agentRef: key.agentRef!,
+          deviceId: await selectDevice(host, key, task.brain),
+          offer: { target: brainTarget(task.brain), session: { mode: 'fresh' }, instruction: task.instruction, agentRef: key.agentRef!,
             egressPolicy, terminalProjection, ...(task.toolsets ? { requiredToolsets: [...task.toolsets] } : {}) } });
         return json({ ...view(routineId, routine), deduplicated });
       },
@@ -266,7 +266,7 @@ export function createRoutineTools({ host, ledger, routines, egressPolicy }: Rou
           ...(value.cursor === undefined ? {} : { cursor: text(value.cursor) }) });
         return json({ ...page, routines: await Promise.all(page.routines.map(async ({ routineId, routine }) => ({
           ...view(routineId, routine), localId: routine.localId, createdAt: iso(routine.createdAt), schedule: routine.schedule,
-          runtime: routine.offer.target.lane === 'harness' ? routine.offer.target.harnessId : undefined, ...await lastOccurrence(routine) }))) });
+          brain: routine.offer.target.lane === 'harness' ? routine.offer.target.harnessId : undefined, ...await lastOccurrence(routine) }))) });
       },
     },
     {

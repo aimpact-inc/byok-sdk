@@ -10,7 +10,7 @@ import { CodexAppServerTransport, type CodexAppServerChild, type CodexRelayHost 
 import type { CodexOpenOptions } from '../adapters/codex/npm-driver';
 import { CodexProjection, type CodexRecord } from '../adapters/codex/projection';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
+import type { MessageDraftDelta } from '@byok-sdk/brain';
 import type { codexRuntime } from './support/oar-npm-types';
 
 type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;

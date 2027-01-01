@@ -1,4 +1,4 @@
-// Kept free of Host runtime imports: catalog.ts imports this, and the renderer typechecks catalog.ts.
+// Kept free of Host brain imports: catalog.ts imports this, and the renderer typechecks catalog.ts.
 
 /**
  * The owner's likely next messages, written by the Bot at the end of a reply (owner 2026-12-18): the app lists them under

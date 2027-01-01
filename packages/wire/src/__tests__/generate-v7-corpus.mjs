@@ -27,16 +27,16 @@ const DECLINE_CODES = [
   'agent_home_writer_busy', 'agent_home_reader_busy',
   'sealed_key_unavailable', 'sealed_open_failed', 'sealed_content_mac_mismatch', 'sealing_policy_mismatch', 'native_sessions_unsupported',
   'agent_memory_selection_invalid', 'native_sessions_selection_invalid',
-  'runtime_unavailable', 'offer_capability_missing', 'preparation_store_unavailable', 'agent_memory_commit_unavailable',
+  'brain_unavailable', 'offer_capability_missing', 'preparation_store_unavailable', 'agent_memory_commit_unavailable',
   'agent_memory_unavailable', 'tool_authorization_unsupported', 'file_scope_conflicts_with_all', 'file_scope_unsupported',
   'preparation_lane_unconfigured', 'preparation_result_schema_mismatch', 'preparation_not_found', 'preparation_not_ready',
   'preparation_device_mismatch', 'preparation_agent_mismatch', 'preparation_profile_revision_mismatch',
   'preparation_policy_revision_mismatch', 'preparation_request_digest_mismatch', 'preparation_artifact_digest_mismatch',
-  'agent_memory_mismatch', 'preparation_runtime_identity_mismatch', 'preparation_tool_set_mismatch',
+  'agent_memory_mismatch', 'preparation_brain_identity_mismatch', 'preparation_tool_set_mismatch',
   'preparation_tool_binding_digest_mismatch', 'preparation_observation_digest_mismatch',
   'preparation_tool_surface_unfingerprintable', 'preparation_already_pinned',
   'input_preparation_unconfigured', 'bad_request', 'authority_unavailable', 'scope_denied', 'policy_revision_mismatch',
-  'runtime_identity_unavailable', 'unsupported_input', 'limit_exceeded', 'request_conflict', 'not_found',
+  'brain_identity_unavailable', 'unsupported_input', 'limit_exceeded', 'request_conflict', 'not_found',
   'counter_unavailable', 'counter_interrupted', 'durable_write_failed', 'cancelled', 'context_unresolvable',
   'context_hash_mismatch', 'toolsets_unobservable', 'deadline_elapsed', 'observation_drift', 'rpc_frame_too_large',
   'input_preparation_record_log_unsupported',
@@ -44,14 +44,14 @@ const DECLINE_CODES = [
 const SEALED_DECLINE_CODES = ['sealed_key_unavailable', 'sealed_open_failed', 'sealed_content_mac_mismatch', 'sealing_policy_mismatch', 'native_sessions_unsupported'];
 const STEER_REFUSAL_REASONS = ['input_too_large', 'steer_unsupported', 'task_not_active'];
 /** v6 selection rules v7 deleted: a v7 device never declines with them. */
-const DELETED_DECLINE_CODES = new Set(['runtime_selection_mismatch', 'harness_selection_conflict']);
+const DELETED_DECLINE_CODES = new Set(['brain_selection_mismatch', 'harness_selection_conflict']);
 const DROPPED_HELLO_CAPABILITIES = new Set(['steer', 'provider-profile-binding']);
-const OFFER_SELECTORS = new Set(['runtime', 'harnessId', 'dispatchSelection']);
-const CLAIM_SELECTORS = new Set(['runtime', 'harnessId']);
-/** The runtime executor of a v6 claim or completion that named none: Pi, the device's first auto choice. */
-const DEFAULT_RUNTIME = 'pi';
-/** `RUNTIME_IDS` of `src/constants.ts`. */
-const RUNTIME_IDS = ['pi', 'claude', 'codex'];
+const OFFER_SELECTORS = new Set(['brain', 'harnessId', 'dispatchSelection']);
+const CLAIM_SELECTORS = new Set(['brain', 'harnessId']);
+/** The brain executor of a v6 claim or completion that named none: Pi, the device's first auto choice. */
+const DEFAULT_BRAIN = 'pi';
+/** `BRAIN_IDS` of `src/constants.ts`. */
+const BRAIN_IDS = ['pi', 'claude', 'codex'];
 
 function ndjson(text) {
   const lines = text.split('\n');
@@ -82,21 +82,21 @@ function replaceKeys(object, drop, key, value, fallbackAfter) {
 }
 
 function offerTarget(payload) {
-  if (payload.nativeSessions !== undefined) return { lane: 'runtime', runtimeId: 'pi' };
+  if (payload.nativeSessions !== undefined) return { lane: 'brain', brainId: 'pi' };
   const selection = payload.dispatchSelection;
   if (selection !== undefined) {
-    if (selection.lane === 'subscription') return { lane: 'subscription', runtimeId: selection.runtimeId, modelId: selection.modelId };
+    if (selection.lane === 'subscription') return { lane: 'subscription', brainId: selection.brainId, modelId: selection.modelId };
     return selection;
   }
   if (payload.harnessId !== undefined) return { lane: 'harness', harnessId: payload.harnessId };
-  if (payload.runtime !== undefined) return { lane: 'runtime', runtimeId: payload.runtime };
+  if (payload.brain !== undefined) return { lane: 'brain', brainId: payload.brain };
   return { lane: 'auto' };
 }
 
 function claimExecutor(payload) {
-  if (payload.runtime !== undefined) return { kind: 'runtime', runtimeId: payload.runtime };
+  if (payload.brain !== undefined) return { kind: 'brain', brainId: payload.brain };
   if (payload.harnessId !== undefined) return { kind: 'harness', harnessId: payload.harnessId };
-  return { kind: 'runtime', runtimeId: DEFAULT_RUNTIME };
+  return { kind: 'brain', brainId: DEFAULT_BRAIN };
 }
 
 function transformPayload(type, payload) {
@@ -125,7 +125,7 @@ function transformPayload(type, payload) {
     case 'task.cancelled': {
       const executor = payload.harnessId !== undefined
         ? { kind: 'harness', harnessId: payload.harnessId }
-        : type === 'task.complete' ? { kind: 'runtime', runtimeId: DEFAULT_RUNTIME } : undefined;
+        : type === 'task.complete' ? { kind: 'brain', brainId: DEFAULT_BRAIN } : undefined;
       if (executor === undefined) return payload;
       return payload.harnessId !== undefined ? replaceKeys(payload, new Set(['harnessId']), 'executor', executor) : { executor, ...payload };
     }
@@ -217,8 +217,8 @@ function additions(v6Envelopes, v7Envelopes) {
   out.push(steerRefused(nextHeader(), plainSteer.task_id, '00000000-0000-4000-8000-0000007005ff', 'invented_refusal_reason'));
   out.push(steerRefused(nextHeader(), sealedSteer.task_id, sealedSteer.id, 'steer_unsupported'));
 
-  // Both executor kinds on the claim, and every runtime as the runtime
-  // executor of each terminal type and as the runtime lane of an offer, on
+  // Both executor kinds on the claim, and every brain as the brain
+  // executor of each terminal type and as the brain lane of an offer, on
   // the plaintext and the sealed branch. Each copies a rewritten line of the
   // same task, so a sealed member still opens under its binding.
   push({ type: 'task.claim', task_id: 'task-golden-1', payload: { deviceId: 'device-golden-1', executor: { kind: 'harness', harnessId: 'grok' } } });
@@ -229,19 +229,19 @@ function additions(v6Envelopes, v7Envelopes) {
   ].map((id) => byId(v7Envelopes, id));
   for (const template of templates) {
     const { executor: _executor, ...payload } = template.payload;
-    for (const runtimeId of RUNTIME_IDS) {
-      if (template.payload.executor?.runtimeId === runtimeId) continue;
-      push({ type: template.type, task_id: template.task_id, payload: { executor: { kind: 'runtime', runtimeId }, ...payload } });
+    for (const brainId of BRAIN_IDS) {
+      if (template.payload.executor?.brainId === brainId) continue;
+      push({ type: template.type, task_id: template.task_id, payload: { executor: { kind: 'brain', brainId }, ...payload } });
     }
   }
   for (const id of ['00000000-0000-4000-8000-000000000019', '00000000-0000-4000-8000-0000000009b3']) {
     const offer = byId(v7Envelopes, id);
-    const seen = new Set(v7Envelopes.filter((line) => line.type === 'task.offer' && line.payload.target.lane === 'runtime'
-      && (line.payload.sealed !== undefined) === (offer.payload.sealed !== undefined)).map((line) => line.payload.target.runtimeId));
-    for (const runtimeId of RUNTIME_IDS) {
-      if (seen.has(runtimeId)) continue;
+    const seen = new Set(v7Envelopes.filter((line) => line.type === 'task.offer' && line.payload.target.lane === 'brain'
+      && (line.payload.sealed !== undefined) === (offer.payload.sealed !== undefined)).map((line) => line.payload.target.brainId));
+    for (const brainId of BRAIN_IDS) {
+      if (seen.has(brainId)) continue;
       const { v: _v, id: _id, ts: _ts, ...rest } = offer;
-      push({ ...rest, payload: { ...offer.payload, target: { lane: 'runtime', runtimeId } } });
+      push({ ...rest, payload: { ...offer.payload, target: { lane: 'brain', brainId } } });
     }
   }
 
@@ -276,7 +276,7 @@ function additions(v6Envelopes, v7Envelopes) {
   push({ type: 'task.offer', task_id: sealedOffer.task_id, seq: sealedOffer.seq, payload: { ...sealedOffer.payload, target } });
   const outputOnly = v7Envelopes.find(({ type, payload }) => type === 'task.offer' && payload.sealing !== undefined && payload.sealed === undefined);
   push({ type: 'task.offer', task_id: outputOnly.task_id, seq: outputOnly.seq, payload: { ...outputOnly.payload, target, images } });
-  for (const lane of ['runtime', 'subscription', 'byok', 'byok-profile']) {
+  for (const lane of ['brain', 'subscription', 'byok', 'byok-profile']) {
     const { payload: { target: laneTarget } } = v7Envelopes.find(({ type, payload }) => type === 'task.offer' && payload.target.lane === lane);
     for (const offer of [plainOffer, sealedOffer]) {
       push({ type: 'task.offer', task_id: offer.task_id, seq: offer.seq, payload: { ...offer.payload, target: { ...laneTarget, effort: 'max' } } });
@@ -295,17 +295,17 @@ function additions(v6Envelopes, v7Envelopes) {
     { type: 'turn_end' },
   ] } });
   push({ type: 'conn.hello', payload: { ...v7Envelopes[0].payload, capabilities: ['task-execution-options', 'input-images'],
-    runtimes: [{ id: 'pi', capabilities: { images: true } }], harnesses: [{ id: 'grok', capabilities: { images: true } }] } });
-  push({ type: 'task.claim', task_id: plainOffer.task_id, payload: { deviceId: 'device-golden-1', executor: { kind: 'runtime', runtimeId: 'pi' }, capabilities: { images: true } } });
+    brains: [{ id: 'pi', capabilities: { images: true } }], harnesses: [{ id: 'grok', capabilities: { images: true } }] } });
+  push({ type: 'task.claim', task_id: plainOffer.task_id, payload: { deviceId: 'device-golden-1', executor: { kind: 'brain', brainId: 'pi' }, capabilities: { images: true } } });
 
   return out;
 }
 
 /** The lines origin/main appended to v6 after 0.43.0, never released; v7 carries them (#2259). */
 const AGENT_USER_CONTEXT_ENVELOPES = [
-  { v: V7, id: '00000000-0000-4000-8000-0000002241a1', ts: '2026-11-16T00:00:00.000Z', type: 'task.decline', task_id: 'task-golden-runtime-unavailable-agent-user-context', payload: { reason: 'agent_user_context_unavailable: runtime "codex" cannot keep user context out on this device. Windows refused to create a symbolic link (EPERM); turn on Developer Mode, run the daemon as an administrator, or set agentUserContext to \'inherit\' on this device', retryable: true, code: 'runtime_unavailable', runtimeUnavailable: { cause: 'agent_user_context_unavailable' } } },
-  { v: V7, id: '00000000-0000-4000-8000-0000002241a2', ts: '2026-11-16T00:00:01.000Z', type: 'task.decline', task_id: 'task-golden-runtime-unavailable-sealed', payload: { retryable: true, code: 'runtime_unavailable', runtimeUnavailable: { cause: 'agent_user_context_unavailable' }, sealed: { v: 1, suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm', category: 'task-output', scope: { id: 'scope-golden-device-1', epoch: 2, keyId: 'qmLtbJYKTHb4lkm_QofPXA' }, chainHead: { seq: 3, hash: 'sha256:d84d1ca50d7ed4fb94d2c2efa48e3e2fe835725adfc196496de47f97906cb873' }, sender: 'SMFpTgqfzv36yTvqOR8dVpbi2OGjw9WeVWKucOdY2m8', salt: 'MIEKiNjeQvps8ZnBZ5Fqj3YweH2UmtKhyclMrvnITFk', nonce: 'whn88GlO9pLHUnoG', paddedLength: 512, contentMac: 'hmac-sha256:723e5564f1a8d2b5f41408dd8c969448cfa6b9a6e79941a999857550fb6c6f74', ciphertext: 'xaIlktoAVty0E5xFh80EM1u2I-oOfKxnoGTVnmEgmKYyDSwhexPyLyer8tljwhuQOyuHXv74faRhEFj8DDquCBWv9Cj5k51vThuBQEEXR0BfxKTYgoJqb_kUrKMv0jZSJjo9ai4IyL5519GcsywVoNpg0OvdcH5O3YcNpp7ImeKknP_XGkMcWnezzdrpz1SncBbDh3GikqgU22xVLZQtjzfrBNf8q3kr5y-CCqQra7PK6p9P7h3F54dszM-_c-Y4CA3kQ9eo2tjuPiH_LjxiIalnHunO7ilSE7qwc3v91ABODI8ywE2JpImxY5_UqhDPeSn8-ZHSPlYUnPmbK61sW2Vg80kGBjkG0Bxse8rbdBl2b4ALQh6tqJ7NaHGeLiIfZeDzjScWdUIdmcy0Um1nPsBhL3Zd-0y-uNhin1gdP3r3ZS37SK31siZQAr83FuZLKUDa3_7BksxyoxeY4J6Mv6SZBW9U1rWZPSd5uoDVw2Bt4Gdnru7MJzVXOgSRH1wykieRNLZWNzjNzvdI2pSacH7uiZAG2eXwLHeZYUO5KT_DSMwSWNMIly0apIsX-HuscNYsw5TZ3z2xMrplS9FteFmWvNgoRpZMfl3hPAzwqH4KhRdjkcfqCDNL1ynKZfY3XnqvA0oWNlKIkakH2BJ_LLZsX81iH_GuRw6Via9dgH0CaEK-MuYSfPNORCYa0CuB' } } },
-  { v: V7, id: '00000000-0000-4000-8000-0000002241a3', ts: '2026-11-16T00:00:02.000Z', type: 'conn.hello', payload: { protocolVersions: [V7], capabilities: ['runtime-unavailable-cause'], deviceId: 'device-golden-1', productId: 'acme-agent', clientVersion: '0.31.0', runtimeUnavailable: [{ id: 'codex', cause: 'agent_user_context_unavailable', retryable: true }] } },
+  { v: V7, id: '00000000-0000-4000-8000-0000002241a1', ts: '2026-11-16T00:00:00.000Z', type: 'task.decline', task_id: 'task-golden-brain-unavailable-agent-user-context', payload: { reason: 'agent_user_context_unavailable: brain "codex" cannot keep user context out on this device. Windows refused to create a symbolic link (EPERM); turn on Developer Mode, run the daemon as an administrator, or set agentUserContext to \'inherit\' on this device', retryable: true, code: 'brain_unavailable', brainUnavailable: { cause: 'agent_user_context_unavailable' } } },
+  { v: V7, id: '00000000-0000-4000-8000-0000002241a2', ts: '2026-11-16T00:00:01.000Z', type: 'task.decline', task_id: 'task-golden-brain-unavailable-sealed', payload: { retryable: true, code: 'brain_unavailable', brainUnavailable: { cause: 'agent_user_context_unavailable' }, sealed: { v: 1, suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm', category: 'task-output', scope: { id: 'scope-golden-device-1', epoch: 2, keyId: 'qmLtbJYKTHb4lkm_QofPXA' }, chainHead: { seq: 3, hash: 'sha256:d84d1ca50d7ed4fb94d2c2efa48e3e2fe835725adfc196496de47f97906cb873' }, sender: 'SMFpTgqfzv36yTvqOR8dVpbi2OGjw9WeVWKucOdY2m8', salt: 'MIEKiNjeQvps8ZnBZ5Fqj3YweH2UmtKhyclMrvnITFk', nonce: 'whn88GlO9pLHUnoG', paddedLength: 512, contentMac: 'hmac-sha256:723e5564f1a8d2b5f41408dd8c969448cfa6b9a6e79941a999857550fb6c6f74', ciphertext: 'xaIlktoAVty0E5xFh80EM1u2I-oOfKxnoGTVnmEgmKYyDSwhexPyLyer8tljwhuQOyuHXv74faRhEFj8DDquCBWv9Cj5k51vThuBQEEXR0BfxKTYgoJqb_kUrKMv0jZSJjo9ai4IyL5519GcsywVoNpg0OvdcH5O3YcNpp7ImeKknP_XGkMcWnezzdrpz1SncBbDh3GikqgU22xVLZQtjzfrBNf8q3kr5y-CCqQra7PK6p9P7h3F54dszM-_c-Y4CA3kQ9eo2tjuPiH_LjxiIalnHunO7ilSE7qwc3v91ABODI8ywE2JpImxY5_UqhDPeSn8-ZHSPlYUnPmbK61sW2Vg80kGBjkG0Bxse8rbdBl2b4ALQh6tqJ7NaHGeLiIfZeDzjScWdUIdmcy0Um1nPsBhL3Zd-0y-uNhin1gdP3r3ZS37SK31siZQAr83FuZLKUDa3_7BksxyoxeY4J6Mv6SZBW9U1rWZPSd5uoDVw2Bt4Gdnru7MJzVXOgSRH1wykieRNLZWNzjNzvdI2pSacH7uiZAG2eXwLHeZYUO5KT_DSMwSWNMIly0apIsX-HuscNYsw5TZ3z2xMrplS9FteFmWvNgoRpZMfl3hPAzwqH4KhRdjkcfqCDNL1ynKZfY3XnqvA0oWNlKIkakH2BJ_LLZsX81iH_GuRw6Via9dgH0CaEK-MuYSfPNORCYa0CuB' } } },
+  { v: V7, id: '00000000-0000-4000-8000-0000002241a3', ts: '2026-11-16T00:00:02.000Z', type: 'conn.hello', payload: { protocolVersions: [V7], capabilities: ['brain-unavailable-cause'], deviceId: 'device-golden-1', productId: 'acme-agent', clientVersion: '0.31.0', brainUnavailable: [{ id: 'codex', cause: 'agent_user_context_unavailable', retryable: true }] } },
 ];
 
 const GOLDEN_MACHINE_ID = 'a'.repeat(64);
@@ -318,7 +318,7 @@ function pairDeviceDigest(tenantId, productId, deviceId) {
 function httpAdditions(v6HelloLine, v7HelloLine) {
   const helloV7 = { ...v7HelloLine, id: '00000000-0000-4000-8000-0000007006a1' };
   return [
-    httpLine('PresencePublishRequest', { level: 'online', runtimeUnavailable: [{ id: 'codex', cause: 'agent_user_context_unavailable', retryable: true }] }),
+    httpLine('PresencePublishRequest', { level: 'online', brainUnavailable: [{ id: 'codex', cause: 'agent_user_context_unavailable', retryable: true }] }),
     // The frozen cross-version refusal: a lone hello of another major (docs/protocol.md "Cross-version refusal").
     httpLine('MessagesSendResponse', { accepted: 0, rejected: 1, outcomes: [{ id: '00000000-0000-4000-8000-0000007006b1', outcome: 'rejected', reason: 'protocol_version_unsupported' }] }, 1),
     httpLine('MessagesSendResponse', { accepted: 1, rejected: 1, outcomes: [{ id: '00000000-0000-4000-8000-0000007006b2', outcome: 'accepted' }, { id: '00000000-0000-4000-8000-0000007006b3', outcome: 'rejected', reason: 'type_unsupported' }] }, 2),
@@ -329,7 +329,7 @@ function httpAdditions(v6HelloLine, v7HelloLine) {
     httpLine('PairSupersededResponse', { error: 'pairing superseded', code: 'pairing_superseded', currentDeviceDigest: pairDeviceDigest('tenant-golden', 'acme-agent', 'dev_00000000-0000-4000-8000-000000002046') }),
     httpLine('PairSupersededResponse', { error: 'pairing superseded', code: 'pairing_superseded', currentDeviceDigest: null }),
     httpLine('PairingCodeInvalidResponse', { error: 'invalid pairing code', code: 'pairing_code_invalid' }),
-    httpLine('PresencePublishRequest', { level: 'online', runtimes: [{ id: 'pi', capabilities: { images: true } }] }),
+    httpLine('PresencePublishRequest', { level: 'online', brains: [{ id: 'pi', capabilities: { images: true } }] }),
   ];
 }
 

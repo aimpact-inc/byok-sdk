@@ -10,7 +10,7 @@ import type { FleetJitter } from '../daemon/deterministic-jitter';
 import { MAX_RETRY_AFTER_MS, parseRetryAfterMs } from '../daemon/long-poll-transport';
 import { seedAuthHoldingToken } from './fixtures/device-enrollment';
 import { TEST_ACTIVITY_INGRESS, testHarnesses } from './fixtures/activity-ingress';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 const serverUrl = 'http://backoff.invalid';
 const deviceId = 'backoff-device';
@@ -97,9 +97,9 @@ describe('ConnectionManager reconnect backoff (#1118)', () => {
   });
 });
 
-describe('the advertised runtimes', () => {
+describe('the advertised brains', () => {
   it('stay while the connection is lost, so an offer that came before is still taken', async () => {
-    const harnesses = testHarnesses([new StubRuntimeAdapter()]);
+    const harnesses = testHarnesses([new StubBrainAdapter()]);
     let hellos = 0;
     const { manager } = await setup(route => {
       if (route === 'hello') return (hellos += 1) === 1 ? undefined : new Response('', { status: 503 });

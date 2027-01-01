@@ -23,7 +23,7 @@ export interface StoreAgentRef {
 }
 
 /** What one harness of a device can do. */
-export interface StoredRuntimeCapabilities {
+export interface StoredBrainCapabilities {
   steer?: boolean;
   images?: boolean;
   resume?: boolean;
@@ -51,7 +51,7 @@ export interface StoredHarnessInfo {
   version?: string;
   authPresent?: boolean;
   readerResourceFolders?: boolean;
-  capabilities: StoredRuntimeCapabilities & {
+  capabilities: StoredBrainCapabilities & {
     selectionModes: ('device-default' | 'adapter-model' | 'subscription' | 'byok' | 'byok-profile')[];
     defaultModelModes?: ('byok' | 'adapter-model' | 'byok-profile')[];
     effort: boolean;

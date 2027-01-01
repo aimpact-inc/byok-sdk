@@ -769,7 +769,7 @@ import type { TenantId } from '@byok-sdk/kernel';
 export declare const PRESENCE_LEVELS: readonly ['online', 'thinking', 'working', 'error', 'offline'];
 export type PresenceLevel = (typeof PRESENCE_LEVELS)[number];
 // support
-export interface PresenceRuntimeCapabilities {
+export interface PresenceBrainCapabilities {
     readonly steer?: boolean;
     readonly images?: boolean;
     readonly resume?: boolean;
@@ -803,14 +803,14 @@ export interface PresenceHarnessFact {
     readonly version?: string;
     readonly authPresent?: boolean;
     readonly readerResourceFolders?: boolean;
-    readonly capabilities: PresenceRuntimeCapabilities;
+    readonly capabilities: PresenceBrainCapabilities;
     readonly versionPolicy?: {
         readonly state: 'allow' | 'block';
         readonly minimumVersion: string;
     };
 }
 // support
-export interface PresenceRuntimeUnavailableFact {
+export interface PresenceBrainUnavailableFact {
     readonly id: string;
     readonly cause: string;
     readonly retryable: boolean;
@@ -822,7 +822,7 @@ export interface TenantReadinessPresence {
     readonly clientVersion?: string;
     readonly protocolVersions?: readonly number[];
     readonly harnesses?: readonly PresenceHarnessFact[];
-    readonly runtimeUnavailable?: readonly PresenceRuntimeUnavailableFact[];
+    readonly brainUnavailable?: readonly PresenceBrainUnavailableFact[];
     readonly observedAt: string;
     readonly expiresAt: string;
 }
@@ -851,7 +851,7 @@ export interface PresenceHint {
     readonly clientVersion?: string;
     readonly protocolVersions?: readonly number[];
     readonly harnesses?: readonly PresenceHarnessFact[];
-    readonly runtimeUnavailable?: readonly PresenceRuntimeUnavailableFact[];
+    readonly brainUnavailable?: readonly PresenceBrainUnavailableFact[];
     readonly observedAt: string;
     readonly expiresAt: string;
 }
@@ -864,7 +864,7 @@ export interface PresenceHintInput {
     readonly clientVersion?: string;
     readonly protocolVersions?: readonly number[];
     readonly harnesses?: readonly PresenceHarnessFact[];
-    readonly runtimeUnavailable?: readonly PresenceRuntimeUnavailableFact[];
+    readonly brainUnavailable?: readonly PresenceBrainUnavailableFact[];
     readonly ttlMs: number;
     readonly minimumIntervalMs: number;
 }
@@ -1546,7 +1546,7 @@ export interface StoreAgentRef {
     readonly profileRevision: string;
 }
 // support
-export interface StoredRuntimeCapabilities {
+export interface StoredBrainCapabilities {
     steer?: boolean;
     images?: boolean;
     resume?: boolean;
@@ -1573,7 +1573,7 @@ export interface StoredHarnessInfo {
     version?: string;
     authPresent?: boolean;
     readerResourceFolders?: boolean;
-    capabilities: StoredRuntimeCapabilities & {
+    capabilities: StoredBrainCapabilities & {
         selectionModes: ('device-default' | 'adapter-model' | 'subscription' | 'byok' | 'byok-profile')[];
         defaultModelModes?: ('byok' | 'adapter-model' | 'byok-profile')[];
         effort: boolean;

@@ -14,13 +14,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { testHarnesses, acceptClaimSettlement, testIngressBudget } from '../../__tests__/fixtures/activity-ingress.js';
 import { testScratchOwner } from '../../../../platform/src/__tests__/fixtures/execution-scratch.js';
 import { FRESH_OFFER, freshOfferEgressDeps } from '../../__tests__/fixtures/fresh-offer.js';
-import { StubRuntimeAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter.js';
+import { StubBrainAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter.js';
 import { freshTestAgentRef, testAgentHomeDeps } from '../../__tests__/fixtures/test-agent.js';
 import { advertiseEveryDeviceFlag } from '../../__tests__/support/advertised-capabilities.js';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
 import { startMcpLoopbackGateway, type McpLoopbackGateway } from '../../mcp/loopback-gateway.js';
-import { type McpRemoteClient, type McpServerConfig, type McpToolsetConnection, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { RuntimeAdapter, RuntimeDetectResult } from '@byok-sdk/runtime/internal';
+import { type McpRemoteClient, type McpServerConfig, type McpToolsetConnection, freezeBrainAdapterDescriptor } from '@byok-sdk/brain';
+import type { BrainAdapter, BrainDetectResult } from '@byok-sdk/brain/internal';
 import { ApprovalRegistry } from '../approvals.js';
 import { TaskRunner } from '../task-runner.js';
 import type { TaskRunnerDeps } from '../task-runner/deps.js';
@@ -178,12 +178,12 @@ async function waitForAllExited(logFile: string): Promise<number[]> {
   return pids;
 }
 
-class ConfigurableAdapter extends StubRuntimeAdapter {
-  declare readonly descriptor: StubRuntimeAdapter['descriptor'];
+class ConfigurableAdapter extends StubBrainAdapter {
+  declare readonly descriptor: StubBrainAdapter['descriptor'];
 
   constructor(
     id: string,
-    detectResult: RuntimeDetectResult,
+    detectResult: BrainDetectResult,
     options: {
       readonly requiresObservation: boolean;
       readonly loopbackGateway: boolean;
@@ -196,7 +196,7 @@ class ConfigurableAdapter extends StubRuntimeAdapter {
       { steer: false, resume: true, approvalInteractive: false, mcpToolsets: true, toolAuthorizationAuto: true },
       options.requiresObservation,
     );
-    this.descriptor = freezeRuntimeAdapterDescriptor({
+    this.descriptor = freezeBrainAdapterDescriptor({
       ...this.descriptor,
       mcpLoopbackGateway: options.loopbackGateway,
       ...(options.mcpToolApprovals ? { mcpToolApprovals: true } : {}),
@@ -217,7 +217,7 @@ function makeServerConfig(logFile: string, serverName: string, toolCount = 4, ap
 }
 
 function makeRunner(
-  adapters: RuntimeAdapter[],
+  adapters: BrainAdapter[],
   registry: McpToolsetRegistry,
   extra: Partial<TaskRunnerDeps> = {},
 ) {
@@ -270,7 +270,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       const registry = new McpToolsetRegistry(
         Object.fromEntries(SERVER_NAMES.map((name) => [name, makeServerConfig(logFile, name, 4)])),
       );
-      const adapter = new ConfigurableAdapter('direct-runtime', { kind: 'available', version: '1.0.0' }, {
+      const adapter = new ConfigurableAdapter('direct-brain', { kind: 'available', version: '1.0.0' }, {
         requiresObservation,
         loopbackGateway: false,
       });
@@ -282,7 +282,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       for (let i = 0; i < ITERATIONS; i++) {
         const taskId = `direct-${requiresObservation}-${i}`;
         const offerStart = performance.now();
-        await runner.handleEnvelope(makeOffer(taskId, 'direct-runtime', SERVER_NAMES, i * 2 + 1));
+        await runner.handleEnvelope(makeOffer(taskId, 'direct-brain', SERVER_NAMES, i * 2 + 1));
         const mcpServers = adapter.startCalls[i]!.ctx.mcpServers!;
         expect(Object.keys(mcpServers).sort()).toEqual([...SERVER_NAMES].sort());
         for (const spec of Object.values(mcpServers)) {
@@ -344,7 +344,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       const registry = new McpToolsetRegistry(
         Object.fromEntries(SERVER_NAMES.map((name) => [name, makeServerConfig(logFile, name, 4, ['echo'])])),
       );
-      const adapter = new ConfigurableAdapter('gateway-runtime', { kind: 'available', version: '1.0.0' }, {
+      const adapter = new ConfigurableAdapter('gateway-brain', { kind: 'available', version: '1.0.0' }, {
         requiresObservation,
         loopbackGateway: true,
       });
@@ -358,7 +358,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       for (let i = 0; i < ITERATIONS; i++) {
         const taskId = `gw-${requiresObservation}-${i}`;
         const offerStart = performance.now();
-        await runner.handleEnvelope(makeOffer(taskId, 'gateway-runtime', SERVER_NAMES, i * 2 + 1));
+        await runner.handleEnvelope(makeOffer(taskId, 'gateway-brain', SERVER_NAMES, i * 2 + 1));
         const mcpServers = adapter.startCalls[i]!.ctx.mcpServers!;
         for (const spec of Object.values(mcpServers)) {
           expect('url' in spec && spec.url.startsWith('http://127.0.0.1:')).toBe(true);
@@ -431,7 +431,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       const registry = new McpToolsetRegistry(
         Object.fromEntries(SERVER_NAMES.map((name) => [name, makeServerConfig(logFile, name, 4)])),
       );
-      const adapter = new ConfigurableAdapter('gateway-plain-runtime', { kind: 'available', version: '1.0.0' }, {
+      const adapter = new ConfigurableAdapter('gateway-plain-brain', { kind: 'available', version: '1.0.0' }, {
         requiresObservation,
         loopbackGateway: true,
       });
@@ -445,7 +445,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       for (let i = 0; i < ITERATIONS; i++) {
         const taskId = `gw-plain-${requiresObservation}-${i}`;
         const offerStart = performance.now();
-        await runner.handleEnvelope(makeOffer(taskId, 'gateway-plain-runtime', SERVER_NAMES, i * 2 + 1));
+        await runner.handleEnvelope(makeOffer(taskId, 'gateway-plain-brain', SERVER_NAMES, i * 2 + 1));
         const mcpServers = adapter.startCalls[i]!.ctx.mcpServers!;
         expect('mediatedMcpServers' in adapter.startCalls[i]!.ctx).toBe(false);
         expect(Object.keys(mcpServers).sort()).toEqual([...SERVER_NAMES].sort());
@@ -482,8 +482,8 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       }
 
       expect(sent.filter((e) => e.type === 'task.started')).toHaveLength(ITERATIONS);
-      // Observation through the gateway warms the cached route during admission (S spawns) and the runtime reuses it;
-      // an adapter that lists tools itself keeps plain stdio unwrapped and spawns only when the runtime connects.
+      // Observation through the gateway warms the cached route during admission (S spawns) and the brain reuses it;
+      // an adapter that lists tools itself keeps plain stdio unwrapped and spawns only when the brain connects.
       expect(spawnsAfterAdmission).toBe(requiresObservation ? SERVER_NAMES.length : 0);
       const receipts = await readReceipts(logFile);
       const starts = receipts.filter((r) => r.event === 'start').length;
@@ -511,7 +511,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
     const registry = new McpToolsetRegistry(
       Object.fromEntries(SERVER_NAMES.map((name) => [name, makeServerConfig(logFile, name, 4)])),
     );
-    const adapter = new ConfigurableAdapter('gateway-custom-probe-runtime', { kind: 'available', version: '1.0.0' }, {
+    const adapter = new ConfigurableAdapter('gateway-custom-probe-brain', { kind: 'available', version: '1.0.0' }, {
       requiresObservation: true,
       loopbackGateway: true,
     });
@@ -527,7 +527,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
         };
       },
     });
-    await runner.handleEnvelope(makeOffer('gw-custom-probe-0', 'gateway-custom-probe-runtime', SERVER_NAMES, 1));
+    await runner.handleEnvelope(makeOffer('gw-custom-probe-0', 'gateway-custom-probe-brain', SERVER_NAMES, 1));
     try {
       const ctx = adapter.startCalls[0]!.ctx;
       expect('mediatedMcpServers' in ctx).toBe(false);
@@ -578,7 +578,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
           ? pooledConnection
           : undefined,
     );
-    const adapter = new ConfigurableAdapter('conn-runtime', { kind: 'available', version: '1.0.0' }, {
+    const adapter = new ConfigurableAdapter('conn-brain', { kind: 'available', version: '1.0.0' }, {
       requiresObservation: true,
       loopbackGateway: true,
     });
@@ -594,7 +594,7 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
       for (let i = 0; i < ITERATIONS; i++) {
         const taskId = `conn-${i}`;
         const offerStart = performance.now();
-        await runner.handleEnvelope(makeOffer(taskId, 'conn-runtime', ['shared'], i * 2 + 1));
+        await runner.handleEnvelope(makeOffer(taskId, 'conn-brain', ['shared'], i * 2 + 1));
         const server = adapter.startCalls[i]!.ctx.mcpServers!.shared!;
         expect('url' in server && server.url.startsWith('http://127.0.0.1:')).toBe(true);
         const client = new McpStdioClient(server, { label: `conn-client-${i}`, env: {} });
@@ -699,13 +699,13 @@ describe('R4a toolset 16-slot budget accounting', () => {
 
     // A daemon without extended-toolset-selection admits 16 toolsets (35 total tools) and refuses 17 fail-closed.
     const legacyFlags = () => advertiseEveryDeviceFlag().filter((flag) => flag !== EXTENDED_TOOLSET_SELECTION_CAPABILITY);
-    const adapter = new ConfigurableAdapter('slot-runtime', { kind: 'available', version: '1.0.0' }, {
+    const adapter = new ConfigurableAdapter('slot-brain', { kind: 'available', version: '1.0.0' }, {
       requiresObservation: true,
       loopbackGateway: false,
     });
     const { runner, sent } = makeRunner([adapter], registry, { advertisedCapabilities: legacyFlags });
 
-    await runner.handleEnvelope(makeOffer('slots-16', 'slot-runtime', ids16, 1));
+    await runner.handleEnvelope(makeOffer('slots-16', 'slot-brain', ids16, 1));
     expect(sent.filter((e) => e.task_id === 'slots-16').map((e) => e.type)).toEqual(['task.claim', 'task.started']);
     const observed = adapter.startCalls[0]!.ctx.mcpToolsetTools!;
     expect(Object.keys(observed)).toHaveLength(16);
@@ -716,7 +716,7 @@ describe('R4a toolset 16-slot budget accounting', () => {
     await waitForAllExited(logFile);
 
     const spawnsBefore17 = (await readReceipts(logFile)).filter((r) => r.event === 'start').length;
-    await runner.handleEnvelope(makeOffer('slots-17', 'slot-runtime', ids17, 3));
+    await runner.handleEnvelope(makeOffer('slots-17', 'slot-brain', ids17, 3));
     const events17 = sent.filter((e) => e.task_id === 'slots-17');
     expect(events17.map((e) => e.type)).toEqual(['task.decline']);
     expect(events17[0]!.payload).toMatchObject({ retryable: false, code: 'offer_capability_missing' });

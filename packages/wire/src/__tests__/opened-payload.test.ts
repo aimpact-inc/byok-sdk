@@ -4,7 +4,7 @@ import { decodeEnvelope } from '../codec';
 import { plainOffer, plainSteer } from '../opened-payload';
 import { TASK_STEER_TEXT_MAX_BYTES } from '../messages-task-lifecycle';
 
-const offers = readFileSync(new URL('./golden/v9.envelopes.ndjson', import.meta.url), 'utf8').trimEnd().split('\n')
+const offers = readFileSync(new URL('./golden/v10.envelopes.ndjson', import.meta.url), 'utf8').trimEnd().split('\n')
   // Version 1 sealed contents are release evidence that no decoder reads.
   .filter((line) => (JSON.parse(line) as { payload: { sealed?: { v?: unknown } } }).payload.sealed?.v !== 1)
   .map((line) => decodeEnvelope(line))

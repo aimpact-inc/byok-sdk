@@ -9,12 +9,12 @@ import { type ProviderProfileBinding, createEnvelope } from '@byok-sdk/wire';
 
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
-import type { RuntimeAdapterPrepareInput } from '@byok-sdk/runtime';
+import type { BrainAdapterPrepareInput } from '@byok-sdk/brain';
 import { TestServer } from './fixtures/test-server';
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
+import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { SqliteProviderProfileStore } from '../sqlite-profile-store';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
@@ -29,7 +29,7 @@ const binding: ProviderProfileBinding = {
   requiredCapabilities: ['image-input'],
 };
 
-function prepareInput(): RuntimeAdapterPrepareInput {
+function prepareInput(): BrainAdapterPrepareInput {
   return {
     offer: {
       instruction: 'inspect image',
@@ -118,11 +118,11 @@ describe('Agent provider profile binding admission', () => {
     });
   });
 
-  it('declines a stale binding before claim, runtime spawn, or workspace creation', async () => {
+  it('declines a stale binding before claim, brain spawn, or workspace creation', async () => {
     const server = await TestServer.start();
     const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-profile-binding-store-'));
     const spawnFn = vi.fn(() => {
-      throw new Error('runtime spawn is forbidden before provider admission');
+      throw new Error('brain spawn is forbidden before provider admission');
     });
     const adapter = new PiAdapter({
       resolveBin: () => ({ command: PI_FIXTURE_PATH, source: 'env' }),

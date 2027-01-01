@@ -120,7 +120,7 @@ export class AgentMessageDraftPublisher {
 
   private drain(force: boolean, final: boolean): void {
     if (this.stopped || this.overflow) return;
-    // A runtime can split a UTF-16 surrogate pair between progress events.
+    // A brain can split a UTF-16 surrogate pair between progress events.
     // Hold its first half until the next event or the final publish flush.
     const last = this.pending.charCodeAt(this.pending.length - 1);
     const held = !final && last >= 0xd800 && last <= 0xdbff ? this.pending.slice(-1) : '';

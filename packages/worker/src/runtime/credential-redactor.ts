@@ -110,7 +110,7 @@ export interface CredentialRedactor {
   redactValue<T>(this: void, value: T, jsonField?: (path: RedactionPath) => boolean, structure?: RedactionStructure): T;
 }
 
-/** Explicit session credentials only; runtime-native keys can be added after SDK resolution. */
+/** Explicit session credentials only; brain-native keys can be added after SDK resolution. */
 export function sessionCredentialRedactor(options: CredentialSource): CredentialRedactor {
   // `credentials` holds each registered credential as given, which `values()` returns, so passing one
   // redactor's values to another's `add` registers nothing new. `known` is the match set: each credential with its
@@ -139,7 +139,7 @@ export function sessionCredentialRedactor(options: CredentialSource): Credential
       for (const credential of urlCredentials(value)) { register(credential); }
     }
   };
-  // The caller hands each MCP env and header value to the runtime, so a credential-shaped value is
+  // The caller hands each MCP env and header value to the brain, so a credential-shaped value is
   // registered whatever its name or path shape, and so is the bare token of an authorization header.
   const shaped = (value: string | null | undefined): void => { if (credentialShaped(value)) { register(value); } };
   env(options.env);
@@ -226,7 +226,7 @@ export function sessionCredentialRedactor(options: CredentialSource): Credential
   };
 }
 
-/** The credentials one named environment value holds, for a runtime's own credential variables. */
+/** The credentials one named environment value holds, for a brain's own credential variables. */
 export function environmentCredentials(name: string, value: string | undefined): readonly string[] {
   const found: string[] = [];
   const add = (entry: string | null | undefined): void => { if (typeof entry === "string") { found.push(entry); } };

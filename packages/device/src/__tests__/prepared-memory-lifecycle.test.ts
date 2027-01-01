@@ -26,7 +26,7 @@ function runner(mode: 'read' | 'read-write') {
       resolution: { agentRef, canonicalHome: '/agents/agent' },
       lease: { leaseId: 'lease-1', cwd: '/agents/agent', canonicalHome: '/agents/agent', homeIdentity: {} },
     },
-    agentHandoff: { sessionRef: 'session-1', runtimeId: 'pi', cwd: '/agents/agent' },
+    agentHandoff: { sessionRef: 'session-1', brainId: 'pi', cwd: '/agents/agent' },
     session: { sessionRef: 'session-1' },
     adapter: { descriptor: { id: 'pi' } },
   };

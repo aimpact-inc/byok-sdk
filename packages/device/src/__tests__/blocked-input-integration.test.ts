@@ -21,7 +21,7 @@ import type { AgentEgressPolicy } from '@byok-sdk/wire';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { agentWork, firstAttempt, now, waitForTerminal } from './fixtures/agent-run';
 import { OPEN_LIFECYCLE } from './fixtures/lifecycle-barrier';
 import { startRealServer } from './fixtures/real-server';
@@ -34,7 +34,7 @@ async function withHarness(
   daemonPolicy: AgentEgressPolicy,
   body: (h: {
     sdk: EmbeddedHost;
-    adapter: StubRuntimeAdapter;
+    adapter: StubBrainAdapter;
     deviceId: string;
     accepted: string[];
   }) => Promise<void>,
@@ -46,7 +46,7 @@ async function withHarness(
     longPollHoldMs: 50,
     agentMessage: { consume: async ({ attempt }: { attempt: string }) => { accepted.push(attempt); return { outcome: 'accepted' as const }; } },
   });
-  const adapter = new StubRuntimeAdapter('pi');
+  const adapter = new StubBrainAdapter('pi');
   const daemon = createTestDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-blocked-input-test' }, productName: 'blocked input test', productId: PRODUCT_ID,
@@ -116,7 +116,7 @@ it.each([
   30000,
 );
 
-it('declines a fresh Agent egress offer whose policy is not exactly the daemon policy, non-retryably and without a runtime start', async () => {
+it('declines a fresh Agent egress offer whose policy is not exactly the daemon policy, non-retryably and without a brain start', async () => {
   const daemonPolicy: AgentEgressPolicy = { ...DEFAULT_AGENT_EGRESS_POLICY, policyRevision: 'daemon-v2' };
   await withHarness(daemonPolicy, async ({ sdk, adapter, deviceId }) => {
     const work = agentWork({ deviceId, instruction: INSTRUCTION_A, agentRef: AGENT_REF });
@@ -134,7 +134,7 @@ it('declines a fresh Agent egress offer whose policy is not exactly the daemon p
   });
 }, 30000);
 
-it('fails a fresh Agent egress offer whose instruction BlobRef cannot be resolved, retryably, without a runtime start or rewriting the offer', async () => {
+it('fails a fresh Agent egress offer whose instruction BlobRef cannot be resolved, retryably, without a brain start or rewriting the offer', async () => {
   await withHarness(DEFAULT_AGENT_EGRESS_POLICY, async ({ sdk, adapter, deviceId }) => {
     // The Host has these bytes, else it refuses the run, but under another blob id. The daemon ignores
     // BlobRef.url and asks for a download URL by blobId, so the url here is deliberately inert.

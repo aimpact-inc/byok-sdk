@@ -10,12 +10,12 @@ import { createAuditAppender, readAuditRecords, readLastEnvironmentRecord } from
 import { runStatusCommand } from '../bin/commands/status';
 import { collectDiagnostics } from '../diagnostics/diagnostics';
 import { createSupportBundle } from '../diagnostics/support-bundle';
-import * as runtimeProbe from '../diagnostics/runtime-probe';
+import * as brainProbe from '../diagnostics/runtime-probe';
 import * as serviceEnvironment from '../../../platform/src/login-shell-environment';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
-import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
-import { runtimeFromAdapter } from './fixtures/test-device';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { parseBrainObservations } from '@byok-sdk/brain/internal';
+import { brainFromAdapter } from './fixtures/test-device';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
 
@@ -24,7 +24,7 @@ describe('#392: daemon startup observations are the live authority', () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-obs-'));
     const server = await TestServer.start();
     const config = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'obs-392', serverUrl: server.url, storeDir: dir };
-    const adapters = [new StubRuntimeAdapter('pi'), new StubRuntimeAdapter('claude', { kind: 'not-found' })];
+    const adapters = [new StubBrainAdapter('pi'), new StubBrainAdapter('claude', { kind: 'not-found' })];
     const detects = adapters.map(adapter => vi.spyOn(adapter, 'detect'));
     const environment = { source: 'login-shell' as const, shell: 'fish', durationMs: 12 };
     vi.spyOn(serviceEnvironment, 'serviceEnvironmentStatus').mockReturnValue(environment);
@@ -33,7 +33,7 @@ describe('#392: daemon startup observations are the live authority', () => {
     const appender = createAuditAppender(dir);
     const projector = createDaemonRecordProjector();
     const unsubscribe = daemon.subscribe(event => { events.push(event); for (const record of projector.project(event)) appender.append(record); });
-    const probe = vi.spyOn(runtimeProbe, 'probeRuntimes').mockRejectedValue(new Error('must not probe locally'));
+    const probe = vi.spyOn(brainProbe, 'probeBrains').mockRejectedValue(new Error('must not probe locally'));
     try {
       await daemon.pair('pairing-code');
       await daemon.start();
@@ -41,38 +41,38 @@ describe('#392: daemon startup observations are the live authority', () => {
       await appender.flush();
       const resolved = events.find(event => event.kind === 'environment-resolved');
       expect(resolved).toEqual({ kind: 'environment-resolved', ts: expect.any(String), status: environment });
-      expect(events.findIndex(event => event.kind === 'environment-resolved')).toBeLessThan(events.findIndex(event => event.kind === 'runtimes-detected'));
+      expect(events.findIndex(event => event.kind === 'environment-resolved')).toBeLessThan(events.findIndex(event => event.kind === 'brains-detected'));
       const expected = [
         { id: 'pi', present: true, outcome: 'available', version: '0.0.0', steer: true, resume: true },
         { id: 'claude', present: false, outcome: 'not-found', steer: true, resume: true },
       ];
       const status = daemon.status();
-      expect(status.runtimes).toEqual(expected);
+      expect(status.brains).toEqual(expected);
       expect(status.environment).toEqual(environment);
       expect(status.environmentResolvedAt).toBe(resolved?.ts);
       // Callers must not mutate the cache through the synchronous API.
-      status.runtimes.splice(0);
+      status.brains.splice(0);
       status.environment.source = 'inherited';
-      expect(daemon.status().runtimes).toEqual(expected);
+      expect(daemon.status().brains).toEqual(expected);
       expect(daemon.status().environment).toEqual(environment);
       const connection = await connectControlClient({ storeDir: dir, productId: config.productId });
       if (!connection.ok) throw new Error('expected online daemon');
       try {
         const live = await connection.client.request<ControlStatusResult>('status');
-        expect(live.runtimes).toEqual(expected);
+        expect(live.brains).toEqual(expected);
         expect(live.environment).toEqual(environment);
         expect(live.environmentResolvedAt).toBe(resolved?.ts);
       } finally { connection.client.close(); }
       const lines: string[] = [];
       await runStatusCommand(config, { log: line => lines.push(line) });
-      expect(lines).toContain('live-runtimes: pi=available claude=not-found');
+      expect(lines).toContain('live-brains: pi=available claude=not-found');
       expect(lines).toContain('live-environment: login-shell shell=fish durationMs=12');
-      const snapshot = await collectDiagnostics(config, dir, { runtimes: adapters.map(runtimeFromAdapter) });
-      expect(snapshot.runtimeSource).toBe('daemon');
-      expect(snapshot.runtimes.map(runtime => runtime.outcome)).toEqual(['available', 'not-found']);
+      const snapshot = await collectDiagnostics(config, dir, { brains: adapters.map(brainFromAdapter) });
+      expect(snapshot.brainSource).toBe('daemon');
+      expect(snapshot.brains.map(brain => brain.outcome)).toEqual(['available', 'not-found']);
       expect(snapshot.environment).toEqual({ ts: resolved?.ts, status: environment });
-      const bundle = await createSupportBundle(config, dir, { runtimes: adapters.map(runtimeFromAdapter) });
-      expect(bundle.runtimeSource).toBe('daemon');
+      const bundle = await createSupportBundle(config, dir, { brains: adapters.map(brainFromAdapter) });
+      expect(bundle.brainSource).toBe('daemon');
       expect(bundle.environment).toEqual(snapshot.environment);
       expect(probe).not.toHaveBeenCalled();
       for (const detect of detects) expect(detect).toHaveBeenCalledTimes(1);
@@ -82,7 +82,7 @@ describe('#392: daemon startup observations are the live authority', () => {
       await appender.flush();
       const offline: string[] = [];
       await runStatusCommand(config, { log: line => offline.push(line) });
-      expect(offline.some(line => /^runtimes: last-known pi=available claude=not-found at=/.test(line))).toBe(true);
+      expect(offline.some(line => /^brains: last-known pi=available claude=not-found at=/.test(line))).toBe(true);
       expect(probe).not.toHaveBeenCalled();
     } finally {
       await daemon.stop();
@@ -94,18 +94,18 @@ describe('#392: daemon startup observations are the live authority', () => {
     }
   });
 
-  it('a later start() reports no runtimes until its own detection finishes, never the previous start\'s', async () => {
+  it('a later start() reports no brains until its own detection finishes, never the previous start\'s', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-obs-restart-'));
     const server = await TestServer.start();
     const config = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'obs-392-restart', serverUrl: server.url, storeDir: dir };
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const daemon = createTestEngineWithAdapters(config, [adapter]);
     let releaseDetect: (() => void) | undefined;
     try {
       await daemon.pair('pairing-code');
       await daemon.start();
       await waitForDaemonOpen(daemon);
-      expect(daemon.status().runtimes.map(runtime => runtime.outcome)).toEqual(['available']);
+      expect(daemon.status().brains.map(brain => brain.outcome)).toEqual(['available']);
       await daemon.stop();
 
       const detectGate = new Promise<void>(resolve => { releaseDetect = resolve; });
@@ -118,10 +118,10 @@ describe('#392: daemon startup observations are the live authority', () => {
       });
       const restarted = daemon.start();
       await detectEntered;
-      expect(daemon.status().runtimes).toEqual([]);
+      expect(daemon.status().brains).toEqual([]);
       releaseDetect!();
       await restarted;
-      expect(daemon.status().runtimes.map(runtime => runtime.outcome)).toEqual(['not-found']);
+      expect(daemon.status().brains.map(brain => brain.outcome)).toEqual(['not-found']);
     } finally {
       releaseDetect?.();
       await daemon.stop();
@@ -131,10 +131,10 @@ describe('#392: daemon startup observations are the live authority', () => {
     }
   });
 
-  it('rejects older/mixed runtime-id records instead of inventing available observations', () => {
-    expect(parseRuntimeObservations([{ id: 'pi' }], 'audit')).toBeUndefined();
-    expect(parseRuntimeObservations([{ id: 'pi', present: true, outcome: 'not-found', steer: true, resume: true }], 'audit')).toBeUndefined();
-    expect(parseRuntimeObservations([{ id: 'pi', present: false, outcome: 'refused', reason: 'app_server_unavailable', steer: true, resume: true }], 'audit')).toEqual([
+  it('rejects older/mixed brain-id records instead of inventing available observations', () => {
+    expect(parseBrainObservations([{ id: 'pi' }], 'audit')).toBeUndefined();
+    expect(parseBrainObservations([{ id: 'pi', present: true, outcome: 'not-found', steer: true, resume: true }], 'audit')).toBeUndefined();
+    expect(parseBrainObservations([{ id: 'pi', present: false, outcome: 'refused', reason: 'app_server_unavailable', steer: true, resume: true }], 'audit')).toEqual([
       { id: 'pi', present: false, outcome: 'refused', reason: 'app_server_unavailable', steer: true, resume: true },
     ]);
   });

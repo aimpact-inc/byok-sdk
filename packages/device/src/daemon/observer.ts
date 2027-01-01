@@ -1,11 +1,11 @@
 import type { RetentionClassId, RetentionTrigger, SweepReport } from './retention/registry.js';
-import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/runtime';
+import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/brain';
 import { TASK_TRANSITIONS, type TaskState } from './task-state.js';
 import { type AgentEvent, type BlobRef, type Envelope, type OfferAdmissionTimings } from '@byok-sdk/wire';
 import { partitionAgentEvents } from '@byok-sdk/wire/internal';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { ExecutionRecord } from './execution-record.js';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+import type { BrainObservation } from '@byok-sdk/brain';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
 
 /**
@@ -48,9 +48,9 @@ export type DaemonEvent =
   | ({ kind: 'retention-sweep'; ts: string } & SweepReport)
   /** `taskId`: the confirmed-journal task whose stored rows failed an integrity check; absent for every other failure. */
   | { kind: 'retention-failure'; ts: string; trigger: RetentionTrigger; classId: RetentionClassId; count: number; code: string; taskId?: string; path?: string }
-  | { kind: 'offered'; ts: string; taskId: string; runtime?: string }
+  | { kind: 'offered'; ts: string; taskId: string; brain?: string }
   /** `admission`: how long this device took to admit the offer (#1014), as the claim carried it. */
-  | { kind: 'claimed'; ts: string; taskId: string; claimedRuntime?: string; admission?: OfferAdmissionTimings }
+  | { kind: 'claimed'; ts: string; taskId: string; claimedBrain?: string; admission?: OfferAdmissionTimings }
   | { kind: 'started'; ts: string; taskId: string }
   /** One per normalized `AgentEvent` (not one per `task.progress` batch) — matches "a live task feed" better than re-exposing the wire's own batching. */
   | { kind: 'progress'; ts: string; taskId: string; event: AgentEvent }
@@ -98,7 +98,7 @@ export type DaemonEvent =
       reason?: string;
       /** Denial only: the native tool name. */
       toolName?: string;
-      /** Denial only: the runtime's call id, when it supplied one. */
+      /** Denial only: the brain's call id, when it supplied one. */
       toolCallId?: string;
     }
   | { kind: 'completed'; ts: string; taskId: string; summary: string; sessionRef: string }
@@ -116,7 +116,7 @@ export type DaemonEvent =
   | { kind: 'lifecycle'; ts: string; lifecycle: DaemonLifecycle }
   | { kind: 'paired'; ts: string; deviceId: string }
   | { kind: 'unpaired'; ts: string }
-  | { kind: 'runtimes-detected'; ts: string; runtimes: RuntimeObservation[] }
+  | { kind: 'brains-detected'; ts: string; brains: BrainObservation[] }
   | { kind: 'environment-resolved'; ts: string; status: ServiceEnvironmentStatus }
   /** M4 Phase 2: the control socket's `shutdown` RPC was invoked — emitted once, before this daemon starts tearing itself down, so it lands in the audit log via the exact same subscribe->append plumbing every other event already uses (see `bin/commands/start.ts`). Informational only — do NOT gate any teardown decision on this event; see `shutdown-complete`. */
   | { kind: 'shutdown-requested'; ts: string; reason: string }
@@ -151,7 +151,7 @@ export type DaemonEvent =
    * nothing. Audit-only: never gates any teardown/task-state decision.
    */
   | { kind: 'stale-approval-decision'; ts: string; taskId: string; decision: 'approve' | 'reject'; reason?: string }
-  | { kind: 'runtime-disposal-failed'; ts: string; taskId: string; runtimeId: string; stage: 'signal' | 'quiescence' | 'cleanup'; reason: string }
+  | { kind: 'brain-disposal-failed'; ts: string; taskId: string; brainId: string; stage: 'signal' | 'quiescence' | 'cleanup'; reason: string }
   /**
    * Octop ③ (#553): whether the SDK saw one started execution's whole event
    * trajectory — counts and closed codes only (`execution-record.ts`).
@@ -234,9 +234,9 @@ export type Unsubscribe = () => void;
 export interface DaemonTaskInfo {
   taskId: string;
   state: TaskState;
-  runtime?: string;
-  /** Actual runtime selected for this task, as reported by the outbound `task.claim` payload. Distinct from `runtime`, which remains the requested offer runtime. */
-  claimedRuntime?: string;
+  brain?: string;
+  /** Actual brain selected for this task, as reported by the outbound `task.claim` payload. Distinct from `brain`, which remains the requested offer brain. */
+  claimedBrain?: string;
   /** Last known human-readable text for this task's current state: an await-approval summary, a complete summary, or a fail/cancel reason — whichever was most recently reported. */
   summary?: string;
   /** Only set once this task has actually reached `task.complete`. */
@@ -362,9 +362,9 @@ export class DaemonObserver {
     if (this.taskInfo.has(taskId)) return;
 
     const { target } = offer.payload;
-    const runtime = target.lane === 'harness' ? target.harnessId : undefined;
-    this.upsertTask(taskId, { state: 'Offered', runtime });
-    this.emit({ kind: 'offered', ts: nowIso(), taskId, runtime });
+    const brain = target.lane === 'harness' ? target.harnessId : undefined;
+    this.upsertTask(taskId, { state: 'Offered', brain });
+    this.emit({ kind: 'offered', ts: nowIso(), taskId, brain });
   }
 
   /**
@@ -390,13 +390,13 @@ export class DaemonObserver {
       case 'task.claim': {
         const taskId = envelope.task_id;
         const { executor, admission } = envelope.payload;
-        const claimedRuntime = executor.id;
+        const claimedBrain = executor.id;
         this.upsertTask(taskId, {
           state: 'Claimed',
-          claimedRuntime,
+          claimedBrain,
         });
         this.emit({
-          kind: 'claimed', ts, taskId, claimedRuntime, ...(admission !== undefined ? { admission } : {}),
+          kind: 'claimed', ts, taskId, claimedBrain, ...(admission !== undefined ? { admission } : {}),
         });
         return;
       }
@@ -516,8 +516,8 @@ export class DaemonObserver {
     this.emit({ kind: 'unpaired', ts: nowIso() });
   }
 
-  noteRuntimesDetected(runtimes: RuntimeObservation[]): void {
-    this.emit({ kind: 'runtimes-detected', ts: nowIso(), runtimes });
+  noteBrainsDetected(brains: BrainObservation[]): void {
+    this.emit({ kind: 'brains-detected', ts: nowIso(), brains });
   }
 
   noteEnvironmentResolved(status: ServiceEnvironmentStatus, ts = nowIso()): void {
@@ -598,13 +598,13 @@ export class DaemonObserver {
     this.emit({ kind: 'stale-approval-decision', ts: nowIso(), taskId, decision, reason });
   }
 
-  noteRuntimeDisposalFailure(event: {
+  noteBrainDisposalFailure(event: {
     taskId: string;
-    runtimeId: string;
+    brainId: string;
     stage: 'signal' | 'quiescence' | 'cleanup';
     reason: string;
   }): void {
-    this.emit({ kind: 'runtime-disposal-failed', ts: nowIso(), ...event });
+    this.emit({ kind: 'brain-disposal-failed', ts: nowIso(), ...event });
   }
 
   /**
@@ -644,7 +644,7 @@ export class DaemonObserver {
 
   private upsertTask(
     taskId: string,
-    patch: Partial<Pick<DaemonTaskInfo, 'runtime' | 'claimedRuntime' | 'summary' | 'sessionRef' | 'declined' | 'delivery'>> & { state: TaskState },
+    patch: Partial<Pick<DaemonTaskInfo, 'brain' | 'claimedBrain' | 'summary' | 'sessionRef' | 'declined' | 'delivery'>> & { state: TaskState },
   ): void {
     const existing = this.taskInfo.get(taskId);
     const next: DaemonTaskInfo = {

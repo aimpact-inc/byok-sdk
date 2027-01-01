@@ -30,7 +30,7 @@ const sessionConfigSchema = z.discriminatedUnion('backend', [
     session: z.string().min(1).max(64),
     profileDir: filePath,
     stateDir: filePath,
-    runtimeDir: filePath,
+    brainDir: filePath,
   }),
   z.strictObject({
     backend: z.literal('cua-driver'),

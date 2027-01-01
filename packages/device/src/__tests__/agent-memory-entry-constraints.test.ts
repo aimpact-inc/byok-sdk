@@ -14,8 +14,8 @@
  * So three properties are pinned here, at the source-module level:
  *
  * 1. The exact module graph reachable from the entry.
- * Runtime dependency policy is owned by api-surface/entries.json.
- * 3. The exact runtime export list of the entry.
+ * Brain dependency policy is owned by api-surface/entries.json.
+ * 3. The exact brain export list of the entry.
  *
  * Each is an equality, not a subset check, on purpose: growing any of the
  * three should be a decision someone has to consciously reverse, not a side
@@ -99,7 +99,7 @@ describe('the embedded agent-memory entry module graph', () => {
     // (`agent-home-reader-retention.ts`) left this tail.
     // #1058 reuses canonical memory tool names from `sdk-reserved-mcp.ts`
     // in the MCP server and adapter grants. That import-free name authority
-    // adds no runtime dependency, I/O, or embedded public export.
+    // adds no brain dependency, I/O, or embedded public export.
     // #1099 moves the memory tool table to `agent-memory/tool-manifest.ts` so
     // the prepared capability and the stdio server share it without the lower
     // agent-memory layer importing the bin entry; `util/exec-runner.ts` carries
@@ -122,9 +122,9 @@ describe('the embedded agent-memory entry module graph', () => {
     // its only import is a type from the already-reachable dispatch.ts.
     // #3096: agent-home.ts splits its internal filesystem, lease-marker,
     // execution-lease, and projection helpers into sibling modules. All four
-    // remain inert on this entry and add no external import or runtime code.
+    // remain inert on this entry and add no external import or brain code.
     // mcp-server/types.ts holds the transport-neutral MCP tool type aliases
-    // extracted from mcp-server/index.ts; it emits no runtime code or imports.
+    // extracted from mcp-server/index.ts; it emits no brain code or imports.
     expect(GRAPH.modules).toEqual([
       'agent-home-execution.ts',
       'agent-home-fs.ts',
@@ -244,7 +244,7 @@ describe('the embedded agent-memory public surface', () => {
       deviceId: 'device',
       agentRef: { agentId: 'agent', profileRevision: 'rev' },
       sessionRef: 'session',
-      runtimeId: 'runtime',
+      brainId: 'brain',
       canonicalHome: '/nonexistent/home',
       leaseId: 'lease',
       homeIdentity: { dev: 1n, ino: 2n },

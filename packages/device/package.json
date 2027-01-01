@@ -89,7 +89,7 @@
   "dependencies": {
     "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/brain": "workspace:*",
     "@byok-sdk/store": "workspace:*",
     "@byok-sdk/wire": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",

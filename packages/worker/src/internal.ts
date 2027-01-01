@@ -1,23 +1,23 @@
 // Names that only the other SDK packages use. No public API.
-export { probeRuntimeVersion } from './adapters/detect-outcome.js';
+export { probeBrainVersion } from './adapters/detect-outcome.js';
 export {
-  ManagedRuntimeUnavailableError,
-  managedRuntimeDirectory,
-  resolveManagedRuntime,
+  ManagedBrainUnavailableError,
+  managedBrainDirectory,
+  resolveManagedBrain,
 } from './adapters/managed-runtime-path.js';
-export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
+export type { ManagedBrainId, ManagedBrainPointer } from './adapters/managed-runtime-path.js';
 export { runNpmChild } from './adapters/npm-child.js';
 export { durableReplicaFiles } from './adapters/pi-durable/replica.js';
 export { runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
-export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './adapters/pi/input-preparation.js';
+export { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from './adapters/pi/input-preparation.js';
 export { PI_PROJECTED_KEY_ENV, withoutProviderCredentials } from './adapters/provider-credential-environment.js';
-export { buildRuntimes, resolvePiByokLauncher } from './adapters/runtime-adapters.js';
+export { buildBrains, resolvePiByokLauncher } from './adapters/runtime-adapters.js';
 export {
-  findRuntimeCommandOnPath,
-  resolveRuntimeInvocation,
-  runtimeInvocationHost,
+  findBrainCommandOnPath,
+  resolveBrainInvocation,
+  brainInvocationHost,
 } from './adapters/runtime-invocation.js';
-export type { RuntimeInvocationHost } from './adapters/runtime-invocation.js';
+export type { BrainInvocationHost } from './adapters/runtime-invocation.js';
 export {
   assertPiLaunchArgs,
   buildPiPreparedArgs,
@@ -25,5 +25,5 @@ export {
   piProjectionProviderId,
 } from './pi-provider-projection.js';
 export { checkExistingDurableReplica } from './pi-replica-check.js';
-export { runtimeRelease } from './runtime/runtime-releases.js';
+export { brainRelease } from './runtime/runtime-releases.js';
 export { sdkPackagingTarget } from './sdk-native-assets.js';

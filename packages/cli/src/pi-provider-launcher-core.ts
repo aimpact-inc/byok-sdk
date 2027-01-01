@@ -3,17 +3,17 @@ import path from 'node:path';
 import { promises as fs, type Dirent } from 'node:fs';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
-import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime/internal';
+import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/brain/internal';
 import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform/internal';
 import { runCommand } from '@byok-sdk/platform';
 import { type CommandRunner } from '@byok-sdk/platform/internal';
 import { configurationPendingError, withConfigurationLock } from '@byok-sdk/device/internal';
 import { ByokKeysError } from '@byok-sdk/platform';
-import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/runtime/internal';
+import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/brain/internal';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import {
-  PI_LAUNCHER_RUNTIME_ENTRIES,
-  type PiLauncherRuntimeEntry,
+  PI_LAUNCHER_BRAIN_ENTRIES,
+  type PiLauncherBrainEntry,
   buildPiProviderProjection,
 } from '@byok-sdk/worker';
 import {
@@ -31,9 +31,9 @@ import {
   ProviderModelCapabilitySchema,
   type ProviderProfileRef,
   ProviderProfileRefSchema,
-} from '@byok-sdk/runtime';
-import { type ExactProviderProfileBinding, exactProviderProfileBinding } from '@byok-sdk/runtime';
-import { assertProviderProfileIdentity } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { type ExactProviderProfileBinding, exactProviderProfileBinding } from '@byok-sdk/brain';
+import { assertProviderProfileIdentity } from '@byok-sdk/brain/internal';
 import type { KeyStore } from '@byok-sdk/platform';
 import { secretStoreCall } from '@byok-sdk/platform/internal';
 
@@ -53,7 +53,7 @@ export interface PiProviderLauncherOptions {
   piProjectionDir?: string;
   piConfigDigest?: string;
   /** Which of this launcher's two child grammars applies; never defaulted. */
-  runtimeEntry: PiLauncherRuntimeEntry;
+  brainEntry: PiLauncherBrainEntry;
   profileDbPath: string;
   /** Carried by the `--provider` flag: the exact local profile to launch. */
   profileRef: ProviderProfileRef;
@@ -69,13 +69,13 @@ export interface PiProviderLauncherOptions {
 
 /**
  * `--pi-fixed-args`: the single-file re-entry prefix. Its only valid value is
- * `["__byok_sdk_helper", <runtime entry>]`, for the parsed `--runtime-entry`.
+ * `["__byok_sdk_helper", <brain entry>]`, for the parsed `--runtime-entry`.
  */
-function parsePiFixedArgs(raw: string | undefined, runtimeEntry: PiLauncherRuntimeEntry): string[] {
+function parsePiFixedArgs(raw: string | undefined, brainEntry: PiLauncherBrainEntry): string[] {
   if (raw === undefined) return [];
-  const expected = ['__byok_sdk_helper', runtimeEntry];
+  const expected = ['__byok_sdk_helper', brainEntry];
   if (raw !== JSON.stringify(expected)) {
-    throw new Error(`--pi-fixed-args must be exactly ${JSON.stringify(expected)} for --runtime-entry ${runtimeEntry}`);
+    throw new Error(`--pi-fixed-args must be exactly ${JSON.stringify(expected)} for --runtime-entry ${brainEntry}`);
   }
   return expected;
 }
@@ -136,11 +136,11 @@ export function parsePiProviderLauncherOptions(
   // Read before anything else this parser decides: the entry selects the child
   // grammar, so a client too old to state it must fail here rather than have
   // one chosen for it.
-  const rawRuntimeEntry = required('--runtime-entry');
-  if (!(PI_LAUNCHER_RUNTIME_ENTRIES as readonly string[]).includes(rawRuntimeEntry)) {
-    throw new Error(`--runtime-entry must be one of [${PI_LAUNCHER_RUNTIME_ENTRIES.join(', ')}]`);
+  const rawBrainEntry = required('--runtime-entry');
+  if (!(PI_LAUNCHER_BRAIN_ENTRIES as readonly string[]).includes(rawBrainEntry)) {
+    throw new Error(`--runtime-entry must be one of [${PI_LAUNCHER_BRAIN_ENTRIES.join(', ')}]`);
   }
-  const runtimeEntry = rawRuntimeEntry as PiLauncherRuntimeEntry;
+  const brainEntry = rawBrainEntry as PiLauncherBrainEntry;
 
   const rawProfileRef = required('--provider');
   const profileRef = ProviderProfileRefSchema.safeParse(rawProfileRef);
@@ -206,7 +206,7 @@ export function parsePiProviderLauncherOptions(
   if (piEntry !== undefined && (!path.isAbsolute(piEntry) || /[\u0000\r\n]/u.test(piEntry))) {
     throw new Error('--pi-entry requires an absolute single-line path');
   }
-  const piFixedArgs = parsePiFixedArgs(values.get('--pi-fixed-args'), runtimeEntry);
+  const piFixedArgs = parsePiFixedArgs(values.get('--pi-fixed-args'), brainEntry);
   let piCwd: string | undefined;
   let piProjectionDir: string | undefined;
   if (!validateOnly || ['--pi-cwd', '--pi-projection-dir'].some((flag) => values.has(flag))) {
@@ -227,7 +227,7 @@ export function parsePiProviderLauncherOptions(
     ...(piConfigDigest === undefined ? {} : { piConfigDigest }),
     ...(piEntry === undefined ? {} : { piEntry }),
     piFixedArgs,
-    runtimeEntry,
+    brainEntry,
     piBin: required('--pi-bin'),
     ...(piCwd === undefined ? {} : { piCwd, piProjectionDir }),
     profileDbPath,
@@ -268,13 +268,13 @@ export function assertPiPreparedProviderProfile(profile: ModelProviderProfile): 
   if (profile.adapter === 'anthropic') {
     throw new ByokKeysError(
       'PROVIDER_PROFILE_INVALID',
-      `${profile.profile_ref} speaks the anthropic adapter; the prepared runtime entry compiles openai-completions only`,
+      `${profile.profile_ref} speaks the anthropic adapter; the prepared brain entry compiles openai-completions only`,
     );
   }
   if (profile.pi_model?.api === 'openai-responses') {
     throw new ByokKeysError(
       'PROVIDER_PROFILE_INVALID',
-      `${profile.profile_ref} declares Pi api openai-responses; the prepared runtime entry compiles openai-completions only`,
+      `${profile.profile_ref} declares Pi api openai-responses; the prepared brain entry compiles openai-completions only`,
     );
   }
   const uncarried = profile.pi_model === undefined ? [] : [
@@ -291,7 +291,7 @@ export function assertPiPreparedProviderProfile(profile: ModelProviderProfile): 
   if (profile.auth_mode === 'none') {
     throw new ByokKeysError(
       'PROVIDER_PROFILE_INVALID',
-      `${profile.profile_ref} declares auth_mode "none"; the prepared runtime entry requires a provider credential`,
+      `${profile.profile_ref} declares auth_mode "none"; the prepared brain entry requires a provider credential`,
     );
   }
 }
@@ -636,24 +636,24 @@ export async function startPiProvider(
   if (options.validateOnly || piCwd === undefined || projectionDir === undefined || !/^[0-9a-f]{64}$/u.test(options.piConfigDigest ?? '')) {
     throw new Error('Pi launch requires an explicit cwd, projection directory and config digest');
   }
-  if (options.runtimeEntry === 'pi-durable' && process.platform === 'win32') throw new Error('durable Pi is unavailable on Windows until parent-death Job Object recovery is validated');
-  const runtimeEntry = options.runtimeEntry;
-  const durable = runtimeEntry === 'pi-durable';
+  if (options.brainEntry === 'pi-durable' && process.platform === 'win32') throw new Error('durable Pi is unavailable on Windows until parent-death Job Object recovery is validated');
+  const brainEntry = options.brainEntry;
+  const durable = brainEntry === 'pi-durable';
   // The rpc host and the durable worker run model-callable tools that inherit
   // their process environment, so their key travels over a private IPC
   // channel. Only the prepared host, which runs no native tool, takes it from
   // its environment.
-  const ipcLane = runtimeEntry === 'pi-prepared' ? undefined : durable ? 'durable' : 'rpc';
+  const ipcLane = brainEntry === 'pi-prepared' ? undefined : durable ? 'durable' : 'rpc';
   const configDigest = options.piConfigDigest!;
   assertModelOverride(options.modelId);
   const modelId = options.modelId ?? profile.model;
   if (options.expectedBinding !== undefined) assertProviderProfileIdentity(profile, options.expectedBinding);
-  const projection = buildPiProviderProjection(profile, runtimeEntry, modelId, options.expectedBinding?.requiredCapabilities);
+  const projection = buildPiProviderProjection(profile, brainEntry, modelId, options.expectedBinding?.requiredCapabilities);
   // The ONE place the child grammars diverge. Everything after it —
   // projection write, layout assertion, secret resolution and the spawn
   // itself — is shared; only the key's delivery channel (`ipcLane`) depends
   // on which entry consumes the projected provider.
-  const delegated = (runtimeEntry === 'pi-prepared' || durable)
+  const delegated = (brainEntry === 'pi-prepared' || durable)
     ? buildPiPreparedArgs(options.piArgs)
     : buildPiProviderArgs(profile, options.piArgs, modelId);
   const env = buildPiProviderChildEnvironment({
@@ -752,7 +752,7 @@ export interface PiProviderLauncherHost {
  *
  * It opens the profile database read-only, requires the exact configured
  * profile, checks the exact binding when the options carry one,
- * refuses a profile the runtime entry cannot serve, and builds the projection.
+ * refuses a profile the brain entry cannot serve, and builds the projection.
  * A validation-only call then checks custody without reading a key. A model
  * without required catalog capabilities returns the reserved refusal status. A launch
  * reads the key through the custody snapshot, spawns Pi, forwards SIGINT and
@@ -775,11 +775,11 @@ export async function runPiProviderLauncher(
     }
     assertModelOverride(options.modelId);
     const modelId = options.modelId ?? profile.model;
-    if (options.runtimeEntry === 'pi-prepared') assertPiPreparedProviderProfile(profile);
+    if (options.brainEntry === 'pi-prepared') assertPiPreparedProviderProfile(profile);
     if (options.validateOnly) {
       if (options.expectedBinding !== undefined) assertProviderProfileIdentity(profile, options.expectedBinding);
-      if (options.runtimeEntry === 'pi-rpc') assertPiLaunchArgs(profile, modelId);
-      buildPiProviderProjection(profile, options.runtimeEntry, modelId, options.expectedBinding?.requiredCapabilities);
+      if (options.brainEntry === 'pi-rpc') assertPiLaunchArgs(profile, modelId);
+      buildPiProviderProjection(profile, options.brainEntry, modelId, options.expectedBinding?.requiredCapabilities);
       await assertProviderCustodyIdle({ profiles, profile });
       return 0;
     }

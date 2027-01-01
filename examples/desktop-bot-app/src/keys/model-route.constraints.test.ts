@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const src = path.dirname(fileURLToPath(import.meta.url));
 
 /** The relative modules the entry loads at run time, following value imports only. */
-function runtimeClosure(entry: string): { modules: string[]; bare: string[]; source: string } {
+function brainClosure(entry: string): { modules: string[]; bare: string[]; source: string } {
   const modules = new Set<string>();
   const bare = new Set<string>();
   const sources: string[] = [];
@@ -28,7 +28,7 @@ function runtimeClosure(entry: string): { modules: string[]; bare: string[]; sou
 }
 
 describe('model-route entry boundary', () => {
-  const closure = runtimeClosure('model-route.ts');
+  const closure = brainClosure('model-route.ts');
 
   it('loads only browser-safe modules', () => {
     expect(closure.modules).toEqual([
@@ -37,7 +37,7 @@ describe('model-route entry boundary', () => {
       'pi-runtime-defaults.generated.ts',
       'provider-catalog.ts',
     ]);
-    expect(closure.bare).toEqual(['@byok-sdk/runtime/provider-profile']);
+    expect(closure.bare).toEqual(['@byok-sdk/brain/provider-profile']);
   });
 
   it('has no Node, network, environment or custody surface', () => {

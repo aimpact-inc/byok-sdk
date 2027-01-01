@@ -37,7 +37,7 @@ function payload(overrides: Partial<AgentHomeProjectionPayload> = {}): AgentHome
     projection: {
       schemaVersion: 'opaque.product.projection.v1',
       name: 'Research Agent',
-      runtimePreference: 'pi_provider_key',
+      brainPreference: 'pi_provider_key',
     },
     ...overrides,
   };

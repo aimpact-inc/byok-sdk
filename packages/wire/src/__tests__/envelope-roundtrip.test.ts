@@ -240,7 +240,7 @@ describe('envelope round-trip: every message type encodes/decodes losslessly', (
           actor: { kind: 'user', id: 'actor-1' },
           agentRef: { agentId: 'agent-egress', profileRevision: 'profile-egress-r1' },
           sessionRef: 'session-egress-1',
-          runtime: 'codex',
+          brain: 'codex',
           cwd: '/workspace',
           policyRevision: 'egress-policy-r1',
           target: 'README.md',
@@ -266,7 +266,7 @@ describe('envelope round-trip: every message type encodes/decodes losslessly', (
         actor: { kind: 'user', id: 'actor-1' },
         agentRef: { agentId: 'agent-egress', profileRevision: 'profile-egress-r1' },
         sessionRef: 'session-egress-1',
-        runtime: 'codex',
+        brain: 'codex',
         cwd: '/workspace',
         policyRevision: 'egress-policy-r1',
         target: 'README.md',
@@ -424,7 +424,7 @@ describe('envelope round-trip: every message type encodes/decodes losslessly', (
       type,
       createEnvelope(
         type,
-        { reason: 'no compatible runtime available', retryable: true },
+        { reason: 'no compatible brain available', retryable: true },
         { taskId: 'task-1' },
       ),
     );
@@ -445,7 +445,7 @@ describe('envelope round-trip: every message type encodes/decodes losslessly', (
             { type: 'tool_result', tool: 'bash', output: { exitCode: 0 } },
             { type: 'turn_end' },
             { type: 'error', message: 'transient network error' },
-            // Additive `usage` variant (partial subset — runtimes report
+            // Additive `usage` variant (partial subset — brains report
             // different subsets of these fields).
             { type: 'usage', inputTokens: 120, outputTokens: 45, totalTokens: 165 },
             // Pre-freeze tolerance: an unrecognized event type from a newer
@@ -533,7 +533,7 @@ describe('envelope round-trip: every message type encodes/decodes losslessly', (
     testedTypes.push(type);
     roundTrip(
       type,
-      createEnvelope(type, { reason: 'runtime crashed', retryable: true }, { taskId: 'task-1' }),
+      createEnvelope(type, { reason: 'brain crashed', retryable: true }, { taskId: 'task-1' }),
     );
   });
 
@@ -597,7 +597,7 @@ describe('envelope round-trip: every message type encodes/decodes losslessly', (
 
   // #654: each sealable type round-trips its first sealed-branch golden line,
   // which carries real ciphertext under a fixed test scope key.
-  const goldenLines = readFileSync(new URL('./golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+  const goldenLines = readFileSync(new URL('./golden/v10.envelopes.ndjson', import.meta.url), 'utf8')
     .trimEnd().split('\n').map((raw) => JSON.parse(raw) as Envelope);
   it.each(Object.keys(SEALED_SPLIT_TABLE) as Array<keyof typeof SEALED_SPLIT_TABLE>)('sealed branch of %s', (type) => {
     testedTypes.push(type);

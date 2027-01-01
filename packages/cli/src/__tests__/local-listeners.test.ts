@@ -16,7 +16,7 @@ function filesUnder(root: string): string[] {
 describe('local listeners', () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const packagesRoot = path.resolve(here, '../../..');
-  const clientStackSrcs = ['platform', 'runtime', 'worker', 'device', 'cli'].map((pkg) => path.join(packagesRoot, pkg, 'src'));
+  const clientStackSrcs = ['platform', 'brain', 'worker', 'device', 'cli'].map((pkg) => path.join(packagesRoot, pkg, 'src'));
   const LISTENER = /\bcreateServer\s*\(|\.listen\s*\(/u;
 
   function productionSources(root: string): string[] {
@@ -46,7 +46,7 @@ describe('local listeners', () => {
     ]);
   });
 
-  it('confines the single-use private pipe to owned runtime relays, agy reads and DSH catalog reads', () => {
+  it('confines the single-use private pipe to owned brain relays, agy reads and DSH catalog reads', () => {
     expect(matchingSources(/\bopenPrivatePipe\s*\(/u)).toEqual([
       'platform/src/util/private-unix-socket.ts',
       'worker/src/adapters/npm-acp/transport.ts',

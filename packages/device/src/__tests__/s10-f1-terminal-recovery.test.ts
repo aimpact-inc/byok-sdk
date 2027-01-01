@@ -8,16 +8,16 @@ import { AgentHomeManager } from '../agent-home';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentMessageOutbox } from '../daemon/agent-message-outbox';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
 import { PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from '@byok-sdk/kernel/internal';
 import { contextFor } from '../daemon/task-runner/context';
 import { hostFor } from '../daemon/task-runner/host';
-import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
+import { PI_MEMORY_LANE } from '@byok-sdk/brain';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -58,7 +58,7 @@ async function cancellationFixture(overrides: Partial<TaskRunnerDeps> = {}) {
     const sent: Envelope[] = [];
     const storeDir = await temporary('byok-publish-cancel-store-');
     const hostStorageRoot = await temporary('byok-publish-cancel-home-');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: false, resume: true, approvalInteractive: false, mcpToolsets: true,
     });
     const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -87,7 +87,7 @@ const TASK = 'active-revoke-task';
 
 async function activeFixture(unsent: boolean, overrides: Partial<TaskRunnerDeps> = {}) {
   const h = await cancellationFixture(overrides);
-  // This fixture never spawns MCP/runtime processes.
+  // This fixture never spawns MCP/brain processes.
   await h.runner.handleEnvelope(createEnvelope('task.offer', {
     instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
     session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
@@ -210,19 +210,19 @@ it.each(['cancelled', 'failed'] as const)('S10-F1 shares one failed and one reco
   }
 });
 
-it('S10-F1 retries a runtime-selected failure without replacing its reason or retryability', async () => {
+it('S10-F1 retries a brain-selected failure without replacing its reason or retryability', async () => {
   const h = await activeFixture(true);
-  const revoke = vi.spyOn(AgentMessageOutbox.prototype, 'revoke').mockRejectedValueOnce(new Error('runtime revoke failed'));
+  const revoke = vi.spyOn(AgentMessageOutbox.prototype, 'revoke').mockRejectedValueOnce(new Error('brain revoke failed'));
   const pump = contextFor(h.runner).tasks.get(TASK)!.eventPump!;
   const outcome = pump.then(() => undefined, error => error);
   try {
-    h.adapter.sessions[0]!.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'original runtime failure' }));
-    expect(await outcome).toMatchObject({ message: 'runtime revoke failed' });
+    h.adapter.sessions[0]!.fail(new BrainExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'original brain failure' }));
+    expect(await outcome).toMatchObject({ message: 'brain revoke failed' });
     expect(terminals(h.sent)).toHaveLength(0);
     await cancel(h.runner, 'later cancellation');
     h.release(); await h.publishing;
     expect(terminals(h.sent)).toHaveLength(1);
-    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.fail', payload: { reason: 'original runtime failure', retryable: true } });
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.fail', payload: { reason: 'original brain failure', retryable: true } });
     expect(h.runner.activeTaskCount).toBe(0);
     const binding = await h.deps.agentHome!.acquire(AGENT); await binding.lease.release();
   } finally { h.release(); revoke.mockRestore(); await h.publishing; await h.runner.shutdownActiveTasks('cleanup').catch(() => {}); h.runner.stopAcceptingOffers(); }
@@ -686,10 +686,10 @@ it('D5B-103: rejected decline persist still cleans up inFlightOffers and homeHol
     },
   });
   try {
-    // Unknown runtime triggers an admission-stage decline after home reservation.
+    // Unknown brain triggers an admission-stage decline after home reservation.
     const offer = createEnvelope('task.offer', {
       instruction: 'reply',
-      target: { lane: 'harness', harnessId: 'nonexistent-runtime', selection: { mode: 'device-default' } },
+      target: { lane: 'harness', harnessId: 'nonexistent-brain', selection: { mode: 'device-default' } },
       agentRef: AGENT,
       session: { mode: 'fresh' },
       egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
@@ -1122,7 +1122,7 @@ it('D5B-GK-006: prepared task missing usage with transient fail persist failure 
     expect(failed.type).toBe('task.fail');
     const payload = failed.payload as { reason: string; retryable: boolean };
     expect(payload.reason.startsWith(`${PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX}:`)).toBe(true);
-    expect(payload.reason).not.toContain('runtime adapter');
+    expect(payload.reason).not.toContain('brain adapter');
     expect(payload.retryable).toBe(false);
     await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
   } finally {
@@ -1195,7 +1195,7 @@ it('D5B-GK-007: transient recordResultReplyFailure and combined marker + termina
       expect(failed.type).toBe('task.fail');
       const payload = failed.payload as { reason: string; retryable: boolean };
       expect(payload.reason).toMatch(/^result_not_submitted:/);
-      expect(payload.reason).not.toContain('runtime adapter');
+      expect(payload.reason).not.toContain('brain adapter');
       expect(payload.retryable).toBe(false);
       await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
     } finally {
@@ -1456,7 +1456,7 @@ it('#529-3: ordinary adapter.start() failure whose fail persist rejects retains 
       operation: {
         ...prepared.operation,
         start: async () => {
-          throw new RuntimeExecutionFailure({
+          throw new BrainExecutionFailure({
             phase: 'start',
             retry: 'non-retryable',
             failure: { class: 'provider' },

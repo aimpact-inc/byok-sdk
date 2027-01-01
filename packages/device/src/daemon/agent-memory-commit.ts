@@ -45,7 +45,7 @@ export type AgentMemoryCommitHome = Pick<AgentHomeLease, 'canonicalHome' | 'home
 
 /** The start copy of a writer Attempt that commits on success (#1440). The caller holds the home lease. */
 export interface AgentMemoryCommitStore {
-  /** Writes the copy, or throws before a runtime may start. */
+  /** Writes the copy, or throws before a brain may start. */
   copy(home: AgentMemoryCommitHome, taskId: string): Promise<void>;
   /**
    * What the next `copy` would refuse in this home as it stands, if anything

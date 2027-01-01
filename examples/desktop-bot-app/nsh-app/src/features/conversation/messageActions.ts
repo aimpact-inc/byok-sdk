@@ -3,7 +3,7 @@ import { signal, Storage } from "nsh";
 /**
  * What a chat bubble's menu does besides copying (owner 2026-12-08): Reply quotes the message in the composer of its
  * thread, and Delete takes the message out of this app's view of the conversation. The Bot keeps what it already read:
- * a Host ledger and a runtime session keep every Turn, so the app hides a message and never claims the Bot forgot it.
+ * a Host ledger and a brain session keep every Turn, so the app hides a message and never claims the Bot forgot it.
  */
 
 /** The message a reply quotes, for the composer of `botId`'s `threadId`. */

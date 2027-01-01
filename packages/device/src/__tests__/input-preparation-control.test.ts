@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_INPUT_PREPARATION_CAPABILITY, createEnvelope } from '@byok-sdk/wire';
 import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker/internal';
+import { createPiInputPreparationCompiler, resolvePinnedPiBrainIdentity } from '@byok-sdk/worker/internal';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import {
   ControlError,
@@ -27,7 +27,7 @@ import {
   type InputPreparationCounterAdapter,
   type InputPreparationCounterResultV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
@@ -35,10 +35,10 @@ import {
   type InputPreparationLookupParamsV1,
   type InputPreparationReceiptV1,
   type InputPreparationRequestV1,
-} from '@byok-sdk/runtime/internal';
-import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { testRuntimeEnvironment } from './fixtures/runtime-env';
+} from '@byok-sdk/brain/internal';
+import type { InputPreparationCounterRequestV1 } from '../../../brain/src/input-preparation.js';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { testBrainEnvironment } from './fixtures/runtime-env';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
@@ -231,8 +231,8 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     };
     daemon = createTestDaemonWithAdapters(
       { agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, ...config },
-      options.adapters ?? [new StubRuntimeAdapter('pi')],
-      options.adapters ? undefined : { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },
+      options.adapters ?? [new StubBrainAdapter('pi')],
+      options.adapters ? undefined : { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()) },
     );
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -265,7 +265,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     })}\n`;
     await fs.writeFile(logPath, leftover, { mode: 0o600 });
 
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Acme',
@@ -275,7 +275,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
       storeDir,
       mcpToolsets: { ...TOOLSETS },
       inputPreparation: { limits: LIMITS, authorityResolver, counter },
-    }, [adapter], { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) });
+    }, [adapter], { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()) });
     await daemon.pair('pairing-code');
     // The daemon starts: the refusal is scoped to the lane, not to startup.
     await daemon.start();
@@ -339,7 +339,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
             counter,
           },
         },
-        [new StubRuntimeAdapter('pi')],
+        [new StubBrainAdapter('pi')],
       ),
     ).toThrow(/maxRequestBytes must be a positive safe integer/u);
   });
@@ -361,9 +361,9 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
       expect(typeof entry.valueClass).toBe('string');
     }
     expect(receipt.artifact?.requestBytes).toBeGreaterThan(0);
-    expect(receipt.binding.runtime.packageName).toBe('@earendil-works/pi-coding-agent');
-    expect(receipt.binding.runtime.upstreamCommit).toMatch(/^[0-9a-f]{40}$/u);
-    expect(receipt.binding.runtime.compilerVersion).toBe(4);
+    expect(receipt.binding.brain.packageName).toBe('@earendil-works/pi-coding-agent');
+    expect(receipt.binding.brain.upstreamCommit).toMatch(/^[0-9a-f]{40}$/u);
+    expect(receipt.binding.brain.compilerVersion).toBe(4);
     // No permission mode is bound into a preparation.
     expect(receipt.binding).not.toHaveProperty('permissionMode');
     // The tools were OBSERVED from the configured toolset.
@@ -390,7 +390,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     expect(receipt.readinessReasons).not.toContain('projection_unknown');
 
     // Task-free: nothing entered the runner.
-    const status = await client!.request<{ activeTasks: unknown[]; runtimes: unknown[] }>('status');
+    const status = await client!.request<{ activeTasks: unknown[]; brains: unknown[] }>('status');
     expect(status.activeTasks).toEqual([]);
 
     // The retained artifact is on disk, 0600, under the daemon's own store.
@@ -404,7 +404,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
   it('prepares an artifact when the Host passes only a PiAdapter', async () => {
     const adapter = new PiAdapter();
     vi.spyOn(adapter, 'detect').mockResolvedValue({ kind: 'not-found' });
-    vi.spyOn(adapter, 'runtimeEnvironment').mockResolvedValue(testRuntimeEnvironment());
+    vi.spyOn(adapter, 'brainEnvironment').mockResolvedValue(testBrainEnvironment());
     await start({ enabled: true, productId: 'acme-prep-adapter', adapters: [adapter] });
 
     expect((await requestInputPreparation(client!, preparationRequest())).state).toBe('prepared');
@@ -423,8 +423,8 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     await fs.writeFile(logPath, lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
     daemon = createTestDaemonWithAdapters(
       { agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, ...config },
-      [new StubRuntimeAdapter('pi')],
-      { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },
+      [new StubBrainAdapter('pi')],
+      { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity()) },
     );
     await daemon.start();
     expect(await fs.readdir(path.join(storeDir, 'input-preparation', 'artifacts'))).toEqual([]);

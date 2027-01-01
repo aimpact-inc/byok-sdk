@@ -3,8 +3,8 @@ import type {
   InputPreparationCompiledPromptSnapshotV1,
   InputPreparationModelV1,
   InputPreparationResidualKeyV1,
-  InputPreparationRuntimeIdentityV1,
-} from '@byok-sdk/runtime';
+  InputPreparationBrainIdentityV1,
+} from '@byok-sdk/brain';
 import {
   type CompilePreparedInputRequest,
   type CompiledPreparedInput,
@@ -15,14 +15,14 @@ import {
   type PreparedPiInputV1,
   type PreparedPiProviderRequestV1,
   type PreparedPiToolManifestV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   InputPreparationCompileError,
-  InputPreparationRuntimeIdentityError,
+  InputPreparationBrainIdentityError,
   type PreparedPiExpectedV1,
   SUPPORTED_PREPARED_COMPILER_VERSION,
-} from '@byok-sdk/runtime/internal';
-import { resolvePiRuntimeIdentity } from './resolve-bin.js';
+} from '@byok-sdk/brain/internal';
+import { resolvePiBrainIdentity } from './resolve-bin.js';
 import {
   buildPreparedTranscriptMessages,
   canonicalPreparedDigest,
@@ -43,7 +43,7 @@ export {
   type ToolExecutorsRequest,
   type ToolExecutorsResult,
   buildToolExecutorsFromObservation,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 export {
   type CompilePreparedInputRequest,
@@ -55,10 +55,10 @@ export {
   type PreparedPiInputV1,
   type PreparedPiProviderRequestV1,
   type PreparedPiToolManifestV1,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 export {
   InputPreparationCompileError,
-  InputPreparationRuntimeIdentityError,
+  InputPreparationBrainIdentityError,
   type McpToolFingerprintInput,
   type NativeToolFingerprintInput,
   type PreparedPiExpectedV1,
@@ -66,14 +66,14 @@ export {
   mcpToolObservationFingerprint,
   nativeToolObservationFingerprint,
   preparedRequestContentIsTextOnly,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 
 /**
  * The prepared-input compiler bound to the official Pi release the SDK pins.
  *
  * It does three things:
  *
- * 1. Derives the runtime / compiler identity from the exact version
+ * 1. Derives the brain / compiler identity from the exact version
  *    `packages/client/package.json` pins and the provenance recorded for that
  *    release. It does not read the installed closure.
  * 2. Compiles D through A1' (`./prepared-request.ts`): the Host transcript T
@@ -93,22 +93,22 @@ export {
 const PREPARED_ENVELOPE_VERSION = 4 as const;
 
 // ---------------------------------------------------------------------------
-// Runtime identity
+// Brain identity
 // ---------------------------------------------------------------------------
 
 /**
- * The runtime / compiler identity of the Pi release this SDK pins. The client
+ * The brain / compiler identity of the Pi release this SDK pins. The client
  * pin must name the official release whose provenance this build records.
  * The installed closure is not read: npm resolves the indirect Pi packages to
  * the newest compatible release, and a single-file product bundles Pi and has
  * no installed package. Artifact integrity of the direct dependencies is the
  * release identity gate's (`scripts/release/pi-runtime-identity.mjs`).
  */
-export function resolvePinnedPiRuntimeIdentity(): InputPreparationRuntimeIdentityV1 {
-  const pinned = resolvePiRuntimeIdentity();
+export function resolvePinnedPiBrainIdentity(): InputPreparationBrainIdentityV1 {
+  const pinned = resolvePiBrainIdentity();
   const official = `${OFFICIAL_PI_PROVENANCE.packageName}@${OFFICIAL_PI_PROVENANCE.packageVersion}`;
   if (`${pinned.name}@${pinned.version}` !== official) {
-    throw new InputPreparationRuntimeIdentityError(
+    throw new InputPreparationBrainIdentityError(
       `@byok-sdk/worker pins ${pinned.name}@${pinned.version}, but this build prepares input only against ${official}`,
     );
   }
@@ -189,22 +189,22 @@ function jsonClone<T>(value: T): T {
 }
 
 /**
- * Build the compiler bound to one runtime identity. The identity is fixed on
+ * Build the compiler bound to one brain identity. The identity is fixed on
  * the instance; a compile call performs no filesystem work.
  */
 export function createPiInputPreparationCompiler(
-  runtime: InputPreparationRuntimeIdentityV1,
+  brain: InputPreparationBrainIdentityV1,
 ): InputPreparationCompiler {
-  if (runtime === undefined) throw new InputPreparationRuntimeIdentityError('explicit runtime identity required');
+  if (brain === undefined) throw new InputPreparationBrainIdentityError('explicit brain identity required');
   return {
-    runtime,
+    brain,
     async compile(request: CompilePreparedInputRequest): Promise<CompiledPreparedInput> {
       // Outside the refusal path on purpose: an official module that cannot be
       // LOADED is a closure fault, not an input this compiler refused.
       try {
         await loadOfficialCompiler();
       } catch (cause) {
-        throw new InputPreparationRuntimeIdentityError(
+        throw new InputPreparationBrainIdentityError(
           '@earendil-works/pi-ai/api/openai-completions could not be loaded; no input can be prepared',
           { cause },
         );
@@ -215,7 +215,7 @@ export function createPiInputPreparationCompiler(
       } catch (cause) {
         throw asCompileError(cause);
       }
-      return verifyCompiledPreparedInput(envelope, runtime);
+      return verifyCompiledPreparedInput(envelope, brain);
     },
   };
 }
@@ -269,23 +269,23 @@ function deepFreeze<T>(value: T): T {
 
 /**
  * Turn one envelope into this package's compile output, refusing anything that
- * is not the contract the runtime identity promises. Re-derives nothing about
+ * is not the contract the brain identity promises. Re-derives nothing about
  * token semantics; recomputes the projection digest over its own bytes.
  */
 export function verifyCompiledPreparedInput(
   envelope: PreparedPiInputV1,
-  runtime: InputPreparationRuntimeIdentityV1,
+  brain: InputPreparationBrainIdentityV1,
 ): CompiledPreparedInput {
-  if (envelope.version !== PREPARED_ENVELOPE_VERSION || envelope.format !== runtime.envelopeFormat || envelope.providerRequest.format !== runtime.requestFormat) {
+  if (envelope.version !== PREPARED_ENVELOPE_VERSION || envelope.format !== brain.envelopeFormat || envelope.providerRequest.format !== brain.requestFormat) {
     throw new InputPreparationCompileError(
-      `the compiler produced ${envelope.format}/${envelope.providerRequest.format}, not ${runtime.envelopeFormat}/${runtime.requestFormat}`,
+      `the compiler produced ${envelope.format}/${envelope.providerRequest.format}, not ${brain.envelopeFormat}/${brain.requestFormat}`,
       { detail: 'unsupported_envelope_format' },
     );
   }
-  if (envelope.providerRequest.compilerVersion !== runtime.compilerVersion) {
+  if (envelope.providerRequest.compilerVersion !== brain.compilerVersion) {
     throw new InputPreparationCompileError(
       `the compiler produced prepared-request compiler version ${String(envelope.providerRequest.compilerVersion)},`
-      + ` but this build consumes version ${String(runtime.compilerVersion)} only`,
+      + ` but this build consumes version ${String(brain.compilerVersion)} only`,
       { detail: 'unsupported_compiler_version' },
     );
   }

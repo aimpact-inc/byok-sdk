@@ -454,7 +454,7 @@ jobs:
         # start four workers each. On this runner that makes tests with a deadline time out.
         run: |
           status=0
-          for name in kernel runtime platform cli device worker; do
+          for name in kernel brain platform cli device worker; do
             bun run --filter "@byok-sdk/$name" test || status=1
           done
           exit "$status"

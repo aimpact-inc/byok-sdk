@@ -79,7 +79,7 @@ export interface ControlServerHandle {
   /** Whether this handle still serves requests. False once {@link stopServing} is called. */
   readonly isServing: () => boolean;
   /**
-   * Stops accepting new connections and destroys every open one. The runtime
+   * Stops accepting new connections and destroys every open one. The brain
    * removes the Unix socket while closing its listener; the token remains.
    * Idempotent, and the first half of {@link close}.
    *
@@ -94,7 +94,7 @@ export interface ControlServerHandle {
    * conservative answer, rather than as "exited while still holding the
    * lease". The token is therefore the part of the liveness signal that
    * bridges listener close and lease release; preserving the socket file is
-   * neither required nor provided by the runtime.
+   * neither required nor provided by the brain.
    */
   stopServing(): Promise<void>;
   /** Runs {@link stopServing}, then removes this server's token and reclaims an empty socket fallback directory. Idempotent. */
@@ -476,7 +476,7 @@ export async function startControlServer(opts: ControlServerOptions): Promise<Co
     // listener and leave any retained liveness token in place for shutdown.
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    // Runtime close removes the Unix socket synchronously. Never unlink this
+    // Brain close removes the Unix socket synchronously. Never unlink this
     // pathname afterward: a successor may already have bound it before the
     // close callback resumes us, including on a failed token publication.
     if (process.platform !== 'win32') {

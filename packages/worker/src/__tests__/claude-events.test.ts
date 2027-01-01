@@ -42,7 +42,7 @@ import {
   ROUTINE_CLAUDE_SYSTEM_SUBTYPES,
   type ClaudeStreamMessage,
 } from '../adapters/claude/projection';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { createControlledClaudeRelay, memoryClaude } from './fixtures/memory-claude';
@@ -178,7 +178,7 @@ describe('mapClaudeMessageToAgentEvents', () => {
   ] satisfies ClaudeStreamMessage[])('fails closed when a bundled tool frame has no valid native ID: %j', (msg) => {
     const result = mapClaudeMessageToAgentEvents(msg, { toolNameByUseId: new Map() }, { workspaceDir: '/tmp/ws' });
     expect(result.events).toEqual([]);
-    expect(result.terminalFailure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(result.terminalFailure).toBeInstanceOf(BrainExecutionFailure);
     expect(result.terminalFailure).toMatchObject({ phase: 'run', retry: 'non-retryable' });
   });
 
@@ -249,7 +249,7 @@ describe('mapClaudeMessageToAgentEvents', () => {
     expect(result.terminalFailure).toEqual(expect.objectContaining({
       phase: 'run', retry: 'non-retryable',
     }));
-    expect(result.terminalFailure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(result.terminalFailure).toBeInstanceOf(BrainExecutionFailure);
   });
 
   it('redacts a credential reconstructed by joining Claude result diagnostics', () => {
@@ -684,7 +684,7 @@ describe('Claude context window reserved for S4', () => {
     });
     // Root turn starts, records root usage, then an abort is accepted.
     frame({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm-1', role: 'assistant', usage: { input_tokens: 41 } } });
-    projection.observe({ seq: seq++, sessionId: 's', agentPath: [], kind: 'request', direction: 'toRuntime', id: 'interrupt-1', body: { kind: 'abort' } });
+    projection.observe({ seq: seq++, sessionId: 's', agentPath: [], kind: 'request', direction: 'toBrain', id: 'interrupt-1', body: { kind: 'abort' } });
     projection.observe({ seq: seq++, sessionId: 's', agentPath: [], kind: 'response', requestId: 'interrupt-1', body: { kind: 'accepted' } });
     // A child result carrying its own usage/modelUsage must neither fold/clear root context nor clear root abortRequested.
     const childResult = frame({
@@ -780,7 +780,7 @@ describe('Claude context window reserved for S4', () => {
       { type: 'turn_end' },
     ]);
   });
-  it('aborted_streaming is a runtime turn boundary without diagnostic or typed failure', () => {
+  it('aborted_streaming is a brain turn boundary without diagnostic or typed failure', () => {
     const mapped = mapClaudeMessageToAgentEvents(
       {
         type: 'result',

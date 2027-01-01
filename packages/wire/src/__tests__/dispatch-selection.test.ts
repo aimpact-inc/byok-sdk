@@ -38,10 +38,10 @@ it.each([
 });
 
 it.each([
-  { lane: 'runtime', runtimeId: 'codex' },
-  { lane: 'subscription', runtimeId: 'claude', modelId: 'opus' },
-  { lane: 'byok', runtimeId: 'pi', providerId: 'local-profile', modelId: 'gpt-5.2' },
-  { lane: 'byok-profile', runtimeId: 'pi', providerProfile: PROFILE },
+  { lane: 'brain', brainId: 'codex' },
+  { lane: 'subscription', brainId: 'claude', modelId: 'opus' },
+  { lane: 'byok', brainId: 'pi', providerId: 'local-profile', modelId: 'gpt-5.2' },
+  { lane: 'byok-profile', brainId: 'pi', providerProfile: PROFILE },
   { lane: 'harness', harnessId: 'grok' },
   { lane: 'harness', harnessId: 'grok', modelId: 'grok-code', selection: { mode: 'device-default' } },
   { lane: 'auto', selection: { mode: 'device-default' } },
@@ -59,9 +59,9 @@ it('requires a target on task.offer', () => {
 });
 
 it.each([
-  ['runtime', { runtime: 'codex' }],
+  ['brain', { brain: 'codex' }],
   ['harnessId', { harnessId: 'grok' }],
-  ['dispatchSelection', { dispatchSelection: { lane: 'byok', runtimeId: 'pi', providerId: 'openai', modelId: 'gpt-5.2' } }],
+  ['dispatchSelection', { dispatchSelection: { lane: 'byok', brainId: 'pi', providerId: 'openai', modelId: 'gpt-5.2' } }],
 ])('refuses the v6 selector %s, alone or beside a target', (_key, legacy) => {
   expect(TaskOfferPayloadSchema.safeParse({ ...OFFER, ...legacy }).success).toBe(false);
   expect(TaskOfferPayloadSchema.safeParse({ ...OFFER, target: { lane: 'auto' }, ...legacy }).success).toBe(false);
@@ -137,5 +137,5 @@ describe('executor admission', () => {
 it('a claim carries only one executor id', () => {
   expect(ClaimedExecutorSchema.parse({ id: 'pi' })).toEqual({ id: 'pi' });
   expect(ClaimedExecutorSchema.safeParse({ id: 'pi', modelId: 'model' }).success).toBe(false);
-  expect(ClaimedExecutorSchema.safeParse({ kind: 'runtime', runtimeId: 'pi' }).success).toBe(false);
+  expect(ClaimedExecutorSchema.safeParse({ kind: 'brain', brainId: 'pi' }).success).toBe(false);
 });

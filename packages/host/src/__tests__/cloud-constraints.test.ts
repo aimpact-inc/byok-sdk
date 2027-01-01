@@ -17,9 +17,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_STORE_NAMES } from '../../../store/src/stores/ports.js';
-import type { AgentRef, HarnessInfo, RuntimeCapabilities } from '@byok-sdk/wire';
+import type { AgentRef, HarnessInfo, BrainCapabilities } from '@byok-sdk/wire';
 import * as publicApi from '../index';
-import type { StoreAgentRef, StoredHarnessInfo, StoredRuntimeCapabilities } from '../../../store/src/stores/ports.js';
+import type { StoreAgentRef, StoredHarnessInfo, StoredBrainCapabilities } from '../../../store/src/stores/ports.js';
 
 const SRC_URL = new URL('../', import.meta.url);
 const STORE_SRC_URL = new URL('../../../store/src/', import.meta.url);
@@ -249,8 +249,8 @@ describe('store record parity with wire types', () => {
     const _checks: [
       AssertAssignable<AgentRef, StoreAgentRef>,
       AssertAssignable<StoreAgentRef, AgentRef>,
-      AssertAssignable<RuntimeCapabilities, StoredRuntimeCapabilities>,
-      AssertAssignable<StoredRuntimeCapabilities, RuntimeCapabilities>,
+      AssertAssignable<BrainCapabilities, StoredBrainCapabilities>,
+      AssertAssignable<StoredBrainCapabilities, BrainCapabilities>,
       AssertAssignable<HarnessInfo, StoredHarnessInfo>,
       AssertAssignable<StoredHarnessInfo, HarnessInfo>,
     ] | undefined = undefined;

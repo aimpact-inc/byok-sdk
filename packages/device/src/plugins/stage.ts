@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/runtime';
+import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/brain';
 import {
   CONFIGURED_SKILLS_MAX_ITEMS,
   CONFIGURED_TOOLSETS_MAX_ITEMS,

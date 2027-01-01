@@ -39,7 +39,7 @@ export function openCodePromptOrder() {
       const params = frame.params;
       const active = [...prompts.values()].includes(params.rootSessionId);
       if (active && !Object.hasOwn(params._meta ?? {}, afterAnswer)) return frame;
-      // This fact belongs to the relay, even if the runtime supplied a similarly named field.
+      // This fact belongs to the relay, even if the brain supplied a similarly named field.
       return { ...frame, params: { ...params, _meta: { ...params._meta, [afterAnswer]: !active } } };
     },
   };

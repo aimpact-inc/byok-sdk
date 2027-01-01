@@ -108,7 +108,7 @@ function workerLine(model: ProviderModelView): string {
  * AI accounts › "Who does the work" (ADR-064 D3–D6): the AI that talks with the owner and hands out the work, then the
  * AIs that do it, in the order the Bot tries them. The owner moves an AI up or down, turns it off, says whether it suits
  * quick or careful work, leaves it a note the Bot reads, and lets one that ran out of quota take work again early. All
- * of it saves at once (`settings.setProviders`); nothing here is a model id or a runtime name.
+ * of it saves at once (`settings.setProviders`); nothing here is a model id or a brain name.
  */
 export function ProvidersSection() {
   const saving = signal(false);

@@ -5,19 +5,19 @@ import { antigravityRuntime } from '@botiverse/oar/runtimes/antigravity';
 import type { AcpRecord, RawAcpSession, StartAcpSession } from '../acp-types.js';
 import { npmChild } from '../npm-child.js';
 
-// Private lazy entry (`#byok-npm-acp`), so a Host bundle contains the runtimes it starts.
-// The package root loads every runtime; its `browser` entry exports the same error classes.
+// Private lazy entry (`#byok-npm-acp`), so a Host bundle contains the brains it starts.
+// The package root loads every brain; its `browser` entry exports the same error classes.
 export { acpClientRequests } from '../../runtime/acp-terminal.js';
 export const errors = { ModelConfirmationError, RuntimeFailureError, SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError };
 
 type NpmSession = Awaited<ReturnType<typeof grokRuntime.session>>;
 
 function driver(profile: typeof grokRuntime | typeof antigravityRuntime) {
-  const runtime = profile.withPlacement('isolated');
+  const brain = profile.withPlacement('isolated');
   return {
-    minVersion: runtime.minVersion!,
+    minVersion: brain.minVersion!,
     sessionCapabilities(command: string): { images?: boolean; steer?: boolean } {
-      return runtime.sessionCapabilities!({ kind: 'available', via: 'executable', command });
+      return brain.sessionCapabilities!({ kind: 'available', via: 'executable', command });
     },
     observe(session: RawAcpSession, record: (record: AcpRecord) => void, exited: () => void): void {
       const raw = session as NpmSession;
@@ -35,7 +35,7 @@ function driver(profile: typeof grokRuntime | typeof antigravityRuntime) {
         ...(geminiHome === undefined ? {} : { GEMINI_HOME: geminiHome }),
         BYOK_ACP_PIPE: pipe, BYOK_ACP_NONCE: nonce, ...relay.env,
       };
-      return runtime.session({ kind: 'available', via: 'executable', command: relay.script ?? process.execPath }, { ...options, env });
+      return brain.session({ kind: 'available', via: 'executable', command: relay.script ?? process.execPath }, { ...options, env });
     },
   };
 }

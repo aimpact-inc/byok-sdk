@@ -1,6 +1,6 @@
 import type { ExecutionTarget } from '@byok-sdk/wire';
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
-import { exactProviderProfileBinding } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
+import { exactProviderProfileBinding } from '@byok-sdk/brain';
 import type { DriverSession } from '../adapters/runtime-session.js';
 
 type PiProfileTarget = Extract<ExecutionTarget, { lane: 'harness' }>;
@@ -18,11 +18,11 @@ import {
   type InputPreparationCompiledPromptSnapshotV1,
   type InputPreparationModelV1,
   type InputPreparationToolV1,
-} from '@byok-sdk/runtime';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
-import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { type McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
+import { type BrainPreparedLaunchV1, sealBrainOperationManifest } from '@byok-sdk/brain';
+import { type McpToolsetServerObservation } from '@byok-sdk/brain';
+import { bindMcpToolsetServerObservation } from '@byok-sdk/brain/internal';
 import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
 import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
 import {
@@ -30,14 +30,14 @@ import {
 } from '../../../device/src/daemon/prepared-tool-surface.js';
 import { PiAdapter, type PiAdapterOptions } from '../adapters/pi/pi-adapter';
 import { PREPARED_PROJECTION_COMPARED_MODEL_FIELDS } from '../bin/pi-prepared-host';
-import { resolvePinnedPiRuntimeIdentity, createPiInputPreparationCompiler } from '../adapters/pi/input-preparation';
+import { resolvePinnedPiBrainIdentity, createPiInputPreparationCompiler } from '../adapters/pi/input-preparation';
 import { canonicalPreparedValue } from '../adapters/pi/prepared-request';
 import { parsePiMcpEnvironment } from '../adapters/pi/mcp-environment';
-import { type ModelProviderProfile, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { type ModelProviderProfile, parseModelProviderProfile } from '@byok-sdk/brain';
 import { buildPiPreparedArgs, buildPiProviderProjection } from '../pi-provider-projection';
 import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
 import { buildPiProviderChildEnvironment } from '../../../cli/src/pi-provider-launcher-core.js';
-import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
+import { PI_MODEL_FIXTURE } from '../../../brain/src/fixtures/pi-model-config';
 
 /**
  * The SDK's OWN prepared canonicalization (`adapters/pi/prepared-request.ts`),
@@ -80,7 +80,7 @@ async function nativeDigest(value: unknown): Promise<string> {
  */
 
 const FIXTURE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url));
-const RUNTIME_IDENTITY_TOOLSET = 'team';
+const BRAIN_IDENTITY_TOOLSET = 'team';
 
 const dirs: string[] = [];
 const servers: Server[] = [];
@@ -185,7 +185,7 @@ function model(baseUrl: string): InputPreparationModelV1 {
 
 const BINDING = {
   inputIdentity: 'src-rev-1:src-digest-1',
-  runtimeIdentity: 'runtime-1',
+  brainIdentity: 'brain-1',
   policyIdentity: 'policy-rev-1',
   profileRevision: 'profile-rev-1',
 } as const;
@@ -195,7 +195,7 @@ interface Prepared {
   readonly homeDir: string;
   readonly artifactPath: string;
   readonly requestBody: string;
-  readonly preparation: RuntimePreparedLaunchV1;
+  readonly preparation: BrainPreparedLaunchV1;
   readonly mcpServers: Readonly<Record<string, { command: string; args: string[] }>>;
   readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
   readonly childEnv: Record<string, string>;
@@ -222,7 +222,7 @@ async function prepareOnThisDevice(
   options: { readonly toolless?: boolean } = {},
 ): Promise<Prepared> {
   const toolless = options.toolless === true;
-  const requiredToolsets = toolless ? [] : [RUNTIME_IDENTITY_TOOLSET];
+  const requiredToolsets = toolless ? [] : [BRAIN_IDENTITY_TOOLSET];
   const workspaceDir = await tempDir('byok-pi-prepared-cwd-');
   const homeDir = await tempDir('byok-pi-prepared-home-');
   const recordPath = path.join(await tempDir('byok-pi-prepared-record-'), 'calls.jsonl');
@@ -235,22 +235,22 @@ async function prepareOnThisDevice(
 
   const server = fixtureServer(recordPath);
   const toolsets = new McpToolsetRegistry({
-    [RUNTIME_IDENTITY_TOOLSET]: {
+    [BRAIN_IDENTITY_TOOLSET]: {
       mcpServers: { teamserver: server },
     },
   });
-  const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
-  const runtimeIdentity =
-    `${compiler.runtime.packageName}@${compiler.runtime.packageVersion}`
-    + `+${compiler.runtime.closureDigest}.compiler-${compiler.runtime.compilerVersion}`;
+  const compiler = createPiInputPreparationCompiler(resolvePinnedPiBrainIdentity());
+  const brainIdentity =
+    `${compiler.brain.packageName}@${compiler.brain.packageVersion}`
+    + `+${compiler.brain.closureDigest}.compiler-${compiler.brain.compilerVersion}`;
 
   const assembled = await createPreparedToolSurfaceAssembler({
     toolsetRegistry: toolsets,
-    runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }),
+    brainEnv: async () => ({ PATH: process.env.PATH ?? '' }),
   }).assemble({
     agentMemory: 'none',
     requiredToolsets,
-    runtimeIdentity,
+    brainIdentity,
   });
   if (!assembled.ok) throw new Error(`the device refused to count this preparation: ${assembled.detail}`);
   const surface = assembled.surface;
@@ -264,7 +264,7 @@ async function prepareOnThisDevice(
     observed === undefined
       ? {}
       : {
-        teamserver: bindMcpToolsetServerObservation(observed, RUNTIME_IDENTITY_TOOLSET),
+        teamserver: bindMcpToolsetServerObservation(observed, BRAIN_IDENTITY_TOOLSET),
       } as Record<string, McpToolsetServerObservation>,
   );
 
@@ -343,7 +343,7 @@ async function prepareOnThisDevice(
 }
 
 interface StartOverrides {
-  preparation?: RuntimePreparedLaunchV1;
+  preparation?: BrainPreparedLaunchV1;
   nativeModelId?: string;
   sessionRef?: string;
   spawnFn?: PiAdapterOptions['spawnFn'];
@@ -378,11 +378,11 @@ const __executionScratch = await testExecutionScratch();
       { id: nativeModelId, provider: { id: nativeModelId.split('/')[0]! } },
     ] });
   }
-  const offer: RuntimeTaskInput = {
+  const offer: BrainTaskInput = {
     taskId: 'prepared-launch-test',
     instruction: 'unused on the prepared lane',
     target,
-  } as unknown as RuntimeTaskInput;
+  } as unknown as BrainTaskInput;
   const result = await adapter.prepare({
     offer,
     descriptor: adapter.driverDescriptor,
@@ -391,10 +391,10 @@ const __executionScratch = await testExecutionScratch();
     mcpToolsetTools: prepared.observation,
   });
   if (result.kind === 'reject') throw new Error(`the pi adapter refused the prepared operation: ${result.reason}`);
-  const manifest = sealRuntimeOperationManifest({
+  const manifest = sealBrainOperationManifest({
     agentMemory: prepared.preparation.agentMemory,
     taskId: 'prepared-launch-test',
-    runtimeId: 'pi',
+    brainId: 'pi',
     descriptor: adapter.driverDescriptor,
     requiredToolsetIds: [...prepared.requiredToolsets], requiredSkillIds: [],
     ...(target.lane === 'auto' ? {} : { selection: target.selection }),
@@ -402,14 +402,14 @@ const __executionScratch = await testExecutionScratch();
     workspace: { workspaceDir: prepared.workspaceDir },
     forwardedEnvironmentNames: Object.keys(prepared.childEnv).sort(),
   });
-  const runtimeLaunch = await result.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,
+  const brainLaunch = await result.operation.resolveBrainLaunch!({ scratch: __executionScratch,
     kind: 'prepared', cwd: prepared.workspaceDir, env: prepared.childEnv,
 
   });
-  overrides.captureLaunch?.(runtimeLaunch);
+  overrides.captureLaunch?.(brainLaunch);
   try {
-    const session = await result.operation.start({ scratch: (runtimeLaunch).scratch,
-      runtimeLaunch,
+    const session = await result.operation.start({ scratch: (brainLaunch).scratch,
+      brainLaunch,
       kind: 'prepared',
       mcpEnv: projectPiMcpEnvironment(prepared.childEnv),
       manifest,
@@ -421,7 +421,7 @@ const __executionScratch = await testExecutionScratch();
     sessions.push(session);
     return session;
   } catch (error) {
-    await runtimeLaunch.release();
+    await brainLaunch.release();
     throw error;
   }
 }
@@ -529,7 +529,7 @@ describe('the prepared pi launch entry', () => {
         if (event.type === 'turn_end') break;
       }
     })()).rejects.toMatchObject({
-      name: 'RuntimeExecutionFailure', phase: 'run',
+      name: 'BrainExecutionFailure', phase: 'run',
       retry: 'non-retryable', message: 'prepared_context_drift',
     });
     // Only D is sent; the second request's typed refusal crosses the real RPC boundary.
@@ -557,11 +557,11 @@ describe('the prepared pi launch entry', () => {
   it.each([
     ['the prepared request', 'prompt_prepared', /prepared request transport failed/u],
     ['get_state', 'get_state', /before confirming the prepared session id/u],
-  ])('marks a host that exits before it answers %s runtime_exited (#869)', async (_label, frame, reason) => {
+  ])('marks a host that exits before it answers %s brain_exited (#869)', async (_label, frame, reason) => {
     const endpoint = await providerEndpoint();
     const prepared = await prepareOnThisDevice(endpoint);
     await expect(startPrepared(prepared, { spawnFn: exitOnFrame(frame) })).rejects.toMatchObject({
-      phase: 'start', retry: 'retryable', message: expect.stringMatching(reason), failure: { class: 'runtime_exited' },
+      phase: 'start', retry: 'retryable', message: expect.stringMatching(reason), failure: { class: 'brain_exited' },
     });
   }, 60_000);
 
@@ -628,7 +628,7 @@ describe('the prepared pi launch entry', () => {
     envelope.digest = await nativeDigest(body);
     artifact.envelopeDigest = envelope.digest;
     await fs.writeFile(prepared.artifactPath, JSON.stringify(artifact));
-    const rebound: RuntimePreparedLaunchV1 = {
+    const rebound: BrainPreparedLaunchV1 = {
       ...prepared.preparation,
       expected: { ...prepared.preparation.expected, envelopeDigest: envelope.digest as string },
     };
@@ -637,7 +637,7 @@ describe('the prepared pi launch entry', () => {
   }, 60_000);
 
   // `prepared_model_drift` is a LATER check: it is what the host reports when
-  // the model the runtime registered disagrees with the projection. The
+  // the model the brain registered disagrees with the projection. The
   // expectation handed in here is checked first, against the model the
   // envelope itself carries (`pi-prepared-host.ts` and `verifyPreparedPiInput`),
   // so an expectation nobody counted is reported as
@@ -648,7 +648,7 @@ describe('the prepared pi launch entry', () => {
   it('reports a model expectation the counted envelope does not carry as prepared_expectation_mismatch, before any transport', async () => {
     const endpoint = await providerEndpoint();
     const prepared = await prepareOnThisDevice(endpoint);
-    const drifted: RuntimePreparedLaunchV1 = {
+    const drifted: BrainPreparedLaunchV1 = {
       ...prepared.preparation,
       expected: {
         ...prepared.preparation.expected,
@@ -680,7 +680,7 @@ describe('the prepared pi launch entry', () => {
     artifact.toolManifestDigest = manifest.digest;
     await fs.writeFile(prepared.artifactPath, JSON.stringify(artifact));
 
-    const rebound: RuntimePreparedLaunchV1 = {
+    const rebound: BrainPreparedLaunchV1 = {
       ...prepared.preparation,
       expected: {
         ...prepared.preparation.expected,
@@ -735,7 +735,7 @@ describe('the prepared pi launch entry', () => {
     const prepared = await prepareOnThisDevice(endpoint);
     if (loseState) {
       await expect(startPrepared(prepared, { spawnFn: exitOnFrame('get_state', toolFinished.promise) })).rejects.toMatchObject({
-        phase: 'start', retry: 'non-retryable', failure: { class: 'runtime_exited' },
+        phase: 'start', retry: 'non-retryable', failure: { class: 'brain_exited' },
       });
     } else {
       const session = await startPrepared(prepared);
@@ -1015,7 +1015,7 @@ describe('the prepared pi launch entry under a BYOK profile', () => {
     for (const flag of ['--pi-bin', '--pi-entry', '--pi-cwd', '--pi-projection-dir', '--pi-config-digest']) {
       expect(args.slice(0, separator)).toContain(flag);
     }
-    expect(record.options!.runtimeEntry).toBe('pi-prepared');
+    expect(record.options!.brainEntry).toBe('pi-prepared');
     expect(args.slice(0, separator)).not.toContain('--mode');
     // Nothing appended: the host's own parser accepts exactly two arguments.
     expect(record.childArgs!.slice(-2)).toEqual(['--config', expect.any(String)]);

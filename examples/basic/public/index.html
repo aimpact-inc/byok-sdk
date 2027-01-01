@@ -12,8 +12,8 @@
   #machine-list { list-style: none; padding: 0; font-family: ui-monospace, monospace; font-size: 0.9rem; }
   #machine-list li.empty { color: #888; }
   #machine-list li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; flex-wrap: wrap; }
-  .runtime-chip { display: inline-block; background: #eef; border: 1px solid #ccd; border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.8rem; }
-  .runtime-chip.no-auth { background: #fee; border-color: #dcc; }
+  .brain-chip { display: inline-block; background: #eef; border: 1px solid #ccd; border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.8rem; }
+  .brain-chip.no-auth { background: #fee; border-color: #dcc; }
   .revoke-btn { font-size: 0.8rem; padding: 0.05rem 0.5rem; }
   .revoked-tag { color: #a00; font-weight: bold; }
   #feed { background: #111; color: #ddd; padding: 0.75rem; height: 16rem; overflow-y: auto; font-size: 0.85rem; white-space: pre-wrap; }
@@ -48,10 +48,10 @@
       <label>Device
         <select id="device" required></select>
       </label>
-      <label>Runtime
-        <!-- Options are filled by renderRuntimeOptions() from the runtimes the
+      <label>Brain
+        <!-- Options are filled by renderBrainOptions() from the brains the
              connected machines report in /api/machines; nothing is hard-coded. -->
-        <select id="runtime" disabled>
+        <select id="brain" disabled>
           <option value="">no connected machine</option>
         </select>
       </label>
@@ -121,28 +121,28 @@
   // then logs `"revoked": true`). This tag only marks what we asked for.
   const revokedDevices = new Set();
 
-  function runtimeChips(harnesses = []) {
+  function brainChips(harnesses = []) {
     const chips = document.createElement('span');
     if (harnesses.length === 0) {
       chips.className = 'hint';
-      chips.textContent = 'no runtimes reported';
+      chips.textContent = 'no brains reported';
       return chips;
     }
-    for (const runtime of harnesses) {
+    for (const brain of harnesses) {
       const chip = document.createElement('span');
-      const version = runtime.version ? ` v${runtime.version}` : '';
-      const auth = runtime.authPresent === undefined ? '' : runtime.authPresent ? ' ✓auth' : ' ✗auth';
-      chip.className = runtime.authPresent === false ? 'runtime-chip no-auth' : 'runtime-chip';
-      chip.textContent = `${runtime.id}${version}${auth}`;
+      const version = brain.version ? ` v${brain.version}` : '';
+      const auth = brain.authPresent === undefined ? '' : brain.authPresent ? ' ✓auth' : ' ✗auth';
+      chip.className = brain.authPresent === false ? 'brain-chip no-auth' : 'brain-chip';
+      chip.textContent = `${brain.id}${version}${auth}`;
       chips.append(chip, ' ');
     }
     return chips;
   }
 
-  // The runtime <select> is the union of the runtime ids that connected
-  // machines report, the same data the chips above are drawn from. A runtime
+  // The brain <select> is the union of the brain ids that connected
+  // machines report, the same data the chips above are drawn from. A brain
   // is flagged when no connected machine reports it with credentials present.
-  function runtimeOptionsFor(machines) {
+  function brainOptionsFor(machines) {
     const byId = new Map();
     for (const m of machines) {
       if (!m.connected) continue;
@@ -156,16 +156,16 @@
     return [...byId.values()];
   }
 
-  function renderRuntimeOptions(machines) {
-    const select = $('runtime');
+  function renderBrainOptions(machines) {
+    const select = $('brain');
     const previous = select.value;
     const anyConnected = machines.some((m) => m.connected);
-    const options = runtimeOptionsFor(machines);
+    const options = brainOptionsFor(machines);
     select.innerHTML = '';
     if (options.length === 0) {
       const none = document.createElement('option');
       none.value = '';
-      none.textContent = anyConnected ? 'no runtime reported' : 'no connected machine';
+      none.textContent = anyConnected ? 'no brain reported' : 'no connected machine';
       select.appendChild(none);
     }
     for (const o of options) {
@@ -182,7 +182,7 @@
 
   async function refreshMachines() {
     const machines = await (await fetch('/api/machines')).json();
-    renderRuntimeOptions(machines);
+    renderBrainOptions(machines);
     const deviceSelect = $('device');
     const selectedDeviceId = deviceSelect.value;
     deviceSelect.innerHTML = '';
@@ -223,7 +223,7 @@
       revoke.className = 'revoke-btn';
       revoke.dataset.deviceId = machine.deviceId;
       revoke.textContent = 'Revoke device';
-      row.append(label, runtimeChips(machine.harnesses), revoke);
+      row.append(label, brainChips(machine.harnesses), revoke);
       list.appendChild(row);
     }
   }
@@ -325,7 +325,7 @@
   $('task-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const instruction = $('instruction').value.trim();
-    const runtime = $('runtime').value;
+    const brain = $('brain').value;
     const deviceId = $('device').value;
     if (!instruction || !deviceId || $('dispatch-btn').disabled) return;
 
@@ -336,7 +336,7 @@
     const res = await fetch('/api/tasks', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(runtime ? { instruction, runtime, deviceId } : { instruction, deviceId }),
+      body: JSON.stringify(brain ? { instruction, brain, deviceId } : { instruction, deviceId }),
     });
     const body = await res.json();
     if (!res.ok) {

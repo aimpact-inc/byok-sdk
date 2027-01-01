@@ -8,8 +8,8 @@ import os from 'node:os';
 // which BYOK has already declined, so its session log cannot prove refusal.
 export async function recordPermissions(root: string, bin: string, env: NodeJS.ProcessEnv) {
   const { npmNodeShim } = await import('../../packages/worker/src/__tests__/fixtures/npm-node-shim');
-  const { resolveRuntimeInvocation, runtimeInvocationHost } = await import('../../packages/worker/dist/internal.js');
-  const { command, args } = resolveRuntimeInvocation(bin, runtimeInvocationHost(env));
+  const { resolveBrainInvocation, brainInvocationHost } = await import('../../packages/worker/dist/internal.js');
+  const { command, args } = resolveBrainInvocation(bin, brainInvocationHost(env));
   const receipt = path.join(root, 'permission.jsonl');
   const script = path.join(root, 'record.cjs');
   await fs.writeFile(script, `#!/usr/bin/env node
@@ -61,7 +61,7 @@ export function isCwdRefusal(error: unknown): boolean {
 
 if (import.meta.main) {
 const { OpenCodeAdapter } = await import('../../packages/worker/dist/adapters/opencode/opencode-adapter.js');
-const { sealRuntimeOperationManifest } = await import('../../packages/runtime/dist/index.js');
+const { sealBrainOperationManifest } = await import('../../packages/brain/dist/index.js');
 const { createExecutionScratch } = await import('../../packages/platform/dist/index.js');
 
 const root = path.resolve(process.env.OC_CANARY_ROOT ?? '_ops/oc-canary');
@@ -87,7 +87,7 @@ const baseline = new Set(processes().map((p: any) => p.ProcessId));
 function cleanupProof() {
   const leaked = processes().filter((p: any) => !baseline.has(p.ProcessId));
   const alive = children.filter(child => { try { process.kill(child.pid, 0); return true; } catch { return false; } });
-  return { newRuntimeProcesses: leaked.length, liveOwnedRoots: alive.length,
+  return { newBrainProcesses: leaked.length, liveOwnedRoots: alive.length,
     survivingServices: leaked.filter((p: any) => /serve --service/.test(p.CommandLine)).length };
 }
 function save() { writeFileSync(path.join(root, 'result.json'), JSON.stringify(report, null, 2) + '\n'); }
@@ -119,17 +119,17 @@ const stopObserving = observeOpenCodeRelay(child => {
   }) as any;
 });
 function makeAdapter(executable?: string) {
-  return new OpenCodeAdapter({ models, runtimeEnvironment: { base: 'allowlist' }, interruptTimeoutMs: 10000,
+  return new OpenCodeAdapter({ models, brainEnvironment: { base: 'allowlist' }, interruptTimeoutMs: 10000,
     ...(executable ? { resolveBin: () => ({ command: executable, source: 'env' as const }) } : {}) });
 }
 const adapter = makeAdapter(process.env.OC_EXECUTABLE);
-async function start(instruction: string, cwd: string, sessionRef?: string, runtime = adapter) {
+async function start(instruction: string, cwd: string, sessionRef?: string, brain = adapter) {
   mkdirSync(cwd, { recursive: true });
-  const prepared = await runtime.prepare({ offer: { instruction, target: { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, ...(sessionRef ? { sessionRef } : {}) }, descriptor: runtime.driverDescriptor, requiredToolsetIds: [] });
+  const prepared = await brain.prepare({ offer: { instruction, target: { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, ...(sessionRef ? { sessionRef } : {}) }, descriptor: brain.driverDescriptor, requiredToolsetIds: [] });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
   const scratch = await createExecutionScratch({ root: scratchRoot });
-  const env = (await runtime.runtimeEnvironment()).env;
-  const manifest = sealRuntimeOperationManifest({ taskId: 'native-canary', runtimeId: 'opencode', descriptor: runtime.driverDescriptor,
+  const env = (await brain.brainEnvironment()).env;
+  const manifest = sealBrainOperationManifest({ taskId: 'native-canary', brainId: 'opencode', descriptor: brain.driverDescriptor,
     requiredToolsetIds: [], requiredSkillIds: [], ...(sessionRef ? { sessionRef } : {}), cwd,
     workspace: { workspaceDir: cwd }, forwardedEnvironmentNames: Object.keys(env).sort() });
   try { return await prepared.operation.start({ kind: 'instruction', instruction, manifest, scratch, env, mcpEnv: {} }); }
@@ -187,7 +187,7 @@ try {
   try { await gate('permission_refusal', async () => {
     const detected = await adapter.detect();
     if (detected.kind !== 'available' || !detected.executablePath) throw new Error('Missing CLI path');
-    const recorder = await recordPermissions(scratchRoot, detected.executablePath, (await adapter.runtimeEnvironment()).env);
+    const recorder = await recordPermissions(scratchRoot, detected.executablePath, (await adapter.brainEnvironment()).env);
     session = await start('Use the bash tool to run exactly: printf OC_PERMISSION_TEST. Do not run other commands. If permission is denied, stop.', cwd, undefined, makeAdapter(recorder.executable));
     await collect(session); await session.close(); session = undefined;
     const pairs = (await fs.readFile(recorder.receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line));

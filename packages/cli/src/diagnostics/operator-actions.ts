@@ -40,7 +40,7 @@ const MESSAGES = {
   'store-busy': 'Another operation owns the device store.',
   'agent-busy': 'Another operation owns the Agent home.',
   'agent-lease-held': 'An Agent home lease marker blocks this action.',
-  'owned-process-residue': 'Runtime processes a crashed daemon left could not be ended. Start the daemon to see the record path, verify the processes are gone, then delete that record from the owned-processes directory of the device store.',
+  'owned-process-residue': 'Brain processes a crashed daemon left could not be ended. Start the daemon to see the record path, verify the processes are gone, then delete that record from the owned-processes directory of the device store.',
   'target-mismatch': 'The stored device or Agent records do not match the authorized target.',
   'source-unavailable': 'The local source cannot be accessed safely; preserve it for inspection.',
   'output-exists': 'The selected output already exists; it will not be overwritten.',
@@ -147,7 +147,7 @@ export async function exportDeviceSupportBundle(
     const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
     if (await isSupportBundleOutputInStore(storeDir, input.outputPath)) throw new DeviceOperatorError('invalid-input');
     const bundle = await createSupportBundle(config, storeDir, {
-      runtimes: input.runtimes, runtimeProbeTimeoutMs: input.runtimeProbeTimeoutMs,
+      brains: input.brains, brainProbeTimeoutMs: input.brainProbeTimeoutMs,
     });
     await writeSupportBundle(input.outputPath, bundle);
     return { action: 'export-support-bundle', scope: 'device', status: 'written', bundleVersion: bundle.version };
@@ -193,7 +193,7 @@ export async function archiveAgentTerminalMessages(
     const owner = await acquireDaemonOwner(storeDir, 'doctor');
     try {
       // The same-owner Agent home lease below reclaims a crashed daemon's
-      // marker; its runtime processes must be proved gone first, exactly as
+      // marker; its brain processes must be proved gone first, exactly as
       // daemon start does (#393).
       await new OwnedProcessLedger(storeDir).reconcile();
       // Credential-blind metadata; callers supply an authenticated target, never infer it here.
@@ -245,7 +245,7 @@ export async function releaseStoreAgentHomeLeases(
   const owner = await acquireDaemonOwner(storeDir, 'doctor');
   try {
     // Removing this owner's markers is the reclaim a started daemon does, so
-    // its runtime processes must be proved gone first (#393).
+    // its brain processes must be proved gone first (#393).
     await new OwnedProcessLedger(storeDir).reconcile();
     const result = await releaseAgentHomeLeaseMarkers(hostStorageRoot, stableAgentHomeOwnerId(storeDir, config.productId), marker);
     const kept = (own: boolean, corrupt: boolean) => result.kept.filter((entry) => entry.own === own && (entry.state === 'corrupt') === corrupt).length;

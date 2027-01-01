@@ -40,7 +40,7 @@ export { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from './daem
 export { CursorStore } from './daemon/cursor-store.js';
 export { buildDaemonWithAdapters, createDaemonWithAdapters } from './daemon/create-daemon.js';
 export type { Daemon, DaemonConfig, DaemonOverrides } from './daemon/create-daemon.js';
-export { driverAdapterFromRuntime, isDriverHost } from './daemon/driver-adapter.js';
+export { driverAdapterFromBrain, isDriverHost } from './daemon/driver-adapter.js';
 export { EmbeddedPairingError } from './daemon/daemon-errors.js';
 export { DaemonHaltError, daemonLifecycleHealth, parseDaemonLifecycle } from './daemon/daemon-lifecycle.js';
 export type { DaemonHaltReason, DaemonLifecycle } from './daemon/daemon-lifecycle.js';

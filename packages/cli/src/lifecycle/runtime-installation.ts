@@ -4,36 +4,36 @@ import { constants, existsSync, promises as fs, readFileSync, realpathSync } fro
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { probeRuntimeVersion } from '@byok-sdk/worker/internal';
+import { probeBrainVersion } from '@byok-sdk/worker/internal';
 import {
-  type ManagedRuntimeId,
-  type ManagedRuntimePointer,
-  ManagedRuntimeUnavailableError,
-  managedRuntimeDirectory,
-  resolveManagedRuntime,
+  type ManagedBrainId,
+  type ManagedBrainPointer,
+  ManagedBrainUnavailableError,
+  managedBrainDirectory,
+  resolveManagedBrain,
 } from '@byok-sdk/worker/internal';
 import { withoutProviderCredentials } from '@byok-sdk/worker/internal';
 import {
-  type RuntimeInvocationHost,
-  findRuntimeCommandOnPath,
-  resolveRuntimeInvocation,
-  runtimeInvocationHost,
+  type BrainInvocationHost,
+  findBrainCommandOnPath,
+  resolveBrainInvocation,
+  brainInvocationHost,
 } from '@byok-sdk/worker/internal';
 import { acquirePathMutationGate } from '@byok-sdk/platform';
 import { ensureOwnedPrivateDirectory } from '@byok-sdk/platform/internal';
-import { compareRuntimeSemver } from '@byok-sdk/runtime/internal';
-import type { UpgradeableRuntimeId } from '@byok-sdk/runtime/internal';
-import { runtimeRelease } from '@byok-sdk/worker/internal';
+import { compareBrainSemver } from '@byok-sdk/brain/internal';
+import type { UpgradeableBrainId } from '@byok-sdk/brain/internal';
+import { brainRelease } from '@byok-sdk/worker/internal';
 
 const run = promisify(execFile);
 
-export interface RuntimeUpgradeOptions {
-  /** Root shared with DaemonConfig.runtimeInstallRoot. */
+export interface BrainUpgradeOptions {
+  /** Root shared with DaemonConfig.brainInstallRoot. */
   readonly installRoot: string;
-  readonly runtimeId: UpgradeableRuntimeId;
+  readonly brainId: UpgradeableBrainId;
 }
 
-export type RuntimeUpgradeResult =
+export type BrainUpgradeResult =
   | { readonly kind: 'installed' | 'current'; readonly version: string; readonly executable: string }
   | { readonly kind: 'vendor'; readonly command: string; readonly reason: string }
   | { readonly kind: 'failed'; readonly reason: 'install_failed' | 'binary_unavailable' | 'version_mismatch' | 'probe_failed' | 'mutation_failed' };
@@ -50,8 +50,8 @@ function nativePlatform(): NativePlatform {
   let musl = false;
   let avx2 = false;
   if (platform === 'linux') {
-    const header = (process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined)?.header;
-    musl = existsSync('/etc/alpine-release') || (header !== undefined && !header.glibcVersionRuntime);
+    const header = (process.report?.getReport() as { header?: { glibcVersionBrain?: string } } | undefined)?.header;
+    musl = existsSync('/etc/alpine-release') || (header !== undefined && !header.glibcVersionBrain);
     if (arch === 'x64') {
       try { avx2 = /\bavx2\b/i.test(readFileSync('/proc/cpuinfo', 'utf8')); } catch { /* Choose the baseline binary. */ }
     }
@@ -63,7 +63,7 @@ function nativePlatform(): NativePlatform {
 }
 
 /** Select the optional native package. The top-level bin may be an installer placeholder. */
-export function managedBinaryPath(id: ManagedRuntimeId, host: NativePlatform): string {
+export function managedBinaryPath(id: ManagedBrainId, host: NativePlatform): string {
   const { platform, arch, musl, avx2 } = host;
   const modules = 'node_modules';
   const suffix = platform === 'win32' ? '.exe' : '';
@@ -88,20 +88,20 @@ async function restoreDshSpawnHelper(root: string, host: NativePlatform): Promis
     if (!existsSync(candidate)) continue;
     const helper = realpathSync(candidate);
     if (!helper.startsWith(`${realpathSync(root)}${path.sep}`) || !(await fs.lstat(candidate)).isFile()) {
-      throw new ManagedRuntimeUnavailableError();
+      throw new ManagedBrainUnavailableError();
     }
     await fs.chmod(helper, 0o755);
   }
 }
 
 /** Windows npm.cmd can redirect to a global npm before running Node. Resolve its installed CLI directly. */
-export function npmInstallInvocation(host: RuntimeInvocationHost): { command: string; args: readonly string[] } {
+export function npmInstallInvocation(host: BrainInvocationHost): { command: string; args: readonly string[] } {
   if (host.platform !== 'win32') return { command: 'npm', args: [] };
-  const shim = findRuntimeCommandOnPath('npm.cmd', host);
+  const shim = findBrainCommandOnPath('npm.cmd', host);
   if (shim === undefined) throw new Error('npm.cmd was not found on PATH');
   const directory = path.win32.dirname(shim);
   const localNode = path.win32.join(directory, 'node.exe');
-  const node = host.isFile(localNode) ? localNode : findRuntimeCommandOnPath('node.exe', host);
+  const node = host.isFile(localNode) ? localNode : findBrainCommandOnPath('node.exe', host);
   if (node === undefined) throw new Error('node.exe was not found for npm');
   const entry = path.win32.join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js');
   if (!host.isFile(entry)) throw new Error('npm-cli.js was not found beside npm.cmd');
@@ -109,44 +109,44 @@ export function npmInstallInvocation(host: RuntimeInvocationHost): { command: st
 }
 
 async function runLocal(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, timeout: number): Promise<void> {
-  const invocation = resolveRuntimeInvocation(command, runtimeInvocationHost(env));
+  const invocation = resolveBrainInvocation(command, brainInvocationHost(env));
   await run(invocation.command, [...invocation.args, ...args], { cwd, env, timeout, killSignal: 'SIGKILL', windowsHide: true });
 }
 
-const PROBE_ARGS: Readonly<Record<ManagedRuntimeId, readonly string[]>> = {
+const PROBE_ARGS: Readonly<Record<ManagedBrainId, readonly string[]>> = {
   claude: ['--help'], codex: ['app-server', '--help'], dsh: ['--profile', 'acp', '--help'], opencode: ['acp', '--help'],
 };
 
 function meetsMinimumVersion(version: string | undefined, minimumVersion: string): version is string {
-  return version !== undefined && (compareRuntimeSemver(version, minimumVersion) ?? -1) >= 0;
+  return version !== undefined && (compareBrainSemver(version, minimumVersion) ?? -1) >= 0;
 }
 
 /** Explicit Host operation. Installs npm `latest`, probes version >= minimum and liveness, and publishes atomically (#2772). */
-export async function upgradeRuntime(options: RuntimeUpgradeOptions): Promise<RuntimeUpgradeResult> {
-  const { installRoot, runtimeId } = options;
-  const release = runtimeRelease(runtimeId);
-  if (release === undefined) throw new TypeError('unknown upgradeable runtime');
+export async function upgradeBrain(options: BrainUpgradeOptions): Promise<BrainUpgradeResult> {
+  const { installRoot, brainId } = options;
+  const release = brainRelease(brainId);
+  if (release === undefined) throw new TypeError('unknown upgradeable brain');
   if (release.kind === 'vendor') return { kind: 'vendor', command: release.command, reason: release.reason };
-  const directory = managedRuntimeDirectory(installRoot, runtimeId as ManagedRuntimeId);
-  const id = runtimeId as ManagedRuntimeId;
+  const directory = managedBrainDirectory(installRoot, brainId as ManagedBrainId);
+  const id = brainId as ManagedBrainId;
   const gate = await acquirePathMutationGate({ scope: 'install-root', targetPath: installRoot });
   let staging: string | undefined;
   let next: string | undefined;
-  let reason: Extract<RuntimeUpgradeResult, { kind: 'failed' }>['reason'] = 'mutation_failed';
+  let reason: Extract<BrainUpgradeResult, { kind: 'failed' }>['reason'] = 'mutation_failed';
   const env = withoutProviderCredentials(process.env);
   try {
     await ensureOwnedPrivateDirectory(path.dirname(directory));
     await ensureOwnedPrivateDirectory(directory);
-    let current: ReturnType<typeof resolveManagedRuntime>;
-    try { current = resolveManagedRuntime(installRoot, id); } catch (error) {
-      if (!(error instanceof ManagedRuntimeUnavailableError)) throw error;
+    let current: ReturnType<typeof resolveManagedBrain>;
+    try { current = resolveManagedBrain(installRoot, id); } catch (error) {
+      if (!(error instanceof ManagedBrainUnavailableError)) throw error;
     }
     const generation = `generation-${randomUUID()}`;
     staging = path.join(directory, generation);
     await fs.mkdir(staging, { mode: 0o700 });
     await fs.writeFile(path.join(staging, 'package.json'), '{"private":true}\n', { mode: 0o600 });
     reason = 'install_failed';
-    const npm = npmInstallInvocation(runtimeInvocationHost(env));
+    const npm = npmInstallInvocation(brainInvocationHost(env));
     await runLocal(npm.command, [...npm.args, 'install', '--prefix', staging, '--ignore-scripts', '--include=optional', '--no-audit', '--no-fund', '--no-progress', `${release.package}@latest`], staging, env, 180_000);
     reason = 'binary_unavailable';
     const platform = nativePlatform();
@@ -163,7 +163,7 @@ export async function upgradeRuntime(options: RuntimeUpgradeOptions): Promise<Ru
       return { kind: 'current', version: current.version, executable: current.command };
     }
     reason = 'mutation_failed';
-    const pointer: ManagedRuntimePointer = { generation, executable, version: installed };
+    const pointer: ManagedBrainPointer = { generation, executable, version: installed };
     next = path.join(directory, `.current-${randomUUID()}.json`);
     await fs.writeFile(next, JSON.stringify(pointer), { flag: 'wx', mode: 0o600 });
     await fs.rename(next, path.join(directory, 'current.json'));
@@ -179,12 +179,12 @@ export async function upgradeRuntime(options: RuntimeUpgradeOptions): Promise<Ru
   }
 }
 
-async function validateInstallation(id: ManagedRuntimeId, command: string, cwd: string, ambient: NodeJS.ProcessEnv): Promise<string | undefined> {
-  const release = runtimeRelease(id)!;
+async function validateInstallation(id: ManagedBrainId, command: string, cwd: string, ambient: NodeJS.ProcessEnv): Promise<string | undefined> {
+  const release = brainRelease(id)!;
   try {
     const env = Object.fromEntries(Object.entries(ambient).filter((entry): entry is [string, string] => entry[1] !== undefined));
-    const invocation = resolveRuntimeInvocation(command, runtimeInvocationHost(env));
-    const probe = await probeRuntimeVersion(invocation.command, 15_000, env, invocation.args);
+    const invocation = resolveBrainInvocation(command, brainInvocationHost(env));
+    const probe = await probeBrainVersion(invocation.command, 15_000, env, invocation.args);
     if (probe.kind !== 'available') return undefined;
     const version = release.token(probe.stdout.trim() || probe.stderr.trim());
     if (!meetsMinimumVersion(version, release.minimumVersion)) return version;
@@ -194,9 +194,9 @@ async function validateInstallation(id: ManagedRuntimeId, command: string, cwd: 
 }
 
 /** Remove the managed copy. Stop tasks using it before uninstalling. */
-export async function uninstallManagedRuntime(installRoot: string, runtimeId: ManagedRuntimeId): Promise<void> {
-  const release = runtimeRelease(runtimeId);
-  if (release?.kind !== 'managed') throw new TypeError('runtime has no managed installation');
+export async function uninstallManagedBrain(installRoot: string, brainId: ManagedBrainId): Promise<void> {
+  const release = brainRelease(brainId);
+  if (release?.kind !== 'managed') throw new TypeError('brain has no managed installation');
   const gate = await acquirePathMutationGate({ scope: 'install-root', targetPath: installRoot });
   try {
     // Host-configured aliases resolve to the same root used by the mutation gate.
@@ -206,9 +206,9 @@ export async function uninstallManagedRuntime(installRoot: string, runtimeId: Ma
     });
     if (root === undefined) return;
     if (path.relative(gate.targetPath, root) !== '') {
-      throw new Error('managed runtime uninstall install root changed after acquiring its gate');
+      throw new Error('managed brain uninstall install root changed after acquiring its gate');
     }
-    const directory = managedRuntimeDirectory(root, runtimeId);
+    const directory = managedBrainDirectory(root, brainId);
     for (const current of [path.dirname(directory), directory]) {
       const stat = await fs.lstat(current).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return undefined;
@@ -216,12 +216,12 @@ export async function uninstallManagedRuntime(installRoot: string, runtimeId: Ma
       });
       if (stat === undefined) return;
       if (!stat.isDirectory() || stat.isSymbolicLink()) {
-        throw new Error('managed runtime uninstall requires a directory path without symbolic links');
+        throw new Error('managed brain uninstall requires a directory path without symbolic links');
       }
     }
     const target = await fs.realpath(directory);
-    if (path.relative(root, target) !== path.join('runtimes', runtimeId)) {
-      throw new Error('managed runtime uninstall target must be inside its SDK install root');
+    if (path.relative(root, target) !== path.join('runtimes', brainId)) {
+      throw new Error('managed brain uninstall target must be inside its SDK install root');
     }
     await fs.rm(target, { recursive: true, force: true });
   } finally { await gate.release(); }

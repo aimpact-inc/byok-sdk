@@ -68,7 +68,7 @@ export class TaskRunner {
     this.ctx = createTaskRunnerContext(this, deps, {
       revokeHostToolsetContexts: (ctx, taskId) => revokeHostToolsetContexts(ctx, taskId),
       onStartupDisposed: async (ctx, taskId) => {
-        ctx.deps.runtimeOwnership?.runtimeDisposed(taskId);
+        ctx.deps.brainOwnership?.brainDisposed(taskId);
         ctx.pendingMessageTasks.delete(taskId);
         revokeAgentMessageContext(ctx, taskId);
         revokeAgentResultContext(ctx, taskId);

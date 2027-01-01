@@ -72,7 +72,7 @@ describe.skipIf(!ENABLED)('provider key custody on Windows Credential Manager', 
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
 using System;
-using System.Runtime.InteropServices;
+using System.Brain.InteropServices;
 using System.Text;
 namespace ByokEntryProbe {
   public static class Native {
@@ -82,7 +82,7 @@ namespace ByokEntryProbe {
       public UInt32 Type;
       [MarshalAs(UnmanagedType.LPWStr)] public string TargetName;
       [MarshalAs(UnmanagedType.LPWStr)] public string Comment;
-      public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+      public System.Brain.InteropServices.ComTypes.FILETIME LastWritten;
       public UInt32 CredentialBlobSize;
       public IntPtr CredentialBlob;
       public UInt32 Persist;

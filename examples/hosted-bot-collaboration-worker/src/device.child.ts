@@ -1,9 +1,9 @@
 /**
  * One device as its own OS process: its own pairing (enrollment), SDK store dir, workspace and Agent home, and a synthetic
- * runtime (the K8 stub adapter). The test process drives it over the Node IPC channel:
+ * brain (the K8 stub adapter). The test process drives it over the Node IPC channel:
  *
  * - `{ type: 'pair', serverUrl, code, root }` pairs, starts the daemon and answers `{ type: 'ready', deviceId }`;
- * - each new runtime session is reported as `{ type: 'started', taskId, agentId }`;
+ * - each new brain session is reported as `{ type: 'started', taskId, agentId }`;
  * - `{ type: 'finish', taskId, document, artifact? }` ends that session with the result document (the stub's `submit_result`
  *   call), after it wrote and sent the artifact, answered by `{ type: 'finished', taskId }`;
  * - `{ type: 'stop' }` stops the daemon, then the process exits.

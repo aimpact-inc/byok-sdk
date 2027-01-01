@@ -32,15 +32,15 @@ const FORBIDDEN_BUNDLE_MARKERS = [
   '/packages/store/',
   '/node_modules/@byok-sdk/platform/',
   '/packages/platform/',
-  '/node_modules/@byok-sdk/runtime/',
-  '/packages/runtime/',
+  '/node_modules/@byok-sdk/brain/',
+  '/packages/brain/',
   '/sqlite-node.',
   '/sqlite.',
   '/system-tool.',
   '/src/testing/',
 ];
 
-const FORBIDDEN_RUNTIME_SPECIFIER = /['"](?:node:[a-z0-9_/-]+|@byok-sdk\/(?:device|worker|cli|host|store|platform|runtime)(?:\/[^'"]*)?|nsh\/updater)['"]/;
+const FORBIDDEN_BRAIN_SPECIFIER = /['"](?:node:[a-z0-9_/-]+|@byok-sdk\/(?:device|worker|cli|host|store|platform|brain)(?:\/[^'"]*)?|nsh\/updater)['"]/;
 const DEVELOPMENT_POLICY_PATTERN = /\bPolicy::development\b|\bharden\s*[:=]\s*false\b|\.with_policy\s*\(/;
 
 function rustToolEnv(baseEnv = process.env) {
@@ -174,7 +174,7 @@ function assertBundleSourcesClean(sources, bundleCode, sourceBase) {
     const hit = FORBIDDEN_BUNDLE_MARKERS.find(marker => candidate.includes(marker));
     assert.equal(hit, undefined, `Forbidden module in mobile release bundle: ${entry} (matched ${hit})`);
   }
-  assert.doesNotMatch(bundleCode, FORBIDDEN_RUNTIME_SPECIFIER, 'Forbidden runtime import specifier left in bundle.js');
+  assert.doesNotMatch(bundleCode, FORBIDDEN_BRAIN_SPECIFIER, 'Forbidden brain import specifier left in bundle.js');
 }
 
 function assertKeychainRustHardened() {

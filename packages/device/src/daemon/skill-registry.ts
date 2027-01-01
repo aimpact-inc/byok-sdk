@@ -29,8 +29,8 @@ import type {
   SkillRegistryStatus,
   SkillReloadReceipt,
   SkillSource,
-} from '@byok-sdk/runtime';
-import { compareCodeUnits } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+import { compareCodeUnits } from '@byok-sdk/brain/internal';
 import { sameContent } from '@byok-sdk/platform/internal';
 
 const MAX_SKILL_PATH_BYTES = 4096;

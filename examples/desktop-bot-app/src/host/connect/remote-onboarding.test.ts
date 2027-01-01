@@ -2,10 +2,10 @@ import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import * as runtimeAdapters from '@byok-sdk/worker';
+import * as brainAdapters from '@byok-sdk/worker';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { fakeRuntime } from '@byok-sdk/worker/testing';
+import { fakeBrain } from '@byok-sdk/worker/testing';
 import {
   type PairedHost,
   PendingPairing,
@@ -50,9 +50,9 @@ const makeRoot = async () => {
   });
 };
 
-function useFakeRuntimeAdapters(): void {
-  const spy = vi.spyOn(runtimeAdapters, 'createRuntimes')
-    .mockReturnValue([fakeRuntime('pi'), fakeRuntime('claude'), fakeRuntime('codex')]);
+function useFakeBrainAdapters(): void {
+  const spy = vi.spyOn(brainAdapters, 'createBrains')
+    .mockReturnValue([fakeBrain('pi'), fakeBrain('claude'), fakeBrain('codex')]);
   onTestFinished(() => spy.mockRestore());
 }
 
@@ -342,7 +342,7 @@ function receipt(outcome: Outcome): unknown {
 describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
   it('configures Tailscale Serve strictly against <remote-port> and verifies HTTPS reachability before minting the pairing QR', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const ts = await createFakeTailscale(root, { loggedIn: false, dnsName: 'studio-mac.tail123.ts.net' });
     const probedUrls: string[] = [];
@@ -418,7 +418,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
 
   it('refuses targeting listenLoopback or any non-remote port (fail closed before spawning CLI)', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const ts = await createFakeTailscale(root, { loggedIn: true, dnsName: 'studio-mac.tail123.ts.net' });
 
@@ -489,7 +489,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
 
   it('fails closed for Cloudflare BEFORE any login, tunnel create, DNS route, probe, or QR when Access adapter is unavailable', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const cf = await createFakeCloudflared(root, {
       certPem: '-----BEGIN CERTIFICATE-----\nUNUSED\n-----END CERTIFICATE-----',
@@ -531,7 +531,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
 
   it('executes Cloudflare Tunnel + Access/WARP + custody + probe + secret-leak checks end-to-end when Access adapter is available', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const SENTINEL_CERT = '-----BEGIN ARGO TUNNEL TOKEN-----\nSENTINEL_CF_CERT_SECRET_999111\n-----END ARGO TUNNEL TOKEN-----';
     const SENTINEL_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.SENTINEL_CF_TUNNEL_TOKEN_888222.sig';
@@ -711,7 +711,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
 
   it('resumes from real Host progress after reopen without redoing completed steps or showing pairing done early', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const ts = await createFakeTailscale(root, { loggedIn: false, dnsName: 'resume-mac.tail123.ts.net' });
@@ -778,7 +778,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
 
   it('tears down tunnel + listener and disconnects paired phones on disable without affecting running Bots or listenLoopback', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const ts = await createFakeTailscale(root, { loggedIn: true, dnsName: 'teardown-mac.tail123.ts.net' });
 
@@ -919,7 +919,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
 
   it('stops a confirmed remote_setup when its time is over without configuring routes, minting QR, or wedging busy', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const ts = await createFakeTailscale(root, {
       loggedIn: false,
@@ -990,7 +990,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
 
   it('reuses persisted Cloudflare tunnelId and token on retry after transient DNS route failure without creating orphan tunnels', { timeout: 20_000 }, async () => {
     await makeRoot();
-    useFakeRuntimeAdapters();
+    useFakeBrainAdapters();
     const secrets = new InMemoryKeyStore<string>();
     const certPem = '-----BEGIN ARGO TUNNEL TOKEN-----\nRETRY_CERT_SECRET\n-----END ARGO TUNNEL TOKEN-----';
     const tokenVal = 'eyJhIjoiYWNjIiwidCI6InR1bi05OTkiLCJzIjoic2VjcmV0In0=';

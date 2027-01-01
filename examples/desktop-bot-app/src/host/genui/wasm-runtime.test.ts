@@ -10,7 +10,7 @@ import type { ReportLayoutSpec } from '../../reports/layout/report-layout.ts';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { DATA_CATALOG_ID, STANDARD_CATALOG_ID } from './catalogs.ts';
-import { DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE } from './config.ts';
+import { DEFAULT_GENUI_BRAIN, TASK_OBSERVATION_SOURCE } from './config.ts';
 import { DATA_TABLE_COMPONENT } from './data-catalog.ts';
 
 const APP_ROOT = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -62,7 +62,7 @@ function translate(spec: ReportLayoutSpec) {
 /** Shared Host admission, restore, edit conflict, retry, upgrade projection, and fail-closed probe. */
 async function runHostProbe(): Promise<ProbeOutcome> {
   const snap = makeTableSnapshot([{ id: 'CTR-1001', revenue: 123.4, margin: 12.5 }]);
-  const cfg = DEFAULT_GENUI_RUNTIME.itemConfig('r1', 'report', () => ({
+  const cfg = DEFAULT_GENUI_BRAIN.itemConfig('r1', 'report', () => ({
     ok: true,
     snapshotRoot: snap,
     sourceId: TASK_OBSERVATION_SOURCE,
@@ -162,7 +162,7 @@ async function runHostProbe(): Promise<ProbeOutcome> {
   };
 }
 
-interface WorkerdRuntime {
+interface WorkerdBrain {
   readonly Miniflare: new (options: unknown) => {
     readonly ready: Promise<unknown>;
     dispatchFetch(input: string, init?: { readonly method?: string; readonly body?: string }): Promise<{
@@ -176,7 +176,7 @@ interface WorkerdRuntime {
   readonly compatibilityDate: string;
 }
 
-function resolveWorkerdRuntime(): WorkerdRuntime | null {
+function resolveWorkerdBrain(): WorkerdBrain | null {
   try {
     const watchWorkerPkg = path.join(REPO_ROOT, 'packages/watch-worker/package.json');
     if (!existsSync(watchWorkerPkg)) return null;
@@ -184,14 +184,14 @@ function resolveWorkerdRuntime(): WorkerdRuntime | null {
     const miniflareEntry = fromWatch.resolve('miniflare');
     const workerdPkg = createRequire(miniflareEntry)('workerd') as { default: string; compatibilityDate: string };
     if (!existsSync(workerdPkg.default)) return null;
-    const mf = fromWatch('miniflare') as Pick<WorkerdRuntime, 'Miniflare' | 'convertV4MiniflareOptions'>;
+    const mf = fromWatch('miniflare') as Pick<WorkerdBrain, 'Miniflare' | 'convertV4MiniflareOptions'>;
     return { ...mf, compatibilityDate: workerdPkg.compatibilityDate };
   } catch {
     return null;
   }
 }
 
-function hasBunRuntime(): boolean {
+function hasBunBrain(): boolean {
   const probe = spawnSync(BUN_BIN, ['--version'], { encoding: 'utf8' });
   if (probe.status === 0) return true;
   if (process.env.BYOK_REQUIRE_BUN === '1') {
@@ -203,7 +203,7 @@ function hasBunRuntime(): boolean {
 const PROBE_MODULE_SOURCE = `
 import { HostSurfaceItem } from '@aimpact-inc/gen-ui-host';
 import { translateReportSpec } from './src/reports/layout/report-layout.ts';
-import { DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE } from './src/host/genui/config.ts';
+import { DEFAULT_GENUI_BRAIN, TASK_OBSERVATION_SOURCE } from './src/host/genui/config.ts';
 import { DATA_CATALOG_ID, STANDARD_CATALOG_ID } from './src/host/genui/catalogs.ts';
 import { DATA_TABLE_COMPONENT } from './src/host/genui/data-catalog.ts';
 
@@ -234,7 +234,7 @@ function translate(spec) {
 
 export async function runProbe() {
   const snap = makeTableSnapshot([{ id: 'CTR-1001', revenue: 123.4, margin: 12.5 }]);
-  const cfg = DEFAULT_GENUI_RUNTIME.itemConfig('r1', 'report', () => ({
+  const cfg = DEFAULT_GENUI_BRAIN.itemConfig('r1', 'report', () => ({
     ok: true,
     snapshotRoot: snap,
     sourceId: TASK_OBSERVATION_SOURCE,
@@ -363,7 +363,7 @@ export function runLargeReport() {
       ...elements,
     ],
   });
-  const cfg = DEFAULT_GENUI_RUNTIME.itemConfig('r-large', 'report', (_entry, bindingName) => ({
+  const cfg = DEFAULT_GENUI_BRAIN.itemConfig('r-large', 'report', (_entry, bindingName) => ({
     ok: true,
     snapshotRoot: snapshots[bindingName],
     sourceId: TASK_OBSERVATION_SOURCE,
@@ -391,8 +391,8 @@ const EXPECTED_PROBE: ProbeOutcome = {
   badNumberCodes: ['evidence_unsupported'],
 };
 
-const workerdRuntime = resolveWorkerdRuntime();
-const bunAvailable = hasBunRuntime();
+const workerdBrain = resolveWorkerdBrain();
+const bunAvailable = hasBunBrain();
 
 describe('@aimpact-inc/gen-ui-host WASM parity and fail-closed invariants across Node, Bun, and workerd', () => {
   it('enforces admission, edit conflict, block retry, upgrade projection, and fail-closed error codes in Node', async () => {
@@ -407,7 +407,7 @@ describe('@aimpact-inc/gen-ui-host WASM parity and fail-closed invariants across
     expect(JSON.parse(run.stdout.trim())).toEqual(EXPECTED_PROBE);
   }, 30_000);
 
-  it.skipIf(workerdRuntime === null)('bundles cleanly with zero runtime codegen and matches Node/Bun fail-closed error codes in workerd', async () => {
+  it.skipIf(workerdBrain === null)('bundles cleanly with zero brain codegen and matches Node/Bun fail-closed error codes in workerd', async () => {
     const workerSource = `${PROBE_MODULE_SOURCE}
 export default {
   async fetch(request) {
@@ -436,7 +436,7 @@ export default {
     const genUiInputs = Object.keys(bundled.metafile.inputs).filter(input => input.includes('gen-ui-host'));
     expect(genUiInputs.some(input => input.endsWith('/workerd.mjs'))).toBe(true);
     expect(genUiInputs.some(input => input.endsWith('/index.mjs'))).toBe(false);
-    // Zero Node fs builtins and zero runtime code generation (eval / new Function) in workerd.
+    // Zero Node fs builtins and zero brain code generation (eval / new Function) in workerd.
     expect(jsText).not.toContain('node:fs');
     expect(jsText).not.toMatch(/\beval\s*\(/);
     expect(jsText).not.toMatch(/\bnew\s+Function\s*\(/);
@@ -452,8 +452,8 @@ export default {
     expect(uncompressedTotal).toBeLessThan(3 * 1024 * 1024);
     expect(brotliTotal).toBeLessThan(1024 * 1024);
 
-    const mf = new workerdRuntime!.Miniflare(workerdRuntime!.convertV4MiniflareOptions({
-      compatibilityDate: workerdRuntime!.compatibilityDate,
+    const mf = new workerdBrain!.Miniflare(workerdBrain!.convertV4MiniflareOptions({
+      compatibilityDate: workerdBrain!.compatibilityDate,
       modules: [
         { type: 'ESModule', path: 'worker.mjs', contents: jsText },
         { type: 'CompiledWasm', path: 'gen_ui_wasm_bg.wasm', contents: wasmBytes },

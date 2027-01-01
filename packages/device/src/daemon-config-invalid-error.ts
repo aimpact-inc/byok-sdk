@@ -1,1 +1,1 @@
-export { DaemonConfigInvalidError } from '@byok-sdk/runtime';
+export { DaemonConfigInvalidError } from '@byok-sdk/brain';

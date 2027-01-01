@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Runs, Work } from '@byok-sdk/host';
 import { type TenantId, runId } from '@byok-sdk/kernel';
 import { JoinRefusedError } from '@byok-sdk/store';
-import type { RuntimeId } from '@byok-sdk/wire';
+import type { BrainId } from '@byok-sdk/wire';
 import { BetaError, WINDOW_MS, agentScope, canonicalJson, freeze, hash, keySpec, taskArguments,
   type Caller, type KeyInfo, type KeySpec, type QuotaSnapshot, type Scope, type TaskArguments } from './model';
 import { type Row, Rows, changeOf, checkOf, newestPlace } from './rows';
@@ -34,7 +34,7 @@ interface TaskRow {
   readonly keyId: string;
   readonly argsHash: string;
   readonly deviceId: string;
-  readonly runtime: RuntimeId;
+  readonly brain: BrainId;
   readonly createdAt: number;
 }
 export interface Task extends Omit<TaskRow, 'argsHash'> { readonly taskId: string }
@@ -182,9 +182,9 @@ export class BetaLedger {
     const earlier = await this.#find(key.keyId, args);
     if (earlier) return { task: earlier, deduplicated: true };
     const createdAt = this.now();
-    if (!key.deviceIds.includes(deviceId) || !key.runtimes.includes(args.runtime)) throw new BetaError('forbidden', 'Device or runtime not granted');
+    if (!key.deviceIds.includes(deviceId) || !key.brains.includes(args.brain)) throw new BetaError('forbidden', 'Device or brain not granted');
     const taskId = this.#taskId(key.keyId, requestId ?? `auto:${argsHash}:${createdAt}`);
-    const row: TaskRow = { keyId: key.keyId, argsHash, deviceId, runtime: args.runtime, createdAt };
+    const row: TaskRow = { keyId: key.keyId, argsHash, deviceId, brain: args.brain, createdAt };
     try {
       const applied = await this.#runs.apply(this.rows.tenant, { kind: 'submit', work: work(taskId) }, BigInt(createdAt), async () => {
         try {

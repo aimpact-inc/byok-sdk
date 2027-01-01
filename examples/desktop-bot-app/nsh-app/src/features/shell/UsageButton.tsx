@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { formatNumber, t } from "../../i18n.ts";
-import type { RuntimeQuotaView } from "../../../../src/bridge/domains/usage.ts";
+import type { BrainQuotaView } from "../../../../src/bridge/domains/usage.ts";
 import { toBridgeCallError } from "../../bridge.ts";
 import { openSettings, refreshUsage, usageView, type SettingsPage } from "../../store.ts";
 import { Avatar, Button, Icon, Popover, Progress, Separator } from "../../ui/index.ts";
@@ -11,7 +11,7 @@ export const NEAR_LIMIT = 0.8;
 
 /** One AI in the usage popover: its fullest window, or why it has none. */
 export interface UsageSummary {
-  runtimeId: string;
+  brainId: string;
   label: string;
   plan: string | null;
   /** 0 to 1 of the fullest window; null without a window. */
@@ -21,9 +21,9 @@ export interface UsageSummary {
   state: "quota" | "signedOut" | "none";
 }
 
-export function usageSummary(runtime: RuntimeQuotaView): UsageSummary {
-  const base = { runtimeId: runtime.runtimeId, label: runtime.label, plan: null, ratio: null, resetsAt: null, limited: false };
-  const usage = runtime.usage;
+export function usageSummary(brain: BrainQuotaView): UsageSummary {
+  const base = { brainId: brain.brainId, label: brain.label, plan: null, ratio: null, resetsAt: null, limited: false };
+  const usage = brain.usage;
   if (usage.kind === "available") {
     const fullest = usage.windows.reduce<(typeof usage.windows)[number] | null>(
       (top, window) => (top === null || window.usedRatio > top.usedRatio ? window : top),
@@ -74,7 +74,7 @@ export function UsageButton() {
   const open = signal(false);
   const refreshing = signal(false);
   const refreshError = signal<string | null>(null);
-  const summaries = () => (usageView()?.runtimes ?? []).map(usageSummary);
+  const summaries = () => (usageView()?.brains ?? []).map(usageSummary);
   const headline = () =>
     summaries()
       .filter((summary) => summary.ratio !== null || summary.limited)
@@ -121,9 +121,9 @@ export function UsageButton() {
                 </View>
               }>
                 {/* One line per AI, as the popover's rows: the name gives way first, the share never truncates. */}
-                <Each of={headline()} key={(summary) => summary.runtimeId}>
+                <Each of={headline()} key={(summary) => summary.brainId}>
                   {(summary) => (
-                    <View testID={`usage-chip-${summary().runtimeId}`} class="flex-row items-center gap-2">
+                    <View testID={`usage-chip-${summary().brainId}`} class="flex-row items-center gap-2">
                       <Text class="min-w-0 flex-1 text-xs text-muted-foreground line-clamp-1">{summary().label}</Text>
                       <If when={summary().ratio !== null}>
                         <Progress
@@ -167,7 +167,7 @@ export function UsageButton() {
           <If when={refreshError()}>
             {(message) => <Text role="alert" class="px-2 text-xs text-destructive">{t("usage.unavailable", { error: message() })}</Text>}
           </If>
-          <Each of={summaries()} key={(summary) => summary.runtimeId}>
+          <Each of={summaries()} key={(summary) => summary.brainId}>
             {(summary) => <UsageRow summary={summary()} onPress={() => go("agents")} />}
           </Each>
           <Separator class="my-1" />
@@ -188,7 +188,7 @@ export function UsageButton() {
 }
 
 function UsageRow(props: { summary: UsageSummary; onPress: () => void }) {
-  const id = () => `usage-popover-${props.summary.runtimeId}`;
+  const id = () => `usage-popover-${props.summary.brainId}`;
   const reset = () => shortReset(props.summary.resetsAt);
   const description = () => {
     const parts = [props.summary.label];

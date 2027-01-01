@@ -1,8 +1,8 @@
 import { open } from 'node:fs/promises';
 import path from 'node:path';
-import type { ToolAuthorizationGate, ToolAuthorizationVerdict } from '@byok-sdk/runtime';
-import type { ToolAuthorizationCall } from '@byok-sdk/runtime/internal';
-import type { NativeArtifactHost } from '@byok-sdk/runtime';
+import type { ToolAuthorizationGate, ToolAuthorizationVerdict } from '@byok-sdk/brain';
+import type { ToolAuthorizationCall } from '@byok-sdk/brain/internal';
+import type { NativeArtifactHost } from '@byok-sdk/brain';
 import { record } from '../shared-rules.js';
 import type { ClaudeStreamMessage } from './projection.js';
 

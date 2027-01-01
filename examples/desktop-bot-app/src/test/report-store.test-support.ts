@@ -1,4 +1,4 @@
-import { FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions } from '../host/genui/finance-assembly.ts';
+import { FINANCE_GENUI_BRAIN, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions } from '../host/genui/finance-assembly.ts';
 import { botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { type Caller, mainThread } from '../host/bots/contract.ts';
 import { composeReport } from '../host/reports/service.ts';
@@ -22,7 +22,7 @@ export function testCaller(bot: string, turn: string, { thread, ...rest }: Parti
 export function seedReport(store: HostStore, caller: Caller, { title = 'Status', heading = 'Summary', markdown = 'Quarterly numbers.' } = {}) {
   const compare = GOLDEN.find(fixture => fixture.name === 'w01')!;
   const widget = writeRenderedWidget(store, caller, compare.args, compare.payload, {
-    runtime: FINANCE_GENUI_RUNTIME,
+    brain: FINANCE_GENUI_BRAIN,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
   });
   if (!widget.ok) throw new Error(`The widget was refused: ${JSON.stringify(widget.failure)}`);

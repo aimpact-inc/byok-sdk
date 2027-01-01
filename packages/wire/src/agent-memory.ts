@@ -3,7 +3,7 @@
  * and the Host product share: the file and export shapes, the model path policy and
  * the memory error bases. It is zod-free so the embedded
  * `@byok-sdk/client/agent-memory` entry stays schema-free, and it is its own entry
- * so the error classes have one runtime definition.
+ * so the error classes have one brain definition.
  */
 import type { AgentRef } from './messages-common.js';
 

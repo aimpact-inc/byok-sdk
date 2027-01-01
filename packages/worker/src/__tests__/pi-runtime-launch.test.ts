@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
-import { piLaunchCommand, resolvePiRuntimeLaunch, type PiRuntimeLaunchResources } from '../adapters/pi/runtime-launch';
+import { piLaunchCommand, resolvePiBrainLaunch, type PiBrainLaunchResources } from '../adapters/pi/runtime-launch';
 
 const PI_TARGET = { lane: 'auto' } as const;
 
@@ -29,7 +29,7 @@ async function fixture() {
   };
 }
 
-describe('client runtime launch resources', () => {
+describe('client brain launch resources', () => {
   it.each([
     ['instruction', PI_TARGET], ['prepared', PI_TARGET],
     ['instruction', { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }],
@@ -42,7 +42,7 @@ describe('client runtime launch resources', () => {
     expect(prepared.kind).toBe('prepared');
     expect(resolveBin).not.toHaveBeenCalled();
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
-    const resources = await prepared.operation.resolveRuntimeLaunch!({kind,cwd:f.options.sessionCwd,env:f.options.env,scratch:f.options.scratch}) as PiRuntimeLaunchResources;
+    const resources = await prepared.operation.resolveBrainLaunch!({kind,cwd:f.options.sessionCwd,env:f.options.env,scratch:f.options.scratch}) as PiBrainLaunchResources;
     try {
       expect(resolveBin).toHaveBeenCalledOnce();
       expect(resources.kind).toBe(kind === 'prepared' ? 'pi-prepared' : 'pi-rpc');
@@ -54,7 +54,7 @@ describe('client runtime launch resources', () => {
     const f = await fixture();
     const { keysSessionDir: _unused, ...options } = f.options;
     const before = await fs.readdir(options.scratch.sdkDir);
-    const launch = await resolvePiRuntimeLaunch({ ...options,
+    const launch = await resolvePiBrainLaunch({ ...options,
       resolveInvocation: () => ({ command: process.execPath, fixedArgs: ['__byok_sdk_helper', 'pi-rpc'] }) });
     try {
       expect(launch.command).toBe(process.execPath);
@@ -65,7 +65,7 @@ describe('client runtime launch resources', () => {
 
   it('launches in the session cwd with a private client-owned projection', async () => {
     const f = await fixture();
-    const resources = await resolvePiRuntimeLaunch(f.options);
+    const resources = await resolvePiBrainLaunch(f.options);
     try {
       expect(f.options.resolveInvocation).toHaveBeenCalledOnce();
       // The Pi process starts in the session cwd, as in OAR, as a real path.
@@ -107,7 +107,7 @@ describe('client runtime launch resources', () => {
   it('creates no projection directory on the Pi auth store', async () => {
     const f = await fixture();
     const { keysSessionDir: _unused, ...options } = f.options;
-    const resources = await resolvePiRuntimeLaunch(options);
+    const resources = await resolvePiBrainLaunch(options);
     try {
       expect(resources.credentialSource).toBe('pi-auth-store');
       expect(resources.projectionDir).toBeUndefined();
@@ -119,21 +119,21 @@ describe('client runtime launch resources', () => {
   it('releases the projection when the invocation cannot be resolved', async () => {
     const f = await fixture();
     f.options.resolveInvocation.mockImplementation(() => { throw new Error('no Pi'); });
-    await expect(resolvePiRuntimeLaunch(f.options)).rejects.toThrow('no Pi');
+    await expect(resolvePiBrainLaunch(f.options)).rejects.toThrow('no Pi');
     await expect(fs.lstat(f.options.scratch.sdkDir)).rejects.toMatchObject({code:'ENOENT'});
   });
 
   it('rejects SDK projection inside the session and symlinked scratch ancestors', async () => {
     const f = await fixture();
     const nested = { ...f.options.scratch, sdkDir: path.join(f.options.sessionCwd, 'projection') };
-    await expect(resolvePiRuntimeLaunch({ ...f.options, scratch: nested })).rejects.toThrow(/inside session cwd/);
+    await expect(resolvePiBrainLaunch({ ...f.options, scratch: nested })).rejects.toThrow(/inside session cwd/);
     const alias = path.join(f.root, 'alias'); await fs.symlink(f.options.sessionCwd, alias);
-    await expect(resolvePiRuntimeLaunch({ ...f.options, scratch: { ...nested, sdkDir: path.join(alias, 'projection') } })).rejects.toThrow(/resolves inside session cwd/);
+    await expect(resolvePiBrainLaunch({ ...f.options, scratch: { ...nested, sdkDir: path.join(alias, 'projection') } })).rejects.toThrow(/resolves inside session cwd/);
   });
 
   it('builds the direct and the keys launcher spawn commands', async () => {
     const f = await fixture();
-    const resources = await resolvePiRuntimeLaunch(f.options);
+    const resources = await resolvePiBrainLaunch(f.options);
     try {
       const digest = 'a'.repeat(64);
       expect(piLaunchCommand(resources, 'pi-rpc', digest, ['--config', '/c.json'], undefined)).toEqual({
@@ -147,7 +147,7 @@ describe('client runtime launch resources', () => {
       });
     } finally { await resources.release(); }
     const { keysSessionDir: _unused, ...direct } = f.options;
-    const auth = await resolvePiRuntimeLaunch({ ...direct, scratch: await testExecutionScratch() });
+    const auth = await resolvePiBrainLaunch({ ...direct, scratch: await testExecutionScratch() });
     try {
       expect(() => piLaunchCommand(auth, 'pi-rpc', 'a'.repeat(64), [], {command:'/launcher', args:[], profileArgs:[]}))
         .toThrow(/projection directory/);
@@ -163,7 +163,7 @@ describe('single-file re-entry (sdkHelperHost)', () => {
     const adapter = new PiAdapter({ resolveBin, sdkHelperHost: { mode: 'self-executable' }, packageDir: assets });
     const prepared = await adapter.prepare({offer:{ target: PI_TARGET, instruction:'Never sent'},descriptor:adapter.driverDescriptor,requiredToolsetIds:[]});
     if (prepared.kind !== 'prepared') throw new Error(prepared.reason);
-    const resources = await prepared.operation.resolveRuntimeLaunch!({kind,cwd:f.options.sessionCwd,env:{},scratch:f.options.scratch}) as PiRuntimeLaunchResources;
+    const resources = await prepared.operation.resolveBrainLaunch!({kind,cwd:f.options.sessionCwd,env:{},scratch:f.options.scratch}) as PiBrainLaunchResources;
     try {
       expect(resolveBin).not.toHaveBeenCalled();
       expect(resources).toMatchObject({ kind: entry, command: process.execPath, fixedArgs: ['__byok_sdk_helper', entry] });
@@ -177,12 +177,12 @@ describe('single-file re-entry (sdkHelperHost)', () => {
 
   it('passes the re-entry argv to the keys launcher as --pi-fixed-args after the entry', async () => {
     const f = await fixture();
-    const resources = await resolvePiRuntimeLaunch({ ...f.options, kind: 'pi-durable',
-      resolveInvocation: () => ({ command: '/runtime/bun', entry: '/release/sdk.js', fixedArgs: ['__byok_sdk_helper', 'pi-durable'] }) });
+    const resources = await resolvePiBrainLaunch({ ...f.options, kind: 'pi-durable',
+      resolveInvocation: () => ({ command: '/brain/bun', entry: '/release/sdk.js', fixedArgs: ['__byok_sdk_helper', 'pi-durable'] }) });
     try {
       const digest = 'b'.repeat(64);
       expect(piLaunchCommand(resources, 'pi-durable', digest, ['--config', '/c.json'], {command:'/launcher', args:[], profileArgs:[]}).args).toEqual([
-        '--pi-bin', '/runtime/bun', '--runtime-entry', 'pi-durable', '--pi-entry', '/release/sdk.js',
+        '--pi-bin', '/brain/bun', '--runtime-entry', 'pi-durable', '--pi-entry', '/release/sdk.js',
         '--pi-fixed-args', '["__byok_sdk_helper","pi-durable"]', '--pi-cwd', resources.cwd,
         '--pi-projection-dir', resources.projectionDir, '--pi-config-digest', digest, '--', '--config', '/c.json',
       ]);
@@ -195,7 +195,7 @@ it('prepared launch retains only explicitly allowed env, excluding all six OpenA
   const forbidden = ['OPENAI_ADMIN_KEY', 'OPENAI_ORG_ID', 'OPENAI_PROJECT_ID',
     'OPENAI_WEBHOOK_SECRET', 'OPENAI_LOG', 'OPENAI_CUSTOM_HEADERS', 'OPENAI_UNDECLARED'];
   const env = { ...f.options.env, ...Object.fromEntries(forbidden.map(key => [key, 'synthetic-canary'])) };
-  const resources = await resolvePiRuntimeLaunch({ ...f.options, kind: 'pi-prepared', env });
+  const resources = await resolvePiBrainLaunch({ ...f.options, kind: 'pi-prepared', env });
   try {
     for (const name of forbidden) expect(resources.env).not.toHaveProperty(name);
     expect(resources.env.PATH).toBe(env.PATH);
@@ -206,7 +206,7 @@ it('prepared launch on the Pi auth store omits provider credentials from the env
   const f = await fixture();
   const { keysSessionDir: _unused, ...options } = f.options;
   const env = { PATH: process.env.PATH!, HOME: options.sessionCwd, MOONSHOT_API_KEY: 'ambient-moonshot', ANTHROPIC_AUTH_TOKEN: 'ambient-bearer', UNRELATED_SECRET: 'x' };
-  const resources = await resolvePiRuntimeLaunch({ ...options, kind: 'pi-prepared', env });
+  const resources = await resolvePiBrainLaunch({ ...options, kind: 'pi-prepared', env });
   try {
     expect(resources.credentialSource).toBe('pi-auth-store');
     expect(resources.env).not.toHaveProperty('MOONSHOT_API_KEY');
@@ -221,10 +221,10 @@ it('reports the prepared lane as exactly the names its launch drops, and the key
   vi.stubEnv('PI_CODING_AGENT_DIR', f.root);
   try {
     const adapter = new PiAdapter({
-      runtimeEnvironment: { base: 'allowlist', pass: ['PI_CODING_AGENT_DIR', 'PI_OFFLINE'] },
+      brainEnvironment: { base: 'allowlist', pass: ['PI_CODING_AGENT_DIR', 'PI_OFFLINE'] },
       byokLauncher: { command: process.execPath, profileDbPath: path.join(f.root, 'profiles.sqlite'), sessionDir: path.join(f.root, 'sessions') },
     });
-    const { env, report } = await adapter.runtimeEnvironment();
+    const { env, report } = await adapter.brainEnvironment();
     const [prepared, keys] = report.lanes!;
     if (prepared?.narrowedBy !== 'sdk') throw new Error('expected the prepared lane first');
     expect(prepared.lane).toBe('pi-prepared');
@@ -232,7 +232,7 @@ it('reports the prepared lane as exactly the names its launch drops, and the key
     expect(prepared.removed).not.toContain('PI_CODING_AGENT_DIR');
     expect(keys).toEqual({ lane: 'pi-keys-profile', narrowedBy: 'keys-launcher' });
     expect(JSON.stringify(report)).not.toContain('offline-value-sentinel');
-    const launch = await resolvePiRuntimeLaunch({ ...f.options, kind: 'pi-prepared', env });
+    const launch = await resolvePiBrainLaunch({ ...f.options, kind: 'pi-prepared', env });
     try {
       expect(Object.keys(env).filter((name) => !Object.hasOwn(launch.env, name)).sort()).toEqual(prepared.removed);
     } finally { await launch.release(); }

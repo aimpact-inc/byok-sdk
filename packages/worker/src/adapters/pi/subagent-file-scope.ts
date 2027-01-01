@@ -7,7 +7,7 @@ import {
   type FileScopeGuardReason,
   SCOPED_FILE_TOOL_NAMES,
   isScopedFileToolName,
-} from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
 import { reportFileScopeDenial, type ToolAuthorizationIpcConfig } from '../../tool-authorization-ipc.js';
 import { createPiFileScopeExtension } from './file-scope-extension.js';
 import { setPiSubagentScopedToolSource } from './subagent-scope-registry.js';

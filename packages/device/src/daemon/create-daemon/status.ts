@@ -52,7 +52,7 @@ export function buildControlStatus(daemonScope: DaemonScope): ControlStatusResul
     activeTasks,
     environment: { ...daemonState.resolvedEnvironment },
     ...(daemonState.environmentResolvedAt === undefined ? {} : { environmentResolvedAt: daemonState.environmentResolvedAt }),
-    runtimes: daemonState.runtimeObservations.map(observation => ({ ...observation })),
+    brains: daemonState.brainObservations.map(observation => ({ ...observation })),
     // M4 Phase 4 (part B.3): queue watermarks come from TaskRunner's own
     // active-task map (distinct from `observer.tasks()` above, which is
     // derived from the envelope feed) — see `TaskRunner.getQueueWatermarks`'s
@@ -112,7 +112,7 @@ export function status(daemonScope: DaemonScope): DaemonStatus {
   return {
     environment: { ...daemonState.resolvedEnvironment },
     ...(daemonState.environmentResolvedAt === undefined ? {} : { environmentResolvedAt: daemonState.environmentResolvedAt }),
-    runtimes: daemonState.runtimeObservations.map(observation => ({ ...observation })),
+    brains: daemonState.brainObservations.map(observation => ({ ...observation })),
     runWithoutAsking: presentRunWithoutAsking(config.runWithoutAsking),
     storage: buildStorageStatus(),
     localAgentRelease,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RUNTIME_IDS, RUNTIME_UNAVAILABLE_CAUSES } from './protocol-values.js';
+import { BRAIN_IDS, BRAIN_UNAVAILABLE_CAUSES } from './protocol-values.js';
 import { BlobRefSchema } from './blob.js';
 import { AgentHomeProjectionProfileRevisionSchema } from './agent-home-projection.js';
 import { unrecognizedToken } from './open-vocabulary.js';
@@ -11,17 +11,17 @@ export function isWithinInlineByteLimit(value: string): boolean {
   return new TextEncoder().encode(value).length <= MAX_INLINE_BYTES;
 }
 
-export const RuntimeIdSchema = z.enum(RUNTIME_IDS);
-export type RuntimeId = z.infer<typeof RuntimeIdSchema>;
+export const BrainIdSchema = z.enum(BRAIN_IDS);
+export type BrainId = z.infer<typeof BrainIdSchema>;
 
 /**
- * The append-only pre-claim runtime-unavailable cause (#1103 D6). An unknown
+ * The append-only pre-claim brain-unavailable cause (#1103 D6). An unknown
  * well-formed token is accepted and kept verbatim, so a newer device can add
  * one without a protocol bump. Consumers retain unknown diagnostic tokens.
  */
-export const RuntimeUnavailableCauseSchema = z.union([
-  z.enum(RUNTIME_UNAVAILABLE_CAUSES),
-  unrecognizedToken(RUNTIME_UNAVAILABLE_CAUSES),
+export const BrainUnavailableCauseSchema = z.union([
+  z.enum(BRAIN_UNAVAILABLE_CAUSES),
+  unrecognizedToken(BRAIN_UNAVAILABLE_CAUSES),
 ]);
 
 /** Wire-safe protocol version number: bounded before JSON reaches a store or comparison. */
@@ -33,10 +33,10 @@ export const ProtocolVersionNumberSchema = z
 
 /**
  * Per-executor feature flags reported in `conn.hello.harnesses[].capabilities`
- * for one detected runtime. Distinct from the connection-level `CAPABILITY_FLAGS`
+ * for one detected brain. Distinct from the connection-level `CAPABILITY_FLAGS`
  * (`version.ts`) / `conn.hello.capabilities` array: those are protocol-level
  * flags negotiated for the whole connection, while this is what one specific
- * detected runtime (pi/claude/codex) supports. The whole field is optional
+ * detected brain (pi/claude/codex) supports. The whole field is optional
  * end-to-end, and each field inside it is optional because detection can
  * be partial.
  *
@@ -46,22 +46,22 @@ export const ProtocolVersionNumberSchema = z
  * shape consumers can rely on, and a genuinely new capability flag gets added
  * here explicitly rather than round-tripped opaquely.
  */
-export const RuntimeCapabilitiesSchema = z.object({
+export const BrainCapabilitiesSchema = z.object({
   steer: z.boolean().optional(),
   images: z.boolean().optional(),
   resume: z.boolean().optional(),
   approvalInteractive: z.boolean().optional(),
-  /** Whether this runtime can project a locally configured MCP toolset into one task. */
+  /** Whether this brain can project a locally configured MCP toolset into one task. */
   mcpToolsets: z.boolean().optional(),
-  /** Whether this runtime can project locally configured skills into one task. */
+  /** Whether this brain can project locally configured skills into one task. */
   skills: z.boolean().optional(),
   messageDraft: z.boolean().optional(),
-  /** The capability matrix (#1103): what the runtime's adapter descriptor declares. Discovery data, not a gate. */
+  /** The capability matrix (#1103): what the brain's adapter descriptor declares. Discovery data, not a gate. */
   toolAuthorizationAuto: z.boolean().optional(),
   /** The durable worker lane (Pi today). */
   durableLane: z.boolean().optional(),
   preparedLane: z.boolean().optional(),
-  /** Each bit names one source of user-level context the runtime can keep out (v6). */
+  /** Each bit names one source of user-level context the brain can keep out (v6). */
   isolation: z.object({
     userInstructions: z.boolean().optional(),
     userOutputStyle: z.boolean().optional(),
@@ -72,7 +72,7 @@ export const RuntimeCapabilitiesSchema = z.object({
     sessionPersistence: z.boolean().optional(),
   }).optional(),
 });
-export type RuntimeCapabilities = z.infer<typeof RuntimeCapabilitiesSchema>;
+export type BrainCapabilities = z.infer<typeof BrainCapabilitiesSchema>;
 
 /** One available executor's identity and data-driven offer capabilities. */
 export const HarnessIdSchema = z.string().min(1).max(128).regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/);

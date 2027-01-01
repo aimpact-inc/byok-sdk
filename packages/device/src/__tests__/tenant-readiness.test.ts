@@ -10,7 +10,7 @@ function auth(): AuthManager {
 }
 
 describe('U3 first-hop presence identity', () => {
-  it('carries the same frozen release/runtime facts as conn.hello', async () => {
+  it('carries the same frozen release/brain facts as conn.hello', async () => {
     const bodies: unknown[] = [];
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (_input, init) => {

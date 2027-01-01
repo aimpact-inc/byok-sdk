@@ -80,7 +80,7 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
       await homes.initializeTaskFree(binding);
       if (helperBin !== undefined) filesystem = await openAgentMemoryFilesystemHelper({ helperBin, canonicalHome: binding.lease.canonicalHome, ancestorRoot: binding.resolution.hostStorageRoot, homeIdentity: binding.lease.homeIdentity });
       const service = new AgentMemoryService({ taskId: 'synthetic-task', tenantId: 'synthetic-tenant', deviceId: 'synthetic-device',
-        agentRef: AGENT, sessionRef: 'synthetic-session', runtimeId: 'pi', leaseId: binding.lease.leaseId,
+        agentRef: AGENT, sessionRef: 'synthetic-session', brainId: 'pi', leaseId: binding.lease.leaseId,
         canonicalHome: binding.lease.canonicalHome, homeIdentity: binding.lease.homeIdentity, ...(filesystem === undefined ? {} : { filesystem }) });
       for (const [file, content] of [['notes/z.md', '中文\n'], ['notes/A.md', 'A\n'], ['MEMORY.md', 'synthetic memory']]) {
         saved.set(file!, (await service.save({ op: 'replace', path: file, content, expectedRevision: sha('') })).revision);
@@ -155,7 +155,7 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
       await homes.initializeTaskFree(binding);
       if (helperBin !== undefined) filesystem = await openAgentMemoryFilesystemHelper({ helperBin, canonicalHome: binding.lease.canonicalHome, ancestorRoot: binding.resolution.hostStorageRoot, homeIdentity: binding.lease.homeIdentity });
       const service = new AgentMemoryService({ taskId: 'synthetic-task', tenantId: 'synthetic-tenant', deviceId: 'synthetic-device',
-        agentRef: AGENT, sessionRef: 'synthetic-session', runtimeId: 'pi', leaseId: binding.lease.leaseId,
+        agentRef: AGENT, sessionRef: 'synthetic-session', brainId: 'pi', leaseId: binding.lease.leaseId,
         canonicalHome: binding.lease.canonicalHome, homeIdentity: binding.lease.homeIdentity, ...(filesystem === undefined ? {} : { filesystem }) });
       const note = 'x'.repeat(AGENT_MEMORY_MAX_SNAPSHOT_BYTES / 5);
       for (let i = 0; i < 5; i++) await fs.writeFile(path.join(notes, `b${i}.md`), note);

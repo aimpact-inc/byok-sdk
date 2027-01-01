@@ -137,7 +137,7 @@ export function checkSkillPackFileContent(
 /**
  * `SKILL.md` frontmatter, in the `agentskills.io` shape: `name` and
  * `description`, both required, and an optional `license`, which only names
- * the terms and asks nothing of a runtime.
+ * the terms and asks nothing of a brain.
  */
 export interface SkillFrontmatter {
   readonly name: string;
@@ -145,7 +145,7 @@ export interface SkillFrontmatter {
   readonly license?: string;
 }
 
-/** The frontmatter keys that reach a runtime. */
+/** The frontmatter keys that reach a brain. */
 export const SKILL_FRONTMATTER_FIELDS = ['name', 'description', 'license'] as const;
 
 /** Only `description` and `license` accept bounded YAML 1.2 block scalars (`>`, `>-`, `>+`, `|`, `|-`, `|+`). */
@@ -155,7 +155,7 @@ const BLOCK_SCALAR_HEADERS = new Set<string>(['>', '>-', '>+', '|', '|-', '|+'])
 /** The other public `agentskills.io` fields: a local skill may have them, and they are cut out of its entry. */
 const REMOVED_LOCAL_FIELDS: readonly string[] = ['compatibility', 'metadata', 'allowed-tools'];
 
-/** A local skill's `SKILL.md` as a runtime may read it. */
+/** A local skill's `SKILL.md` as a brain may read it. */
 export interface LocalSkillEntry {
   readonly frontmatter: SkillFrontmatter;
   /** The entry without the removed fields; the input itself when it has none. */
@@ -300,7 +300,7 @@ function parseBlockScalar(
  * `>-`, `>+`, `|`, `|-`, `|+`) for `description` and `license`. Anchors,
  * aliases, tags, nested maps, and multi-document streams remain rejected
  * rather than skipped. The three other public fields (`compatibility`,
- * `metadata`, `allowed-tools`) may be declared; a runtime reads `SKILL.md`
+ * `metadata`, `allowed-tools`) may be declared; a brain reads `SKILL.md`
  * itself and would act on `allowed-tools`, so a caller hands on `entryText`,
  * which has none of them, never the original.
  *

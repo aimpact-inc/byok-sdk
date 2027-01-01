@@ -6,9 +6,9 @@ import { serve } from '@hono/node-server';
 import { type EmbeddedHost, type EmbeddedHostOptions, openEmbeddedHost } from '@byok-sdk/host/node';
 import type { MachineInfo } from '@byok-sdk/host';
 import type { PairingCodeInfo } from '@byok-sdk/store';
-import { taskRuntimeTarget } from '@byok-sdk/runtime/internal';
+import { taskBrainTarget } from '@byok-sdk/brain/internal';
 import { expect, vi } from 'vitest';
-import type { StubRuntimeAdapter, StubSession } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
+import type { StubBrainAdapter, StubSession } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
 import { type AgentRunInput, type SubmittedRun, submitAgentRun, waitForConclusion, waitForTerminal } from './agent-run';
 import { freshTestAgentRef } from './test-agent';
 
@@ -90,12 +90,12 @@ export async function waitForConnected(real: Pick<RealServerHandle, 'host'>, dev
  */
 export async function submitResumedAgentRun(
   { host }: Pick<RealServerHandle, 'host'>,
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   input: Omit<AgentRunInput, 'session' | 'harness'>,
   options: { readonly beforeResume?: () => Promise<void> } = {},
 ): Promise<SubmittedRun & { readonly session: StubSession; readonly sessionRef: string }> {
   // The seed runs on the same adapter that the resume names, so the session handoff matches exactly.
-  const common = { ...input, agentRef: input.agentRef ?? freshTestAgentRef(), target: input.target ?? taskRuntimeTarget(adapter.descriptor) };
+  const common = { ...input, agentRef: input.agentRef ?? freshTestAgentRef(), target: input.target ?? taskBrainTarget(adapter.descriptor) };
   const { run: _, ...seed } = common;
   const seedSessions = adapter.sessions.length;
   const seeded = await submitAgentRun(host, { ...seed, instruction: 'seed the Agent session' });

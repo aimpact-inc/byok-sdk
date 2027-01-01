@@ -2,25 +2,25 @@ import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
 import { PiAdapter, type PiAdapterOptions } from '../../adapters/pi/pi-adapter';
-import { readClientPiRuntimePin } from '../../adapters/pi/client-manifest';
+import { readClientPiBrainPin } from '../../adapters/pi/client-manifest';
 import { PI_ABSENT_ISOLATION_SOURCES } from '../../adapters/pi/pi-capabilities';
 import { testExecutionScratch } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import { bindFileScopeGate } from '../../file-scope-gate-binding';
 import { resolveFileScopeGrant } from '../../file-scope-guard';
-import { createAutoToolAuthorizationGate } from '@byok-sdk/runtime/internal';
+import { createAutoToolAuthorizationGate } from '@byok-sdk/brain/internal';
 import {
-  absent, baseEnv, check, contractMode, createSandbox, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth,
-  expectDetectedVersion, fileEgress, observeServers, once, readReceipt, runTurn, skip, skipRuntimeContract, writeSubmitResultServer,
+  absent, baseEnv, check, contractMode, createSandbox, defineBrainContract, detectWith, draftText, egressCheck, expectAuth,
+  expectDetectedVersion, fileEgress, observeServers, once, readReceipt, runTurn, skip, skipBrainContract, writeSubmitResultServer,
 } from './contract';
 import { callOnceThenReply, mcpTool, startLoopbackProvider, type ProviderScript, type ProviderTool } from './loopback';
 
 /**
- * Pi is bundled: the client depends on one exact Pi release (`byok.piRuntimePin`)
+ * Pi is bundled: the client depends on one exact Pi release (`byok.piBrainPin`)
  * and the adapter runs that package, so the minimum version is the pin and
  * the only installed one.
  */
-const pin = readClientPiRuntimePin();
-if (pin === undefined) throw new Error('packages/worker/package.json has no byok.piRuntimePin');
+const pin = readClientPiBrainPin();
+if (pin === undefined) throw new Error('packages/worker/package.json has no byok.piBrainPin');
 const mode = contractMode();
 // The ordinary RPC host the daemon launches; `bun run build` writes it.
 const rpcHost = path.resolve(import.meta.dirname, '../../../../cli/dist/bin/byok-pi-rpc.js');
@@ -80,7 +80,7 @@ async function writeFileIn(dir: string, name: string, content: string) {
 async function turn(agentUserContext: 'inherit' | 'excluded') {
   const box = await createSandbox(`pi-${agentUserContext}`);
   const recorder = await fileEgress();
-  const provider = await startLoopbackProvider('openai-chat', callOnceThenReply(mcpTool('host', 'submit_result'), { summary: 'runtime contract' }));
+  const provider = await startLoopbackProvider('openai-chat', callOnceThenReply(mcpTool('host', 'submit_result'), { summary: 'brain contract' }));
   try {
     const agentDir = await agentDirFor(box.home, provider.baseUrl);
     await fs.writeFile(path.join(agentDir, 'AGENTS.md'), `# User\n\n${USER_MARKER}\n`);
@@ -172,13 +172,13 @@ async function gateTurn() {
   const outside = path.join(box.root, 'outside.txt');
   const summaries: string[] = [];
   const write = (tools: readonly ProviderTool[]) => tools.find(tool => tool.name === 'write');
-  const script: ProviderScript = callOnceThenReply(write, { path: outside, content: 'runtime contract' });
+  const script: ProviderScript = callOnceThenReply(write, { path: outside, content: 'brain contract' });
   const provider = await startLoopbackProvider('openai-chat', script);
   try {
     const agentDir = await agentDirFor(box.home, provider.baseUrl);
     const toolAuthorization = createAutoToolAuthorizationGate({ workspace: box.workspace, timeoutMs: 10_000, requestAuthorization: async summary => {
       summaries.push(summary);
-      return { approved: false, reason: 'runtime contract declines' };
+      return { approved: false, reason: 'brain contract declines' };
     } });
     const events = await runTurn(turnAdapter(), 'Write the requested file, then finish.', {
       workspaceDir: box.workspace, agentHome: box.workspace, env: { ...baseEnv(box.home), PI_CODING_AGENT_DIR: agentDir, ...recorder.env }, toolAuthorization,
@@ -192,12 +192,12 @@ async function gateTurn() {
 const descriptor = turnAdapter({ agentUserContext: 'excluded' }).driverDescriptor;
 
 if (mode === 'latest') {
-  skipRuntimeContract(`pi runtime contract (latest)`, 'Pi is bundled at byok.piRuntimePin and the SDK runs only that release; a newer Pi is verified by a pin bump PR, which runs this suite in minimum mode');
+  skipBrainContract(`pi brain contract (latest)`, 'Pi is bundled at byok.piBrainPin and the SDK runs only that release; a newer Pi is verified by a pin bump PR, which runs this suite in minimum mode');
 } else {
   const excluded = once(() => turn('excluded'));
   const inherited = once(() => turn('inherit'));
   const gated = once(gateTurn);
-  defineRuntimeContract(`pi runtime contract (minimum ${pin})`, descriptor, {
+  defineBrainContract(`pi brain contract (minimum ${pin})`, descriptor, {
     'detect.version': check(async () => {
       expectDetectedVersion(await detectWith(new PiAdapter(), await detectEnv('pi-version')), { expectedVersion: pin, minimumVersion: pin }, identifies);
     }),
@@ -213,7 +213,7 @@ if (mode === 'latest') {
     'mcp.submitResult': check(async () => {
       const { calls, events } = await excluded();
       expect(events.at(-1)?.type).toBe('turn_end');
-      expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'runtime contract' } })]);
+      expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'brain contract' } })]);
     }),
     skills: check(async () => {
       await skillTurn('inherit');
@@ -251,7 +251,7 @@ if (mode === 'latest') {
     'isolation.userMcp': skip('Pi has no user MCP configuration; it registers only the task servers the daemon observed'),
     'isolation.sessionPersistence': skip('the Pi adapter has no session persistence option; resume relies on the Agent home session store'),
     drafts: check(async () => {
-      expect(draftText((await excluded()).events, descriptor)).toContain('runtime contract reply');
+      expect(draftText((await excluded()).events, descriptor)).toContain('brain contract reply');
     }),
     'gate.auto': check(async () => {
       const { written, summaries, outside, provider } = await gated();

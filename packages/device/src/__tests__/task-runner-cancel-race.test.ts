@@ -7,7 +7,7 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 
 const unusedBlobClient: BlobResolver = {
@@ -20,9 +20,9 @@ const unusedBlobClient: BlobResolver = {
 };
 
 async function makeRunner(
-  adapter: StubRuntimeAdapter,
+  adapter: StubBrainAdapter,
   sent: Envelope[],
-  overrides: Partial<Pick<TaskRunnerDeps, 'onRuntimeDisposalFailure'>> = {},
+  overrides: Partial<Pick<TaskRunnerDeps, 'onBrainDisposalFailure'>> = {},
 ): Promise<TaskRunner> {
   const deps: TaskRunnerDeps = { advertisedHarnesses() { return testHarnesses(this.adapters); }, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(), ...freshOfferRunnerDeps(),
     ...overrides,
@@ -46,7 +46,7 @@ async function makeRunner(
  * `task.offer` handler is still in flight (claimed, but not yet registered
  * as an `ActiveTask` — e.g. still awaiting `adapter.start()`) used to have
  * nowhere to land: `handleCancel`'s `this.tasks.get(taskId)` found nothing
- * and silently no-op'd, and the runtime session `handleOffer` was about to
+ * and silently no-op'd, and the brain session `handleOffer` was about to
  * register would then run unsupervised.
  *
  * These tests drive `TaskRunner.handleEnvelope` directly (not through a full
@@ -67,7 +67,7 @@ async function makeRunner(
  */
 describe('TaskRunner: cancel arriving during the offer-processing window (finding F4)', () => {
   it('reserves cancellation before interrupt can end the event stream, so pump cannot publish a competing failure', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
     const taskId = 'task-cancel-terminal-race';
@@ -91,7 +91,7 @@ describe('TaskRunner: cancel arriving during the offer-processing window (findin
   });
 
   it('a cancel processed concurrently with a still-in-flight offer for the same taskId tears the session down instead of running a zombie turn', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 
@@ -145,10 +145,10 @@ describe('TaskRunner: cancel arriving during the offer-processing window (findin
     // only when their session opens. A shutdown that comes before that must
     // wait for the start to settle, then close the late session. It must not
     // report a disposal failure for a start that is still settling.
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const disposalFailures: unknown[] = [];
-    const runner = await makeRunner(adapter, sent, { onRuntimeDisposalFailure: (event) => disposalFailures.push(event) });
+    const runner = await makeRunner(adapter, sent, { onBrainDisposalFailure: (event) => disposalFailures.push(event) });
     const releaseStart = adapter.blockStart();
     const taskId = 'task-cancel-pending-start';
 
@@ -183,7 +183,7 @@ describe('TaskRunner: cancel arriving during the offer-processing window (findin
   });
 
   it('a cancel arriving before the matching offer is even looked at declines it instead of ever claiming (checkpoint 1)', async () => {
-    const adapter = new StubRuntimeAdapter();
+    const adapter = new StubBrainAdapter();
     const sent: Envelope[] = [];
     const runner = await makeRunner(adapter, sent);
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import type { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
+import type { BrainStartupDisposalFailure } from '@byok-sdk/brain';
 import { fixtureScenarios, type FixtureScenario } from './scenarios';
 
 const args = process.argv.slice(2);
@@ -12,12 +12,12 @@ if (args.length !== 2 || args[0] !== '--fixture' || !fixtureScenarios.includes(a
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
-  let isStartupDisposalFailure: (value: unknown) => value is RuntimeStartupDisposalFailure = (_value): _value is RuntimeStartupDisposalFailure => false;
+  let isStartupDisposalFailure: (value: unknown) => value is BrainStartupDisposalFailure = (_value): _value is BrainStartupDisposalFailure => false;
   try {
     // Invalid arguments do not load the SDK; cancellation intent is captured
-    // even while the valid command is loading its public runtime modules.
-    const [{ startFixtureHost }, sdk] = await Promise.all([import('./index.js'), import('@byok-sdk/runtime')]);
-    isStartupDisposalFailure = sdk.isRuntimeStartupDisposalFailure;
+    // even while the valid command is loading its public brain modules.
+    const [{ startFixtureHost }, sdk] = await Promise.all([import('./index.js'), import('@byok-sdk/brain')]);
+    isStartupDisposalFailure = sdk.isBrainStartupDisposalFailure;
     const run = await startFixtureHost({ scenario: args[1] as FixtureScenario,
       input: process.stdin, output: process.stdout, signal: controller.signal });
     try { await run.done; } finally { await run.close(); }

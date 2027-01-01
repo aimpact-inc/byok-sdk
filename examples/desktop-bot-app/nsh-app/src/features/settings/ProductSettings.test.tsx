@@ -38,9 +38,9 @@ function mcp(overrides: Partial<InboundMcpView> = {}): InboundMcpView {
 
 function usage(overrides: Partial<UsageView> = {}): UsageView {
   return {
-    runtimes: [
+    brains: [
       {
-        runtimeId: "claude",
+        brainId: "claude",
         label: "Claude Code",
         fetchedAt: NOW,
         usage: {
@@ -53,8 +53,8 @@ function usage(overrides: Partial<UsageView> = {}): UsageView {
           ],
         },
       },
-      { runtimeId: "codex", label: "Codex", fetchedAt: NOW, usage: { kind: "reauth_required", reason: "not_authenticated" } },
-      { runtimeId: "pi", label: "Pi", fetchedAt: NOW, usage: { kind: "unsupported", reason: "unsupported_auth_mode" } },
+      { brainId: "codex", label: "Codex", fetchedAt: NOW, usage: { kind: "reauth_required", reason: "not_authenticated" } },
+      { brainId: "pi", label: "Pi", fetchedAt: NOW, usage: { kind: "unsupported", reason: "unsupported_auth_mode" } },
     ],
     productMeter: null,
     billingUrl: null,
@@ -324,18 +324,18 @@ describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)
 
   test("AI accounts shows each AI's plan and quota in its own row, named in the app's language", async () => {
     const calls: Call[] = [];
-    const runtimes = [
+    const brains = [
       { id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: true },
       { id: "codex", present: true, outcome: "available", version: "0.140.0", verdict: "allow", authPresent: false },
     ];
     const app = await openSettingsPage(
       shell(calls, {
         connect: () => PUBLIC_CONNECT,
-        answer: (method) => (method === "settings.device" ? { runtimes } : null),
+        answer: (method) => (method === "settings.device" ? { brains } : null),
       }),
       "agents",
     );
-    await app.waitFor("id:usage-runtime-claude");
+    await app.waitFor("id:usage-brain-claude");
     expect(app.shows("id:settings-agent-claude-plan")).toBe(true);
     expect(app.shows("text:Max")).toBe(true);
     // The window is named by its length in the app's language, never the AI's own English label.
@@ -350,17 +350,17 @@ describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)
     expect(weekly.y).toBe(fiveHour.y);
     expect(weekly.x).toBeGreaterThan(fiveHour.x);
     // A signed-out AI shows no quota, only what to do.
-    expect(app.shows("id:usage-runtime-codex")).toBe(false);
+    expect(app.shows("id:usage-brain-codex")).toBe(false);
     expect(app.shows("id:usage-product")).toBe(false);
   });
 
   test("the sidebar's usage line names the fullest AIs and opens a compact list that leads to AI accounts", async () => {
     const calls: Call[] = [];
     const fresh = usage({
-      runtimes: [
-        ...usage().runtimes,
+      brains: [
+        ...usage().brains,
         {
-          runtimeId: "codex-2",
+          brainId: "codex-2",
           label: "ChatGPT",
           fetchedAt: NOW,
           usage: { kind: "available", plan: "Pro", rateLimited: false, windows: [{ id: "week", label: "Week", usedRatio: 0.82 }] },
@@ -433,7 +433,7 @@ describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)
       platform: "macos",
       width: 1280,
       height: 900,
-      modules: shell(calls, { connect: () => PUBLIC_CONNECT, usage: () => usage({ runtimes: [] }) }),
+      modules: shell(calls, { connect: () => PUBLIC_CONNECT, usage: () => usage({ brains: [] }) }),
     });
     await app.waitFor(`id:conv-bot-${BOT.id}`);
     await app.waitUntil(() => calls.some((call) => call.method === "usage.view"));

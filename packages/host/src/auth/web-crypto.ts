@@ -3,7 +3,7 @@
  * Node >=20, Cloudflare Workers, and Deno all expose as `globalThis.crypto`.
  *
  * No `node:crypto`, no dependency: the point of the port is that a hosted
- * composition stays runtime-neutral, and an adapter that reached for a Node
+ * composition stays brain-neutral, and an adapter that reached for a Node
  * built-in here would make that claim false for the default composition.
  */
 import { hmacSha256Sign, sha256 as coreSha256, verifyEd25519 as coreVerifyEd25519 } from '@byok-sdk/wire/crypto';

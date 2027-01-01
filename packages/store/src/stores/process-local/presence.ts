@@ -11,7 +11,7 @@ import {
   type PresenceHintInput,
   type PresenceStore,
   freezePresenceHarnessFact,
-  freezePresenceRuntimeUnavailable,
+  freezePresenceBrainUnavailable,
 } from '../../presence.js';
 import type { Clock } from '../../stores.js';
 
@@ -80,7 +80,7 @@ export class ProcessLocalPresenceStore implements PresenceStore {
         ? {}
         : { protocolVersions: Object.freeze([...input.protocolVersions]) }),
       ...(input.harnesses === undefined ? {} : { harnesses: Object.freeze(input.harnesses.map(freezePresenceHarnessFact)) }),
-      ...(input.runtimeUnavailable === undefined ? {} : { runtimeUnavailable: freezePresenceRuntimeUnavailable(input.runtimeUnavailable) }),
+      ...(input.brainUnavailable === undefined ? {} : { brainUnavailable: freezePresenceBrainUnavailable(input.brainUnavailable) }),
       observedAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + input.ttlMs).toISOString(),
     };

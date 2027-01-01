@@ -18,7 +18,7 @@ export const workspaceGraph = {
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -31,7 +31,7 @@ export const workspaceGraph = {
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store",
       "@byok-sdk/testkit",
       "@byok-sdk/wire",
@@ -42,7 +42,7 @@ export const workspaceGraph = {
     "name": "@byok-sdk/example-codex-interaction-host",
     "dependencies": [
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/worker"
     ]
   },
@@ -56,7 +56,7 @@ export const workspaceGraph = {
       "@byok-sdk/kernel",
       "@byok-sdk/market-data",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store",
       "@byok-sdk/watch-worker",
       "@byok-sdk/wire",
@@ -71,7 +71,7 @@ export const workspaceGraph = {
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -84,7 +84,7 @@ export const workspaceGraph = {
       "@byok-sdk/device",
       "@byok-sdk/host",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/worker"
     ]
   },
@@ -114,7 +114,7 @@ export const workspaceGraph = {
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -138,7 +138,7 @@ export const workspaceGraph = {
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store",
       "@byok-sdk/wire",
       "@byok-sdk/worker"
@@ -168,12 +168,12 @@ export const workspaceGraph = {
     "dependencies": [
       "@byok-sdk/cli",
       "@byok-sdk/device",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/worker"
     ]
   },
-  "packages/runtime": {
-    "name": "@byok-sdk/runtime",
+  "packages/brain": {
+    "name": "@byok-sdk/brain",
     "dependencies": [
       "@byok-sdk/cli",
       "@byok-sdk/device",
@@ -211,7 +211,7 @@ export const workspaceGraph = {
     "name": "@byok-sdk/wire",
     "dependencies": [
       "@byok-sdk/kernel",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store"
     ]
   },
@@ -223,7 +223,7 @@ export const workspaceGraph = {
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
-      "@byok-sdk/runtime",
+      "@byok-sdk/brain",
       "@byok-sdk/store",
       "@byok-sdk/wire"
     ]
@@ -595,7 +595,7 @@ export const vitestTmpRootConsumers = Object.freeze([
   'packages/host',
   'packages/kernel',
   'packages/platform',
-  'packages/runtime',
+  'packages/brain',
   'packages/store',
   'packages/watch-worker',
   'packages/wire',

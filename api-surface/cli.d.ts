@@ -28,7 +28,7 @@
 //   assertPiPreparedProviderProfile -> dist/pi-provider-launcher-core.d.ts
 //   checkDaemonConfig -> dist/daemon/config-schema/check.d.ts
 //   checkUpgradeFrom -> dist/lifecycle/upgrade-from.d.ts
-//   createDaemonRuntimeAccess -> dist/personal-host-device.d.ts
+//   createDaemonBrainAccess -> dist/personal-host-device.d.ts
 //   createServiceInstallation -> dist/lifecycle/service-installation.d.ts
 //   diagnoseDevice -> dist/diagnostics/device-doctor.d.ts
 //   exportDeviceSupportBundle -> dist/diagnostics/operator-actions.d.ts
@@ -132,11 +132,11 @@ export interface SdkPackagingAssets {
 export declare function copySdkPackagingAssets(options: CopySdkPackagingAssetsOptions): Promise<SdkPackagingAssets>;
 // ==== @byok-sdk/cli dist/daemon/config-schema/check.d.ts ====
 import type { DaemonConfigSource, DaemonEffectiveConfig, LocalAgentReleaseIdentity } from '@byok-sdk/device';
-import { type DaemonConfigIssue, type Runtime } from '@byok-sdk/runtime';
+import { type DaemonConfigIssue, type Brain } from '@byok-sdk/brain';
 export interface DaemonConfigCheckOptions {
     readonly source: DaemonConfigSource;
     readonly localAgentRelease?: LocalAgentReleaseIdentity;
-    readonly runtimes?: readonly Runtime[];
+    readonly brains?: readonly Brain[];
 }
 export interface DaemonConfigCheck {
     readonly ok: boolean;
@@ -146,11 +146,11 @@ export interface DaemonConfigCheck {
 export declare function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOptions): DaemonConfigCheck;
 // ==== @byok-sdk/cli dist/diagnostics/device-doctor.d.ts ====
 import type { DeviceEngineOptions } from '@byok-sdk/device';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import type { DiagnosticsSnapshot } from './types.js';
 export interface DiagnoseDeviceOptions {
-    runtimes?: Runtime[];
-    runtimeProbeTimeoutMs?: number;
+    brains?: Brain[];
+    brainProbeTimeoutMs?: number;
 }
 export declare function diagnoseDevice(config: Omit<DeviceEngineOptions, 'resolveOfferOptions'>, options?: DiagnoseDeviceOptions): Promise<DiagnosticsSnapshot>;
 // support
@@ -198,7 +198,7 @@ declare const MESSAGES: {
     readonly 'store-busy': 'Another operation owns the device store.';
     readonly 'agent-busy': 'Another operation owns the Agent home.';
     readonly 'agent-lease-held': 'An Agent home lease marker blocks this action.';
-    readonly 'owned-process-residue': 'Runtime processes a crashed daemon left could not be ended. Start the daemon to see the record path, verify the processes are gone, then delete that record from the owned-processes directory of the device store.';
+    readonly 'owned-process-residue': 'Brain processes a crashed daemon left could not be ended. Start the daemon to see the record path, verify the processes are gone, then delete that record from the owned-processes directory of the device store.';
     readonly 'target-mismatch': 'The stored device or Agent records do not match the authorized target.';
     readonly 'source-unavailable': 'The local source cannot be accessed safely; preserve it for inspection.';
     readonly 'output-exists': 'The selected output already exists; it will not be overwritten.';
@@ -260,7 +260,7 @@ export interface InspectDaemonStoresInput {
 }
 export declare function inspectDaemonStores(input: InspectDaemonStoresInput): Promise<readonly StoreCompatibility[]>;
 // ==== @byok-sdk/cli dist/diagnostics/types.d.ts ====
-import type { RuntimeDetectionRefusalReason, RuntimeExecutableSource, RuntimeObservation, RuntimeUnsupportedVersion, RuntimeUpgradeAdvice, RuntimeVersionChange, RuntimeVersionVerdict, ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
+import type { BrainDetectionRefusalReason, BrainExecutableSource, BrainObservation, BrainUnsupportedVersion, BrainUpgradeAdvice, BrainVersionChange, BrainVersionVerdict, ServiceEnvironmentUnavailableCode } from '@byok-sdk/brain';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { OperationalHealthFileInspection } from '@byok-sdk/device';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
@@ -289,7 +289,7 @@ export type DiagnosticsLifecycle = {
 };
 export type DiagnosticStatus = 'pass' | 'warn' | 'fail';
 export interface DiagnosticCheck {
-    id: 'config' | 'device' | 'runtimes' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
+    id: 'config' | 'device' | 'brains' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
     status: DiagnosticStatus;
     summary: string;
 }
@@ -309,29 +309,29 @@ export interface DiagnosticsSnapshot {
     config: {
         serverProtocol: 'http' | 'https' | 'ws' | 'wss' | 'invalid' | 'unsupported';
         customStoreDir: boolean;
-        runtimeAllowlistCount?: number;
+        brainAllowlistCount?: number;
     };
     device: {
         status: 'paired' | 'unpaired' | 'unavailable';
         deviceIdHash?: string;
     };
-    runtimes: Array<{
+    brains: Array<{
         idHash: string;
         present: boolean;
-        outcome: RuntimeObservation['outcome'];
-        reason?: RuntimeDetectionRefusalReason;
+        outcome: BrainObservation['outcome'];
+        reason?: BrainDetectionRefusalReason;
         versionPresent: boolean;
-        unsupportedVersion?: RuntimeUnsupportedVersion;
-        upgrade?: RuntimeUpgradeAdvice;
-        versionVerdict?: RuntimeVersionVerdict;
-        versionChange?: RuntimeVersionChange;
+        unsupportedVersion?: BrainUnsupportedVersion;
+        upgrade?: BrainUpgradeAdvice;
+        versionVerdict?: BrainVersionVerdict;
+        versionChange?: BrainVersionChange;
         executablePath?: string;
-        executableSource?: RuntimeExecutableSource;
+        executableSource?: BrainExecutableSource;
         authPresent?: boolean;
         steer: boolean;
         resume: boolean;
     }>;
-    runtimeSource: 'daemon' | 'local-shell' | 'unknown';
+    brainSource: 'daemon' | 'local-shell' | 'unknown';
     environment: ServiceEnvironmentRecord | {
         status: 'unknown';
     };
@@ -394,12 +394,12 @@ export interface DiagnosticsSnapshot {
         }>;
         truncated: boolean;
     };
-    runtimeEnvironment: {
+    brainEnvironment: {
         status: 'unknown';
         reason: 'daemon-offline' | 'request-failed';
     } | {
         status: 'known';
-        runtimes: Array<{
+        brains: Array<{
             idHash: string;
             status: 'built';
             names: number;
@@ -449,7 +449,7 @@ export { runSdkReservedHelperCommand } from './lifecycle/sdk-reserved-helper-com
 export { ServiceInstallationError, createServiceInstallation } from './lifecycle/service-installation.js';
 export { checkUpgradeFrom } from './lifecycle/upgrade-from.js';
 export type { UpgradeFromBreakingEntry, UpgradeFromRefusalCode, UpgradeFromReport, UpgradeTrainPackage, } from './lifecycle/upgrade-from.js';
-export { PersonalHostPairingError, createDaemonRuntimeAccess, filePortStore, openPersonalHostDevice, personalHostPaths, } from './personal-host-device.js';
+export { PersonalHostPairingError, createDaemonBrainAccess, filePortStore, openPersonalHostDevice, personalHostPaths, } from './personal-host-device.js';
 export type { PersonalHostPaths } from './personal-host-device.js';
 export { assertPiPreparedProviderProfile, parsePiProviderLauncherOptions, runPiProviderLauncher, } from './pi-provider-launcher-core.js';
 export { SdkHostingAssetsMissingError, resolveSdkHosting } from './sdk-hosting.js';
@@ -621,7 +621,7 @@ import { type DeviceEngineOptions, type DeviceEngineOverrides, type ModelProvide
 import { EmbeddedPairingError } from '@byok-sdk/device/internal';
 import type { InstallationId } from '@byok-sdk/kernel';
 import { type DeviceCredentialBackend, type KeyStore } from '@byok-sdk/platform';
-import type { Runtime } from '@byok-sdk/runtime';
+import type { Brain } from '@byok-sdk/brain';
 import type { AgentRef, TaskOfferPayload } from '@byok-sdk/wire';
 import { type EmbeddedHost, type EmbeddedHostOptions, type LoopbackPortStore } from '@byok-sdk/host/node';
 export interface PersonalHostPaths {
@@ -640,16 +640,16 @@ export interface DeviceWork {
     readonly deviceId: string;
     readonly payload: Pick<TaskOfferPayload, 'target' | 'requiredToolsets' | 'requiredSkills'>;
 }
-export declare function createDaemonRuntimeAccess(device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'runtimes'>, runtimes: readonly Runtime[], shutdownSignal?: AbortSignal): {
-    describe(deviceId: string, runtimeId: string): import("@byok-sdk/runtime").Descriptor | undefined;
-    defaultAccountSubscription(deviceId: string, runtimeId: string): boolean | undefined;
+export declare function createDaemonBrainAccess(device: Pick<OpenedDevice, 'status' | 'installation' | 'pinReaderSessions' | 'accounts' | 'brains'>, brains: readonly Brain[], shutdownSignal?: AbortSignal): {
+    describe(deviceId: string, brainId: string): import("@byok-sdk/brain").Descriptor | undefined;
+    defaultAccountSubscription(deviceId: string, brainId: string): boolean | undefined;
     turnAdmitted: (work: DeviceWork) => boolean;
     turnWithheld: (work: DeviceWork) => boolean;
-    accounts(deviceId: string, runtimeId: string): {
+    accounts(deviceId: string, brainId: string): {
         id: string;
         paused: boolean;
     }[];
-    accountUsage(deviceId: string, runtimeId: string, account: string | null): Promise<import("@byok-sdk/runtime").RuntimeAccountUsage>;
+    accountUsage(deviceId: string, brainId: string, account: string | null): Promise<import("@byok-sdk/brain").BrainAccountUsage>;
     pinReaderSessions(deviceId: string, agentRef: AgentRef, sessionRefs: readonly string[]): void;
 };
 // support
@@ -660,13 +660,13 @@ export interface PersonalHostDeviceOptions {
     readonly productName: string;
     readonly releaseVersion: string;
     readonly storageRoot: string;
-    readonly runtimes: readonly Runtime[];
+    readonly brains: readonly Brain[];
     readonly agentEgress: NonNullable<DeviceEngineOptions['agentEgress']>;
     readonly providerSecrets?: KeyStore<ModelProviderSecretName>;
     readonly deviceCredentials?: DeviceCredentialBackend;
     readonly portFileError?: (message: string) => Error;
     readonly daemon?: Omit<Partial<DeviceEngineOptions>, OwnedPersonalHostDaemonKeys>;
-    readonly daemonRuntime?: Omit<DeviceEngineOverrides, 'deviceCredentials'>;
+    readonly daemonBrain?: Omit<DeviceEngineOverrides, 'deviceCredentials'>;
     readonly host: Omit<EmbeddedHostOptions, 'productId' | 'path'>;
     readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
     readonly defaultAgentHomeProjection?: NonNullable<DeviceEngineOptions['agentHome']>['projection'];
@@ -682,15 +682,15 @@ export interface PersonalHostDevice {
 }
 // support
 export interface PersonalHostDeviceContext extends Omit<PersonalHostDevice, 'close'> {
-    readonly runtime: ReturnType<typeof createDaemonRuntimeAccess>;
+    readonly brain: ReturnType<typeof createDaemonBrainAccess>;
     readonly shutdownSignal: AbortSignal;
     readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
 }
 export declare function openPersonalHostDevice<TExtension extends Record<string, unknown>>(options: PersonalHostDeviceOptions, attach: (context: PersonalHostDeviceContext) => Promise<TExtension>): Promise<PersonalHostDevice & TExtension>;
 // ==== @byok-sdk/cli dist/pi-provider-launcher-core.d.ts ====
-import { type PiLauncherRuntimeEntry } from '@byok-sdk/worker';
-import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/runtime';
-import { type ExactProviderProfileBinding } from '@byok-sdk/runtime';
+import { type PiLauncherBrainEntry } from '@byok-sdk/worker';
+import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/brain';
+import { type ExactProviderProfileBinding } from '@byok-sdk/brain';
 import type { KeyStore } from '@byok-sdk/platform';
 // support
 export interface PiProviderLauncherOptions {
@@ -700,7 +700,7 @@ export interface PiProviderLauncherOptions {
     piCwd?: string;
     piProjectionDir?: string;
     piConfigDigest?: string;
-    runtimeEntry: PiLauncherRuntimeEntry;
+    brainEntry: PiLauncherBrainEntry;
     profileDbPath: string;
     profileRef: ProviderProfileRef;
     modelId?: string;
@@ -733,7 +733,7 @@ export interface SdkHosting {
     readonly adapters: {
         readonly sdkHelperHost: SdkHelperHostConfig;
         readonly nativeAssetRoot?: string;
-        readonly runtimes: {
+        readonly brains: {
             readonly pi: {
                 readonly packageDir: string;
             };

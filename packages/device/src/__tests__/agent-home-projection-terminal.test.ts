@@ -4,11 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { AGENT_HOME_PROJECTION_STATE_FILE, AgentHomeManager, createAgentHomeProjectionConsumer } from '../agent-home';
 import { type Daemon } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -43,9 +43,9 @@ describe('terminal evidence of the applied Agent-home projection (#318)', () => 
     await server.close();
   });
 
-  async function start(hostStorageRoot: string): Promise<StubRuntimeAdapter> {
+  async function start(hostStorageRoot: string): Promise<StubBrainAdapter> {
     const storeDir = await temp('byok-projection-terminal-store-');
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
       localAgentRelease: { version: '0.0.0-test' },
       productName: 'Projection terminal test',
@@ -91,8 +91,8 @@ describe('terminal evidence of the applied Agent-home projection (#318)', () => 
 
     offer('failing-offer', 'persona-agent', '3');
     await server.waitFor((entry) => entry.type === 'task.started' && entry.task_id === 'failing-offer');
-    adapter.sessions[0]!.fail(new RuntimeExecutionFailure({
-      phase: 'run', retry: 'non-retryable', reason: 'runtime ended with failure',
+    adapter.sessions[0]!.fail(new BrainExecutionFailure({
+      phase: 'run', retry: 'non-retryable', reason: 'brain ended with failure',
     }));
 
     const failed = await server.waitFor((entry) => entry.type === 'task.fail' && entry.task_id === 'failing-offer');

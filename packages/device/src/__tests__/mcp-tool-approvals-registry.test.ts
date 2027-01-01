@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { McpToolsetRegistry, McpToolsetRevisionConflictError } from '../daemon/toolset-registry';
-import { RESERVED_MCP_SERVER_NAMES } from '../../../runtime/src/sdk-reserved-mcp.js';
-import type { McpToolsetConfig } from '@byok-sdk/runtime';
+import { RESERVED_MCP_SERVER_NAMES } from '../../../brain/src/sdk-reserved-mcp.js';
+import type { McpToolsetConfig } from '@byok-sdk/brain';
 
 const definition = (approveTools?: readonly string[]) => ({
   host: { mcpServers: { host: { command: '/opt/host-mcp', ...(approveTools === undefined ? {} : { approveTools }) } } },

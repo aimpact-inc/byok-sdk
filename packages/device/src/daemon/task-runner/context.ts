@@ -1,7 +1,7 @@
 import type { ActivityIngress, Envelope } from '@byok-sdk/wire';
 import type { AgentRef } from '../../agent-home.js';
 import type { McpLoopbackGateway } from '../../mcp/loopback-gateway.js';
-import type { RuntimeTaskInput } from '@byok-sdk/runtime';
+import type { BrainTaskInput } from '@byok-sdk/brain';
 import type { AgentMemoryFilesystem } from '../agent-memory-filesystem.js';
 import type { AgentMessageOutbox, AgentMessageOutboxRecord } from '../agent-message-outbox.js';
 import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '../event-spill.js';
@@ -170,13 +170,13 @@ export function createTaskRunnerContext(
     isOfferInFlight: (taskId) => inFlightOffers.has(taskId),
     allowRetry: () => !ctx.stoppingOffers,
     awaitTerminalCommit: (taskId) => deps.awaitTerminalCommit?.(taskId),
-    onRegistered: (taskId) => deps.runtimeOwnership?.runtimeHeld(taskId),
+    onRegistered: (taskId) => deps.brainOwnership?.brainHeld(taskId),
     onDisposed: (taskId) => callbacks.onStartupDisposed(ctx, taskId),
-    onDisposalFailure: (taskId, runtimeId, failure) => {
+    onDisposalFailure: (taskId, brainId, failure) => {
       expectHomeRelease(ctx, taskId, false);
-      deps.onRuntimeDisposalFailure?.({
+      deps.onBrainDisposalFailure?.({
         taskId,
-        runtimeId,
+        brainId,
         stage: failure.stage,
         reason: failure.message,
       });
@@ -279,7 +279,7 @@ export function contextFor(runner: TaskRunner): TaskRunnerContext {
 
 export async function resolveInstruction(
   ctx: TaskRunnerContext,
-  instruction: RuntimeTaskInput['instruction'],
+  instruction: BrainTaskInput['instruction'],
   signal: AbortSignal,
 ): Promise<string> {
   if (typeof instruction === 'string') return instruction;

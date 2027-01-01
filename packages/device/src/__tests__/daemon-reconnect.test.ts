@@ -8,7 +8,7 @@ import { createEnvelope } from '@byok-sdk/wire';
 import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { TestServer } from './fixtures/test-server';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -34,7 +34,7 @@ async function tmpDir(prefix: string): Promise<string> {
 
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     const enrollment = await daemon.pair('code');
     await daemon.start();
@@ -55,7 +55,7 @@ async function tmpDir(prefix: string): Promise<string> {
     // directly: it's read back from disk.
     const daemon2 = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     daemon = daemon2;
     await daemon2.start();
@@ -72,7 +72,7 @@ async function tmpDir(prefix: string): Promise<string> {
 
     daemon = createTestDaemonWithAdapters(
       {agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: server.url, storeDir },
-      [new StubRuntimeAdapter()],
+      [new StubBrainAdapter()],
     );
     await daemon.pair('code');
     await daemon.start();

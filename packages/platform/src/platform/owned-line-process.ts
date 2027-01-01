@@ -167,7 +167,7 @@ export function startOwnedChild(
 }
 
 interface SpawnDependencies extends OwnedSpawnDependencies {
-  /** Names the runtime in disposal and adoption failures. */
+  /** Names the brain in disposal and adoption failures. */
   label?: string;
   /** Sanitize captured stderr before applying the diagnostic byte limit. */
   stderrRedactor?: OwnedLineStderrRedactor;
@@ -321,5 +321,5 @@ export function createOwnedLineProcessSpawn(deps: SpawnDependencies = {}) {
   };
 }
 
-/** Callers supply RuntimeAdapter.runtimeEnvironment output; this function never merges ambient env. */
+/** Callers supply BrainAdapter.brainEnvironment output; this function never merges ambient env. */
 export const spawnOwnedLineProcess = createOwnedLineProcessSpawn();

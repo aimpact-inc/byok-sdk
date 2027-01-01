@@ -15,8 +15,8 @@ import { controlEndpointPath, controlSocketPath, controlTokenPath } from '../dae
 import { RetentionSweeper } from '../daemon/retention/sweeper';
 import { OperationalHealthTracker } from '../daemon/operational-health';
 import { connectControlClient, isControlDaemonGone } from '../daemon/control-client';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
 import { resolveStorageConfig } from '../daemon/retention/config';
 import { ConfiguredPathLinkError } from '@byok-sdk/platform';
 import { foldNameAliases } from '@byok-sdk/platform/internal';
@@ -24,7 +24,7 @@ import { resolveDaemonConfig } from '../daemon/create-daemon/config';
 import { DeviceStore } from '../daemon/store';
 import { stableAgentHomeOwnerId } from '../agent-home';
 import { defaultScratchRoot, privateDirectory } from '@byok-sdk/platform/internal';
-import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
+import type { BrainAdapterPrepareInput, BrainAdapterPrepareResult } from '@byok-sdk/brain';
 import { TestServer } from './fixtures/test-server';
 import { nextEvent, until } from './fixtures/until';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -102,7 +102,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
 
   async function pairedAndStarted(
     productId: string,
-    adapter: StubRuntimeAdapter,
+    adapter: StubBrainAdapter,
   ): Promise<{ daemon: Daemon; config: DaemonConfig; storeDir: string }> {
     const storeDir = await tmpDir(`byok-stop-parity-${productId}-store-`);
     const config: DaemonConfig = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId, serverUrl: server.url, storeDir };
@@ -113,7 +113,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
   }
 
   it('with an active task: daemon.stop() interrupts it, sends retryable task.fail over the still-open connection, stops accepting further offers, and tears down the control socket', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-stop-parity-active', adapter);
     daemon = built.daemon;
 
@@ -144,7 +144,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
   }, 10000);
 
   it('with no active task: daemon.stop() is unaffected — no spurious task.fail, control socket still torn down', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-stop-parity-idle', adapter);
     daemon = built.daemon;
 
@@ -154,9 +154,9 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
     expect(await fileGone(controlTokenPath(built.storeDir))).toBe(true);
   });
 
-  it('retains daemon ownership when runtime disposal rejects, then a clean retry releases it without a second terminal', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
-    const built = await pairedAndStarted('acme-stop-runtime-disposal-barrier', adapter);
+  it('retains daemon ownership when brain disposal rejects, then a clean retry releases it without a second terminal', async () => {
+    const adapter = new StubBrainAdapter('pi');
+    const built = await pairedAndStarted('acme-stop-brain-disposal-barrier', adapter);
     daemon = built.daemon;
     server.send(createEnvelope(
       'task.offer',
@@ -170,12 +170,12 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
     session.close = async () => {
       attempts += 1;
       if (attempts === 1) {
-        throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'fixture process tree remains live' });
+        throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'fixture process tree remains live' });
       }
       await close();
     };
 
-    await expect(daemon.stop()).rejects.toBeInstanceOf(RuntimeDisposalFailure);
+    await expect(daemon.stop()).rejects.toBeInstanceOf(BrainDisposalFailure);
     await expect(acquireDaemonOwner(built.storeDir, 'doctor')).rejects.toBeInstanceOf(DaemonOwnerActiveError);
     expect(await isControlDaemonGone(built.storeDir, built.config.productId)).toBe(false);
     expect(server.received.filter((event) => event.type === 'task.fail' && event.task_id === 't-disposal-barrier')).toHaveLength(1);
@@ -188,7 +188,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
   }, 10000);
 
   it('idempotency: a control-socket shutdown followed by daemon.stop() does not double-fail the task or throw', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-stop-parity-idempotent', adapter);
     daemon = built.daemon;
 
@@ -222,7 +222,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
   }, 10000);
 
   it('idempotency: calling daemon.stop() twice directly (no control socket involved) does not double-fail or throw', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-stop-parity-double-stop', adapter);
     daemon = built.daemon;
 
@@ -248,7 +248,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
       agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,
       storeDir,
     };
-    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } }, ...(config) }, [new StubRuntimeAdapter('pi')]);
+    daemon = createTestDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } }, ...(config) }, [new StubBrainAdapter('pi')]);
     await daemon.pair('pairing-code');
     await daemon.start();
 
@@ -270,7 +270,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
   });
 
   it('single-flights concurrent stops and retains ownership until a timed-out late task writer settles', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const storeDir = await tmpDir('byok-stop-concurrent-store-');
     daemon = createTestDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot(), budget: { maxStoreBytes: 1024 * 1024 * 1024, minFreeBytes: 16 * 1024 * 1024 } },
@@ -346,7 +346,7 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
    */
   it('never publishes "control daemon gone" while the store-mutation lease is still held', async ({ signal }) => {
     const WINDOW_AMPLIFIER_MS = 250;
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-stop-lease-order', adapter);
     daemon = built.daemon;
 
@@ -411,15 +411,15 @@ describe('daemon.stop() shutdown parity with the control-socket shutdown path (M
 });
 
 /** A stub whose prepared operation takes an execution scratch, so a run leaves `<scratch root>/exec`. */
-class LaunchingAdapter extends StubRuntimeAdapter {
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+class LaunchingAdapter extends StubBrainAdapter {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const base = await super.prepare(input);
     if (base.kind !== 'prepared') return base;
     return {
       ...base,
       operation: {
         ...base.operation,
-        resolveRuntimeLaunch: async ({ cwd, scratch }) => ({
+        resolveBrainLaunch: async ({ cwd, scratch }) => ({
           scratch, kind: 'pi-rpc', command: 'unused', fixedArgs: [], cwd, env: {}, sessionCwd: cwd,
           credentialSource: 'pi-auth-store', release: async () => {},
         }),

@@ -20,7 +20,7 @@ function model(id: string, label: string, overrides: Partial<ProviderModelView> 
   return {
     id,
     label,
-    runtime: id.split(":")[0]!,
+    brain: id.split(":")[0]!,
     executor: true,
     effort: false,
     keyProfile: false,

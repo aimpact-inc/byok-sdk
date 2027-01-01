@@ -1,10 +1,10 @@
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
-import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
+import type { BrainCapabilities } from '@byok-sdk/brain';
+import type { BrainIsolationAbsentSources } from '@byok-sdk/brain/internal';
 
 /**
  * What the dsh adapter can do: the one authority for its descriptor, the wire
  * capability matrix and the generated docs/adapter-capabilities.md table
- * (#1103). The runtime contract suite refuses to skip a case for a capability
+ * (#1103). The brain contract suite refuses to skip a case for a capability
  * declared here.
  *
  * The adapter reads each assistant message once it is committed, so there is no
@@ -14,7 +14,7 @@ import type { RuntimeIsolationAbsentSources } from '@byok-sdk/runtime/internal';
  * own persona (its home's `AGENTS.md`) is task input, not a user source. The acp
  * profile always persists sessions, which resume needs.
  */
-export const DSH_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
+export const DSH_BRAIN_CAPABILITIES: BrainCapabilities = Object.freeze({
   steer: true,
   resume: true,
   approvalInteractive: false,
@@ -29,6 +29,6 @@ export const DSH_RUNTIME_CAPABILITIES: RuntimeCapabilities = Object.freeze({
 });
 
 /** Isolation sources the qualified dsh has none of, with evidence; the contract plan marks each `absent`. */
-export const DSH_ABSENT_ISOLATION_SOURCES: RuntimeIsolationAbsentSources = Object.freeze({
+export const DSH_ABSENT_ISOLATION_SOURCES: BrainIsolationAbsentSources = Object.freeze({
   userMemory: '@deepseek-ai/dsh@0.2.2-rc.1 package.json and its @deepseek-ai/* packages: no memory package; docs/user/guide/mcp-memory.md covers a third-party MCP server the user configures, which userMcpServers isolates',
 });

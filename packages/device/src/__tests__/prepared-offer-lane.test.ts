@@ -22,7 +22,7 @@ import { AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
-import { testRuntimeEnv } from './fixtures/runtime-env';
+import { testBrainEnv } from './fixtures/runtime-env';
 import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
 import * as taskRunnerMcpContexts from '../daemon/task-runner/mcp-contexts';
@@ -34,19 +34,19 @@ import {
   type CounterReservationInput,
   type InputPreparationArtifact,
 } from '../daemon/input-preparation-store';
-import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime/internal';
+import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/brain/internal';
 import { createPreparedToolSurfaceAssembler, fingerprintPreparedToolSurface } from '../daemon/prepared-tool-surface';
 import { admitPreparedOffer } from '../daemon/prepared-offer-admission';
-import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { preparedMemoryProjection } from '@byok-sdk/runtime/internal';
+import { type PreparedAgentMemoryState } from '@byok-sdk/brain';
+import { preparedMemoryProjection } from '@byok-sdk/brain/internal';
 import * as preparedAgentMemory from '../daemon/observe-prepared-memory';
 import * as agentMemory from '../daemon/agent-memory';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
 import {
   type InputPreparationModelV1,
-  type InputPreparationRuntimeIdentityV1,
+  type InputPreparationBrainIdentityV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_VERSION,
@@ -54,16 +54,16 @@ import {
   type InputPreparationArtifactSummaryV1,
   type InputPreparationBindingV1,
   type InputPreparationCounterEvidenceV1,
-  inputPreparationRuntimeIdentityString,
+  inputPreparationBrainIdentityString,
   preparedToolBindingDigest,
-} from '@byok-sdk/runtime/internal';
-import type { McpToolsetConfig, RuntimeCapabilities } from '@byok-sdk/runtime';
-import { RuntimeDisposalFailure } from '@byok-sdk/platform';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import type { McpToolsetConfig, BrainCapabilities } from '@byok-sdk/brain';
+import { BrainDisposalFailure } from '@byok-sdk/platform';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/brain/internal';
 import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '../agent-memory/mcp-server';
-import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
+import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/brain/internal';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
@@ -94,7 +94,7 @@ import { reservedMcpContext, reservedMcpToken } from '../../../platform/src/__te
  * - An ordinary `task.offer` (no `preparation`) is untouched.
  */
 
-const MCP_CAPABLE: RuntimeCapabilities = {
+const MCP_CAPABLE: BrainCapabilities = {
   preparedLane: true,
   steer: false,
   resume: true,
@@ -133,7 +133,7 @@ const MEMORY: PreparedAgentMemoryState = {
 };
 
 /** Synthetic fixture identity: never resolved from the installed fork. */
-const RUNTIME: InputPreparationRuntimeIdentityV1 = {
+const BRAIN: InputPreparationBrainIdentityV1 = {
   packageName: '@byok-sdk/pi-coding-agent',
   packageVersion: '0.85.1002',
   tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),
@@ -151,7 +151,7 @@ const RESIDUAL = [{ key: 'max_tokens', valueClass: 'bounded_integer' }] as const
 /** The Host ruling that makes this lane's one residual key applicable. */
 const ACCOUNTING_POLICY_REF: InputPreparationAccountingPolicyRefV1 = {
   revision: 'accounting-r1',
-  ruledRuntime: inputPreparationRuntimeIdentityString(RUNTIME),
+  ruledBrain: inputPreparationBrainIdentityString(BRAIN),
   ruledTarget: { endpoint: 'https://api.z.ai/api/coding/paas/v4', modelId: 'glm-4.6' },
   ruledResidualKeys: ['max_tokens'],
 };
@@ -248,7 +248,7 @@ function binding(overrides: Partial<InputPreparationBindingV1> = {}): InputPrepa
     source: { revision: 'source-r1', digest: 'source-digest-1' },
     target: { endpoint: MODEL.baseUrl, modelId: MODEL.id },
     policyRevision: POLICY_REVISION,
-    runtime: RUNTIME,
+    brain: BRAIN,
     requestDigest: REQUEST_DIGEST,
     accountingPolicyRef: ACCOUNTING_POLICY_REF,
     ...overrides,
@@ -308,7 +308,7 @@ async function lane(options: {
     agentMemory: 'none',
     memory: null,
     observation,
-    runtimeIdentity: inputPreparationRuntimeIdentityString(RUNTIME),
+    brainIdentity: inputPreparationBrainIdentityString(BRAIN),
     toolsetDefinitionRevisions: { [TOOLSET_ID]: revision },
   });
   if (!fingerprinted.ok) throw new Error(`fixture surface refused: ${fingerprinted.detail}: ${fingerprinted.message}`);
@@ -378,7 +378,7 @@ async function lane(options: {
   };
 }
 
-async function makeRunner(built: Lane, adapter: StubRuntimeAdapter, sent: Envelope[], extra: Partial<TaskRunnerDeps> = {}): Promise<TaskRunner> {
+async function makeRunner(built: Lane, adapter: StubBrainAdapter, sent: Envelope[], extra: Partial<TaskRunnerDeps> = {}): Promise<TaskRunner> {
   const storeDir = await tempDir('byok-prepared-runner-store-');
   return new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [adapter],
@@ -399,7 +399,7 @@ async function makeRunner(built: Lane, adapter: StubRuntimeAdapter, sent: Envelo
       store: built.store,
       authorizeAgentMemory: async () => {},
       open: () => built.store.open(),
-      runtime: RUNTIME,
+      brain: BRAIN,
       policyRevision: POLICY_REVISION,
     },
     ...extra,
@@ -464,10 +464,10 @@ async function memoryOnlyRecord(mode: 'read' | 'read-write' = 'read'): Promise<{
     retryHorizonMs: 60 * 60 * 1000,
   });
   await store.open();
-  const memoryProjection = preparedMemoryProjection(mode, MEMORY, inputPreparationRuntimeIdentityString(RUNTIME));
+  const memoryProjection = preparedMemoryProjection(mode, MEMORY, inputPreparationBrainIdentityString(BRAIN));
   const fingerprinted = await fingerprintPreparedToolSurface({
     agentMemory: mode, memory: MEMORY, observation: {},
-    runtimeIdentity: inputPreparationRuntimeIdentityString(RUNTIME),
+    brainIdentity: inputPreparationBrainIdentityString(BRAIN),
     toolsetDefinitionRevisions: {},
   });
   if (!fingerprinted.ok) throw new Error(fingerprinted.message);
@@ -510,7 +510,7 @@ async function toollessRecord(options: {
   await store.open();
   const fingerprinted = await fingerprintPreparedToolSurface({
     agentMemory: 'none', memory: null, observation: {}, terminalProjection: SUMMARY_SELECTION,
-    runtimeIdentity: inputPreparationRuntimeIdentityString(RUNTIME),
+    brainIdentity: inputPreparationBrainIdentityString(BRAIN),
     toolsetDefinitionRevisions: {},
   });
   if (!fingerprinted.ok) throw new Error(fingerprinted.message);
@@ -540,12 +540,12 @@ async function toollessRecord(options: {
 describe('a prepared offer is admitted only by item-by-item equality with its record', () => {
   it('declines an unsupported prepared lane before pin, prepare or claim', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, { ...MCP_CAPABLE, preparedLane: false });
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, { ...MCP_CAPABLE, preparedLane: false });
     const prepare = vi.spyOn(adapter, 'prepare');
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     await runner.handleEnvelope(preparedOffer('unsupported-prepared', reference(built)));
-    expect(declineReason(sent)).toBe('runtime "pi" cannot run a prepared input');
+    expect(declineReason(sent)).toBe('brain "pi" cannot run a prepared input');
     expect(sent.find((e) => e.type === 'task.decline')?.payload).toMatchObject({ retryable: false });
     expect(sent.some((e) => e.type === 'task.claim')).toBe(false);
     expect(built.store.get(built.recordId)?.pin).toBeUndefined();
@@ -554,7 +554,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
   });
   it('binds only the toolsets the record names, so an unrelated registry toolset does not perturb the digests', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent, {
       getMcpToolsetSnapshot: () => ({
@@ -574,7 +574,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
   it('runs a single-tool result-document offer with no requiredToolsets and no message egress to a document terminal', async () => {
     const record = await toollessRecord();
     const support = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const selector = SUMMARY_SELECTION;
     const document = { schemaVersion: 'test.internal-summary.v1', text: 'Frozen input summary.' };
@@ -591,7 +591,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
         store: record.store,
         authorizeAgentMemory: async () => {},
         open: () => record.store.open(),
-        runtime: RUNTIME,
+        brain: BRAIN,
         policyRevision: POLICY_REVISION,
 
       },
@@ -637,7 +637,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('pins the record strictly before the claim, then starts the prepared variant', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     // Observed on the SAME spy the claim goes out on, so the assertion is an
     // order between two real events rather than two independent facts.
@@ -676,7 +676,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
     expect(launched.expected.model).toEqual(MODEL);
     expect(launched.expected.binding).toEqual({
       inputIdentity: 'source-r1:source-digest-1',
-      runtimeIdentity: inputPreparationRuntimeIdentityString(RUNTIME),
+      brainIdentity: inputPreparationBrainIdentityString(BRAIN),
       policyIdentity: POLICY_REVISION,
       profileRevision: AGENT_REF.profileRevision,
     });
@@ -692,10 +692,10 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
       retryHorizonMs: 60 * 60 * 1000,
     });
     await store.open();
-    const memoryProjection = preparedMemoryProjection('read', MEMORY, inputPreparationRuntimeIdentityString(RUNTIME));
+    const memoryProjection = preparedMemoryProjection('read', MEMORY, inputPreparationBrainIdentityString(BRAIN));
     const fingerprinted = await fingerprintPreparedToolSurface({
       agentMemory: 'read', memory: MEMORY, observation: {},
-      runtimeIdentity: inputPreparationRuntimeIdentityString(RUNTIME),
+      brainIdentity: inputPreparationBrainIdentityString(BRAIN),
       toolsetDefinitionRevisions: {},
     });
     if (!fingerprinted.ok) throw new Error(fingerprinted.message);
@@ -732,7 +732,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
       record, artifactPath: store.artifactPathOf(record), offered: {
         reference: record.recordId, requestDigest: REQUEST_DIGEST, artifactDigest: ENVELOPE_DIGEST,
       },
-      agentRef: AGENT_REF, deviceId: DEVICE_ID, policyRevision: POLICY_REVISION, runtime: RUNTIME,
+      agentRef: AGENT_REF, deviceId: DEVICE_ID, policyRevision: POLICY_REVISION, brain: BRAIN,
       offeredAgentMemory: 'read', memory: MEMORY,
       observation: {}, servers: [], toolsetDefinitionRevisions: {}, nowMs: Date.now(),
     });
@@ -744,7 +744,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
   it('pins and claims a memory-only record before minting its task context, and an occupied pin mints none', async () => {
     const memoryRecord = await memoryOnlyRecord();
     const support = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const observedEnvs: Readonly<Record<string, string>>[] = [];
     const observe = vi.spyOn(preparedAgentMemory, 'observePreparedMemory')
@@ -757,7 +757,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
       store: memoryRecord.store,
       authorizeAgentMemory: async () => {},
       open: () => memoryRecord.store.open(),
-      runtime: RUNTIME,
+      brain: BRAIN,
       policyRevision: POLICY_REVISION,
     };
     try {
@@ -792,7 +792,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
       expect(reservedMcpToken(reserved)).toMatch(/^[0-9a-f-]+\.[0-9a-f-]+$/u);
       expect(start.mcpToolsetTools).toBeUndefined();
 
-      const loserAdapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+      const loserAdapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
       const loserSent: Envelope[] = [];
       const loser = await makeRunner(support, loserAdapter, loserSent, {
         ...MEMORY_BINS,
@@ -810,7 +810,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('declines a prepared memory-reader selecting read-write even when its record matches', async () => {
     const record = await memoryOnlyRecord('read-write');
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const observe = vi.spyOn(preparedAgentMemory, 'observePreparedMemory').mockResolvedValue(MEMORY);
     try {
@@ -818,7 +818,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
         ...MEMORY_BINS,
         inputPreparationLane: {
           store: record.store, authorizeAgentMemory: async () => {}, open: () => record.store.open(),
-          runtime: RUNTIME, policyRevision: POLICY_REVISION,
+          brain: BRAIN, policyRevision: POLICY_REVISION,
         },
       });
       await runner.handleEnvelope(preparedOffer('task-prepared-reader-write', {
@@ -838,7 +838,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('declines a memory selection that differs from the sealed binding before pin or helper launch', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
 
@@ -880,14 +880,14 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
       openCalls += 1;
       await restarted.open();
     })());
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent, {
       inputPreparationLane: {
         store: restarted,
         authorizeAgentMemory: async () => {},
         open: ensureOpen,
-        runtime: RUNTIME,
+        brain: BRAIN,
         policyRevision: POLICY_REVISION,
       },
     });
@@ -910,7 +910,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('releases the pin when the Execution reaches a terminal', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
 
@@ -926,7 +926,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('reports the prepared observation: initial = the first provider call, max = the largest', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     await runner.handleEnvelope(preparedOffer('task-prepared-observed', reference(built)));
@@ -954,7 +954,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('fails closed with context_overflow when a call reaches the prepared model\'s context window', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     await runner.handleEnvelope(preparedOffer('task-prepared-overflow', reference(built)));
@@ -981,7 +981,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('keeps a call just below the context window a success', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     await runner.handleEnvelope(preparedOffer('task-prepared-below', reference(built)));
@@ -995,7 +995,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('fails closed with usage_unavailable when a prepared Execution settles with no usage observed', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     await runner.handleEnvelope(preparedOffer('task-prepared-no-usage', reference(built)));
@@ -1015,7 +1015,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('fails closed with usage_unavailable when the FIRST call\'s usage is unreadable, never promoting the next call to initial', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     await runner.handleEnvelope(preparedOffer('task-prepared-unreadable', reference(built)));
@@ -1037,12 +1037,12 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('fails closed with usage_unavailable when a provider call reports no prompt count', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     await runner.handleEnvelope(preparedOffer('task-prepared-zero-usage', reference(built)));
 
-    // The Pi runtime leaves a call's usage at zeros when the provider streams
+    // The Pi brain leaves a call's usage at zeros when the provider streams
     // none; zero prompt tokens for a non-empty D is not an observation.
     adapter.sessions[0]!.emit({ type: 'usage', inputTokens: 0, outputTokens: 0 });
 
@@ -1055,8 +1055,8 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('admits exactly one of two runners racing one reference; the loser claims nothing and dispatches nothing', async () => {
     const built = await lane();
-    const left = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
-    const right = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const left = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const right = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const leftSent: Envelope[] = [];
     const rightSent: Envelope[] = [];
     // Two independent runners over ONE durable store — the shape two daemon
@@ -1087,7 +1087,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
 
   it('reads back the same pin for a redelivered offer rather than taking a second one', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
 
@@ -1116,7 +1116,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
     { first: 'is cancelled with a reason', sent: ['task.decline'], starts: 0 },
   ] as const)('answers a redelivered offer that arrives during open() with nothing when the first $first', async (testCase) => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const opens: Array<{ readonly release: () => void; readonly fail: () => void }> = [];
     const runner = await makeRunner(built, adapter, sent, {
@@ -1129,7 +1129,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
             fail: () => reject(new Error('gc failed')),
           });
         }),
-        runtime: RUNTIME,
+        brain: BRAIN,
         policyRevision: POLICY_REVISION,
       },
     });
@@ -1184,7 +1184,7 @@ describe('a retained startup owner keeps its preparation pin until disposal and 
   /** Cancel while start() still runs, so the offer ends with a retained startup owner. */
   async function cancelDuringStart(extra: Partial<TaskRunnerDeps> = {}) {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const releaseStart = adapter.blockStart();
     const runner = await makeRunner(built, adapter, sent, extra);
@@ -1210,11 +1210,11 @@ describe('a retained startup owner keeps its preparation pin until disposal and 
     const close = session.close.bind(session);
     let closeConfirmed = false;
     session.close = async () => {
-      if (!closeConfirmed) throw new RuntimeDisposalFailure({ stage: 'quiescence', reason: 'fixture tree remains live' });
+      if (!closeConfirmed) throw new BrainDisposalFailure({ stage: 'quiescence', reason: 'fixture tree remains live' });
       await close();
     };
 
-    await expect(runner.shutdownActiveTasks('close fails')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(runner.shutdownActiveTasks('close fails')).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(0);
     await expectRetained(built, taskId);
 
@@ -1233,7 +1233,7 @@ describe('a retained startup owner keeps its preparation pin until disposal and 
 
     releaseStart();
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1));
-    await expect(runner.shutdownActiveTasks('commit fails')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    await expect(runner.shutdownActiveTasks('commit fails')).rejects.toMatchObject({ name: 'BrainDisposalFailure' });
     expect(adapter.sessions[0]!.closeCalled).toBe(true);
     expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(1);
     await expectRetained(built, taskId);
@@ -1249,7 +1249,7 @@ describe('daemon shutdown waits for a prepared offer that is still inside start(
   /** Hold a prepared offer inside start(), past the stopping check, shut down, then let start() return. */
   async function shutDownDuringStart(stopOffersFirst: boolean) {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const releaseStart = adapter.blockStart();
     const runner = await makeRunner(built, adapter, sent);
@@ -1298,12 +1298,12 @@ describe('daemon shutdown waits for a prepared offer that is still inside start(
 describe('every compared item declines by its own name, with no claim and no pin', () => {
   it('declines a service tier on a frozen prepared request before adapter preparation', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const prepare = vi.spyOn(adapter, 'prepare');
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent, { adapters: [{
       descriptor: { ...adapter.descriptor, supportsServiceTier: true },
-      detect: () => adapter.detect(), runtimeEnvironment: () => adapter.runtimeEnvironment(), prepare,
+      detect: () => adapter.detect(), brainEnvironment: () => adapter.brainEnvironment(), prepare,
     }] });
     await runner.handleEnvelope(preparedOffer('prepared-tier', reference(built), 1, {
       target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' }, serviceTier: 'fast' },
@@ -1365,12 +1365,12 @@ describe('every compared item declines by its own name, with no claim and no pin
       },
     },
     {
-      name: 'a record whose accounting ruling was made for another runtime',
+      name: 'a record whose accounting ruling was made for another brain',
       code: 'preparation_not_ready',
       build: async () => {
         const built = await lane({
           bindingOverrides: {
-            accountingPolicyRef: { ...ACCOUNTING_POLICY_REF, ruledRuntime: 'another-runtime@1+abc.1' },
+            accountingPolicyRef: { ...ACCOUNTING_POLICY_REF, ruledBrain: 'another-brain@1+abc.1' },
           },
         });
         return { built, offered: reference(built) };
@@ -1426,18 +1426,18 @@ describe('every compared item declines by its own name, with no claim and no pin
     },
     {
       name: 'an artifact compiled against a native closure this device no longer has',
-      code: 'preparation_runtime_identity_mismatch',
+      code: 'preparation_brain_identity_mismatch',
       build: async () => {
-        const runtime = { ...RUNTIME, provenanceDigest: 'a'.repeat(64), closureDigest: 'b'.repeat(64), packageVersion: '0.85.1001' };
-        // The accounting ruling moves WITH the runtime it was ruled for, so the
+        const brain = { ...BRAIN, provenanceDigest: 'a'.repeat(64), closureDigest: 'b'.repeat(64), packageVersion: '0.85.1001' };
+        // The accounting ruling moves WITH the brain it was ruled for, so the
         // record stays ready and the only difference left is the one this case
         // is about: the closure the device has now.
         const built = await lane({
           bindingOverrides: {
-            runtime,
+            brain,
             accountingPolicyRef: {
               ...ACCOUNTING_POLICY_REF,
-              ruledRuntime: inputPreparationRuntimeIdentityString(runtime),
+              ruledBrain: inputPreparationBrainIdentityString(brain),
             },
           },
         });
@@ -1486,7 +1486,7 @@ describe('every compared item declines by its own name, with no claim and no pin
 
   it.each(cases)('declines $name as $code', async ({ code, build }) => {
     const { built, offered, runnerOverrides } = await build();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent, runnerOverrides ?? {});
 
@@ -1502,11 +1502,11 @@ describe('every compared item declines by its own name, with no claim and no pin
     expect(built.store.get(built.recordId)?.pin).toBeUndefined();
   });
 
-  it('admits a counted preparation when its toolset reloads during runtime detection', async () => {
+  it('admits a counted preparation when its toolset reloads during brain detection', async () => {
     const built = await lane({ registryRevision: true, taskContext: true });
     const registry = new McpToolsetRegistry(Object.fromEntries(built.toolsets));
     const admittedSnapshot = registry.snapshot();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     vi.spyOn(adapter, 'detect').mockImplementationOnce(async () => {
       registry.reload({ [TOOLSET_ID]: { mcpServers: { [SERVER_NAME]: { command: built.serverCommand, args: ['--reloaded'] } } } }, admittedSnapshot.revision);
       return { kind: 'available' };
@@ -1534,7 +1534,7 @@ describe('every compared item declines by its own name, with no claim and no pin
 
   it('declines a prepared offer on a daemon with no input-preparation lane at all', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent, { inputPreparationLane: undefined });
 
@@ -1547,7 +1547,7 @@ describe('every compared item declines by its own name, with no claim and no pin
 
   it('declines a prepared offer when the preparation store cannot be opened at all', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     // The lane is configured, the record is on disk and counted, and the
     // reference names it. The ONLY thing that fails is the open the lane awaits
@@ -1560,7 +1560,7 @@ describe('every compared item declines by its own name, with no claim and no pin
         store: built.store,
         authorizeAgentMemory: async () => {},
         open: () => Promise.reject(new Error('disk gone')),
-        runtime: RUNTIME,
+        brain: BRAIN,
         policyRevision: POLICY_REVISION,
       },
     });
@@ -1583,7 +1583,7 @@ describe('every compared item declines by its own name, with no claim and no pin
   // filesystem error that names its absolute path; the reason must not carry it.
   it('declines an unopenable store with the filesystem error but no local path', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const brokenStoreDir = await tempDir('byok prepared broken store-');
     // A file where the record directory goes, so the real open fails.
@@ -1598,7 +1598,7 @@ describe('every compared item declines by its own name, with no claim and no pin
         store: brokenStore,
         authorizeAgentMemory: async () => {},
         open: () => brokenStore.open(),
-        runtime: RUNTIME,
+        brain: BRAIN,
         policyRevision: POLICY_REVISION,
       },
     });
@@ -1615,7 +1615,7 @@ describe('every compared item declines by its own name, with no claim and no pin
 
   it('declines a pin the store cannot write with the store\'s own message, never the filesystem path', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     // A directory where the record log goes, so the real pin append fails.
     // The store wraps that filesystem error in a fixed message, so this
@@ -1641,7 +1641,7 @@ describe('every compared item declines by its own name, with no claim and no pin
 describe('prepared Agent memory admission declines with its exact typed reason', () => {
   const MEMORY_HELPER = MEMORY_BINS;
 
-  function nothingCommitted(sent: readonly Envelope[], adapter: StubRuntimeAdapter, runner: TaskRunner): void {
+  function nothingCommitted(sent: readonly Envelope[], adapter: StubBrainAdapter, runner: TaskRunner): void {
     expect(sent.filter((envelope) => envelope.type === 'task.claim')).toHaveLength(0);
     expect(adapter.preparedStartCalls).toHaveLength(0);
     expect(contextFor(runner).memoryContextByToken.size).toBe(0);
@@ -1650,7 +1650,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
   async function memoryOnlyRunner(extra: Partial<TaskRunnerDeps> = {}) {
     const memoryRecord = await memoryOnlyRecord();
     const support = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(support, adapter, sent, {
       ...MEMORY_HELPER,
@@ -1658,7 +1658,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
         store: memoryRecord.store,
         authorizeAgentMemory: async () => {},
         open: () => memoryRecord.store.open(),
-        runtime: RUNTIME,
+        brain: BRAIN,
         policyRevision: POLICY_REVISION,
       },
       ...extra,
@@ -1682,7 +1682,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
         async resolveSource({ source }) { return { authorized: true, source }; },
         async resolveScope(claim) { return { authorized: true, grant: { ...claim, scopeId: SCOPE_ID, agentMemory: ceiling } }; },
       },
-      compiler: { runtime: RUNTIME, compile: async () => { throw new Error('not used'); } } as never,
+      compiler: { brain: BRAIN, compile: async () => { throw new Error('not used'); } } as never,
       toolSurface: {
         resolveBinding: async () => { throw new Error('not used'); },
         assemble: async () => { throw new Error('not used'); },
@@ -1697,7 +1697,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
           store: fixture.memoryRecord.store,
           authorizeAgentMemory: (binding) => service.authorizeAgentMemory(binding),
           open: () => fixture.memoryRecord.store.open(),
-          runtime: RUNTIME,
+          brain: BRAIN,
           policyRevision: POLICY_REVISION,
         },
       });
@@ -1768,7 +1768,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
     const observe = vi.spyOn(preparedAgentMemory, 'observePreparedMemory').mockResolvedValue(MEMORY);
     try {
       const fixture = await memoryOnlyRunner();
-      fixture.adapter.startError = new Error('prepared runtime refused to start');
+      fixture.adapter.startError = new Error('prepared brain refused to start');
       const tokens = contextFor(fixture.runner).memoryContextByToken;
       const registered = vi.spyOn(tokens, 'set');
       await fixture.runner.handleEnvelope(fixture.offer('task-memory-launch-fails'));
@@ -1825,7 +1825,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
 describe('ordinary offers are untouched by the prepared lane', () => {
   it('runs a task.offer without a preparation on the instruction lane while a preparation record sits in the store', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
 
@@ -1844,7 +1844,7 @@ describe('ordinary offers are untouched by the prepared lane', () => {
     expect(sent.filter((envelope) => envelope.type === 'task.decline')).toHaveLength(0);
     expect(adapter.startCalls).toHaveLength(1);
     // The Agent lane prepends its memory guidance; the offered instruction is
-    // still the one that reached the runtime.
+    // still the one that reached the brain.
     expect(adapter.startCalls[0]?.task.instruction).toContain('an ordinary instruction');
     expect(adapter.preparedStartCalls).toHaveLength(0);
     // Nothing on the ordinary lane touches a preparation record.
@@ -1857,7 +1857,7 @@ describe('ordinary offers are untouched by the prepared lane', () => {
 describe('prepared continuation terminal authority', () => {
   it('daemon projection emits exactly one task.fail for a typed Pi refusal, without completing or retrying', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent);
     const taskId = 'prepared-continuation-refused';
@@ -1867,7 +1867,7 @@ describe('prepared continuation terminal authority', () => {
     try {
       mapPiMessageToAgentEvent({ type: 'prepared_run_refused', code: 'prepared_context_drift', sequence: 2 });
     } catch (error) { failure = error; }
-    expect(failure).toMatchObject({ name: 'RuntimeExecutionFailure', message: 'prepared_context_drift' });
+    expect(failure).toMatchObject({ name: 'BrainExecutionFailure', message: 'prepared_context_drift' });
     adapter.sessions[0]!.fail(failure as Error);
     await vi.waitFor(() => expect(sent.find(event => event.type === 'task.fail')?.payload)
       .toMatchObject({ reason: 'prepared_context_drift', retryable: false }));
@@ -1882,7 +1882,7 @@ describe('prepared daemon-authored message egress', () => {
 
   it.each([false, true])('uses no reserved helper (bins configured: %s), publishes the final text and waits for exact acceptance', async configured => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const preflight = vi.fn(async () => { throw new Error('prepared must not run helper preflight'); });
     const runner = await makeRunner(built, adapter, sent, {
@@ -1932,7 +1932,7 @@ describe('prepared daemon-authored message egress', () => {
 
   it.each(['missing', 'unreadable', 'overflow'] as const)('publishes no body when prepared usage is %s', async usage => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
     const runner = await makeRunner(built, adapter, sent, { tenantId: 'tenant-prepared' });
     await runner.handleEnvelope(preparedOffer('prepared-no-message', reference(built), 1, { messageEgress }));
@@ -1950,7 +1950,7 @@ describe('prepared daemon-authored message egress', () => {
 });
 
 describe('a tool-less prepared record (requiredToolsets [], agentMemory none, the offer omits requiredToolsets)', () => {
-  const ALL_MODES: RuntimeCapabilities = { ...MCP_CAPABLE };
+  const ALL_MODES: BrainCapabilities = { ...MCP_CAPABLE };
   const selector = SUMMARY_SELECTION;
   const document = { schemaVersion: 'test.internal-summary.v1', text: 'Frozen input summary.' };
 
@@ -1959,7 +1959,7 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
       store: record.store,
       authorizeAgentMemory: async () => {},
       open: () => record.store.open(),
-      runtime: RUNTIME,
+      brain: BRAIN,
       policyRevision: POLICY_REVISION,
     };
   }
@@ -1971,7 +1971,7 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
 
   function expectNothingCommitted(
     sent: readonly Envelope[],
-    adapter: StubRuntimeAdapter,
+    adapter: StubBrainAdapter,
     record: { readonly store: InputPreparationStore; readonly recordId: string },
   ): void {
     const declined = sent.find((envelope) => envelope.type === 'task.decline');
@@ -1986,13 +1986,13 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
     record: { readonly store: InputPreparationStore; readonly recordId: string },
     offer: (recordId: string) => Envelope,
     options: {
-      readonly adapter?: StubRuntimeAdapter;
+      readonly adapter?: StubBrainAdapter;
       readonly extra?: Partial<TaskRunnerDeps>;
       readonly support?: Lane;
     } = {},
   ) {
     const support = options.support ?? await lane();
-    const adapter = options.adapter ?? new StubRuntimeAdapter('pi', { kind: 'available' }, ALL_MODES);
+    const adapter = options.adapter ?? new StubBrainAdapter('pi', { kind: 'available' }, ALL_MODES);
     const sent: Envelope[] = [];
     const pin = vi.spyOn(record.store, 'pin');
     const runner = await makeRunner(support, adapter, sent, {
@@ -2008,10 +2008,10 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
       toolsetRegistry: new McpToolsetRegistry({
         unrelated: { mcpServers: { otherserver: { command: process.execPath, args: ['--version'] } } },
       }),
-      runtimeEnv: async () => ({ PATH: process.env.PATH ?? '' }),
+      brainEnv: async () => ({ PATH: process.env.PATH ?? '' }),
     }).assemble({
       agentMemory: 'none', requiredToolsets: [], terminalProjection: SUMMARY_SELECTION,
-      runtimeIdentity: inputPreparationRuntimeIdentityString(RUNTIME),
+      brainIdentity: inputPreparationBrainIdentityString(BRAIN),
     });
     if (!counted.ok) throw new Error(`${counted.code}: ${counted.detail}`);
     const record = await toollessRecord({ counted: counted.surface });
@@ -2020,7 +2020,7 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
     const admitted = await admitPreparedOffer({
       record: stored, artifactPath: record.store.artifactPathOf(stored),
       offered: { reference: record.recordId, requestDigest: REQUEST_DIGEST, artifactDigest: ENVELOPE_DIGEST },
-      agentRef: AGENT_REF, deviceId: DEVICE_ID, policyRevision: POLICY_REVISION, runtime: RUNTIME,
+      agentRef: AGENT_REF, deviceId: DEVICE_ID, policyRevision: POLICY_REVISION, brain: BRAIN,
       offeredAgentMemory: 'none', memory: null, terminalProjection: SUMMARY_SELECTION,
       observation: {}, servers: [], toolsetDefinitionRevisions: {}, nowMs: Date.now(),
     });
@@ -2040,7 +2040,7 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
     const declined = await admitPreparedOffer({
       record: stored, artifactPath: built.store.artifactPathOf(stored),
       offered: reference(built),
-      agentRef: AGENT_REF, deviceId: DEVICE_ID, policyRevision: POLICY_REVISION, runtime: RUNTIME,
+      agentRef: AGENT_REF, deviceId: DEVICE_ID, policyRevision: POLICY_REVISION, brain: BRAIN,
       offeredAgentMemory: 'none', memory: null,
       observation: undefined,
       servers: [{ serverName: SERVER_NAME, toolsetId: TOOLSET_ID, command: built.serverCommand, args: ['--stdio'] }],
@@ -2051,7 +2051,7 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
 
   it('declines a tool-bearing record for a tool-less offer (preparation_tool_set_mismatch), before any pin', async () => {
     const built = await lane();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, ALL_MODES);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, ALL_MODES);
     const { sent, pin } = await run(built, (id) => toollessOffer(id, 'task-toolbearing-for-toolless', { terminalProjection: undefined }), { adapter, support: built });
     expect(declineCode(sent)).toBe('preparation_tool_set_mismatch');
     expectNothingCommitted(sent, adapter, built);
@@ -2060,7 +2060,7 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
 
   it('declines a tool-less record for an offer that names a toolset (preparation_tool_set_mismatch), before any pin', async () => {
     const record = await toollessRecord();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, ALL_MODES);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, ALL_MODES);
     const { sent, pin } = await run(record, (id) => toollessOffer(id, 'task-toolless-for-toolbearing', { requiredToolsets: [TOOLSET_ID] }), {
       adapter,
     });
@@ -2071,13 +2071,13 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
 
   it('declines an Agent memory selection that differs from a tool-less record, and a tool-less offer for a memory record', async () => {
     const record = await toollessRecord();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, ALL_MODES);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, ALL_MODES);
     const wantsMemory = await run(record, (id) => toollessOffer(id, 'task-toolless-wants-memory', { agentMemory: 'read' }), { adapter });
     expect(declineOf(wantsMemory.sent)).toEqual({ code: 'agent_memory_mismatch', reason: 'the offered Agent memory selection differs from the named preparation' });
     expectNothingCommitted(wantsMemory.sent, adapter, record);
 
     const memoryRecord = await memoryOnlyRecord();
-    const memoryAdapter = new StubRuntimeAdapter('pi', { kind: 'available' }, ALL_MODES);
+    const memoryAdapter = new StubBrainAdapter('pi', { kind: 'available' }, ALL_MODES);
     const wantsNone = await run(memoryRecord, (id) => toollessOffer(id, 'task-memory-record-wants-none', { agentMemory: 'none' }), { adapter: memoryAdapter });
     expect(declineOf(wantsNone.sent)).toEqual({ code: 'agent_memory_mismatch', reason: 'the offered Agent memory selection differs from the named preparation' });
     expectNothingCommitted(wantsNone.sent, memoryAdapter, memoryRecord);
@@ -2120,7 +2120,7 @@ describe('a tool-less prepared record (requiredToolsets [], agentMemory none, th
 
   it('fails usage_unavailable and completes nothing when no usage was observed before turn_end', async () => {
     const record = await toollessRecord();
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, ALL_MODES);
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, ALL_MODES);
     const { sent } = await run(record, (id) => toollessOffer(id, 'task-toolless-no-usage'), { adapter });
     adapter.sessions[0]!.emit({ type: 'progress', text: JSON.stringify(document) });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
@@ -2137,14 +2137,14 @@ function declineReasonOrNone(sent: readonly Envelope[]): string | undefined {
   return declined?.type === 'task.decline' && declined.payload.sealed === undefined ? declined.payload.reason : undefined;
 }
 
-it('the real daemon sends prepared Agent egress to the Host as the runtime produced it', async () => {
+it('the real daemon sends prepared Agent egress to the Host as the brain produced it', async () => {
   // Synthetic preparation authority only: reuse the durable ready record.
   // Runner, daemon routing and transport all execute normally.
   const built = await lane({ registryRevision: true, bindingOverrides: { deviceId: 'device-1' } });
   const server = await TestServer.start();
-  const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
+  const adapter = new StubBrainAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
   const compiler = {
-    runtime: RUNTIME, compile: async () => { throw new Error('fixture is already prepared'); },
+    brain: BRAIN, compile: async () => { throw new Error('fixture is already prepared'); },
   } as never;
   vi.spyOn(mcpProbe, 'probeMcpServer').mockImplementation(async () => built.observation[SERVER_NAME]!);
   const daemon = createTestDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },

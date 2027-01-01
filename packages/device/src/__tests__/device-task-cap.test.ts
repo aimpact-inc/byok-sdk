@@ -8,7 +8,7 @@ import { type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { MAX_DURATION_EXCEEDED_REASON_PREFIX } from '@byok-sdk/kernel/internal';
 import { TestServer } from './fixtures/test-server';
 import { until } from './fixtures/until';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
@@ -47,8 +47,8 @@ describe('device-wide task resources (#1121)', () => {
     };
   }
 
-  async function start(overrides: Partial<DaemonConfig>): Promise<StubRuntimeAdapter> {
-    const pi = new StubRuntimeAdapter('pi');
+  async function start(overrides: Partial<DaemonConfig>): Promise<StubBrainAdapter> {
+    const pi = new StubBrainAdapter('pi');
     daemon = createTestDaemonWithAdapters(await config(overrides), [pi]);
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -110,6 +110,6 @@ describe('device-wide task resources (#1121)', () => {
     ['defaultMaxDurationMs', -1],
   ] as const)('rejects %s = %s at construction', async (field, value) => {
     const base = await config({ [field]: value });
-    expect(() => createTestDaemonWithAdapters(base, [new StubRuntimeAdapter('pi')])).toThrow(field);
+    expect(() => createTestDaemonWithAdapters(base, [new StubBrainAdapter('pi')])).toThrow(field);
   });
 });

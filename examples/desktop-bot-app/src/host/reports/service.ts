@@ -27,7 +27,7 @@ import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import { isPlainObject } from '../../widgets/spec.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { ReportSurfaceRead } from '../genui/wire.ts';
-import { createGenUiRuntime, DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE, type GenUiRuntime } from '../genui/config.ts';
+import { createGenUiBrain, DEFAULT_GENUI_BRAIN, TASK_OBSERVATION_SOURCE, type GenUiBrain } from '../genui/config.ts';
 import { reportHeader, reportRead } from '../genui/project.ts';
 import { reportRefusal } from '../genui/errors.ts';
 import type { Caller } from '../bots/contract.ts';
@@ -281,14 +281,14 @@ function checkSpec(args: unknown, scope: ReportComposeScope, extensions: ReportE
   return { ok: true, value: { spec: validated.value, sources: resolved.sources } };
 }
 
-const GENUI_CACHE = new WeakMap<ReportExtensions, GenUiRuntime>();
+const GENUI_CACHE = new WeakMap<ReportExtensions, GenUiBrain>();
 
-/** One cached gen-ui runtime per `ReportExtensions` instance (returns the core no-finance runtime when `genui` is omitted). */
-export function genUiRuntimeOf(extensions?: Pick<ReportExtensions, 'genui'>): GenUiRuntime {
-  if (extensions?.genui === undefined) return DEFAULT_GENUI_RUNTIME;
+/** One cached gen-ui brain per `ReportExtensions` instance (returns the core no-finance brain when `genui` is omitted). */
+export function genUiBrainOf(extensions?: Pick<ReportExtensions, 'genui'>): GenUiBrain {
+  if (extensions?.genui === undefined) return DEFAULT_GENUI_BRAIN;
   const cached = GENUI_CACHE.get(extensions as ReportExtensions);
   if (cached !== undefined) return cached;
-  const created = createGenUiRuntime(extensions.genui);
+  const created = createGenUiBrain(extensions.genui);
   GENUI_CACHE.set(extensions as ReportExtensions, created);
   return created;
 }
@@ -297,10 +297,10 @@ export function genUiRuntimeOf(extensions?: Pick<ReportExtensions, 'genui'>): Ge
 function reportConfig(
   id: string,
   sources: ReadonlyMap<string, SourceDraw>,
-  runtime: GenUiRuntime = DEFAULT_GENUI_RUNTIME,
+  brain: GenUiBrain = DEFAULT_GENUI_BRAIN,
   requireReadyBlock = true,
 ) {
-  return runtime.itemConfig(id, 'report', (_entry, bindingName) => {
+  return brain.itemConfig(id, 'report', (_entry, bindingName) => {
     const source = sources.get(bindingName);
     return source === undefined || 'retained' in source
       ? { ok: false, reason: 'source_ref_binding' }
@@ -357,10 +357,10 @@ export function composeReport(args: unknown, caller: Caller, extensions: ReportE
   if (!checked.ok) return checked;
   const { spec, sources } = checked.value;
   const surface = surfaceOf(spec, sources);
-  const runtime = genUiRuntimeOf(extensions);
+  const brain = genUiBrainOf(extensions);
   const requireReadyBlock = spec.sources.length > 0;
   return extensions.outlet.write(caller, (id): ReportToolOutcome<AdmittedReport> => {
-    const created = HostSurfaceItem.create(reportConfig(id, sources, runtime, requireReadyBlock), surface.submission);
+    const created = HostSurfaceItem.create(reportConfig(id, sources, brain, requireReadyBlock), surface.submission);
     return created.ok
       ? { ok: true, value: { spec, record: created.item.record(), requests: requestsOf(spec, sources) } }
       : reportRefusal(created.errors, refusalContext(spec, surface), 0);
@@ -371,7 +371,7 @@ export function patchReport(args: unknown, caller: Caller, extensions: ReportExt
   const parsed = parseReportPatch(args);
   if (!parsed.ok) return patchFailure(parsed.error);
   const { reportId, baseRev, ops } = parsed.value;
-  const runtime = genUiRuntimeOf(extensions);
+  const brain = genUiBrainOf(extensions);
   return extensions.outlet.patch(caller, reportId, (stored): ReportToolOutcome<AdmittedReport> => {
     if (baseRev !== stored.record.rev) {
       const result = refuseCall('REPORT_REV_CONFLICT', 'rev-conflict', '/baseRev', 'Read the current report and retry with its revision');
@@ -385,7 +385,7 @@ export function patchReport(args: unknown, caller: Caller, extensions: ReportExt
     const { spec, sources } = checked.value;
     const surface = surfaceOf(spec, sources, held);
     const requireReadyBlock = spec.sources.length > 0;
-    const item = restore(stored, sources, runtime, requireReadyBlock);
+    const item = restore(stored, sources, brain, requireReadyBlock);
     const edited = item.edit({ baseRev, submission: surface.submission });
     return edited.ok
       ? { ok: true, value: { spec, record: item.record(), requests: requestsOf(spec, sources, stored) } }
@@ -397,10 +397,10 @@ export function patchReport(args: unknown, caller: Caller, extensions: ReportExt
 function restore(
   stored: ReportRecord,
   sources: ReadonlyMap<string, SourceDraw> = new Map(),
-  runtime: GenUiRuntime = DEFAULT_GENUI_RUNTIME,
+  brain: GenUiBrain = DEFAULT_GENUI_BRAIN,
   requireReadyBlock = stored.spec.sources.length > 0,
 ): HostSurfaceItem {
-  const restored = HostSurfaceItem.restore(reportConfig(stored.id, sources, runtime, requireReadyBlock), stored.record);
+  const restored = HostSurfaceItem.restore(reportConfig(stored.id, sources, brain, requireReadyBlock), stored.record);
   if (!restored.ok) throw new Error(`Stored report ${stored.id} no longer restores: ${restored.errors[0]?.code}`);
   return restored.item;
 }
@@ -455,8 +455,8 @@ type ReadRestore =
  * Restores a stored report for read paths (`thread.report`, `read_report` listing). Degrades to `upgrade_required`
  * when a custom catalog has been uninstalled, while failing closed on any corrupt or malformed record.
  */
-function restoreForRead(stored: ReportRecord, runtime: GenUiRuntime): ReadRestore {
-  const config = reportConfig(stored.id, new Map(), runtime, stored.spec.sources.length > 0);
+function restoreForRead(stored: ReportRecord, brain: GenUiBrain): ReadRestore {
+  const config = reportConfig(stored.id, new Map(), brain, stored.spec.sources.length > 0);
   const restored = HostSurfaceItem.restore(config, stored.record);
   if (restored.ok) return { ok: true, item: restored.item };
   const missingCatalogIds = uninstalledCatalogIds(stored, config.catalogs, restored.errors);
@@ -474,12 +474,12 @@ interface ReportToolDetail extends ReportWriteResult {
   sources: { sourceId: string; status: ReportToolSourceStatus; attempts: number }[];
 }
 
-function reportToolSummary(stored: ReportRecord, runtime: GenUiRuntime) {
-  const restored = restoreForRead(stored, runtime);
+function reportToolSummary(stored: ReportRecord, brain: GenUiBrain) {
+  const restored = restoreForRead(stored, brain);
   const { blockCount, readyBlockCount, degradedBlockCount } = restored.ok
     ? restored.item.summaryEnvelope()
     : { blockCount: restored.blockCount, readyBlockCount: 0, degradedBlockCount: restored.blockCount };
-  return { id: stored.id, rev: stored.record.rev, ...reportHeader(stored, runtime), blockCount, readyBlockCount, degradedBlockCount };
+  return { id: stored.id, rev: stored.record.rev, ...reportHeader(stored, brain), blockCount, readyBlockCount, degradedBlockCount };
 }
 
 export type ReportToolRead = ReportToolDetail | { reports: ReturnType<typeof reportToolSummary>[]; truncated: boolean };
@@ -493,10 +493,10 @@ export function readReport(
   const parsed = READ_REPORT_INPUT.safeParse(args);
   if (!parsed.success) return specInvalid('reportId', 'schema', 'Supply only a valid reportId or omit it to list visible reports');
   const { reportId } = parsed.data;
-  const runtime = genUiRuntimeOf(extensions);
+  const brain = genUiBrainOf(extensions);
   if (reportId === undefined) {
     const { reports, truncated } = store.visibleReports(caller);
-    return { ok: true, value: { reports: reports.map(stored => reportToolSummary(stored, runtime)), truncated } };
+    return { ok: true, value: { reports: reports.map(stored => reportToolSummary(stored, brain)), truncated } };
   }
   const stored = store.visibleReport(caller, reportId);
   if (!stored) return reportNotFound();
@@ -572,7 +572,7 @@ export interface ReportShareOffer {
 export class ReportService {
   readonly #store: Pick<HostStore, 'report'>;
   readonly #extensions: ReportExtensions;
-  readonly #runtime: GenUiRuntime;
+  readonly #brain: GenUiBrain;
   readonly #changed: () => void;
   readonly #retries = new Map<string, Promise<{ rev: number }>>();
   /** The last queued retry of each report, settled either way. */
@@ -581,7 +581,7 @@ export class ReportService {
   constructor(options: { store: Pick<HostStore, 'report'>; extensions: ReportExtensions; changed: () => void }) {
     this.#store = options.store;
     this.#extensions = options.extensions;
-    this.#runtime = genUiRuntimeOf(options.extensions);
+    this.#brain = genUiBrainOf(options.extensions);
     this.#changed = options.changed;
   }
 
@@ -589,8 +589,8 @@ export class ReportService {
     const value = record(params, 'thread.report');
     const stored = this.#store.report(text(value.botId, 'botId'), text(value.itemKey, 'itemKey'));
     if (!stored) throw unknownReport();
-    const restored = restoreForRead(stored, this.#runtime);
-    if (restored.ok) return reportRead(stored, restored.item, this.#runtime);
+    const restored = restoreForRead(stored, this.#brain);
+    if (restored.ok) return reportRead(stored, restored.item, this.#brain);
     return {
       rev: stored.record.rev,
       surface: {
@@ -674,7 +674,7 @@ export class ReportService {
   async #retry(botId: string, itemKey: string, componentId: string): Promise<{ rev: number }> {
     const stored = this.#store.report(botId, itemKey);
     if (!stored) throw unknownReport();
-    const item = restore(stored, new Map(), this.#runtime);
+    const item = restore(stored, new Map(), this.#brain);
     const outcome = await item.retryBlock(componentId, (block, attemptId) =>
       this.#extensions.registry.rerun(block, attemptId, { botId, turnId: stored.turnId, request: pinnedRequest(stored, block.bindingName) }));
     if (!outcome.ok) {

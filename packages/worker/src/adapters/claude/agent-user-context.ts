@@ -1,8 +1,8 @@
 import path from 'node:path';
-import type { RuntimeOperationManifest } from '@byok-sdk/runtime';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import type { BrainOperationManifest } from '@byok-sdk/brain';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 
-const refuse = (reason: string) => new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
+const refuse = (reason: string) => new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
 // Claude matches excludes with picomatch after turning `\` into `/`, so glob
 // syntax cannot be escaped; `?` stands in for it in a directory part, so a
 // directory named `**` or `(x86)` matches only itself.
@@ -25,7 +25,7 @@ export interface ClaudeAgentUserContextSettings {
  * outranks the user's, so a user output style adds no instructions.
  */
 export function claudeAgentUserContextSettings(
-  manifest: Pick<RuntimeOperationManifest, 'cwd' | 'lease'>,
+  manifest: Pick<BrainOperationManifest, 'cwd' | 'lease'>,
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
   homedir: () => string,

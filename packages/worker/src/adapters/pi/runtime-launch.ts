@@ -1,19 +1,19 @@
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import type { RuntimeLaunchResources } from '@byok-sdk/runtime';
+import type { BrainLaunchResources } from '@byok-sdk/brain';
 import { buildAllowlistedEnv } from '../../runtime/environment.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { ensureSecureDir } from '@byok-sdk/platform';
 import { createPrivateTempDir, ensurePiProjectionDir } from '@byok-sdk/platform/internal';
-import { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+import { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 import { CONTROLLED_PI_DIRECTORY_ENV_NAMES } from './mcp-environment.js';
 
 /** The SDK-owned Pi entry a launch starts. */
-export type PiRuntimeLaunchKind = 'pi-rpc' | 'pi-prepared' | 'pi-durable';
+export type PiBrainLaunchKind = 'pi-rpc' | 'pi-prepared' | 'pi-durable';
 
-export interface PiRuntimeLaunchResources extends RuntimeLaunchResources {
-  readonly kind: PiRuntimeLaunchKind;
+export interface PiBrainLaunchResources extends BrainLaunchResources {
+  readonly kind: PiBrainLaunchKind;
   /** The interpreter, or the executable itself. */
   readonly command: string;
   /** The script the interpreter runs. Absent for an executable. */
@@ -35,8 +35,8 @@ export interface PiRuntimeLaunchResources extends RuntimeLaunchResources {
   readonly projectionDir?: string;
 }
 
-function failure(reason: string): RuntimeExecutionFailure {
-  return new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
+function failure(reason: string): BrainExecutionFailure {
+  return new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable', reason });
 }
 
 /**
@@ -59,16 +59,16 @@ async function realSessionPath(target: string): Promise<string> {
 async function createProjectionDir(projectionRoot: string, sessionCwd: string): Promise<string> {
   const root = path.resolve(projectionRoot);
   const session = path.resolve(sessionCwd);
-  if (root === session || root.startsWith(`${session}${path.sep}`)) throw failure('runtime projection root is inside session cwd');
+  if (root === session || root.startsWith(`${session}${path.sep}`)) throw failure('brain projection root is inside session cwd');
   await ensureSecureDir(root);
   const stat = await fs.lstat(root);
   if (stat.isSymbolicLink() || !stat.isDirectory() || (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o700)
     // The effective uid owns the directory ensureSecureDir just created (#2016).
-    || (process.geteuid !== undefined && stat.uid !== process.geteuid())) throw failure('runtime projection root is not owned private directory');
+    || (process.geteuid !== undefined && stat.uid !== process.geteuid())) throw failure('brain projection root is not owned private directory');
   const canonicalRoot = await fs.realpath(root);
   const canonicalSession = await fs.realpath(session);
   if (canonicalRoot === canonicalSession || canonicalRoot.startsWith(`${canonicalSession}${path.sep}`)) {
-    throw failure('runtime projection root resolves inside session cwd');
+    throw failure('brain projection root resolves inside session cwd');
   }
   // The keys launcher accepts this leaf without reading its owner because it
   // is created here by one exclusive mkdir; never reuse an existing directory.
@@ -77,18 +77,18 @@ async function createProjectionDir(projectionRoot: string, sessionCwd: string): 
   return projectionDir;
 }
 
-/** Beyond the platform baseline, the only names the prepared lane passes; its runtime environment report uses the same list. */
+/** Beyond the platform baseline, the only names the prepared lane passes; its brain environment report uses the same list. */
 export const PI_PREPARED_ENV_ALLOW: readonly string[] = CONTROLLED_PI_DIRECTORY_ENV_NAMES;
 
-export async function resolvePiRuntimeLaunch(options: {
-  kind: PiRuntimeLaunchKind;
+export async function resolvePiBrainLaunch(options: {
+  kind: PiBrainLaunchKind;
   sessionCwd: string;
   env: Readonly<Record<string, string | undefined>>;
   scratch: ExecutionScratch;
   keysSessionDir?: string;
   /** The SDK Pi entry for this kind. */
   resolveInvocation: () => { command: string; entry?: string; fixedArgs?: readonly string[] };
-}): Promise<PiRuntimeLaunchResources> {
+}): Promise<PiBrainLaunchResources> {
   const source = options.keysSessionDir === undefined ? 'pi-auth-store' : 'keys-profile';
   const original = Object.fromEntries(Object.entries({ ...options.env, ...options.scratch.env }).filter((entry): entry is [string, string] => entry[1] !== undefined));
   const nativeEnv = withoutProviderCredentials(original);
@@ -131,8 +131,8 @@ export async function resolvePiRuntimeLaunch(options: {
  * provider projection into the launch's projection directory.
  */
 export function piLaunchCommand(
-  launch: PiRuntimeLaunchResources,
-  runtimeEntry: 'pi-rpc' | 'pi-prepared' | 'pi-durable',
+  launch: PiBrainLaunchResources,
+  brainEntry: 'pi-rpc' | 'pi-prepared' | 'pi-durable',
   configDigest: string,
   hostArgs: readonly string[],
   launcher: { readonly command: string; readonly args: readonly string[]; readonly profileArgs: readonly string[] } | undefined,
@@ -144,7 +144,7 @@ export function piLaunchCommand(
   return {
     command: launcher.command,
     args: [...launcher.args, '--pi-bin', launch.command, ...launcher.profileArgs,
-      '--runtime-entry', runtimeEntry,
+      '--runtime-entry', brainEntry,
       ...(launch.entry === undefined ? [] : ['--pi-entry', launch.entry]),
       ...(launch.fixedArgs.length === 0 ? [] : ['--pi-fixed-args', JSON.stringify(launch.fixedArgs)]),
       '--pi-cwd', launch.cwd, '--pi-projection-dir', launch.projectionDir,

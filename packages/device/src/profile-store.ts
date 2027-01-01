@@ -10,7 +10,7 @@ import {
   type ModelProviderProfile,
   type ProviderProfileRef,
   parseModelProviderProfile,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 
 /**
  * Storage contract for provider profiles — everything needed to address a

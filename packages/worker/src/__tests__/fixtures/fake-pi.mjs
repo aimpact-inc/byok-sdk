@@ -166,7 +166,7 @@ const sessionCwd = rpcConfig?.cwd ?? process.cwd();
 
 const sessionId = process.env.FAKE_PI_SESSION_ID ?? 'fake-session-1';
 
-// Row 3 lifecycle fixture: the adapter-owned runtime root launches a real
+// Row 3 lifecycle fixture: the adapter-owned brain root launches a real
 // descendant, which launches a real grandchild — three levels, because a
 // direct-child-only termination and a one-level sweep look identical at two.
 // Both deliberately outlive a direct-child-only SIGTERM. The PID receipt (see

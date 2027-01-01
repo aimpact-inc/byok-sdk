@@ -20,7 +20,7 @@ import {
   type PiThinkingLevel,
 } from './model-route.ts';
 import { buildPiProviderProjection } from '@byok-sdk/worker';
-import { type ModelProviderProfile, ModelProviderProfileSchema } from '@byok-sdk/runtime';
+import { type ModelProviderProfile, ModelProviderProfileSchema } from '@byok-sdk/brain';
 
 const GROQ_URL = MODEL_PROVIDER_VENDORS.groq.base_url;
 

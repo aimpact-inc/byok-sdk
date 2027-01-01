@@ -4,7 +4,7 @@ import type {
   McpToolsetReloadReceipt,
   SkillReloadReceipt,
   SkillSource,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type { DaemonScope } from './scope.js';
 import type { DaemonTaskMcpObservations } from '../task-mcp-observations.js';
 

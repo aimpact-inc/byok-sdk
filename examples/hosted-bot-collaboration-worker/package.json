@@ -18,7 +18,7 @@
     "@byok-sdk/host": "workspace:*",
     "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/brain": "workspace:*",
     "@byok-sdk/store": "workspace:*",
     "@byok-sdk/wire": "workspace:*",
     "@byok-sdk/worker": "workspace:*",

@@ -5,7 +5,7 @@ import { GrokAdapter, type GrokAdapterOptions } from '../../adapters/grok/grok-a
 import { MINIMUM_GROK_VERSION } from '../../adapters/grok/grok-version';
 import { GROK_ABSENT_ISOLATION_SOURCES } from '../../adapters/grok/grok-capabilities';
 import {
-  baseEnv, check, contractTarget, createSandbox, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth,
+  baseEnv, check, contractTarget, createSandbox, defineBrainCases, defineBrainContract, detectWith, draftText, egressCheck, expectAuth,
   expectDetectedVersion, fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer, type TurnEvent,
 } from './contract';
 import { searchThenCall, startLoopbackProvider, type ProviderRequest, type ProviderStep } from './loopback';
@@ -37,7 +37,7 @@ async function detectEnv(label: string, files: Record<string, string> = {}) {
 /** Grok defers MCP tools: `search_tool` finds one, `use_tool` calls the name the search returned. */
 const submitThroughSearchTool = searchThenCall({
   search: 'search_tool', searchArgs: { query: 'host submit result' },
-  call: 'use_tool', callArgs: name => ({ tool_name: name, tool_input: { summary: 'runtime contract' } }),
+  call: 'use_tool', callArgs: name => ({ tool_name: name, tool_input: { summary: 'brain contract' } }),
 }, 'submit_result');
 
 /** GROK_HOME whose only model is the loopback provider at `baseUrl`; `autoUpdate` keeps Grok's default, as a user's install has it. */
@@ -99,7 +99,7 @@ const excluded = once(() => turn('excluded'));
 const inherited = once(() => turn('inherit'));
 const descriptor = adapter({ agentUserMcpServers: 'excluded', agentUserContext: 'excluded' }).driverDescriptor;
 
-defineRuntimeContract(`grok runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, {
+defineBrainContract(`grok brain contract (${target.mode} ${target.expectedVersion})`, descriptor, {
   'detect.version': check(async () => {
     expectDetectedVersion(await detectWith(adapter(), await detectEnv('grok-version')), target, identifies);
   }),
@@ -111,11 +111,11 @@ defineRuntimeContract(`grok runtime contract (${target.mode} ${target.expectedVe
     // The adapter checks that Grok's login file exists and never reads it.
     expectAuth(await detectWith(adapter(), await detectEnv('grok-auth-login', { 'auth.json': '{}' })), true);
   }),
-  skills: skip('runtime declares capabilities.skills: false'),
+  skills: skip('brain declares capabilities.skills: false'),
   'mcp.submitResult': check(async () => {
     const { calls, events } = await excluded();
     expect(events.at(-1)?.type).toBe('turn_end');
-    expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'runtime contract' } })]);
+    expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'brain contract' } })]);
   }),
   'instructions.project': check(async () => {
     expect((await excluded()).provider.saw(PROJECT_MARKER)).toBe(true);
@@ -136,7 +136,7 @@ defineRuntimeContract(`grok runtime contract (${target.mode} ${target.expectedVe
   }),
   'isolation.sessionPersistence': skip('the Grok adapter has no session persistence option; Grok keeps sessions under GROK_HOME'),
   drafts: check(async () => {
-    expect(draftText((await excluded()).events, descriptor)).toContain('runtime contract reply');
+    expect(draftText((await excluded()).events, descriptor)).toContain('brain contract reply');
   }),
   'gate.auto': notAdvertised(descriptor, 'toolAuthorizationAuto'),
   'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await ownTurn(); await managedInstall(); }, [
@@ -163,13 +163,13 @@ const ownTurn = once(async () => {
   const box = await createSandbox('grok-own-turn');
   const recorder = await fileEgress();
   const terminal = (command: string, blockUntilMs: number): ProviderStep =>
-    ({ kind: 'tool', tool: { name: 'run_terminal_command' }, args: { command, block_until_ms: blockUntilMs, description: 'runtime contract' } });
+    ({ kind: 'tool', tool: { name: 'run_terminal_command' }, args: { command, block_until_ms: blockUntilMs, description: 'brain contract' } });
   const provider = await startLoopbackProvider('openai-chat', request => {
     const { role, text } = lastMessage(request);
-    if (auxiliary(request)) return { kind: 'text', chunks: ['runtime contract title'] };
+    if (auxiliary(request)) return { kind: 'text', chunks: ['brain contract title'] };
     if (role === 'user' && text.includes('Start the background command')) return terminal('sleep 2', 0);
     if (role === 'user' && text.includes('completed (exit code')) return terminal('sleep 4; echo own-turn-done', 20_000);
-    return { kind: 'text', chunks: [text.includes(FOLLOW_UP) ? 'follow-up reply' : 'runtime contract reply'] };
+    return { kind: 'text', chunks: [text.includes(FOLLOW_UP) ? 'follow-up reply' : 'brain contract reply'] };
   }, MODEL);
   try {
     const grokHome = await loopbackGrokHome(box.home, provider.baseUrl);
@@ -206,7 +206,7 @@ const ownTurn = once(async () => {
 const managedInstall = once(async () => {
   const box = await createSandbox('grok-managed-install');
   const recorder = await fileEgress();
-  const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: ['runtime contract reply'] }), MODEL);
+  const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: ['brain contract reply'] }), MODEL);
   try {
     const bin = path.join(await loopbackGrokHome(box.home, provider.baseUrl, true), 'bin');
     await fs.mkdir(bin);
@@ -227,7 +227,7 @@ const managedInstall = once(async () => {
   }
 });
 
-defineRuntimeCases(`grok runtime contract: grok cases (${target.mode} ${target.expectedVersion})`, {
+defineBrainCases(`grok brain contract: grok cases (${target.mode} ${target.expectedVersion})`, {
   ownTurn: ['a turn Grok runs on its own ends no task turn, holds a follow-up until it closes, and its usage is counted once', check(async () => {
     const { events, requests } = await ownTurn();
     const ends = events.flatMap((event, index) => event.type === 'turn_end' ? [index] : []);

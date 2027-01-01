@@ -21,14 +21,14 @@
  *
  * Senders derive their admission flags from {@link requiredReceiverCapabilities}
  * and nowhere else, so a gate cannot exist in one place and be missing in
- * another. This module imports no runtime code except the plain-data split
+ * another. This module imports no brain code except the plain-data split
  * table, so it stays free of zod.
  */
 import {
   AGENT_INPUT_PREPARATION_CAPABILITY,
   EXTENDED_TOOLSET_SELECTION_CAPABILITY,
   HARNESS_SERVICE_TIER_CAPABILITY,
-  RUNTIME_ACCOUNTS_CAPABILITY,
+  BRAIN_ACCOUNTS_CAPABILITY,
   INPUT_IMAGES_CAPABILITY,
   SEALED_CONTENT_CAPABILITY,
   SEALED_PAYLOAD_V2_CAPABILITY,
@@ -114,7 +114,7 @@ const PLAIN_ROWS: readonly WireAddition[] = [
   offerRow('preparation', AGENT_INPUT_PREPARATION_CAPABILITY),
   offerRow('target.serviceTier', HARNESS_SERVICE_TIER_CAPABILITY),
   offerRow('target.serviceTierFallback', HARNESS_SERVICE_TIER_CAPABILITY),
-  offerRow('target.account', RUNTIME_ACCOUNTS_CAPABILITY),
+  offerRow('target.account', BRAIN_ACCOUNTS_CAPABILITY),
   // Server to daemon: Agent control messages.
   { surface: 'agent.content.read', capability: 'agent-home-contract' },
   { surface: 'agent.content.read', capability: 'agent-egress-policy' },

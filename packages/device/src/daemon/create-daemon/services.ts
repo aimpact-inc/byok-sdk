@@ -1,4 +1,4 @@
-import { inputPreparationCompilerOf } from '@byok-sdk/runtime/internal';
+import { inputPreparationCompilerOf } from '@byok-sdk/brain/internal';
 import { createInputPreparationService, type InputPreparationService, InputPreparationRequestError } from '../input-preparation-service.js';
 import type { InputPreparationResult } from '../control-protocol.js';
 import { ControlError } from '../control-protocol.js';
@@ -23,7 +23,7 @@ export function initializeInputPreparation(daemonScope: DaemonScope): Promise<vo
     const compilerFactory = overrides.inputPreparationCompiler ?? adapters.map(inputPreparationCompilerOf).find(factory => factory !== undefined);
     if (compilerFactory === undefined) {
       throw new ControlError(
-        'runtime_identity_unavailable',
+        'brain_identity_unavailable',
         'input preparation requires createDaemon, a PiAdapter, or DaemonOverrides.inputPreparationCompiler',
       );
     }
@@ -53,7 +53,7 @@ export async function runInputPreparation(
   if (daemonState.inputPreparationLaneOff !== undefined) {
     throw new ControlError(daemonState.inputPreparationLaneOff.code, daemonState.inputPreparationLaneOff.message);
   }
-  if (daemonState.inputPreparationService === undefined) throw new ControlError('runtime_identity_unavailable', 'input preparation initialization did not produce a service');
+  if (daemonState.inputPreparationService === undefined) throw new ControlError('brain_identity_unavailable', 'input preparation initialization did not produce a service');
   if (daemonState.shuttingDown) {
     throw new ControlError('shutting_down', 'this daemon is shutting down and will not prepare new input');
   }
@@ -89,7 +89,7 @@ export function initializeOwnedHostedStorage(daemonScope: DaemonScope): LocalTas
  * The one memory backend whose writes are proven durable, or `undefined`. All
  * of: an Agent home, the secure memory filesystem on this platform, a backend
  * whose ledger write is a proven durable barrier, and — for the native backend
- * — runtime evidence that the Agent-home filesystem honors directory fsync (the
+ * — brain evidence that the Agent-home filesystem honors directory fsync (the
  * strict barrier would otherwise fail every write). Commit on success
  * needs it; without it the capability is not advertised.
  */

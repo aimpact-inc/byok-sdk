@@ -110,10 +110,10 @@ export interface SetRoutineGrantParams {
 }
 
 /**
- * Desensitized live runtime facts for one read operation supplied by the Host or an extension.
+ * Desensitized live brain facts for one read operation supplied by the Host or an extension.
  * Must never carry credentials, tokens, or raw session material.
  */
-export interface ReadOperationRuntimeEvidence {
+export interface ReadOperationBrainEvidence {
   readonly available: boolean;
   readonly accountId?: string;
   readonly source?: string;

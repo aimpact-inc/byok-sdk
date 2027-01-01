@@ -1,7 +1,7 @@
 import {
   ACCOUNT_LABEL_MAX,
-  RuntimeAccountStoreError,
-  type RuntimeAccounts,
+  BrainAccountStoreError,
+  type BrainAccounts,
 } from '@byok-sdk/device';
 import { z } from 'zod';
 import type { AgentsMethods } from '../../bridge/domains/agents.ts';
@@ -9,7 +9,7 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostContext, HostDomain } from '../domains.ts';
 import type { AgentAccountChange, AgentsView } from './types.ts';
 
-const runtimeId = z.string().min(1).max(64);
+const brainId = z.string().min(1).max(64);
 const sessionId = z.string().min(1).max(128);
 const accountId = z.uuid();
 /** A code a browser shows for a login program to finish with: printable, one line. */
@@ -22,10 +22,10 @@ function params<T>(schema: z.ZodType<T>, raw: unknown): T {
 }
 
 /** The daemon's accounts (ADR-066) as Settings › AI accounts shows them: the default sign-in first, then managed ones. */
-export function agentsView(accounts: Pick<RuntimeAccounts, 'view'>): AgentsView {
+export function agentsView(accounts: Pick<BrainAccounts, 'view'>): AgentsView {
   return {
-    runtimes: accounts.view().map(entry => ({
-      runtime: entry.runtime,
+    brains: accounts.view().map(entry => ({
+      brain: entry.brain,
       multiple: entry.multiple,
       accounts: [
         { accountId: null, label: '', paused: false, signIn: entry.default.signIn },
@@ -45,7 +45,7 @@ async function accountChange(change: () => Promise<unknown>): Promise<AgentAccou
     await change();
     return { ok: true };
   } catch (error) {
-    if (error instanceof RuntimeAccountStoreError && error.code === 'account_not_found') {
+    if (error instanceof BrainAccountStoreError && error.code === 'account_not_found') {
       return { ok: false, code: 'account_not_found', message: 'That account is gone' };
     }
     throw error;
@@ -65,11 +65,11 @@ export function agentsDomain(context: Pick<HostContext, 'daemon' | 'changed'>): 
       // No account: the AI's own default sign-in. `accountId`: sign a managed account in again. `add`: another account.
       'agents.signInStart': raw => {
         const parsed = params(z.union([
-          z.strictObject({ runtime: runtimeId }),
-          z.strictObject({ runtime: runtimeId, accountId }),
-          z.strictObject({ runtime: runtimeId, add: z.literal(true) }),
+          z.strictObject({ brain: brainId }),
+          z.strictObject({ brain: brainId, accountId }),
+          z.strictObject({ brain: brainId, add: z.literal(true) }),
         ]), raw);
-        return accounts.signIn(parsed.runtime, 'accountId' in parsed ? { kind: 'account', id: parsed.accountId }
+        return accounts.signIn(parsed.brain, 'accountId' in parsed ? { kind: 'account', id: parsed.accountId }
           : 'add' in parsed ? { kind: 'new' } : { kind: 'default' });
       },
       'agents.signInCancel': raw => accounts.cancelSignIn(params(z.strictObject({ sessionId }), raw).sessionId),
@@ -78,16 +78,16 @@ export function agentsDomain(context: Pick<HostContext, 'daemon' | 'changed'>): 
         return accounts.submitSignInCode(parsed.sessionId, parsed.code);
       },
       'agents.rename': raw => {
-        const parsed = params(z.strictObject({ runtime: runtimeId, accountId, label: z.string().max(ACCOUNT_LABEL_MAX) }), raw);
-        return accountChange(() => accounts.rename(parsed.runtime, parsed.accountId, parsed.label));
+        const parsed = params(z.strictObject({ brain: brainId, accountId, label: z.string().max(ACCOUNT_LABEL_MAX) }), raw);
+        return accountChange(() => accounts.rename(parsed.brain, parsed.accountId, parsed.label));
       },
       'agents.setPaused': raw => {
-        const parsed = params(z.strictObject({ runtime: runtimeId, accountId, paused: z.boolean() }), raw);
-        return accountChange(() => accounts.setPaused(parsed.runtime, parsed.accountId, parsed.paused));
+        const parsed = params(z.strictObject({ brain: brainId, accountId, paused: z.boolean() }), raw);
+        return accountChange(() => accounts.setPaused(parsed.brain, parsed.accountId, parsed.paused));
       },
       'agents.remove': raw => {
-        const parsed = params(z.strictObject({ runtime: runtimeId, accountId }), raw);
-        return accountChange(() => accounts.remove(parsed.runtime, parsed.accountId));
+        const parsed = params(z.strictObject({ brain: brainId, accountId }), raw);
+        return accountChange(() => accounts.remove(parsed.brain, parsed.accountId));
       },
     },
     // The daemon stops its login programs when it shuts down.

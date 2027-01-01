@@ -1,13 +1,13 @@
 import type { AgentEvent } from '@byok-sdk/wire';
-import type { ToolAuthorizationReason, ToolFileAccess, ToolRiskReason } from '@byok-sdk/runtime';
+import type { ToolAuthorizationReason, ToolFileAccess, ToolRiskReason } from '@byok-sdk/brain';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import { MAX_TRACKED_TASKS, type AssertionLane, type DaemonEvent } from './observer.js';
 import type { ServiceEnvironmentRecord, ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import {
   SERVICE_ENVIRONMENT_UNAVAILABLE_CODES,
   type ServiceEnvironmentUnavailableCode,
-} from '@byok-sdk/runtime';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
+import type { BrainObservation } from '@byok-sdk/brain';
 
 /**
  * The content-free projection of what a daemon observed — the ONE shape every
@@ -16,7 +16,7 @@ import type { RuntimeObservation } from '@byok-sdk/runtime';
  * same JSON line per record.
  *
  * A record carries lifecycle facts, ids, closed codes, configured identifiers
- * (runtime/tool/toolset ids, the assertion audience allowlist), sizes, counts
+ * (brain/tool/toolset ids, the assertion audience allowlist), sizes, counts
  * and timestamps — never content. Every free-form field of a `DaemonEvent`
  * (model text, tool input/output, artifact names and bytes, approval summaries,
  * completed summaries, failure/cancel/shutdown/disposal reasons) becomes its
@@ -24,14 +24,14 @@ import type { RuntimeObservation } from '@byok-sdk/runtime';
  * for authenticated live views (the control socket's `tasks.subscribe`).
  *
  * Progress is aggregated per turn: a task's `progress` events produce one
- * `turn` record when the runtime reports `turn_end`, or when the turn is still
+ * `turn` record when the brain reports `turn_end`, or when the turn is still
  * open as the task ends, the daemon stops, or the task is evicted.
  */
 export type DaemonRecord =
   | Extract<DaemonEvent, { kind: 'outbound-rejected' }>
   | Extract<DaemonEvent, { kind: 'retention-sweep' | 'retention-failure' }>
-  | { kind: 'offered'; ts: string; taskId: string; runtime?: string }
-  | { kind: 'claimed'; ts: string; taskId: string; claimedRuntime?: string }
+  | { kind: 'offered'; ts: string; taskId: string; brain?: string }
+  | { kind: 'claimed'; ts: string; taskId: string; claimedBrain?: string }
   | { kind: 'started'; ts: string; taskId: string }
   | DaemonTurnRecord
   | {
@@ -50,7 +50,7 @@ export type DaemonRecord =
   | { kind: 'lifecycle'; ts: string; lifecycle: DaemonLifecycle }
   | { kind: 'paired'; ts: string; deviceId: string }
   | { kind: 'unpaired'; ts: string }
-  | { kind: 'runtimes-detected'; ts: string; runtimes: Array<Omit<RuntimeObservation, 'version' | 'versionVerdict' | 'versionChange' | 'executablePath' | 'executableSource' | 'unsupportedVersion' | 'upgrade' | 'subscriptionAuth'>> }
+  | { kind: 'brains-detected'; ts: string; brains: Array<Omit<BrainObservation, 'version' | 'versionVerdict' | 'versionChange' | 'executablePath' | 'executableSource' | 'unsupportedVersion' | 'upgrade' | 'subscriptionAuth'>> }
   | { kind: 'shutdown-requested'; ts: string; reasonBytes: number }
   | { kind: 'shutdown-complete'; ts: string; reasonBytes: number; undeliveredOutboxCount?: number }
   | { kind: 'stale-approval-decision'; ts: string; taskId: string; decision: 'approve' | 'reject'; reasonBytes?: number }
@@ -76,7 +76,7 @@ export type DaemonRecord =
       toolName?: string;
       toolCallId?: string;
     }
-  | { kind: 'runtime-disposal-failed'; ts: string; taskId: string; runtimeId: string; stage: 'signal' | 'quiescence' | 'cleanup'; reasonBytes: number }
+  | { kind: 'brain-disposal-failed'; ts: string; taskId: string; brainId: string; stage: 'signal' | 'quiescence' | 'cleanup'; reasonBytes: number }
   /** Already content-free: counts and closed codes (`execution-record.ts`). */
   | Extract<DaemonEvent, { kind: 'execution-record' }>
   | { kind: 'device-assertion'; ts: string; result: 'issued'; lane: AssertionLane; taskId?: string; audience: string; jti: string; expiresAt: string }
@@ -95,7 +95,7 @@ export interface DaemonTurnRecord {
   taskId: string;
   /** 1-based turn number within the task, as this projector counted it. */
   turn: number;
-  /** What closed the record: the runtime's `turn_end`, or a still-open turn at the task's terminal, the daemon's stop, or eviction. */
+  /** What closed the record: the brain's `turn_end`, or a still-open turn at the task's terminal, the daemon's stop, or eviction. */
   closedBy: 'turn_end' | 'terminal' | 'stop' | 'evicted';
   /** Every `AgentEvent` of the turn, `turn_end` and `usage` included. */
   progressEvents: number;
@@ -131,11 +131,11 @@ const KIND_SET: Record<DaemonRecordKind, true> = {
   lifecycle: true,
   paired: true,
   unpaired: true,
-  'runtimes-detected': true,
+  'brains-detected': true,
   'shutdown-requested': true,
   'shutdown-complete': true,
   'stale-approval-decision': true,
-  'runtime-disposal-failed': true,
+  'brain-disposal-failed': true,
   'execution-record': true,
   'device-assertion': true,
   'environment-resolved': true,
@@ -268,9 +268,9 @@ function recordOf(event: Exclude<DaemonEvent, { kind: 'progress' }>): DaemonReco
       return { kind: event.kind, ts, trigger: event.trigger, classId: event.classId, count: event.count, code: event.code,
         ...(event.taskId === undefined ? {} : { taskId: event.taskId }), ...(event.path === undefined ? {} : { path: event.path }) };
     case 'offered':
-      return { kind: 'offered', ts, taskId: event.taskId, ...(event.runtime === undefined ? {} : { runtime: event.runtime }) };
+      return { kind: 'offered', ts, taskId: event.taskId, ...(event.brain === undefined ? {} : { brain: event.brain }) };
     case 'claimed':
-      return { kind: 'claimed', ts, taskId: event.taskId, ...(event.claimedRuntime === undefined ? {} : { claimedRuntime: event.claimedRuntime }) };
+      return { kind: 'claimed', ts, taskId: event.taskId, ...(event.claimedBrain === undefined ? {} : { claimedBrain: event.claimedBrain }) };
     case 'started':
       return { kind: 'started', ts, taskId: event.taskId };
     case 'artifact':
@@ -314,14 +314,14 @@ function recordOf(event: Exclude<DaemonEvent, { kind: 'progress' }>): DaemonReco
       return { kind: 'paired', ts, deviceId: event.deviceId };
     case 'unpaired':
       return { kind: 'unpaired', ts };
-    case 'runtimes-detected':
-      // Actual runtime output is untrusted text. The policy verdict, restart
+    case 'brains-detected':
+      // Actual brain output is untrusted text. The policy verdict, restart
       // comparison, executable and upgrade advice are local status/doctor
       // evidence (#1103, #2772), as is the native sign-in classification.
       // None enters audit or support sinks.
       return {
-        kind: 'runtimes-detected', ts,
-        runtimes: event.runtimes.map(({ version: _version, versionVerdict: _versionVerdict, versionChange: _versionChange, executablePath: _executablePath, executableSource: _executableSource, unsupportedVersion: _unsupportedVersion, upgrade: _upgrade, subscriptionAuth: _subscriptionAuth, ...observation }) => observation),
+        kind: 'brains-detected', ts,
+        brains: event.brains.map(({ version: _version, versionVerdict: _versionVerdict, versionChange: _versionChange, executablePath: _executablePath, executableSource: _executableSource, unsupportedVersion: _unsupportedVersion, upgrade: _upgrade, subscriptionAuth: _subscriptionAuth, ...observation }) => observation),
       };
     case 'environment-resolved': {
       const record = parseEnvironmentRecord({ kind: 'environment-resolved', ts, ...event.status });
@@ -373,12 +373,12 @@ function recordOf(event: Exclude<DaemonEvent, { kind: 'progress' }>): DaemonReco
         ...(event.toolName === undefined ? {} : { toolName: event.toolName }),
         ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }),
       };
-    case 'runtime-disposal-failed':
+    case 'brain-disposal-failed':
       return {
-        kind: 'runtime-disposal-failed',
+        kind: 'brain-disposal-failed',
         ts,
         taskId: event.taskId,
-        runtimeId: event.runtimeId,
+        brainId: event.brainId,
         stage: event.stage,
         reasonBytes: bytes(event.reason),
       };

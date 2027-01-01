@@ -31,7 +31,7 @@ const SPILL = {
     contentType: 'application/json',
   },
 };
-const RUNTIME_EVENTS: readonly AgentEvent[] = [
+const BRAIN_EVENTS: readonly AgentEvent[] = [
   { type: 'progress', text: TRAJECTORY },
   { type: 'tool_use', tool: '/private/path/tool', input: { prompt: TRAJECTORY, env: { SECRET: TRAJECTORY }, argv: [TRAJECTORY] } },
   { type: 'tool_result', tool: 'bash', isError: false, output: { preview: { head: 'HEAD-BYTES', tail: 'TAIL-BYTES' } }, spill: SPILL },
@@ -40,9 +40,9 @@ const RUNTIME_EVENTS: readonly AgentEvent[] = [
 ];
 
 describe('Agent egress goes to the Host as is', () => {
-  it('forwards each runtime event unchanged through the latest-value lane', () => {
+  it('forwards each brain event unchanged through the latest-value lane', () => {
     const controller = new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY, tenantId: 'tenant-egress' });
-    for (const event of RUNTIME_EVENTS) {
+    for (const event of BRAIN_EVENTS) {
       expect(controller.projectLatestValue({ agentRef, taskId: 'task-as-is', events: [event] })).toEqual([event]);
     }
     expect(controller.status().latestValue.dropped).toBe(0);

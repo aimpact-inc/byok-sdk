@@ -22,9 +22,9 @@ export type PresenceLevel = (typeof PRESENCE_LEVELS)[number];
 
 /**
  * The capability matrix a daemon reported for one runtime: the shape of
- * `RuntimeCapabilities` of the wire (#1103). Omitted fields are unknown.
+ * `BrainCapabilities` of the wire (#1103). Omitted fields are unknown.
  */
-export interface PresenceRuntimeCapabilities {
+export interface PresenceBrainCapabilities {
   readonly steer?: boolean;
   readonly images?: boolean;
   readonly resume?: boolean;
@@ -60,7 +60,7 @@ export interface PresenceHarnessFact {
   readonly version?: string;
   readonly authPresent?: boolean;
   readonly readerResourceFolders?: boolean;
-  readonly capabilities: PresenceRuntimeCapabilities;
+  readonly capabilities: PresenceBrainCapabilities;
   readonly versionPolicy?: { readonly state: 'allow' | 'block'; readonly minimumVersion: string };
 }
 
@@ -97,13 +97,13 @@ export function freezePresenceHarnessFact(runtime: PresenceHarnessFact): Presenc
 }
 
 /** One executor that the device reported as unavailable in its scan. */
-export interface PresenceRuntimeUnavailableFact {
+export interface PresenceBrainUnavailableFact {
   readonly id: string;
   readonly cause: string;
   readonly retryable: boolean;
 }
 
-export function freezePresenceRuntimeUnavailable(entries: readonly PresenceRuntimeUnavailableFact[]): readonly PresenceRuntimeUnavailableFact[] {
+export function freezePresenceBrainUnavailable(entries: readonly PresenceBrainUnavailableFact[]): readonly PresenceBrainUnavailableFact[] {
   return Object.freeze(entries.map(({ id, cause, retryable }) => Object.freeze({ id, cause, retryable })));
 }
 
@@ -115,7 +115,7 @@ export interface TenantReadinessPresence {
   readonly clientVersion?: string;
   readonly protocolVersions?: readonly number[];
   readonly harnesses?: readonly PresenceHarnessFact[];
-  readonly runtimeUnavailable?: readonly PresenceRuntimeUnavailableFact[];
+  readonly brainUnavailable?: readonly PresenceBrainUnavailableFact[];
   readonly observedAt: string;
   readonly expiresAt: string;
 }
@@ -161,7 +161,7 @@ export interface PresenceHint {
   readonly protocolVersions?: readonly number[];
   /** Executor facts from the device scan. */
   readonly harnesses?: readonly PresenceHarnessFact[];
-  readonly runtimeUnavailable?: readonly PresenceRuntimeUnavailableFact[];
+  readonly brainUnavailable?: readonly PresenceBrainUnavailableFact[];
   readonly observedAt: string;
   readonly expiresAt: string;
 }
@@ -178,7 +178,7 @@ export interface PresenceHintInput {
   readonly protocolVersions?: readonly number[];
   /** Executor facts from the device scan. */
   readonly harnesses?: readonly PresenceHarnessFact[];
-  readonly runtimeUnavailable?: readonly PresenceRuntimeUnavailableFact[];
+  readonly brainUnavailable?: readonly PresenceBrainUnavailableFact[];
   /** Hint lifetime. §12.7.5 suggests 60-120s for presence. */
   readonly ttlMs: number;
   /** Minimum time between accepted publications for this device. `0` explicitly disables throttling. */

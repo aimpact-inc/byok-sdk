@@ -1,7 +1,7 @@
 /**
  * Single WebCrypto adapter and portable primitives for `@byok-sdk/core/crypto`.
  *
- * Every runtime (`globalThis.crypto.subtle` in Node >=24.22.3, Cloudflare
+ * Every brain (`globalThis.crypto.subtle` in Node >=24.22.3, Cloudflare
  * Workers, Bun, and browsers) satisfies the structural types declared here
  * without pulling in the DOM lib, Node types, `node:crypto`, `Buffer`, or
  * `zod`. Keeping the adapter internal here and re-exporting only typed
@@ -12,7 +12,7 @@ import { ByokCoreError } from '@byok-sdk/kernel';
 
 /**
  * A WebCrypto `CryptoKey`, declared structurally so core's published types
- * need neither the DOM lib nor Node's types. Every runtime's native
+ * need neither the DOM lib nor Node's types. Every brain's native
  * `CryptoKey` satisfies it.
  */
 export interface WebCryptoKey {
@@ -102,7 +102,7 @@ function isRandomValuesSurface(value: unknown): value is RandomValuesSurface {
 function subtle(): SubtleCryptoSurface {
   const value: unknown = globalThis.crypto?.subtle;
   if (!isSubtleCryptoSurface(value)) {
-    throw new ByokCoreError('webcrypto_unavailable', 'WebCrypto subtle is unavailable in this runtime');
+    throw new ByokCoreError('webcrypto_unavailable', 'WebCrypto subtle is unavailable in this brain');
   }
   return value;
 }
@@ -140,7 +140,7 @@ function assertP256PrivateJwk(jwk: Readonly<Record<string, unknown>>): P256Priva
 export function randomBytes(length: number): Uint8Array<ArrayBuffer> {
   const source: unknown = globalThis.crypto;
   if (!isRandomValuesSurface(source)) {
-    throw new ByokCoreError('webcrypto_unavailable', 'WebCrypto getRandomValues is unavailable in this runtime');
+    throw new ByokCoreError('webcrypto_unavailable', 'WebCrypto getRandomValues is unavailable in this brain');
   }
   return source.getRandomValues(new Uint8Array(length)) as Bytes;
 }

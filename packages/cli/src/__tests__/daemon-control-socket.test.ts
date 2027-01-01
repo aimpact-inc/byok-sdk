@@ -18,10 +18,10 @@ import { runStartCommand } from '../bin/commands/start';
 import { runStatusCommand } from '../bin/commands/status';
 import { runTasksFollowCommand } from '../bin/commands/tasks';
 import { runUnpairCommand } from '../bin/commands/unpair';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
-import type { McpToolsetReloadReceipt } from '@byok-sdk/runtime';
+import type { McpToolsetReloadReceipt } from '@byok-sdk/brain';
 import { createTestEngineWithAdapters } from './fixtures/test-device';
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -63,7 +63,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
 
   async function pairedAndStarted(
     productId: string,
-    adapter: StubRuntimeAdapter,
+    adapter: StubBrainAdapter,
     overrides: DaemonOverrides = {},
   ): Promise<{ daemon: Daemon; config: DaemonConfig; storeDir: string }> {
     const storeDir = await tmpDir(`byok-ctl-e2e-${productId}-store-`);
@@ -77,7 +77,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   }
 
   it('service enrollment pairs under the running daemon identity, then converges to normal startup', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const storeDir = await tmpDir('byok-ctl-service-enroll-store-');
     const config: DaemonConfig = {
       localAgentRelease: { version: '0.0.0-test' },
@@ -122,8 +122,8 @@ describe('M4 Phase 2: control socket end-to-end', () => {
     expect(projection?.deviceId).toBe(receipt.deviceId);
   }, 10000);
 
-  it('status reports live pid/uptime/lifecycle/activeTasks/cached runtimes', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+  it('status reports live pid/uptime/lifecycle/activeTasks/cached brains', async () => {
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-status', adapter);
     daemon = built.daemon;
 
@@ -138,7 +138,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
     expect(typeof status.deviceId).toBe('string');
     expect(status.lifecycle).toEqual({ phase: 'running', connection: 'open' });
     expect(status.activeTasks).toEqual([]);
-    expect(status.runtimes).toEqual([{ id: 'pi', present: true, outcome: 'available', version: '0.0.0', steer: true, resume: true }]);
+    expect(status.brains).toEqual([{ id: 'pi', present: true, outcome: 'available', version: '0.0.0', steer: true, resume: true }]);
     // #1095: start takes the login-shell snapshot (the unit suite's seam).
     expect(status.environment).toEqual(TEST_LOGIN_SHELL_SNAPSHOT.status);
     // M4 Phase 4 (part B.3): queue watermarks, empty with no active tasks.
@@ -148,7 +148,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('status carries the clock skew measured from the pair response Date header (#1114)', async () => {
-    const built = await pairedAndStarted('acme-ctl-clock-skew', new StubRuntimeAdapter('pi'));
+    const built = await pairedAndStarted('acme-ctl-clock-skew', new StubBrainAdapter('pi'));
     daemon = built.daemon;
     const conn = await connectControlClient({ storeDir: built.storeDir, productId: built.config.productId });
     if (!conn.ok) throw new Error('expected reachable');
@@ -165,7 +165,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('reloads the registry with CAS and reports only explicit, redacted lifecycle evidence', async () => {
-    const built = await pairedAndStarted('acme-ctl-toolsets', new StubRuntimeAdapter('pi'));
+    const built = await pairedAndStarted('acme-ctl-toolsets', new StubBrainAdapter('pi'));
     daemon = built.daemon;
     const conn = await connectControlClient({ storeDir: built.storeDir, productId: built.config.productId });
     if (!conn.ok) throw new Error('expected reachable');
@@ -191,7 +191,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('status.activeTasks reflects a genuinely running task, and clears once it completes', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-status-active', adapter);
     daemon = built.daemon;
 
@@ -223,7 +223,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('status.queueWatermarks reflects a real progress backlog for a running task, over the actual control socket', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-status-watermarks', adapter);
     daemon = built.daemon;
 
@@ -248,7 +248,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('approvals.list is empty and approvals.resolve of an unknown id is not_found (Phase 2: nothing produces approvals yet)', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-approvals', adapter);
     daemon = built.daemon;
 
@@ -263,7 +263,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('tasks.subscribe streams the same live DaemonEvents as daemon.subscribe(), full fidelity', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-subscribe', adapter);
     daemon = built.daemon;
 
@@ -291,7 +291,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('shutdown: stops accepting offers, interrupts+fails the active task, appends a shutdown-requested event, and removes the control files', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-shutdown', adapter);
     daemon = built.daemon;
 
@@ -332,7 +332,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   }, 10000);
 
   it('finding F5(b) end-to-end: a stalled long-poll POST during a REAL control-socket shutdown bounds the wait and the shutdown-complete audit event honestly records the undelivered task.fail — it never claims delivery that did not happen', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-shutdown-stalled-drain', adapter, {
       longPoll: { retryDelayMs: 20, idleDelayMs: 20 },
       shutdown: { outboxDrainTimeoutMs: 150 },
@@ -379,7 +379,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   }, 10000);
 
   it('runStartCommand exits cleanly when the control socket shutdown RPC fires, with no external abort signal ever sent', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const storeDir = await tmpDir('byok-ctl-e2e-startcmd-store-');
     const config: DaemonConfig = { localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme', productId: 'acme-ctl-startcmd', serverUrl: server.url, storeDir };
     daemon = createTestEngineWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: FRESH_DAEMON_EGRESS,  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
@@ -416,7 +416,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
     // was. This test drives the WHOLE thing through the real
     // runStartCommand (not a direct daemon.shutdownActiveTasks call, which
     // bypasses the race entirely) with a genuinely active task.
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const storeDir = await tmpDir('byok-ctl-e2e-startcmd-active-store-');
     const config: DaemonConfig = {
       localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme',
@@ -461,7 +461,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   }, 10000);
 
   it('CLI fallback: runStatusCommand shows the live-* section when reachable, and a clear not-reachable note once the daemon stops', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-status-cli', adapter);
     daemon = built.daemon;
 
@@ -469,7 +469,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
     await runStatusCommand(built.config, { log: (l) => linesLive.push(l) });
     expect(linesLive.some((l) => l.startsWith('live: pid='))).toBe(true);
     expect(linesLive.some((l) => l === 'live-active-tasks: (none)')).toBe(true);
-    expect(linesLive.some((l) => l === 'live-runtimes: pi=available')).toBe(true);
+    expect(linesLive.some((l) => l === 'live-brains: pi=available')).toBe(true);
 
     await daemon.stop();
 
@@ -480,7 +480,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('CLI: runTasksFollowCommand subscribes live when reachable, and refuses once the daemon stops (no audit tail, #395)', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-tasks-cli', adapter);
     daemon = built.daemon;
 
@@ -539,7 +539,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
    * disabled daemon must not answer differently for different request shapes.
    */
   it('keeps input preparation off, and creates no durable preparation state, on a daemon that does not configure it', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-input-prep-off', adapter);
     daemon = built.daemon;
 
@@ -566,7 +566,7 @@ describe('M4 Phase 2: control socket end-to-end', () => {
   });
 
   it('runUnpairCommand performs a real live unpair over the control socket: shuts the daemon down, confirms exit, and clears the store', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const built = await pairedAndStarted('acme-ctl-unpair-cli', adapter);
     daemon = built.daemon;
     const capturedDaemon = daemon;

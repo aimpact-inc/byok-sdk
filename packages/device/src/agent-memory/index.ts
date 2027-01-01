@@ -91,7 +91,7 @@ export { AGENT_MEMORY_SAVE_TOOL_NAME } from './mcp-server.js';
 /** The two calls the stdio server delegates to; an `AgentMemoryService` satisfies it directly. */
 export type { AgentMemoryMcpDeps } from './mcp-server.js';
 
-/** Runtime-neutral instructions telling the model how to use `MEMORY.md` and `notes/`. */
+/** Brain-neutral instructions telling the model how to use `MEMORY.md` and `notes/`. */
 export { AGENT_MEMORY_GUIDANCE } from '../daemon/memory-guidance.js';
 /** Prepends that guidance to an Agent instruction, exactly as the daemon's task runner does. */
 export { prependAgentMemoryGuidance } from '../daemon/memory-guidance.js';

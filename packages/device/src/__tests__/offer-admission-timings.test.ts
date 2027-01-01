@@ -16,18 +16,18 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { OfferAdmissionTiming } from '../daemon/task-runner/offer-admission-timing';
 import type {
-  RuntimeAdapterPrepareInput,
-  RuntimeAdapterPrepareResult,
-  RuntimeCapabilities,
-} from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
+  BrainAdapterPrepareInput,
+  BrainAdapterPrepareResult,
+  BrainCapabilities,
+} from '@byok-sdk/brain';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { observationOf } from '../../../brain/src/__tests__/fixtures/mcp-observation';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
 const AGENT_REF = { agentId: 'admission-agent', profileRevision: '1' } as const;
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
-const MCP_CAPABLE: RuntimeCapabilities = { steer: false, resume: true, approvalInteractive: true, mcpToolsets: true };
+const MCP_CAPABLE: BrainCapabilities = { steer: false, resume: true, approvalInteractive: true, mcpToolsets: true };
 /** Each timed fixture phase sleeps this long; the assertions allow timer jitter below it. */
 const PHASE_MS = 25;
 const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
@@ -43,7 +43,7 @@ async function temporary(prefix: string): Promise<string> {
   return root;
 }
 
-async function harness(adapter: StubRuntimeAdapter, overrides: Partial<TaskRunnerDeps> = {}) {
+async function harness(adapter: StubBrainAdapter, overrides: Partial<TaskRunnerDeps> = {}) {
   const sent: Envelope[] = [];
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); },
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
@@ -74,12 +74,12 @@ function phaseSum(admission: OfferAdmissionTimings): number {
   return Object.values(phases).reduce((sum, value) => sum + value, 0);
 }
 
-/** An adapter whose prepared operation resolves its runtime launch the way Pi's does, and fails it. */
-class FailingLaunchAdapter extends StubRuntimeAdapter {
-  override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+/** An adapter whose prepared operation resolves its brain launch the way Pi's does, and fails it. */
+class FailingLaunchAdapter extends StubBrainAdapter {
+  override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
     const prepared = await super.prepare(input);
     if (prepared.kind !== 'prepared') return prepared;
-    return { ...prepared, operation: { ...prepared.operation, resolveRuntimeLaunch: async () => { await sleep(PHASE_MS); throw new Error('launch fixture failure'); } } };
+    return { ...prepared, operation: { ...prepared.operation, resolveBrainLaunch: async () => { await sleep(PHASE_MS); throw new Error('launch fixture failure'); } } };
   }
 }
 
@@ -113,7 +113,7 @@ describe('OfferAdmissionTiming (#1014)', () => {
 
 describe('admission timings on the message that ends admission (#1014)', () => {
   it('a claim with no timed phase carries only totalMs', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, sent } = await harness(adapter);
     await runner.handleEnvelope(createEnvelope('task.offer', { ...FRESH_OFFER, instruction: 'work', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT_REF }, { taskId: 'plain', seq: 1 }));
     expect(admissionOf(sent, 'task.claim')).toEqual({ totalMs: expect.any(Number) });
@@ -121,7 +121,7 @@ describe('admission timings on the message that ends admission (#1014)', () => {
   });
 
   it('a claim carries both helper preflights, and the total covers them', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, sent } = await harness(adapter, {
       agentMessageMcpBin: { command: process.execPath, args: ['/sdk/byok-agent-message-mcp.js'] },
       agentMessageMcpPreflight: () => sleep(PHASE_MS),
@@ -142,7 +142,7 @@ describe('admission timings on the message that ends admission (#1014)', () => {
   });
 
   it('a failed result helper preflight declines with its duration and sends no claim', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, sent } = await harness(adapter, {
       agentResultMcpBin: { command: process.execPath, args: ['/sdk/byok-agent-result-mcp.js'] },
       agentResultMcpPreflight: async () => { await sleep(PHASE_MS); throw new Error('helper tools/list omitted submit_result'); },
@@ -159,7 +159,7 @@ describe('admission timings on the message that ends admission (#1014)', () => {
   });
 
   it('a claim carries the MCP toolset probe', async () => {
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
+    const adapter = new StubBrainAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const { runner, sent } = await harness(adapter, {
       getMcpToolsetSnapshot: () => ({ toolsets: new Map([['acme', { mcpServers: { acme: { command: '/opt/acme/bin/mcp' } } }]]), definitionRevisions: new Map() }),
       mcpToolsetToolsProbe: async (serverName) => { await sleep(PHASE_MS); return observationOf({ [serverName]: ['find_leads'] })[serverName]!; },
@@ -173,18 +173,18 @@ describe('admission timings on the message that ends admission (#1014)', () => {
     await runner.shutdownActiveTasks('test cleanup');
   });
 
-  it('a failed runtime launch declines with its duration', async () => {
+  it('a failed brain launch declines with its duration', async () => {
     const adapter = new FailingLaunchAdapter('pi');
     const { runner, sent } = await harness(adapter);
     await runner.handleEnvelope(createEnvelope('task.offer', { ...FRESH_OFFER, instruction: 'work', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT_REF }, { taskId: 'launch', seq: 1 }));
-    expect(sent.find((envelope) => envelope.type === 'task.decline')?.payload).toMatchObject({ reason: 'runtime launch admission failed: launch fixture failure' });
+    expect(sent.find((envelope) => envelope.type === 'task.decline')?.payload).toMatchObject({ reason: 'brain launch admission failed: launch fixture failure' });
     const admission = admissionOf(sent, 'task.decline')!;
-    expect(Object.keys(admission).sort()).toEqual(['runtimeLaunchMs', 'totalMs']);
-    expect(admission.runtimeLaunchMs).toBeGreaterThanOrEqual(PHASE_MS - 5);
+    expect(Object.keys(admission).sort()).toEqual(['brainLaunchMs', 'totalMs']);
+    expect(admission.brainLaunchMs).toBeGreaterThanOrEqual(PHASE_MS - 5);
   });
 
   it('a decline before any phase ran carries only totalMs', async () => {
-    const adapter = new StubRuntimeAdapter('pi');
+    const adapter = new StubBrainAdapter('pi');
     const { runner, sent } = await harness(adapter, { agentEgressPolicy: { ...DEFAULT_AGENT_EGRESS_POLICY, policyRevision: 'daemon-v2' } });
     await runner.handleEnvelope(createEnvelope('task.offer', { ...FRESH_OFFER, instruction: 'work', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT_REF }, { taskId: 'policy', seq: 1 }));
     expect(admissionOf(sent, 'task.decline')).toEqual({ totalMs: expect.any(Number) });
@@ -195,7 +195,7 @@ describe('DaemonObserver projects admission from the outbound envelope (#1014)',
   const admission = { totalMs: 90, resultHelperPreflightMs: 40 };
 
   it.each([
-    ['task.claim', createEnvelope('task.claim', { deviceId: 'device-1', executor: { id: 'pi' }, admission }, { taskId: 'observed' }), { kind: 'claimed', ts: expect.any(String), taskId: 'observed', claimedRuntime: 'pi', admission }],
+    ['task.claim', createEnvelope('task.claim', { deviceId: 'device-1', executor: { id: 'pi' }, admission }, { taskId: 'observed' }), { kind: 'claimed', ts: expect.any(String), taskId: 'observed', claimedBrain: 'pi', admission }],
     ['task.decline', createEnvelope('task.decline', { reason: 'busy', retryable: true, admission }, { taskId: 'observed' }), {
       kind: 'failed', ts: expect.any(String), taskId: 'observed', reason: 'busy', retryable: true, preClaim: true, admission,
     }],

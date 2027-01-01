@@ -17,7 +17,7 @@ import { type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { MEMBER_CHAIN_MAX_ENTRIES } from '../daemon/e2ee-member-client';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { createTestDaemonWithAdapters } from './fixtures/test-device';
 
@@ -49,7 +49,7 @@ async function setup() {
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Key notice test', productId,
     serverUrl: server.url, storeDir,
-  }, [new StubRuntimeAdapter('pi')]);
+  }, [new StubBrainAdapter('pi')]);
   daemons.push(daemon);
   const web = await E2eeWebClient.create(server.e2ee);
   const cursor = (deviceId: string) => new CursorStore(storeDir).load(server!.url, deviceId);

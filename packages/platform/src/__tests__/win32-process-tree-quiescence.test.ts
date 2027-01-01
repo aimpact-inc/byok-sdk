@@ -1,7 +1,7 @@
 import { spawn as realSpawn, type spawn, type ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { disposeOwnedProcessTree, requestOwnedProcessTreeTermination, type OwnedProcessTreeOptions } from '../adapters/process-tree';
-import { isRuntimeDisposalFailure } from '../platform/disposal-failure';
+import { isBrainDisposalFailure } from '../platform/disposal-failure';
 import { expectProcessNotLive } from './support/process-liveness';
 
 /**
@@ -133,7 +133,7 @@ describe('win32 measured process-tree quiescence', () => {
     const failure = await disposeOwnedProcessTree(win32Options({ child: root, spawnFn, killGraceMs: 400 }))
       .then(() => undefined, (error: unknown) => error);
 
-    expect(isRuntimeDisposalFailure(failure)).toBe(true);
+    expect(isBrainDisposalFailure(failure)).toBe(true);
     expect((failure as { stage: string }).stage).toBe('signal');
     expect(processExists(root.pid!)).toBe(true);
   });
@@ -144,7 +144,7 @@ describe('win32 measured process-tree quiescence', () => {
     try {
       const failure = await disposeOwnedProcessTree(win32Options({ child: root, killGraceMs: 400 }))
         .then(() => undefined, (error: unknown) => error);
-      expect(failure).toMatchObject({ name: 'RuntimeDisposalFailure', stage: 'signal', cause: { name: 'SystemToolUnavailableError', tool: 'taskkill' } });
+      expect(failure).toMatchObject({ name: 'BrainDisposalFailure', stage: 'signal', cause: { name: 'SystemToolUnavailableError', tool: 'taskkill' } });
       expect(processExists(root.pid!)).toBe(true);
     } finally {
       vi.unstubAllEnvs();
@@ -170,7 +170,7 @@ describe('win32 measured process-tree quiescence', () => {
     const failure = await disposeOwnedProcessTree(win32Options({ child: root, spawnFn, killGraceMs: 400 }))
       .then(() => undefined, (error: unknown) => error);
 
-    expect(isRuntimeDisposalFailure(failure)).toBe(true);
+    expect(isBrainDisposalFailure(failure)).toBe(true);
     expect((failure as { stage: string }).stage).toBe('quiescence');
     expect((failure as Error).message).toMatch(/3 of 3 walked process ids were still alive/);
     // Re-swept at half the grace against every still-live pid.
@@ -189,7 +189,7 @@ describe('win32 measured process-tree quiescence', () => {
     const failure = await disposeOwnedProcessTree(win32Options({ child: root, spawnFn, killGraceMs: 400 }))
       .then(() => undefined, (error: unknown) => error);
 
-    expect(isRuntimeDisposalFailure(failure)).toBe(true);
+    expect(isBrainDisposalFailure(failure)).toBe(true);
     expect((failure as { stage: string }).stage).toBe('quiescence');
     expect((failure as Error).message).toMatch(/1 of 2 walked process ids were still alive/);
   });
@@ -242,7 +242,7 @@ describe('win32 measured process-tree quiescence', () => {
     })).then(() => undefined, (error: unknown) => error);
 
     expect(targets.length).toBeGreaterThan(0);
-    expect(isRuntimeDisposalFailure(failure)).toBe(true);
+    expect(isBrainDisposalFailure(failure)).toBe(true);
     expect((failure as { stage: string }).stage).toBe('quiescence');
     expect((failure as Error).message).toMatch(/1 of 2 walked process ids were still alive/);
     expect(processExists(descendant.pid!)).toBe(true);
@@ -287,7 +287,7 @@ describe('win32 measured process-tree quiescence', () => {
     await interrupt;
 
     expect(targets.slice(0, 2)).toEqual([root.pid, root.pid]);
-    expect(isRuntimeDisposalFailure(failure)).toBe(true);
+    expect(isBrainDisposalFailure(failure)).toBe(true);
     expect((failure as Error).message).toMatch(/2 of 2 walked process ids were still alive/);
   });
 

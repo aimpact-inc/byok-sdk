@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { McpToolsetConfig } from '@byok-sdk/runtime';
+import type { McpToolsetConfig } from '@byok-sdk/brain';
 import { BROWSER_TOOLSET_ID, DESKTOP_TOOLSET_ID } from '../../effects/protocol.ts';
 import { isRecord } from './mcp-store.ts';
 import type { ExternalEffectRefusalCode, McpToolsetsFile } from './types.ts';

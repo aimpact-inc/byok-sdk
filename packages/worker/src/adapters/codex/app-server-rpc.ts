@@ -2,7 +2,7 @@ import type { spawn as nodeSpawn } from 'node:child_process';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { asRecord, type JsonRecord } from '../../runtime/json-record.js';
 import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
-import type { RuntimeInvocation } from '../runtime-invocation.js';
+import type { BrainInvocation } from '../runtime-invocation.js';
 import { redactTokenShapes } from './redaction.js';
 
 /**
@@ -10,7 +10,7 @@ import { redactTokenShapes } from './redaction.js';
  * used for short-lived pre-session account probes (`initialize` -> `account/read`).
  */
 export async function probeCodexAppServerAccount(options: {
-  readonly invocation: RuntimeInvocation;
+  readonly invocation: BrainInvocation;
   readonly env: Readonly<Record<string, string>>;
   readonly cwd?: string;
   readonly launchArgs: readonly string[];

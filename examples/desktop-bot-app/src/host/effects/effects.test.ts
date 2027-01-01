@@ -15,7 +15,7 @@ import {
   BROWSER_TOOLSET_ID, DESKTOP_TOOLSET_ID, EFFECTS_BROWSER_ROUTE,
   EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE,
 } from '../../effects/protocol.ts';
-import { browserRuntimePaths, SHARED_BROWSER_SESSION, ensurePrivateDir } from '../../effects/private-dir.ts';
+import { browserBrainPaths, SHARED_BROWSER_SESSION, ensurePrivateDir } from '../../effects/private-dir.ts';
 import { fakeBrowserCdp, fakeBrowserViewer } from '../browser/fake-cdp.test-support.ts';
 import type { TaskCallers } from '../bots/contract.ts';
 import type { HostContext } from '../domains.ts';
@@ -53,7 +53,7 @@ interface AuthRequest {
 
 interface Fixture {
   root: string;
-  runtimeRoot: string | undefined;
+  brainRoot: string | undefined;
   log: string;
   store: HostStore;
   service: EffectsService;
@@ -72,7 +72,7 @@ afterEach(async () => {
   for (const f of fixtures) {
     if (!f.skipClose) await f.service.close();
     f.store.close();
-    if (f.runtimeRoot) await rm(f.runtimeRoot, { recursive: true, force: true });
+    if (f.brainRoot) await rm(f.brainRoot, { recursive: true, force: true });
     await rm(f.root, { recursive: true, force: true });
   }
   fixtures = [];
@@ -107,12 +107,12 @@ async function open(modes: string[] = [], options: Partial<EffectsServiceOptions
   const log = path.join(root, 'runner.log');
   await writeFile(log, '');
   const store = HostStore.open(':memory:');
-  const runtimeBase = options.runtimeBase ?? root;
-  const layout = effectsLayout(root, runtimeBase, options.sessions?.platform);
+  const brainBase = options.brainBase ?? root;
+  const layout = effectsLayout(root, brainBase, options.sessions?.platform);
   const authRequests: AuthRequest[] = [];
   const fixture = {
     root,
-    runtimeRoot: layout.runtimeRoot,
+    brainRoot: layout.brainRoot,
     log,
     store,
     authRequests,
@@ -126,7 +126,7 @@ async function open(modes: string[] = [], options: Partial<EffectsServiceOptions
     settings: SETTINGS,
     changed: () => {},
     tools,
-    runtimeBase,
+    brainBase,
     connectBrowser: async () => fakeBrowserCdp(),
     openBrowserViewer: fakeBrowserViewer().start,
     ...options,
@@ -395,7 +395,7 @@ it('binds the shared browser session and profile, marks external data untrusted,
     session: SHARED_BROWSER_SESSION,
     profileDir: layout.profileDir,
     stateDir: layout.browserStateDir,
-    runtimeDir: layout.browserRuntimeDir,
+    brainDir: layout.browserBrainDir,
   });
   expect((await stat(layout.profileDir)).isDirectory()).toBe(true);
 
@@ -706,11 +706,11 @@ it('derives every session directory under the Host storage root', () => {
     path.join('/data/host-root', 'host', 'effects', 'browser', 'run'),
     path.join('/data/host-root', 'host', 'effects', 'desktop', 'run'),
   ]);
-  const runtime = layout.browserRuntimeDir;
+  const brain = layout.browserBrainDir;
   if (process.platform !== 'win32') {
-    expect(runtime).toMatch(/^\/tmp\/byok-\d+-[0-9a-f]{8}\/shared$/);
+    expect(brain).toMatch(/^\/tmp\/byok-\d+-[0-9a-f]{8}\/shared$/);
     const session = SHARED_BROWSER_SESSION;
-    expect(Buffer.byteLength(path.join(runtime, 's', 'namespaces', session, 'run', `${session}.sock`))).toBeLessThanOrEqual(103);
+    expect(Buffer.byteLength(path.join(brain, 's', 'namespaces', session, 'run', `${session}.sock`))).toBeLessThanOrEqual(103);
   }
 });
 
@@ -853,7 +853,7 @@ it('on Windows, passes nativeAssetRoot into assignOwnedProcessToJob and fails cl
   });
   const res = await callBrowser(missingAssets, 'writer', 'agent_browser_get_url');
   expect(res).toMatchObject({ ok: false, code: 'backend_failed' });
-  expect(res.text).toContain('win32 runtime process ownership requires valid SDK native assets');
+  expect(res.text).toContain('win32 brain process ownership requires valid SDK native assets');
   expect((await events(missingAssets)).filter(event => event.event === 'open')).toEqual([]);
 
   if (process.platform !== 'win32') {
@@ -923,13 +923,13 @@ async function createFakeAgentBrowser(): Promise<{
 
 /**
  * Simulates a Host killed before its session cleanup could run: starts `fake-runner` directly under `root`'s private
- * `runtimeRoot`, opens one `setsid` fake daemon session, then SIGKILLs only the runner process group so the detached
+ * `brainRoot`, opens one `setsid` fake daemon session, then SIGKILLs only the runner process group so the detached
  * daemon and Chrome stay behind with zero Host `onExit` cleanup having run.
  */
 async function spawnKilledHostLeftover(mode: 'setsid-daemon' | 'setsid-daemon-hang', executable: string): Promise<{
   readonly root: string;
   readonly log: string;
-  readonly runtimeRoot: string;
+  readonly brainRoot: string;
   readonly session: string;
   readonly sessionDir: string;
   readonly daemonPid: number;
@@ -940,10 +940,10 @@ async function spawnKilledHostLeftover(mode: 'setsid-daemon' | 'setsid-daemon-ha
   const log = path.join(root, 'runner.log');
   await writeFile(log, '');
   const layout = effectsLayout(root, '/tmp');
-  const runtimeRoot = layout.runtimeRoot!;
-  extraDirs.push(runtimeRoot);
+  const brainRoot = layout.brainRoot!;
+  extraDirs.push(brainRoot);
   const session = SHARED_BROWSER_SESSION;
-  const sessionDir = layout.browserRuntimeDir;
+  const sessionDir = layout.browserBrainDir;
   await mkdir(layout.browserStateDir, { recursive: true, mode: 0o700 });
   await mkdir(layout.profileDir, { recursive: true, mode: 0o700 });
   ensurePrivateDir(sessionDir, { parentToo: true });
@@ -961,7 +961,7 @@ async function spawnKilledHostLeftover(mode: 'setsid-daemon' | 'setsid-daemon-ha
     type: 'open',
     config: {
       backend: 'agent-browser', executable, chromeExecutable: FAKE_CHROME,
-      session, profileDir: layout.profileDir, stateDir: layout.browserStateDir, runtimeDir: sessionDir,
+      session, profileDir: layout.profileDir, stateDir: layout.browserStateDir, brainDir: sessionDir,
     },
   })}\n`);
   await ready;
@@ -974,13 +974,13 @@ async function spawnKilledHostLeftover(mode: 'setsid-daemon' | 'setsid-daemon-ha
   const daemonPid = entry.daemonPid as number;
   const chromePid = entry.chromePid as number;
   extraPids.push(daemonPid, chromePid);
-  return { root, log, runtimeRoot, session, sessionDir, daemonPid, chromePid };
+  return { root, log, brainRoot, session, sessionDir, daemonPid, chromePid };
 }
 
 it.skipIf(process.platform === 'win32')('next Host start closes owned leftover browser sessions via agent-browser CLI without touching another Host or signalling any process', async () => {
   const cli = await createFakeAgentBrowser();
   const killed = await spawnKilledHostLeftover('setsid-daemon', cli.executable);
-  const host2 = await open(['setsid-daemon'], { runtimeBase: '/tmp' }, undefined, cli.executable);
+  const host2 = await open(['setsid-daemon'], { brainBase: '/tmp' }, undefined, cli.executable);
   expect((await callBrowser(host2, 'writer', 'agent_browser_get_url')).ok).toBe(true);
 
   const log2 = await events(host2);
@@ -992,13 +992,13 @@ it.skipIf(process.platform === 'win32')('next Host start closes owned leftover b
   expect(alive(killed.chromePid)).toBe(true);
   expect(await cli.invocations()).toEqual([]);
 
-  const writerPaths = browserRuntimePaths(killed.sessionDir, killed.session);
+  const writerPaths = browserBrainPaths(killed.sessionDir, killed.session);
   const writerDirReal = realpathSync(killed.sessionDir);
 
   const killSpy = vi.spyOn(process, 'kill');
   const nextStore = HostStore.open(':memory:');
   const nextService = new EffectsService({
-    hostStorageRoot: killed.root, runtimeBase: '/tmp',
+    hostStorageRoot: killed.root, brainBase: '/tmp',
     runner: { command: process.execPath, args: [FAKE_RUNNER, killed.log] },
     store: effectsSettingsStore(effectsSettingsFile(killed.root)), settings: SETTINGS, changed: () => {},
     tools: (await configuredTools(killed.root, cli.executable)).tools,
@@ -1025,7 +1025,7 @@ it.skipIf(process.platform === 'win32')('next Host start closes owned leftover b
     await vi.waitFor(() => expect(alive(killed.chromePid)).toBe(false));
     const killedLog = (await readFile(killed.log, 'utf8')).split('\n').filter(Boolean).map(line => JSON.parse(line) as Record<string, unknown>);
     expect(killedLog.some(event => event.event === 'daemon-socket-close' && event.daemonPid === killed.daemonPid)).toBe(true);
-    await expect(stat(killed.runtimeRoot)).rejects.toThrow(/ENOENT/);
+    await expect(stat(killed.brainRoot)).rejects.toThrow(/ENOENT/);
     expect(alive(daemon2)).toBe(true);
     expect(alive(chrome2)).toBe(true);
   } finally {
@@ -1035,18 +1035,18 @@ it.skipIf(process.platform === 'win32')('next Host start closes owned leftover b
   }
 });
 
-it.skipIf(process.platform === 'win32')('leftover cleanup preserves an unresponsive daemon’s runtime directory without signalling it', async () => {
+it.skipIf(process.platform === 'win32')('leftover cleanup preserves an unresponsive daemon’s brain directory without signalling it', async () => {
   const cli = await createFakeAgentBrowser();
   const hung = await spawnKilledHostLeftover('setsid-daemon-hang', cli.executable);
   expect(alive(hung.daemonPid)).toBe(true);
   expect(alive(hung.chromePid)).toBe(true);
   expect(await cli.invocations()).toEqual([]);
 
-  const socketPath = browserRuntimePaths(hung.sessionDir, hung.session).socketPath;
+  const socketPath = browserBrainPaths(hung.sessionDir, hung.session).socketPath;
   const killSpy = vi.spyOn(process, 'kill');
   const nextStore = HostStore.open(':memory:');
   const nextService = new EffectsService({
-    hostStorageRoot: hung.root, runtimeBase: '/tmp',
+    hostStorageRoot: hung.root, brainBase: '/tmp',
     runner: { command: process.execPath, args: [FAKE_RUNNER, hung.log] },
     store: effectsSettingsStore(effectsSettingsFile(hung.root)), settings: SETTINGS, changed: () => {},
     tools: (await configuredTools(hung.root, cli.executable)).tools,
@@ -1074,7 +1074,7 @@ it.skipIf(process.platform === 'win32')('session lease asks agent-browser CLI to
   const writerSession = SHARED_BROWSER_SESSION;
 
   const killSpyCrash = vi.spyOn(process, 'kill');
-  const crashed = await open(['setsid-daemon', 'crash'], { runtimeBase: '/tmp' }, undefined, cli.executable);
+  const crashed = await open(['setsid-daemon', 'crash'], { brainBase: '/tmp' }, undefined, cli.executable);
   expect(await callBrowser(crashed, 'writer', 'agent_browser_get_url')).toMatchObject({ ok: false, code: 'backend_failed' });
   const crashedLog = await events(crashed);
   const crashedRunner = crashedLog.find(event => event.event === 'open')!.pid;
@@ -1082,7 +1082,7 @@ it.skipIf(process.platform === 'win32')('session lease asks agent-browser CLI to
   const daemon1 = entry.daemonPid as number, chrome1 = entry.chromePid as number;
   extraPids.push(daemon1, chrome1);
   await vi.waitFor(async () => {
-    await expect(stat(path.join(crashed.runtimeRoot!, writerSession))).rejects.toThrow(/ENOENT/);
+    await expect(stat(path.join(crashed.brainRoot!, writerSession))).rejects.toThrow(/ENOENT/);
   }, { timeout: 5_000 });
   expect(killSpyCrash.mock.calls.every(([pid]) => pid === -crashedRunner)).toBe(true);
   killSpyCrash.mockRestore();
@@ -1102,7 +1102,7 @@ it.skipIf(process.platform === 'win32')('session lease asks agent-browser CLI to
     config: () => ({
       backend: 'agent-browser', executable: cli.executable, chromeExecutable: FAKE_CHROME,
       session: left.session, profileDir: layout.profileDir,
-      stateDir: layout.browserStateDir, runtimeDir: layout.browserRuntimeDir,
+      stateDir: layout.browserStateDir, brainDir: layout.browserBrainDir,
     }),
     changed: () => {},
     cleanupGraceMs: 2_000,
@@ -1165,7 +1165,7 @@ it.skipIf(process.platform === 'win32')('leftover cleanup sends close only for v
   const unsafeSession = SHARED_BROWSER_SESSION;
   const unsafeDir = path.join(rtRoot, 'unsafe-parent', unsafeSession);
   await mkdir(path.dirname(unsafeDir), { mode: 0o700 });
-  const unsafePaths = browserRuntimePaths(unsafeDir, unsafeSession);
+  const unsafePaths = browserBrainPaths(unsafeDir, unsafeSession);
   await mkdir(unsafePaths.runDir, { recursive: true, mode: 0o700 });
   await chmod(unsafeDir, 0o755);
   await writeFile(path.join(unsafeDir, 'keep'), 'unsafe');
@@ -1174,7 +1174,7 @@ it.skipIf(process.platform === 'win32')('leftover cleanup sends close only for v
 
   const ownedSession = SHARED_BROWSER_SESSION;
   const ownedDir = path.join(rtRoot, ownedSession);
-  const ownedPaths = browserRuntimePaths(ownedDir, ownedSession);
+  const ownedPaths = browserBrainPaths(ownedDir, ownedSession);
   await mkdir(ownedPaths.runDir, { recursive: true, mode: 0o700 });
   await chmod(ownedDir, 0o700);
   const ownedServer = net.createServer(conn => {
@@ -1188,11 +1188,11 @@ it.skipIf(process.platform === 'win32')('leftover cleanup sends close only for v
 
   const killSpy = vi.spyOn(process, 'kill');
   try {
-    for (const runtimeDir of [path.join(link, SHARED_BROWSER_SESSION), path.join(openRoot, SHARED_BROWSER_SESSION), symlinkDir, unsafeDir]) {
-      expect(await cleanupBrowserSession({ session: SHARED_BROWSER_SESSION, runtimeDir, executable: cli.executable }))
+    for (const brainDir of [path.join(link, SHARED_BROWSER_SESSION), path.join(openRoot, SHARED_BROWSER_SESSION), symlinkDir, unsafeDir]) {
+      expect(await cleanupBrowserSession({ session: SHARED_BROWSER_SESSION, brainDir, executable: cli.executable }))
         .toEqual({ closeSent: false, removed: false });
     }
-    expect(await cleanupBrowserSession({ session: SHARED_BROWSER_SESSION, runtimeDir: ownedDir, executable: cli.executable }))
+    expect(await cleanupBrowserSession({ session: SHARED_BROWSER_SESSION, brainDir: ownedDir, executable: cli.executable }))
       .toEqual({ closeSent: true, removed: true });
     expect(killSpy).not.toHaveBeenCalled();
     expect((await cli.invocations()).map(call => call.argv)).toEqual([
@@ -1219,11 +1219,11 @@ it.skipIf(process.platform === 'win32')('drains in-flight pre-open browser clean
   const log = path.join(root, 'runner.log');
   await writeFile(log, '');
   const layout = effectsLayout(root, '/tmp');
-  extraDirs.push(layout.runtimeRoot!);
+  extraDirs.push(layout.brainRoot!);
   const session = SHARED_BROWSER_SESSION;
-  const runtimeDir = layout.browserRuntimeDir;
-  const paths = browserRuntimePaths(runtimeDir, session);
-  ensurePrivateDir(runtimeDir, { parentToo: true });
+  const brainDir = layout.browserBrainDir;
+  const paths = browserBrainPaths(brainDir, session);
+  ensurePrivateDir(brainDir, { parentToo: true });
   await mkdir(paths.runDir, { recursive: true, mode: 0o700 });
 
   let notifyCloseReceived!: () => void;
@@ -1248,11 +1248,11 @@ it.skipIf(process.platform === 'win32')('drains in-flight pre-open browser clean
   await new Promise<void>(resolve => leftoverServer.listen(paths.socketPath, resolve));
 
   const sessions = new EffectSessions({
-    runner: { command: process.execPath, args: [FAKE_RUNNER, log, 'touch-runtime'] },
+    runner: { command: process.execPath, args: [FAKE_RUNNER, log, 'touch-brain'] },
     config: () => ({
       backend: 'agent-browser', executable: cli.executable, chromeExecutable: FAKE_CHROME,
       session, profileDir: layout.profileDir,
-      stateDir: layout.browserStateDir, runtimeDir,
+      stateDir: layout.browserStateDir, brainDir,
     }),
     changed: () => {},
     cleanupGraceMs: 5_000,
@@ -1288,7 +1288,7 @@ it.skipIf(process.platform === 'win32')('drains in-flight pre-open browser clean
       .map(line => JSON.parse(line) as Record<string, unknown>)
       .filter(event => event.event === 'open');
     expect(openEvents).toHaveLength(1);
-    expect(await readFile(path.join(runtimeDir, 't', 'marker'), 'utf8')).toBe(String(openEvents[0]!.pid));
+    expect(await readFile(path.join(brainDir, 't', 'marker'), 'utf8')).toBe(String(openEvents[0]!.pid));
     expect(closeResolvedBeforeDrain).toBe(false);
     expect(openedBeforeDrain).toBe(false);
     expect(await cli.invocations()).toHaveLength(1);

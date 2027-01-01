@@ -10,13 +10,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectPiMcpEnvironment } from '../../../worker/src/adapters/pi/mcp-environment.js';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import type { SpawnFn } from '@byok-sdk/worker';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/brain/internal';
 import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '../agent-memory/mcp-server';
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime/internal';
-import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/runtime/internal';
-import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
+import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/brain/internal';
+import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/brain/internal';
+import { type BrainPreparedLaunchV1, sealBrainOperationManifest } from '@byok-sdk/brain';
 import { openPreparedMemoryCall } from '../../../worker/src/bin/pi-prepared-host.js';
-import { McpStdioClient } from '@byok-sdk/runtime/internal';
+import { McpStdioClient } from '@byok-sdk/brain/internal';
 
 const TIMING_HOST = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/prepared-response-timing-host.mjs', import.meta.url));
 const cleanups: (() => Promise<void>)[] = [];
@@ -33,10 +33,10 @@ async function tempDir(prefix: string): Promise<string> {
 }
 
 const MODEL = {
-  id: 'memory-runtime-model',
-  name: 'Memory runtime model',
+  id: 'memory-brain-model',
+  name: 'Memory brain model',
   api: 'openai-completions' as const,
-  provider: 'memory-runtime-provider',
+  provider: 'memory-brain-provider',
   baseUrl: 'http://127.0.0.1:1/v1',
   reasoning: false,
   input: ['text' as const],
@@ -55,7 +55,7 @@ const MEMORY = {
   }),
 } as const;
 
-function runtimeMemoryConfig() {
+function brainMemoryConfig() {
   return {
     agentMemory: 'read',
     cwd: '/',
@@ -82,18 +82,18 @@ function mockHealthyMemoryHelper() {
   return vi.spyOn(McpStdioClient.prototype, 'close').mockResolvedValue(undefined);
 }
 
-describe('prepared Agent memory runtime configuration', () => {
+describe('prepared Agent memory brain configuration', () => {
   it('registers only the selected read tool through its separate memory call', async () => {
     const close = mockHealthyMemoryHelper();
     const callTool = vi.spyOn(McpStdioClient.prototype, 'callTool').mockResolvedValue({
       content: [{ type: 'text', text: 'memory result' }],
     } as never);
 
-    // This is a transport-boundary mock: this test pins the runtime's
+    // This is a transport-boundary mock: this test pins the brain's
     // descriptor parity and call routing without pretending a test fixture is
     // an installed SDK helper.
-    const memoryCall = await openPreparedMemoryCall(runtimeMemoryConfig());
-    if (memoryCall === undefined) throw new Error('selected memory produced no runtime call');
+    const memoryCall = await openPreparedMemoryCall(brainMemoryConfig());
+    if (memoryCall === undefined) throw new Error('selected memory produced no brain call');
     await expect(memoryCall.call('memory_recall', { path: 'MEMORY.md' })).resolves.toEqual({
       content: [{ type: 'text', text: 'memory result' }],
     });
@@ -117,24 +117,24 @@ describe('prepared Agent memory runtime configuration', () => {
   ])('rejects execution tools/list %s drift and closes the helper', async (_name, drift) => {
     const close = mockHealthyMemoryHelper();
     drift();
-    await expect(openPreparedMemoryCall(runtimeMemoryConfig())).rejects.toThrow();
+    await expect(openPreparedMemoryCall(brainMemoryConfig())).rejects.toThrow();
     expect(close).toHaveBeenCalledOnce();
   });
 
   it('closes the helper when its pre-model initialize handshake fails', async () => {
     const close = vi.spyOn(McpStdioClient.prototype, 'close').mockResolvedValue(undefined);
     vi.spyOn(McpStdioClient.prototype, 'connect').mockRejectedValue(new Error('initialize failed'));
-    await expect(openPreparedMemoryCall(runtimeMemoryConfig())).rejects.toThrow('initialize failed');
+    await expect(openPreparedMemoryCall(brainMemoryConfig())).rejects.toThrow('initialize failed');
     expect(close).toHaveBeenCalledOnce();
   });
 
   it('keeps the memory helper in private execution config, outside the empty Host MCP map', async () => {
 const __executionScratch = await testExecutionScratch();
 
-    const workspace = await tempDir('byok-prepared-memory-runtime-workspace-');
-    const recordDir = await tempDir('byok-prepared-memory-runtime-record-');
+    const workspace = await tempDir('byok-prepared-memory-brain-workspace-');
+    const recordDir = await tempDir('byok-prepared-memory-brain-record-');
     const artifactPath = path.join(recordDir, 'artifact.json');
-    const recordId = 'prepared-memory-runtime-record';
+    const recordId = 'prepared-memory-brain-record';
     const envelopeDigest = 'a'.repeat(64);
     const toolManifestDigest = 'b'.repeat(64);
     await fs.writeFile(artifactPath, JSON.stringify({
@@ -152,7 +152,7 @@ const __executionScratch = await testExecutionScratch();
       spawnFn: ((command: string, args: readonly string[], options: SpawnOptions) => {
         const configIndex = args.indexOf('--config');
         const configPath = args[configIndex + 1];
-        if (configIndex < 0 || typeof configPath !== 'string') throw new Error('prepared runtime was not given its config');
+        if (configIndex < 0 || typeof configPath !== 'string') throw new Error('prepared brain was not given its config');
         configBytes = readFileSync(configPath, 'utf8');
         if (!args[0]?.endsWith('byok-pi-prepared.js')) throw new Error('adapter did not select the prepared host entry');
         return spawn(command, [TIMING_HOST, ...args.slice(1)], options);
@@ -164,7 +164,7 @@ const __executionScratch = await testExecutionScratch();
       requiredToolsetIds: [],
     });
     if (prepared.kind === 'reject') throw new Error(prepared.reason);
-    const preparation: RuntimePreparedLaunchV1 = {
+    const preparation: BrainPreparedLaunchV1 = {
       agentMemory: 'read',
       memory: MEMORY as never,
       reference: { scopeId: 'scope', agentRef: 'agent', requestId: 'request', recordId },
@@ -174,7 +174,7 @@ const __executionScratch = await testExecutionScratch();
         toolManifestDigest,
         model: MODEL,
         binding: {
-          inputIdentity: 'input', runtimeIdentity: 'runtime',
+          inputIdentity: 'input', brainIdentity: 'brain',
           policyIdentity: 'policy', profileRevision: 'profile',
         },
       },
@@ -182,10 +182,10 @@ const __executionScratch = await testExecutionScratch();
       observationDigest: 'memory-observation',
       toolsetDefinitionRevisions: {},
     };
-    const manifest = sealRuntimeOperationManifest({
+    const manifest = sealBrainOperationManifest({
       agentMemory: 'read',
-      taskId: 'prepared-memory-runtime-task',
-      runtimeId: 'pi',
+      taskId: 'prepared-memory-brain-task',
+      brainId: 'pi',
       descriptor: adapter.driverDescriptor,
       requiredToolsetIds: [], requiredSkillIds: [],
       workspace: { workspaceDir: workspace },
@@ -196,7 +196,7 @@ const __executionScratch = await testExecutionScratch();
       HOME: process.env.HOME ?? '',
       TMPDIR: process.env.TMPDIR ?? '',
     };
-    const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch,
+    const brainLaunch = await prepared.operation.resolveBrainLaunch!({ scratch: __executionScratch,
       kind: 'prepared',
       cwd: workspace,
       env,
@@ -206,8 +206,8 @@ const __executionScratch = await testExecutionScratch();
       command: '/agent-memory-helper',
       args: ['__byok_sdk_helper', 'agent-memory-mcp', '/execution-sdk/byokagentmemory-context.json'],
     };
-    const session = await prepared.operation.start({ scratch: (runtimeLaunch).scratch,
-      runtimeLaunch,
+    const session = await prepared.operation.start({ scratch: (brainLaunch).scratch,
+      brainLaunch,
       kind: 'prepared',
       preparation,
       manifest,
@@ -224,7 +224,7 @@ const __executionScratch = await testExecutionScratch();
       expect(JSON.stringify(config.mcp)).not.toContain(AGENT_MEMORY_MCP_SERVER_NAME);
     } finally {
       await session.close();
-      await runtimeLaunch.release();
+      await brainLaunch.release();
     }
   }, 30_000);
 });

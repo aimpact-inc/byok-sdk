@@ -7,7 +7,7 @@ import { reasonOf, unfit } from './errors.js';
 /** The longest name of a tool that every vendor takes. */
 const NAME_MAX = 64;
 /**
- * Lower case words with `-` or `_` between them. Toolset ids of wire v9 may also have dots, which no
+ * Lower case words with `-` or `_` between them. Toolset ids of wire v10 may also have dots, which no
  * vendor takes in the name of a tool. Without `__`, the full name of a tool has one meaning.
  */
 const TOOLSET_NAME = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/u;

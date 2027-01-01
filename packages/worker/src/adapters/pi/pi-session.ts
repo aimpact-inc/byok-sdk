@@ -1,20 +1,20 @@
-import type { AgentEvent, HarnessSelection } from '@byok-sdk/runtime';
-import { boundRuntimeFailureReason } from '@byok-sdk/runtime/internal';
+import type { AgentEvent, HarnessSelection } from '@byok-sdk/brain';
+import { boundBrainFailureReason } from '@byok-sdk/brain/internal';
 import type { ExecutionScratch } from '@byok-sdk/platform';
-import type { McpEventIdentities } from '@byok-sdk/runtime/internal';
+import type { McpEventIdentities } from '@byok-sdk/brain/internal';
 import {
-  RuntimeExecutionFailure,
-  type RuntimeRetryDisposition,
-  isRuntimeExecutionFailure,
-} from '@byok-sdk/runtime/internal';
+  BrainExecutionFailure,
+  type BrainRetryDisposition,
+  isBrainExecutionFailure,
+} from '@byok-sdk/brain/internal';
 import type {
-  RuntimeInputOptions,
-  RuntimeTaskInput,
+  BrainInputOptions,
+  BrainTaskInput,
   SessionEvidence,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import type { DriverSession } from '../runtime-session.js';
-import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/runtime/internal';
-import { SteerNotDeliveredError } from '@byok-sdk/runtime/internal';
+import { PolicyUnsupportedError, offerSelection } from '@byok-sdk/brain/internal';
+import { SteerNotDeliveredError } from '@byok-sdk/brain/internal';
 import { requireImageInput } from '../input-images.js';
 import { isPiModelUnavailable, mapPiContextUsage, mapPiMessageToAgentEvent, piAssistantError, PI_MODEL_UNAVAILABLE_REASON, ROUTINE_PI_EVENT_TYPES } from './events.js';
 import { abortPiRpcAndSettle } from './interrupt-settlement.js';
@@ -49,20 +49,20 @@ export async function resolveAuthoritativeSessionId(rpc: PiRpcClient, signal: Ab
   try {
     state = await untilStartAborted(rpc.send({ type: 'get_state' }), signal);
   } catch (err) {
-    if (isRuntimeExecutionFailure(err)) throw err;
+    if (isBrainExecutionFailure(err)) throw err;
     if (rpc.processExited && errorMessage(err).includes(`byok-pi-rpc: ${PI_MODEL_UNAVAILABLE_REASON}`)) {
-      throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable',
+      throw new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable',
         reason: PI_MODEL_UNAVAILABLE_REASON, failure: { class: 'model_unavailable' } });
     }
     const subagentsConflict = rpc.processExited ? extractPiSubagentsToolConflict(errorMessage(err)) : undefined;
     if (subagentsConflict !== undefined) {
-      throw new RuntimeExecutionFailure({
+      throw new BrainExecutionFailure({
         phase: 'start',
         retry: 'non-retryable',
         reason: subagentsConflict,
       }, { cause: err });
     }
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start',
       retry: 'retryable',
       reason: `pi transport ended before yielding an authoritative session id: ${errorMessage(err)}`,
@@ -74,7 +74,7 @@ export async function resolveAuthoritativeSessionId(rpc: PiRpcClient, signal: Ab
 
   if (state.success === false) {
     const reason = typeof state.error === 'string' ? state.error : 'get_state reported failure';
-    throw new RuntimeExecutionFailure({
+    throw new BrainExecutionFailure({
       phase: 'start',
       retry: 'non-retryable',
       reason: `pi did not yield an authoritative session id: ${reason}`,
@@ -83,14 +83,14 @@ export async function resolveAuthoritativeSessionId(rpc: PiRpcClient, signal: Ab
 
   const data = state.data as { sessionId?: unknown; thinkingLevel?: unknown; model?: { input?: unknown } } | undefined;
   if (effort !== undefined && data?.thinkingLevel !== effort) {
-    throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable',
+    throw new BrainExecutionFailure({ phase: 'start', retry: 'non-retryable',
       reason: 'pi did not confirm the requested effort', failure: { class: 'invalid_request' } });
   }
   if (typeof data?.sessionId === 'string' && data.sessionId.length > 0) {
     return { sessionRef: data.sessionId, images: Array.isArray(data.model?.input) && data.model.input.includes('image') };
   }
 
-  throw new RuntimeExecutionFailure({
+  throw new BrainExecutionFailure({
     phase: 'start',
     retry: 'non-retryable',
     reason: 'pi get_state reported no authoritative session id',
@@ -98,7 +98,7 @@ export async function resolveAuthoritativeSessionId(rpc: PiRpcClient, signal: Ab
 }
 
 /** A Host retry creates a new task that can repeat a tool's effects even after its result arrived. */
-export function piTransportRetry(rpc: PiRpcClient, firstFrame: number | undefined): RuntimeRetryDisposition {
+export function piTransportRetry(rpc: PiRpcClient, firstFrame: number | undefined): BrainRetryDisposition {
   return firstFrame !== undefined && rpc.sawToolStartSince(firstFrame) ? 'non-retryable' : 'retryable';
 }
 
@@ -170,7 +170,7 @@ export class PiSession implements DriverSession {
     return {
       [Symbol.asyncIterator](): AsyncIterator<AgentEvent> {
         const inner = rpc.events[Symbol.asyncIterator]();
-        let terminalFailure: RuntimeExecutionFailure | undefined;
+        let terminalFailure: BrainExecutionFailure | undefined;
         let providerError: string | undefined;
         return {
           async next(): Promise<IteratorResult<AgentEvent>> {
@@ -181,10 +181,10 @@ export class PiSession implements DriverSession {
               try {
                 result = await inner.next();
               } catch (cause) {
-                throw new RuntimeExecutionFailure({
+                throw new BrainExecutionFailure({
                   phase: 'run',
                   retry: piTransportRetry(rpc, session.turnStarts[0]),
-                  reason: 'pi runtime event transport failed',
+                  reason: 'pi brain event transport failed',
                 }, { cause });
               }
               const { value, done } = result;
@@ -197,33 +197,33 @@ export class PiSession implements DriverSession {
                 if (!session.owns(index) && value.type !== 'extension_error') continue; // another run's frame
               }
               if (done) {
-                throw new RuntimeExecutionFailure({
+                throw new BrainExecutionFailure({
                   phase: 'run',
                   retry: piTransportRetry(rpc, session.turnStarts[0]),
-                  reason: 'pi runtime process ended before agent_settled',
-                  failure: { class: rpc.processExited ? 'runtime_exited' : 'unknown' },
+                  reason: 'pi brain process ended before agent_settled',
+                  failure: { class: rpc.processExited ? 'brain_exited' : 'unknown' },
                 }, { cause: rpc.terminalError });
               }
               if (value.type === 'agent_settled') {
                 session.closeTurn(index);
                 // Native abort is terminal authority before optional statistics.
                 // A failed statistics read must not make an aborted run retryable.
-                const abortFailure = value.aborted === true ? new RuntimeExecutionFailure({
+                const abortFailure = value.aborted === true ? new BrainExecutionFailure({
                   phase: 'run', retry: 'non-retryable',
                   reason: 'pi run aborted before completion',
                 }) : undefined;
-                terminalFailure = abortFailure ?? (providerError === undefined ? undefined : new RuntimeExecutionFailure({
+                terminalFailure = abortFailure ?? (providerError === undefined ? undefined : new BrainExecutionFailure({
                   phase: 'run', retry: 'non-retryable',
                   ...(session.selection?.mode === 'byok-profile' && isPiModelUnavailable(providerError)
                     ? { reason: PI_MODEL_UNAVAILABLE_REASON, failure: { class: 'model_unavailable' } }
-                    : { reason: boundRuntimeFailureReason(providerError) }),
+                    : { reason: boundBrainFailureReason(providerError) }),
                 }));
                 // Read after settlement and deliver before turn_end, where the consumer stops.
                 let timer: ReturnType<typeof setTimeout> | undefined;
                 let stats: PiRpcMessage | undefined;
                 try {
                   stats = await Promise.race([rpc.send({ type: 'get_session_stats' }),
-                    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new RuntimeExecutionFailure({
+                    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new BrainExecutionFailure({
                       phase: 'run', retry: 'retryable',
                       reason: 'pi get_session_stats response timed out',
                     })), 1000); }),
@@ -248,7 +248,7 @@ export class PiSession implements DriverSession {
                   && (mapped.inputTokens ?? 0) === 0) continue;
               }
               if (value.type === 'auto_retry_end' && value.success === false) {
-                terminalFailure = new RuntimeExecutionFailure({
+                terminalFailure = new BrainExecutionFailure({
                   phase: 'run',
                   retry: 'non-retryable',
                   ...(session.selection?.mode === 'byok-profile' && isPiModelUnavailable(value.finalError ?? providerError)
@@ -271,7 +271,7 @@ export class PiSession implements DriverSession {
   }
 
   /** Resolves once the text is in the conversation; rejects with `SteerNotDeliveredError` when the turn ends first. */
-  async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
+  async steer(text: string, options?: BrainInputOptions): Promise<void> {
     if (this.abortMemoryLane !== undefined) throw authorityFailure('memory lane cannot steer');
     requireImageInput(options?.images, this.capabilities.images);
     const command = { type: 'steer', message: text, ...await piImageFields(options?.images) };
@@ -299,11 +299,11 @@ export class PiSession implements DriverSession {
     } catch (cause) {
       throw new SteerNotDeliveredError({ cause });
     }
-    if (response.success === false) throw new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'pi rejected the steer' });
+    if (response.success === false) throw new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'pi rejected the steer' });
     const disposition = piPromptDisposition(response);
     if (disposition === 'handled') return undefined;
     if (disposition !== 'queued' || queued === undefined || queued === before) {
-      throw new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'pi accepted the steer without queueing it' });
+      throw new BrainExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'pi accepted the steer without queueing it' });
     }
     if (!openWhenQueued) throw new SteerNotDeliveredError();
     return queued;
@@ -314,7 +314,7 @@ export class PiSession implements DriverSession {
     return this.turnStarts.some(start => !piSettledSince(this.rpc, start));
   }
 
-  async followUp(task: RuntimeTaskInput): Promise<void> {
+  async followUp(task: BrainTaskInput): Promise<void> {
     if (typeof task.instruction !== 'string') {
       throw new PolicyUnsupportedError('pi adapter only supports string instructions in M0 (no blob-ref fetch yet)');
     }

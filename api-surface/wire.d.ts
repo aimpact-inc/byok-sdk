@@ -49,6 +49,7 @@
 //   AgentRefSchema -> dist/messages-common.d.ts
 //   AskUserAction -> dist/bot-turn-outcome.d.ts
 //   AssertionKind -> dist/proof.d.ts
+//   BRAIN_IDS -> dist/protocol-values.d.ts
 //   BYOK_CAPABILITIES_PATH -> dist/http-api.d.ts
 //   BYOK_CHALLENGE_PATH -> dist/http-api.d.ts
 //   BYOK_PAIR_PATH -> dist/http-api.d.ts
@@ -57,6 +58,14 @@
 //   BlobRef -> dist/blob.d.ts
 //   BotTurnOutcome -> dist/bot-turn-outcome.d.ts
 //   BotTurnOutcomeSchemaError -> dist/bot-turn-outcome.d.ts
+//   BrainCapabilities -> dist/messages-common.d.ts
+//   BrainFailureClass -> dist/messages-task-terminal.d.ts
+//   BrainId -> dist/messages-common.d.ts
+//   BrainIdSchema -> dist/messages-common.d.ts
+//   BrainQuotaScope -> dist/messages-task-terminal.d.ts
+//   BrainUnavailableCause -> dist/protocol-values.d.ts
+//   BrainUnavailableEntry -> dist/messages-conn.d.ts
+//   BrainVersionPolicyProjection -> dist/messages-conn.d.ts
 //   CHAIN_PATH -> dist/http-api.d.ts
 //   CONFIGURED_SKILLS_MAX_ITEMS -> dist/messages-common.d.ts
 //   CONFIGURED_TOOLSETS_MAX_ITEMS -> dist/messages-common.d.ts
@@ -154,7 +163,6 @@
 //   ProviderProfileRef -> dist/provider-profile-binding.d.ts
 //   ProviderProvisioningAvailablePayload -> dist/provider-provisioning.d.ts
 //   REGISTER_OPERATION -> dist/e2ee-member.d.ts
-//   RUNTIME_IDS -> dist/protocol-values.d.ts
 //   ReasoningEffort -> dist/messages-task-offer.d.ts
 //   RequiredSkillsSchema -> dist/messages-task-offer.d.ts
 //   RequiredToolsetsSchema -> dist/messages-task-offer.d.ts
@@ -164,14 +172,6 @@
 //   ResultSchemaJson -> dist/result-schema.d.ts
 //   RoutineSchedule -> dist/routine-schedule.d.ts
 //   RoutineScheduleFields -> dist/bot-turn-outcome.d.ts
-//   RuntimeCapabilities -> dist/messages-common.d.ts
-//   RuntimeFailureClass -> dist/messages-task-terminal.d.ts
-//   RuntimeId -> dist/messages-common.d.ts
-//   RuntimeIdSchema -> dist/messages-common.d.ts
-//   RuntimeQuotaScope -> dist/messages-task-terminal.d.ts
-//   RuntimeUnavailableCause -> dist/protocol-values.d.ts
-//   RuntimeUnavailableEntry -> dist/messages-conn.d.ts
-//   RuntimeVersionPolicyProjection -> dist/messages-conn.d.ts
 //   SEALED_INLINE_MAX_PADDED_LENGTH -> dist/wire-scalars.d.ts
 //   SEALED_PAYLOAD_MAX_CONTENT_LENGTH -> dist/sealed-payload.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
@@ -243,11 +243,11 @@
 //   AGENT_INPUT_PREPARATION_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MESSAGE_EGRESS_CAPABILITY -> dist/capability-constants.d.ts
 //   AgentMemoryStartRefusal -> dist/capability-constants.d.ts
+//   BrainUnavailableCause -> dist/protocol-values.d.ts
 //   CapabilityFlag -> dist/version.d.ts
 //   DEVICE_PROOF_KEY -> dist/protocol-values.d.ts
 //   INPUT_PREPARATION_WIRE_VERSION -> dist/capability-constants.d.ts
 //   MAX_AHEAD -> dist/version.d.ts
-//   RuntimeUnavailableCause -> dist/protocol-values.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   UnrecognizedToken -> dist/protocol-values.d.ts
 //   VERSION -> dist/version.d.ts
@@ -889,12 +889,12 @@ export declare const CapabilityDeclarationSchema: z.ZodObject<{
 }, z.core.$strip>;
 export type CapabilityDeclaration = z.infer<typeof CapabilityDeclarationSchema>;
 // ==== @byok-sdk/wire dist/capability-constants.d.ts ====
-export declare const INPUT_PREPARATION_WIRE_VERSION: 9;
+export declare const INPUT_PREPARATION_WIRE_VERSION: 10;
 export declare const AGENT_EGRESS_POLICY_CAPABILITY: 'agent-egress-policy';
 export declare const AGENT_EGRESS_RELIABLE_ACK_CAPABILITY: 'agent-egress-reliable-ack';
 export declare const AGENT_EGRESS_FRESH_SESSION_CAPABILITY: 'agent-egress-fresh-session';
 export declare const AGENT_MESSAGE_EGRESS_CAPABILITY: 'agent-message-egress';
-export declare const AGENT_INPUT_PREPARATION_CAPABILITY: "agent-input-preparation-v9";
+export declare const AGENT_INPUT_PREPARATION_CAPABILITY: "agent-input-preparation-v10";
 // support
 export declare const AGENT_MEMORY_START_REFUSALS: readonly ['agent_memory_resident_over_limit', 'agent_memory_resident_multiple_links', 'agent_memory_resident_not_regular_file', 'agent_memory_resident_not_utf8', 'agent_memory_snapshot_over_file_limit', 'agent_memory_snapshot_over_byte_limit', 'agent_memory_snapshot_refused'];
 export type AgentMemoryStartRefusal = (typeof AGENT_MEMORY_START_REFUSALS)[number];
@@ -1047,7 +1047,7 @@ export declare function createEnvelope<T extends MessageType>(type: T, payload: 
 }>;
 // ==== @byok-sdk/wire dist/constants.d.ts ====
 export { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY, collidingMcpToolsetServerName, DEVICE_PROOF_KEY, INPUT_PREPARATION_WIRE_VERSION, MAX_AHEAD, redactSecrets, SKILL_SELECTION_CAPABILITY, VERSION, } from './protocol-values.js';
-export type { AgentMemoryStartRefusal, CapabilityFlag, RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
+export type { AgentMemoryStartRefusal, CapabilityFlag, BrainUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 // ==== @byok-sdk/wire dist/crypto.d.ts ====
 export { HPKE_AEAD_TAG_BYTES, PUBLIC_KEY_BYTES, hpkeOpenBase, hpkeSealBase } from './hpke.js';
 export { deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generateEcdhP256KeyPair, generateEcdhP256PrivateJwk, generateEcdsaP256KeyPair, generateEcdsaP256PrivateJwk, generateEd25519KeyPair, hmacSha256Sign, hmacSha256Verify, importEcdhP256PrivateKeyJwk, importEcdsaP256PrivateKeyJwk, importEd25519PrivateKeyPkcs8, randomBytes, sha256, signEcdsaP256, signEd25519, verifyEcdsaP256, verifyEd25519, } from './webcrypto.js';
@@ -1768,7 +1768,7 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
                 modelId: z.ZodString;
             }, z.core.$strict>;
             policyRevision: z.ZodString;
-            runtime: z.ZodUnion<readonly [z.ZodObject<{
+            brain: z.ZodUnion<readonly [z.ZodObject<{
                 packageName: z.ZodString;
                 packageVersion: z.ZodString;
                 tarballIntegrity: z.ZodString;
@@ -1786,7 +1786,7 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
             requestDigest: z.ZodString;
             accountingPolicyRef: z.ZodOptional<z.ZodObject<{
                 revision: z.ZodString;
-                ruledRuntime: z.ZodString;
+                ruledBrain: z.ZodString;
                 ruledTarget: z.ZodObject<{
                     endpoint: z.ZodString;
                     modelId: z.ZodString;
@@ -1859,6 +1859,7 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
             accounting_policy_inapplicable: "accounting_policy_inapplicable";
             accounting_policy_missing: "accounting_policy_missing";
             artifact_expired: "artifact_expired";
+            brain_contract_superseded: "brain_contract_superseded";
             cancelled: "cancelled";
             counter_authority_not_production: "counter_authority_not_production";
             counter_coverage_incomplete: "counter_coverage_incomplete";
@@ -1868,7 +1869,6 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
             projection_unknown: "projection_unknown";
             request_content_not_text: "request_content_not_text";
             residual_not_ruled: "residual_not_ruled";
-            runtime_contract_superseded: "runtime_contract_superseded";
         }>>;
         detail: z.ZodOptional<z.ZodString>;
         artifactExpiresAt: z.ZodISODateTime;
@@ -1885,6 +1885,7 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
     reason: z.ZodEnum<{
         authority_unavailable: "authority_unavailable";
         bad_request: "bad_request";
+        brain_identity_unavailable: "brain_identity_unavailable";
         cancelled: "cancelled";
         context_hash_mismatch: "context_hash_mismatch";
         context_unresolvable: "context_unresolvable";
@@ -1900,7 +1901,6 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
         policy_revision_mismatch: "policy_revision_mismatch";
         request_conflict: "request_conflict";
         rpc_frame_too_large: "rpc_frame_too_large";
-        runtime_identity_unavailable: "runtime_identity_unavailable";
         scope_denied: "scope_denied";
         toolsets_unobservable: "toolsets_unobservable";
         unsupported_input: "unsupported_input";
@@ -1959,7 +1959,7 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
                 modelId: z.ZodString;
             }, z.core.$strict>;
             policyRevision: z.ZodString;
-            runtime: z.ZodUnion<readonly [z.ZodObject<{
+            brain: z.ZodUnion<readonly [z.ZodObject<{
                 packageName: z.ZodString;
                 packageVersion: z.ZodString;
                 tarballIntegrity: z.ZodString;
@@ -1977,7 +1977,7 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
             requestDigest: z.ZodString;
             accountingPolicyRef: z.ZodOptional<z.ZodObject<{
                 revision: z.ZodString;
-                ruledRuntime: z.ZodString;
+                ruledBrain: z.ZodString;
                 ruledTarget: z.ZodObject<{
                     endpoint: z.ZodString;
                     modelId: z.ZodString;
@@ -2050,6 +2050,7 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
             accounting_policy_inapplicable: "accounting_policy_inapplicable";
             accounting_policy_missing: "accounting_policy_missing";
             artifact_expired: "artifact_expired";
+            brain_contract_superseded: "brain_contract_superseded";
             cancelled: "cancelled";
             counter_authority_not_production: "counter_authority_not_production";
             counter_coverage_incomplete: "counter_coverage_incomplete";
@@ -2059,7 +2060,6 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
             projection_unknown: "projection_unknown";
             request_content_not_text: "request_content_not_text";
             residual_not_ruled: "residual_not_ruled";
-            runtime_contract_superseded: "runtime_contract_superseded";
         }>>;
         detail: z.ZodOptional<z.ZodString>;
         artifactExpiresAt: z.ZodISODateTime;
@@ -2067,6 +2067,7 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
     reason: z.ZodOptional<z.ZodEnum<{
         authority_unavailable: "authority_unavailable";
         bad_request: "bad_request";
+        brain_identity_unavailable: "brain_identity_unavailable";
         cancelled: "cancelled";
         context_hash_mismatch: "context_hash_mismatch";
         context_unresolvable: "context_unresolvable";
@@ -2082,7 +2083,6 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
         policy_revision_mismatch: "policy_revision_mismatch";
         request_conflict: "request_conflict";
         rpc_frame_too_large: "rpc_frame_too_large";
-        runtime_identity_unavailable: "runtime_identity_unavailable";
         scope_denied: "scope_denied";
         toolsets_unobservable: "toolsets_unobservable";
         unsupported_input: "unsupported_input";
@@ -2131,19 +2131,19 @@ export { InputPreparationBindingSchema, InputPreparationContextDocumentSchema, I
 export type { InputPreparationContextDocument, InputPreparationMessage, InputPreparationOfferBinding, InputPreparationRejectionReason, } from './input-preparation.js';
 export { AgentHomeProjectionPayloadSchema, AgentInputPreparationPayloadSchema, AgentMessageDispositionPayloadSchema, AgentMessagePublishPayloadSchema, } from './messages-agent.js';
 export type { AgentContentReadPayload, AgentContentReceiptPayload, AgentEgressAckPayload, AgentEgressReliablePayload, AgentHomeProjectionPayload, AgentInputPreparationPayload, AgentMemoryIntentAvailablePayload, AgentMessageDispositionPayload, AgentMessagePublishPayload, AgentMessagePublishPlainPayload, AgentMessagePublishSealedPayload, } from './messages-agent.js';
-export { AgentRefSchema, CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS, RuntimeIdSchema, SkillIdSchema, ToolsetIdSchema, } from './messages-common.js';
-export type { AgentRef, ClaimedExecutor, InputImageBlobRef, RuntimeCapabilities, RuntimeId, SkillId, ToolsetId, } from './messages-common.js';
-export type { ConnHelloPayload, DefaultModelSelectionMode, HarnessInfo, RuntimeUnavailableEntry, RuntimeVersionPolicyProjection, SelectionMode, } from './messages-conn.js';
+export { AgentRefSchema, CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS, BrainIdSchema, SkillIdSchema, ToolsetIdSchema, } from './messages-common.js';
+export type { AgentRef, ClaimedExecutor, InputImageBlobRef, BrainCapabilities, BrainId, SkillId, ToolsetId, } from './messages-common.js';
+export type { ConnHelloPayload, DefaultModelSelectionMode, HarnessInfo, BrainUnavailableEntry, BrainVersionPolicyProjection, SelectionMode, } from './messages-conn.js';
 export type { OfferAdmissionTimings, SteerRefusalReason, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskClaimPayload, TaskDeclineCode, TaskDeclineCodeReading, TaskDeclinePayload, TaskSteerRefusedPayload, TaskSteerSealedPayload, } from './messages-task-lifecycle.js';
 export { ExecutionTargetSchema, RequiredSkillsSchema, RequiredToolsetsSchema } from './messages-task-offer.js';
 export type { AgentHomeAccess, AgentMemoryCommit, AgentMemorySelection, ExecutionTarget, HarnessSelection, ReasoningEffort, SessionSelection, TaskOfferPayload, TaskOfferPlainPayload, TaskOfferSealedPayload, } from './messages-task-offer.js';
-export type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailPayload, TaskFailure, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalAgentHomeProjection, TerminalInferenceUsage, TerminalInferenceUsageStep, TerminalPreparedObservation, TerminalResidentMemoryOverLimit, } from './messages-task-terminal.js';
+export type { BrainFailureClass, BrainQuotaScope, TaskFailPayload, TaskFailure, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalAgentHomeProjection, TerminalInferenceUsage, TerminalInferenceUsageStep, TerminalPreparedObservation, TerminalResidentMemoryOverLimit, } from './messages-task-terminal.js';
 export type { MessageType } from './messages.js';
 export { plainOffer, plainSteer } from './opened-payload.js';
 export type { OpenedSteer, PlainOfferResult, PlainSteerResult } from './opened-payload.js';
 export { pairDeviceDigest } from './pair-device-digest.js';
-export { DEVICE_PROOF_KEY, DEFAULT_MAX_INLINE_EVENT_BYTES, MOST_RESIDENT_BYTES, RUNTIME_IDS, collidingMcpToolsetServerName, } from './protocol-values.js';
-export type { RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
+export { DEVICE_PROOF_KEY, DEFAULT_MAX_INLINE_EVENT_BYTES, MOST_RESIDENT_BYTES, BRAIN_IDS, collidingMcpToolsetServerName, } from './protocol-values.js';
+export type { BrainUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
@@ -2345,7 +2345,7 @@ export declare const InputPreparationBindingSchema: z.ZodObject<{
         modelId: z.ZodString;
     }, z.core.$strict>;
     policyRevision: z.ZodString;
-    runtime: z.ZodUnion<readonly [z.ZodObject<{
+    brain: z.ZodUnion<readonly [z.ZodObject<{
         packageName: z.ZodString;
         packageVersion: z.ZodString;
         tarballIntegrity: z.ZodString;
@@ -2363,7 +2363,7 @@ export declare const InputPreparationBindingSchema: z.ZodObject<{
     requestDigest: z.ZodString;
     accountingPolicyRef: z.ZodOptional<z.ZodObject<{
         revision: z.ZodString;
-        ruledRuntime: z.ZodString;
+        ruledBrain: z.ZodString;
         ruledTarget: z.ZodObject<{
             endpoint: z.ZodString;
             modelId: z.ZodString;
@@ -2380,6 +2380,7 @@ export type InputPreparationOfferBinding = z.infer<typeof InputPreparationOfferB
 export declare const InputPreparationRejectionReasonSchema: z.ZodEnum<{
     authority_unavailable: "authority_unavailable";
     bad_request: "bad_request";
+    brain_identity_unavailable: "brain_identity_unavailable";
     cancelled: "cancelled";
     context_hash_mismatch: "context_hash_mismatch";
     context_unresolvable: "context_unresolvable";
@@ -2395,7 +2396,6 @@ export declare const InputPreparationRejectionReasonSchema: z.ZodEnum<{
     policy_revision_mismatch: "policy_revision_mismatch";
     request_conflict: "request_conflict";
     rpc_frame_too_large: "rpc_frame_too_large";
-    runtime_identity_unavailable: "runtime_identity_unavailable";
     scope_denied: "scope_denied";
     toolsets_unobservable: "toolsets_unobservable";
     unsupported_input: "unsupported_input";
@@ -2625,7 +2625,7 @@ export declare const AgentContentReadPayloadSchema: z.ZodObject<{
         profileRevision: z.ZodString;
     }, z.core.$strict>;
     sessionRef: z.ZodString;
-    runtime: z.ZodEnum<{
+    brain: z.ZodEnum<{
         agy: "agy";
         claude: "claude";
         codex: "codex";
@@ -2668,7 +2668,7 @@ export declare const AgentContentReceiptPayloadSchema: z.ZodDiscriminatedUnion<[
         profileRevision: z.ZodString;
     }, z.core.$strict>;
     sessionRef: z.ZodString;
-    runtime: z.ZodEnum<{
+    brain: z.ZodEnum<{
         agy: "agy";
         claude: "claude";
         codex: "codex";
@@ -2714,7 +2714,7 @@ export declare const AgentContentReceiptPayloadSchema: z.ZodDiscriminatedUnion<[
         profileRevision: z.ZodString;
     }, z.core.$strict>;
     sessionRef: z.ZodString;
-    runtime: z.ZodEnum<{
+    brain: z.ZodEnum<{
         agy: "agy";
         claude: "claude";
         codex: "codex";
@@ -2882,7 +2882,7 @@ export declare const AgentInputPreparationPayloadSchema: z.ZodObject<{
     requiredToolsets: z.ZodArray<z.ZodString>;
     accountingPolicyRef: z.ZodOptional<z.ZodObject<{
         revision: z.ZodString;
-        ruledRuntime: z.ZodString;
+        ruledBrain: z.ZodString;
         ruledTarget: z.ZodObject<{
             endpoint: z.ZodString;
             modelId: z.ZodString;
@@ -2893,15 +2893,15 @@ export declare const AgentInputPreparationPayloadSchema: z.ZodObject<{
 export type AgentInputPreparationPayload = z.infer<typeof AgentInputPreparationPayloadSchema>;
 // ==== @byok-sdk/wire dist/messages-common.d.ts ====
 import { z } from 'zod';
-export declare const RuntimeIdSchema: z.ZodEnum<{
+export declare const BrainIdSchema: z.ZodEnum<{
     agy: "agy";
     claude: "claude";
     codex: "codex";
     pi: "pi";
 }>;
-export type RuntimeId = z.infer<typeof RuntimeIdSchema>;
+export type BrainId = z.infer<typeof BrainIdSchema>;
 // support
-export declare const RuntimeCapabilitiesSchema: z.ZodObject<{
+export declare const BrainCapabilitiesSchema: z.ZodObject<{
     steer: z.ZodOptional<z.ZodBoolean>;
     images: z.ZodOptional<z.ZodBoolean>;
     resume: z.ZodOptional<z.ZodBoolean>;
@@ -2922,7 +2922,7 @@ export declare const RuntimeCapabilitiesSchema: z.ZodObject<{
         sessionPersistence: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
-export type RuntimeCapabilities = z.infer<typeof RuntimeCapabilitiesSchema>;
+export type BrainCapabilities = z.infer<typeof BrainCapabilitiesSchema>;
 // support
 export declare const ClaimedExecutorSchema: z.ZodObject<{
     id: z.ZodString;
@@ -2959,14 +2959,14 @@ export type InputImageBlobRef = z.infer<typeof InputImageBlobRefSchema>;
 // ==== @byok-sdk/wire dist/messages-conn.d.ts ====
 import { z } from 'zod';
 // support
-export declare const RuntimeVersionPolicyProjectionSchema: z.ZodObject<{
+export declare const BrainVersionPolicyProjectionSchema: z.ZodObject<{
     state: z.ZodEnum<{
         allow: "allow";
         block: "block";
     }>;
     minimumVersion: z.ZodString;
 }, z.core.$strip>;
-export type RuntimeVersionPolicyProjection = z.infer<typeof RuntimeVersionPolicyProjectionSchema>;
+export type BrainVersionPolicyProjection = z.infer<typeof BrainVersionPolicyProjectionSchema>;
 // support
 export declare const SelectionModeSchema: z.ZodEnum<{
     "adapter-model": "adapter-model";
@@ -3037,12 +3037,14 @@ export declare const HarnessInfoSchema: z.ZodObject<{
 }, z.core.$strip>;
 export type HarnessInfo = z.infer<typeof HarnessInfoSchema>;
 // support
-export declare const RuntimeUnavailableEntrySchema: z.ZodObject<{
+export declare const BrainUnavailableEntrySchema: z.ZodObject<{
     id: z.ZodString;
     cause: z.ZodUnion<readonly [z.ZodEnum<{
         acp_unavailable: "acp_unavailable";
         agent_user_context_unavailable: "agent_user_context_unavailable";
         app_server_unavailable: "app_server_unavailable";
+        brain_not_allowed: "brain_not_allowed";
+        brain_not_configured: "brain_not_configured";
         environment_unavailable: "environment_unavailable";
         needs_user_consent: "needs_user_consent";
         none_available: "none_available";
@@ -3051,13 +3053,11 @@ export declare const RuntimeUnavailableEntrySchema: z.ZodObject<{
         platform_unsupported: "platform_unsupported";
         probe_failed: "probe_failed";
         probe_timeout: "probe_timeout";
-        runtime_not_allowed: "runtime_not_allowed";
-        runtime_not_configured: "runtime_not_configured";
         version_blocked: "version_blocked";
     }>, z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>]>;
     retryable: z.ZodBoolean;
 }, z.core.$strip>;
-export type RuntimeUnavailableEntry = z.infer<typeof RuntimeUnavailableEntrySchema>;
+export type BrainUnavailableEntry = z.infer<typeof BrainUnavailableEntrySchema>;
 // support
 export declare const ConnHelloPayloadSchema: z.ZodObject<{
     protocolVersions: z.ZodArray<z.ZodNumber>;
@@ -3116,12 +3116,14 @@ export declare const ConnHelloPayloadSchema: z.ZodObject<{
             minimumVersion: z.ZodString;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
-    runtimeUnavailable: z.ZodOptional<z.ZodArray<z.ZodObject<{
+    brainUnavailable: z.ZodOptional<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         cause: z.ZodUnion<readonly [z.ZodEnum<{
             acp_unavailable: "acp_unavailable";
             agent_user_context_unavailable: "agent_user_context_unavailable";
             app_server_unavailable: "app_server_unavailable";
+            brain_not_allowed: "brain_not_allowed";
+            brain_not_configured: "brain_not_configured";
             environment_unavailable: "environment_unavailable";
             needs_user_consent: "needs_user_consent";
             none_available: "none_available";
@@ -3130,8 +3132,6 @@ export declare const ConnHelloPayloadSchema: z.ZodObject<{
             platform_unsupported: "platform_unsupported";
             probe_failed: "probe_failed";
             probe_timeout: "probe_timeout";
-            runtime_not_allowed: "runtime_not_allowed";
-            runtime_not_configured: "runtime_not_configured";
             version_blocked: "version_blocked";
         }>, z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>]>;
         retryable: z.ZodBoolean;
@@ -3245,7 +3245,7 @@ export declare const OfferAdmissionTimingsSchema: z.ZodObject<{
     messageHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
     resultHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
     toolsetProbeMs: z.ZodOptional<z.ZodNumber>;
-    runtimeLaunchMs: z.ZodOptional<z.ZodNumber>;
+    brainLaunchMs: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strict>;
 export type OfferAdmissionTimings = z.infer<typeof OfferAdmissionTimingsSchema>;
 // support
@@ -3285,14 +3285,14 @@ export declare const TaskClaimPayloadSchema: z.ZodObject<{
         messageHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
         resultHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
         toolsetProbeMs: z.ZodOptional<z.ZodNumber>;
-        runtimeLaunchMs: z.ZodOptional<z.ZodNumber>;
+        brainLaunchMs: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strict>>;
 }, z.core.$strip>;
 export type TaskClaimPayload = z.infer<typeof TaskClaimPayloadSchema>;
 // support
 export declare const TaskStartedPayloadSchema: z.ZodObject<{}, z.core.$strip>;
 // support
-export declare const DECLINE_CODES: readonly ["agent_home_writer_busy", "agent_home_reader_busy", "sealed_key_unavailable", "sealed_open_failed", "sealed_content_mac_mismatch", "sealing_policy_mismatch", "native_sessions_unsupported", "agent_memory_selection_invalid", "native_sessions_selection_invalid", "invalid_request", "model_unavailable", "runtime_unavailable", "offer_capability_missing", "preparation_store_unavailable", "agent_memory_commit_unavailable", "agent_memory_unavailable", "tool_authorization_unsupported", "file_scope_conflicts_with_all", "file_scope_unsupported", "result_contract_unknown", "preparation_lane_unconfigured", "preparation_result_schema_mismatch", "preparation_not_found", "preparation_not_ready", "preparation_device_mismatch", "preparation_agent_mismatch", "preparation_profile_revision_mismatch", "preparation_policy_revision_mismatch", "preparation_request_digest_mismatch", "preparation_artifact_digest_mismatch", "agent_memory_mismatch", "preparation_runtime_identity_mismatch", "preparation_tool_set_mismatch", "preparation_tool_binding_digest_mismatch", "preparation_observation_digest_mismatch", "preparation_tool_surface_unfingerprintable", "preparation_already_pinned", ...("authority_unavailable" | "bad_request" | "cancelled" | "context_hash_mismatch" | "context_unresolvable" | "counter_interrupted" | "counter_unavailable" | "deadline_elapsed" | "durable_write_failed" | "input_preparation_record_log_unsupported" | "input_preparation_unconfigured" | "limit_exceeded" | "not_found" | "observation_drift" | "policy_revision_mismatch" | "request_conflict" | "rpc_frame_too_large" | "runtime_identity_unavailable" | "scope_denied" | "toolsets_unobservable" | "unsupported_input")[], "reader_session_unavailable", "coordinator_unsupported"];
+export declare const DECLINE_CODES: readonly ["agent_home_writer_busy", "agent_home_reader_busy", "sealed_key_unavailable", "sealed_open_failed", "sealed_content_mac_mismatch", "sealing_policy_mismatch", "native_sessions_unsupported", "agent_memory_selection_invalid", "native_sessions_selection_invalid", "invalid_request", "model_unavailable", "brain_unavailable", "offer_capability_missing", "preparation_store_unavailable", "agent_memory_commit_unavailable", "agent_memory_unavailable", "tool_authorization_unsupported", "file_scope_conflicts_with_all", "file_scope_unsupported", "result_contract_unknown", "preparation_lane_unconfigured", "preparation_result_schema_mismatch", "preparation_not_found", "preparation_not_ready", "preparation_device_mismatch", "preparation_agent_mismatch", "preparation_profile_revision_mismatch", "preparation_policy_revision_mismatch", "preparation_request_digest_mismatch", "preparation_artifact_digest_mismatch", "agent_memory_mismatch", "preparation_brain_identity_mismatch", "preparation_tool_set_mismatch", "preparation_tool_binding_digest_mismatch", "preparation_observation_digest_mismatch", "preparation_tool_surface_unfingerprintable", "preparation_already_pinned", ...("authority_unavailable" | "bad_request" | "brain_identity_unavailable" | "cancelled" | "context_hash_mismatch" | "context_unresolvable" | "counter_interrupted" | "counter_unavailable" | "deadline_elapsed" | "durable_write_failed" | "input_preparation_record_log_unsupported" | "input_preparation_unconfigured" | "limit_exceeded" | "not_found" | "observation_drift" | "policy_revision_mismatch" | "request_conflict" | "rpc_frame_too_large" | "scope_denied" | "toolsets_unobservable" | "unsupported_input")[], "reader_session_unavailable", "coordinator_unsupported"];
 // support
 type KnownDeclineCode = (typeof DECLINE_CODES)[number];
 export type TaskDeclineCode = KnownDeclineCode | UnrecognizedToken;
@@ -3321,6 +3321,8 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         agent_memory_unavailable: "agent_memory_unavailable";
         authority_unavailable: "authority_unavailable";
         bad_request: "bad_request";
+        brain_identity_unavailable: "brain_identity_unavailable";
+        brain_unavailable: "brain_unavailable";
         cancelled: "cancelled";
         context_hash_mismatch: "context_hash_mismatch";
         context_unresolvable: "context_unresolvable";
@@ -3345,6 +3347,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         preparation_agent_mismatch: "preparation_agent_mismatch";
         preparation_already_pinned: "preparation_already_pinned";
         preparation_artifact_digest_mismatch: "preparation_artifact_digest_mismatch";
+        preparation_brain_identity_mismatch: "preparation_brain_identity_mismatch";
         preparation_device_mismatch: "preparation_device_mismatch";
         preparation_lane_unconfigured: "preparation_lane_unconfigured";
         preparation_not_found: "preparation_not_found";
@@ -3354,7 +3357,6 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         preparation_profile_revision_mismatch: "preparation_profile_revision_mismatch";
         preparation_request_digest_mismatch: "preparation_request_digest_mismatch";
         preparation_result_schema_mismatch: "preparation_result_schema_mismatch";
-        preparation_runtime_identity_mismatch: "preparation_runtime_identity_mismatch";
         preparation_store_unavailable: "preparation_store_unavailable";
         preparation_tool_binding_digest_mismatch: "preparation_tool_binding_digest_mismatch";
         preparation_tool_set_mismatch: "preparation_tool_set_mismatch";
@@ -3363,8 +3365,6 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         request_conflict: "request_conflict";
         result_contract_unknown: "result_contract_unknown";
         rpc_frame_too_large: "rpc_frame_too_large";
-        runtime_identity_unavailable: "runtime_identity_unavailable";
-        runtime_unavailable: "runtime_unavailable";
         scope_denied: "scope_denied";
         sealed_content_mac_mismatch: "sealed_content_mac_mismatch";
         sealed_key_unavailable: "sealed_key_unavailable";
@@ -3374,11 +3374,13 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         toolsets_unobservable: "toolsets_unobservable";
         unsupported_input: "unsupported_input";
     }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>>;
-    runtimeUnavailable: z.ZodOptional<z.ZodObject<{
+    brainUnavailable: z.ZodOptional<z.ZodObject<{
         cause: z.ZodUnion<readonly [z.ZodEnum<{
             acp_unavailable: "acp_unavailable";
             agent_user_context_unavailable: "agent_user_context_unavailable";
             app_server_unavailable: "app_server_unavailable";
+            brain_not_allowed: "brain_not_allowed";
+            brain_not_configured: "brain_not_configured";
             environment_unavailable: "environment_unavailable";
             needs_user_consent: "needs_user_consent";
             none_available: "none_available";
@@ -3387,8 +3389,6 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
             platform_unsupported: "platform_unsupported";
             probe_failed: "probe_failed";
             probe_timeout: "probe_timeout";
-            runtime_not_allowed: "runtime_not_allowed";
-            runtime_not_configured: "runtime_not_configured";
             version_blocked: "version_blocked";
         }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>;
         code: z.ZodOptional<z.ZodString>;
@@ -3399,7 +3399,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         messageHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
         resultHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
         toolsetProbeMs: z.ZodOptional<z.ZodNumber>;
-        runtimeLaunchMs: z.ZodOptional<z.ZodNumber>;
+        brainLaunchMs: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strict>>;
 }, z.core.$strip>, z.ZodObject<{
     sealing: z.ZodOptional<z.ZodNever>;
@@ -3408,11 +3408,13 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         agentId: z.ZodString;
         profileRevision: z.ZodString;
     }, z.core.$strict>>;
-    runtimeUnavailable: z.ZodOptional<z.ZodObject<{
+    brainUnavailable: z.ZodOptional<z.ZodObject<{
         cause: z.ZodUnion<readonly [z.ZodEnum<{
             acp_unavailable: "acp_unavailable";
             agent_user_context_unavailable: "agent_user_context_unavailable";
             app_server_unavailable: "app_server_unavailable";
+            brain_not_allowed: "brain_not_allowed";
+            brain_not_configured: "brain_not_configured";
             environment_unavailable: "environment_unavailable";
             needs_user_consent: "needs_user_consent";
             none_available: "none_available";
@@ -3421,8 +3423,6 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
             platform_unsupported: "platform_unsupported";
             probe_failed: "probe_failed";
             probe_timeout: "probe_timeout";
-            runtime_not_allowed: "runtime_not_allowed";
-            runtime_not_configured: "runtime_not_configured";
             version_blocked: "version_blocked";
         }>, z.ZodType<UnrecognizedToken, string, z.core.$ZodTypeInternals<UnrecognizedToken, string>>]>;
         code: z.ZodOptional<z.ZodString>;
@@ -3433,7 +3433,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         messageHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
         resultHelperPreflightMs: z.ZodOptional<z.ZodNumber>;
         toolsetProbeMs: z.ZodOptional<z.ZodNumber>;
-        runtimeLaunchMs: z.ZodOptional<z.ZodNumber>;
+        brainLaunchMs: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strict>>;
     code: z.ZodOptional<z.ZodUnion<readonly [z.ZodEnum<{
         agent_home_reader_busy: "agent_home_reader_busy";
@@ -3444,6 +3444,8 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         agent_memory_unavailable: "agent_memory_unavailable";
         authority_unavailable: "authority_unavailable";
         bad_request: "bad_request";
+        brain_identity_unavailable: "brain_identity_unavailable";
+        brain_unavailable: "brain_unavailable";
         cancelled: "cancelled";
         context_hash_mismatch: "context_hash_mismatch";
         context_unresolvable: "context_unresolvable";
@@ -3467,6 +3469,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         preparation_agent_mismatch: "preparation_agent_mismatch";
         preparation_already_pinned: "preparation_already_pinned";
         preparation_artifact_digest_mismatch: "preparation_artifact_digest_mismatch";
+        preparation_brain_identity_mismatch: "preparation_brain_identity_mismatch";
         preparation_device_mismatch: "preparation_device_mismatch";
         preparation_lane_unconfigured: "preparation_lane_unconfigured";
         preparation_not_found: "preparation_not_found";
@@ -3476,7 +3479,6 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         preparation_profile_revision_mismatch: "preparation_profile_revision_mismatch";
         preparation_request_digest_mismatch: "preparation_request_digest_mismatch";
         preparation_result_schema_mismatch: "preparation_result_schema_mismatch";
-        preparation_runtime_identity_mismatch: "preparation_runtime_identity_mismatch";
         preparation_store_unavailable: "preparation_store_unavailable";
         preparation_tool_binding_digest_mismatch: "preparation_tool_binding_digest_mismatch";
         preparation_tool_set_mismatch: "preparation_tool_set_mismatch";
@@ -3485,8 +3487,6 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         request_conflict: "request_conflict";
         result_contract_unknown: "result_contract_unknown";
         rpc_frame_too_large: "rpc_frame_too_large";
-        runtime_identity_unavailable: "runtime_identity_unavailable";
-        runtime_unavailable: "runtime_unavailable";
         scope_denied: "scope_denied";
         tool_authorization_unsupported: "tool_authorization_unsupported";
         toolsets_unobservable: "toolsets_unobservable";
@@ -4517,7 +4517,7 @@ export declare const TerminalInferenceUsageStepSchema: z.ZodObject<{
 export type TerminalInferenceUsageStep = z.infer<typeof TerminalInferenceUsageStepSchema>;
 // support
 export declare const TerminalInferenceUsageSchema: z.ZodObject<{
-    runtime: z.ZodEnum<{
+    brain: z.ZodEnum<{
         agy: "agy";
         claude: "claude";
         codex: "codex";
@@ -4602,7 +4602,7 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
     }, z.core.$strip>>>;
     document: z.ZodOptional<z.ZodUnknown>;
     usage: z.ZodOptional<z.ZodObject<{
-        runtime: z.ZodEnum<{
+        brain: z.ZodEnum<{
             agy: "agy";
             claude: "claude";
             codex: "codex";
@@ -4670,7 +4670,7 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
     }, z.core.$strict>;
     sessionRef: z.ZodString;
     usage: z.ZodOptional<z.ZodObject<{
-        runtime: z.ZodEnum<{
+        brain: z.ZodEnum<{
             agy: "agy";
             claude: "claude";
             codex: "codex";
@@ -4755,9 +4755,10 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
     }, z.core.$strict>;
 }, z.core.$strict>]>;
 // support
-declare const RuntimeFailureClassSchema: z.ZodEnum<{
+declare const BrainFailureClassSchema: z.ZodEnum<{
     auth: "auth";
     billing: "billing";
+    brain_exited: "brain_exited";
     input_too_large: "input_too_large";
     invalid_request: "invalid_request";
     limit_reached: "limit_reached";
@@ -4766,16 +4767,15 @@ declare const RuntimeFailureClassSchema: z.ZodEnum<{
     overloaded: "overloaded";
     provider: "provider";
     rate_limited: "rate_limited";
-    runtime_exited: "runtime_exited";
     unknown: "unknown";
 }>;
-export type RuntimeFailureClass = z.infer<typeof RuntimeFailureClassSchema>;
+export type BrainFailureClass = z.infer<typeof BrainFailureClassSchema>;
 // support
-export declare const RuntimeQuotaScopeSchema: z.ZodEnum<{
+export declare const BrainQuotaScopeSchema: z.ZodEnum<{
     account: "account";
     model: "model";
 }>;
-export type RuntimeQuotaScope = z.infer<typeof RuntimeQuotaScopeSchema>;
+export type BrainQuotaScope = z.infer<typeof BrainQuotaScopeSchema>;
 // support
 export declare const TaskFailureSchema: z.ZodUnion<readonly [z.ZodObject<{
     class: z.ZodLiteral<"quota">;
@@ -4788,6 +4788,7 @@ export declare const TaskFailureSchema: z.ZodUnion<readonly [z.ZodObject<{
     class: z.ZodEnum<{
         auth: "auth";
         billing: "billing";
+        brain_exited: "brain_exited";
         input_too_large: "input_too_large";
         invalid_request: "invalid_request";
         limit_reached: "limit_reached";
@@ -4796,7 +4797,6 @@ export declare const TaskFailureSchema: z.ZodUnion<readonly [z.ZodObject<{
         overloaded: "overloaded";
         provider: "provider";
         rate_limited: "rate_limited";
-        runtime_exited: "runtime_exited";
         unknown: "unknown";
     }>;
 }, z.core.$strict>, z.ZodObject<{
@@ -4816,9 +4816,9 @@ export type TaskFailure = z.infer<typeof TaskFailureSchema>;
 export type TaskFailureReading = {
     readonly class: 'quota';
     readonly resetsAt?: string;
-    readonly scope?: RuntimeQuotaScope;
+    readonly scope?: BrainQuotaScope;
 } | {
-    readonly class: Exclude<RuntimeFailureClass, 'unknown'>;
+    readonly class: Exclude<BrainFailureClass, 'unknown'>;
 } | {
     readonly class: AgentMemoryStartRefusal;
 } | {
@@ -4849,6 +4849,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         class: z.ZodEnum<{
             auth: "auth";
             billing: "billing";
+            brain_exited: "brain_exited";
             input_too_large: "input_too_large";
             invalid_request: "invalid_request";
             limit_reached: "limit_reached";
@@ -4857,7 +4858,6 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
             overloaded: "overloaded";
             provider: "provider";
             rate_limited: "rate_limited";
-            runtime_exited: "runtime_exited";
             unknown: "unknown";
         }>;
     }, z.core.$strict>, z.ZodObject<{
@@ -4874,7 +4874,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         class: z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>;
     }, z.core.$loose>]>>;
     usage: z.ZodOptional<z.ZodObject<{
-        runtime: z.ZodEnum<{
+        brain: z.ZodEnum<{
             agy: "agy";
             claude: "claude";
             codex: "codex";
@@ -4956,6 +4956,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         class: z.ZodEnum<{
             auth: "auth";
             billing: "billing";
+            brain_exited: "brain_exited";
             input_too_large: "input_too_large";
             invalid_request: "invalid_request";
             limit_reached: "limit_reached";
@@ -4964,7 +4965,6 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
             overloaded: "overloaded";
             provider: "provider";
             rate_limited: "rate_limited";
-            runtime_exited: "runtime_exited";
             unknown: "unknown";
         }>;
     }, z.core.$strict>, z.ZodObject<{
@@ -4981,7 +4981,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         class: z.ZodType<import("./protocol-values.js").UnrecognizedToken, string, z.core.$ZodTypeInternals<import("./protocol-values.js").UnrecognizedToken, string>>;
     }, z.core.$loose>]>>;
     usage: z.ZodOptional<z.ZodObject<{
-        runtime: z.ZodEnum<{
+        brain: z.ZodEnum<{
             agy: "agy";
             claude: "claude";
             codex: "codex";
@@ -5075,7 +5075,7 @@ export declare const TaskCancelledPayloadSchema: z.ZodUnion<readonly [z.ZodObjec
     }, z.core.$strict>>;
     reason: z.ZodOptional<z.ZodString>;
     usage: z.ZodOptional<z.ZodObject<{
-        runtime: z.ZodEnum<{
+        brain: z.ZodEnum<{
             agy: "agy";
             claude: "claude";
             codex: "codex";
@@ -5137,7 +5137,7 @@ export declare const TaskCancelledPayloadSchema: z.ZodUnion<readonly [z.ZodObjec
         id: z.ZodString;
     }, z.core.$strict>>;
     usage: z.ZodOptional<z.ZodObject<{
-        runtime: z.ZodEnum<{
+        brain: z.ZodEnum<{
             agy: "agy";
             claude: "claude";
             codex: "codex";
@@ -5397,15 +5397,15 @@ export * from './capability-constants.js';
 export * from './failure-reason.js';
 export declare const DEFAULT_MAX_INLINE_EVENT_BYTES: number;
 export declare const MOST_RESIDENT_BYTES: number;
-export declare const RUNTIME_IDS: readonly ["pi", "claude", "codex", "agy"];
+export declare const BRAIN_IDS: readonly ["pi", "claude", "codex", "agy"];
 // support
-export declare const RUNTIME_UNAVAILABLE_CAUSES: readonly ["not_installed", "not_executable", "probe_timeout", "probe_failed", "app_server_unavailable", "acp_unavailable", "platform_unsupported", "environment_unavailable", "version_blocked", "runtime_not_configured", "runtime_not_allowed", "none_available", "agent_user_context_unavailable", "needs_user_consent"];
+export declare const BRAIN_UNAVAILABLE_CAUSES: readonly ["not_installed", "not_executable", "probe_timeout", "probe_failed", "app_server_unavailable", "acp_unavailable", "platform_unsupported", "environment_unavailable", "version_blocked", "brain_not_configured", "brain_not_allowed", "none_available", "agent_user_context_unavailable", "needs_user_consent"];
 // support
 declare const unrecognized: unique symbol;
 export type UnrecognizedToken = string & {
     readonly [unrecognized]: true;
 };
-export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number] | UnrecognizedToken;
+export type BrainUnavailableCause = (typeof BRAIN_UNAVAILABLE_CAUSES)[number] | UnrecognizedToken;
 export declare function collidingMcpToolsetServerName(serverNamesByToolset: Iterable<readonly string[]>): string | undefined;
 export declare const DEVICE_PROOF_KEY: {
     readonly id: 'identity';
@@ -6015,9 +6015,9 @@ import type { TerminalInferenceUsage } from './messages-task-terminal.js';
 export declare function tokensOfTerminalUsage(usage: TerminalInferenceUsage): number | undefined;
 // ==== @byok-sdk/wire dist/version.d.ts ====
 export declare const MAX_AHEAD = 4096;
-export declare const VERSION = 9;
+export declare const VERSION = 10;
 // support
-export declare const CAPABILITY_FLAGS: readonly ['toolset-selection', "extended-toolset-selection", 'agent-home-contract', "agent-home-readers", "agent-egress-policy", "agent-egress-reliable-ack", "agent-message-egress", "agent-egress-fresh-session", "agent-content-workspace-read", "agent-content-transcript-read", "agent-content-artifact-read", "agent-home-projection", "agent-home-projection-host-revision", "agent-input-preparation-v9", "host-mcp-task-context", "provider-provisioning.v1", "agent-memory-intent.v1", "agent-memory-selection", "agent-memory-read-if-admitted", "agent-memory-read-write-if-admitted", "agent-memory-commit-on-success", "native-sessions", "sealed-content-v2", "sealed-payload-v2", "input-images", "harness-service-tier", "runtime-accounts", "skill-selection"];
+export declare const CAPABILITY_FLAGS: readonly ['toolset-selection', "extended-toolset-selection", 'agent-home-contract', "agent-home-readers", "agent-egress-policy", "agent-egress-reliable-ack", "agent-message-egress", "agent-egress-fresh-session", "agent-content-workspace-read", "agent-content-transcript-read", "agent-content-artifact-read", "agent-home-projection", "agent-home-projection-host-revision", "agent-input-preparation-v10", "host-mcp-task-context", "provider-provisioning.v1", "agent-memory-intent.v1", "agent-memory-selection", "agent-memory-read-if-admitted", "agent-memory-read-write-if-admitted", "agent-memory-commit-on-success", "native-sessions", "sealed-content-v2", "sealed-payload-v2", "input-images", "harness-service-tier", "brain-accounts", "skill-selection"];
 export type CapabilityFlag = (typeof CAPABILITY_FLAGS)[number];
 // ==== @byok-sdk/wire dist/webcrypto.d.ts ====
 export interface WebCryptoKey {

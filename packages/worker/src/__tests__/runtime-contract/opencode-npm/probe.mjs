@@ -11,7 +11,7 @@ import { startEgressRecorder, startLoopbackProvider } from '../loopback.ts';
 
 const bin = process.argv[2];
 const version = execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
-const runtime = opencodeRuntime.withPlacement('isolated');
+const brain = opencodeRuntime.withPlacement('isolated');
 const command = path.join(import.meta.dirname, 'opencode-qualification-entry.mjs');
 const installation = { kind: 'available', via: 'executable', command, version };
 const model = 'loopback/fake';
@@ -51,14 +51,14 @@ async function check(policy, proxy) {
         BYOK_OC_BIN: bin, BYOK_OC_TEST_RECEIPT: receipt };
       if (phase === 'fresh' && policy === 'allow') {
         const reader = new OpenCodeAdapter({ resolveBin: () => ({ command: bin, source: 'env' }) });
-        reader.runtimeEnvironment = async () => ({ env: { ...env, PATH: process.env.PATH } });
+        reader.brainEnvironment = async () => ({ env: { ...env, PATH: process.env.PATH } });
         const catalog = await reader.listModels({ refresh: true });
         assert.equal(catalog.kind, 'ok');
         assert.ok(catalog.models.some(item => item.id === model));
         assert.deepEqual(await reader.listModels(), catalog);
         console.log('PASS built model reader and cache', version);
       }
-      const session = await openOpenCodeSession(runtime, installation, { cwd, model, env, ...(resume ? { resume } : {}) });
+      const session = await openOpenCodeSession(brain, installation, { cwd, model, env, ...(resume ? { resume } : {}) });
       try {
         if (phase === 'resume') assert.equal(session.id, resume);
         resume = session.id;

@@ -1,6 +1,6 @@
 /** What Cloudflare gives to the Worker, and how it logs. */
 
-// The parts of the Workers runtime that this example uses. It typechecks against the types of Node only.
+// The parts of the Workers brain that this example uses. It typechecks against the types of Node only.
 export interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
 }

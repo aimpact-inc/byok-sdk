@@ -1,4 +1,4 @@
-import { assertFrozenRegistryExpectations, assertPrereleaseRegistryBaseline, frozenRuntimeDependencyMetadata, npmDistTags, npmPackageExists, npmView, readRegistryExpectations } from './registry-contract.mjs';
+import { assertFrozenRegistryExpectations, assertPrereleaseRegistryBaseline, frozenBrainDependencyMetadata, npmDistTags, npmPackageExists, npmView, readRegistryExpectations } from './registry-contract.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { iterateTarballFiles } from './pi-runtime-identity.mjs';
-import { runtimeDependencyMetadata } from './registry-contract.mjs';
+import { brainDependencyMetadata } from './registry-contract.mjs';
 import { fetchReleaseArtifact } from '../ci/release-artifact.mjs';
 
 // One-command release driver for the fixed-version train: version gate -> build ->
@@ -46,7 +46,7 @@ export const exactStableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export const exactReleaseVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const npmSafeDistTag = /^(?=.{1,214}$)[a-z][a-z0-9._-]*$/;
 
-const runtimeFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
+const brainFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 
 const nodeBin = process.execPath;
 const npmCliPath = path.join(path.dirname(nodeBin), 'node_modules', 'npm', 'bin', 'npm-cli.js');
@@ -199,7 +199,7 @@ export function readPublicManifests(directory) {
 
 /**
  * Orders a package set so every dependency publishes before its dependents. Edges come
- * from runtime dependency fields restricted to the set itself; ties break alphabetically
+ * from brain dependency fields restricted to the set itself; ties break alphabetically
  * so the plan a dry run prints is the plan --execute follows. A cycle is unpublishable.
  * An optional peer is no edge: npm installs the package without it.
  */
@@ -208,7 +208,7 @@ export function topologicalOrder(entries) {
   const pending = new Map();
   for (const entry of entries) {
     const dependencies = new Set(
-      runtimeFields
+      brainFields
         .flatMap((field) => Object.keys(entry.manifest[field] ?? {}))
         .filter((dependency) => names.has(dependency) && dependency !== entry.name
           && entry.manifest.peerDependenciesMeta?.[dependency]?.optional !== true),
@@ -305,7 +305,7 @@ export function verifyFrozenArtifacts({ artifactsDir, headSha, trainVersion, pub
         `${entry.name}: ${artifact.file} hashes to sha256 ${digest}, the frozen manifest records ${artifact.sha256}`,
       );
     }
-    const frozenDependencies = frozenRuntimeDependencyMetadata(artifact, entry.name);
+    const frozenDependencies = frozenBrainDependencyMetadata(artifact, entry.name);
     const integrity = `sha512-${createHash('sha512').update(tarballBytes).digest('base64')}`;
     if (artifact.sha512Integrity !== integrity) throw new Error(`${entry.name}: frozen SHA-512 integrity differs from tarball bytes`);
     const manifests = [...iterateTarballFiles(tarballPath)].filter(([name]) => name === 'package/package.json');
@@ -314,7 +314,7 @@ export function verifyFrozenArtifacts({ artifactsDir, headSha, trainVersion, pub
     if (packedManifest.name !== entry.name || packedManifest.version !== entry.version) {
       throw new Error(`${entry.name}: frozen tarball package identity/version mismatch`);
     }
-    if (!isDeepStrictEqual(frozenDependencies, runtimeDependencyMetadata(packedManifest, `${entry.name} packed manifest`))) {
+    if (!isDeepStrictEqual(frozenDependencies, brainDependencyMetadata(packedManifest, `${entry.name} packed manifest`))) {
       throw new Error(`${entry.name}: frozen dependency metadata differs from tarball bytes`);
     }
     return { ...entry, file: artifact.file, sha256: artifact.sha256, sha512Integrity: artifact.sha512Integrity };

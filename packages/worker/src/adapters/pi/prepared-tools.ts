@@ -1,21 +1,21 @@
-import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/runtime';
+import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/brain';
 import type { CallToolResult } from '@modelcontextprotocol/client';
-import { type InputPreparationToolV1 } from '@byok-sdk/runtime';
+import { type InputPreparationToolV1 } from '@byok-sdk/brain';
 import {
   type PreparedToolBindingServerDigestInputV1,
   preparedToolBindingDigest,
   preparedToolSurfaceObservationDigest,
-} from '@byok-sdk/runtime/internal';
-import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { McpAuthorityError } from '@byok-sdk/runtime/internal';
-import { type McpToolProjection, projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain/internal';
+import type { McpToolsetServerObservation } from '@byok-sdk/brain';
+import { McpAuthorityError } from '@byok-sdk/brain/internal';
+import { type McpToolProjection, projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/brain/internal';
 import { buildToolExecutorsFromObservation, InputPreparationCompileError } from './input-preparation.js';
 import { createPiMcpTools, type McpToolCallHost, type PiMcpToolDefinition } from './mcp-tools.js';
-import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { preparedMemoryProjection } from '@byok-sdk/runtime/internal';
-import { preparedResultProjection } from '@byok-sdk/runtime/internal';
-import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime/internal';
-import { preparedAgentMemoryTools } from '@byok-sdk/runtime/internal';
+import { type PreparedAgentMemoryState } from '@byok-sdk/brain';
+import { preparedMemoryProjection } from '@byok-sdk/brain/internal';
+import { preparedResultProjection } from '@byok-sdk/brain/internal';
+import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/brain/internal';
+import { preparedAgentMemoryTools } from '@byok-sdk/brain/internal';
 
 /**
  * The ONE place a prepared Pi session's authorized tool closure is assembled.
@@ -98,14 +98,14 @@ export interface PreparedPiToolSurfaceInput {
   readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
   /** Canonically ordered by server name, exactly as the preparation ordered them. */
   readonly servers: readonly PreparedPiServerBinding[];
-  /** The pinned official Pi runtime identity string. */
-  readonly runtimeIdentity: string;
+  /** The pinned official Pi brain identity string. */
+  readonly brainIdentity: string;
   /** What the durable record says this preparation froze. */
   readonly expectedToolBindingDigest: string;
   readonly expectedObservationDigest: string;
   /** How a registered tool reaches its server — the shared pool, never a second client. */
   readonly host: McpToolCallHost;
-  /** Runtime-worker dispatch for the selected SDK memory helper, never the Host MCP pool. */
+  /** Brain-worker dispatch for the selected SDK memory helper, never the Host MCP pool. */
   readonly memoryCall?: PreparedPiHelperCall;
 }
 
@@ -191,7 +191,7 @@ export async function assemblePreparedPiToolSurface(
       toolsetDefinitionRevisions: input.toolsetDefinitionRevisions,
       // Empty for the same reason the preparation's is.
       nativeTools: [],
-      runtimeIdentity: input.runtimeIdentity,
+      brainIdentity: input.brainIdentity,
     }));
   } catch (cause) {
     const message = cause instanceof InputPreparationCompileError
@@ -200,14 +200,14 @@ export async function assemblePreparedPiToolSurface(
     return refuse('tool_surface_unfingerprintable', message);
   }
 
-  const memoryProjection = preparedMemoryProjection(input.agentMemory, input.memory, input.runtimeIdentity);
+  const memoryProjection = preparedMemoryProjection(input.agentMemory, input.memory, input.brainIdentity);
   for (const tool of memoryProjection.tools) {
     if (tools.some((existing) => existing.name === tool.name)) {
       return refuse('tool_surface_unfingerprintable', `SDK memory tool name ${JSON.stringify(tool.name)} collides with a Host MCP tool`);
     }
     tools.push(tool);
   }
-  const resultProjection = preparedResultProjection(input.terminalProjection, input.runtimeIdentity);
+  const resultProjection = preparedResultProjection(input.terminalProjection, input.brainIdentity);
   for (const tool of resultProjection.tools) {
     if (tools.some(existing => existing.name === tool.name)) return refuse('tool_surface_unfingerprintable', 'result tool name collision');
     tools.push(tool);
@@ -236,7 +236,7 @@ export async function assemblePreparedPiToolSurface(
   const observationDigest = preparedToolSurfaceObservationDigest({
     agentMemory: input.agentMemory,
     memory: input.memory,
-    runtimeIdentity: input.runtimeIdentity,
+    brainIdentity: input.brainIdentity,
     toolsetDefinitionRevisions: input.toolsetDefinitionRevisions,
     tools,
     toolExecutors,

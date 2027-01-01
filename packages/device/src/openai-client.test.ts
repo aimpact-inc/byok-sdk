@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { ByokKeysError } from '@byok-sdk/platform';
-import { ProviderProfileError } from '../../runtime/src/provider-profile-error.js';
+import { ProviderProfileError } from '../../brain/src/provider-profile-error.js';
 import {
   OpenAiCompatibleChatClient,
   chatCompletionText,
   type ModelProviderClientOptions,
 } from './openai-client';
 import type { ProviderFetch } from './http';
-import type { ModelProviderProfileInput } from '../../runtime/src/provider-profile.js';
+import type { ModelProviderProfileInput } from '../../brain/src/provider-profile.js';
 
 const CANARY = 'sk-canary-openai-0001';
 

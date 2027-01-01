@@ -10,7 +10,7 @@ import type { ServiceEnvironmentRecord, ServiceEnvironmentStatus } from '@byok-s
 import { parseEnvironmentRecord } from './daemon-record.js';
 export { parseEnvironmentRecord } from './daemon-record.js';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
-import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
+import { parseBrainObservations } from '@byok-sdk/brain/internal';
 
 /**
  * `audit.jsonl`: the durable record of what a running `byok-agent start`
@@ -38,7 +38,7 @@ import { parseRuntimeObservations } from '@byok-sdk/runtime/internal';
  * Bounded: past `MAX_AUDIT_LOG_BYTES` the file is atomically rewritten to its
  * most recent `AUDIT_LOG_TRIM_TARGET_LINES` lines, keeping one lifecycle
  * anchor per still-open task (capped at `MAX_LIVE_TASK_ANCHORS`) and the
- * latest `lifecycle`, `runtimes-detected` and `environment-resolved` records — see
+ * latest `lifecycle`, `brains-detected` and `environment-resolved` records — see
  * {@link compactPreservingLiveTasks}.
  *
  * Readers drop any line that is not a well-formed record of a kind in
@@ -50,7 +50,7 @@ export function auditLogPath(storeDir: string): string {
   return path.join(storeDir, 'audit.jsonl');
 }
 
-/** 0600: this file carries task ids, runtime and audience identifiers, and sizes/counts derived from potentially sensitive task data — never group/world-readable, same bar as `device.json` (`daemon/store.ts`). */
+/** 0600: this file carries task ids, brain and audience identifiers, and sizes/counts derived from potentially sensitive task data — never group/world-readable, same bar as `device.json` (`daemon/store.ts`). */
 const AUDIT_LOG_MODE = 0o600;
 const AUDIT_STORE_DIR_MODE = 0o700;
 
@@ -154,7 +154,7 @@ function lifecycleRecordTaskId(record: DaemonRecord): string | undefined {
  *   lifecycle record falls in the dropped prefix, that one line (an anchor),
  *   capped at {@link MAX_LIVE_TASK_ANCHORS} — the most recently touched are
  *   kept and one warning is logged per rotation for the overflow;
- * - the latest `environment-resolved`, `runtimes-detected` and `lifecycle` records, which describe
+ * - the latest `environment-resolved`, `brains-detected` and `lifecycle` records, which describe
  *   the daemon for as long as it runs (issues #392, #391/#394).
  *
  * Anchors are spliced in before the kept tail, so the file stays oldest
@@ -168,14 +168,14 @@ function compactPreservingLiveTasks(lines: readonly string[], targetLines: numbe
   const lastIndexForTask = new Map<string, number>();
   let lastEnvironmentIndex: number | undefined;
   let lastLifecycleIndex: number | undefined;
-  let lastRuntimesIndex: number | undefined;
+  let lastBrainsIndex: number | undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const record = parseRecordLine(lines[i]);
     if (!record) continue;
     if (record.kind === 'environment-resolved') lastEnvironmentIndex = i;
     if (record.kind === 'lifecycle') lastLifecycleIndex = i;
-    if (record.kind === 'runtimes-detected') lastRuntimesIndex = i;
+    if (record.kind === 'brains-detected') lastBrainsIndex = i;
     const taskId = lifecycleRecordTaskId(record);
     if (taskId === undefined) continue;
     lastIndexForTask.set(taskId, i);
@@ -198,7 +198,7 @@ function compactPreservingLiveTasks(lines: readonly string[], targetLines: numbe
     );
   }
 
-  for (const index of [lastEnvironmentIndex, lastLifecycleIndex, lastRuntimesIndex]) {
+  for (const index of [lastEnvironmentIndex, lastLifecycleIndex, lastBrainsIndex]) {
     if (index !== undefined && index < cutIndex) anchorIndices = [...anchorIndices, index].sort((a, b) => a - b);
   }
   return [...anchorIndices.map((i) => lines[i]), ...lines.slice(cutIndex)].filter((l): l is string => l !== undefined);
@@ -319,12 +319,12 @@ function parseRecordLine(line: string | undefined): DaemonRecord | undefined {
       const environment = parseEnvironmentRecord(raw);
       return environment === undefined ? undefined : { kind: 'environment-resolved', ts: environment.ts, ...environment.status };
     }
-    case 'runtimes-detected': {
-      const runtimes = parseRuntimeObservations(raw.runtimes, 'audit');
+    case 'brains-detected': {
+      const brains = parseBrainObservations(raw.brains, 'audit');
       // The installed version and the local policy verdict never enter audit
       // (#1103); a record that carries either is not a record this reader wrote.
-      if (runtimes?.some(runtime => runtime.version !== undefined || runtime.versionVerdict !== undefined)) return undefined;
-      return runtimes === undefined ? undefined : { kind: 'runtimes-detected', ts: raw.ts, runtimes };
+      if (brains?.some(brain => brain.version !== undefined || brain.versionVerdict !== undefined)) return undefined;
+      return brains === undefined ? undefined : { kind: 'brains-detected', ts: raw.ts, brains };
     }
     case 'offered':
     case 'claimed':
@@ -336,7 +336,7 @@ function parseRecordLine(line: string | undefined): DaemonRecord | undefined {
     case 'failed':
     case 'cancelled':
     case 'stale-approval-decision':
-    case 'runtime-disposal-failed':
+    case 'brain-disposal-failed':
     case 'execution-record':
       return typeof raw.taskId === 'string' ? (raw as unknown as DaemonRecord) : undefined;
     default:

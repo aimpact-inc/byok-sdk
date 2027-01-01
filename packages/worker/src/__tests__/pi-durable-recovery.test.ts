@@ -6,7 +6,7 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { DurableRecovery } from '../adapters/pi-durable/recovery';
 import { pathToFileURL } from 'node:url';
 import { durableToolDenial } from '../adapters/pi-durable/guard';
-import { toRuntimeInfoCapabilities } from '../../../device/src/daemon/runtime-capabilities.js';
+import { toBrainInfoCapabilities } from '../../../device/src/daemon/runtime-capabilities.js';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 const roots: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
@@ -31,7 +31,7 @@ describe('durable parent recovery authority', () => {
     // descriptor nor the wire projection may claim the capability. The
     // ordinary RPC lane still provides it.
     expect(adapter.driverDescriptor.capabilities.isolation).toEqual({ userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false, userMcpServers: false, sessionPersistence: false });
-    expect(toRuntimeInfoCapabilities(adapter.driverDescriptor.capabilities).isolation?.userInstructions).toBe(false);
+    expect(toBrainInfoCapabilities(adapter.driverDescriptor.capabilities).isolation?.userInstructions).toBe(false);
     expect(new PiAdapter({ agentUserContext: 'excluded' }).driverDescriptor.capabilities.isolation?.userInstructions).toBe(true);
     expect(Object.isFrozen(adapter.driverDescriptor.capabilities.isolation)).toBe(true);
     expect((await adapter.prepare({ offer: { target: { lane: 'auto' } } } as never)).kind).toBe('reject');
@@ -48,7 +48,7 @@ describe('durable parent recovery authority', () => {
       validateProviderProfileBinding: async () => {},
       byokLauncher: { command: path.join(root, 'unused-launcher'), profileDbPath: path.join(root, 'unused-profiles'), sessionDir: path.join(root, 'sessions') },
     });
-    // Real prepare, sealed Agent manifest and runtime-launch resources. The
+    // Real prepare, sealed Agent manifest and brain-launch resources. The
     // lane restriction must reject before the custody launcher can be invoked.
     await expect(startPreparedOperation(adapter, {
       instruction: 'unused',

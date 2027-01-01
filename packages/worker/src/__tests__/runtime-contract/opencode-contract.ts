@@ -10,7 +10,7 @@ import { OpenCodeAdapter } from '../../adapters/opencode/opencode-adapter';
 import { MINIMUM_OPENCODE_VERSION } from '../../adapters/opencode/opencode-version';
 import {
   baseEnv, check, contractTarget, createSandbox, detectWith, egressCheck, expectDetectedVersion,
-  fileEgress, notAdvertised, once, readReceipt, runTurn, skip, writeSubmitResultServer, type ContractPlan, type ContractRuntime, type DeclaredHost,
+  fileEgress, notAdvertised, once, readReceipt, runTurn, skip, writeSubmitResultServer, type ContractPlan, type ContractBrain, type DeclaredHost,
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderScript } from './loopback';
 import { openCodeFixtureConfig } from './opencode-fixture';
@@ -29,7 +29,7 @@ const PROJECT_MARKER = 'BYOK-CONTRACT-OPENCODE-PROJECT-3e91';
  * points a custom OpenAI-compatible provider at the loopback model (#1593).
  */
 export function openCodeContract(
-  runtime: Extract<ContractRuntime, 'opencode1' | 'opencode2'>, line: string, floorVersion: string, declaredHosts: readonly DeclaredHost[] = [],
+  brain: Extract<ContractBrain, 'opencode1' | 'opencode2'>, line: string, floorVersion: string, declaredHosts: readonly DeclaredHost[] = [],
 ): {
   title: string;
   descriptor: DriverDescriptor;
@@ -40,7 +40,7 @@ export function openCodeContract(
   declaredHosts: readonly DeclaredHost[];
 } {
   // Both lines run under the default policy; each leg installs its own line's floor release.
-  const target = contractTarget(runtime, MINIMUM_OPENCODE_VERSION, floorVersion);
+  const target = contractTarget(brain, MINIMUM_OPENCODE_VERSION, floorVersion);
   const resolveBin = () => ({ command: target.bin, source: 'env' as const });
   const adapter = () => new OpenCodeAdapter({ resolveBin, models: [`loopback/${MODEL}`] });
   const identifies = (version: string, expected: string) => version === expected;
@@ -48,7 +48,7 @@ export function openCodeContract(
   async function openCodeEnv(label: string, baseURL: string, bash: 'allow' | 'ask' | 'deny' = 'allow') {
     const box = await createSandbox(label);
     // PowerShell, which OpenCode 2.x runs shell tools in on Windows, exits 0 without running the command when PATHEXT is unset (#1696); the
-    // runtime environment the SDK builds for win32 always carries it (runtime/environment.ts), so the contract's environment does too.
+    // brain environment the SDK builds for win32 always carries it (brain/environment.ts), so the contract's environment does too.
     const env: NodeJS.ProcessEnv = { ...baseEnv(box.home), ...(process.platform === 'win32' && process.env.PATHEXT !== undefined ? { PATHEXT: process.env.PATHEXT } : {}) };
     const config = openCodeFixtureConfig(baseURL, MODEL, bash);
     await fs.mkdir(path.join(env.XDG_CONFIG_HOME!, 'opencode'), { recursive: true });
@@ -61,7 +61,7 @@ export function openCodeContract(
     const recorder = await fileEgress();
     const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }), MODEL);
     try {
-      const { box, env } = await openCodeEnv(`${runtime}-turn`, provider.baseUrl);
+      const { box, env } = await openCodeEnv(`${brain}-turn`, provider.baseUrl);
       await fs.writeFile(path.join(box.workspace, 'AGENTS.md'), `# Project\n\n${PROJECT_MARKER}\n`);
       const events = await runTurn(adapter(), 'Say hello.', { workspaceDir: box.workspace, agentHome: box.workspace, env: { ...env, ...recorder.env } });
       return { events, provider };
@@ -72,7 +72,7 @@ export function openCodeContract(
 
   const mcp = once(async () => {
     const recorder = await fileEgress();
-    const marker = 'runtime contract result accepted';
+    const marker = 'brain contract result accepted';
     const systemText = (raw: string): string => {
       const messages = (JSON.parse(raw) as { messages?: Array<{ role: string; content: unknown }> }).messages ?? [];
       return messages.filter(message => message.role === 'system')
@@ -108,7 +108,7 @@ export function openCodeContract(
       return { kind: 'text', chunks: [request.text.includes(marker) ? marker : 'no host tool'] };
     }, MODEL);
     try {
-      const { box, env } = await openCodeEnv(`${runtime}-mcp`, provider.baseUrl);
+      const { box, env } = await openCodeEnv(`${brain}-mcp`, provider.baseUrl);
       const config = path.join(box.home, '.config', 'opencode', 'opencode.json');
       const before = await fs.readFile(config, 'utf8');
       const receipt = path.join(box.root, 'host-receipt');
@@ -133,7 +133,7 @@ export function openCodeContract(
       }
       const resumeRequests = provider.requests.slice(secondEnd).filter(item => item.model);
       for (const request of resumeRequests) expect(mcpTool('host', 'submit_result')(request.tools)).toBeUndefined();
-      if (runtime === 'opencode2') {
+      if (brain === 'opencode2') {
         expect(resumeRequests.some(request => hostUnavailableNotice.test(request.text))).toBe(true);
         expect(resumeRequests.some(request => request.text.includes("Unknown tool 'host.submit_result'"))).toBe(true);
       }
@@ -145,16 +145,16 @@ export function openCodeContract(
   });
 
   const descriptor = adapter().driverDescriptor;
-  const lifecycle = openCodeLifecycle(runtime, target, openCodeEnv);
+  const lifecycle = openCodeLifecycle(brain, target, openCodeEnv);
   const plan: ContractPlan = {
     'detect.version': check(async () => {
-      const { env } = await openCodeEnv(`${runtime}-version`, 'http://127.0.0.1:1/v1');
+      const { env } = await openCodeEnv(`${brain}-version`, 'http://127.0.0.1:1/v1');
       expectDetectedVersion(await detectWith(adapter(), env), target, identifies);
     }),
     'detect.auth.absent': skip('the OpenCode adapter does not report authPresent; credentials live in OpenCode\'s own store, which the SDK never reads'),
     'detect.auth.apiKey': skip('the OpenCode adapter does not report authPresent; credentials live in OpenCode\'s own store, which the SDK never reads'),
     'detect.auth.login': skip('the OpenCode adapter does not report authPresent; credentials live in OpenCode\'s own store, which the SDK never reads'),
-    skills: skip('runtime declares capabilities.skills: false'),
+    skills: skip('brain declares capabilities.skills: false'),
     'mcp.submitResult': check(mcp),
     'instructions.project': check(async () => {
       expect((await turn()).provider.saw(PROJECT_MARKER)).toBe(true);
@@ -170,7 +170,7 @@ export function openCodeContract(
     'gate.auto': notAdvertised(descriptor, 'toolAuthorizationAuto'),
     'egress.declaredHostsOnly': { ...egressCheck(async () => { await turn(); await mcp(); await lifecycle.runAll(); }, declaredHosts), timeoutMs: 1_200_000 },
   };
-  return { title: `${line} runtime contract (${target.mode} ${target.expectedVersion})`, descriptor, plan, lifecycle, target, openCodeEnv, declaredHosts };
+  return { title: `${line} brain contract (${target.mode} ${target.expectedVersion})`, descriptor, plan, lifecycle, target, openCodeEnv, declaredHosts };
 }
 
 async function waitFor<T>(read: () => Promise<T | undefined>, ms: number, what: string): Promise<T> {
@@ -186,7 +186,7 @@ async function waitFor<T>(read: () => Promise<T | undefined>, ms: number, what: 
 /** The pid of a `pid command` row; `ps` right-aligns its pid column, so leading spaces are not a field. */
 const pidOf = (row: string): string => row.trim().split(/\s+/)[0] ?? '';
 
-/** The OpenCode runtime processes (`acp`, `serve --service`) alive now, as `pid command` rows. */
+/** The OpenCode brain processes (`acp`, `serve --service`) alive now, as `pid command` rows. */
 function openCodeProcesses(): string[] {
   if (process.platform === 'win32') {
     const out = execFileSync('powershell.exe', ['-NoProfile', '-Command',
@@ -203,7 +203,7 @@ function openCodeProcesses(): string[] {
  * refusal, cancellation and disposal. Each is an OpenCode case of its own, in the
  * way `dsh.close` is dsh's.
  */
-export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' | 'opencode2'>, target: { bin: string; mode: string; expectedVersion: string }, openCodeEnv: (label: string, baseURL: string, bash?: 'allow' | 'ask') => Promise<{ box: { root: string; workspace: string }; env: NodeJS.ProcessEnv }>) {
+export function openCodeLifecycle(brain: Extract<ContractBrain, 'opencode1' | 'opencode2'>, target: { bin: string; mode: string; expectedVersion: string }, openCodeEnv: (label: string, baseURL: string, bash?: 'allow' | 'ask') => Promise<{ box: { root: string; workspace: string }; env: NodeJS.ProcessEnv }>) {
   const adapter = (executable = target.bin) => new OpenCodeAdapter({ resolveBin: () => ({ command: executable, source: 'env' }), models: [`loopback/${MODEL}`] });
   const HELD = 'BYOK-CONTRACT-OPENCODE-RESUME-1d7c';
 
@@ -212,8 +212,8 @@ export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' 
     const recorder = await fileEgress();
     const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }), MODEL);
     try {
-      const { box, env } = await openCodeEnv(`${runtime}-resume`, provider.baseUrl);
-      const other = await createSandbox(`${runtime}-resume-other`);
+      const { box, env } = await openCodeEnv(`${brain}-resume`, provider.baseUrl);
+      const other = await createSandbox(`${brain}-resume-other`);
       const resources = { workspaceDir: box.workspace, agentHome: box.workspace, env: { ...env, ...recorder.env } };
       const first = await startPreparedOperation(adapter(), { target: OPENCODE_TARGET, instruction: `Remember ${HELD}.` }, resources);
       for await (const event of first.events) if (event.type === 'turn_end') break;
@@ -248,7 +248,7 @@ export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' 
     };
     const provider = await startLoopbackProvider('openai-chat', script, MODEL);
     try {
-      const { box, env } = await openCodeEnv(`${runtime}-permission`, provider.baseUrl, 'ask');
+      const { box, env } = await openCodeEnv(`${brain}-permission`, provider.baseUrl, 'ask');
       const { executable, receipt } = await recordPermissions(box.root, target.bin, env);
       const events = await runTurn(adapter(executable), 'Run the shell command.', { workspaceDir: box.workspace, agentHome: box.workspace, env: { ...env, ...recorder.env } });
       const written = await fs.access(path.join(box.workspace, 'refused.txt')).then(() => true, () => false);
@@ -263,7 +263,7 @@ export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' 
   const cancelled = once(async () => {
     const recorder = await fileEgress();
     const before = new Set(openCodeProcesses().map(pidOf));
-    const box = await createSandbox(`${runtime}-cancel`);
+    const box = await createSandbox(`${brain}-cancel`);
     const pidFile = path.join(box.workspace, 'hold.pid').replace(/\\/g, '/');
     if (/\s/.test(process.execPath)) throw new Error(`the Node path must not contain whitespace: ${process.execPath}`);
     const holder = path.join(box.workspace, 'hold.mjs');
@@ -278,7 +278,7 @@ export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' 
     };
     const provider = await startLoopbackProvider('openai-chat', script, MODEL);
     try {
-      const { env } = await openCodeEnv(`${runtime}-cancel-env`, provider.baseUrl);
+      const { env } = await openCodeEnv(`${brain}-cancel-env`, provider.baseUrl);
       const session = await startPreparedOperation(adapter(), { target: OPENCODE_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, agentHome: box.workspace, env: { ...env, ...recorder.env } });
       const events: string[] = [];
       const log: string[] = [];
@@ -304,7 +304,7 @@ export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' 
     const before = new Set(openCodeProcesses().map(pidOf));
     const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }), MODEL);
     try {
-      const { box, env } = await openCodeEnv(`${runtime}-complete`, provider.baseUrl);
+      const { box, env } = await openCodeEnv(`${brain}-complete`, provider.baseUrl);
       const events = await runTurn(adapter(), 'Say hello.', { workspaceDir: box.workspace, agentHome: box.workspace, env: { ...env, ...recorder.env } });
       const leaked = await waitFor(async () => { const rows = openCodeProcesses().filter(row => !before.has(pidOf(row))); return rows.length === 0 ? [] : undefined; }, 10_000, 'the OpenCode processes to exit').catch(() => openCodeProcesses().filter(row => !before.has(pidOf(row))));
       return { events, leaked };
@@ -313,7 +313,7 @@ export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' 
 
   return {
     runAll: async () => { await resumed(); await refused(); await cancelled(); await completed(); },
-    title: `${runtime} runtime contract: OpenCode lifecycle cases (${target.mode} ${target.expectedVersion})`,
+    title: `${brain} brain contract: OpenCode lifecycle cases (${target.mode} ${target.expectedVersion})`,
     cases: {
       'opencode.resume': ['a second turn resumes the same native session with its history, and a different workspace is refused', check(async () => {
         const { sessionRef, resumedRef, events, history, refusal } = await resumed();

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { SqliteLocalTaskJournal } from '../../daemon/journal/sqlite-journal';
-import { StubRuntimeAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
 import { InMemoryDeviceCredentialBackend } from '../../../../platform/src/__tests__/fixtures/credential-backend';
 import { waitForDaemonOpen } from './lifecycle-barrier';
 
@@ -27,7 +27,7 @@ journal.recordTerminal = async record => {
   }
   return original(record);
 };
-const adapter = new StubRuntimeAdapter('pi');
+const adapter = new StubBrainAdapter('pi');
 const prepare = adapter.prepare.bind(adapter);
 adapter.prepare = async offer => {
   const result = await prepare(offer);

@@ -1,50 +1,50 @@
 export type {
   Descriptor,
   Found,
-  PreparedRuntimeOperation,
-  Runtime,
-  RuntimeAdapterPrepareInput,
-  RuntimeAdapterPrepareResult,
-  RuntimeAdapterPreparedOperation,
-  RuntimeAdapterRejectedOperation,
-  RuntimeCapabilities,
-  RuntimeDetectionRefusalReason,
-  RuntimeLaunchResources,
-  RuntimeOperationManifest,
-  RuntimeOperationStartInput,
-  RuntimeSessionLease,
+  PreparedBrainOperation,
+  Brain,
+  BrainAdapterPrepareInput,
+  BrainAdapterPrepareResult,
+  BrainAdapterPreparedOperation,
+  BrainAdapterRejectedOperation,
+  BrainCapabilities,
+  BrainDetectionRefusalReason,
+  BrainLaunchResources,
+  BrainOperationManifest,
+  BrainOperationStartInput,
+  BrainSessionLease,
   Session,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 export type {
-  RuntimeAccountUsage,
-  RuntimeAccountUsageOptions,
-  RuntimeAccountUsageUnsupportedReason,
-  RuntimeAccountUsageWindow,
-  RuntimeListModelsOptions,
-  RuntimeModelCatalog,
-  RuntimeModelEntry,
-  RuntimeReadOptions,
-  RuntimeUnsupportedVersion,
-} from '@byok-sdk/runtime';
+  BrainAccountUsage,
+  BrainAccountUsageOptions,
+  BrainAccountUsageUnsupportedReason,
+  BrainAccountUsageWindow,
+  BrainListModelsOptions,
+  BrainModelCatalog,
+  BrainModelEntry,
+  BrainReadOptions,
+  BrainUnsupportedVersion,
+} from '@byok-sdk/brain';
 export {
-  isWireRuntimeId,
-  taskRuntimeTarget,
-  validateRuntimeDetectResult,
-} from '@byok-sdk/runtime/internal';
-export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '@byok-sdk/runtime/internal';
-export type { RuntimeObservation } from '@byok-sdk/runtime';
-export { RuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-export { RuntimeExecutionFailure } from '@byok-sdk/runtime/internal';
+  isWireBrainId,
+  taskBrainTarget,
+  validateBrainDetectResult,
+} from '@byok-sdk/brain/internal';
+export { projectBrainObservationWithUpgrade as projectBrainObservation } from '@byok-sdk/brain/internal';
+export type { BrainObservation } from '@byok-sdk/brain';
+export { BrainStartupDisposalFailure } from '@byok-sdk/brain';
+export { BrainExecutionFailure } from '@byok-sdk/brain/internal';
 export type {
-  RuntimeExecutionFailureInput,
-  RuntimeFailurePhase,
-  RuntimeRetryDisposition,
-} from '@byok-sdk/runtime/internal';
-export { RuntimeDisposalFailure } from '@byok-sdk/platform';
-export type { RuntimeDisposalFailureInput, RuntimeDisposalStage } from '@byok-sdk/platform';
+  BrainExecutionFailureInput,
+  BrainFailurePhase,
+  BrainRetryDisposition,
+} from '@byok-sdk/brain/internal';
+export { BrainDisposalFailure } from '@byok-sdk/platform';
+export type { BrainDisposalFailureInput, BrainDisposalStage } from '@byok-sdk/platform';
 
-export { createRuntimes } from './runtime-adapters.js';
-export type { PiRuntimeConfig, RuntimeAdaptersConfig, RuntimeAdaptersRuntimes } from './runtime-adapters.js';
+export { createBrains } from './runtime-adapters.js';
+export type { PiBrainConfig, BrainAdaptersConfig, BrainAdaptersBrains } from './runtime-adapters.js';
 
 export { PiAdapter } from './pi/pi-adapter.js';
 export type { PiAdapterOptions, PiByokLauncherConfig } from './pi/pi-adapter.js';
@@ -63,8 +63,8 @@ export type { AgyAdapterOptions } from './antigravity/agy-adapter.js';
 export { DshAdapter } from './dsh/dsh-adapter.js';
 export type { DshAdapterOptions, DshModelSelection, DshSandboxMode } from './dsh/dsh-adapter.js';
 
-export { NativeInteractionError } from '@byok-sdk/runtime';
-export { NativeInteractionController } from '@byok-sdk/runtime/internal';
+export { NativeInteractionError } from '@byok-sdk/brain';
+export { NativeInteractionController } from '@byok-sdk/brain/internal';
 export type {
   NativeApprovalDecision,
   NativeInteractionCapabilities,
@@ -80,12 +80,12 @@ export type {
   NativeInteractionResponse,
   NativeQuestion,
   NativeQuestionAnswer,
-} from '@byok-sdk/runtime';
-export type { NativeInteractionTransport } from '@byok-sdk/runtime/internal';
+} from '@byok-sdk/brain';
+export type { NativeInteractionTransport } from '@byok-sdk/brain/internal';
 
-export { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
-export { buildRuntimeEnvironment } from '../runtime/environment.js';
-export type { RuntimeEnvironment, RuntimeEnvironmentConflictRule, RuntimeEnvironmentPolicy, RuntimeEnvironmentRemovalRule, RuntimeEnvironmentReport, RuntimeEnvironmentSource } from '../runtime/environment.js';
+export { BrainEnvironmentUnavailableError } from '@byok-sdk/platform';
+export { buildBrainEnvironment } from '../runtime/environment.js';
+export type { BrainEnvironment, BrainEnvironmentConflictRule, BrainEnvironmentPolicy, BrainEnvironmentRemovalRule, BrainEnvironmentReport, BrainEnvironmentSource } from '../runtime/environment.js';
 
 export { ScratchRootPathError, createExecutionScratch } from '@byok-sdk/platform';
 export type { ExecutionScratch } from '@byok-sdk/platform';

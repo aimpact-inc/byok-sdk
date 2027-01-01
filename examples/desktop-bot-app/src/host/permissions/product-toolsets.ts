@@ -1,5 +1,5 @@
 import type { DeviceEngineOptions } from '@byok-sdk/device';
-import type { HostMcpToolRule } from '@byok-sdk/runtime';
+import type { HostMcpToolRule } from '@byok-sdk/brain';
 import type { LockedToolsetView, ProductReservedToolsetSpec } from './types.ts';
 
 /** Resolve immutable product rows and the daemon's registry from the same declarations. */

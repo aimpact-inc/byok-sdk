@@ -27,7 +27,7 @@ import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { TaskRunner } from '../daemon/task-runner';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { StubBrainAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { sealSigner, openParts, sealParts } from '../../../wire/src/__tests__/support/seal-signer';
 
@@ -169,7 +169,7 @@ describe('Agent message drafts of a sealed task (#654 D9)', () => {
     roots.push(root);
     const storeDir = path.join(root, 'store');
     const sent: Envelope[] = [];
-    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
+    const adapter = new StubBrainAdapter('pi', { kind: 'available' }, {
       steer: true, resume: true, approvalInteractive: false, mcpToolsets: true, messageDraft: true,
     }, false);
     const toolsets = new McpToolsetRegistry({ local: { mcpServers: { connector: { command: process.execPath } } } });

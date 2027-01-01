@@ -10,11 +10,11 @@ import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from '../../../device/src/__tests__/
 import { SqliteLocalTaskJournal } from '@byok-sdk/device';
 import { DurableRecovery } from '../adapters/pi-durable/recovery';
 import type {
-  RuntimeAdapterPrepareInput,
-  RuntimeAdapterPrepareResult,
-  RuntimeOperationStartInput,
-} from '@byok-sdk/runtime';
-import { StubRuntimeAdapter } from './fixtures/stub-adapter';
+  BrainAdapterPrepareInput,
+  BrainAdapterPrepareResult,
+  BrainOperationStartInput,
+} from '@byok-sdk/brain';
+import { StubBrainAdapter } from './fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 const roots: string[] = [];
 let daemon: Daemon | undefined, journal: SqliteLocalTaskJournal | undefined, server: TestServer | undefined;
@@ -26,16 +26,16 @@ it.skipIf(process.platform === 'win32')('TaskRunner waits for the real durable j
   const storeDir = path.join(root,'store'); journal = new SqliteLocalTaskJournal({storeDir});
   const write = journal.recordTransition.bind(journal);
   const gate = new Promise<void>(resolve => { release = resolve; });
-  let entered = false, acknowledged = false, captured: RuntimeOperationStartInput | undefined;
+  let entered = false, acknowledged = false, captured: BrainOperationStartInput | undefined;
   vi.spyOn(journal,'recordTransition').mockImplementation(async record => {
     if (record.detail && JSON.parse(record.detail).kind === 'tool-intent') { entered = true; await gate; }
     await write(record);
   });
-  class Adapter extends StubRuntimeAdapter {
-    override async prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult> {
+  class Adapter extends StubBrainAdapter {
+    override async prepare(input: BrainAdapterPrepareInput): Promise<BrainAdapterPrepareResult> {
       const base = await super.prepare(input); if (base.kind !== 'prepared') throw new Error('fixture refused');
       return {kind:'prepared',operation:{
-        resolveRuntimeLaunch: async () => ({kind:'pi-durable',release:async()=>{}} as never),
+        resolveBrainLaunch: async () => ({kind:'pi-durable',release:async()=>{}} as never),
         start: async resources => {
           captured = resources;
           if (!resources.durableContext) throw new Error('TaskRunner omitted durable lifecycle');
@@ -69,7 +69,7 @@ it.skipIf(process.platform === 'win32')('TaskRunner waits for the real durable j
     expect(rows.map(row => row.to_state)).toEqual(['running','running','running']);
     expect(rows.map(row => row.from_state)).toEqual([null,null,null]);
     const recovery = await journal.listRecoveryTasks({tenantId:'tenant-test',productId:'durable-wiring',deviceId:record.deviceId});
-    expect(recovery).toMatchObject([{taskId:'durable-wiring-task',localState:'running',claimedRuntime:'pi'}]);
+    expect(recovery).toMatchObject([{taskId:'durable-wiring-task',localState:'running',claimedBrain:'pi'}]);
     expect(JSON.parse(recovery[0]!.envelopeBytes).payload.agentRef).toEqual({agentId:'durable-agent',profileRevision:'1'});
   } finally { db.close(); }
 });

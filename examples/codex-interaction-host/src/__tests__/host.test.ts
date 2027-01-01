@@ -220,7 +220,7 @@ describe('local terminal -> public CodexAdapter -> synthetic app-server', () => 
     await expect(access(receipt)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('a runtime synchronous output failure cannot reject the input handler or skip disposal', async () => {
+  it('a brain synchronous output failure cannot reject the input handler or skip disposal', async () => {
     const f = await open(); await f.request();
     // Only the local sink fails. Adapter, native transport and process ownership remain real.
     const failedWrite = vi.spyOn(f.output, 'write').mockImplementationOnce(() => { throw new Error('synthetic sync sink failure'); });

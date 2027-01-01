@@ -54,7 +54,7 @@ cd examples/hosted-bot-collaboration-worker
 node --import tsx src/operator-provision-cli.ts table
 ```
 
-**3. Write a scope.** Save this as `scope.json`. `pi` is the runtime of the stub device below.
+**3. Write a scope.** Save this as `scope.json`. `pi` is the brain of the stub device below.
 
 ```json
 {
@@ -106,7 +106,7 @@ post /host/pairing-code local-operator '{"scope":"my-scope"}'
 **6. Start the device** with this code, in a third terminal. `stub` runs no model: you give the answers.
 
 ```sh
-node --import tsx src/device-runner.ts --server-url http://127.0.0.1:8787 --pairing-code CODE --root /tmp/my-device --runtime stub
+node --import tsx src/device-runner.ts --server-url http://127.0.0.1:8787 --pairing-code CODE --root /tmp/my-device --brain stub
 ```
 
 **7. Write to the Bot.** Its main thread has the id `<bot>/main`.
@@ -125,7 +125,7 @@ The device prints `{"type":"started","taskId":"…"}`. End the task there with o
 post /host/threads "$OWNER_TOKEN" '{}'
 ```
 
-With `--runtime real` the device starts the agents that are installed on the computer, and they use your account. Write the
+With `--brain real` the device starts the agents that are installed on the computer, and they use your account. Write the
 id of one, for example `codex`, as `harness` into `scope.json`, and repeat step 3 and `/host/bots`.
 
 ## Routes
@@ -256,6 +256,6 @@ The faults come from `faults.test-support.ts` through the `Seams` of `clock.ts`.
 
 ### What the tests show
 
-They run on local `workerd` with Postgres 17 and an S3 server, with a runtime that calls no model, and with all devices on one
+They run on local `workerd` with Postgres 17 and an S3 server, with a brain that calls no model, and with all devices on one
 computer. They do not show how Cloudflare ends an instance, how Hyperdrive behaves under load, R2 itself, or two real
 computers.

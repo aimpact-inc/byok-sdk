@@ -12,7 +12,7 @@ type WatchHost = Pick<BotsHost, 'tenant' | 'app' | 'runs' | 'views' | 'now'>;
 
 export interface AttemptWatchDeps {
   readonly host: WatchHost;
-  /** The tool that Settings, Permissions knows by the words of a runtime. */
+  /** The tool that Settings, Permissions knows by the words of a brain. */
   readonly toolOf: (summary: string) => ToolApprovalView['tool'];
 }
 

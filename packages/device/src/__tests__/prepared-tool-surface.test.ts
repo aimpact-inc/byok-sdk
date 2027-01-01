@@ -14,13 +14,13 @@ import {
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   validateInputPreparationLimits,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationRequestV1,
-} from '@byok-sdk/runtime/internal';
-import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
+} from '@byok-sdk/brain/internal';
+import type { InputPreparationCounterRequestV1 } from '../../../brain/src/input-preparation.js';
 import {
   createInputPreparationService,
   type InputPreparationService,
@@ -38,15 +38,15 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/brain';
 import * as preparedAgentMemory from '../daemon/observe-prepared-memory';
-import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime/internal';
+import type { PreparedAgentMemoryState } from '@byok-sdk/brain';
+import { validatePreparedAgentMemoryObservation } from '@byok-sdk/brain/internal';
 import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '../agent-memory/mcp-server';
 
 /**
  * The environment this assembler hands to every server it spawns — the stand-in
- * for `buildRuntimeEnvironment`'s output, which carries no loader-affecting name.
+ * for `buildBrainEnvironment`'s output, which carries no loader-affecting name.
  */
 const ASSEMBLER_ENV: Readonly<Record<string, string>> = Object.freeze({ PATH: process.env.PATH ?? '' });
 
@@ -66,7 +66,7 @@ const ASSEMBLER_ENV: Readonly<Record<string, string>> = Object.freeze({ PATH: pr
  */
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/mcp-fixture-server.mjs', import.meta.url));
-const RUNTIME_IDENTITY = '@byok-sdk/pi-coding-agent@0.85.1002+test.1';
+const BRAIN_IDENTITY = '@byok-sdk/pi-coding-agent@0.85.1002+test.1';
 
 const dirs: string[] = [];
 const cleanups: (() => Promise<void>)[] = [];
@@ -106,7 +106,7 @@ function assembler(
 ): PreparedToolSurfaceAssembler {
   return createPreparedToolSurfaceAssembler({
     toolsetRegistry: registry,
-    runtimeEnv: async () => ({ ...ASSEMBLER_ENV }),
+    brainEnv: async () => ({ ...ASSEMBLER_ENV }),
     ...extra,
   });
 }
@@ -155,7 +155,7 @@ function stubCompiler(): StubCompiler {
   const calls: CompilePreparedInputRequest[] = [];
   return {
     calls,
-    runtime: {
+    brain: {
       packageName: '@byok-sdk/pi-coding-agent',
       packageVersion: '0.85.1002',
       tarballIntegrity: 'sha512-'+ 'YQ=='.repeat(1),
@@ -364,15 +364,15 @@ describe('one assembly entry, consumed by both preparation paths', () => {
 });
 
 describe('the two assembly stages share one measured environment', () => {
-  it('spawns with the environment stage 1 measured, even when runtimeEnv answers differently the second time', async () => {
-    // The two stages are two moments, and `deps.runtimeEnv()` is resolved per
+  it('spawns with the environment stage 1 measured, even when brainEnv answers differently the second time', async () => {
+    // The two stages are two moments, and `deps.brainEnv()` is resolved per
     // call so an operator reload is never shadowed. A reload that lands
     // BETWEEN them must not make stage 2 spawn under an environment stage 1
     // never measured.
     let envCalls = 0;
     const spawnedEnvs: Readonly<Record<string, string>>[] = [];
     const result = await assembler(registryWith(), {
-      runtimeEnv: async () => {
+      brainEnv: async () => {
         envCalls += 1;
         return envCalls === 1
           ? { ...ASSEMBLER_ENV }
@@ -382,7 +382,7 @@ describe('the two assembly stages share one measured environment', () => {
         spawnedEnvs.push(options.env ?? {});
         return probeMcpServer(serverName, server, options);
       },
-    }).assemble({ agentMemory: 'none', requiredToolsets: ['team'], runtimeIdentity: RUNTIME_IDENTITY });
+    }).assemble({ agentMemory: 'none', requiredToolsets: ['team'], brainIdentity: BRAIN_IDENTITY });
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('unreachable');
@@ -394,7 +394,7 @@ describe('the two assembly stages share one measured environment', () => {
   it('carries the measured environment on the binding, so stage 1 alone answers it', async () => {
     let envCalls = 0;
     const binding = await assembler(registryWith(), {
-      runtimeEnv: async () => {
+      brainEnv: async () => {
         envCalls += 1;
         return envCalls === 1 ? { ...ASSEMBLER_ENV } : { ...ASSEMBLER_ENV, RELOADED: '1' };
       },
@@ -466,13 +466,13 @@ describe('one requestId, one observation', () => {
 describe('the native tool set is PARTIAL and pinned as such', () => {
   it('compiles the observed MCP half only, and says so', async () => {
     // PARTIAL — the prepared NATIVE tool set is not connected to preparation.
-    // Pi's own tools are selected by the runtime, which a task-free preparation
+    // Pi's own tools are selected by the brain, which a task-free preparation
     // never resolves, so the entry passes `nativeTools: []`; the final Main set
-    // (Q1 = native + MCP) stays the runtime's decision.
+    // (Q1 = native + MCP) stays the brain's decision.
     // Removing that limit must change this test.
     const result = await assembler(registryWith()).assemble({
       agentMemory: 'none', requiredToolsets: ['team'],
-      runtimeIdentity: RUNTIME_IDENTITY,
+      brainIdentity: BRAIN_IDENTITY,
     });
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('unreachable');
@@ -502,7 +502,7 @@ function memoryAssembler(describe: { command: string; args: readonly string[] },
   });
 }
 
-const MEMORY_ONLY = { agentMemory: 'read', requiredToolsets: [], runtimeIdentity: RUNTIME_IDENTITY } as const;
+const MEMORY_ONLY = { agentMemory: 'read', requiredToolsets: [], brainIdentity: BRAIN_IDENTITY } as const;
 
 describe('prepared Agent memory refuses a preparation by its typed C5 code', () => {
   it('refuses an unavailable secure platform as unsupported_input / agent_memory_unavailable before any helper is started', async () => {
@@ -564,7 +564,7 @@ describe('a memory preparation replay never probes the descriptor again', () => 
 });
 
 describe('a tool-less preparation (requiredToolsets [] and agentMemory none)', () => {
-  const TOOLLESS = { agentMemory: 'none', requiredToolsets: [], runtimeIdentity: RUNTIME_IDENTITY } as const;
+  const TOOLLESS = { agentMemory: 'none', requiredToolsets: [], brainIdentity: BRAIN_IDENTITY } as const;
 
   it('is counted with an empty manifest and no server probed', async () => {
     const spawns: string[] = [];

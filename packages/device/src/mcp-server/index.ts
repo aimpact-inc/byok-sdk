@@ -30,7 +30,7 @@
  * argument is, whether a domain failure is an error response or a successful
  * result carrying a refusal — belongs to the server that supplied `callTool`.
  * The approval helper's fail-closed `{behavior:'deny'}` RESULT is the sharpest
- * case: an MCP call that never cleanly answers can leave its runtime
+ * case: an MCP call that never cleanly answers can leave its brain
  * abandon the turn, so that failure must stay a `result`, and a transport core
  * must not be able to turn it into an `error`.
  *
@@ -96,7 +96,7 @@ import {
   MCP_SERVER_MAX_PENDING_FRAMES,
 } from './framing.js';
 import { encodeToolResultFrame } from './call-frame.js';
-import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
+import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/brain';
 import { classifyJsonRpcMessage, isUsableRequestId, SeenRequestIds, type McpServerRequestId } from './dispatch.js';
 import type { McpServerToolCall, McpServerToolDefinition, McpServerToolHandler } from './types.js';
 export type { McpServerToolCall, McpServerToolDefinition, McpServerToolHandler } from './types.js';
@@ -108,7 +108,7 @@ export const MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = ['2025-
 export const MCP_SERVER_MAX_LINE_BYTES = 1_048_576;
 
 /** Outbound: maximum UTF-8 bytes of one encoded frame, the SDK MCP client's inbound ceiling. */
-export { MCP_MAX_FRAME_BYTES as MCP_SERVER_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
+export { MCP_MAX_FRAME_BYTES as MCP_SERVER_MAX_FRAME_BYTES } from '@byok-sdk/brain';
 
 /** Maximum `tools/call` requests in flight or queued at once. */
 export const MCP_SERVER_MAX_IN_FLIGHT = 64;

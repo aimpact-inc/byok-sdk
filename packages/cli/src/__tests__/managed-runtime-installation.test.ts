@@ -2,10 +2,10 @@ import { lstat, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } fro
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { managedBinaryPath, npmInstallInvocation, uninstallManagedRuntime, upgradeRuntime } from '../lifecycle/runtime-installation';
-import { runtimeUpgradeAdvice } from '@byok-sdk/runtime/internal';
-import { managedRuntimeDirectory, resolveManagedRuntime } from '@byok-sdk/worker/internal';
-import { resolveRuntimeCommand } from '../../../worker/src/adapters/runtime-executable.js';
+import { managedBinaryPath, npmInstallInvocation, uninstallManagedBrain, upgradeBrain } from '../lifecycle/runtime-installation';
+import { brainUpgradeAdvice } from '@byok-sdk/brain/internal';
+import { managedBrainDirectory, resolveManagedBrain } from '@byok-sdk/worker/internal';
+import { resolveBrainCommand } from '../../../worker/src/adapters/runtime-executable.js';
 import { MINIMUM_CLAUDE_VERSION } from '../../../worker/src/adapters/claude/claude-version.js';
 
 const roots: string[] = [];
@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 async function tempRoot(): Promise<string> {
-  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'byok-managed-runtime-')));
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'byok-managed-brain-')));
   roots.push(root);
   return root;
 }
@@ -48,7 +48,7 @@ describe('managed native executables', () => {
     const root = await tempRoot();
     const bin = path.join(root, 'fixture-bin');
     await mkdir(bin);
-    const suffix = process.platform === 'linux' && !(process.report?.getReport() as { header?: { glibcVersionRuntime?: string } })?.header?.glibcVersionRuntime ? '-musl' : '';
+    const suffix = process.platform === 'linux' && !(process.report?.getReport() as { header?: { glibcVersionBrain?: string } })?.header?.glibcVersionBrain ? '-musl' : '';
     const native = `node_modules/@anthropic-ai/claude-code-${process.platform}-${process.arch}${suffix}/claude`;
     const npm = path.join(bin, 'npm');
     const installScript = `#!/bin/sh
@@ -65,123 +65,123 @@ chmod +x '${native}'
 `;
     await writeFile(npm, installScript, { mode: 0o700 });
     vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
-    const options = { installRoot: path.join(root, 'sdk'), runtimeId: 'claude' as const };
-    expect(resolveManagedRuntime(options.installRoot, 'claude')).toBeUndefined();
-    const first = await upgradeRuntime(options);
+    const options = { installRoot: path.join(root, 'sdk'), brainId: 'claude' as const };
+    expect(resolveManagedBrain(options.installRoot, 'claude')).toBeUndefined();
+    const first = await upgradeBrain(options);
     expect(first).toMatchObject({ kind: 'installed', version: MINIMUM_CLAUDE_VERSION });
     if (first.kind !== 'installed' && first.kind !== 'current') throw new Error('managed fixture did not install');
     expect(first.executable.endsWith(native)).toBe(true);
-    expect(await upgradeRuntime(options)).toEqual({ kind: 'current', version: MINIMUM_CLAUDE_VERSION, executable: first.executable });
+    expect(await upgradeBrain(options)).toEqual({ kind: 'current', version: MINIMUM_CLAUDE_VERSION, executable: first.executable });
     // Newer latest releases (>= minimum) are installed and published atomically.
     const newerVersion = '2.9.0';
     await writeFile(npm, installScript.replace(`${MINIMUM_CLAUDE_VERSION} (Claude Code)`, `${newerVersion} (Claude Code)`));
-    const upgraded = await upgradeRuntime(options);
+    const upgraded = await upgradeBrain(options);
     expect(upgraded).toMatchObject({ kind: 'installed', version: newerVersion });
     if (upgraded.kind !== 'installed') throw new Error('managed fixture did not upgrade to newer latest');
-    const pointer = path.join(managedRuntimeDirectory(options.installRoot, 'claude'), 'current.json');
-    const current = resolveManagedRuntime(options.installRoot, 'claude');
+    const pointer = path.join(managedBrainDirectory(options.installRoot, 'claude'), 'current.json');
+    const current = resolveManagedBrain(options.installRoot, 'claude');
     expect(current).toMatchObject({ command: upgraded.executable, version: newerVersion });
     const before = await readFile(pointer, 'utf8');
     // A latest release below the minimum floor is refused before publish.
     await writeFile(npm, installScript.replace(`${MINIMUM_CLAUDE_VERSION} (Claude Code)`, '2.0.0 (Claude Code)'));
     const empty = { ...options, installRoot: path.join(root, 'empty-sdk') };
-    expect(await upgradeRuntime(empty)).toEqual({ kind: 'failed', reason: 'version_mismatch' });
-    expect(resolveManagedRuntime(empty.installRoot, 'claude')).toBeUndefined();
+    expect(await upgradeBrain(empty)).toEqual({ kind: 'failed', reason: 'version_mismatch' });
+    expect(resolveManagedBrain(empty.installRoot, 'claude')).toBeUndefined();
     await writeFile(upgraded.executable, `#!/bin/sh\n[ "$1" = --version ] || exit 17\nprintf '%s\\n' '${newerVersion} (Claude Code)'\n`);
     await writeFile(npm, '#!/bin/sh\nexit 19\n');
-    expect(await upgradeRuntime(options)).toEqual({ kind: 'failed', reason: 'install_failed' });
+    expect(await upgradeBrain(options)).toEqual({ kind: 'failed', reason: 'install_failed' });
     expect(await readFile(pointer, 'utf8')).toBe(before);
     expect(await readFile(upgraded.executable, 'utf8')).toContain(newerVersion);
-    expect(resolveRuntimeCommand(undefined, () => ({ command: 'claude', source: 'path' as const }), () =>
-      resolveManagedRuntime(options.installRoot, 'claude'))).toMatchObject({ source: 'managed', bin: { command: upgraded.executable } });
+    expect(resolveBrainCommand(undefined, () => ({ command: 'claude', source: 'path' as const }), () =>
+      resolveManagedBrain(options.installRoot, 'claude'))).toMatchObject({ source: 'managed', bin: { command: upgraded.executable } });
     await rm(upgraded.executable);
-    expect(() => resolveManagedRuntime(options.installRoot, 'claude')).toThrow('managed runtime installation is unusable');
+    expect(() => resolveManagedBrain(options.installRoot, 'claude')).toThrow('managed brain installation is unusable');
   });
 });
 
-describe('managed runtime uninstall', () => {
+describe('managed brain uninstall', () => {
   it('uninstalls through a trusted install root alias', async () => {
     const root = await tempRoot();
     const installRoot = path.join(root, 'sdk');
     const alias = path.join(root, 'sdk-alias');
-    const runtime = managedRuntimeDirectory(installRoot, 'claude');
-    await mkdir(runtime, { recursive: true });
+    const brain = managedBrainDirectory(installRoot, 'claude');
+    await mkdir(brain, { recursive: true });
     await symlink(installRoot, alias, 'junction');
-    await uninstallManagedRuntime(alias, 'claude');
-    await expect(lstat(runtime)).rejects.toMatchObject({ code: 'ENOENT' });
+    await uninstallManagedBrain(alias, 'claude');
+    await expect(lstat(brain)).rejects.toMatchObject({ code: 'ENOENT' });
     expect((await lstat(alias)).isSymbolicLink()).toBe(true);
   });
 
   it.skipIf(process.platform !== 'darwin')('uninstalls under macOS /tmp without a caller-side realpath', async () => {
     const root = await mkdtemp('/tmp/byok-managed-uninstall-');
     roots.push(root);
-    const runtime = managedRuntimeDirectory(root, 'claude');
+    const brain = managedBrainDirectory(root, 'claude');
     expect(await realpath(root)).not.toBe(root);
-    await mkdir(runtime, { recursive: true });
-    await uninstallManagedRuntime(root, 'claude');
-    await expect(lstat(runtime)).rejects.toMatchObject({ code: 'ENOENT' });
+    await mkdir(brain, { recursive: true });
+    await uninstallManagedBrain(root, 'claude');
+    await expect(lstat(brain)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it.each(['runtimes parent', 'runtime target'])('refuses a linked %s below the install root and preserves the external files', async linkAt => {
+  it.each(['brains parent', 'brain target'])('refuses a linked %s below the install root and preserves the external files', async linkAt => {
     const root = await tempRoot();
     const installRoot = path.join(root, 'sdk');
-    const managedDirectory = managedRuntimeDirectory(installRoot, 'claude');
+    const managedDirectory = managedBrainDirectory(installRoot, 'claude');
     const alias = path.join(root, 'sdk-alias');
-    const link = linkAt === 'runtimes parent' ? path.dirname(managedDirectory) : managedDirectory;
+    const link = linkAt === 'brains parent' ? path.dirname(managedDirectory) : managedDirectory;
     const external = path.join(root, 'external');
-    const externalRuntime = path.join(external, path.relative(link, managedDirectory));
+    const externalBrain = path.join(external, path.relative(link, managedDirectory));
     await mkdir(path.dirname(link), { recursive: true });
-    await mkdir(externalRuntime, { recursive: true });
-    await writeFile(path.join(externalRuntime, 'keep.txt'), 'external content');
+    await mkdir(externalBrain, { recursive: true });
+    await writeFile(path.join(externalBrain, 'keep.txt'), 'external content');
     await symlink(external, link, 'junction');
     await symlink(installRoot, alias, 'junction');
-    await expect(uninstallManagedRuntime(alias, 'claude')).rejects.toThrow('without symbolic links');
+    await expect(uninstallManagedBrain(alias, 'claude')).rejects.toThrow('without symbolic links');
     expect((await lstat(link)).isSymbolicLink()).toBe(true);
-    await expect(readFile(path.join(externalRuntime, 'keep.txt'), 'utf8')).resolves.toBe('external content');
+    await expect(readFile(path.join(externalBrain, 'keep.txt'), 'utf8')).resolves.toBe('external content');
   });
 
-  it('removes only the selected runtime and permits a repeated uninstall', async () => {
+  it('removes only the selected brain and permits a repeated uninstall', async () => {
     const root = await tempRoot();
-    const claude = managedRuntimeDirectory(root, 'claude');
-    const codex = managedRuntimeDirectory(root, 'codex');
+    const claude = managedBrainDirectory(root, 'claude');
+    const codex = managedBrainDirectory(root, 'codex');
     await mkdir(claude, { recursive: true });
     await mkdir(codex);
     await writeFile(path.join(claude, 'current.json'), '{}');
     await writeFile(path.join(codex, 'current.json'), '{}');
-    await uninstallManagedRuntime(root, 'claude');
-    await uninstallManagedRuntime(root, 'claude');
+    await uninstallManagedBrain(root, 'claude');
+    await uninstallManagedBrain(root, 'claude');
     await expect(lstat(claude)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(readFile(path.join(codex, 'current.json'), 'utf8')).resolves.toBe('{}');
   });
 });
 
-describe('runtime upgrade advice', () => {
+describe('brain upgrade advice', () => {
   it('requires an upgrade when a minimum floor refuses the version', () => {
-    expect(runtimeUpgradeAdvice('opencode', '1.18.34', '1.18.35')).toEqual({
+    expect(brainUpgradeAdvice('opencode', '1.18.34', '1.18.35')).toEqual({
       state: 'required',
       installedVersion: '1.18.34',
       minimumVersion: '1.18.35',
-      command: "upgradeRuntime({ installRoot, runtimeId: 'opencode' })",
+      command: "upgradeBrain({ installRoot, brainId: 'opencode' })",
     });
-    expect(runtimeUpgradeAdvice('claude', '2.1.100 (Claude Code)', MINIMUM_CLAUDE_VERSION)).toEqual({
+    expect(brainUpgradeAdvice('claude', '2.1.100 (Claude Code)', MINIMUM_CLAUDE_VERSION)).toEqual({
       state: 'required',
       installedVersion: '2.1.100',
       minimumVersion: MINIMUM_CLAUDE_VERSION,
-      command: "upgradeRuntime({ installRoot, runtimeId: 'claude' })",
+      command: "upgradeBrain({ installRoot, brainId: 'claude' })",
     });
   });
   it('omits upgrade advice when no floor refusal is present', () => {
-    expect(runtimeUpgradeAdvice('opencode', '2.0.26')).toBeUndefined();
-    expect(runtimeUpgradeAdvice('claude', MINIMUM_CLAUDE_VERSION)).toBeUndefined();
-    expect(runtimeUpgradeAdvice('claude', '99.1.0 (Claude Code)')).toBeUndefined();
+    expect(brainUpgradeAdvice('opencode', '2.0.26')).toBeUndefined();
+    expect(brainUpgradeAdvice('claude', MINIMUM_CLAUDE_VERSION)).toBeUndefined();
+    expect(brainUpgradeAdvice('claude', '99.1.0 (Claude Code)')).toBeUndefined();
   });
   it.each([
     ['agy', 'agy update', 'standalone CLI'],
     ['grok', 'npm install -g @xai-official/grok', 'global Grok directory'],
-  ] as const)('returns vendor instructions for %s without creating an install root', async (runtimeId, command, reason) => {
+  ] as const)('returns vendor instructions for %s without creating an install root', async (brainId, command, reason) => {
     const root = await tempRoot();
     const installRoot = path.join(root, 'unused');
-    expect(await upgradeRuntime({ installRoot, runtimeId })).toMatchObject({
+    expect(await upgradeBrain({ installRoot, brainId })).toMatchObject({
       kind: 'vendor', command, reason: expect.stringContaining(reason),
     });
     await expect(readFile(path.join(installRoot, 'runtimes'))).rejects.toMatchObject({ code: 'ENOENT' });
