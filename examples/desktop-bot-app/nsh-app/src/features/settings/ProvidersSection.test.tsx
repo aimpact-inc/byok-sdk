@@ -203,6 +203,34 @@ describe("AI accounts: one row per AI (ADR-064 D3–D6, #2856 W7)", () => {
     expect(saved(calls)[1]?.params.configuration.overlays).toEqual({ claude: { enabled: true }, "claude:opus": off, "claude:haiku": { enabled: true } });
   });
 
+  test("an AI that can only talk can be made the default and not, and has no switch for work", async () => {
+    const calls: Call[] = [];
+    const view = providers();
+    const talker = model("opencode", "OpenCode", { coordinator: "prompt-only", executor: false });
+    const state: Parameters<typeof shell>[1] = { view: { ...view, models: [...view.models, talker] }, brains: [...BRAINS, { id: "opencode", present: true, outcome: "available", version: "1.0.0", verdict: "allow" }] };
+    const modules = shell(calls, state);
+    const invoke = modules["byok-nsh-adapter"]["ByokShell.call"];
+    modules["byok-nsh-adapter"]["ByokShell.call"] = (method: string, params: any) => {
+      const answer = invoke(method, params) as any;
+      return method === "settings.setProviders" ? { ...answer, models: [...answer.models, talker] } : answer;
+    };
+    const app = await openAiAccounts(modules, "id:settings-agent-opencode");
+    await app.waitFor("id:settings-agent-opencode-more");
+    expect(app.shows("id:settings-agent-opencode-enabled")).toBe(false);
+
+    await app.press("id:settings-agent-opencode-more");
+    // What a worker is for and a note for the work order do not apply to it.
+    expect(app.shows("id:provider-opencode-note")).toBe(false);
+    await app.press("id:settings-agent-opencode-make-default");
+    await app.waitFor("id:settings-agent-opencode-default");
+    expect(saved(calls).at(-1)?.params.configuration.coordinator).toBe("opencode");
+
+    await app.press("id:settings-agent-opencode-more");
+    await app.press("id:settings-agent-opencode-make-default");
+    await app.waitUntil(() => !app.shows("id:settings-agent-opencode-default"));
+    expect(saved(calls).at(-1)?.params.configuration.coordinator).toBe(undefined);
+  });
+
   test("Set as default marks the AI that every Bot talks with; pressed again, each Bot has its own AI back (#2995)", async () => {
     const calls: Call[] = [];
     const app = await openAiAccounts(shell(calls, { view: providers() }));

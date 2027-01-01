@@ -246,8 +246,10 @@ function AgentRow(props: AgentRowProps) {
   };
   const only = () => (models().length === 1 ? models()[0] : undefined);
   const workers = () => models().filter((model) => model.executor);
-  // An AI that cannot run now has its button; the switch is for one that can.
-  const usable = () => workers().length > 0 && (isPi() || props.brain.outcome === "available" && props.brain.authPresent !== false && status().key !== "version-blocked");
+  // An AI that cannot run now has its button; the switch and the default are for one that can.
+  const canRun = () => isPi() || props.brain.outcome === "available" && props.brain.authPresent !== false && status().key !== "version-blocked";
+  // The switch lets an AI take work, so one that can only talk has none.
+  const usable = () => canRun() && workers().length > 0;
   const on = () => workers().some((model) => model.effective.enabled);
   const toggle = async (next: boolean) => {
     const enabled = workers().filter((model) => model.effective.enabled).map((model) => model.id);
@@ -266,7 +268,7 @@ function AgentRow(props: AgentRowProps) {
   };
   const defaultModel = () => {
     const view = providersView();
-    return view ? defaultModelOf(view, id()) : undefined;
+    return view && canRun() ? defaultModelOf(view, id()) : undefined;
   };
 
   const noting = signal(false);
@@ -338,7 +340,7 @@ function AgentRow(props: AgentRowProps) {
               onChange={(next) => void toggle(next)}
             />
           </If>
-          <If when={usable() || action() === null || action() === "signIn"}>
+          <If when={usable() || defaultModel() !== undefined || action() === null || action() === "signIn"}>
             <DropdownMenu
               testID={`settings-agent-${id()}-menu`}
               align="end"
@@ -348,7 +350,7 @@ function AgentRow(props: AgentRowProps) {
                 </Button>
               }
             >
-              <If when={usable() ? defaultModel() : undefined}>
+              <If when={defaultModel()}>
                 {(model) => (
                   <DefaultMenuItem testID={`settings-agent-${id()}-make-default`} model={model()} checked={isDefault()} editor={props.editor} />
                 )}
