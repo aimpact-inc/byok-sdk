@@ -98,6 +98,36 @@ describe('generated DaemonConfig schema (#1094)', () => {
 describe('validateDaemonConfig', () => {
   const base = { productName: 'Acme', productId: 'acme', serverUrl: 'https://acme.example' };
 
+  const converter = path.resolve(deviceRoot, '../../scripts/migrations/brain-v10.mjs');
+
+  it('migrates v9 retention and allowlisted content roots without changing their scope', async () => {
+    const root = path.join(await tmpDir('byok-retention-'), 'runtime-allowlisted');
+    const surface = { root: { kind: 'runtime-allowlisted', root }, maxTextBytes: 4096, textMimeTypes: ['text/plain'] };
+    const old = {
+      ...base,
+      storage: { retention: { ttlMs: { 'exec-runtime': 86_400_000 } } },
+      agentEgress: { contentRead: { runtimeAllowlistedRoots: [root], workspace: surface, transcript: surface, artifact: surface } },
+    };
+    const file = await writeConfig(old);
+    const target = file + '.v10';
+    execFileSync(process.execPath, [converter, 'config', file, target]);
+    const migrated = JSON.parse(await fs.readFile(target, 'utf8'));
+    expect(validateDaemonConfig(migrated, { source: 'cli' })).toEqual({ ok: true, issues: [] });
+    expect(migrated.storage.retention.ttlMs).toEqual({ 'exec-brain': 86_400_000 });
+    expect(migrated.agentEgress.contentRead.brainAllowlistedRoots).toEqual([root]);
+    for (const name of ['workspace', 'transcript', 'artifact']) {
+      expect(migrated.agentEgress.contentRead[name]).toEqual({ ...surface, root: { kind: 'brain-allowlisted', root } });
+    }
+  });
+
+  it('refuses conflicting retention keys before writing the v10 configuration', async () => {
+    const ttlMs = { 'exec-runtime': 86_400_000, 'exec-brain': 172_800_000 };
+    const file = await writeConfig({ ...base, storage: { retention: { ttlMs } } });
+    const target = file + '.v10';
+    expect(() => execFileSync(process.execPath, [converter, 'config', file, target], { stdio: 'pipe' })).toThrow();
+    await expect(fs.stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('checks nested JSON types and record values by path, without echoing values', () => {
     const { ok, issues } = validateDaemonConfig({
       ...base, storage: { scratchRoot: 5 }, brainPreference: ['claude', 'SECRET-VALUE'],
