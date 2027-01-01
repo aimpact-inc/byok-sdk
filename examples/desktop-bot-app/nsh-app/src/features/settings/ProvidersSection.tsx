@@ -130,8 +130,8 @@ export function modelFacts(model: ProviderModelView): string[] {
 export interface ProvidersEditor {
   readonly saving: () => boolean;
   readonly error: () => string | null;
-  /** Saves what `next` makes of the configuration that shows now. */
-  readonly save: (next: (view: ProvidersView) => ProviderConfiguration) => void;
+  /** Saves what `next` makes of the configuration that shows now; resolves to whether it was saved. */
+  readonly save: (next: (view: ProvidersView) => ProviderConfiguration) => Promise<boolean>;
   /** Lets a model that ran out of allowance take work again now. */
   readonly resume: (id: string) => void;
 }
@@ -139,14 +139,16 @@ export interface ProvidersEditor {
 export function createProvidersEditor(): ProvidersEditor {
   const saving = signal(false);
   const error = signal<string | null>(null);
-  const run = async (work: () => Promise<void>) => {
-    if (saving()) return;
+  const run = async (work: () => Promise<void>): Promise<boolean> => {
+    if (saving()) return false;
     saving.set(true);
     error.set(null);
     try {
       await work();
+      return true;
     } catch (failure) {
       error.set(toBridgeCallError(failure).message);
+      return false;
     } finally {
       saving.set(false);
     }
@@ -154,9 +156,9 @@ export function createProvidersEditor(): ProvidersEditor {
   return {
     saving,
     error,
-    save: (next) => {
+    save: async (next) => {
       const view = providersView();
-      if (view) void run(() => saveProviders(next(view)));
+      return view != null && (await run(() => saveProviders(next(view))));
     },
     resume: (id) => {
       const view = providersView();

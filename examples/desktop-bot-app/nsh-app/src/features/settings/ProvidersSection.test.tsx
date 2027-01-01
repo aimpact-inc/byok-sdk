@@ -83,7 +83,7 @@ const BRAINS: readonly BrainView[] = [
   { id: "dsh", present: false, outcome: "not-found" },
 ];
 
-function shell(calls: Call[], state: { view: ProvidersView; brains?: readonly BrainView[] }) {
+function shell(calls: Call[], state: { view: ProvidersView; brains?: readonly BrainView[]; saveFails?: boolean }) {
   return {
     "byok-nsh-adapter": {
       "ByokShell.start": { started: true, alreadyStarted: false, state: { state: "running", pid: 1, activeWork: 0 } },
@@ -104,6 +104,7 @@ function shell(calls: Call[], state: { view: ProvidersView; brains?: readonly Br
         }
         if (method === "settings.providers") return state.view;
         if (method === "settings.setProviders") {
+          if (state.saveFails) throw Object.assign(new Error("disk full"), { code: "method_failed" });
           state.view = providers(params.configuration);
           return state.view;
         }
@@ -164,6 +165,25 @@ describe("AI accounts: one row per AI (ADR-064 D3–D6, #2856 W7)", () => {
     expect(withEnabled(view, ["claude:haiku"], false)).toEqual({ coordinator: "claude:opus", overlays: { "claude:haiku": { enabled: false } } });
     expect(withEnabled(view, ["claude:opus"], false)).toEqual({ overlays: { "claude:opus": { enabled: false } } });
     expect(withCoordinator({ coordinator: "claude:opus", overlays: {} }, "")).toEqual({ overlays: {} });
+  });
+
+  test("turning an AI on again after a failed save still leaves off the models the owner had off", async () => {
+    const calls: Call[] = [];
+    const state: Parameters<typeof shell>[1] = { view: providers({ overlays: { "claude:haiku": { enabled: false } } }) };
+    const app = await openAiAccounts(shell(calls, state));
+    const on = () => app.accessibility("id:settings-agent-claude-enabled")?.checked;
+    await app.press("id:settings-agent-claude-enabled");
+    await app.waitUntil(() => on() === "false");
+
+    state.saveFails = true;
+    await app.press("id:settings-agent-claude-enabled");
+    await app.waitFor("id:providers-save-error");
+    expect(on()).toBe("false");
+
+    state.saveFails = false;
+    await app.press("id:settings-agent-claude-enabled");
+    await app.waitUntil(() => on() === "true");
+    expect(state.view.models.filter((row) => row.brain === "claude" && row.effective.enabled).map((row) => row.id)).toEqual(["claude", "claude:opus"]);
   });
 
   test("the switch turns every model of an AI off, and back on only the ones that were on", async () => {

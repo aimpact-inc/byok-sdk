@@ -249,14 +249,16 @@ function AgentRow(props: AgentRowProps) {
   // An AI that cannot run now has its button; the switch is for one that can.
   const usable = () => workers().length > 0 && (isPi() || props.brain.outcome === "available" && props.brain.authPresent !== false && status().key !== "version-blocked");
   const on = () => workers().some((model) => model.effective.enabled);
-  const toggle = (next: boolean) => {
+  const toggle = async (next: boolean) => {
     const enabled = workers().filter((model) => model.effective.enabled).map((model) => model.id);
     const all = workers().map((model) => model.id);
     const before = turnedOff.get(id())?.filter((model) => all.includes(model)) ?? [];
     const ids = next ? (before.length > 0 ? before : all) : enabled;
-    if (next) turnedOff.delete(id());
-    else turnedOff.set(id(), enabled);
-    props.editor.save((view) => withEnabled(view, ids, next));
+    const agentId = id();
+    // Only a saved change moves the memory: a failed one leaves the switch where it was, and trying again does the same.
+    if (!(await props.editor.save((view) => withEnabled(view, ids, next)))) return;
+    if (next) turnedOff.delete(agentId);
+    else turnedOff.set(agentId, enabled);
   };
   const isDefault = () => {
     const view = providersView();
@@ -333,7 +335,7 @@ function AgentRow(props: AgentRowProps) {
               checked={on()}
               disabled={props.editor.saving()}
               accessibilityLabel={t("providers.useLabel", { name: agent() })}
-              onChange={toggle}
+              onChange={(next) => void toggle(next)}
             />
           </If>
           <If when={usable() || action() === null || action() === "signIn"}>
