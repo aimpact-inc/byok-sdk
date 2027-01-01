@@ -39,7 +39,7 @@ export const AGENT_MEMORY_HELPER_RELEASE = {
       }
     }
   },
-  "sourceDigest": "467d69e142b4b0ec22dbce4683e4f011ff9ba3e78145db2a8331113205ee2414",
+  "sourceDigest": "46ba968493b3e34ec48886028d3f149e3bc61c5e73a24f8d8e0724cb1524cec0",
   "signingPolicy": "product-resigning-allowed",
   "entries": {
     "darwin-arm64": {
