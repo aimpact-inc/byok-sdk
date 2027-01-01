@@ -267,7 +267,7 @@ for (const [directory, expectedName] of publicPackages) {
   manifests.set(manifest.name, manifest);
   if (manifest.name !== expectedName) errors.push(`${manifestPath}: expected name ${expectedName}, got ${manifest.name}`);
   if (manifest.version !== releaseVersion) errors.push(`${manifestPath}: expected version ${releaseVersion}, got ${manifest.version}`);
-  if (manifest.license !== 'Apache-2.0') errors.push(`${manifestPath}: license must be Apache-2.0`);
+  if (manifest.license !== 'AGPL-3.0-only') errors.push(`${manifestPath}: license must be AGPL-3.0-only`);
   if (manifest.publishConfig?.access !== 'public') errors.push(`${manifestPath}: publishConfig.access must be public`);
   if (expectedNodeEngine !== undefined && manifest.engines?.node !== expectedNodeEngine) {
     errors.push(`${manifestPath}: engines.node must be ${expectedNodeEngine}`);

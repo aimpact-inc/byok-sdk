@@ -22,3 +22,9 @@ at `structuredContent.widgets` for same-turn widget references.
 
 Run the opt-in network smoke from this workspace with
 `bun run --filter @byok-sdk/market-data smoke:live --live`.
+
+## License
+
+AGPL-3.0-only.
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)

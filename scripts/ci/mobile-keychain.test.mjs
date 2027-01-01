@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { rustPermissive } from '../../examples/desktop-bot-app/scripts/package/license-gate.mjs';
 
 const root = new URL('../../', import.meta.url);
 const rootDir = fileURLToPath(root);
@@ -65,7 +64,7 @@ function listMobileProdSources(dir, relPrefix = '') {
   return files;
 }
 
-test('byok-keychain pins NSH version, Rust toolchain, permissive license, and zero crypto protocol crates', () => {
+test('byok-keychain pins NSH version, Rust toolchain, first-party license, and zero crypto protocol crates', () => {
   const nshPin = JSON.parse(readText('examples/desktop-bot-app/scripts/nsh-pin.json'));
   const cargoToml = readText('examples/mobile-remote-app/ext/byok-keychain/Cargo.toml');
   const cargoLock = readText('examples/mobile-remote-app/ext/byok-keychain/Cargo.lock');
@@ -75,9 +74,7 @@ test('byok-keychain pins NSH version, Rust toolchain, permissive license, and ze
   assert.equal(mobileToolchain.trim(), desktopToolchain.trim());
   assert.match(cargoToml, /^edition = "2024"$/m);
   assert.match(cargoToml, /^publish = false$/m);
-  const licenseMatch = /^license = "([^"]+)"$/m.exec(cargoToml);
-  assert.ok(licenseMatch, 'byok-keychain Cargo.toml must declare an SPDX license');
-  assert.equal(rustPermissive(licenseMatch[1]), true, `license ${licenseMatch[1]} must satisfy Rust license gate`);
+  assert.match(cargoToml, /^license = "AGPL-3\.0-only"$/m);
 
   assert.match(cargoToml, new RegExp(`^nsh-core = "=${nshPin.version.replaceAll('.', '\\.')}"$`, 'm'));
   assert.match(cargoToml, new RegExp(`^nsh-platform-android = \\{ version = "=${nshPin.version.replaceAll('.', '\\.')}", default-features = false \\}$`, 'm'));

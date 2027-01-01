@@ -3,7 +3,7 @@
   "version": "0.57.1",
   "description": "BYOK SDK store ports and backends: portable store contracts, Cloudflare Workers Postgres+R2 runtime, and Node SQLite/migration stores",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aimpact-inc/byok-sdk.git",

@@ -1,5 +1,7 @@
 # BYOK SDK Wire Protocol
 
+Specification text © aimpact-inc, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implementation code and executable examples use AGPL-3.0-only.
+
 Normative contract for `@byok-sdk/wire`. This is the single source of truth for
 the M1-2 (server) and M1-3 (client) implementers — the schemas in
 `packages/wire/src/` are authoritative; this document explains the rules

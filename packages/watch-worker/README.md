@@ -9,6 +9,8 @@ Worker's admin routes and the Host-installed `cf` CLI for deployment and secret
 writes. The design is
 [ADR-059](../../docs/adr/ADR-0059-watch-triggers.md).
 
-Apache-2.0 licensed. Node.js 24.22.3 or newer.
+AGPL-3.0-only licensed. Node.js 24.22.3 or newer.
 
 Runtime dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)

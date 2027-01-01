@@ -78,6 +78,17 @@ describe('license gate', () => {
     assert.throws(() => licenseInventory(options), /stage\/host\/native\/addon.node ships in no package/);
   });
 
+  it('admits the AGPL workspace without admitting installed copies or embedded dependencies', () => {
+    const sdk = { name: '@byok-sdk/host', license: 'AGPL-3.0-only', where: '../../packages/host' };
+    const installed = { ...sdk, where: 'node_modules/@byok-sdk/host' };
+    const embedded = { ...sdk, embeddedIn: 'other@1' };
+    const app = { ...sdk, name: '@byok-sdk/example-desktop-bot-app', where: '.' };
+    assert.deepEqual(licenseReport({ packages: [app, sdk, installed, embedded], reviewed: [] }).refused, [installed, embedded]);
+    const shell = { name: 'byok-shell', source: null, license: sdk.license, licenseFile: path.resolve(import.meta.dirname, '../../../../LICENSE') };
+    checkRustLicenses([shell]);
+    assert.throws(() => checkRustLicenses([{ ...shell, source: 'registry' }]), /refused Rust crates/);
+  });
+
   it('lists each package that an input embeds, without a version, and fails when its license is not installed', () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-embedded-')));
     roots.push(root);

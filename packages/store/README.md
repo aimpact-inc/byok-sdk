@@ -24,6 +24,8 @@ reads again. A product keeps rows of its own in `extension_rows`, under an area 
 **No older data.** `migrate` takes an empty database and refuses any other one, and a SQLite file of another schema version
 is refused and stays as it is. See [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611) for the upgrade from 0.57.
 
-Apache-2.0 licensed. Node.js 24.22.3 or newer.
+AGPL-3.0-only licensed. Node.js 24.22.3 or newer.
 
 Runtime dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)

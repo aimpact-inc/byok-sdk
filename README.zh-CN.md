@@ -4,7 +4,9 @@
 
 [English](README.md) | 简体中文
 
-`v0.57.1` · `Wire v9` · `Node.js >= 24.22.3` · [Apache-2.0 许可证](LICENSE)
+`v0.57.1` · `Wire v9` · `Node.js >= 24.22.3`
+
+本分支的项目代码采用 [AGPL-3.0-only](LICENSE)。另见[商业授权](COMMERCIAL.md)和[贡献协议](CONTRIBUTING.md)。 已发布版本沿用各自的许可。
 
 ## 概览
 

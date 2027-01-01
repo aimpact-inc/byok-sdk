@@ -3,7 +3,7 @@
   "version": "0.57.1",
   "description": "BYOK SDK host coordinator: Workers-portable HTTP application, runs, extensions, schedules, and Node loopback server",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aimpact-inc/byok-sdk.git",

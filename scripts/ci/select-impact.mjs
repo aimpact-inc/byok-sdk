@@ -617,7 +617,7 @@ const dshWakeEvidenceFiles = new Set([
 const mainChatDesignFiles = new Set(['index.html', 'now-receipt-light.png',
   ...['desktop-main', 'desktop-thread', 'phone-main', 'phone-thread'].flatMap(shot => [`${shot}-light.png`, `${shot}-dark.png`]),
 ].map(name => `docs/researches/2026-12-12-main-chat-claude-style/${name}`));
-const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'packages/AGENTS.md', 'packages/CLAUDE.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md']);
+const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'packages/AGENTS.md', 'packages/CLAUDE.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md', 'CLA.md', 'COMMERCIAL.md']);
 // #605 W5: w5-runner-probe.yml is workflow_dispatch only and reads no repo
 // file, so it selects only the CI script checks.
 // #1103: runtime-contract-nightly.yml runs on a schedule against the latest CLIs; it never gates a PR.
@@ -625,7 +625,7 @@ const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENT
 // producer, not a PR gate; it selects only the CI script checks too.
 // #2595: host-toolset-qualification.yml triggers manually or on its own paths, is never a PR gate, and selects only CI script checks.
 // release-publish.yml is deleted; keep entry because deleted paths are selector inputs
-const rootCi = new Set(['.github/workflows/ci.yml', '.github/workflows/w5-runner-probe.yml', '.github/workflows/security-advisories.yml',
+const rootCi = new Set(['.github/workflows/cla.yml', '.github/workflows/ci.yml', '.github/workflows/w5-runner-probe.yml', '.github/workflows/security-advisories.yml',
   '.github/workflows/runtime-contract-nightly.yml', '.github/workflows/client-retention-soak.yml', '.github/workflows/host-toolset-qualification.yml',
   '.github/workflows/release-publish.yml']);
 const sorted = values => [...values].sort();
@@ -972,6 +972,9 @@ export function selectImpact(paths, context = {}) {
       || path === 'templates/service/README.md'
       || /^examples\/byok-mcp-server\/docs\/[a-z0-9-]+\.md$/.test(path)) continue;
 
+    if (path === 'packages/platform/NOTICE' || path === 'packages/worker/NOTICE') {
+      families.add('npm-release-pack'); continue;
+    }
     // A published package's LICENSE ships in its tarball; the release pack checks it equals the root LICENSE.
     if (/^packages\/[^/]+\/LICENSE$/.test(path) && publicManifests.includes(path.replace(/LICENSE$/, 'package.json'))) {
       families.add('npm-release-pack'); continue;

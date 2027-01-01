@@ -4,7 +4,7 @@
   "private": true,
   "description": "Local terminal reference Host for Codex native interactions; offline fixture entrypoint only",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24.22.3"
   },

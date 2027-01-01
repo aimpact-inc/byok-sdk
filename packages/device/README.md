@@ -13,6 +13,8 @@ Subpaths: `./agent-memory`, `./assertion-client`, `./host-layout`, `./mcp-server
 
 The daemon and the Pi adapter start helper scripts from `@byok-sdk/cli`. Install it in the same project, or set `sdkHelperHost` in a single-file product.
 
-Apache-2.0 licensed. Node.js 24.22.3 or newer.
+AGPL-3.0-only licensed. Node.js 24.22.3 or newer.
 
 Brain dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)

@@ -4,7 +4,7 @@
   "private": true,
   "description": "BYOK SDK monorepo — bring-your-own-agent task dispatch for SaaS products",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24.22.3"
   },

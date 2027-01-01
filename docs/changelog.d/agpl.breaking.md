@@ -1,0 +1,1 @@
+- **Breaking (licensing).** First-party software in this release moves from Apache-2.0 to AGPL-3.0-only. Review distribution and remote source obligations before upgrading, or arrange a separate commercial agreement with chrisfung@aimpact.com. Previously released versions keep their original terms.

@@ -110,7 +110,7 @@ const K8 = Object.freeze({ dir: 'packages/bot-collaboration', name: '@byok-sdk/b
 const K8_FIELDS = new Set(['name', 'version', 'type', 'description', 'license', 'repository', 'bugs', 'homepage', 'engines', 'sideEffects',
   'main', 'module', 'types', 'exports', 'files', 'publishConfig', 'scripts', 'dependencies', 'devDependencies']);
 const K8_PUBLISHED = Object.freeze({
-  license: 'Apache-2.0',
+  license: 'AGPL-3.0-only',
   ...repositoryMetadata(K8.dir),
   engines: { node: '>=24.22.3' },
   files: ['dist', 'README.md', 'LICENSE'],
@@ -140,7 +140,7 @@ const K8_RUNTIME = Object.freeze({
 // removed.
 const WATCH_WORKER = Object.freeze({ dir: 'packages/watch-worker', name: '@byok-sdk/watch-worker' });
 const WATCH_WORKER_SHAPE = Object.freeze({
-  name: WATCH_WORKER.name, type: 'module', license: 'Apache-2.0',
+  name: WATCH_WORKER.name, type: 'module', license: 'AGPL-3.0-only',
   ...repositoryMetadata(WATCH_WORKER.dir),
   engines: { node: '>=24.22.3' }, sideEffects: false,
   main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
@@ -174,7 +174,7 @@ const MARKET_DATA = Object.freeze({ dir: 'packages/market-data', name: '@byok-sd
 function verifyNewMarketDataManifest(manifest, workspaceGraph) {
   const { version: release, description, ...shape } = plain(manifest) ? manifest : {};
   const expected = {
-    name: MARKET_DATA.name, type: 'module', license: 'Apache-2.0', ...repositoryMetadata(MARKET_DATA.dir),
+    name: MARKET_DATA.name, type: 'module', license: 'AGPL-3.0-only', ...repositoryMetadata(MARKET_DATA.dir),
     engines: { node: '>=24.22.3' }, sideEffects: false,
     main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './package.json': './package.json' },
@@ -509,6 +509,16 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   const parse = path === 'bun.lock' ? parseBunLock : JSON.parse;
   const qualify = [];
   const before = parse(beforeText), after = parse(afterText);
+  if (after.license === 'AGPL-3.0-only' && (before.license === 'Apache-2.0' || (hosted && !before.license))) {
+    before.license = after.license;
+    if (path === 'packages/platform/package.json' || path === 'packages/worker/package.json') {
+      if (isDeepStrictEqual(after.files, [...before.files, 'NOTICE'])) before.files = after.files;
+      if (path === 'packages/platform/package.json' &&
+        after.description === before.description.replace('BYOK SDK platform OS boundary', 'BYOK OS APIs')) {
+        before.description = after.description;
+      }
+    }
+  }
   if (path.startsWith('examples/') && (before.private !== true || after.private !== true)) throw new Error('Example workspaces must stay private');
   if (path !== 'bun.lock') qualify.push(...normalizeDependencyVersions(before, after, path, cwd));
   if (path === 'bun.lock') {

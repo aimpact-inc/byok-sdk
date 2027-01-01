@@ -4,7 +4,7 @@
   "private": true,
   "description": "The composition conformance suites: one assertion source every BYOK composition must pass, never published",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {

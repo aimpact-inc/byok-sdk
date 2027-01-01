@@ -4,7 +4,7 @@
   "private": true,
   "description": "BYOK SDK headless device simulator: protocol-level pairing, token renewal, presence, and the built-in negative assertions; repository-internal, consumed by @byok-sdk/conformance, never published",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24.22.3"
   },

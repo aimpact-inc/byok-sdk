@@ -1,4 +1,4 @@
-// The license gate of the packaged app (#1499 3.1): every npm package the app
+// The license gate of the packaged app (#1499 3.1): every third-party npm package the app
 // ships declares a permissive license. What ships is every package esbuild
 // bundled into the Host, every package already built into one of those inputs,
 // and every package copied into resources/host/ (the Pi asset root). A copied
@@ -16,7 +16,7 @@ import path from 'node:path';
 
 // #1499 3.1's list, plus BlueOak-1.0.0 and Unlicense for the packages Pi ships (joint decision on #1916).
 // A further permissive OSI-approved id enters by joint decision on the PR that needs it; anything else goes to the owner.
-// Being an allowlist, the gate is also ADR-058 D9's license scan: an AGPL or any other GPL-family package fails the package build.
+// Being an allowlist, the gate is also ADR-058 D9's license scan: a third-party GPL-family package fails the package build.
 const PERMISSIVE = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'ISC', 'BlueOak-1.0.0', 'Unlicense']);
 const OPERATORS = new Set(['AND', 'OR', 'WITH', ')']);
 
@@ -164,8 +164,18 @@ function approvedTrustAnchorLicense(crate) {
   return true;
 }
 
+const desktop = path.resolve(import.meta.dirname, '../..');
+const repository = path.resolve(desktop, '../..');
+
+function ownRustCode(crate) {
+  // Only the two local manifests mapped by nsh.mjs get the repository license.
+  return crate.source === null && crate.license === 'AGPL-3.0-only'
+    && crate.licenseFile === path.join(repository, 'LICENSE')
+    && ['byok-shell', 'byok-nsh-adapter'].includes(crate.name);
+}
+
 export function checkRustLicenses(crates) {
-  const refused = crates.filter(crate => !rustPermissive(crate.license) && !approvedTrustAnchorLicense(crate));
+  const refused = crates.filter(crate => !ownRustCode(crate) && !rustPermissive(crate.license) && !approvedTrustAnchorLicense(crate));
   if (refused.length > 0) {
     throw new Error(`License gate: refused Rust crates: ${refused.map(crate => `${crate.name}@${crate.version} ${JSON.stringify(crate.license)}`).join(', ')}`);
   }
@@ -351,9 +361,17 @@ export function licenseInventory({ root, metafiles, manifests, copiedRoots, unpa
     firstPartyPackages: [...firstParty.values()].sort((a, b) => compare(a.name, b.name)), wasmNotices: [...wasmNotices.values()] };
 }
 
-/** The inventory as Markdown, and the packages whose declared license is not permissive. */
+function ownPackage(entry) {
+  if (entry.license !== 'AGPL-3.0-only' || entry.embeddedIn) return false;
+  const name = /^@byok-sdk\/([a-z0-9-]+)$/.exec(entry.name)?.[1];
+  if (!name) return false;
+  const expected = name === 'example-desktop-bot-app' ? desktop : path.join(repository, 'packages', name);
+  return path.resolve(desktop, entry.where) === expected && realpathSync(expected) === expected;
+}
+
+/** Keep first-party license texts in the inventory alongside third-party notices. */
 export function licenseReport({ packages, reviewed, firstPartyPackages = [] }) {
-  const refused = packages.filter(entry => !permissive(entry.license));
+  const refused = packages.filter(entry => !ownPackage(entry) && !permissive(entry.license));
   const table = ['| Package | Version | License | Shipped from |', '| --- | --- | --- | --- |',
     ...firstPartyPackages.map(entry => `| ${entry.name} | workspace | first-party | ${entry.where} |`),
     ...packages.map(entry => `| ${entry.name} | ${entry.version ?? 'not stated'} | ${JSON.stringify(entry.license ?? null)}${refused.includes(entry) ? ' **refused**' : ''} | ${entry.embeddedIn ? `embedded in ${entry.embeddedIn}` : entry.where} |`),

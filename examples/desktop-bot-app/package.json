@@ -7,7 +7,7 @@
   "exports": {
     "./phone-contract": "./src/host/connect/phone-contract.ts"
   },
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24.22.3"
   },

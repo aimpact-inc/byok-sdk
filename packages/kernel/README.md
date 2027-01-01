@@ -8,6 +8,8 @@ import { tenantId, ByokCoreError, isCoreError } from '@byok-sdk/kernel';
 
 Subpaths: `./approval`, `./attempt`, `./run`.
 
-Apache-2.0 licensed. Node.js 24.22.3 or newer.
+AGPL-3.0-only licensed. Node.js 24.22.3 or newer.
 
 Brain dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)

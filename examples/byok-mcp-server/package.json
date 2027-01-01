@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Copy-and-own MCP server that lets an external Bot start tasks and routines on paired devices",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24.22.3"
   },

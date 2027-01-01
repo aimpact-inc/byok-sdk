@@ -194,3 +194,9 @@ bun run --filter @byok-sdk/bot-collaboration test
 
 The versions up to 0.57 have another API, and their ledger file is not read. The Host steps are in the release notes of the
 version after 0.57, in [`docs/releases`](../../docs/releases/README.md).
+
+## License
+
+AGPL-3.0-only.
+
+[Commercial licensing](https://github.com/aimpact-inc/byok-sdk/blob/main/COMMERCIAL.md)
