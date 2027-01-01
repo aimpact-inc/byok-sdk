@@ -88,7 +88,7 @@ for (const mode of ['fresh', 'resume'] as const) {
 
     it('excluded still refuses a plugin reported active after opening, before prompting', async () => {
       const { adapter, resources, launches, frames } = await setup('excluded', 'writer', {
-        FAKE_CODEX_STATUS_EXTRA: JSON.stringify([{ name: 'leak', pluginId: 'example@market', brainStatus: 'connected' }]),
+        FAKE_CODEX_STATUS_EXTRA: JSON.stringify([{ name: 'leak', pluginId: 'example@market', runtimeStatus: 'connected' }]),
       });
       await expect(startPreparedOperation(adapter, offer, resources)).rejects.toMatchObject({
         phase: 'start', retry: 'non-retryable',

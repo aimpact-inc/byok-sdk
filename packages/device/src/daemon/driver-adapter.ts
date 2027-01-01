@@ -90,6 +90,7 @@ function adaptPublicBrain(brain: Brain): BrainAdapter {
   const flat = brain.descriptor();
   const descriptor = freezeBrainAdapterDescriptor({
     id: flat.id,
+    usageStepGranularity: flat.usagePerRequest ? 'step' : 'turn_aggregate',
     capabilities: {
       steer: flat.steer,
       resume: flat.resume,

@@ -62,7 +62,7 @@ export async function verifyCodexUserMcpServersExcluded(request: CodexOpenStepRe
       const plugin = server.pluginId ?? undefined;
       if (plugin !== undefined && typeof plugin !== 'string') throw refuse(UNREADABLE_STATUS);
       // A plugin server may carry a task server's name; only a configured server is the task's.
-      if ((plugin === undefined && taskServers.includes(server.name)) || server.brainStatus === 'disabled') continue;
+      if ((plugin === undefined && taskServers.includes(server.name)) || server.runtimeStatus === 'disabled') continue;
       leaks.push(plugin === undefined ? server.name : `${server.name} (plugin ${plugin})`);
     }
     if (reply.nextCursor === undefined || reply.nextCursor === null) {

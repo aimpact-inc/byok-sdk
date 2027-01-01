@@ -84,8 +84,8 @@ describe('withCodexUserMcpServersExcluded', () => {
 });
 
 describe('verifyCodexUserMcpServersExcluded', () => {
-  const status = (name: string, brainStatus: string | null, pluginId: string | null = null) => ({
-    name, brainStatus, pluginId, httpOrigin: null, serverInfo: null, tools: {}, toolsError: null, resources: [], resourceTemplates: [], authStatus: 'unsupported',
+  const status = (name: string, runtimeStatus: string | null, pluginId: string | null = null) => ({
+    name, runtimeStatus, pluginId, httpOrigin: null, serverInfo: null, tools: {}, toolsError: null, resources: [], resourceTemplates: [], authStatus: 'unsupported',
   });
   const pages = (...replies: Record<string, unknown>[]) => {
     const calls: Record<string, unknown>[] = [];
@@ -125,7 +125,7 @@ describe('verifyCodexUserMcpServersExcluded', () => {
   });
 
   it('refuses a reply it cannot read, a cursor that never ends included', async () => {
-    const replies: Record<string, unknown>[] = [{}, { data: [{ brainStatus: 'disabled' }] }, { data: [{ ...status('x', 'disabled'), pluginId: 7 }] }, { data: [], nextCursor: 7 }];
+    const replies: Record<string, unknown>[] = [{}, { data: [{ runtimeStatus: 'disabled' }] }, { data: [{ ...status('x', 'disabled'), pluginId: 7 }] }, { data: [], nextCursor: 7 }];
     const requests: CodexOpenStepRequest[] = [...replies.map(reply => pages(reply).request), async () => ({ data: [], nextCursor: 'again' })];
     for (const request of requests) {
       expect(await refusal(() => verifyCodexUserMcpServersExcluded(request, 't', [])))

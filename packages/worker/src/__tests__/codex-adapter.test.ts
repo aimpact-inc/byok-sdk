@@ -1490,7 +1490,7 @@ describe('CodexAdapter agentUserMcpServers (#935)', () => {
   });
 
   it('fails the start when the thread still runs a server outside the task', async () => {
-    const extra = [{ name: 'codex_apps', brainStatus: 'connected', pluginId: null }, { name: 'gdrive', brainStatus: 'starting', pluginId: 'drive@market' }];
+    const extra = [{ name: 'codex_apps', runtimeStatus: 'connected', pluginId: null }, { name: 'gdrive', runtimeStatus: 'starting', pluginId: 'drive@market' }];
     const { resources } = await agentCtx({ FAKE_CODEX_STATUS_EXTRA: JSON.stringify(extra) });
     const error = await startPreparedOperation(adapter({ agentUserMcpServers: 'excluded' }), task, resources).catch(e => e);
     expect(error).toBeInstanceOf(BrainExecutionFailure);
