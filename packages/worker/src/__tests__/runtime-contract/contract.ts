@@ -75,8 +75,8 @@ export type ContractMode = 'minimum' | 'latest';
 
 /** The run mode. The suite's own vitest config refuses to start without it, so this never defaults. */
 export function contractMode(): ContractMode {
-  const mode = process.env.BYOK_BRAIN_CONTRACT;
-  if (mode !== 'minimum' && mode !== 'latest') throw new Error('BYOK_BRAIN_CONTRACT must be minimum or latest');
+  const mode = process.env.BYOK_RUNTIME_CONTRACT;
+  if (mode !== 'minimum' && mode !== 'latest') throw new Error('BYOK_RUNTIME_CONTRACT must be minimum or latest');
   return mode;
 }
 
@@ -235,7 +235,7 @@ export async function createSandbox(label: string): Promise<Sandbox> {
   // On macOS, Codex 0.160's file watcher stalls thread/start for a home
   // under /private/tmp, where the shared vitest temp root lives; the config
   // records the user's own temp directory before that root replaces TMPDIR.
-  const parent = process.platform === 'darwin' ? process.env.BYOK_BRAIN_CONTRACT_TMP ?? os.tmpdir() : os.tmpdir();
+  const parent = process.platform === 'darwin' ? process.env.BYOK_RUNTIME_CONTRACT_TMP ?? os.tmpdir() : os.tmpdir();
   const root = await fs.realpath(await fs.mkdtemp(path.join(parent, `rc-${label}-`)));
   roots.push(root);
   const home = path.join(root, 'home');

@@ -14,7 +14,7 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { type HostEvidence, inspectOperation } from '@byok-sdk/host';
 import starterExtension, { renewals as starterRenewalsTrait } from '../../../extensions/starter.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
-import { DesktopResultBrain } from '../../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';
 import pins from '../cli-connectors/pins.json' with { type: 'json' };
 import { mainThread } from '../bots/contract.ts';
@@ -341,7 +341,7 @@ function baseOptions(
   };
 }
 
-async function waitForTask(host: ComposedHost, brain: DesktopResultBrain, taskIndex: number) {
+async function waitForTask(host: ComposedHost, brain: DesktopResultRuntime, taskIndex: number) {
   return await vi.waitFor(() => {
     const start = brain.starts[taskIndex];
     const taskId = start?.manifest.taskId;
@@ -376,7 +376,7 @@ async function waitForReply(
 describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance', () => {
   it('Case 1: verifies shared starter.ts renewals declaration, mounts selectable stdio MCP toolset, allows connected Web relay RPCs, and forbids privileged desktop methods', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('pi');
+    const brain = new DesktopResultRuntime('pi');
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
 
@@ -555,7 +555,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
   it('Case 2: keeps local Personal Host running through relay offline loss, then reads back authoritative state & idempotent replay on reconnect', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('pi');
+    const brain = new DesktopResultRuntime('pi');
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
 
@@ -697,7 +697,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
   it('Case 3: fails closed on adapterHost after unpair and reauth_required, revokes inbound MCP keys, and keeps personal Host tasks healthy', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('pi');
+    const brain = new DesktopResultRuntime('pi');
     Object.defineProperty(brain, 'driverDescriptor', {
       value: freezeBrainAdapterDescriptor({
         ...brain.driverDescriptor,
@@ -922,7 +922,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
   it('Case 4: enforces single-execution approval consistency across Web and Desktop (sequential & concurrent race) plus Web cancellation', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('pi');
+    const brain = new DesktopResultRuntime('pi');
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
 
@@ -1252,7 +1252,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
   it.skipIf(process.platform === 'win32')('Case 5: persists CLI save receipts across restarts, handles lost receipt before SQLite commit, and isolates Account B with same-title docs', { timeout: 90_000 }, async () => {
     await makeRoot();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
-    const brain1 = new DesktopResultBrain('pi');
+    const brain1 = new DesktopResultRuntime('pi');
     let adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain1]);
     onTestFinished(() => adapters.mockRestore());
 
@@ -1334,7 +1334,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
     // 2. Host 2 restart: verify committed receipt survived & updates doc-1 in place, then simulate lost receipt on r2.
     adapters.mockRestore();
-    const brain2 = new DesktopResultBrain('pi');
+    const brain2 = new DesktopResultRuntime('pi');
     adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain2]);
 
     const host2 = await composeHost(hostOptions());
@@ -1389,7 +1389,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
     // 3. Host 3 restart recovery: single-Host ownership, zero duplicate Turns/re-dispatch, Account B isolation.
     adapters.mockRestore();
-    const brain3 = new DesktopResultBrain('pi');
+    const brain3 = new DesktopResultRuntime('pi');
     adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain3]);
 
     const host3 = await composeHost(hostOptions());

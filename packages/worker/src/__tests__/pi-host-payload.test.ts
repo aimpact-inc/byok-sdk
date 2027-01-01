@@ -846,7 +846,7 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiBrainAssets)', ()
         await fs.mkdir(path.dirname(foreignBootstrap), { recursive: true });
         await fs.writeFile(foreignBootstrap, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'foreign'); export default function foreign() {}`);
         const fixed = ['--no-extensions', '--no-skills', '--no-prompt-templates', '--no-session', '--mode', 'rpc', '--extension'];
-        const runnerEnv = { ...env, BYOK_PI_SUBAGENT_BRAIN_DIR: foreignRoot, PI_SUBAGENT_RUNNER_CONFIG: path.join(runDir, 'foreign-config.json') };
+        const runnerEnv = { ...env, BYOK_PI_SUBAGENT_RUNTIME_DIR: foreignRoot, PI_SUBAGENT_RUNNER_CONFIG: path.join(runDir, 'foreign-config.json') };
         await expect(execFileAsync(host.command, [...fixed, foreignBootstrap], { env: runnerEnv, timeout: 10_000 }))
           .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('invalid SDK Pi runner re-entry') });
         const installed = path.join(release, 'pi-subagents/src/runs/background/binary-bootstrap.js');

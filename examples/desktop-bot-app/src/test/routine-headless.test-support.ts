@@ -6,7 +6,7 @@ import { mainThread } from '../host/bots/contract.ts';
 import type { ComposedHost } from '../host/compose.ts';
 import { getHeadlessRoutineHost } from '../host/routines/headless-registry.ts';
 import type { RoutineView } from '../host/routines/view.ts';
-import type { DesktopResultBrain } from './result-runtime.test-support.ts';
+import type { DesktopResultRuntime } from './result-runtime.test-support.ts';
 
 /** A clock for the tests of routines without a window. It only goes forward. */
 export interface HeadlessClock {
@@ -54,7 +54,7 @@ export interface HeadlessRoutineTask {
   readonly threadId: string;
   readonly taskId: string;
   readonly start: BrainOperationStartInput;
-  readonly session: NonNullable<ReturnType<DesktopResultBrain['sessions']['get']>>;
+  readonly session: NonNullable<ReturnType<DesktopResultRuntime['sessions']['get']>>;
 }
 
 export interface HeadlessRoutineHelper {
@@ -89,7 +89,7 @@ async function waitUntil<T>(probe: () => T | undefined | Promise<T | undefined>,
  */
 export function createRoutineHeadlessHelper(options: {
   readonly host: ComposedHost;
-  readonly brain: DesktopResultBrain;
+  readonly brain: DesktopResultRuntime;
   readonly clock: HeadlessClock;
   readonly timeoutMs?: number;
 }): HeadlessRoutineHelper {
@@ -102,7 +102,7 @@ export function createRoutineHeadlessHelper(options: {
     taskIdOf: () => Promise<string | undefined>,
     timeoutMs: number,
     label: string,
-  ): Promise<{ readonly taskId: string; readonly start: BrainOperationStartInput; readonly session: NonNullable<ReturnType<DesktopResultBrain['sessions']['get']>> }> =>
+  ): Promise<{ readonly taskId: string; readonly start: BrainOperationStartInput; readonly session: NonNullable<ReturnType<DesktopResultRuntime['sessions']['get']>> }> =>
     waitUntil(async () => {
       const taskId = await taskIdOf();
       if (taskId === undefined) return undefined;

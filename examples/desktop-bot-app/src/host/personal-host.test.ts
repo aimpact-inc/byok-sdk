@@ -11,7 +11,7 @@ import type { Action, Call } from '@byok-sdk/host/extensions';
 import { installationId } from '@byok-sdk/kernel';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
-import { DesktopResultBrain } from '../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../test/result-runtime.test-support.ts';
 import { type PersonalHost, type PersonalHostOptions, PersonalHostPairingError, openPersonalHost, personalHostPaths } from './personal-host.ts';
 
 const OWNER = personId('owner');
@@ -45,10 +45,10 @@ async function newRoot(): Promise<string> {
 class Started {
   #messages = 0;
 
-  private constructor(readonly own: PersonalHost, readonly errors: readonly unknown[], private readonly adapter: DesktopResultBrain) {}
+  private constructor(readonly own: PersonalHost, readonly errors: readonly unknown[], private readonly adapter: DesktopResultRuntime) {}
 
   static async open(storageRoot: string, options: Partial<PersonalHostOptions> = {}): Promise<Started> {
-    const adapter = new DesktopResultBrain();
+    const adapter = new DesktopResultRuntime();
     const errors: unknown[] = [];
     const own = await openPersonalHost({
       productId: 'personal-host-test', productName: 'Personal Host', releaseVersion: '0.0.0-test', storageRoot, brains: [adapter],

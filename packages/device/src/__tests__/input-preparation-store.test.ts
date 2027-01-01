@@ -375,7 +375,7 @@ describe('B-P2 store: restart roundtrip', () => {
     expect(created.record.version).toBe(INPUT_PREPARATION_RECORD_VERSION);
     expect(INPUT_PREPARATION_RECORD_VERSION).toBe(11);
     // The wire version is a different agreement, moved by a different reason.
-    expect(INPUT_PREPARATION_VERSION).toBe(9);
+    expect(INPUT_PREPARATION_VERSION).toBe(10);
     expect((await openStore(storeDir)).get(created.record.recordId)?.version).toBe(INPUT_PREPARATION_RECORD_VERSION);
   });
 });

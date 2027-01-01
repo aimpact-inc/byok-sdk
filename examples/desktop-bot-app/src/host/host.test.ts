@@ -24,7 +24,7 @@ import { parseModelProviderProfile } from '@byok-sdk/brain';
 import { BridgeClient, type HostChild } from '../bridge/client.ts';
 import { BRIDGE_VERSION, encodeMessage, type HostMethods, type HostState } from '../bridge/protocol.ts';
 import { serveBridge } from '../bridge/server.ts';
-import { DesktopResultBrain, ResultStubAdapter } from '../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime, ResultStubAdapter } from '../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../test/widget-server.test-support.ts';
 import * as composition from './compose.ts';
 import { composeHost, stoppedDeviceConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
@@ -138,7 +138,7 @@ async function reviewSkillFolder(): Promise<string> {
 }
 
 function skillTestBrain(id: string, skills: boolean): ResultStubAdapter {
-  return new DesktopResultBrain(id, skills);
+  return new DesktopResultRuntime(id, skills);
 }
 
 const PI_PROVIDER_CONFIG = {
@@ -232,7 +232,7 @@ async function createKeysStore041(file: string): Promise<void> {
 describe('desktop Host composition', () => {
   it.each(['fresh', 'seeded'])('runs remote owner sends, approvals and cancellation without a product extension (%s store)', { timeout: 60_000 }, async state => {
     await makeRoot();
-    const brain = new DesktopResultBrain('codex');
+    const brain = new DesktopResultRuntime('codex');
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const config = options();
@@ -326,7 +326,7 @@ describe('desktop Host composition', () => {
 
   it('retires an opt-in product selection without changing frozen work or selecting it on reinstall', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain();
+    const brain = new DesktopResultRuntime();
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     const config = options();
@@ -1014,7 +1014,7 @@ describe('desktop Host composition', () => {
 
   it('refuses new widget calls from the start of a supervised shutdown, while a bridge call is still open', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain();
+    const brain = new DesktopResultRuntime();
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     const daemon = vi.spyOn(client, 'openDevice');
     const write = vi.spyOn(HostStore.prototype, 'writeWidget');
@@ -1096,7 +1096,7 @@ describe('desktop Host composition', () => {
 
   it('holds a task of an agent that never asks while the owner says no, and runs the same message after the yes', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain();
+    const brain = new DesktopResultRuntime();
     const baseBrainDesc = brain.descriptor();
     Object.defineProperty(brain, 'driverDescriptor', { value: { ...brain.driverDescriptor, onlyWithoutAsking: true } });
     Object.defineProperty(brain, 'descriptor', { value: () => ({ ...baseBrainDesc, onlyWithoutAsking: true }) });
@@ -1135,7 +1135,7 @@ describe('desktop Host composition', () => {
 
   it('holds a main chat on a prompt-only agent that never asks until the owner says yes, and still shows a decline of the computer', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain();
+    const brain = new DesktopResultRuntime();
     const baseBrainDesc = brain.descriptor();
     Object.defineProperty(brain, 'driverDescriptor', { value: { ...brain.driverDescriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
     Object.defineProperty(brain, 'descriptor', { value: () => ({ ...baseBrainDesc, onlyWithoutAsking: true, readOnly: false }) });
@@ -1185,7 +1185,7 @@ describe('desktop Host composition', () => {
 
   it('starts a gateway thread on the default of the catalog and shows that it could not start', async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('claude');
+    const brain = new DesktopResultRuntime('claude');
     const baseBrainDesc = brain.descriptor();
     Object.defineProperty(brain, 'driverDescriptor', { value: {
       ...brain.driverDescriptor, selectionModes: ['device-default', 'subscription'], readerResourceFolders: true, supportsEffort: true,
@@ -1230,7 +1230,7 @@ describe('desktop Host composition', () => {
     try {
       seeded.addResource('writer', { id: 'r1', kind: 'folder', name: 'notes', path: notes, access: 'write' });
     } finally { seeded.close(); }
-    const brain = new DesktopResultBrain();
+    const brain = new DesktopResultRuntime();
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     const daemons = vi.spyOn(client, 'openDevice');
     try {
@@ -1288,7 +1288,7 @@ describe('desktop Host composition', () => {
     try {
       seeded.addResource('writer', { id: 'r1', kind: 'folder', name: 'notes', path: notes, access: 'read' });
     } finally { seeded.close(); }
-    const brain = new DesktopResultBrain();
+    const brain = new DesktopResultRuntime();
     const instructionOf = async (index: number) => {
       const start = await startOf(brain, index);
       if (start.kind !== 'instruction') throw new Error('The run has no instruction');
@@ -1329,7 +1329,7 @@ describe('desktop Host composition', () => {
     const config = options();
     await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
     seedStore(path.join(config.hostStorageRoot, 'host', 'store.sqlite'));
-    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([new DesktopResultBrain()]);
+    const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([new DesktopResultRuntime()]);
     try {
       const host = await composeHost(config);
       try {
@@ -1378,7 +1378,7 @@ describe('desktop Host composition', () => {
 
   it('projects each provider model from its own brain entry and current template admission', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const claude = new DesktopResultBrain('claude');
+    const claude = new DesktopResultRuntime('claude');
     const baseClaudeDesc = claude.descriptor();
     Object.defineProperty(claude, 'driverDescriptor', { value: {
       ...claude.driverDescriptor, selectionModes: ['device-default', 'subscription'], supportsEffort: true,
@@ -1560,7 +1560,7 @@ describe('desktop Host composition', () => {
     const ids = toolsetIds(16);
     await writeFile(file, toolsetsFile(Object.fromEntries(ids.map(id => [id, id]))));
     seedStore(store, ids);
-    const brain = new DesktopResultBrain();
+    const brain = new DesktopResultRuntime();
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     try {
       const host = await composeHost(config);
@@ -1589,7 +1589,7 @@ describe('desktop Host composition', () => {
     const file = path.join(config.hostStorageRoot, 'host', 'store.sqlite');
     await mkdir(path.dirname(file), { recursive: true });
     seedStore(file);
-    const brain = new DesktopResultBrain(), withoutMcp = new ResultStubAdapter();
+    const brain = new DesktopResultRuntime(), withoutMcp = new ResultStubAdapter();
     const baseWithoutMcpDesc = withoutMcp.descriptor();
     Object.defineProperty(withoutMcp, 'driverDescriptor', { value: {
       ...withoutMcp.driverDescriptor, id: 'codex', requiresMcpToolsetToolObservation: false,
@@ -2742,7 +2742,7 @@ describe('ADR-065 Host bridge', () => {
 
   it('notifies onChanged after a main ask_user Turn settles so board.view clears cancellable without polling (#2949)', { timeout: 30_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('codex');
+    const brain = new DesktopResultRuntime('codex');
     const adapters = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => adapters.mockRestore());
     let latest: HostMethods['board.view']['result'] | undefined;
@@ -2817,7 +2817,7 @@ describe('ADR-065 Host bridge', () => {
 
   it('composes a non-finance extension end-to-end with injected adapters, clock, custom report catalog, and confirmable_action card', { timeout: 60_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('codex');
+    const brain = new DesktopResultRuntime('codex');
     const baseClock = Date.now();
     let clock = baseClock;
     const CRM_CATALOG_ID = 'example.com/crm-host/v1';

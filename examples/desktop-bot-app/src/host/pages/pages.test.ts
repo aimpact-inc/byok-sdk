@@ -13,7 +13,7 @@ import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
 import { extractPageHtmlFromShell } from '../../pages/shell.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
 import { testCaller } from '../../test/report-store.test-support.ts';
-import { DesktopResultBrain } from '../../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { composeHost, type ComposedHost } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
 import { HostStore } from '../store/store.ts';
@@ -69,7 +69,7 @@ function probeMcpTools(command: string, args: readonly string[]) {
 }
 
 async function openHost() {
-  const adapter = new DesktopResultBrain();
+  const adapter = new DesktopResultRuntime();
   vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
   const createDaemon = vi.spyOn(sdkClient, 'openDevice');

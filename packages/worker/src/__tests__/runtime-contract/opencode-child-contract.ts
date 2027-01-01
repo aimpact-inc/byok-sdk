@@ -59,7 +59,7 @@ function processTree(roots: ReadonlySet<number>): ProcessRow[] {
 export function openCodeChildCases(contract: ReturnType<typeof openCodeContract>): BrainCases {
   return {
     'opencode.child': ['child_update tools retain session ids; root completion disposes a running background child',
-      process.env.BYOK_BRAIN_CONTRACT === 'minimum' && process.env.BYOK_CONTRACT_OPENCODE2_CHILD === '1' && process.platform === 'darwin'
+      process.env.BYOK_RUNTIME_CONTRACT === 'minimum' && process.env.BYOK_CONTRACT_OPENCODE2_CHILD === '1' && process.platform === 'darwin'
         ? egressCheck(async () => {
           const recorder = await fileEgress();
           const wire: Array<{ direction: 'in' | 'out'; frame: Frame }> = [];

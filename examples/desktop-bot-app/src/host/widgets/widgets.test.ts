@@ -19,7 +19,7 @@ import * as sdkServer from '@byok-sdk/host/node';
 import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
 import { botId } from '@byok-sdk/bot-collaboration';
 import { testCaller } from '../../test/report-store.test-support.ts';
-import { DesktopResultBrain } from '../../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';
 import { CHANGE_LIST_BYTE_ARGS, changeListSnapshotOfSize, GOLDEN, HOST_REFUSED, LIVE_UPDATES, type HostSituation } from '../../widgets/fixtures.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
@@ -104,7 +104,7 @@ const failureOf = ({ result }: Reply) => {
 
 /** A real Host: server, listener, daemon, Bots and store. Only the brain that would run the model is a stub. */
 async function openHost({ inMain = false, ...options }: Pick<HostCompositionOptions, 'reportExtensions'> & { readonly inMain?: boolean } = {}) {
-  const adapter = new DesktopResultBrain();
+  const adapter = new DesktopResultRuntime();
   vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
   const openEmbedded = vi.spyOn(sdkServer, 'openEmbeddedHost');
@@ -379,7 +379,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
   });
 
   it('answers 503 until the Bots are there, and a failed start closes the listener', async () => {
-    vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([new DesktopResultBrain()]);
+    vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([new DesktopResultRuntime()]);
     const listen = vi.spyOn(sdkServer, 'listenLoopback');
     let url: URL | undefined;
     vi.spyOn(sdkServer, 'openEmbeddedHost').mockImplementationOnce(async () => {

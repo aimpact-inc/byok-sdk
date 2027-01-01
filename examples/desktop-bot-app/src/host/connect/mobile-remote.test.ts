@@ -22,7 +22,7 @@ import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
 import { startFresh } from '../recovery.ts';
 import { HostStore } from '../store/store.ts';
-import { DesktopResultBrain } from '../../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { restoreSnapshot, snapshotStores } from '../../recovery/stores.ts';
 import { MOBILE_REMOTE_PAIR_PATH, MOBILE_REMOTE_WS_PATH, remotePortFile } from './mobile-listener.ts';
 import { remoteHostKeyIdFile, remoteHostSecretName } from './mobile-custody.ts';
@@ -253,7 +253,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('pairs via single-use QR, runs E2EE PhoneRemoteBridgeHost RPC & events, enforces allowlist, and keeps private keys in KeyStore only', { timeout: 30_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('pi');
+    const brain = new DesktopResultRuntime('pi');
     const spy = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => spy.mockRestore());
 
@@ -725,7 +725,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
   it('fences mid-handshake revocation at ClientConfirm and blocks pending activity.approve commits when revoked', { timeout: 30_000 }, async () => {
     await makeRoot();
-    const brain = new DesktopResultBrain('pi');
+    const brain = new DesktopResultRuntime('pi');
     const spy = vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([brain]);
     onTestFinished(() => spy.mockRestore());
 

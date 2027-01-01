@@ -1,7 +1,5 @@
 // Run offline. Write a separate file so that an interrupted conversion never replaces the original.
 import { constants, openSync, closeSync, readFileSync, writeFileSync, fstatSync, fsyncSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 function rename(row, pairs, required = false) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('expected an object');
@@ -46,7 +44,7 @@ export function convert(kind, text) {
   return (kind === 'ledger' ? text.trimEnd().split('\n').map(transform).join('\n') : transform(text)) + '\n';
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   const [, , kind, source, target] = process.argv;
   if (process.argv.length !== 5) throw Error('usage: node brain-v10.mjs <kind> <input> <new-file>');
   const input = openSync(source, constants.O_RDONLY | constants.O_NOFOLLOW);

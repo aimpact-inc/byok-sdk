@@ -12,7 +12,7 @@ import { MICROSOFT_LINK_ORIGINS, type MicrosoftService } from '../../bridge/doma
 import type { OAuthLoginEvent } from '../../bridge/domains/oauth.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
 import { testCaller } from '../../test/report-store.test-support.ts';
-import { DesktopResultBrain } from '../../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import type { Caller, TaskCallers } from '../bots/contract.ts';
 import { composeHost, type ComposedHost } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
@@ -98,7 +98,7 @@ describe('markdownToSimpleHtml', () => {
 
 describe('the Outlook toolset', { timeout: 60_000 }, () => {
   it('registers byok-desktop-outlook with read/write allow rules, enforces reservation, and gates by switch and connection', async () => {
-    const adapter = new DesktopResultBrain();
+    const adapter = new DesktopResultRuntime();
     vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
     const openStore = vi.spyOn(HostStore, 'open');
     const createDaemon = vi.spyOn(sdkClient, 'openDevice');

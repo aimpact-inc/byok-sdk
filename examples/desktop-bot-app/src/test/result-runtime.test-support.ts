@@ -275,7 +275,7 @@ export const desktopStubDescriptor = toDriverDescriptor({
 });
 
 /** A brain with the abilities that the desktop uses. */
-export class DesktopResultBrain extends ResultStubAdapter {
+export class DesktopResultRuntime extends ResultStubAdapter {
   override readonly driverDescriptor: typeof desktopStubDescriptor;
   readonly #desktopRustDescriptor: Descriptor;
 

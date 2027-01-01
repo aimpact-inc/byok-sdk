@@ -99,7 +99,7 @@ describe('SDK-reserved helper host composition', () => {
       const hostileBinary = path.join(hostileRoot, 'assets/pi-subagents/src/runs/background/binary-bootstrap.js');
       await fs.mkdir(path.dirname(hostileBinary), { recursive: true });
       await fs.writeFile(hostileBinary, 'throw new Error("foreign code executed");');
-      vi.stubEnv('BYOK_PI_SUBAGENT_BRAIN_DIR', hostileRoot);
+      vi.stubEnv('BYOK_PI_SUBAGENT_RUNTIME_DIR', hostileRoot);
       vi.stubEnv('PI_SUBAGENT_RUNNER_CONFIG', '/config.json');
       await expect(runSdkReservedHelperCommand(['--no-extensions', '--no-skills', '--no-prompt-templates', '--no-session', '--mode', 'rpc', '--extension', hostileBinary])).rejects.toThrow('invalid SDK Pi runner re-entry');
       vi.stubEnv('PI_SUBAGENT_RUNNER_CONFIG', 'relative.json');

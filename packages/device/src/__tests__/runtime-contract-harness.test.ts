@@ -126,7 +126,7 @@ import {
  * pass.
  */
 
-const CONTROL_KEYS = ['BYOK_BRAIN_CONTRACT', 'BYOK_CONTRACT_CODEX_BIN', 'BYOK_CONTRACT_CODEX_VERSION'] as const;
+const CONTROL_KEYS = ['BYOK_RUNTIME_CONTRACT', 'BYOK_CONTRACT_CODEX_BIN', 'BYOK_CONTRACT_CODEX_VERSION'] as const;
 const savedEnv = Object.fromEntries(CONTROL_KEYS.map((key) => [key, process.env[key]]));
 beforeEach(() => {
   for (const key of CONTROL_KEYS) delete process.env[key];
@@ -219,20 +219,20 @@ describe('brain contract plan admission', () => {
 
 describe('brain contract run selection', () => {
   it('refuses to start without an explicit mode', () => {
-    expect(() => contractMode()).toThrow(/BYOK_BRAIN_CONTRACT must be minimum or latest/);
-    process.env.BYOK_BRAIN_CONTRACT = 'newest';
-    expect(() => contractMode()).toThrow(/BYOK_BRAIN_CONTRACT must be minimum or latest/);
+    expect(() => contractMode()).toThrow(/BYOK_RUNTIME_CONTRACT must be minimum or latest/);
+    process.env.BYOK_RUNTIME_CONTRACT = 'newest';
+    expect(() => contractMode()).toThrow(/BYOK_RUNTIME_CONTRACT must be minimum or latest/);
   });
 
   it('reads the mode from the environment', () => {
-    process.env.BYOK_BRAIN_CONTRACT = 'latest';
+    process.env.BYOK_RUNTIME_CONTRACT = 'latest';
     expect(contractMode()).toBe('latest');
-    process.env.BYOK_BRAIN_CONTRACT = 'minimum';
+    process.env.BYOK_RUNTIME_CONTRACT = 'minimum';
     expect(contractMode()).toBe('minimum');
   });
 
   it('fails a selected brain with no executable instead of skipping it', async () => {
-    process.env.BYOK_BRAIN_CONTRACT = 'minimum';
+    process.env.BYOK_RUNTIME_CONTRACT = 'minimum';
     expect(() => contractTarget('codex', '0.175.0')).toThrow(/BYOK_CONTRACT_CODEX_BIN must name the installed codex executable/);
     process.env.BYOK_CONTRACT_CODEX_BIN = 'codex';
     expect(() => contractTarget('codex', '0.175.0')).toThrow(/BYOK_CONTRACT_CODEX_BIN must name the installed codex executable/);
@@ -244,7 +244,7 @@ describe('brain contract run selection', () => {
       const bin = path.join(dir, 'codex');
       await fs.writeFile(bin, '#!/bin/sh\n', { mode: 0o755 });
       process.env.BYOK_CONTRACT_CODEX_BIN = bin;
-      process.env.BYOK_BRAIN_CONTRACT = 'latest';
+      process.env.BYOK_RUNTIME_CONTRACT = 'latest';
       // A latest run must name the version it installed; the suite never
       // assumes the minimum token stands in for an untested latest one.
       expect(() => contractTarget('codex', '0.175.0')).toThrow(/BYOK_CONTRACT_CODEX_VERSION/);
@@ -252,7 +252,7 @@ describe('brain contract run selection', () => {
       expect(contractTarget('codex', '0.175.0')).toEqual({
         brain: 'codex', mode: 'latest', minimumVersion: '0.175.0', expectedVersion: '0.180.0', bin,
       });
-      process.env.BYOK_BRAIN_CONTRACT = 'minimum';
+      process.env.BYOK_RUNTIME_CONTRACT = 'minimum';
       delete process.env.BYOK_CONTRACT_CODEX_VERSION;
       expect(contractTarget('codex', '0.175.0').expectedVersion).toBe('0.175.0');
     } finally {

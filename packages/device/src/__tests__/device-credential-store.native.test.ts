@@ -98,7 +98,7 @@ async function clearPairing(productId: string, storeDir: string): Promise<void> 
 const INDEPENDENT_CREDENTIAL_TOOL = String.raw`
 $request = [Console]::In.ReadToEnd() | ConvertFrom-Json
 Add-Type -ErrorAction Stop -TypeDefinition @"
-using System; using System.Brain.InteropServices; using System.Text;
+using System; using System.Runtime.InteropServices; using System.Text;
 public static class IndependentCredential {
  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct C { public UInt32 Flags; public UInt32 Type; public string TargetName; public string Comment; public UInt64 LastWritten; public UInt32 CredentialBlobSize; public IntPtr CredentialBlob; public UInt32 Persist; public UInt32 AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName; }
  [DllImport("Advapi32.dll", EntryPoint="CredReadW", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool R(string t, UInt32 ty, UInt32 f, out IntPtr p);

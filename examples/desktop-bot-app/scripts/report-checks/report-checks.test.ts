@@ -12,7 +12,7 @@ import {
 } from '../../src/host/genui/finance-assembly.ts';
 import type { HostStore } from '../../src/host/store/store.ts';
 import { connectTestMcp } from '../../src/test/mcp-gateway.test-support.ts';
-import { DesktopResultBrain } from '../../src/test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../../src/test/result-runtime.test-support.ts';
 import { COMPOSE_REPORT_TOOL, PATCH_REPORT_TOOL, READ_REPORT_TOOL, RENDER_WIDGET_TOOL, WIDGET_TOOLSET_ID } from '../../src/host/widgets/protocol.ts';
 import { validateSnapshot, validateWidgetArgs } from '../../src/widgets/validate.ts';
 import { admitWidget } from '../../src/host/widgets/service.ts';
@@ -211,7 +211,7 @@ describe('the fixture data', () => {
   });
 });
 
-type Session = NonNullable<ReturnType<DesktopResultBrain['sessions']['get']>>;
+type Session = NonNullable<ReturnType<DesktopResultRuntime['sessions']['get']>>;
 type ToolReply = { result?: { content: { text: string }[]; structuredContent?: unknown; isError?: boolean }; error?: { code: number } };
 
 /**
@@ -332,7 +332,7 @@ const instructionOf = (start: BrainOperationStartInput): string => start.kind ==
 
 describe('the report checks on a real Host with a scripted engine', { timeout: 120_000 }, () => {
   it('runs a scenario as full Turns and records calls, refusals and reports', async () => {
-    const adapter = new DesktopResultBrain();
+    const adapter = new DesktopResultRuntime();
     vi.spyOn(brainAdapters, 'createBrains').mockReturnValue([adapter]);
     let reportStore: HostStore | undefined;
     const host = await composeHost({

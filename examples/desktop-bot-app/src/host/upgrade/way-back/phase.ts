@@ -10,7 +10,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { restoreSnapshot, snapshotStores, stampOf } from '../../../recovery/stores.ts';
 import type { ProviderConfiguration } from '../../settings/types.ts';
-import { DesktopResultBrain } from '../../../test/result-runtime.test-support.ts';
+import { DesktopResultRuntime } from '../../../test/result-runtime.test-support.ts';
 import { type HostCompositionOptions, composeHost } from '../../compose.ts';
 import { watches } from './watches.ts';
 import { BINDING, FakeWorker, PRODUCT, WATCH } from './worker.ts';
@@ -64,7 +64,7 @@ async function until<T>(what: string, look: () => T | undefined | Promise<T | un
 }
 
 async function start() {
-  const codex = new DesktopResultBrain('codex'), claude = new DesktopResultBrain('claude');
+  const codex = new DesktopResultRuntime('codex'), claude = new DesktopResultRuntime('claude');
   // As the real ones. A hit of a watch starts only on a brain that can switch its own write tools off.
   for (const brain of [codex, claude]) {
     if (typeof brain.descriptor === 'function') {
@@ -135,7 +135,7 @@ async function start() {
         return next?.session && { start: next.start, session: next.session };
       });
       // The owner gave this Bot another model than the app has.
-      assert.equal(start.manifest.brainId, 'codex');
+      assert.equal(Reflect.get(start.manifest, phase === 'updated' ? 'brainId' : 'runtimeId'), 'codex');
       await session.finish({}, true, `Answer to ${text}`);
       await until(`the answer to "${text}"`, async () => (await chat()).includes(`Answer to ${text}`) || undefined);
     },
