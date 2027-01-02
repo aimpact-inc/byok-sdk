@@ -1,34 +1,34 @@
 {
-  "version": "0.11.0",
+  "version": "0.12.0",
   "channel": "stable",
-  "commit": "02c8f4fbae450c705340178e1ce34e49a44961c8",
-  "shortCommit": "02c8f4f",
-  "releaseTag": "v0.11.0",
+  "commit": "7b4d3a743925613d6b709ed111032741c7f49383",
+  "shortCommit": "7b4d3a7",
+  "releaseTag": "v0.12.0",
   "sourceRepo": "https://github.com/longbridge/nsh",
   "assets": {
     "darwin-arm64": {
       "file": "nsh-macos-arm64.tar.gz",
-      "sha256": "0a226c02f5fed9f2259394f8aabd0ffb5bbdbdf226711ea4be429639ca91761c"
+      "sha256": "630bf19f5a5c056029a3d6d87053ba3432773b0d5abc936663c8932dd75ed5b2"
     },
     "darwin-x64": {
       "file": "nsh-macos-x86_64.tar.gz",
-      "sha256": "dea350654299c81bfbaf2bfbad4a9bbc870e565da49b327f8e489cd38c0370b2"
+      "sha256": "c916ac8ee3759f7e00db51b7b743e4acc367d6373632f37e61d9b019d578a10f"
     },
     "linux-x64": {
       "file": "nsh-linux-x86_64.tar.gz",
-      "sha256": "518c8536ce9c4bbcf47b5827af70404027a2bb7d287c05f1537d0dbbdd4dc287"
+      "sha256": "51bfac1ad4a0cda659142aa786fb90de2f141ef26c8c93571348c13a9a693cb0"
     },
     "linux-arm64": {
       "file": "nsh-linux-arm64.tar.gz",
-      "sha256": "c2b75bdb91ee7eb65af74b26f2a74f7e446e73c6675ef7db9666caea1b7040de"
+      "sha256": "f944b07238214d1e625d49dde7a15652d838f759e44524fbe62a3a9ba0d3cbf3"
     },
     "win32-x64": {
       "file": "nsh-windows-x86_64.zip",
-      "sha256": "3872f4cb9644823488c3324f5f98fb683cda577813d0f3163d3d110a228822f6"
+      "sha256": "d2301b25c0356f74ff3fdbcf738a527f0eaec168ede43b5263639e7460073430"
     },
     "win32-arm64": {
       "file": "nsh-windows-arm64.zip",
-      "sha256": "425ea7ea32e07f5eeb23071ad9d3536fe89c641dca3e382cf2bea0f8783706ed"
+      "sha256": "d1f85ef423a95f34018ac3995e8ffd6a31f163f0d7d5bff82ad8c7e27293a606"
     }
   }
 }

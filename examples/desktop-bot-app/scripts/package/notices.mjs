@@ -54,9 +54,10 @@ const WORKSPACE_NOTICES = new Map([
     'fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f',
   ]]],
   ['https://github.com/erweixin/RaTeX', ['ratex.txt', ['9085bdd60c67d5fa1efeb1f46e9b3dcebebf7e54']]],
-  // LICENSE-APACHE at v0.11.0 (02c8f4fb) is byte-identical to the published crates' source.
+  // LICENSE-APACHE at v0.11.0 and v0.12.0 is byte-identical to the reviewed release text.
   ['https://github.com/longbridge/nsh', ['longbridge-nsh.txt', [
     '02c8f4fbae450c705340178e1ce34e49a44961c8',
+    '7b4d3a743925613d6b709ed111032741c7f49383',
   ]]],
   // alloc-stdlib 0.3.0 omits the workspace LICENSE that alloc-no-stdlib ships.
   ['https://github.com/dropbox/rust-alloc-no-stdlib', ['rust-alloc-no-stdlib.txt', ['0a81fd6928ea3b33c8cd484aa4575d50ffb98012']]],
