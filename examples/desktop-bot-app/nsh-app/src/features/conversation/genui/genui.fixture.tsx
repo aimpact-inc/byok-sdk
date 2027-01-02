@@ -33,8 +33,8 @@ function show(name: string): void {
 /** A card and its detail panel as the app places them (#2702 D11): the inspector at 1100 pt and more, else a `Sheet`. */
 function Stage(props: { item: DetailItem; card: JSX.Element }) {
   return (
-    <View class="flex-row gap-3">
-      <View class="flex-1">
+    <View class="flex-1 min-h-0 flex-row gap-3">
+      <View class="flex-1 min-h-0">
         {props.card}
         <WidgetDetailSheet item={props.item} />
       </View>
@@ -234,13 +234,13 @@ function ReportStage(props: { item: typeof READY.item }) {
 const CASES: Readonly<Record<string, () => JSX.Element>> = {
   report: () => <ReportStage item={READY.item} />,
   "report-rev": () => (
-    <View class="gap-2">
+    <View class="flex-1 min-h-0 gap-2">
       <Button testID="report-next-rev" onPress={() => rev.set(2)}>rev 2</Button>
       <ReportDetails testID="revision-details" botId={BOT} item={rev() === 1 ? READY.item : REVISED.item} tab="data" onTabChange={() => {}} />
     </View>
   ),
   "report-surface-rev": () => (
-    <View class="gap-2">
+    <View class="flex-1 min-h-0 gap-2">
       <View class="flex-row flex-wrap gap-1">
         <Button testID="report-surface-next-rev" size="sm" variant="ghost" onPress={() => rev.set(2)}>rev 2</Button>
         <Button testID="locale-zh-hans" size="sm" variant="ghost" onPress={() => void saveLanguagePreference("zh-Hans")}>zh-Hans</Button>
@@ -276,7 +276,8 @@ mount(() => (
         )}
       </Each>
     </View>
-    <View testID="stage">
+    {/* Match the shell's bounded Inspector viewport. A flex Scroll in a content-sized fixture has no height in NSH 0.12. */}
+    <View testID="stage" class="flex-1 min-h-0">
       <Each of={selected() === "" ? [] : [selected()]}>{(name) => CASES[name()]!()}</Each>
     </View>
   </View>

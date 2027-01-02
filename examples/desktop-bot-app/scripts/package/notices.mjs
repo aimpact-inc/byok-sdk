@@ -52,6 +52,8 @@ const WORKSPACE_NOTICES = new Map([
     '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b', '8d214f5477365ffcbcbb7de058c86ed9a518efb7']]],
   ['https://github.com/longbridge/quickjs-jit', ['quickjs-jit.txt', [
     'fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f',
+    // quickjs-jit-core 0.15.5: identical reviewed MIT license at the published VCS revision.
+    'fe24bc4bc705c046960df34d677e0f40b3f6d007',
   ]]],
   ['https://github.com/erweixin/RaTeX', ['ratex.txt', ['9085bdd60c67d5fa1efeb1f46e9b3dcebebf7e54']]],
   // LICENSE-APACHE at v0.11.0 and v0.12.0 is byte-identical to the reviewed release text.

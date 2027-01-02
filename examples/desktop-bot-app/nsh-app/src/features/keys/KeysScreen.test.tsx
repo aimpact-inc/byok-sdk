@@ -157,7 +157,7 @@ describe("KeysScreen (#2461 Slice 2)", () => {
     });
 
     await busyApp.waitFor("id:keys-list-refusal");
-    expect(busyApp.shows("text:The operation failed.")).toBe(true);
+    expect(busyApp.shows("id:keys-list-refusal >> text:API keys can’t be changed while the app updates or restores. Try again in a moment.")).toBe(true);
     expect(busyApp.texts().join(" ")).not.toContain("Cannot list provider keys while an app update or recovery action is running");
     expect(busyApp.shows("id:keys-models-refusal")).toBe(true);
   });
@@ -335,7 +335,7 @@ describe("KeysScreen (#2461 Slice 2)", () => {
     expect(req.configuration.display_name).toBe("Renamed GLM");
     expect(req.configuration.enabled).toBe(false);
     expect("secret" in req).toBe(false);
-    expect(app.shows("text:The operation failed.")).toBe(true);
+    expect(app.shows("id:keys-refusal >> text:The app’s safe storage didn’t respond in time. Try again.")).toBe(true);
     expect(app.texts().join(" ")).not.toContain("Keys catalog refused: profile locked");
 
     // Also verify createBridge + submitModelRoute preserves typed error codes on refusal.
@@ -475,8 +475,14 @@ describe("KeysScreen (#2461 Slice 2)", () => {
     await app.press("id:keys-advanced-toggle");
     await app.waitFor("id:keys-field-display_name");
     await app.clear("id:keys-field-display_name");
+    expect(app.value("id:keys-field-display_name")).toBe("");
     await app.type("id:keys-field-display_name", "中文配置名称");
     expect(app.value("id:keys-field-display_name")).toBe("中文配置名称");
+    // Clearing while focused is an edit; leaving the empty input restores the provider default.
+    await app.clear("id:keys-field-display_name");
+    expect(app.value("id:keys-field-display_name")).toBe("");
+    await app.keyboard.press("Tab");
+    await app.waitUntil(() => app.value("id:keys-field-display_name") === "Z.AI");
   });
 
   test("at the 840 px minimum window width, the card header actions stay inside their header row", async () => {

@@ -203,8 +203,8 @@ function show(name: string): void {
 
 function Stage(props: { item: DetailItem; card: JSX.Element }) {
   return (
-    <View class="flex-row gap-3">
-      <View class="flex-1">
+    <View class="flex-1 min-h-0 flex-row gap-3">
+      <View class="flex-1 min-h-0">
         {props.card}
         <WidgetDetailSheet item={props.item} />
       </View>
@@ -234,7 +234,7 @@ function ReportStage(props: { item: NonFinanceReportFixture["item"] }) {
 const CASES: Readonly<Record<string, () => JSX.Element>> = {
   renewals: () => <ReportStage item={RENEWALS_R1.item} />,
   "renewals-rev": () => (
-    <View class="gap-2">
+    <View class="flex-1 min-h-0 gap-2">
       <Button testID="next-rev" onPress={() => rev.set(2)}>rev 2</Button>
       <ReportDetails
         testID="rev-details"
@@ -263,7 +263,8 @@ mount(() => (
         )}
       </Each>
     </View>
-    <View testID="stage">
+    {/* Match the shell's bounded Inspector viewport. A flex Scroll in a content-sized fixture has no height in NSH 0.12. */}
+    <View testID="stage" class="flex-1 min-h-0">
       <Each of={selected() === "" ? [] : [selected()]}>{(name) => CASES[name()]!()}</Each>
     </View>
   </View>
