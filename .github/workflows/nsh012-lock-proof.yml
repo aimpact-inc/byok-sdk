@@ -1,0 +1,80 @@
+name: Temporary NSH 0.12 lock evidence
+# Evaluation branch only. Remove this workflow before any merge.
+on:
+  push:
+    branches: [verify/nsh012-sdk-locks-4ff6]
+    paths: [.github/workflows/nsh012-lock-proof.yml]
+permissions:
+  contents: read
+jobs:
+  resolve-locks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: af6caee93202d93405afc5265303ed5707a7359d
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.3'
+      - name: Install exact Rust and checksum-verified NSH from existing pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin=examples/desktop-bot-app/scripts/nsh-pin.json
+          test "$(jq -r .version "$pin")" = 0.12.0
+          test "$(jq -r .commit "$pin")" = 7b4d3a743925613d6b709ed111032741c7f49383
+          test "$(jq -r .assets[\"linux-x64\"].file "$pin")" = nsh-linux-x86_64.tar.gz
+          test "$(jq -r .assets[\"linux-x64\"].sha256 "$pin")" = 51bfac1ad4a0cda659142aa786fb90de2f141ef26c8c93571348c13a9a693cb0
+          curl --fail --location --retry 2 --max-time 180 \
+            https://github.com/longbridge/nsh/releases/download/v0.12.0/nsh-linux-x86_64.tar.gz \
+            -o "$RUNNER_TEMP/nsh.tar.gz"
+          printf '%s  %s\n' "$(jq -r .assets[\"linux-x64\"].sha256 "$pin")" "$RUNNER_TEMP/nsh.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/nsh.tar.gz" -C "$RUNNER_TEMP"
+          test "$("$RUNNER_TEMP/nsh/bin/nsh" --version)" = 'nsh 0.12.0 (7b4d3a7)'
+          rust="$(awk -F'"' '/^channel = / {print $2}' examples/desktop-bot-app/nsh-app/ext/byok-nsh-adapter/rust-toolchain.toml)"
+          test "$rust" = "$(awk -F'"' '/^channel = / {print $2}' examples/mobile-remote-app/ext/byok-keychain/rust-toolchain.toml)"
+          rustup toolchain install "$rust" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
+      - name: Regenerate the four locks using upstream resolvers
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=4ff6eb5e1fe9c5bf4e06c3e893227677655cd320
+          test "$(git rev-parse HEAD)" = "af6caee93202d93405afc5265303ed5707a7359d"
+          test "$(git rev-parse HEAD^{tree})" = "d47330346742906104346faa80a734db04b8ab84"
+          git merge-base --is-ancestor "$base" HEAD
+          desktop=examples/desktop-bot-app/nsh-app
+          mobile=examples/mobile-remote-app
+          locks=("$desktop/nsh.lock" "$desktop/ext/byok-nsh-adapter/Cargo.lock" "$mobile/nsh.lock" "$mobile/ext/byok-keychain/Cargo.lock")
+          # Reproduce from the same baseline with the production-pinned Rust compiler.
+          for file in "${locks[@]}"; do git show "$base:$file" > "$file"; done
+          (cd "$desktop" && nsh update fin-ui nsh-design nsh-extra nsh-gen-ui dev-ui)
+          (cd "$mobile" && nsh update nsh-design)
+          cargo update --manifest-path "$desktop/ext/byok-nsh-adapter/Cargo.toml" -p nsh-core -p nsh-updater
+          cargo update --manifest-path "$mobile/ext/byok-keychain/Cargo.toml" -p nsh-core -p nsh-platform-android
+          node --test scripts/ci/mobile-keychain.test.mjs
+          # No other tracked path should have been silently rewritten by either resolver.
+          git diff --exit-code -- . ":(exclude)${locks[0]}" ":(exclude)${locks[1]}" ":(exclude)${locks[2]}" ":(exclude)${locks[3]}"
+          mkdir -p "$RUNNER_TEMP/lock-evidence"
+          {
+            printf 'checkout=%s\nbase=%s\n' "$(git rev-parse HEAD)" "$base"
+            nsh --version
+            rustc --version
+            cargo --version
+            sha256sum "${locks[@]}"
+          } > "$RUNNER_TEMP/lock-evidence/PROVENANCE.txt"
+          for file in "${locks[@]}"; do
+            mkdir -p "$RUNNER_TEMP/lock-evidence/$(dirname "$file")"
+            cp "$file" "$RUNNER_TEMP/lock-evidence/$file"
+          done
+          cat "$RUNNER_TEMP/lock-evidence/PROVENANCE.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nsh012-generated-locks-af6caee93202d93405afc5265303ed5707a7359d
+          path: ${{ runner.temp }}/lock-evidence
+          if-no-files-found: error
+          retention-days: 3
