@@ -9,10 +9,10 @@
     },
     {
       "name": "dev-ui",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "source": "crates.io",
-      "checksum": "sha256-dab5f93410c0fa5ee3f161e019898610d9b1f577a2fb2bbe01f1e0a4bd951852",
-      "dir": "dev-ui/0.9.0",
+      "checksum": "sha256-e36afb907c1bb1b2a14f7ec1564e2996d1ebf85f7dde4ac754e3c993242d7c8a",
+      "dir": "dev-ui/0.10.0",
       "exports": {
         "dev-ui": "./src/index.ts",
         "dev-ui/catalog": "./src/catalog.tsx",
@@ -26,18 +26,18 @@
     },
     {
       "name": "fin-ui",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "source": "crates.io",
-      "checksum": "sha256-7dd3662519698960cace30a12e2bd4753703e757faa39c9f20b8132454b36c53",
-      "dir": "fin-ui/0.11.0",
+      "checksum": "sha256-3c8b350f1335c775a7037c6226c01481287e195a45757359cf12d42d62959d33",
+      "dir": "fin-ui/0.12.0",
       "module": "fin-ui"
     },
     {
       "name": "nsh-design",
-      "version": "0.6.0",
+      "version": "0.8.0",
       "source": "crates.io",
-      "checksum": "sha256-d716a63e1cc6027eeae33758274cb3dc9e035f341682ac95bf5ddfd55b7c4f00",
-      "dir": "nsh-design/0.6.0",
+      "checksum": "sha256-4db17f18a4adc54aa34ca79524b1431daaef1113b21ea58ec0f73a70b556cf56",
+      "dir": "nsh-design/0.8.0",
       "module": "nsh-design/native",
       "exports": {
         "nsh-design": "./src/index.ts",
@@ -50,18 +50,18 @@
     },
     {
       "name": "nsh-extra",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "source": "crates.io",
-      "checksum": "sha256-be71f8d9ddfd978324deb26b00665ec20a239ef7f46f09927dd041950dde7f85",
-      "dir": "nsh-extra/0.11.0",
+      "checksum": "sha256-4e96809ccd87954e4ae4e071bc26e2eec8e05dc5d9e48c7de852c5fe05e53903",
+      "dir": "nsh-extra/0.12.0",
       "module": "nsh-extra"
     },
     {
       "name": "nsh-gen-ui",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "source": "crates.io",
-      "checksum": "sha256-49414a964a98e44baa1b61cbadd48e6efb3aa57d103a1acdb2177c11363e1f59",
-      "dir": "nsh-gen-ui/0.9.0",
+      "checksum": "sha256-3b1c7e5287287ff194c76a8b3b5e2a487100e36cc50f38c576f14f4b063f11f0",
+      "dir": "nsh-gen-ui/0.10.0",
       "module": "nsh-gen-ui/native",
       "exports": {
         "nsh-gen-ui": "./packages/nsh/src/index.ts",

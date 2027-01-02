@@ -274,8 +274,9 @@ export function KeysScreen(props: KeysScreenProps) {
 
   const applyFieldChange = (change: ModelRouteChange) => {
     if (change.field === "display_name") {
-      // Clearing the Name hands it back to the provider and model.
-      nameTouched.set(change.value !== "");
+      // Keep even an empty edit while focused: NSH 0.12 immediately applies the
+      // controlled value, and restoring the default here prevents replacing it.
+      nameTouched.set(true);
     }
     const next = applyModelRouteChange(draft(), change, context());
     draft.set(next);
@@ -423,6 +424,10 @@ export function KeysScreen(props: KeysScreenProps) {
             invalid={Boolean(getField()?.error)}
             accessibilityLabel={t(`keys.field.${fieldName}`)}
             onChange={(e) => applyFieldChange({ field: fieldName, value: e.value })}
+            onBlur={fieldName === "display_name" ? () => {
+              // A cleared Name hands back to the provider/model only when editing ends.
+              if (editing() === null && draft().display_name === "") nameTouched.set(false);
+            } : undefined}
           />
         );
       case "provider_kind":
