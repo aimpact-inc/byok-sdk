@@ -6,7 +6,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
-import { fileURLToPath } from "node:url";
 
 const APP = "examples/desktop-bot-app/nsh-app/";
 const CONFIG = APP + "nsh.json";
@@ -171,7 +170,7 @@ export function verifyOtaEligibility({ root, baseSha, headSha, previousBuild, pr
   };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (import.meta.main) {
   try {
     const { values } = parseArgs({
       options: { root: { type: "string", default: process.cwd() }, base: { type: "string" },

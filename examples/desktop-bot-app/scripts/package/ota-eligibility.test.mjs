@@ -1,10 +1,15 @@
-import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { verifyOtaEligibility } from "./ota-eligibility.mjs";
+
+const { test, afterEach } = await (process.env.VITEST ? import("vitest") : import("node:test"));
+const roots = [];
+afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+const posixTest = process.platform === "win32" ? test.skip : test;
 
 const APP = "examples/desktop-bot-app/nsh-app/";
 const CONFIG = APP + "nsh.json";
@@ -14,9 +19,9 @@ const NATIVE = APP + "ext/byok-nsh-adapter/src/lib.rs";
 const HOST = "examples/desktop-bot-app/src/host/supervise.ts";
 const ICON = APP + "assets/brand/app-icon.png";
 
-function fixture(t) {
+function fixture() {
   const root = mkdtempSync(join(tmpdir(), "byok-ota-eligibility-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  roots.push(root);
   const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const write = (path, contents) => {
     const file = join(root, path);
@@ -55,8 +60,8 @@ function fixture(t) {
   return { root, git, write, config, commit, verify, baseSha };
 }
 
-test("committed frontend and a newer app build qualify against the exact native base", t => {
-  const f = fixture(t);
+test("committed frontend and a newer app build qualify against the exact native base", () => {
+  const f = fixture();
   const result = f.verify();
   assert.equal(result.appId, "io.example.bot");
   assert.equal(result.build, 11);
@@ -67,40 +72,40 @@ test("committed frontend and a newer app build qualify against the exact native 
 });
 for (const path of [NATIVE, HOST, BRIDGE, "bun.lock", APP + "src/bridge.ts",
   APP + "src/store/shell.ts", ICON, APP + "nsh.lock"]) {
-  test(`requires a full package for ${path}`, t => {
-    const f = fixture(t);
+  test(`requires a full package for ${path}`, () => {
+    const f = fixture();
     f.write(path, "changed");
     assert.throws(() => f.verify(), /Changed native\/Host build input/);
   });
 }
-test("rejects changed capabilities or app identity", t => {
-  const f = fixture(t);
+test("rejects changed capabilities or app identity", () => {
+  const f = fixture();
   f.config({ version: "1.2.1", build: 11, capabilities: { application: true, fs: { read: ["*"] } } });
   assert.throws(() => f.verify(), /NSH config changed outside version\/build/);
 });
-test("rejects a build already published", t => {
-  const f = fixture(t);
+test("rejects a build already published", () => {
+  const f = fixture();
   assert.throws(() => f.verify({ previousBuild: 11, previousVersion: "1.2.1" }), /increase past the last published build/);
 });
-test("rejects unchanged app version", t => {
-  const f = fixture(t);
+test("rejects unchanged app version", () => {
+  const f = fixture();
   f.config({ version: "1.2.0", build: 11 });
   assert.throws(() => f.verify(), /app version must increase/);
 });
-test("refuses dirty checkout and symbolic release source paths", t => {
-  const f = fixture(t);
+test("refuses dirty checkout and symbolic release source paths", () => {
+  const f = fixture();
   const headSha = f.commit("candidate");
   f.write(UI, "uncommitted");
   assert.throws(() => verifyOtaEligibility({ root: f.root, baseSha: f.baseSha, headSha, previousBuild: 10, previousVersion: "1.2.0" }), /dirty/);
   assert.throws(() => verifyOtaEligibility({ root: f.root, baseSha: "main", headSha, previousBuild: 10, previousVersion: "1.2.0" }), /exact Git SHA/);
 });
-test("refuses a symlink masquerading as a TSX asset", { skip: process.platform === "win32" }, t => {
-  const f = fixture(t);
+posixTest("refuses a symlink masquerading as a TSX asset", () => {
+  const f = fixture();
   symlinkSync("Home.tsx", join(f.root, APP, "src", "features", "link.tsx"));
   assert.throws(() => f.verify(), /Unsupported Git change|Non-regular or executable/);
 });
-test("refuses sibling history and a candidate with no frontend changes", t => {
-  const f = fixture(t);
+test("refuses sibling history and a candidate with no frontend changes", () => {
+  const f = fixture();
   f.git("reset", "--hard", f.baseSha);
   f.config({ version: "1.2.1", build: 11 });
   const head = f.commit("metadata only");
@@ -111,8 +116,8 @@ test("refuses sibling history and a candidate with no frontend changes", t => {
   assert.throws(() => verifyOtaEligibility({ root: f.root, baseSha: head, headSha: sibling, previousBuild: 11, previousVersion: "1.2.1" }), /not an ancestor/);
 });
 
-test("docs and tests are advised separately, not treated as full-app changes", t => {
-  const f = fixture(t);
+test("docs and tests are advised separately, not treated as full-app changes", () => {
+  const f = fixture();
   f.write("docs/example.md", "a README change");
   f.write("examples/desktop-bot-app/nsh-app/src/features/Home.test.tsx", "// test");
   f.write("packages/host/README.md", "host documentation");
@@ -122,15 +127,31 @@ test("docs and tests are advised separately, not treated as full-app changes", t
   assert.equal(result.nonRuntimeChanges.length, 3);
   assert.deepEqual(result.unclassifiedChanges, []);
 });
-test("unclassified unrelated scripts request artifact review, not a full rebuild", t => {
-  const f = fixture(t);
+test("unclassified unrelated scripts request artifact review, not a full rebuild", () => {
+  const f = fixture();
   f.write("scripts/docs/device-setup.mjs", "// regenerate docs");
   const result = f.verify();
   assert.equal(result.sourceAssessment, "artifact-review-required");
   assert.deepEqual(result.unclassifiedChanges, ["scripts/docs/device-setup.mjs"]);
 });
-test("an OTA build cannot reuse the version in the signed feed, even with a larger build", t => {
-  const f = fixture(t);
+test("an OTA build cannot reuse the version in the signed feed, even with a larger build", () => {
+  const f = fixture();
   f.config({ version: "1.2.1", build: 12 });
   assert.throws(() => f.verify({ previousBuild: 11, previousVersion: "1.2.1" }), /increase past the last published version/);
+});
+
+
+posixTest("CLI preflight runs when invoked through a symlink", () => {
+  const f = fixture();
+  const head = f.commit("candidate");
+  const cli = mkdtempSync(join(tmpdir(), "byok-ota-cli-"));
+  roots.push(cli);
+  const link = join(cli, "ota-eligibility.mjs");
+  symlinkSync(fileURLToPath(new URL("./ota-eligibility.mjs", import.meta.url)), link);
+  const result = JSON.parse(execFileSync(process.execPath, [
+    link, "--root", f.root, "--base", f.baseSha, "--head", head,
+    "--previous-build", "10", "--previous-version", "1.2.0",
+  ], { encoding: "utf8" }));
+  assert.equal(result.candidate, head);
+  assert.equal(result.build, 11);
 });
