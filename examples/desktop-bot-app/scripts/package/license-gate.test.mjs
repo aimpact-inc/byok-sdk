@@ -7,6 +7,7 @@ import { deflateSync } from 'node:zlib';
 import { appImageRuntimeNotice, checkAppImageRuntimeNotice, checkNshTsxLicenses, checkRustLicenses, licenseInventory, licenseReport,
   nshTsxPackageInventory, permissive, rustLicenseInventory, rustPermissive } from './license-gate.mjs';
 import { buildHostExecutable, nodeLicenseFile } from './bundle-host.mjs';
+import { REVIEWED_EMBEDDED_PACKAGES } from './embedded-packages.mjs';
 import { noticesText } from './notices.mjs';
 import { embeddedNshPackageNotices, embeddedRustNotices } from './rust-embedded-notices.mjs';
 
@@ -97,7 +98,7 @@ describe('license gate', () => {
     write(root, 'node_modules/glob/index.min.js', '');
     // A Windows build writes backslashes, and only a folder with exactly the name node_modules holds packages.
     const sources = ['../src/index.ts', null, '../src/not_node_modules/own/index.ts', '../node_modules/braces/src/index.ts',
-      '..\\node_modules\\.store\\@scope+match@1.0.0\\node_modules\\@scope\\match\\a.js', '../node_modules/.store/@scope+match@1.0.0/node_modules/@scope/match/b.js'];
+      '..\\node_modules\\.store\\@scope+match@1.0.0\\node_modules\\@scope\\match\\a.js', '../node_modules/.store/braces@1.0.0/node_modules/braces/src/b.ts'];
     const map = content => write(root, 'node_modules/glob/index.min.js.map', content);
     map({ sources });
     // The installed version is not the embedded one, so neither the inventory nor the notices may name it.
@@ -119,6 +120,8 @@ describe('license gate', () => {
     assert.deepEqual(inventory().packages, packages);
     map({ sections: [{ offset: { line: 0, column: 0 }, url: 'other.map' }] });
     assert.throws(inventory, /License gate: .*index\.min\.js\.map lists no sources/);
+    map({ sources: ['../node_modules'] });
+    assert.throws(inventory, /License gate: .*index\.min\.js\.map names no package in "\.\.\/node_modules"/);
     // Node has a module of this name too, which is not the package.
     map({ sources: ['../node_modules/events/events.js'] });
     assert.throws(inventory, /License gate: events is not resolvable from .*index\.min\.js/);
@@ -129,6 +132,47 @@ describe('license gate', () => {
     assert.match(held, /^License: MIT\nThe declared license is that of the installed package; [^=]*=+\n--- MIT \(the package publishes no license file; standard text\) ---/);
     rmSync(path.join(root, 'node_modules/braces'), { recursive: true });
     assert.throws(inventory, /braces is not resolvable from .*index\.min\.js/);
+  });
+
+  it('lists what a review found in a package without a source map, and fails when the version of that package changes', () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-reviewed-')));
+    roots.push(root);
+    const { version } = REVIEWED_EMBEDDED_PACKAGES.get('undici');
+    const undici = changed => write(root, 'stage/host/undici/package.json', { name: 'undici', version: changed, license: 'MIT' });
+    undici(version);
+    write(root, 'stage/host/undici/LICENSE', 'Undici license');
+    write(root, 'stage/host/undici/lib/milo/LICENSE.md', 'Milo license');
+    write(root, 'stage/host/undici/lib/web/fetch/LICENSE', 'Fetch license');
+    const inventory = () => licenseInventory({ root, metafiles: [], manifests: [], copiedRoots: [path.join(root, 'stage/host')], unpackaged: {} });
+    const { packages, reviewed } = inventory();
+    assert.deepEqual(licenseReport({ packages, reviewed }).refused, []);
+    const node = { version: 'v24.0.0', licenseFile: write(root, 'node/LICENSE', 'Node license') };
+    const notices = () => noticesText({ root, packages, node, firstParty: [], nsh: { crates: [], systemLibraries: [], embedded: [] } });
+    const text = notices();
+    assert.ok(text.includes(`\nllhttp@9.3.1 (embedded in undici@${version})\nLicense: MIT\n${'='.repeat(80)}\n--- llhttp ---\nThis software is licensed under the MIT License.\n\nCopyright Fedor Indutny, 2018.\n`));
+    assert.ok(text.includes(`\nmilo@0.9.0 (embedded in undici@${version})\nLicense: ISC\n${'='.repeat(80)}\n--- LICENSE.md ---\nMilo license\n`));
+    rmSync(path.join(root, 'stage/host/undici/lib/milo/LICENSE.md'));
+    assert.throws(notices, /ENOENT.*milo/);
+    undici(`${version}-changed`);
+    assert.throws(inventory, /what undici@\S+-changed embeds is not reviewed/);
+  });
+
+  it('applies the review to a package that only a source map names, and fails when the review holds for one version', () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-reviewed-map-')));
+    roots.push(root);
+    write(root, 'node_modules/glob/package.json', { name: 'glob', version: '3.0.0', license: 'ISC' });
+    write(root, 'node_modules/glob/index.min.js', '');
+    const { version } = REVIEWED_EMBEDDED_PACKAGES.get('unpdf');
+    write(root, 'node_modules/unpdf/package.json', { name: 'unpdf', version, license: 'MIT' });
+    write(root, 'node_modules/@byok-sdk/worker/package.json', { name: '@byok-sdk/worker', version: '9.9.9', license: 'MIT' });
+    const inventory = name => {
+      write(root, 'node_modules/glob/index.min.js.map', { sources: [`../node_modules/${name}/dist/index.js`] });
+      return licenseInventory({ root, metafiles: [{ inputs: { 'node_modules/glob/index.min.js': {} } }], manifests: [], copiedRoots: [], unpackaged: {} });
+    };
+    // The installed version is the reviewed one, but the embedded one is unknown.
+    assert.throws(() => inventory('unpdf'), /License gate: .*index\.min\.js\.map names unpdf without its version, and embedded-packages\.mjs has a review of unpdf@\S+ only/);
+    const todo = inventory('@byok-sdk/worker').packages.find(entry => entry.name === '@juicesharp/rpiv-todo');
+    assert.deepEqual([todo.version, todo.embeddedIn, todo.where], ['2.15.0', 'glob@3.0.0', 'node_modules/@byok-sdk/worker']);
   });
 
   it('accepts only named, private workspace directories and checks their dependencies', () => {
