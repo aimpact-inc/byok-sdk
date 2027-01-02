@@ -84,6 +84,8 @@ function settingsShell(
     imPush?: (method: string, params: any) => unknown;
     /** `settings.setNextPrompt` fails as a full disk would. */
     nextPromptFails?: boolean;
+    /** Answers `ByokShell.setKeepAwake`; without it the shell stores the choice. */
+    setKeepAwake?: (enabled: boolean) => boolean;
   } = {},
 ) {
   let defaultImPush: {
@@ -97,6 +99,8 @@ function settingsShell(
         alreadyStarted: false,
         state: { state: "running", pid: 1, activeWork: 0 },
       },
+      "ByokShell.keepAwake": true,
+      "ByokShell.setKeepAwake": options.setKeepAwake ?? ((enabled: boolean) => enabled),
       "ByokShell.call": (method: string, params: any) => {
         calls.push({ method, params });
         if (method === "keys.list" || method === "routine.list") return [];
@@ -251,12 +255,59 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-notify-insist");
     await app.waitUntil(() => JSON.parse(app.storage()["notify-prefs"] ?? "{}").insist === true);
     expect(JSON.parse(app.storage()["notify-prefs"]!)).toEqual({
-      enabled: true, sound: false, insist: true, quiet: null, phone: { on: false, channel: null, done: false },
+      enabled: true, done: false, sound: false, insist: true, quiet: null, phone: { on: false, channel: null, done: false },
     });
 
     await app.press("id:settings-notify");
     await app.waitUntil(() => app.accessibility("id:settings-notify-sound")?.disabled === true);
     expect(app.accessibility("id:settings-notify-insist")?.disabled).toBe(true);
+  });
+
+  test("keeping the computer awake is a switch the shell stores; a failed save puts it back and says so", async () => {
+    const saves: boolean[] = [];
+    const app = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1400,
+      modules: settingsShell([], {
+        setKeepAwake: (enabled) => {
+          saves.push(enabled);
+          if (enabled) throw Object.assign(new Error("disk full"), { code: "keep_awake_store_failed" });
+          return enabled;
+        },
+      }),
+    });
+    await app.keyboard.press("mod+,");
+    await app.waitUntil(() => app.accessibility("id:settings-keep-awake")?.checked === "true");
+
+    await app.press("id:settings-keep-awake");
+    await app.waitUntil(() => app.accessibility("id:settings-keep-awake")?.checked === "false");
+    expect(app.shows("id:settings-keep-awake-error")).toBe(false);
+
+    await app.press("id:settings-keep-awake");
+    await app.waitFor("id:settings-keep-awake-error");
+    expect(app.accessibility("id:settings-keep-awake")?.checked).toBe("false");
+    expect(saves).toEqual([false, true]);
+  });
+
+  test("the settings search finds a setting by name, opens its page and scrolls to its row", async () => {
+    const app = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 500, modules: settingsShell([]) });
+    await app.keyboard.press("mod+,");
+    await app.waitFor("id:settings-keep-awake");
+    const label = lookup("settings.keepAwake", { locale: "en" });
+    const middle = () => app.layout("id:settings-keep-awake")!.y;
+    expect(middle()).toBeGreaterThan(500);
+
+    await app.press("id:settings-nav-updates");
+    await app.type("id:settings-search", "AWAKE");
+    await app.waitFor(`id:settings-found-${label}`);
+    // Only its page shows, though the page's own name does not match.
+    expect(app.shows("id:settings-nav-general")).toBe(true);
+    expect(app.shows("id:settings-nav-agents")).toBe(false);
+
+    await app.press(`id:settings-found-${label}`);
+    await app.waitFor("id:settings-keep-awake");
+    await app.waitUntil(() => middle() > 0 && middle() < 500);
   });
 
   test("phone push: a connected 飞书 can be picked, unconfigured 钉钉 robot is hidden even when dws CLI is connected, and Host imPush route toggles (#3062, #3223)", async () => {
@@ -1688,7 +1739,14 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
 
   test("at the 840 px minimum window width, the agent status badges stay inside their rows", async () => {
     const calls: Call[] = [];
-    const app = await open("../../../App.tsx", { platform: "linux", width: 840, height: 560, modules: settingsShell(calls) });
+    const app = await open("../../../App.tsx", {
+      platform: "linux",
+      width: 840,
+      height: 560,
+      modules: settingsShell(calls, {
+        device: () => ({ ...DEVICE, brains: [DEVICE.brains[0]!, { id: "codex", present: true, outcome: "available", version: "1.0.0", authPresent: false }] }),
+      }),
+    });
     await app.keyboard.press("mod+,");
     await app.press("id:settings-nav-device");
     await app.waitFor("id:settings-brain-codex-status");
@@ -1770,7 +1828,6 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       ["opencode", "?", "not checked"],
       ["grok", "◐", "check timed out"],
       ["dsh", "⊘", "version can’t be used"],
-      ["agy", "■", "not installed"],
     ] as const;
     for (const [id, symbol, label] of glyphs) {
       expect(app.accessibility(`id:settings-agent-${id}-status`)?.label).toBe(label);
@@ -1779,7 +1836,9 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     // Each row says in plain words what the person can do now.
     expect(app.shows("id:settings-agent-claude-line >> text:Not signed in yet")).toBe(true);
     expect(app.shows("id:settings-agent-codex-line >> text:Needs an update")).toBe(true);
-    expect(app.shows("id:settings-agent-agy-line >> text:Not installed")).toBe(true);
+    // One that is not installed folds under the count.
+    expect(app.shows("id:settings-agent-agy")).toBe(false);
+    expect(app.shows("id:settings-agents-missing-open >> text:1 not installed")).toBe(true);
     expect(app.shows("id:settings-agent-grok-line >> text:The check took too long")).toBe(true);
     // Pi uses API keys: its own row opens them, and it is not an AI row.
     expect(app.shows("id:settings-agent-pi")).toBe(false);
@@ -1792,7 +1851,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     // Only an installed AI the app can sign in to offers Sign in; the others offer Check again.
     expect(app.shows("id:settings-agent-claude-sign-in >> text:Sign in")).toBe(true);
     expect(app.shows("id:settings-agent-claude-check-again")).toBe(false);
-    for (const id of ["codex", "opencode", "grok", "dsh", "agy"]) {
+    for (const id of ["codex", "opencode", "grok", "dsh"]) {
       expect(app.shows(`id:settings-agent-${id}-sign-in`)).toBe(false);
       expect(app.enabled(`id:settings-agent-${id}-check-again`)).toBe(true);
     }
@@ -2076,6 +2135,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     });
     await app.keyboard.press("mod+,");
     await app.press("id:settings-nav-agents");
+    await app.press("id:settings-agent-claude-open");
     await app.press("id:settings-agent-claude-add");
     await app.waitFor("id:settings-agent-claude-add-signin");
     expect(calls.find((call) => call.method === "agents.signInStart")?.params).toEqual({ brain: "claude", add: true });
@@ -2169,7 +2229,8 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.waitFor("id:settings-agents");
     expect(calls.filter((call) => call.method === "settings.device").map((call) => call.params)).toEqual([null]);
 
-    await app.press("id:settings-agent-codex-check-again");
+    await app.press("id:settings-agents-missing-open");
+    await app.press("id:settings-agents-missing-check-again");
     await app.waitUntil(() => count(calls, "settings.device") === 2);
     expect(calls.filter((call) => call.method === "settings.device")[1]?.params).toEqual({ checkAuth: true });
 

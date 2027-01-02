@@ -1,6 +1,6 @@
-import { signal, Text, View, type JSX } from "nsh";
+import { effect, reduceMotion, signal, Text, untracked, View, type JSX, type ViewRef } from "nsh";
 import { t } from "../../i18n.ts";
-import type { SettingsPage } from "../../store.ts";
+import { settingsTarget, settingsTargetShown, type SettingsPage } from "../../store.ts";
 import { Button, cn, SERIF } from "../../ui/index.ts";
 
 /**
@@ -74,6 +74,22 @@ export const settingsLook = {
   row: "min-h-14 gap-3 py-3 border-t border-border first:border-t-0",
 } as const;
 
+/**
+ * A `ref` that scrolls its view to the middle of the page when the settings search opened the setting named `label`, also
+ * when the row shows only after its page has read the Host.
+ */
+function searchTarget(label: () => string | undefined): (node: ViewRef | null) => void {
+  const view = signal<ViewRef | null>(null);
+  effect(() => {
+    const node = view();
+    const target = settingsTarget();
+    if (node === null || target === null || target !== label()) return;
+    node.reveal({ vertical: "center", animated: !reduceMotion() });
+    untracked(settingsTargetShown);
+  });
+  return (node) => view.set(node);
+}
+
 /** A group of `Row`s. */
 export function SettingsGroup(props: { testID?: string; children?: JSX.Element }) {
   return (
@@ -96,7 +112,7 @@ export function Section(props: {
   children?: JSX.Element;
 }) {
   return (
-    <View testID={props.testID} class="gap-2">
+    <View ref={searchTarget(() => props.title)} testID={props.testID} class="gap-2">
       <View class="min-h-6 flex-row items-center justify-between gap-2">
         <Text role="header" accessibilityLevel={2} class="flex-1 min-w-0 text-base font-semibold text-foreground">
           {props.title}
@@ -129,6 +145,7 @@ export function Row(props: {
 }) {
   return (
     <View
+      ref={searchTarget(() => props.label)}
       testID={props.testID}
       class={cn("flex-row flex-wrap", settingsLook.row, props.start ? "items-start" : "items-center")}
     >

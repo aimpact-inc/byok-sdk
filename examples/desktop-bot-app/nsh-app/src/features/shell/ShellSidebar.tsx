@@ -33,6 +33,7 @@ import {
 import { ChannelList } from "../channels/ChannelList.tsx";
 import { BrandPageRows } from "./BrandPages.tsx";
 import { ColumnHeader } from "./ColumnHeader.tsx";
+import { findSettings, type IndexedSetting } from "../settings/settingsIndex.ts";
 import { Badge, Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSub, Icon, InputGroup, InputGroupAddon, InputGroupInput, Item, Kbd, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Separator, type IconName } from "../../ui/index.ts";
 import { BotAvatar, HostStatus } from "../../components/index.ts";
 
@@ -383,15 +384,21 @@ const PAGE_ICONS: Readonly<Record<SettingsPage, IconName>> = {
 /** A page this build has: Use from other apps only when it serves an MCP server to other apps (ADR-065 D2). */
 const builtPage = (page: SettingsPage) => page !== "apps" || connectView()?.inboundMcp != null;
 
-/** The pages whose name holds `query` (case-folded), in their groups; an empty query lists them all. */
-export function settingsNavGroups(query: string): { advanced: boolean; pages: SettingsPage[] }[] {
+/**
+ * The pages whose name holds `query` (case-folded) or that have a setting whose name does, in their groups, each with those
+ * settings; an empty query lists every page and no setting.
+ */
+export function settingsNavGroups(query: string): { advanced: boolean; pages: SettingsPage[]; settings: IndexedSetting[] }[] {
   const needle = query.trim().toLocaleLowerCase();
-  return SETTINGS_NAV.map((group) => ({
-    advanced: group.advanced,
-    pages: group.pages.filter(
-      (page) => builtPage(page) && (needle === "" || t(`settings.page.${page}`).toLocaleLowerCase().includes(needle)),
-    ),
-  })).filter((group) => group.pages.length > 0);
+  const found = findSettings(query);
+  return SETTINGS_NAV.map((group) => {
+    const pages = group.pages.filter(
+      (page) =>
+        builtPage(page) &&
+        (needle === "" || t(`settings.page.${page}`).toLocaleLowerCase().includes(needle) || found.some((setting) => setting.page === page)),
+    );
+    return { advanced: group.advanced, pages, settings: found.filter((setting) => pages.includes(setting.page)) };
+  }).filter((group) => group.pages.length > 0);
 }
 
 function SettingsNav() {
@@ -441,19 +448,36 @@ function SettingsNav() {
               </If>
               <Each of={group().pages} key={(page) => page}>
                 {(page) => (
-                  <Item
-                    size="sm"
-                    testID={PAGE_TEST_IDS[page()]}
-                    selected={current() === page()}
-                    onPress={() => openSettings(page())}
-                    accessibilityLabel={t(`settings.page.${page()}`)}
-                    class="px-3 py-2"
-                  >
-                    <ItemMedia><Icon name={PAGE_ICONS[page()]} class="text-muted-foreground" /></ItemMedia>
-                    <ItemContent class="gap-0.5">
-                      <ItemTitle>{t(`settings.page.${page()}`)}</ItemTitle>
-                    </ItemContent>
-                  </Item>
+                  <>
+                    <Item
+                      size="sm"
+                      testID={PAGE_TEST_IDS[page()]}
+                      selected={current() === page()}
+                      onPress={() => openSettings(page())}
+                      accessibilityLabel={t(`settings.page.${page()}`)}
+                      class="px-3 py-2"
+                    >
+                      <ItemMedia><Icon name={PAGE_ICONS[page()]} class="text-muted-foreground" /></ItemMedia>
+                      <ItemContent class="gap-0.5">
+                        <ItemTitle>{t(`settings.page.${page()}`)}</ItemTitle>
+                      </ItemContent>
+                    </Item>
+                    <Each of={group().settings.filter((setting) => setting.page === page())} key={(setting) => setting.label}>
+                      {(setting) => (
+                        <Item
+                          size="sm"
+                          testID={`settings-found-${setting().label}`}
+                          onPress={() => openSettings(setting().page, setting().label)}
+                          accessibilityLabel={setting().label}
+                          class="py-1.5 pl-10 pr-3"
+                        >
+                          <ItemContent class="gap-0.5">
+                            <ItemDescription>{setting().label}</ItemDescription>
+                          </ItemContent>
+                        </Item>
+                      )}
+                    </Each>
+                  </>
                 )}
               </Each>
               <Separator class="my-1.5 mx-3" />

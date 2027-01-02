@@ -1,9 +1,15 @@
-import { t } from "../../i18n.ts";
+import { formatNumber, t } from "../../i18n.ts";
 import { effect, signal, Text, View } from "nsh";
 import { AGENT_SIGN_IN_ORIGINS, type AgentAccountView, type AgentBrainAccounts, type SignInView } from "../../../../src/bridge/domains/agents.ts";
+import type { ProviderModelView } from "../../../../src/bridge/domains/settings.ts";
 import type { BrainView } from "../../../../src/host/settings/types.ts";
 import { openAllowedExternalUrl } from "../../links.ts";
-import { agentsView, changeAgentAccount, openSettings, refreshUsage, signInAgent } from "../../store.ts";
+import { agentsView, changeAgentAccount, openSettings, providersView, refreshUsage, signInAgent } from "../../store.ts";
+import { AGENT_INSTALL_PAGES } from "./agentInstall.ts";
+import {
+  DefaultBadge, DefaultMenuItem, defaultModelOf, isDefaultAgent, modelFacts, ModelMenuItems, ModelRow, modelsOfAgent, NoteEditor,
+  ResumeButton, withEnabled, type ProvidersEditor,
+} from "./ProvidersSection.tsx";
 import { AgentUsage, planOf } from "./UsagePlan.tsx";
 import {
   brainDisplayName,
@@ -15,10 +21,11 @@ import {
 import { Row, SettingsGroup } from "./SettingsLayout.tsx";
 import { ImportProviders } from "./ImportProviders.tsx";
 import {
-  Avatar, Badge, Button, DropdownMenu, DropdownMenuItem, Empty, EmptyHeader, EmptyTitle, Icon, Input, QrCode, showAlertDialog,
+  Avatar, Badge, Button, DropdownMenu, DropdownMenuItem, Empty, EmptyHeader, EmptyTitle, Icon, Input, QrCode, showAlertDialog, Switch,
 } from "../../ui/index.ts";
 
 export interface AgentsPanelProps {
+  editor: ProvidersEditor;
   /** The last device read's brains; undefined before the first read, so only the API keys row shows. */
   brains: readonly BrainView[] | undefined;
   /** Runs the `checkAuth` read, as the page's own Check again does; also once a sign-in ends. */
@@ -170,15 +177,39 @@ function SignInPanel(props: { signIn: SignInView; testPrefix: string }) {
   );
 }
 
-function AgentRow(props: { brain: BrainView } & Pick<AgentsPanelProps, "onCheckAgain" | "checking" | "checkDisabled">) {
+/** The models an AI's switch last turned off, so that turning it on again leaves off the ones the owner had off before. */
+const turnedOff = new Map<string, readonly string[]>();
+
+/** The row's line: what the person can do with this AI now, then, for one that is ready, what it is for or how many of its models are on. */
+function rowLine(brain: BrainView, status: BrainStatusMeta, signIn: SignInView | null, models: readonly ProviderModelView[]): string {
+  const ready = brain.id === "pi" ? [] : [statusLine(brain, status, signIn)];
+  if (brain.id !== "pi" && (status.key !== "signed-in" || signIn !== null && (ACTIVE.has(signIn.phase) || signIn.phase === "failed"))) return ready.join("");
+  if (models.length === 1) return [...ready, ...modelFacts(models[0]!)].join(" · ");
+  const workers = models.filter((model) => model.executor);
+  const on = workers.filter((model) => model.effective.enabled).length;
+  if (workers.length > 1 && (brain.id === "pi" || on > 0 && on < workers.length)) {
+    return [...ready, t("agents.row.modelsOn", { on: formatNumber(on), all: formatNumber(workers.length) })].join(" · ");
+  }
+  return ready.join("");
+}
+
+interface AgentRowProps extends Pick<AgentsPanelProps, "onCheckAgain" | "checking" | "checkDisabled"> {
+  brain: BrainView;
+  editor: ProvidersEditor;
+}
+
+/**
+ * One AI, one row: its name with the Default and plan badges, what the person can do now, its quota, the one button that
+ * it needs (Sign in, Install or Check again) or, once it is ready, the switch that lets the Bots use it, then its ⋯ menu.
+ * A chevron opens its models and its other accounts, when it has more than one.
+ */
+function AgentRow(props: AgentRowProps) {
   const id = () => props.brain.id;
+  const isPi = () => id() === "pi";
   const agent = () => brainDisplayName(id());
   const status = () => brainStatus(props.brain);
   const signIn = () => signInOf(id());
-  const active = () => {
-    const current = signIn();
-    return current !== null && ACTIVE.has(current.phase) ? current : null;
-  };
+  const active = () => running(signIn());
   const starting = signal(false);
   const start = async () => {
     starting.set(true);
@@ -195,20 +226,62 @@ function AgentRow(props: { brain: BrainView } & Pick<AgentsPanelProps, "onCheckA
     if (phase === "signedIn" && lastPhase !== null && lastPhase !== "signedIn") props.onCheckAgain();
     lastPhase = phase;
   });
-  // The one button the row shows: sign in where the app can, else check again; a signed-in AI shows none, and its
+  // The one button the row shows: install, sign in where the app can, else check again; a signed-in AI shows none, and its
   // switch account and check again sit in its ⋯ menu.
   const action = () => {
-    if (active() !== null) return null;
-    if (props.brain.outcome === "available" && canSignIn(id())) {
-      return props.brain.authPresent === true ? null : "signIn";
-    }
-    return "check";
+    if (active() !== null || isPi()) return null;
+    if (props.brain.outcome === "not-found") return "install";
+    if (status().key === "signed-in") return null;
+    return props.brain.outcome === "available" && props.brain.authPresent !== true && canSignIn(id()) ? "signIn" : "check";
   };
-  const canSwitch = () => active() === null && props.brain.outcome === "available" && canSignIn(id()) && props.brain.authPresent === true;
+  const canSwitch = () => !isPi() && active() === null && props.brain.outcome === "available" && canSignIn(id()) && props.brain.authPresent === true;
   const checkAgain = () => {
     props.onCheckAgain();
     void refreshUsage(id()).catch(() => undefined);
   };
+
+  const models = () => {
+    const view = providersView();
+    return view ? modelsOfAgent(view, id()) : [];
+  };
+  const only = () => (models().length === 1 ? models()[0] : undefined);
+  const workers = () => models().filter((model) => model.executor);
+  // An AI that cannot run now has its button; the switch and the default are for one that can.
+  const canRun = () => isPi() || props.brain.outcome === "available" && props.brain.authPresent !== false && status().key !== "version-blocked";
+  // The switch lets an AI take work, so one that can only talk has none.
+  const usable = () => canRun() && workers().length > 0;
+  const on = () => workers().some((model) => model.effective.enabled);
+  const toggle = async (next: boolean) => {
+    const enabled = workers().filter((model) => model.effective.enabled).map((model) => model.id);
+    const all = workers().map((model) => model.id);
+    const before = turnedOff.get(id())?.filter((model) => all.includes(model)) ?? [];
+    const ids = next ? (before.length > 0 ? before : all) : enabled;
+    const agentId = id();
+    // Only a saved change moves the memory: a failed one leaves the switch where it was, and trying again does the same.
+    if (!(await props.editor.save((view) => withEnabled(view, ids, next)))) return;
+    if (next) turnedOff.delete(agentId);
+    else turnedOff.set(agentId, enabled);
+  };
+  const isDefault = () => {
+    const view = providersView();
+    return view != null && isDefaultAgent(view, id());
+  };
+  const defaultModel = () => {
+    const view = providersView();
+    return view && canRun() ? defaultModelOf(view, id()) : undefined;
+  };
+
+  const noting = signal(false);
+  const opened = signal(false);
+  const otherAccounts = () => (accountsOf(id())?.multiple === true && props.brain.outcome === "available" ? accountsOf(id()) : undefined);
+  const hasMore = () => models().length > 1 || otherAccounts() !== undefined;
+  // A sign-in of another account that runs, or that failed, stays in sight.
+  const accountBusy = () => {
+    const entry = otherAccounts();
+    return entry !== undefined && (running(entry.adding) !== null || entry.adding?.phase === "failed"
+      || entry.accounts.some((account) => account.accountId !== null && running(account.signIn) !== null));
+  };
+  const open = () => hasMore() && (opened() || accountBusy());
   return (
     <View testID={`settings-agent-${id()}`} class="border-t border-border first:border-t-0">
       <Row>
@@ -217,18 +290,23 @@ function AgentRow(props: { brain: BrainView } & Pick<AgentsPanelProps, "onCheckA
           <View class="flex-1 min-w-0 gap-0.5">
             <View class="flex-row items-center gap-2">
               <Text class="text-sm font-medium text-foreground">{agent()}</Text>
+              <If when={isDefault()}><DefaultBadge testID={`settings-agent-${id()}-default`} /></If>
               <If when={planOf(id())}>
                 {(plan) => <Badge testID={`settings-agent-${id()}-plan`} variant="secondary" accessibilityLabel={plan()}>{plan()}</Badge>}
               </If>
             </View>
-            <View testID={`settings-agent-${id()}-line`}>
-              <Text class="text-xs text-muted-foreground">{statusLine(props.brain, status(), signIn())}</Text>
-            </View>
+            <If when={rowLine(props.brain, status(), signIn(), models())}>
+              {(line) => (
+                <View testID={`settings-agent-${id()}-line`}>
+                  <Text class="text-xs text-muted-foreground">{line()}</Text>
+                </View>
+              )}
+            </If>
           </View>
         </View>
         <AgentUsage brainId={id()} />
         <View class="flex-row items-center gap-2">
-          <If when={status().key !== "signed-in"}>
+          <If when={!isPi() && status().key !== "signed-in"}>
             <Badge testID={`settings-agent-${id()}-status`} variant={status().variant} accessibilityLabel={status().label}>
               {status().symbol}
               {status().label}
@@ -239,6 +317,7 @@ function AgentRow(props: { brain: BrainView } & Pick<AgentsPanelProps, "onCheckA
               {t("agents.signInButton")}
             </Button>
           </If>
+          <If when={action() === "install"}><InstallButton brain={id()} /></If>
           <If when={action() === "check"}>
             <Button
               testID={`settings-agent-${id()}-check-again`}
@@ -251,7 +330,17 @@ function AgentRow(props: { brain: BrainView } & Pick<AgentsPanelProps, "onCheckA
               {t("common.checkAgain")}
             </Button>
           </If>
-          <If when={action() !== "check"}>
+          <If when={only()}>{(model) => <ResumeButton model={model()} editor={props.editor} />}</If>
+          <If when={usable()}>
+            <Switch
+              testID={`settings-agent-${id()}-enabled`}
+              checked={on()}
+              disabled={props.editor.saving()}
+              accessibilityLabel={t("providers.useLabel", { name: agent() })}
+              onChange={(next) => void toggle(next)}
+            />
+          </If>
+          <If when={usable() || defaultModel() !== undefined || action() === null || action() === "signIn"}>
             <DropdownMenu
               testID={`settings-agent-${id()}-menu`}
               align="end"
@@ -261,21 +350,131 @@ function AgentRow(props: { brain: BrainView } & Pick<AgentsPanelProps, "onCheckA
                 </Button>
               }
             >
+              <If when={defaultModel()}>
+                {(model) => (
+                  <DefaultMenuItem testID={`settings-agent-${id()}-make-default`} model={model()} checked={isDefault()} editor={props.editor} />
+                )}
+              </If>
+              <If when={usable() ? only() : undefined}>
+                {(model) => <ModelMenuItems model={model()} editor={props.editor} onNote={() => noting.set(true)} />}
+              </If>
               <If when={canSwitch()}>
                 <DropdownMenuItem testID={`settings-agent-${id()}-sign-in`} icon="user-round" onSelect={() => void start()}>
                   {t("agents.switchAccount")}
                 </DropdownMenuItem>
               </If>
-              <DropdownMenuItem testID={`settings-agent-${id()}-check-again`} icon="refresh-cw" disabled={props.checkDisabled} onSelect={checkAgain}>
-                {t("common.checkAgain")}
-              </DropdownMenuItem>
+              <If when={!isPi() && action() !== "check"}>
+                <DropdownMenuItem testID={`settings-agent-${id()}-check-again`} icon="refresh-cw" disabled={props.checkDisabled} onSelect={checkAgain}>
+                  {t("common.checkAgain")}
+                </DropdownMenuItem>
+              </If>
+              <If when={isPi()}>
+                <DropdownMenuItem testID="settings-agent-pi-keys" icon="key-round" onSelect={() => openSettings("agents/pi")}>
+                  {t("settings.page.agents/pi")}
+                </DropdownMenuItem>
+              </If>
             </DropdownMenu>
+          </If>
+          <If when={hasMore()}>
+            <Button
+              testID={`settings-agent-${id()}-open`}
+              variant="ghost"
+              size="icon-sm"
+              expanded={open()}
+              accessibilityLabel={t("plugins.show", { name: agent() })}
+              onPress={() => opened.set(!open())}
+            >
+              <Icon name={open() ? "chevron-down" : "chevron-right"} />
+            </Button>
           </If>
         </View>
       </Row>
+      <If when={noting() ? only() : undefined}>
+        {(model) => <View class="pl-11"><NoteEditor model={model()} editor={props.editor} onClose={() => noting.set(false)} /></View>}
+      </If>
       <If when={active()}>{(current) => <SignInPanel signIn={current()} testPrefix={`settings-agent-${id()}`} />}</If>
-      <If when={accountsOf(id())?.multiple === true && props.brain.outcome === "available" ? accountsOf(id()) : undefined}>
-        {(entry) => <OtherAccounts entry={entry()} />}
+      <If when={open()}>
+        <View testID={`settings-agent-${id()}-details`}>
+          <If when={models().length > 1}>
+            <View class="pb-2 pl-11">
+              <Each of={models()} key={(model) => model.id}>
+                {(model) => (
+                  <ModelRow model={model()} isDefault={providersView()?.configuration.coordinator === model().id} editor={props.editor} />
+                )}
+              </Each>
+            </View>
+          </If>
+          <If when={otherAccounts()}>{(entry) => <OtherAccounts entry={entry()} />}</If>
+        </View>
+      </If>
+    </View>
+  );
+}
+
+/** Opens the AI's own install page in the browser; nothing for an AI whose page the app does not know. */
+function InstallButton(props: { brain: string }) {
+  const page = () => (Object.hasOwn(AGENT_INSTALL_PAGES, props.brain) ? AGENT_INSTALL_PAGES[props.brain] : undefined);
+  const failed = signal(false);
+  return (
+    <If when={page()}>
+      {(url) => (
+        <View class="flex-row items-center gap-2">
+          <If when={failed()}><Text role="alert" class="text-xs text-destructive">{t("connect.auth.openFailed")}</Text></If>
+          <Button
+            testID={`settings-agent-${props.brain}-install`}
+            variant="outline"
+            size="sm"
+            onPress={() => void openAllowedExternalUrl(url(), [new URL(url()).origin]).then((opened) => failed.set(!opened))}
+          >
+            {t("agents.install")}
+          </Button>
+        </View>
+      )}
+    </If>
+  );
+}
+
+/** The AIs this computer does not have, folded under their count: each its name and Install, and one Check again for all. */
+function MissingAgents(props: { brains: readonly BrainView[] } & Pick<AgentsPanelProps, "onCheckAgain" | "checking" | "checkDisabled">) {
+  const open = signal(false);
+  return (
+    <View testID="settings-agents-missing" class="border-t border-border first:border-t-0">
+      <View class="min-h-12 flex-row items-center gap-2">
+        <Button
+          testID="settings-agents-missing-open"
+          variant="ghost"
+          size="sm"
+          class="-ml-2"
+          expanded={open()}
+          onPress={() => open.update((value) => !value)}
+        >
+          <Icon name={open() ? "chevron-down" : "chevron-right"} />
+          {t("agents.missing", { count: formatNumber(props.brains.length) })}
+        </Button>
+        <View class="flex-1" />
+        <If when={open()}>
+          <Button
+            testID="settings-agents-missing-check-again"
+            variant="ghost"
+            size="sm"
+            loading={props.checking}
+            disabled={props.checkDisabled}
+            onPress={props.onCheckAgain}
+          >
+            {t("common.checkAgain")}
+          </Button>
+        </If>
+      </View>
+      <If when={open()}>
+        <Each of={props.brains} key={(brain) => brain.id}>
+          {(brain) => (
+            <View testID={`settings-agent-${brain().id}`} class="min-h-12 flex-row items-center gap-3 border-t border-border py-2">
+              <View class="opacity-50"><Avatar name={brainDisplayName(brain().id)} /></View>
+              <Text class="flex-1 text-sm text-muted-foreground">{brainDisplayName(brain().id)}</Text>
+              <InstallButton brain={brain().id} />
+            </View>
+          )}
+        </Each>
       </If>
     </View>
   );
@@ -427,15 +626,27 @@ function AccountRow(props: { brain: string; account: AgentAccountView; number: n
 }
 
 /**
- * Settings › AI accounts (P-Accounts board): one row per AI with what the person can do now and one button; the app
- * runs the AI's own sign-in, so nobody types a command (owner 2026-12-07). API keys (Pi) sit on their own row. Version,
- * program path and checks stay in Technical details.
+ * Settings › AI accounts (P-Accounts board; one list, after Zoes' Agents page, 2027-01-01): each AI is one row that says
+ * what the person can do now and holds its switch, the Default mark and its ⋯ menu; the AIs this computer lacks fold under
+ * their count. The app runs the AI's own sign-in, so nobody types a command (owner 2026-12-07), and there is no field for a
+ * program path. Pi has a row once it has a model to use; its API keys have their own page.
  */
 export function AgentsPanel(props: AgentsPanelProps) {
-  const clis = () => (props.brains ?? []).filter((brain) => brain.id !== "pi");
+  const isDefault = (brain: BrainView) => {
+    const view = providersView();
+    return view != null && isDefaultAgent(view, brain.id);
+  };
+  const piHasModels = () => {
+    const view = providersView();
+    return view != null && modelsOfAgent(view, "pi").some((model) => model.keyProfile || model.admitted);
+  };
+  const listed = () => (props.brains ?? []).filter((brain) => brain.id !== "pi" || piHasModels());
+  // The default AI stays in sight when it is missing.
+  const missing = () => listed().filter((brain) => brain.id !== "pi" && brain.outcome === "not-found" && !isDefault(brain));
+  const shown = () => listed().filter((brain) => !missing().includes(brain));
   return (
     <View testID="settings-agents" class="gap-6">
-      <If when={clis().length > 0} else={
+      <If when={listed().length > 0} else={
         <If when={props.brains !== undefined}>
           <Empty>
             <EmptyHeader>
@@ -444,18 +655,27 @@ export function AgentsPanel(props: AgentsPanelProps) {
           </Empty>
         </If>
       }>
-        <SettingsGroup testID="settings-agents-list">
-          <Each of={clis()} key={(brain) => brain.id}>
-            {(brain) => (
-              <AgentRow
-                brain={brain()}
-                onCheckAgain={props.onCheckAgain}
-                checking={props.checking}
-                checkDisabled={props.checkDisabled}
-              />
-            )}
-          </Each>
-        </SettingsGroup>
+        <View class="gap-2">
+          <SettingsGroup testID="settings-agents-list">
+            <Each of={shown()} key={(brain) => brain.id}>
+              {(brain) => (
+                <AgentRow
+                  brain={brain()}
+                  editor={props.editor}
+                  onCheckAgain={props.onCheckAgain}
+                  checking={props.checking}
+                  checkDisabled={props.checkDisabled}
+                />
+              )}
+            </Each>
+            <If when={missing().length > 0}>
+              <MissingAgents brains={missing()} onCheckAgain={props.onCheckAgain} checking={props.checking} checkDisabled={props.checkDisabled} />
+            </If>
+          </SettingsGroup>
+          <If when={props.editor.error()}>
+            {(message) => <Text role="alert" testID="providers-save-error" class="text-xs text-destructive">{t("providers.saveFailed", { error: message() })}</Text>}
+          </If>
+        </View>
       </If>
       <SettingsGroup>
         <Row label={t("agents.keysRow")} testID="settings-agents-pi-row">

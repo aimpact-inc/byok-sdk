@@ -129,7 +129,7 @@ The shell runs one action at a time. Each action stops the Host first and relaun
 afterwards, after a failure too. Nothing deletes a store. A Host
 that exits unasked is restarted with backoff (1 s, doubling to 30 s; back to 1 s after
 a minute of running). While the Host reports active work, the shell keeps the computer
-awake (`native/byok-shell/src/power.rs`).
+awake (`native/byok-shell/src/power.rs`), unless the user turned that off in Settings › General.
 
 The app stays in the tray when its last window closes; the tray menu shows the window,
 the Host's active tasks or why it is not running, and quits (which stops the Host). The

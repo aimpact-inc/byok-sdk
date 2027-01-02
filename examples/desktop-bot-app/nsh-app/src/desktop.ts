@@ -428,9 +428,10 @@ export interface AskNotice {
   readonly urgent: boolean;
 }
 
-/** One finished-or-not mark per thread, for "做完了也推" (#3062): Bot · thread, and whether it is ready for review or resolved. */
+/** One finished-or-not mark per thread, for "做完了也通知我" and "做完了也推" (#3062): Bot · thread, and whether it is ready for review or resolved. */
 export interface ThreadMark {
   readonly id: string;
+  readonly botId: string;
   readonly title: string;
   readonly finished: boolean;
   /** Deterministic per-completion sequence (`reviewSeq ?? at`) so repeated completions get distinct `deliveryId`s. */
@@ -564,8 +565,8 @@ export function syncAskNotifications(notices: readonly AskNotice[] | null): void
 let finishedSeen: ReadonlyMap<string, boolean> | null = null;
 
 /**
- * "做完了也推" (#3062): one phone line for each thread that finished since the last board read (it was known and not
- * finished; now ready for review or resolved), when the owner is away. `marks` is null until the Host's first board read.
+ * "做完了也通知我" and "做完了也推" (#3062): one system notification, and one phone line, for each thread that finished
+ * since the last board read (it was known and not finished; now ready for review or resolved), when the owner is away. `marks` is null until the Host's first board read.
  */
 export function syncDoneNotices(marks: readonly ThreadMark[] | null): void {
   if (!isAvailable || marks === null) return;
@@ -574,11 +575,21 @@ export function syncDoneNotices(marks: readonly ThreadMark[] | null): void {
   if (seen === null) return;
   const done = marks.filter((mark) => mark.finished && seen.get(mark.id) === false);
   const prefs = notifyPrefs();
-  if (done.length === 0 || !prefs.phone.done || !away(prefs)) return;
-  pushToPhone(prefs, done.map((mark) => ({
-    deliveryId: doneDeliveryId(mark),
-    text: phoneLine({ title: mark.title, body: t("notify.body.done") }),
-  })));
+  if (done.length === 0 || !away(prefs)) return;
+  const body = t("notify.body.done");
+  if (prefs.phone.done) {
+    pushToPhone(prefs, done.map((mark) => ({ deliveryId: doneDeliveryId(mark), text: phoneLine({ title: mark.title, body }) })));
+  }
+  if (!prefs.done) return;
+  permission ??= Notifications.requestPermission().then((state) => state === "granted", () => false);
+  void permission.then((granted) => {
+    if (!granted) return;
+    for (const mark of done) {
+      const key = doneDeliveryId(mark);
+      noticeTargets.set(key, { botId: mark.botId, threadId: mark.id });
+      void Notifications.show(noticeOptions({ key, title: mark.title, body }, prefs)).catch(() => undefined);
+    }
+  });
 }
 
 /** Synchronizes the desktop system tray, application menu and app-icon badge from reactive store state. */

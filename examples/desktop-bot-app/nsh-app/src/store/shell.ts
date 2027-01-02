@@ -334,6 +334,12 @@ export async function openVoiceSettings(): Promise<void> {
   await bridge.call("shell.openVoiceSettings", undefined);
 }
 
+/** Whether the computer stays awake while Bots work. The shell keeps the choice: on unless the owner turned it off. */
+export const readKeepAwake = async (): Promise<boolean> => await ByokShell.keepAwake();
+
+/** Stores that choice, which the shell follows at once, and returns the stored one. */
+export const saveKeepAwake = async (enabled: boolean): Promise<boolean> => await ByokShell.setKeepAwake(enabled);
+
 /** What `ByokShell.checkUpdate` resolves with. Rust sends no release page: the UI uses `brand.releasePageUrl` only. */
 export interface AvailableUpdate {
   readonly canInstall: boolean;

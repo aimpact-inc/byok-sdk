@@ -103,6 +103,8 @@ const botSettingsSectionSignal = signal<BotSettingsSection>("profile");
 const memoryTabSignal = signal<{ readonly botId: string | null; readonly view: MemoryTabView } | null>(null);
 /** The toolset shown in Settings › MCP's detail pane; null shows the first one the registry lists. */
 const settingsToolsetSignal = signal<string | null>(null);
+/** The label of the setting the settings search opened, until its row has scrolled into view. */
+const settingsTargetSignal = signal<string | null>(null);
 const windowWidthSignal = signal(0);
 const botQuerySignal = signal("");
 const botSearchRequestsSignal = signal(0);
@@ -191,9 +193,20 @@ export function openBrandPage(page: string): void {
   navigate({ mode: "page", page });
 }
 
-/** Shows Settings in the same window, on `page`. */
-export function openSettings(page: SettingsPage = "general"): void {
-  navigate({ mode: "settings", page });
+/** Shows Settings in the same window, on `page`; `target` is the label of the setting there to scroll to. */
+export function openSettings(page: SettingsPage = "general", target: string | null = null): void {
+  batch(() => {
+    settingsTargetSignal.set(target);
+    navigate({ mode: "settings", page });
+  });
+}
+
+/** The label of the setting to scroll to, or null. */
+export const settingsTarget = () => settingsTargetSignal();
+
+/** The setting has scrolled into view: a later read of its page stays where the owner scrolled. */
+export function settingsTargetShown(): void {
+  settingsTargetSignal.set(null);
 }
 
 /** The toolset Settings › MCP shows in its detail pane, or null for the first one listed. */
